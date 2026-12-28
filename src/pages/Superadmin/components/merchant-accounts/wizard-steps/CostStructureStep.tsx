@@ -246,7 +246,7 @@ function MerchantCostCard({
               Hay un costo programado que empieza el{' '}
               {/* «Vigente desde» es un día que se elige y se guarda a medianoche UTC: en hora de México saldría el día anterior. */}
               {new Date(programado.effectiveFrom).toLocaleDateString('es-MX', { dateStyle: 'long', timeZone: 'UTC' })}.{' '}
-              {hasExisting ? 'Aquí ves el de hoy.' : 'Hoy no rige ninguno; si guardas uno aquí, reemplaza al programado.'}
+              {hasExisting ? 'Aquí ves el de hoy.' : 'Hoy no rige ninguno; si guardas uno aquí, rige desde hoy.'}
             </p>
           )}
           {/* Rate inputs */}

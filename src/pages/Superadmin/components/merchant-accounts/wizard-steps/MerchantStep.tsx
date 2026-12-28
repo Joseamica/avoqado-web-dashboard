@@ -28,6 +28,8 @@ interface MerchantStepProps {
   existingSummary: PaymentSetupSummary | null
   context: WizardContext
   onMerchantsRefresh: () => void
+  /** Hay una cuenta creándose, que va a entrar sola a esta configuración. */
+  onCreando: (creando: boolean) => void
 }
 
 interface SlotConfig {
@@ -149,12 +151,13 @@ const ProviderPicker: React.FC<ProviderPickerProps> = ({ onSelect, onCancel }) =
 
 interface AutoFetchFormProps {
   onCreated: (merchantId: string, displayName: string) => void
+  onCreando: (creando: boolean) => void
   onCancel: () => void
   onBack: () => void
   orgType?: string
 }
 
-const AutoFetchForm: React.FC<AutoFetchFormProps> = ({ onCreated, onCancel, onBack, orgType }) => {
+const AutoFetchForm: React.FC<AutoFetchFormProps> = ({ onCreated, onCreando, onCancel, onBack, orgType }) => {
   const { toast } = useToast()
   const queryClient = useQueryClient()
   const [fetching, setFetching] = useState(false)
@@ -176,6 +179,7 @@ const AutoFetchForm: React.FC<AutoFetchFormProps> = ({ onCreated, onCancel, onBa
     }
 
     setFetching(true)
+    onCreando(true) // hasta que la cuenta quede elegida: «Guardar» a la mitad la dejaba fuera
     setError(null)
     setResult(null)
 
@@ -202,10 +206,12 @@ const AutoFetchForm: React.FC<AutoFetchFormProps> = ({ onCreated, onCancel, onBa
       // Auto-select after a short delay for query to refresh
       setTimeout(() => {
         onCreated(res.id, res.displayName)
+        onCreando(false)
       }, 500)
     } catch (err: any) {
       const msg = err?.response?.data?.message || err?.response?.data?.error || err.message || 'Error desconocido'
       setError(msg)
+      onCreando(false)
       toast({ title: 'Error al obtener credenciales', description: msg, variant: 'destructive' })
     } finally {
       setFetching(false)
@@ -345,6 +351,7 @@ export const MerchantStep: React.FC<MerchantStepProps> = ({
   existingSummary: _existingSummary,
   context,
   onMerchantsRefresh,
+  onCreando,
 }) => {
   const [secondaryAdded, setShowSecondary] = useState(false)
   const [tertiaryAdded, setShowTertiary] = useState(false)
@@ -470,6 +477,7 @@ export const MerchantStep: React.FC<MerchantStepProps> = ({
           <div className="mb-4">
             <AutoFetchForm
               onCreated={(id, name) => handleCreated(slot, id, name)}
+              onCreando={onCreando}
               onCancel={() => setCreatingForSlot(null)}
               onBack={() => setSelectedProvider(null)}
               orgType={context.orgType}

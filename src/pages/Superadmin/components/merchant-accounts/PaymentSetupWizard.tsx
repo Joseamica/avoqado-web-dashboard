@@ -8,6 +8,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   paymentProviderAPI,
   type MerchantAccount,
+  type MerchantAccountListItem,
 } from '@/services/paymentProvider.service'
 import {
   setOrganizationPaymentConfig,
@@ -392,6 +393,8 @@ const STEPS = [
 
 // ===== MAIN COMPONENT =====
 
+const SIN_CUENTAS: MerchantAccountListItem[] = []
+
 export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, onClose, context }) => {
   const { toast } = useToast()
   const queryClient = useQueryClient()
@@ -400,18 +403,22 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
   const { run, dialog: positionConfirmDialog } = usePositionConfirm()
 
   // Fetch existing config for pre-fill
-  const { data: existingSummary } = useQuery({
+  const resumenQuery = useQuery({
     queryKey: ['payment-setup-summary', 'organization', context.organizationId],
     queryFn: () => paymentProviderAPI.getPaymentSetupSummary('organization', context.organizationId),
     enabled: open,
   })
 
+  const existingSummary = resumenQuery.data
+
   // Fetch all merchant accounts for selection
-  const { data: allMerchants = [] } = useQuery({
+  const cuentasQuery = useQuery({
     queryKey: ['merchant-accounts-list-active'],
     queryFn: () => paymentProviderAPI.getMerchantAccountsList({ active: true }),
     enabled: open,
   })
+
+  const allMerchants = cuentasQuery.data ?? SIN_CUENTAS
 
   // Los plazos son de la cuenta principal ELEGIDA: al cambiarla se leen los suyos (antes se quedaban los de la anterior y se
   // guardaban en la nueva). `gcTime: 0`: al reabrir nunca se llena con una lectura vieja.
@@ -423,6 +430,12 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
     gcTime: 0,
   })
   const [plazosDe, setPlazosDe] = useState<string>()
+  const plazosLeidos = plazosDe === principalId
+  const [lleno, setLleno] = useState(false)
+  const [creando, setCreando] = useState(false)
+  // «Guardar» compara contra lo leído: hasta que todo esté leído no hay contra qué, y mandaría como cambio lo que nadie editó.
+  // Con los plazos ilegibles sí deja: no se escriben.
+  const leyendo = !lleno || cuentasQuery.isFetching || (!plazosLeidos && (plazosQuery.isFetching || !plazosQuery.isError))
 
   // Pre-fill wizard with existing data when reopening
   const prefilled = useRef(false)
@@ -451,9 +464,10 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
       prefilled.current = false
       cargado.current = nadaCargado()
       setPlazosDe(undefined)
+      setLleno(false)
       return
     }
-    if (prefilled.current || !existingSummary || allMerchants.length === 0) return
+    if (prefilled.current || !existingSummary || !cuentasQuery.isSuccess) return
     prefilled.current = true
 
     // D18 (Codex r2 #2): sin configuración de cuentas igual se cargan las tarifas que existan (antes se mostraban las de
@@ -555,12 +569,15 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
       }
     }
     cargado.current = foto
-  }, [open, existingSummary, allMerchants])
+    setLleno(true)
+  }, [open, existingSummary, allMerchants, cuentasQuery.isSuccess])
 
   const handleClose = useCallback(() => {
     dispatch({ type: 'RESET' })
     onClose()
   }, [onClose])
+
+  const costosCapturados = Object.values(state.costStructures).filter(c => !costoVacio(c)).length
 
   const isStepConfigured = (stepIndex: number): boolean => {
     switch (stepIndex) {
@@ -569,11 +586,11 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
       case 1:
         return Object.values(state.terminalAssignments).some(ids => ids.length > 0)
       case 2:
-        return Object.keys(state.costStructures).length > 0
+        return costosCapturados > 0
       case 3:
         return !!state.pricing.PRIMARY
       case 4:
-        return state.settlement.debitDays > 0
+        return plazosLeidos && state.settlement.debitDays > 0
       case 5: {
         const total = Object.keys(state.venueOverrides).length
         return total > 0
@@ -606,8 +623,7 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
         return total > 0 ? `${total} terminal${total > 1 ? 'es' : ''}` : '—'
       }
       case 2: {
-        const count = Object.keys(state.costStructures).length
-        return count > 0 ? `${count} estructura${count > 1 ? 's' : ''}` : '—'
+        return costosCapturados > 0 ? `${costosCapturados} estructura${costosCapturados > 1 ? 's' : ''}` : '—'
       }
       case 3: {
         const p = state.pricing.PRIMARY
@@ -618,7 +634,7 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
         return '—'
       }
       case 4:
-        return state.settlement.debitDays > 0 ? `${state.settlement.debitDays}-${state.settlement.amexDays} días` : '—'
+        return plazosLeidos && state.settlement.debitDays > 0 ? `${state.settlement.debitDays}-${state.settlement.amexDays} días` : '—'
       case 5: {
         const enabledCount = Object.values(state.venueOverrides).filter(v => v.enabled).length
         const totalCount = Object.keys(state.venueOverrides).length
@@ -671,7 +687,8 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
     setSaving(true)
     const sinAsignar: Array<{ id?: string; texto: string }> = []
     const conservan: string[] = []
-    const { incierto, asignadas } = cargado.current
+    // La foto de este guardado: una lectura que llegue a media escritura no la cambia.
+    const { incierto, asignadas, plazos } = cargado.current
     try {
       const primary = state.merchants.primary
 
@@ -709,11 +726,13 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
         for (const merchant of configuredMerchants) {
           const tIds = state.terminalAssignments[merchant.merchantId] || []
           if (tIds.length > 0) {
-            tIds.forEach(t => asignadas.add(`${t}|${merchant.merchantId}`)) // antes de mandar: la respuesta puede no llegar
+            const nuevas = new Set(tIds.filter(t => !asignadas.has(`${t}|${merchant.merchantId}`)))
+            nuevas.forEach(t => asignadas.add(`${t}|${merchant.merchantId}`)) // antes de mandar: la respuesta puede no llegar
             // Contesta 200 aunque algunas no entren: las que fallaron vienen en `errors`, con el id de la terminal en el texto.
             const { errors } = await paymentProviderAPI.batchAssignTerminals(merchant.merchantId, tIds)
             for (const error of errors ?? []) {
               const id = tIds.find(t => error.includes(t))
+              if (id && nuevas.has(id)) asignadas.delete(`${id}|${merchant.merchantId}`)
               const nombre = nombreDe(orgTerminals.find(t => t.id === id))
               const razon = error.includes('Cannot assign')
                 ? 'su marca no funciona con esa cuenta'
@@ -730,7 +749,8 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
           // Su marca no funciona con ninguna de las cuentas elegidas: quitarle la de antes la dejaría sin cobrar (Codex r1 H1).
           const algunaSirve = configuredMerchants.some(m => {
             const providerId = allMerchants.find(a => a.id === m.merchantId)?.providerId ?? m.merchant.providerId
-            return isProviderCompatibleWithBrand(proveedores.find(p => p.id === providerId)?.code ?? '', terminal.brand)
+            const codigo = proveedores.find(p => p.id === providerId)?.code
+            return !!codigo && isProviderCompatibleWithBrand(codigo, terminal.brand)
           })
           for (const par of [...asignadas].filter(a => a.startsWith(`${terminal.id}|`))) {
             const merchantId = par.split('|')[1]
@@ -830,7 +850,6 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
 
         // 5. Create settlement configs — SÓLO los plazos que la persona editó (D18) o que otro intento dejó en duda, más las
         // tarjetas sin ningún plazo, cada una con su corte (na86e4ce). Si los de esta principal no se pudieron leer, ninguno.
-        const { plazos } = cargado.current
         if (plazos?.cuenta === primary.merchantId) {
           const antes = plazosPorTarjeta(plazos.datos)
           const ahora = plazosPorTarjeta(state.settlement)
@@ -944,7 +963,7 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
           variant: 'destructive',
           duration: 20_000, // Los 5 s normales no alcanzan para leer qué terminal y por qué.
           title: 'Se guardó, pero faltan terminales',
-          description: `${sinAsignar.map(f => f.texto).join('. ')}. No le quitamos ninguna cuenta; corrígelo en «Terminales» y vuelve a guardar.${conservadas}`,
+          description: `${sinAsignar.map(f => f.texto).join('. ')}. Sus cuentas asignadas no cambiaron; corrígelo en «Terminales» y vuelve a guardar.${conservadas}`,
         })
       } else {
         toast({
@@ -995,6 +1014,7 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
             allMerchants={allMerchants}
             existingSummary={existingSummary ?? null}
             context={context}
+            onCreando={setCreando}
             onMerchantsRefresh={() => queryClient.invalidateQueries({ queryKey: ['merchant-accounts-list-active'] })}
           />
         )
@@ -1029,7 +1049,7 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
           <SettlementStep
             state={state}
             dispatch={dispatch}
-            lectura={plazosDe === principalId ? 'lista' : plazosQuery.isError ? 'error' : 'cargando'}
+            lectura={plazosLeidos ? 'lista' : plazosQuery.isError ? 'error' : 'cargando'}
             onReintentar={() => plazosQuery.refetch()}
           />
         )
@@ -1046,6 +1066,7 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
           <SummaryStep
             state={state}
             context={context}
+            plazosLeidos={plazosLeidos}
           />
         )
       default:
@@ -1075,6 +1096,7 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
               return (
                 <button
                   key={step.key}
+                  disabled={saving}
                   onClick={() => dispatch({ type: 'SET_STEP', step: index })}
                   className={cn(
                     'w-full flex items-start gap-3 px-3 py-3 rounded-xl text-left transition-all',
@@ -1122,7 +1144,27 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
             <div className="max-w-3xl mx-auto px-6 py-8">
               {/* Mientras guarda no se edita: al terminar, el formulario recibe lo que se mandó y borraría ese cambio. */}
               <fieldset disabled={saving} className="min-w-0">
-                {renderStepContent()}
+                {lleno ? (
+                  renderStepContent()
+                ) : resumenQuery.isError || cuentasQuery.isError ? (
+                  <div className="flex items-center justify-between gap-4 rounded-2xl border border-border/50 bg-card p-6 text-sm text-muted-foreground">
+                    <p>No pudimos leer la configuración de esta organización.</p>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        resumenQuery.refetch()
+                        cuentasQuery.refetch()
+                      }}
+                    >
+                      Reintentar
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="flex justify-center py-16">
+                    <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" aria-label="Cargando la configuración" />
+                  </div>
+                )}
               </fieldset>
             </div>
           </div>
@@ -1133,7 +1175,7 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
               <Button
                 variant="outline"
                 onClick={handlePrev}
-                disabled={state.currentStep === 0}
+                disabled={saving || state.currentStep === 0}
               >
                 <ChevronLeft className="mr-2 h-4 w-4" />
                 Anterior
@@ -1143,7 +1185,7 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
                 <Button
                   variant="outline"
                   onClick={handleSave}
-                  disabled={saving || !state.merchants.primary}
+                  disabled={saving || creando || leyendo || !state.merchants.primary}
                 >
                   {saving ? (
                     <>
@@ -1159,7 +1201,7 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
                 </Button>
 
                 {state.currentStep < lastStepIndex && (
-                  <Button onClick={handleNext} disabled={!canProceed()}>
+                  <Button onClick={handleNext} disabled={saving || !canProceed()}>
                     Siguiente
                     <ChevronRight className="ml-2 h-4 w-4" />
                   </Button>

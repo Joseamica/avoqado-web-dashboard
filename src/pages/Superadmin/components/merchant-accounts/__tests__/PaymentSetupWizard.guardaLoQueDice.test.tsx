@@ -20,6 +20,9 @@ const red = vi.hoisted(() => ({
   pierde: null as string | null,
   /** Si está, la próxima alta de costo espera a que se resuelva. */
   espera: null as Promise<void> | null,
+  /** Si están, esa lectura espera a que se resuelvan. */
+  esperaResumen: null as Promise<void> | null,
+  esperaPlazos: null as Promise<void> | null,
   /** Procesador de cada cuenta (Blumon si no se dice). */
   proveedor: {} as Record<string, string>,
   /** Lo que el servidor contesta en `errors` (con 200) al asignar terminales a una cuenta. */
@@ -48,7 +51,10 @@ vi.mock('@/services/paymentProvider.service', () => {
     }
   return {
     paymentProviderAPI: {
-      getPaymentSetupSummary: async () => red.resumen,
+      getPaymentSetupSummary: async () => {
+        await red.esperaResumen
+        return red.resumen
+      },
       getMerchantAccountsList: async () => 
         [1, 2, 3].map(n => ({ id: `acc-${n}`, displayName: `Cuenta ${n}`, providerId: red.proveedor[`acc-${n}`] ?? 'prov-blumon' })),
       getAllPaymentProviders: async () => [
@@ -81,6 +87,7 @@ vi.mock('@/services/superadmin-organizations.service', () => ({
 }))
 vi.mock('@/services/settlementConfiguration.service', () => ({
   getSettlementConfigurations: async ({ merchantAccountId }: any) => {
+    await red.esperaPlazos
     const plazos = red.plazos[merchantAccountId]
     if (plazos === null) throw new Error('Network Error')
     return plazos ?? []
@@ -91,8 +98,11 @@ vi.mock('@/services/settlementConfiguration.service', () => ({
   },
 }))
 vi.mock('../wizard-steps/MerchantStep', () => ({
-  MerchantStep: ({ dispatch, allMerchants }: any) =>
-    allMerchants.flatMap((m: any) => [
+  MerchantStep: ({ dispatch, allMerchants, onCreando }: any) => [
+    <button key="creando" onClick={() => onCreando(true)}>
+      creando cuenta
+    </button>,
+    ...allMerchants.flatMap((m: any) => [
       <button key={m.id} onClick={() => dispatch({ type: 'SET_PRIMARY_MERCHANT', merchant: { mode: 'existing', merchantId: m.id, merchant: m } })}>
         principal {m.id}
       </button>,
@@ -107,6 +117,7 @@ vi.mock('../wizard-steps/MerchantStep', () => ({
         sólo {m.id}
       </button>,
     ]),
+  ],
 }))
 
 import { PaymentSetupWizard } from '../PaymentSetupWizard'
@@ -161,7 +172,7 @@ const organizacion = () => ({
   venuePricingStructures: [],
 })
 
-async function abrir() {
+async function abrir({ esperar = true } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={client}>
@@ -169,7 +180,7 @@ async function abrir() {
     </QueryClientProvider>,
   )
   const guardar = await screen.findByRole('button', { name: /Guardar/ })
-  await waitFor(() => expect(guardar).not.toBeDisabled())
+  if (esperar) await waitFor(() => expect(guardar).not.toBeDisabled())
 }
 async function ir(paso: string) {
   await act(async () => {
@@ -200,7 +211,7 @@ beforeEach(() => {
   red.terminalesConError = {}
   red.falla = null
   red.pierde = null
-  red.espera = null
+  red.espera = red.esperaResumen = red.esperaPlazos = null
   red.proveedor = {}
   red.costoIlegible.clear()
   red.plazos = { 'acc-1': PLAZOS }
@@ -479,6 +490,7 @@ describe('Wizard de Pagos · plazos por tarjeta', () => {
     await ir('Cuentas')
     fireEvent.click(screen.getByRole('button', { name: 'principal acc-2' }))
     await ir('Liquidación')
+    await screen.findByText('Crédito') // los plazos de la otra cuenta tardan en llegar
     fireEvent.change(diasDe('Crédito'), { target: { value: '4' } })
     await guardar()
     expect(hechas('bulkCreateSettlementConfigurations')[1][1]).toMatchObject({ merchantAccountId: 'acc-2' })
@@ -552,5 +564,103 @@ describe('Wizard de Pagos · un costo programado no es el de hoy', () => {
     await ir('Costos')
     expect((await debitoDe('Cuenta 1')).value).toBe('')
     expect(screen.getByText(/Hay un costo programado que empieza el 1 de enero de 2099/)).toBeInTheDocument()
+  })
+})
+
+// Codex r2: «Guardar» espera a que todo esté leído, y mientras guarda no se mueve nada.
+describe('Wizard de Pagos · no guarda ni dice lo que no leyó', () => {
+  const pendiente = () => {
+    let soltar!: () => void
+    const promesa = new Promise<void>(res => (soltar = res))
+    return { promesa, soltar: () => act(async () => soltar()) }
+  }
+  const boton = () => screen.getByRole('button', { name: /Guardar/ })
+
+  it('N1: no deja guardar mientras llegan los plazos; al llegar, guardar sin editar no los toca', async () => {
+    const { promesa, soltar } = pendiente()
+    red.esperaPlazos = promesa
+    red.plazos['acc-1'] = [plazo('DEBIT', 6, { cutoffTime: '18:00' })]
+    await abrir({ esperar: false })
+    await screen.findByText('principal acc-1')
+    expect(boton()).toBeDisabled()
+    await soltar()
+    await waitFor(() => expect(boton()).not.toBeDisabled())
+    await guardar()
+    expect(hechas('bulkCreateSettlementConfigurations')).toEqual([])
+  })
+
+  it('N2: mientras no llega la configuración no se puede capturar nada encima', async () => {
+    const { promesa, soltar } = pendiente()
+    red.esperaResumen = promesa
+    await abrir({ esperar: false })
+    await act(async () => {})
+    expect(screen.queryByText('principal acc-1')).toBeNull()
+    expect(boton()).toBeDisabled()
+    await soltar()
+    await screen.findByText('principal acc-1')
+  })
+
+  it('N3: si no se leyeron los plazos, ni «Resumen» ni el menú enseñan unos', async () => {
+    red.plazos['acc-1'] = null
+    await abrir()
+    expect(screen.queryByText('1-3 días')).toBeNull()
+    await ir('Resumen')
+    expect(screen.getByText(/No pudimos leer los plazos/)).toBeInTheDocument()
+    expect(screen.queryByText(/23:00/)).toBeNull()
+  })
+
+  it('N5: una terminal que nunca aceptó la cuenta no sale como que la conserva', async () => {
+    red.resumen.terminals = [{ id: 'T9', name: 'Barra', brand: 'NEXGO', type: 'TPV_ANDROID', assignedMerchantIds: [] }]
+    red.terminalesConError = { 'acc-2': ['Error asignando terminal T9: Cannot assign'] }
+    await abrir()
+    await ir('Terminales')
+    const cuenta2 = screen.getByText('Cuenta 2').closest('.rounded-2xl') as HTMLElement
+    fireEvent.click(within(cuenta2).getByRole('checkbox'))
+    expect((await guardar()).title).toBe('Se guardó, pero faltan terminales')
+    await ir('Cuentas')
+    fireEvent.click(screen.getByRole('button', { name: 'sólo acc-1' }))
+    await waitFor(() => expect(boton()).not.toBeDisabled())
+    const aviso = await guardar()
+    expect(aviso.title).toBe('Configuración guardada')
+    expect(aviso.description).not.toContain('Se dejó la cuenta')
+  })
+
+  it('N6: si no se sabe de qué procesador es la cuenta elegida, no le quita la suya a la terminal', async () => {
+    red.proveedor = { 'acc-1': 'prov-desconocido' }
+    red.resumen.terminals = [{ id: 'T9', name: 'Barra', brand: 'NEXGO', type: 'TPV_ANDROID', assignedMerchantIds: ['acc-vieja'] }]
+    await abrir()
+    fireEvent.click(screen.getByRole('button', { name: 'sólo acc-1' }))
+    await guardar()
+    expect(hechas('removeMerchantFromTerminal')).toEqual([])
+  })
+
+  it('N9: mientras se crea una cuenta no se puede guardar', async () => {
+    await abrir()
+    fireEvent.click(screen.getByRole('button', { name: 'creando cuenta' }))
+    expect(boton()).toBeDisabled()
+  })
+
+  it('N10: «Resumen» y el menú no anuncian costos ni plazos que no se van a escribir', async () => {
+    await abrir()
+    await ir('Costos')
+    await debitoDe('Cuenta 3') // siembra ceros para la cuenta sin costo
+    expect(screen.getByText('2 estructuras')).toBeInTheDocument()
+    await ir('Resumen')
+    expect(screen.queryByText(/estructuras? de costos$|SettlementConfigurations/)).toBeNull()
+    expect(screen.getByText(/sólo se escribe lo que cambiaste/)).toBeInTheDocument()
+  })
+
+  it('A1: mientras guarda tampoco se cambia de paso', async () => {
+    const { promesa, soltar } = pendiente()
+    red.espera = promesa
+    await abrir()
+    await ir('Costos')
+    fireEvent.change(await debitoDe('Cuenta 3'), { target: { value: '2.1' } })
+    await act(async () => {
+      fireEvent.click(boton())
+    })
+    expect(screen.getByRole('button', { name: /^Resumen/ })).toBeDisabled()
+    await soltar()
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Resumen/ })).not.toBeDisabled())
   })
 })
