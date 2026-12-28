@@ -105,7 +105,8 @@ describe('Conjuntos de permisos — casillas de una función que se prende por m
     for (const nombre of NOMBRES) expect(screen.getAllByText(nombre).length).toBeGreaterThan(0)
   })
 
-  // Codex r1 #1: el nivel de fábrica trae permisos de módulo; el conjunto nuevo se guardaba con casillas que el dueño no ve.
+  // Un conjunto nuevo lleva su nivel completo, se vea o no: es lo mismo que ya tiene ese puesto de fábrica y sin el módulo no abre
+  // nada. Si dependiera de los módulos de la sesión, uno creado con la página abierta desde antes quedaría mal guardado (r2 #4).
   const crearDesdeElNivel = async (nivel: RegExp) => {
     renderEditor(null)
     await userEvent.type(await screen.findByPlaceholderText(/Líder de Barra/, {}, ESPERA), 'Encargada')
@@ -116,31 +117,12 @@ describe('Conjuntos de permisos — casillas de una función que se prende por m
     await waitFor(() => expect(h.create).toHaveBeenCalled(), ESPERA)
     return h.create.mock.calls[0][1].permissions as string[]
   }
-  const deModulo = (l: string[]) =>
-    l.filter(p => /^(cash-out|goals|manual-sales|sale-verifications):|^inventory:org-manage$/.test(p)).sort()
-
-  it.each([
-    [/^Mejorado/, ['cash-out:read', 'cash-out:report', 'sale-verifications:approve', 'sale-verifications:review']],
-    [
-      /^Completo/,
-      [
-        'cash-out:manage',
-        'cash-out:read',
-        'cash-out:report',
-        'inventory:org-manage',
-        'sale-verifications:approve',
-        'sale-verifications:review',
-      ],
-    ],
-  ])('un conjunto nuevo desde %s no guarda lo que no se ve; con los módulos sí lo trae', async (nivel, conModulo) => {
+  it.each([/^Mejorado/, /^Completo/])('un conjunto nuevo desde %s guarda lo mismo con los módulos y sin ellos', async nivel => {
     const sin = await crearDesdeElNivel(nivel)
-    expect(deModulo(sin)).toEqual([])
     cleanup()
     h.create.mockClear()
     h.modules = new Set(['SERIALIZED_INVENTORY', 'WHITE_LABEL_DASHBOARD'])
-    const con = await crearDesdeElNivel(nivel)
-    expect(deModulo(con)).toEqual(conModulo)
-    // Lo demás del nivel es idéntico: sólo se quitó lo de módulo.
-    expect(con.filter(p => !conModulo.includes(p)).sort()).toEqual([...sin].sort())
+    expect(await crearDesdeElNivel(nivel)).toEqual(sin)
+    expect(sin).toContain('cash-out:read')
   })
 })

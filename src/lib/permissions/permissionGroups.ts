@@ -355,8 +355,8 @@ export function filterCategoriesByModules(superCategories: SuperCategory[], hasM
 }
 
 /**
- * Sin los permisos cuya casilla este negocio no ve por módulo: para lo que NACE de una lista de fábrica (un conjunto nuevo) y para
- * decir a qué da acceso un puesto. Nunca sobre lo ya guardado al editarlo: eso se conserva.
+ * Sin los permisos cuya casilla este negocio no ve por módulo. Sólo para DECIR a qué da acceso un puesto, nunca para guardar: la
+ * sesión puede traer los módulos de hace rato y la lista quedaría mal para siempre (hz:99e19f75:D27, auditoría r2 #4).
  */
 export function sinCasillasDeOtroModulo(permisos: readonly string[], hasModule: (moduleCode: string) => boolean): string[] {
   const escondidos = new Set<string>(
