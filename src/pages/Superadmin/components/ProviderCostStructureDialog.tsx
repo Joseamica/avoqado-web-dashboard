@@ -42,7 +42,7 @@ export const ProviderCostStructureDialog: React.FC<ProviderCostStructureDialogPr
   merchantAccountId: initialMerchantAccountId,
   onSave,
 }) => {
-  const { t } = useTranslation('venuePricing')
+  const { t } = useTranslation(['venuePricing', 'common'])
   const [loading, setLoading] = useState(false)
 
   // Fetch merchant accounts for dropdown
@@ -336,11 +336,11 @@ export const ProviderCostStructureDialog: React.FC<ProviderCostStructureDialogPr
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={loading}>
-              Cancel
+              {t('common:cancel')}
             </Button>
             <Button type="submit" disabled={loading}>
               {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              {costStructure ? 'Update Cost Structure' : 'Create Cost Structure'}
+              {t('common:save')}
             </Button>
           </DialogFooter>
         </form>
