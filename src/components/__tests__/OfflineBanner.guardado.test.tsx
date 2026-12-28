@@ -1,7 +1,7 @@
-// hz:dffff673:D9 · la franja de arriba dice qué pasa con un guardado que tarda o del que todavía no se sabe, y con algo pendiente no ofrece
-// «Reintentar», que recarga la página.
+// hz:dffff673:D9 · sin conexión y con un guardado del que todavía no se sabe, la franja dice qué va a pasar y no ofrece «Reintentar», que recarga la
+// página.
 import { render, screen } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { OfflineBanner } from '../OfflineBanner'
 
 const con = { isOnline: true, isServerReachable: true, isConnected: true, tarda: false, pendiente: false }
@@ -14,17 +14,9 @@ const pintar = (cambios: Partial<typeof con>) => {
 }
 
 describe('la franja y los guardados', () => {
-  beforeEach(() => vi.clearAllMocks())
-
   it('con conexión y nada raro: no hay franja', () => {
     expect(pintar({}).container).toBeEmptyDOMElement()
-    expect(pintar({ pendiente: true }).container).toBeEmptyDOMElement() // se está averiguando y todavía no tarda
-  })
-
-  it('con conexión y algo que tarda: lo dice sin alarmar y sin botones', () => {
-    pintar({ tarda: true })
-    expect(screen.getByRole('status')).toHaveTextContent('guardado.tarda')
-    expect(screen.queryByRole('button')).toBeNull()
+    expect(pintar({ pendiente: true, tarda: true }).container).toBeEmptyDOMElement() // eso lo dice un aviso (`avisosDeGuardado.ts`)
   })
 
   it.each([{ isOnline: false }, { isServerReachable: false }])(

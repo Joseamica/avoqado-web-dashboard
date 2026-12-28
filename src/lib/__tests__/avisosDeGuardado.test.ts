@@ -6,14 +6,21 @@ import { avisarDeGuardados } from '../avisosDeGuardado'
 
 const m = vi.hoisted(() => ({
   toast: vi.fn(),
+  quitar: vi.fn(),
+  tarda: false,
+  cambia: () => undefined as void,
   falla: (_mensaje: string) => undefined as void,
   sabe: (_d: Desenlace) => undefined as void,
 }))
-vi.mock('i18next', () => ({ default: { t: (clave: string) => clave } }))
+vi.mock('i18next', () => ({
+  default: { language: 'es', t: (clave: string, datos?: { hora: string }) => (datos ? `${clave} ${datos.hora}` : clave) },
+}))
 vi.mock('@/hooks/use-toast', () => ({ toast: m.toast }))
 vi.mock('@/api', () => ({
   guardados: {
     alFallar: (fn: typeof m.falla) => void (m.falla = fn),
+    subscribe: (fn: typeof m.cambia) => void (m.cambia = fn),
+    estado: () => ({ tarda: m.tarda, pendiente: false }),
     alSaberse: (fn: typeof m.sabe) => void (m.sabe = fn),
   },
 }))
@@ -21,7 +28,9 @@ vi.mock('@/api', () => ({
 const qc = new QueryClient()
 beforeEach(() => {
   vi.useFakeTimers()
-  m.toast.mockReset()
+  m.toast.mockReset().mockReturnValue({ dismiss: m.quitar })
+  m.quitar.mockReset()
+  m.tarda = false
   avisarDeGuardados(qc)
 })
 afterEach(() => {
@@ -45,17 +54,41 @@ describe('al soltar la pantalla', () => {
   })
 })
 
+describe('mientras tarda', () => {
+  // Como aviso y no como franja: la franja queda detrás de las ventanas, que es donde casi siempre se está guardando.
+  it('lo dice una vez y lo quita al terminar', () => {
+    m.cambia()
+    expect(m.toast).not.toHaveBeenCalled()
+    m.tarda = true
+    m.cambia()
+    m.cambia()
+    expect(m.toast).toHaveBeenCalledExactlyOnceWith({ title: 'guardado.tarda', duration: Infinity })
+    expect(m.quitar).not.toHaveBeenCalled()
+    m.tarda = false
+    m.cambia()
+    m.cambia()
+    expect(m.quitar).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('al saberse en qué quedó', () => {
+  const desde = new Date(2026, 11, 27, 15, 42).getTime()
+
   it.each([
-    [{ tipo: 'hecho', status: 201 }, 'llego', true, undefined],
-    [{ tipo: 'hecho', status: 400, mensaje: 'Ese nombre ya existe' }, 'conProblema', false, 'destructive'],
-    [{ tipo: 'cerrado' }, 'noLlego', false, 'destructive'],
-    [{ tipo: 'sin-saber' }, 'noSabemos', true, 'destructive'],
-  ] as const)('%o: lo dice hasta que lo cierren, y refresca sólo si pudo cambiar algo', (desenlace, texto, refresca, variant) => {
+    [{ desde, tipo: 'hecho', bien: true }, 'llego', true, undefined],
+    [{ desde, tipo: 'hecho', bien: false, mensaje: 'Ese nombre ya existe' }, 'conProblema', true, 'destructive'],
+    [{ desde, tipo: 'cerrado' }, 'noLlego', false, 'destructive'],
+    [{ desde, tipo: 'sin-saber' }, 'noSabemos', true, 'destructive'],
+  ] as const)('%o: dice cuál, hasta que lo cierren, y refresca si pudo cambiar algo', (desenlace, texto, refresca, variant) => {
     const refrescar = vi.spyOn(qc, 'invalidateQueries').mockResolvedValue()
     m.sabe(desenlace)
     const description = 'mensaje' in desenlace ? 'Ese nombre ya existe' : `guardado.${texto}Descripcion`
-    expect(m.toast).toHaveBeenCalledExactlyOnceWith({ title: `guardado.${texto}`, description, variant, duration: Infinity })
+    expect(m.toast).toHaveBeenCalledExactlyOnceWith({
+      title: expect.stringMatching(new RegExp(`^guardado\\.${texto} 0?3:42`)),
+      description,
+      variant,
+      duration: Infinity,
+    })
     expect(refrescar).toHaveBeenCalledTimes(refresca ? 1 : 0)
   })
 })

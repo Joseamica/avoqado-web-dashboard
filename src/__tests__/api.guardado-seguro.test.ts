@@ -25,7 +25,7 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers())
 
 describe('`api` guarda seguro', () => {
-  it('🔴 un PUT perdido ya no se repite a ciegas: pregunta por su número', async () => {
+  it('🔴 un PUT perdido ya no se repite a ciegas: se repite con su número', async () => {
     vi.useFakeTimers()
     const { default: api, getConnectionStatus } = await import('@/api')
     await api.get('/api/v1/dashboard/venues/v1')
@@ -33,8 +33,10 @@ describe('`api` guarda seguro', () => {
     const guardado = api.put('/api/v1/dashboard/venues/v1/products/p1', { price: 10 }).catch(e => e)
     await vi.advanceTimersByTimeAsync(1500)
     const urls = salieron.slice(1).map(c => new URL(c.url!, 'http://x').pathname)
-    expect(urls).toEqual(['/api/v1/dashboard/venues/v1/products/p1', '/api/v1/dashboard/envios/cerrar'])
-    expect(new Set(salieron.slice(1).map(c => AxiosHeaders.from(c.headers).get('Idempotency-Key'))).size).toBe(1)
+    expect(urls).toEqual(Array(2).fill('/api/v1/dashboard/una-vez/venues/v1/products/p1'))
+    const [uno, dos] = salieron.slice(1).map(c => AxiosHeaders.from(c.headers).get('Idempotency-Key'))
+    expect(uno).toMatch(/^envio_/)
+    expect(dos).toBe(`${uno}_sesion-a`)
     expect(getConnectionStatus()).toMatchObject({ isServerReachable: false, pendiente: true })
     await vi.advanceTimersByTimeAsync(46_000)
     expect((await guardado).response.data.code).toBe('GUARDADO_POR_CONFIRMAR')

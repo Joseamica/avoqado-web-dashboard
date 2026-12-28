@@ -81,7 +81,7 @@ export function QuickCreateRawMaterialSheet({ open, onOpenChange, initialName, o
   // Create mutation
   const createMutation = useMutation({
     mutationFn: (data: CreateRawMaterialDto) => rawMaterialsApi.create(venueId, data),
-    onSuccess: response => {
+    onSuccess: () => {
       // Invalidate cache so the ingredient list refreshes
       queryClient.invalidateQueries({ queryKey: ['rawMaterials', venueId] })
 
@@ -89,11 +89,6 @@ export function QuickCreateRawMaterialSheet({ open, onOpenChange, initialName, o
         title: t('rawMaterials.messages.created'),
         variant: 'default',
       })
-
-      // Pass the created material back to parent
-      onSuccess(response.data.data as RawMaterial)
-      onOpenChange(false)
-      reset()
     },
     onError: (error: any) => {
       toast({
@@ -121,11 +116,24 @@ export function QuickCreateRawMaterialSheet({ open, onOpenChange, initialName, o
       perishable: false,
     }
 
-    createMutation.mutate(payload)
+    createMutation.mutate(payload, {
+      onSuccess: response => {
+        // Pass the created material back to parent
+        onSuccess(response.data.data as RawMaterial)
+        onOpenChange(false)
+        reset()
+      },
+    })
+  }
+
+  // La respuesta puede llegar después de cerrar la ventana: soltarla aquí evita que cambie el ingrediente que la persona eligió mientras tanto.
+  const cambiarVentana = (abierta: boolean) => {
+    if (!abierta) createMutation.reset()
+    onOpenChange(abierta)
   }
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <Sheet open={open} onOpenChange={cambiarVentana}>
       <SheetContent side="right" className="sm:max-w-md">
         <SheetHeader>
           <SheetTitle className="flex items-center gap-2">

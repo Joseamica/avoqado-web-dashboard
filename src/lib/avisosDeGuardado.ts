@@ -2,6 +2,7 @@ import type { QueryClient } from '@tanstack/react-query'
 import i18n from 'i18next'
 import { guardados } from '@/api'
 import { toast } from '@/hooks/use-toast'
+import { getIntlLocale } from '@/utils/i18n-locale'
 
 /** Lo que tarda una pantalla en enseñar su propio error. */
 const YA_LO_DIJO_MS = 500
@@ -13,22 +14,29 @@ const YA_LO_DIJO_MS = 500
  * medio segundo después el motivo no está en la página, se dice aquí.
  */
 export function avisarDeGuardados(qc: QueryClient) {
+  // Como aviso y no en la franja de arriba: ésa queda detrás de las ventanas, que es donde casi siempre se está guardando.
+  let tarda: ReturnType<typeof toast> | undefined
+  guardados.subscribe(() => {
+    if (guardados.estado().tarda) tarda ??= toast({ title: i18n.t('guardado.tarda'), duration: Infinity })
+    else if (tarda) tarda = void tarda.dismiss()
+  })
   guardados.alFallar(mensaje => {
     setTimeout(() => {
       if (!document.body.textContent?.includes(mensaje)) toast({ title: mensaje, variant: 'destructive' })
     }, YA_LO_DIJO_MS)
   })
   guardados.alSaberse(d => {
-    const rechazado = d.tipo === 'hecho' && d.status >= 400
-    const texto = rechazado ? 'conProblema' : { hecho: 'llego', cerrado: 'noLlego', 'sin-saber': 'noSabemos' }[d.tipo]
+    const texto = d.tipo === 'hecho' ? (d.bien ? 'llego' : 'conProblema') : d.tipo === 'cerrado' ? 'noLlego' : 'noSabemos'
+    // La hora dice cuál: mientras tanto la persona pudo guardar otras cosas.
+    const hora = new Date(d.desde).toLocaleTimeString(getIntlLocale(i18n.language), { hour: 'numeric', minute: '2-digit' })
     toast({
-      title: i18n.t(`guardado.${texto}`),
+      title: i18n.t(`guardado.${texto}`, { hora }),
       description: (d.tipo === 'hecho' && d.mensaje) || i18n.t(`guardado.${texto}Descripcion`),
       variant: texto === 'llego' ? undefined : 'destructive',
       // Llega solo, minutos después de haber tocado «Guardar»: se queda hasta que la persona lo cierre.
       duration: Infinity,
     })
     // Pudo cambiar algo que ya está en pantalla.
-    if (d.tipo !== 'cerrado' && !rechazado) void qc.invalidateQueries()
+    if (d.tipo !== 'cerrado') void qc.invalidateQueries()
   })
 }

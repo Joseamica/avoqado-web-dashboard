@@ -1,5 +1,5 @@
 /**
- * hz:dffff673:D9 — si se pierde la respuesta de un guardado, el panel pregunta si llegó y dice la verdad. Aquí el SERVIDOR es de mentira pero hace lo
+ * hz:dffff673:D9 — si se pierde la respuesta de un guardado, el panel lo repite con el mismo número o pregunta si llegó, y dice la verdad. Aquí el SERVIDOR es de mentira pero hace lo
  * que hace el de verdad (`envioUnico.middleware.ts`): aparta cada número, contesta lo ya contestado y cierra los que no llegaron. Lo que se cuenta
  * al final de cada caso es `servidor.hechas`: cuántas veces se guardó de verdad.
  */
@@ -9,23 +9,26 @@ import { crearGuardadoSeguro, type Desenlace } from '../guardadoSeguro'
 
 const DESCUENTOS = '/api/v1/dashboard/venues/v1/discounts'
 const CERRAR = '/api/v1/dashboard/envios/cerrar'
-type Paso = 'bien' | 'pierde-la-respuesta' | 'no-llega' | 'se-cuelga-y-lo-hace' | 'se-corta-y-sigue-haciendolo' | 'html-502'
+type Paso = 'bien' | 'se-traga' | 'pierde-la-respuesta' | 'no-llega' | 'se-cuelga-y-lo-hace' | 'se-corta-y-sigue-haciendolo' | 'html-502'
 
 class Servidor {
   hechas: string[] = []
-  recibidas: Array<{ url: string; numero?: string; timeout?: number }> = []
+  recibidas: Array<{ url: string; numero?: string; timeout?: number; unaVez: boolean }> = []
   numeros = new Map<string, { estado: 'hecho' | 'en-curso' | 'cerrado'; status: number; data: string }>()
   guion: Paso[] = []
   red = true
   sesion: string | null = 'sesion-a'
   contesta = 201
-  anterior = false // una versión que no conoce los números
+  lecturas = 200
+  anterior = false // una versión que no conoce ni los números ni `/una-vez`
   terminar: Array<() => void> = []
 
   mandar = (config: InternalAxiosRequestConfig): Promise<any> =>
     new Promise((ok, mal) => {
-      const url = config.url!
-      const numero = AxiosHeaders.from(config.headers).get('Idempotency-Key') as string | undefined
+      const unaVez = config.url!.includes('/dashboard/una-vez/')
+      const url = config.url!.replace('/una-vez/', '/')
+      const llave = AxiosHeaders.from(config.headers).get('Idempotency-Key') as string | undefined
+      const [, numero = llave, huella] = /^(envio_[0-9a-f-]+)(?:_(.+))?$/.exec(llave ?? '') ?? []
       const sinRed = () => mal(new AxiosError('Network Error', AxiosError.ERR_NETWORK, config))
       const responder = (status: number, data: string, estado?: string, tipo = 'application/json') => {
         const headers: Record<string, string> = { 'content-type': tipo }
@@ -39,7 +42,8 @@ class Servidor {
         )
       }
       if (!this.red) return void setTimeout(sinRed, 10)
-      this.recibidas.push({ url, numero, timeout: config.timeout })
+      this.recibidas.push({ url, numero, timeout: config.timeout, unaVez })
+      if (this.anterior && unaVez) return responder(404, 'Cannot POST', undefined, 'text/html')
 
       if (url === CERRAR) {
         if (this.anterior) return responder(404, '{"message":"Not found"}')
@@ -49,14 +53,25 @@ class Servidor {
         const estado = n?.estado ?? 'cerrado'
         return responder(409, '{"message":"x"}', estado)
       }
-      if (config.method === 'get') return responder(200, '[]')
+      if (config.method === 'get') return responder(this.lecturas, '[]')
 
       const paso = this.guion.shift() ?? 'bien'
       if (paso === 'no-llega') return void setTimeout(sinRed, 10)
+      if (paso === 'se-traga') {
+        return void setTimeout(() => mal(new AxiosError('timeout', AxiosError.ECONNABORTED, config)), config.timeout || 1e9)
+      }
+      if (huella && huella !== this.sesion) return responder(409, '{"message":"x"}', 'ajeno')
+      const ya = unaVez && this.numeros.get(numero!)
+      if (ya) return ya.estado === 'hecho' ? responder(ya.status, ya.data, 'hecho') : responder(409, '{"message":"x"}', ya.estado)
       if (paso === 'html-502') return responder(502, '<html>Bad gateway</html>', undefined, 'text/html')
       const hacer = () => {
         this.hechas.push(`${config.method} ${url} ${config.data ?? ''}`.trim())
-        const data = this.contesta < 400 ? `{"id":${this.hechas.length}}` : '{"message":"Ese nombre ya existe"}'
+        const data =
+          this.contesta === 207
+            ? '{"success":false}'
+            : this.contesta < 400
+              ? `{"id":${this.hechas.length}}`
+              : '{"message":"Ese nombre ya existe"}'
         if (numero) this.numeros.set(numero, { estado: 'hecho', status: this.contesta, data })
         return data
       }
@@ -78,13 +93,15 @@ let api: ReturnType<typeof axios.create>
 let sabidos: Desenlace[]
 let alcanzable: ReturnType<typeof vi.fn<(si: boolean) => void>>
 let abiertos = 0
+let vivo = 0
 
-const abrirPanel = () => {
+const abrirPanel = ({ otraPestana = false } = {}) => {
   sabidos = []
   alcanzable = vi.fn()
-  const yo = ++abiertos // al recargar, lo que hacía la página anterior muere con ella
+  if (!otraPestana) vivo = ++abiertos // al recargar, lo que hacía la página anterior muere con ella
+  const yo = vivo
   seguro = crearGuardadoSeguro({
-    mandar: config => (yo === abiertos ? servidor.mandar(config) : new Promise(() => undefined)),
+    mandar: config => (yo === vivo ? servidor.mandar(config) : new Promise(() => undefined)),
     base: { withCredentials: true },
     traeProteccion: config => !!AxiosHeaders.from(config.headers).get('Idempotency-Key'),
     alcanzable,
@@ -123,6 +140,7 @@ describe('cuando todo va bien', () => {
     await pasan(1)
     expect(g.valor).toMatchObject({ status: 201, data: { id: 1 } })
     expect(ultima().numero).toMatch(/^envio_[0-9a-f-]{36}$/)
+    expect(ultima().unaVez).toBe(true)
     expect([servidor.hechas.length, seguro.estado(), sessionStorage.length]).toEqual([1, { tarda: false, pendiente: false }, 0])
   })
 
@@ -158,14 +176,22 @@ describe('se pierde la respuesta', () => {
     expect(g.error.response).toMatchObject({ status: 400, data: { message: 'Ese nombre ya existe' } })
   })
 
-  it.each(['no-llega', 'html-502'] as const)('%s: lo cierra y lo manda otra vez con otro número; queda uno', async paso => {
+  it.each(['no-llega', 'html-502'] as const)('%s: lo manda otra vez con el mismo número; queda uno', async paso => {
     servidor.guion = [paso]
     const g = crear()
     await pasan(3)
     expect(g.valor).toMatchObject({ status: 201 })
     expect(servidor.hechas).toHaveLength(1)
     const numeros = servidor.recibidas.filter(r => r.url === DESCUENTOS).map(r => r.numero)
-    expect(new Set(numeros).size).toBe(2)
+    expect([numeros.length, new Set(numeros).size]).toEqual([2, 1])
+  })
+
+  it('se la traga la red sin decir nada: se repite antes de los 45 s y queda uno', async () => {
+    servidor.guion = ['se-traga']
+    const g = crear()
+    await pasan(25)
+    expect(g.valor).toMatchObject({ status: 201 })
+    expect(servidor.hechas).toHaveLength(1)
   })
 
   it('20 s sin red: se resuelve solo al volver, sin esperar a la siguiente vuelta', async () => {
@@ -182,9 +208,19 @@ describe('se pierde la respuesta', () => {
     expect(servidor.hechas).toHaveLength(1)
   })
 
-  it('una versión anterior del SERVIDOR no sabe contestar: no lo repite y lo dice', async () => {
+  it('regresó la versión anterior antes de guardar: sale como hoy, sin número, y nunca se repite solo', async () => {
+    servidor.anterior = true
     servidor.guion = ['pierde-la-respuesta']
     const g = crear()
+    await pasan(60)
+    expect([g.error.code, g.error.response]).toEqual(['ERR_NETWORK', undefined])
+    expect([ultima().unaVez, ultima().numero, servidor.hechas.length]).toEqual([false, undefined, 1])
+  })
+
+  it('regresó la versión anterior después: no lo repite y lo dice', async () => {
+    servidor.guion = ['pierde-la-respuesta']
+    const g = crear()
+    await pasan(0.005)
     servidor.anterior = true
     await pasan(5)
     expect(g.error.response).toMatchObject({ status: 503, data: { code: 'GUARDADO_SIN_SABER' } })
@@ -210,8 +246,21 @@ describe('más de 45 s sin saber', () => {
     await pasan(120)
     servidor.red = true
     await pasan(31)
-    expect(sabidos).toMatchObject([{ tipo: 'hecho', status: 201 }])
+    expect(sabidos).toMatchObject([{ tipo: 'hecho', bien: true, desde: expect.any(Number) }])
     expect([servidor.hechas.length, seguro.estado().pendiente, sessionStorage.length]).toEqual([1, false, 0])
+  })
+
+  it('sí llegó, pero no salió bien (rechazo, o un 207 con algo que falló): lo dice', async () => {
+    servidor.contesta = 409
+    await cortar('pierde-la-respuesta')
+    servidor.red = true
+    await pasan(6)
+    expect(sabidos).toMatchObject([{ tipo: 'hecho', bien: false, mensaje: 'Ese nombre ya existe' }])
+    servidor.contesta = 207
+    await cortar('pierde-la-respuesta')
+    servidor.red = true
+    await pasan(6)
+    expect(sabidos[1]).toMatchObject({ tipo: 'hecho', bien: false })
   })
 
   it('no había llegado: dice que no se guardó y NO lo manda por su cuenta', async () => {
@@ -277,17 +326,34 @@ describe('no manda otra vez lo que ya no corresponde', () => {
     expect(servidor.hechas).toHaveLength(1)
   })
 
-  it('entró otra persona en otra pestaña: no lo manda a su nombre', async () => {
+  it('entró otra persona en otra pestaña, y este panel no lo sabe: no se hace a su nombre', async () => {
     servidor.guion = ['no-llega']
     const g = crear()
     servidor.sesion = 'sesion-b'
-    await pasan(3)
+    await pasan(4)
     expect(g.error.response.data.code).toBe('GUARDADO_NO_LLEGO')
     expect(servidor.hechas).toHaveLength(0)
   })
 })
 
 describe('guardar otra vez en el mismo lugar', () => {
+  it('un intermediario caído no hace olvidar que hay uno por averiguar', async () => {
+    servidor.guion = ['pierde-la-respuesta']
+    crear()
+    await pasan(0.05)
+    servidor.red = false
+    await pasan(46)
+    servidor.red = true
+    servidor.sesion = null
+    servidor.lecturas = 502
+    void api.get('/api/v1/dashboard/venues/v1').catch(() => undefined)
+    servidor.sesion = 'sesion-a'
+    const dos = crear()
+    await pasan(1)
+    expect(dos.error.response.data.code).toBe('GUARDADO_ANTERIOR_LLEGO')
+    expect(servidor.hechas).toHaveLength(1)
+  })
+
   it('mientras el anterior se averigua y sí había llegado: el segundo no sale; el tercero, sí', async () => {
     servidor.guion = ['pierde-la-respuesta']
     const uno = crear('SKU-1')
@@ -368,6 +434,24 @@ describe('recargar a medio guardado', () => {
   })
 })
 
+describe('la misma pestaña duplicada a medio guardado', () => {
+  it.each([0, 0.5, 1.5])('las dos dicen lo mismo (la copia abre a los %s s)', async cuando => {
+    servidor.guion = ['no-llega']
+    const original = crear()
+    await pasan(0.005)
+    const copia = sessionStorage.getItem('guardados-pendientes')!
+    await pasan(cuando)
+    sessionStorage.setItem('guardados-pendientes', copia)
+    abrirPanel({ otraPestana: true })
+    void api.get('/api/v1/dashboard/venues/v1')
+    await pasan(8)
+    const llego = servidor.hechas.length === 1
+    expect(original.lista).toBe(true)
+    expect(original.valor?.status === 201).toBe(llego)
+    expect(sabidos).toMatchObject([{ tipo: llego ? 'hecho' : 'cerrado' }])
+  })
+})
+
 describe('lo que sale igual que hoy', () => {
   it('un SERVIDOR sin el aviso: sin número, y el error de red llega como siempre', async () => {
     servidor.sesion = null
@@ -386,6 +470,7 @@ describe('lo que sale igual que hoy', () => {
     ['que se puede cancelar', DESCUENTOS, { signal: new AbortController().signal }, {}],
     ['marcado repetible', DESCUENTOS, { repetible: true }, {}],
     ['marcado no repetible', DESCUENTOS, { repetible: false }, {}],
+    ['con el reintento apagado (`_retry`)', DESCUENTOS, { _retry: true }, {}],
     ['de fondo', DESCUENTOS, { deFondo: true }, {}],
     ['con su contraseña', DESCUENTOS, { conCredencial: true }, {}],
     ['que baja un archivo', DESCUENTOS, { responseType: 'blob' }, {}],
@@ -423,7 +508,27 @@ describe('lo que sale igual que hoy', () => {
   })
 })
 
+it('sin HTTPS no hay `randomUUID`: se guarda igual', async () => {
+  vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) })
+  const g = crear()
+  await pasan(1)
+  vi.unstubAllGlobals()
+  expect(g.valor).toMatchObject({ status: 201 })
+  expect(ultima().numero).toMatch(/^envio_[0-9a-f]{32}$/)
+})
+
 describe('lo que ve la persona mientras tanto', () => {
+  it('al soltar la pantalla ya no dice que «sigue en eso»', async () => {
+    servidor.guion = ['pierde-la-respuesta']
+    crear()
+    await pasan(0.05)
+    servidor.red = false
+    await pasan(40)
+    expect(seguro.estado()).toEqual({ tarda: true, pendiente: true })
+    await pasan(10)
+    expect(seguro.estado()).toEqual({ tarda: false, pendiente: true })
+  })
+
   it('a los 8 s avisa que tarda; al terminar se quita', async () => {
     servidor.guion = ['se-cuelga-y-lo-hace']
     crear()
