@@ -39,7 +39,7 @@ let reembolso: () => Promise<unknown>
 const llamadas = (final: string) => post.mock.calls.filter(([url]) => String(url).endsWith(final)).map(([, cuerpo]) => cuerpo)
 
 function mount(over: Partial<React.ComponentProps<typeof IssueRefundSheet>> = {}, cliente = new QueryClient()) {
-  return render(
+  const ventana = (props: typeof over) => (
     <QueryClientProvider client={cliente}>
       <IssueRefundSheet
         venueId="v1"
@@ -52,10 +52,12 @@ function mount(over: Partial<React.ComponentProps<typeof IssueRefundSheet>> = {}
         open
         onOpenChange={() => {}}
         onRefunded={() => {}}
-        {...over}
+        {...props}
       />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   )
+  const { rerender, ...resto } = render(ventana(over))
+  return { ...resto, rerender: (props: typeof over) => rerender(ventana(props)) }
 }
 const siguiente = () => screen.getAllByRole('button', { name: 'Reembolsar productos' }).pop()!
 const reembolsar = () => screen.getByRole('button', { name: /^Reembolsar( \$|$)/ })
@@ -152,6 +154,19 @@ describe('Reembolsar un producto pagado en varios cobros', () => {
     await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: 'Reembolso anotado' }))
   })
 
+  it('un vale que el negocio cuenta como efectivo sale de la caja: lo dice el SERVIDOR, no el nombre del medio', async () => {
+    const conVale = vista()
+    Object.assign(conVale.parts[0], { method: 'OTHER', label: 'Vales', fromDrawer: true })
+    previa = async () => ({ data: { data: conVale } })
+    const user = userEvent.setup()
+    mount({ caso: 'POR_FUERA' })
+    await hastaConfirmar(user)
+    expect(screen.getByText('Sale de la caja.')).toBeInTheDocument()
+    expect(screen.queryByText('Devuélveselo tú por ese mismo medio.')).toBeNull()
+    await user.click(reembolsar())
+    await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: 'Reembolso emitido' }))
+  })
+
   it('la propina la dice el SERVIDOR; quitarla no vuelve a preguntar y sale en cero', async () => {
     previa = async () => ({ data: { data: vista(30000, 50000, 2000) } })
     const user = userEvent.setup()
@@ -187,12 +202,53 @@ describe('Reembolsar un producto pagado en varios cobros', () => {
     await hastaConfirmar(user)
     previa = async () => ({ data: { data: vista(10000, 70000) } })
     await user.click(reembolsar())
-    await waitFor(() => expect(screen.getByText('$700.00')).toBeInTheDocument())
+    await waitFor(() => expect(siguiente()).toBeEnabled())
     expect(toast.mock.calls[0][0].description).toBe('Lo que queda por devolver cambió.')
+    expect(llamadas('/refund')).toHaveLength(1)
+    await user.click(siguiente())
+    expect(screen.getByText('$700.00')).toBeInTheDocument()
     reembolso = async () => ({ data: {} })
     await user.click(reembolsar())
     await waitFor(() => expect(llamadas('/refund')).toHaveLength(2))
     expect(llamadas('/refund')[1].parts.map((p: any) => p.saleCents)).toEqual([10000, 70000])
+  })
+
+  // La otra caja pudo reembolsar por importe sin que cambie de qué cobro sale cada peso: sólo lo delata la lista de cuando se abrió la ventana.
+  const YA_HAY_OTRO = 'Mientras capturabas se registró otra devolución: revísala.'
+  it.each([
+    ['repartido', vista().parts, 800],
+    ['de un solo cobro', [vista().parts[0]], 300],
+  ])('%s: manda los reembolsos de cuando se abrió aunque se recalcule; si otra caja hizo uno, avisa y se cierra', async (_caso, parts, precio) => {
+    previa = async () => ({ data: { data: { ...vista(), parts } } })
+    reembolso = async () => Promise.reject(rechazo(409, YA_HAY_OTRO, 'PACK_NEW_REFUND'))
+    const onOpenChange = vi.fn()
+    const user = userEvent.setup()
+    const props = { orderItems: [{ ...chamarra, unitPrice: precio, total: precio }], orderHref: '/orders/o1', onOpenChange }
+    const { rerender } = mount({ ...props, devolucionesDelFolio: ['r1'] })
+    rerender({ ...props, devolucionesDelFolio: ['r1', 'el-de-otra-caja'] })
+    await hastaConfirmar(user)
+    await user.click(reembolsar())
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+    expect(llamadas('/refund')).toHaveLength(1)
+    expect(llamadas('/refund')[0].devolucionesDelFolioVistas).toEqual(['r1'])
+    expect(toast.mock.calls[0][0]).toMatchObject({ description: YA_HAY_OTRO, action: { props: { altText: 'Ver la cuenta' } } })
+  })
+
+  it('por importe también las manda; con un SERVIDOR de antes, que no las da, no inventa nada', async () => {
+    const user = userEvent.setup()
+    const porImporte = async (props: Partial<React.ComponentProps<typeof IssueRefundSheet>>) => {
+      const { unmount } = mount(props)
+      await user.click(screen.getByRole('button', { name: 'Reembolsos por importe' }))
+      await user.type(screen.getByRole('textbox'), '80')
+      await user.selectOptions(screen.getByRole('combobox'), 'OTHER')
+      await user.click(reembolsar())
+      await waitFor(() => expect(llamadas('/refund').length).toBeGreaterThan(0))
+      unmount()
+      return llamadas('/refund').pop()
+    }
+    expect(await porImporte({ devolucionesDelFolio: [] })).toMatchObject({ amount: 8000, devolucionesDelFolioVistas: [] })
+    post.mockClear()
+    expect(await porImporte({})).not.toHaveProperty('devolucionesDelFolioVistas')
   })
 
   it('si falta una tarjeta de la terminal, lo dice y no deja avanzar', async () => {
@@ -220,11 +276,12 @@ describe('Reembolsar un producto pagado en varios cobros', () => {
   it('lo que cabe en este cobro se reembolsa como siempre aunque el reparto no conteste', async () => {
     previa = async () => Promise.reject(new Error('timeout'))
     const user = userEvent.setup()
-    mount({ orderItems: [{ ...chamarra, unitPrice: 200, total: 200 }] })
+    mount({ orderItems: [{ ...chamarra, unitPrice: 200, total: 200 }], devolucionesDelFolio: ['r1'] })
     await hastaConfirmar(user)
     await user.click(reembolsar())
     await waitFor(() => expect(llamadas('/refund')).toHaveLength(1))
     expect(llamadas('/refund')[0]).not.toHaveProperty('parts')
+    expect(llamadas('/refund')[0].devolucionesDelFolioVistas).toEqual(['r1'])
   })
 
   it('lo que cabe en este cobro sale de este cobro, aunque él no pueda repartirse con los demás', async () => {
