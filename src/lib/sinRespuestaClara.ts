@@ -17,8 +17,11 @@ export function motivoDelPanel(error: unknown): string | undefined {
   return typeof data?.code === 'string' && data.code.startsWith('GUARDADO_') ? data.message : undefined
 }
 
-/** No hubo respuesta, y lo que contestó `guardadoSeguro.ts` es que todavía no se sabe si se guardó. Un 5xx del SERVIDOR no entra aquí. */
+/** No hubo respuesta, o lo que contestó `guardadoSeguro.ts` no es un «no se guardó»: no se sabe, o sí llegó. Un 5xx del SERVIDOR no entra aquí. */
 export function guardadoSinConfirmar(error: unknown): boolean {
   const respuesta = (error as { response?: { data?: { code?: unknown } } }).response
-  return !respuesta || respuesta.data?.code === 'GUARDADO_POR_CONFIRMAR' || respuesta.data?.code === 'GUARDADO_SIN_SABER'
+  return !respuesta || ['GUARDADO_POR_CONFIRMAR', 'GUARDADO_SIN_SABER', 'GUARDADO_SI_LLEGO'].includes(String(respuesta.data?.code))
 }
+
+/** El panel ya esperó y no supo si éste quedó: en una cadena, mandar los que siguen sería esperar otros 5 minutos por cada uno. */
+export const sigueEnDuda = (error: unknown): boolean => motivoDelPanel(error) !== undefined && guardadoSinConfirmar(error)

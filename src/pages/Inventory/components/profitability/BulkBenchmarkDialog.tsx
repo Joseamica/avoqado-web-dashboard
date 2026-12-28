@@ -17,6 +17,7 @@ import { AddTokensDialog } from '@/pages/Settings/components/AddTokensDialog'
 import api from '@/api'
 import type { DerivedRow } from '../../types/profitability'
 import { motivoDelError } from '@/lib/motivoDelError'
+import { sigueEnDuda } from '@/lib/sinRespuestaClara'
 
 interface Props {
   open: boolean
@@ -241,8 +242,12 @@ export function BulkBenchmarkDialog({ open, onOpenChange, rows }: Props) {
         try {
           await updateProduct(venueId, r.productId, { price: r.medianEstimate! } as any)
           applied.push(r.productId)
-        } catch {
+        } catch (error) {
           failed.push(r.productId)
+          if (sigueEnDuda(error)) {
+            failed.push(...eligibleApplies.slice(applied.length + failed.length).map(x => x.productId))
+            break
+          }
         }
       }
       return { applied, failed }

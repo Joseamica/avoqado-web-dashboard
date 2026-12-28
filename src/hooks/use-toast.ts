@@ -136,10 +136,6 @@ function dispatch(action: Action) {
 
 type Toast = Omit<ToasterToast, 'id'>
 
-let sobra = (_aviso: Toast) => false
-/** Avisos que ya dice otro que se queda (`avisosDeGuardado.ts`): no salen. */
-export const callarAvisos = (fn: typeof sobra) => void (sobra = fn)
-
 function toast({ ...props }: Toast) {
   const id = genId()
 
@@ -149,7 +145,6 @@ function toast({ ...props }: Toast) {
       toast: { ...props, id },
     })
   const dismiss = () => dispatch({ type: actionTypes.DISMISS_TOAST, toastId: id })
-  if (sobra(props)) return { id, dismiss, update }
 
   dispatch({
     type: actionTypes.ADD_TOAST,

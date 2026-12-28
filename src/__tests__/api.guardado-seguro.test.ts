@@ -38,7 +38,7 @@ describe('`api` guarda seguro', () => {
     expect(uno).toMatch(/^envio_/)
     expect(dos).toBe(`${uno}_sesion-a`)
     expect(getConnectionStatus()).toMatchObject({ isServerReachable: false, pendiente: true })
-    await vi.advanceTimersByTimeAsync(46_000)
+    await vi.advanceTimersByTimeAsync(5 * 60_000)
     expect((await guardado).response.data.code).toBe('GUARDADO_POR_CONFIRMAR')
   })
 

@@ -184,16 +184,24 @@ describe('ProductGroupDialog', () => {
     expect(avisos.toast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive', title: 'variantesTabla.algunasFallaron' }))
   })
 
-  // Codex código r4 #2: «1 variante no se guardó» sin saberlo.
-  it('si de la única que se mandó todavía no se sabe, su renglón lo dice y no se cuenta como fallada', async () => {
+  // Codex código r4 #2: «1 variante no se guardó» sin saberlo. Y dirección r1 #3: seguía con la siguiente, otros 5 minutos sin conexión.
+  it('si de la primera no se supo, su renglón lo dice, no se cuenta como fallada y no se manda la segunda', async () => {
+    const m = { ...familia.variants[0], id: 'p2', name: 'Playera · M', sku: 'PL-M', values: ['M'] }
+    grupos.getProductGroup.mockResolvedValue({ ...familia, variants: [familia.variants[0], m] })
     menu.updateProduct.mockRejectedValue({
       response: { status: 503, data: { code: 'GUARDADO_POR_CONFIRMAR', message: 'No pudimos confirmar si se guardó.' } },
     })
     pintar()
-    fireEvent.change(await screen.findByLabelText('variantesTabla.precio'), { target: { value: '249' } })
+    await waitFor(() => expect(screen.getAllByLabelText('variantesTabla.precio')).toHaveLength(2))
+    screen.getAllByLabelText('variantesTabla.precio').forEach(p => fireEvent.change(p, { target: { value: '249' } }))
     fireEvent.click(screen.getByRole('button', { name: 'variantesTabla.guardar' }))
     expect(await screen.findByText('No pudimos confirmar si se guardó.')).toBeInTheDocument()
-    expect(avisos.toast).not.toHaveBeenCalled()
+    expect(menu.updateProduct).toHaveBeenCalledTimes(1)
+    // La segunda sí se sabe: no se guardó. Conserva lo que tecleó y lo dice.
+    expect(screen.getByText('common:guardado.NO_LLEGO')).toBeInTheDocument()
+    expect(screen.getAllByLabelText('variantesTabla.precio')[1]).toHaveValue(249)
+    expect(avisos.toast).toHaveBeenCalledTimes(1)
+    expect(avisos.toast).toHaveBeenCalledWith({ variant: 'destructive', title: 'variantesTabla.algunasFallaron' })
   })
 
   it('un error del catálogo maestro no felicita ni marca el renglón (su aviso ya salió)', async () => {

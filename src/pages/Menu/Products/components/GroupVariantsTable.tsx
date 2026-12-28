@@ -11,7 +11,7 @@ import { useInvalidarCatalogo } from '@/features/product-variants/hooks'
 import { useMasterCatalogError } from '@/features/master-catalog/use-master-catalog-error'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
-import { guardadoSinConfirmar } from '@/lib/sinRespuestaClara'
+import { guardadoSinConfirmar, sigueEnDuda } from '@/lib/sinRespuestaClara'
 import { updateProduct } from '@/services/menu.service'
 import type { ProductGroupDetail } from '@/types/productGroup'
 import { VariantRowActions } from './VariantRowActions'
@@ -81,10 +81,15 @@ export function GroupVariantsTable({
       const nuevasFallas: Record<string, string> = {}
       const guardadas: string[] = []
       let sinSaber = 0
+      let parar = false
       for (const { v, r } of pendientes) {
         if ('problema' in r) {
           // `in` y no `!r.ok`: con `strict: false` TS no estrecha la unión por veracidad de `ok`.
           nuevasFallas[v.id] = t(`variantesTabla.problema.${r.problema}`)
+          continue
+        }
+        if (parar) {
+          nuevasFallas[v.id] = t('common:guardado.NO_LLEGO')
           continue
         }
         try {
@@ -95,6 +100,7 @@ export function GroupVariantsTable({
           if (handleMasterCatalogError(error)) return { nuevasFallas, guardadas, sinSaber, detenido: true }
           nuevasFallas[v.id] = mensaje(error)
           if (guardadoSinConfirmar(error)) sinSaber++
+          parar = sigueEnDuda(error)
         }
       }
       return { nuevasFallas, guardadas, sinSaber, detenido: false }

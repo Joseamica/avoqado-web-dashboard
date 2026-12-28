@@ -5,6 +5,7 @@ import { AlertTriangle, HandCoins, Info, Landmark, Percent, Receipt, TrendingDow
 
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { falloDeCarga } from '@/lib/falloDeCarga'
+import { motivoDelPanel } from '@/lib/sinRespuestaClara'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -68,6 +69,8 @@ export function RetencionCard({ period, enabled, sociedad }: { period: string; e
   const [note, setNote] = useState('')
   // Sin la lectura, lo que se guarde serían ceros encima de lo real: el SERVIDOR reemplaza.
   const lecturaLista = query.data !== undefined
+  // Lo que se escriba mientras se guarda se perdería al volver a leer lo guardado.
+  const bloqueado = !enabled || !lecturaLista || mutation.isPending
 
   // Hidrata desde el servidor al llegar el dato / cambiar de periodo.
   useEffect(() => {
@@ -87,7 +90,7 @@ export function RetencionCard({ period, enabled, sociedad }: { period: string; e
       },
       {
         onSuccess: () => toast({ title: t('isr.retencion.saved') }),
-        onError: () => toast({ title: t('isr.retencion.saveError'), variant: 'destructive' }),
+        onError: e => toast({ title: motivoDelPanel(e) ?? t('isr.retencion.saveError'), variant: 'destructive' }),
       },
     )
   }
@@ -112,7 +115,7 @@ export function RetencionCard({ period, enabled, sociedad }: { period: string; e
               min={0}
               step="0.01"
               placeholder="0.00"
-              disabled={!enabled || !lecturaLista}
+              disabled={bloqueado}
               value={isr ?? ''}
               onChange={e => setIsr(parsePesos(e.target.value))}
               className="h-10"
@@ -127,7 +130,7 @@ export function RetencionCard({ period, enabled, sociedad }: { period: string; e
               min={0}
               step="0.01"
               placeholder="0.00"
-              disabled={!enabled || !lecturaLista}
+              disabled={bloqueado}
               value={iva ?? ''}
               onChange={e => setIva(parsePesos(e.target.value))}
               className="h-10"
@@ -142,7 +145,7 @@ export function RetencionCard({ period, enabled, sociedad }: { period: string; e
             type="text"
             maxLength={300}
             placeholder={t('isr.retencion.notePlaceholder')}
-            disabled={!enabled || !lecturaLista}
+            disabled={bloqueado}
             value={note}
             onChange={e => setNote(e.target.value)}
             className="h-10"
@@ -153,7 +156,7 @@ export function RetencionCard({ period, enabled, sociedad }: { period: string; e
           <p className="text-xs text-muted-foreground">
             {lecturaLista && (query.data?.hasEntry ? t('isr.retencion.captured') : t('isr.retencion.notCaptured'))}
           </p>
-          <Button size="sm" onClick={onSave} disabled={!enabled || !lecturaLista || mutation.isPending} data-tour="isr-retencion-save">
+          <Button size="sm" onClick={onSave} disabled={bloqueado} data-tour="isr-retencion-save">
             {mutation.isPending ? t('isr.retencion.saving') : t('isr.retencion.save')}
           </Button>
         </div>
@@ -175,6 +178,7 @@ export function PerdidasCard({ enabled }: { enabled: boolean }) {
   const [note, setNote] = useState('')
   // Sin la lectura, lo que se guarde sería un saldo en cero encima del real: el SERVIDOR reemplaza.
   const lecturaLista = query.data !== undefined
+  const bloqueado = !enabled || !lecturaLista || mutation.isPending
 
   useEffect(() => {
     const d = query.data
@@ -187,7 +191,7 @@ export function PerdidasCard({ enabled }: { enabled: boolean }) {
       { pendingCents: Math.round((saldo ?? 0) * 100), note: note.trim() || null },
       {
         onSuccess: () => toast({ title: t('isr.perdidas.saved') }),
-        onError: () => toast({ title: t('isr.perdidas.saveError'), variant: 'destructive' }),
+        onError: e => toast({ title: motivoDelPanel(e) ?? t('isr.perdidas.saveError'), variant: 'destructive' }),
       },
     )
   }
@@ -213,7 +217,7 @@ export function PerdidasCard({ enabled }: { enabled: boolean }) {
               min={0}
               step="0.01"
               placeholder="0.00"
-              disabled={!enabled || !lecturaLista}
+              disabled={bloqueado}
               value={saldo ?? ''}
               onChange={e => setSaldo(parsePesos(e.target.value))}
               className="h-10"
@@ -228,7 +232,7 @@ export function PerdidasCard({ enabled }: { enabled: boolean }) {
               type="text"
               maxLength={300}
               placeholder={t('isr.perdidas.notePlaceholder')}
-              disabled={!enabled || !lecturaLista}
+              disabled={bloqueado}
               value={note}
               onChange={e => setNote(e.target.value)}
               className="h-10"
@@ -239,7 +243,7 @@ export function PerdidasCard({ enabled }: { enabled: boolean }) {
           <p className="text-xs text-muted-foreground">
             {lecturaLista && (query.data?.hasEntry ? t('isr.perdidas.captured') : t('isr.perdidas.notCaptured'))}
           </p>
-          <Button size="sm" onClick={onSave} disabled={!enabled || !lecturaLista || mutation.isPending}>
+          <Button size="sm" onClick={onSave} disabled={bloqueado}>
             {mutation.isPending ? t('isr.perdidas.saving') : t('isr.perdidas.save')}
           </Button>
         </div>

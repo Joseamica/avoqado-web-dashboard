@@ -86,7 +86,7 @@ export function useAutoLaunchPlatformWelcomeTour(): { start: () => void; cancel:
     // Mark "running" optimistically — if the tour is canceled the user can
     // re-run via the manual replay button. We only mark `completed` on full
     // completion (handled inside the orchestrator).
-    setCompleted(false, { solo: true })
+    setCompleted(false)
 
     timerRef.current = setTimeout(() => {
       timerRef.current = null

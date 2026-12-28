@@ -70,7 +70,7 @@ export function useAutoLaunchWelcomeTour() {
     if (!user?.id) return
 
     didFireRef.current = true
-    setAutoLaunched(true, { solo: true })
+    setAutoLaunched(true)
 
     timerRef.current = setTimeout(() => {
       timerRef.current = null

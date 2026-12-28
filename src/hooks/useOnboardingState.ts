@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next'
 import { useIsMutating, useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { toast } from '@/hooks/use-toast'
-import { motivoDelPanel } from '@/lib/sinRespuestaClara'
 import { onboardingStateService, type OnboardingStateMap } from '@/services/onboardingState.service'
 
 /**
@@ -46,7 +45,7 @@ export function useOnboardingStateMap() {
  *  - `setValue(next)`: optimistically updates the cache and PUTs to the API.
  *    Rolls back on failure so the UI stays consistent. Pass `{ warnOnError: true }`
  *    when the person tapped something: otherwise it just comes back with no explanation.
- *    Automatic writes (tour progress, auto-marks) stay silent and pass `solo`.
+ *    Automatic writes (tour progress, auto-marks) stay silent.
  *  - `isSaving`: a write is in flight. Disable the other buttons: every write sends the whole value of
  *    the key, so two overlapping ones can leave the screen (or the server) with the wrong one.
  *  - `clear()`: deletes the key (back to default).
@@ -57,7 +56,7 @@ export function useOnboardingKey<T = unknown>(
 ): {
   value: T
   isLoaded: boolean
-  setValue: (next: T, options?: { warnOnError?: boolean; solo?: boolean }) => void
+  setValue: (next: T, options?: { warnOnError?: boolean }) => void
   isSaving: boolean
   clear: () => void
 } {
@@ -79,10 +78,9 @@ export function useOnboardingKey<T = unknown>(
 
   const setMutation = useMutation({
     mutationKey,
-    // `solo`: nadie lo pidió (el avance del recorrido). No le quita el turno a un guardado que se está averiguando.
-    mutationFn: async ({ next, solo }: { next: T; warnOnError?: boolean; solo?: boolean }) => {
+    mutationFn: async ({ next }: { next: T; warnOnError?: boolean }) => {
       if (!venueId) throw new Error('No active venue')
-      await onboardingStateService.set(venueId, key, next, solo)
+      await onboardingStateService.set(venueId, key, next)
     },
     onMutate: async ({ next }) => {
       await queryClient.cancelQueries({ queryKey })
@@ -94,7 +92,7 @@ export function useOnboardingKey<T = unknown>(
       return { previous }
     },
     // Aquí y no en `mutate(..., { onError })`: ése se pierde si otra escritura sale antes de que ésta conteste.
-    onError: (err, { warnOnError }, ctx) => {
+    onError: (_err, { warnOnError }, ctx) => {
       // Sólo se deshace lo de ESTE guardado: devolver el mapa entero borraba lo que otro ya había guardado.
       // Sin lectura previa no hay copia: se quita, para que lo rechazado no se quede en pantalla.
       if (ctx) {
@@ -105,7 +103,7 @@ export function useOnboardingKey<T = unknown>(
           return map
         })
       }
-      if (warnOnError && !motivoDelPanel(err)) {
+      if (warnOnError) {
         toast({ title: t('onboardingSaveFailed.title'), description: t('onboardingSaveFailed.description'), variant: 'destructive' })
       }
     },
@@ -132,10 +130,7 @@ export function useOnboardingKey<T = unknown>(
     },
   })
 
-  const setValue = useCallback(
-    (next: T, options?: { warnOnError?: boolean; solo?: boolean }) => setMutation.mutate({ next, ...options }),
-    [setMutation],
-  )
+  const setValue = useCallback((next: T, options?: { warnOnError?: boolean }) => setMutation.mutate({ next, ...options }), [setMutation])
   const clear = useCallback(() => clearMutation.mutate(), [clearMutation])
 
   return {

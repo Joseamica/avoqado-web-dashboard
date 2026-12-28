@@ -74,21 +74,18 @@ export function useHomeChecklistAutoMark(): void {
       // Atomic: marcamos done + limpiamos inProgress + reseteamos
       // lastStepIndex en una sola PUT — evita race con el debounce de
       // useTourProgressSync que podría escribir un index obsoleto.
-      setValue(
-        {
-          ...current,
-          steps: {
-            ...current.steps,
-            [stepId]: {
-              done: true,
-              doneAt: new Date().toISOString(),
-              inProgress: false,
-              lastStepIndex: 0,
-            },
+      setValue({
+        ...current,
+        steps: {
+          ...current.steps,
+          [stepId]: {
+            done: true,
+            doneAt: new Date().toISOString(),
+            inProgress: false,
+            lastStepIndex: 0,
           },
         },
-        { solo: true },
-      )
+      })
     },
     { enabled: isLoaded },
   )
@@ -107,16 +104,13 @@ export function useHomeChecklistAutoMark(): void {
       // En cancelación también limpiamos lastStepIndex — el `cancel()` del
       // helper ya llama clearTourStepIndex, pero hacerlo aquí garantiza
       // atomicidad y evita que el debounce escriba un index posterior.
-      setValueRef.current(
-        {
-          ...current,
-          steps: {
-            ...current.steps,
-            [stepId]: { ...prev, inProgress: false, lastStepIndex: 0 },
-          },
+      setValueRef.current({
+        ...current,
+        steps: {
+          ...current.steps,
+          [stepId]: { ...prev, inProgress: false, lastStepIndex: 0 },
         },
-        { solo: true },
-      )
+      })
     }
     window.addEventListener(TOUR_CANCELLED_EVENT, handler)
     return () => window.removeEventListener(TOUR_CANCELLED_EVENT, handler)

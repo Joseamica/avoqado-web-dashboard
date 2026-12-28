@@ -4,8 +4,8 @@ import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { OfflineBanner } from '../OfflineBanner'
 
-const con = { isOnline: true, isServerReachable: true, isConnected: true, tarda: false, pendiente: false }
-const m = vi.hoisted(() => ({ estado: {} as Record<string, boolean> }))
+const con = { isOnline: true, isServerReachable: true, isConnected: true, tarda: undefined as string | undefined, pendiente: false }
+const m = vi.hoisted(() => ({ estado: {} as Record<string, unknown> }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k }) }))
 vi.mock('@/api', () => ({ getConnectionStatus: () => m.estado, subscribeToConnection: () => () => undefined }))
 const pintar = (cambios: Partial<typeof con>) => {
@@ -16,7 +16,7 @@ const pintar = (cambios: Partial<typeof con>) => {
 describe('la franja y los guardados', () => {
   it('con conexión y nada raro: no hay franja', () => {
     expect(pintar({}).container).toBeEmptyDOMElement()
-    expect(pintar({ pendiente: true, tarda: true }).container).toBeEmptyDOMElement() // eso lo dice un aviso (`avisosDeGuardado.ts`)
+    expect(pintar({ pendiente: true, tarda: 'lento' }).container).toBeEmptyDOMElement() // eso lo dice un aviso (`avisosDeGuardado.ts`)
   })
 
   it.each([{ isOnline: false }, { isServerReachable: false }])(

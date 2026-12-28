@@ -24,6 +24,7 @@ await idiomas.use(initReactI18next).init({
 const m = vi.hoisted(() => ({
   guardados: [] as Array<[string, number]>,
   fallan: [] as string[],
+  duda: '',
   avisos: [] as any[],
   espera: null as null | Promise<void>,
   confianza: 'medium',
@@ -45,6 +46,7 @@ vi.mock('@/services/menu.service', () => ({
     m.guardados.push([id, body.price])
     if (m.espera) await m.espera
     if (m.fallan.includes(id)) throw new Error('Network Error')
+    if (m.duda === id) throw { response: { status: 503, data: { code: 'GUARDADO_POR_CONFIRMAR', message: '' } } }
   },
 }))
 vi.mock('@/services/inventory.service', () => ({
@@ -120,6 +122,7 @@ beforeEach(async () => {
   await idiomas.changeLanguage('es')
   m.guardados = []
   m.fallan = []
+  m.duda = ''
   m.avisos = []
   m.espera = null
   m.confianza = 'medium'
@@ -169,6 +172,17 @@ describe('D2 · precios en lote: el aviso dice lo que de verdad se guardó', () 
     expect(m.avisos).toEqual([{ ...LISTO, title: '1 precio actualizado' }])
     await waitFor(() => expect(screen.getAllByText('Aplicado')).toHaveLength(3))
     expect(screen.queryByRole('button', { name: /Aplicar todos/ })).not.toBeInTheDocument()
+  })
+
+  // hz:dffff673:D9 · saber de cada uno puede tomar 5 minutos sin conexión: no se siguen mandando los que faltan.
+  it('de uno no se supo si llegó: no manda los siguientes, y todos ellos siguen en la lista', async () => {
+    m.duda = 'b'
+    await analizar()
+    await aplicarTodos(3)
+    expect(m.guardados).toEqual(TODOS.slice(0, 2))
+    expect(m.avisos).toMatchObject([
+      { title: '1 de 3 precios actualizados', description: 'Sin confirmar: 2. Siguen en la lista para que los reintentes.' },
+    ])
   })
 
   it('🔴 mientras se aplica un precio, los demás «Aplicar» esperan: no queda uno en camino con «Cerrar» libre', async () => {

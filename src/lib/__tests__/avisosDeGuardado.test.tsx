@@ -14,7 +14,7 @@ import type { Desenlace } from '../guardadoSeguro'
 
 vi.unmock('react-i18next')
 const m = vi.hoisted(() => ({
-  tarda: false,
+  tarda: undefined as 'lento' | 'sin-red' | undefined,
   cambia: () => undefined as void,
   falla: (_mensaje: string) => undefined as void,
   sabe: (_d: Desenlace) => undefined as void,
@@ -42,7 +42,7 @@ beforeAll(async () => {
 })
 beforeEach(() => {
   vi.useFakeTimers()
-  m.tarda = false
+  m.tarda = undefined
   qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   avisarDeGuardados(qc)
   render(
@@ -61,17 +61,15 @@ const desde = new Date(2026, 11, 27, 15, 42).getTime()
 const lugar = 'post /x'
 
 const saberse = async (...ds: Array<Record<string, unknown>>) => {
-  act(() => ds.forEach(d => m.sabe({ desde, lugar, ...d } as Desenlace)))
+  act(() => ds.forEach(d => m.sabe({ numero: String(d.lugar), desde, lugar, escribio: false, ...d } as Desenlace)))
   await pasan(0)
 }
 
 describe('al soltar la pantalla', () => {
-  const MOTIVO = 'No pudimos confirmar si se guardó. En cuanto vuelva la conexión te avisamos.'
-  const DUDA = /^No pudimos confirmar si tu cambio se guardó \(0?3:42.*\)En cuanto vuelva la conexión te avisamos\.$/
+  const DUDA = /^No pudimos confirmar si tu cambio se guardó \(0?3:42.*\)Te avisamos aquí en cuanto lo sepamos\.$/
 
   it('un solo aviso, que se queda mientras no se sepa; al saberse se cambia por lo que pasó', async () => {
     await saberse({ tipo: 'por-confirmar' })
-    act(() => void toast({ title: 'No se guardó el cambio', description: MOTIVO, variant: 'destructive' })) // el de la pantalla
     await pasan(10 * 60_000)
     expect(avisos()).toEqual([expect.stringMatching(DUDA)])
     await saberse({ tipo: 'hecho', bien: true })
@@ -90,16 +88,27 @@ describe('al soltar la pantalla', () => {
     ])
   })
 
+  // Codex código r5 #2: dos del mismo lugar en el mismo milisegundo; al saberse de uno se quitaba la duda del otro.
+  it('dos iguales del mismo instante: cada uno tiene su número', async () => {
+    await saberse(
+      { tipo: 'por-confirmar', numero: 'a' },
+      { tipo: 'por-confirmar', numero: 'b' },
+      { tipo: 'hecho', bien: true, numero: 'a' },
+    )
+    await pasan(1000)
+    expect(avisos().sort()).toEqual([expect.stringMatching(DUDA), expect.stringMatching(/^Tu cambio sí llegó/)])
+  })
+
   it('era de otra persona: se quita y no se dice en qué quedó', async () => {
     await saberse({ tipo: 'por-confirmar' }, { tipo: 'olvidado' })
     await pasan(1000)
     expect(avisos()).toEqual([])
   })
 
-  // Codex código r4 #1: el aviso se corregía por cercanía en el tiempo, y se llevaba el rechazo de otro proveedor.
+  // Codex código r4 #1 y r5 #5: se corregía o se callaba lo que decía la pantalla, y con eso se iba el rechazo de otro proveedor o «el producto sí quedó».
   it('🔴 lo que dicen otros avisos en ese instante no se toca', async () => {
+    await saberse({ tipo: 'por-confirmar' })
     act(() => {
-      m.sabe({ desde, lugar, tipo: 'por-confirmar' })
       toast({ title: 'No se guardó el precio de Lala', description: 'El precio ahora es $26', variant: 'destructive' })
       toast({
         title: 'No sabemos si se guardó el precio de Alpura',
@@ -136,12 +145,16 @@ it('mientras tarda lo dice una vez, y lo quita al terminar', async () => {
   m.cambia()
   await pasan(0)
   expect(avisos()).toEqual([])
-  m.tarda = true
+  m.tarda = 'lento'
   m.cambia()
   m.cambia()
   await pasan(60_000)
   expect(avisos()).toEqual(['Está tardando más de lo normal. Seguimos en eso.'])
-  m.tarda = false
+  m.tarda = 'sin-red'
+  act(() => m.cambia())
+  await pasan(1000)
+  expect(avisos()).toEqual(['Sin conexión. Seguimos intentando guardar tu cambio; deja esta página abierta.'])
+  m.tarda = undefined
   m.cambia()
   await pasan(1000)
   expect(avisos()).toEqual([])
@@ -150,6 +163,7 @@ it('mientras tarda lo dice una vez, y lo quita al terminar', async () => {
 describe('al saberse en qué quedó', () => {
   it.each([
     [{ tipo: 'hecho', bien: true }, /^Tu cambio sí llegó \(0?3:42.*\)Revisa que haya quedado completo antes de repetirlo\.$/],
+    [{ tipo: 'hecho', bien: true, escribio: true }, /^Tu cambio sí llegó \(0?3:42.*\)Lo que escribiste después todavía no se guarda\.$/],
     [{ tipo: 'hecho', bien: false, mensaje: 'Ese nombre ya existe' }, /^Hubo un problema con tu cambio \(0?3:42.*\)Ese nombre ya existe$/],
     [{ tipo: 'hecho', bien: false }, /^Hubo un problema con tu cambio \(0?3:42.*\)Revisa cómo quedó antes de repetirlo\.$/],
     [{ tipo: 'cerrado' }, /^Tu cambio no llegó \(0?3:42.*\)No se guardó\. Vuelve a hacerlo\.$/],
@@ -233,7 +247,22 @@ describe('lo que está en pantalla se pone al día', () => {
     o.subscribe(() => undefined)
     return o
   }
-  const sabe = (tipo: 'hecho' | 'cerrado' | 'sin-saber') => m.sabe({ desde, lugar, tipo, bien: true } as Desenlace)
+  const sabe = (tipo: 'hecho' | 'cerrado' | 'sin-saber', escribio = false) =>
+    m.sabe({ desde, lugar, tipo, bien: true, escribio } as Desenlace)
+
+  // Codex código r5 #3: guardó 10, corrigió a 20, y al releer el campo volvía a 10.
+  it('si ya está escribiendo otra cosa no se relee nada en ese momento; sí la próxima vez que abra la lista', async () => {
+    const o = lista()
+    await pasan(1500)
+    guardado.push('Nuevo')
+    sabe('hecho', true)
+    await pasan(5000)
+    expect([leidas, o.getCurrentResult().data]).toEqual([1, []])
+    o.destroy()
+    new QueryObserver(qc, { ...o.options, staleTime: 30_000 }).subscribe(() => undefined)
+    await pasan(1500)
+    expect(qc.getQueryData(['grupos'])).toEqual(['Nuevo'])
+  })
 
   it('🔴 la lista se estaba cargando cuando se guardó: no se queda con la foto de antes', async () => {
     const o = lista()
