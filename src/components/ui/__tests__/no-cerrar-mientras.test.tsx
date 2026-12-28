@@ -135,25 +135,31 @@ it('una ventana encima no traba la de abajo, y fuera de una ventana no hace nada
   expect(cambiar).toHaveBeenCalledWith(false)
 })
 
-it('nadie se queda encerrado: a los 30 s se puede salir y dice que lo mandado sigue, aunque la espera no termine nunca', () => {
+it('nadie se queda encerrado: a los 20 s ofrece recargar la página, y sigue sin cerrarse', () => {
   vi.useFakeTimers()
+  const reload = vi.fn()
+  vi.stubGlobal('location', { ...window.location, reload })
   try {
     render(<Pantalla cual="Dialog" />)
     act(() => guardar(true))
-    act(() => vi.advanceTimersByTime(29_900))
-    expect(cerrar()).toBeDisabled()
+    act(() => vi.advanceTimersByTime(19_900))
     expect(screen.queryByRole('status')).toBeNull()
     act(() => vi.advanceTimersByTime(200))
-    expect(cerrar()).toBeEnabled()
-    expect(screen.getByRole('status')).toHaveTextContent('common:stillSaving')
-    // Termina y guarda otra vez: vuelve a esperar, y la cuenta no se descuadra.
-    act(() => guardar(false))
-    expect(cerrar()).toBeEnabled()
-    expect(screen.queryByRole('status')).toBeNull()
-    act(() => guardar(true))
+    expect(screen.getByRole('status')).toHaveTextContent('common:savingSlow')
+    // Cerrarla dejaría que esa respuesta, cuando llegue, toque lo que la persona haga después.
+    escape()
     expect(cerrar()).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'common:reloadPage' }))
+    expect(reload).toHaveBeenCalledTimes(1)
+    // Si contesta, el aviso se va; el siguiente guardado empieza su cuenta desde cero.
+    act(() => guardar(false))
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(cerrar()).toBeEnabled()
+    act(() => guardar(true))
+    act(() => vi.advanceTimersByTime(19_900))
     expect(screen.queryByRole('status')).toBeNull()
   } finally {
+    vi.unstubAllGlobals()
     vi.useRealTimers()
   }
 })

@@ -1,14 +1,15 @@
 import * as React from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { useTranslation } from 'react-i18next'
+import { Button } from './button'
 
 const Candado = React.createContext<{ guardando: boolean; contar: React.Dispatch<React.SetStateAction<number>> }>({
   guardando: false,
   contar: () => {},
 })
 
-/** Lo más que una ventana hace esperar. Más que el plazo del guardado seguro (20 s, hz:dffff673:D9): del guardado decide él; lo que se cuelga es releer. */
-const TOPE_MS = 30_000
+/** Lo mismo que el guardado seguro (hz:dffff673:D9) espera la primera respuesta. */
+const TARDA_MS = 20_000
 
 export const useVentanaGuardando = () => React.useContext(Candado).guardando
 
@@ -19,8 +20,9 @@ export const useVentanaGuardando = () => React.useContext(Candado).guardando
  * Mientras guarda no se cierra con Escape, la ✕ ni un clic afuera; si falla, vuelve a cerrarse y lo escrito sigue ahí. La pantalla sí la cierra
  * siempre (`setOpen(false)` no pasa por aquí). Un «Cancelar» que llama a `setOpen(false)` a mano lleva su `disabled`.
  *
- * Nadie se queda encerrado: a los 30 s se puede salir, y ahí mismo dice que salir no cancela lo que ya se mandó. Lo que ya se estaba guardando cuando la
- * ventana se abrió es de otra cosa y no la frena.
+ * Nadie se queda encerrado: a los 20 s ofrece recargar la página. No se deja cerrar sin más porque la respuesta sigue viva y, al llegar, tocaría lo que
+ * la persona haga después; al recargar se acaba, y se ve cómo quedó. Lo que ya se estaba guardando cuando la ventana se abrió es de otra cosa y no la
+ * frena.
  *
  * No va en lo que se puede dejar corriendo (importar, exportar, subir fotos) ni en interruptores que guardan solos.
  * La ventana tiene que llevar `open`: una que Radix abre y cierra por su cuenta no se frena desde aquí.
@@ -28,35 +30,31 @@ export const useVentanaGuardando = () => React.useContext(Candado).guardando
 export function NoCerrarMientras({ guarda }: { guarda: boolean }) {
   const { t } = useTranslation()
   const { contar } = React.useContext(Candado)
-  const [vencio, setVencio] = React.useState(false)
+  const [tarda, setTarda] = React.useState(false)
   const deOtraCosa = React.useRef(guarda)
   React.useLayoutEffect(() => {
     if (!guarda) deOtraCosa.current = false
     if (!guarda || deOtraCosa.current) return
-    let puesto = true
-    const soltar = () => {
-      if (puesto) contar(n => n - 1)
-      puesto = false
-    }
     contar(n => n + 1)
-    const tope = setTimeout(() => {
-      soltar()
-      setVencio(true)
-    }, TOPE_MS)
+    const reloj = setTimeout(() => setTarda(true), TARDA_MS)
     return () => {
-      clearTimeout(tope)
-      soltar()
-      setVencio(false)
+      clearTimeout(reloj)
+      setTarda(false)
+      contar(n => n - 1)
     }
   }, [guarda, contar])
-  if (!vencio) return null
+  if (!tarda) return null
   return (
-    <p
+    // Pegado arriba: en un formulario largo la persona está hasta abajo.
+    <div
       role="status"
-      className="mb-2 mr-8 rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground [[data-fsm-content]>&]:m-4 [[data-fsm-content]>&]:mb-0"
+      className="sticky top-0 z-10 mb-2 space-y-2 rounded-lg border border-input bg-background p-3 text-sm [[data-fsm-content]>&]:top-4 [[data-fsm-content]>&]:mx-4 [[data-fsm-content]>&]:mt-4"
     >
-      {t('common:stillSaving')}
-    </p>
+      <p>{t('common:savingSlow')}</p>
+      <Button type="button" variant="outline" size="sm" onClick={() => window.location.reload()}>
+        {t('common:reloadPage')}
+      </Button>
+    </div>
   )
 }
 

@@ -71,7 +71,9 @@ export function SendCfdiEmailDialog({ cfdi, onOpenChange }: SendCfdiEmailDialogP
           </div>
 
           <AlertDialogFooter>
-            <AlertDialogCancel type="button">{t('sendEmailDialog.cancel')}</AlertDialogCancel>
+            <AlertDialogCancel type="button" disabled={sendMutation.isPending}>
+              {t('sendEmailDialog.cancel')}
+            </AlertDialogCancel>
             <Button type="submit" disabled={sendMutation.isPending} data-tour="cfdi-send-email-submit">
               {sendMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {t('sendEmailDialog.submit')}
