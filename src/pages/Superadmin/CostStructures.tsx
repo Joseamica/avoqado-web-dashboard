@@ -22,7 +22,7 @@ const CostStructures: React.FC = () => {
   const fechaDeVigencia = useFechaDeVigencia()
   const listQuery = useQuery({
     queryKey: ['provider-cost-structures'],
-    queryFn: () => paymentProviderAPI.getProviderCostStructures(),
+    queryFn: () => paymentProviderAPI.getProviderCostStructures({ includeScheduled: true }),
   })
   const { data: costStructures = [], isLoading, dataUpdatedAt } = listQuery
   const estados = useMemo(

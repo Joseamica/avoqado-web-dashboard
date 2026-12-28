@@ -15,6 +15,8 @@ const FIN_DE_LA_DE_HOY = '2999-01-31T23:59:59.999Z'
 
 const red = vi.hoisted(() => ({
   llamadas: [] as Array<[string, ...any[]]>,
+  /** Lo que de verdad saldría a la red: ruta y parámetros. */
+  pedidas: [] as Array<[string, unknown]>,
   avisos: [] as Array<{ title?: string; description?: string }>,
   costos: [] as any[],
   tarifas: [] as any[],
@@ -35,7 +37,14 @@ vi.mock('@/utils/datetime', async original => {
     new Date(iso).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric', timeZone: zona })
   return { ...real, useVenueDateTime: () => ({ formatDate: enZona('America/Mexico_City'), formatCalendarDate: enZona('UTC') }) }
 })
-vi.mock('@/api', () => ({ default: { get: async () => ({ data: { data: [{ id: 'v1', name: 'Estética', slug: 'estetica' }] } }) } }))
+vi.mock('@/api', () => ({
+  default: {
+    get: async (ruta: string, opciones?: { params?: object }) => {
+      red.pedidas.push([ruta.split('/').pop()!, opciones?.params])
+      return { data: { data: [{ id: 'v1', name: 'Estética', slug: 'estetica' }] } }
+    },
+  },
+}))
 vi.mock('@/services/paymentProvider.service', () => {
   const anota =
     (nombre: string) =>
@@ -47,7 +56,10 @@ vi.mock('@/services/paymentProvider.service', () => {
     }
   return {
     paymentProviderAPI: {
-      getProviderCostStructures: async () => red.costos,
+      // Como lo hará el SERVIDOR de hz:a2645786:D1: sin pedirlos, los programados no vienen.
+      getProviderCostStructures: async (filtros?: { includeScheduled?: boolean }) =>
+        filtros?.includeScheduled ? red.costos : red.costos.filter(c => c.id === 'hoy'),
+      getMerchantAccountsList: async () => [],
       getProviderCostStructuresByMerchantAccount: async () => red.costos,
       getAllMerchantAccounts: async () => [{ id: 'm1', displayName: 'Cuenta 1' }],
       // Como el SERVIDOR: sin pedirlas, las programadas no vienen.
@@ -73,13 +85,16 @@ vi.mock('@/services/paymentProvider.service', () => {
 })
 vi.mock('@/services/settlementConfiguration.service', async original => ({
   ...(await original<object>()),
-  getSettlementConfigurations: async () => red.plazos,
+  getSettlementConfigurations: async (filtros?: { includeScheduled?: boolean; merchantAccountId?: string }) =>
+    filtros?.includeScheduled || filtros?.merchantAccountId ? red.plazos : red.plazos.filter(p => p.id === 'hoy'),
   updateSettlementConfiguration: async (...args: any[]) => {
     red.llamadas.push(['editarPlazo', ...args])
+    if (red.rechazo) throw { isAxiosError: true, response: { data: { message: red.rechazo } } }
   },
 }))
 
 import CostStructures from '../CostStructures'
+import SettlementConfigurations from '../SettlementConfigurations'
 import VenuePricing from '../VenuePricing'
 import { CostStructureDialog } from '../components/merchant-accounts/CostStructureDialog'
 import SettlementCard from '../components/merchant-accounts/merchant-setup-panel/cards/SettlementCard'
@@ -124,6 +139,7 @@ beforeEach(() => {
   ]
   red.plazos = []
   red.llamadas = []
+  red.pedidas = []
   red.avisos = []
   red.rechazo = null
   red.espera = null
@@ -228,6 +244,43 @@ describe('Costo de una cuenta (diálogo)', () => {
     abrir()
     await screen.findByText(/Hoy no rige ninguno/)
     expect(screen.queryByText('Estructura activa')).toBeNull()
+  })
+})
+
+describe('Plazos de liquidación (lista)', () => {
+  it('enseña el programado junto al de hoy; si el SERVIDOR rechaza un cambio, dice su razón', async () => {
+    const plazo = (id: string, effectiveFrom: string, effectiveTo: string | null = null) => ({
+      id,
+      cardType: 'DEBIT',
+      merchantAccountId: 'm1',
+      settlementDays: 1,
+      settlementDayType: 'BUSINESS_DAYS',
+      cutoffTime: '23:00',
+      cutoffTimezone: 'America/Mexico_City',
+      effectiveFrom,
+      effectiveTo,
+      merchantAccount: { id: 'm1', displayName: 'Cuenta 1', accountId: 'a1' },
+    })
+    red.plazos = [plazo('programado', PROGRAMADA), plazo('hoy', HOY)]
+    red.rechazo = 'Este plazo ya no es el que rige'
+    pintar(<SettlementConfigurations />)
+    await screen.findByText(/1 feb 2999/)
+    fireEvent.click(within(screen.getByText(/1 ene 2020/).closest('tr')!).getAllByRole('button')[0])
+    fireEvent.click(await screen.findByRole('button', { name: /common.save|save|Guardar/i }))
+    await waitFor(() => expect(red.avisos.map(a => a.description)).toEqual(['Este plazo ya no es el que rige']))
+  })
+})
+
+describe('lo que se le pide al SERVIDOR', () => {
+  it('los costos de una cuenta y los plazos piden también los programados', async () => {
+    const { paymentProviderAPI } = await vi.importActual<typeof import('@/services/paymentProvider.service')>('@/services/paymentProvider.service')
+    const plazos = await vi.importActual<typeof import('@/services/settlementConfiguration.service')>('@/services/settlementConfiguration.service')
+    await paymentProviderAPI.getProviderCostStructuresByMerchantAccount('m1')
+    await plazos.getSettlementConfigurations({ includeScheduled: true })
+    expect(red.pedidas).toEqual([
+      ['provider-cost-structures', { merchantAccountId: 'm1', includeScheduled: true }],
+      ['settlement-configurations?includeScheduled=true', undefined],
+    ])
   })
 })
 

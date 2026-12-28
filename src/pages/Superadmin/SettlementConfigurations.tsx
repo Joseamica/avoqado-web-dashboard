@@ -72,7 +72,7 @@ const SettlementConfigurations: React.FC = () => {
   // Queries
   const listQuery = useQuery({
     queryKey: ['settlement-configurations'],
-    queryFn: () => getSettlementConfigurations(),
+    queryFn: () => getSettlementConfigurations({ includeScheduled: true }),
   })
   const { data: configurations = [], isLoading, dataUpdatedAt } = listQuery
   const estados = useMemo(
@@ -99,6 +99,11 @@ const SettlementConfigurations: React.FC = () => {
     return Array.from(merchantsMap.values()).sort((a, b) => a.name.localeCompare(b.name))
   }, [configurations])
 
+  // El SERVIDOR dice por qué no se pudo; el texto general va siempre de título.
+  const avisoDeError = (general: string) => (error: any) => {
+    toast({ title: t(general), description: error?.response?.data?.message, variant: 'destructive' })
+  }
+
   // Create mutation
   const createMutation = useMutation({
     mutationFn: createSettlementConfiguration,
@@ -107,12 +112,7 @@ const SettlementConfigurations: React.FC = () => {
       toast({ title: t('settlementConfigurations.toasts.success'), description: t('settlementConfigurations.toasts.createSuccess') })
       setDialogOpen(false)
     },
-    onError: () => {
-      toast({
-        title: t('settlementConfigurations.toasts.createError'),
-        variant: 'destructive',
-      })
-    },
+    onError: avisoDeError('settlementConfigurations.toasts.createError'),
   })
 
   // Update mutation
@@ -123,12 +123,7 @@ const SettlementConfigurations: React.FC = () => {
       toast({ title: t('settlementConfigurations.toasts.success'), description: t('settlementConfigurations.toasts.updateSuccess') })
       setDialogOpen(false)
     },
-    onError: () => {
-      toast({
-        title: t('settlementConfigurations.toasts.updateError'),
-        variant: 'destructive',
-      })
-    },
+    onError: avisoDeError('settlementConfigurations.toasts.updateError'),
   })
 
   // Delete mutation
@@ -138,12 +133,7 @@ const SettlementConfigurations: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['settlement-configurations'] })
       toast({ title: t('settlementConfigurations.toasts.success'), description: t('settlementConfigurations.toasts.deleteSuccess') })
     },
-    onError: () => {
-      toast({
-        title: t('settlementConfigurations.toasts.deleteError'),
-        variant: 'destructive',
-      })
-    },
+    onError: avisoDeError('settlementConfigurations.toasts.deleteError'),
   })
 
   // Bulk create mutation
@@ -157,12 +147,7 @@ const SettlementConfigurations: React.FC = () => {
       })
       setBulkDialogOpen(false)
     },
-    onError: () => {
-      toast({
-        title: t('settlementConfigurations.toasts.bulkCreateError'),
-        variant: 'destructive',
-      })
-    },
+    onError: avisoDeError('settlementConfigurations.toasts.bulkCreateError'),
   })
 
   // Handlers
@@ -200,9 +185,9 @@ const SettlementConfigurations: React.FC = () => {
     }
   }
 
-  const handleSave = async () => {
+  const handleSave = () => {
     if (selectedConfig) {
-      await updateMutation.mutateAsync({
+      updateMutation.mutate({
         id: selectedConfig.id,
         data: {
           settlementDays: formData.settlementDays,
@@ -213,14 +198,14 @@ const SettlementConfigurations: React.FC = () => {
         },
       })
     } else {
-      await createMutation.mutateAsync({
+      createMutation.mutate({
         ...formData,
         effectiveFrom: new Date().toISOString(),
       })
     }
   }
 
-  const handleBulkCreate = async () => {
+  const handleBulkCreate = () => {
     const configs = CARD_TYPES.map(cardType => ({
       cardType,
       settlementDays:
@@ -238,7 +223,7 @@ const SettlementConfigurations: React.FC = () => {
       cutoffTimezone: 'America/Mexico_City',
     }))
 
-    await bulkCreateMutation.mutateAsync({
+    bulkCreateMutation.mutate({
       merchantAccountId: bulkFormData.merchantAccountId,
       configs,
       effectiveFrom: new Date().toISOString(),

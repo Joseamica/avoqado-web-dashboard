@@ -601,7 +601,8 @@ export async function getProviderCostStructures(filters?: {
  * Convenience wrapper for getProviderCostStructures with merchantAccountId filter
  */
 export async function getProviderCostStructuresByMerchantAccount(merchantAccountId: string): Promise<ProviderCostStructure[]> {
-  return getProviderCostStructures({ merchantAccountId })
+  // También los programados: el SERVIDOR manda sólo el que rige si no se piden (hz:a2645786:D1).
+  return getProviderCostStructures({ merchantAccountId, includeScheduled: true })
 }
 
 /**
