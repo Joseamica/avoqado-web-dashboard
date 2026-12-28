@@ -100,25 +100,29 @@ it('🔴 insiste hasta los 3 s, como antes: a los 0, 1 y 3 s', async () => {
   }
 })
 
-// Codex código r14 #5: con esperas más largas, un 503 que contestaba a los 28 s ya no se reintentaba.
-it('🔴 un error que llega casi al final todavía alcanza su reintento, y nunca pasa de 30 s', async () => {
-  let reloj = 0
-  const plazos: number[] = []
-  const leer = vi.fn(async ({ timeout }: { timeout: number }) => {
-    plazos.push(timeout)
-    if (leer.mock.calls.length > 1) return 'ok'
-    reloj += 28_000
-    throw { response: { status: 503 } }
-  })
+// Codex código r14 #5 y r15 #4: con esperas más largas, un error que contestaba casi al final ya no alcanzaba su reintento, o le quedaba 1 s para contestar.
+it.each([
+  ['un 503 a los 28 s', [28_000]],
+  ['dos errores de 13.4 s', [13_400, 13_400]],
+])('🔴 %s: el reintento sale y le da tiempo de contestar en 1.2 s, sin pasar de 30 s', async (_que, tardan) => {
   vi.useFakeTimers()
   try {
-    const p = leerConPlazoTotal(leer, 30_000, () => reloj)()
-    await vi.advanceTimersByTimeAsync(1_000)
+    const t0 = Date.now()
+    const dormir = (ms: number) => new Promise(r => setTimeout(r, ms))
+    const leer = async ({ timeout }: { timeout: number }) => {
+      const falla = tardan.shift()
+      await dormir(Math.min(falla ?? 1_200, timeout))
+      if (falla) throw { response: { status: 503 } }
+      if (timeout < 1_200) throw { code: 'ECONNABORTED' }
+      return 'ok'
+    }
+    const p = leerConPlazoTotal(leer)().catch(e => e)
+    await vi.runAllTimersAsync()
     expect(await p).toBe('ok')
+    expect(Date.now() - t0).toBeLessThanOrEqual(30_000)
   } finally {
     vi.useRealTimers()
   }
-  expect(plazos).toEqual([30_000, 2_000])
 })
 
 describe('leerConPlazoTotal en D25 (hz:a3cf9914:D25, dirección A)', () => {

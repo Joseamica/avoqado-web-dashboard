@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query'
 import { useCallback } from 'react'
-import { useConVieja } from '@/lib/lecturaVieja'
+import { conTope, useConVieja } from '@/lib/lecturaVieja'
 import { leerConPlazoTotal } from '@/lib/reintentoSinPermiso'
 import * as svc from '@/services/productGroups.service'
 import type { Paged } from '@/types/productGroup'
@@ -116,5 +116,23 @@ export function useInvalidarCatalogo() {
         }),
       ),
     [qc],
+  )
+}
+
+/**
+ * Agrupar es de lo poco que NO se cierra en cuanto guardó: espera a que la lista de atrás ya enseñe la familia. Sin eso, los mismos productos se podían
+ * volver a elegir, editar sueltos o meter en otra (hz:fefe1a4f:D4, Codex código r11 a r15). Espera 30 s como mucho, para no encerrar a nadie; lo que a esa
+ * hora sigue en camino deja de enseñarse («Cargando…») hasta que llega. No se corta: puede estar por contestar.
+ */
+export function useEsperarCatalogo() {
+  const qc = useQueryClient()
+  const invalidar = useInvalidarCatalogo()
+  return useCallback(
+    async (venueId: string) => {
+      await conTope(invalidar(venueId), 30_000)
+      const enCamino = qc.getQueryCache().findAll({ queryKey: ['products', venueId], type: 'active', fetchStatus: 'fetching' })
+      for (const q of enCamino) if (q.state.isInvalidated) q.setState({ data: undefined, status: 'pending' })
+    },
+    [qc, invalidar],
   )
 }
