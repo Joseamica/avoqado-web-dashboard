@@ -265,7 +265,7 @@
     "SIN_SABER": "No sabemos si se guardó. Revísalo antes de repetirlo.",
     "OTRA_SESION": "Cambió la cuenta en este navegador antes de confirmar el último cambio. No sabemos si se guardó.",
     "tarda": "Seguimos guardando tu cambio",
-    "tardaPorque": "Está tardando más de lo normal. Si se cortó el internet, lo guardamos en cuanto vuelva, o te decimos si no se pudo.",
+    "tardaPorque": "Está tardando más de lo normal. Si se cortó el internet, en cuanto vuelva te decimos si se guardó.",
     "pendiente": "Hay un cambio por confirmar. En cuanto vuelva la conexión te decimos si se guardó.",
     "porConfirmar_one": "No pudimos confirmar si tu cambio se guardó ({{hora}})",
     "porConfirmar_other": "No pudimos confirmar si {{count}} cambios se guardaron ({{hora}})",

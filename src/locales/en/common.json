@@ -265,7 +265,7 @@
     "SIN_SABER": "We don't know whether it was saved. Check before repeating it.",
     "OTRA_SESION": "The account changed in this browser before your last change was confirmed. We don't know whether it was saved.",
     "tarda": "We're still saving your change",
-    "tardaPorque": "It's taking longer than usual. If the internet went down, we'll save it as soon as it's back, or tell you if we couldn't.",
+    "tardaPorque": "It's taking longer than usual. If the internet went down, we'll tell you if it was saved as soon as it's back.",
     "pendiente": "There's a change to confirm. We'll tell you whether it was saved as soon as you're back online.",
     "porConfirmar_one": "We couldn't confirm whether your change was saved ({{hora}})",
     "porConfirmar_other": "We couldn't confirm whether {{count}} changes were saved ({{hora}})",

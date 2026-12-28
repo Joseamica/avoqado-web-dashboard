@@ -2,6 +2,7 @@ import { MutationCache, QueryClient } from '@tanstack/react-query'
 import { isAxiosError, isCancel } from 'axios'
 import i18n from 'i18next'
 import { toast } from '@/hooks/use-toast'
+import { textoDelServidor } from '@/utils/apiError'
 
 /**
  * El cliente de datos del panel. Las consultas pesadas configuran staleTime/retry/focus localmente: aquí no se tocan.
@@ -17,7 +18,10 @@ export function crearQueryClient() {
       // Para el guardado que no trae su propio aviso de error: sin esto fallaría callado. Se mira que la petición se haya quedado
       // SIN respuesta, no si el navegador se cree conectado: con el Wi-Fi prendido y sin internet también falla (Codex r2 #4).
       onError: (error, _variables, _context, mutation) => {
-        if (mutation.options.onError || !isAxiosError(error) || error.response || isCancel(error)) return
+        if (mutation.options.onError || !isAxiosError(error) || isCancel(error)) return
+        // Se cortó y después se supo que no se guardó, o que lo rechazaron (`guardadoSeguro.ts`): la persona ya llevaba un rato esperando.
+        if ('tardio' in error) return void toast({ title: textoDelServidor(error), variant: 'destructive' })
+        if (error.response) return
         toast({ title: i18n.t('errors.connectionIssue'), description: i18n.t('errors.checkConnection'), variant: 'destructive' })
       },
     }),

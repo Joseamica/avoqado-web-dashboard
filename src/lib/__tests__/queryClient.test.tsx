@@ -70,6 +70,22 @@ describe('guardar sin internet', () => {
     expect(m.toast).not.toHaveBeenCalled()
   })
 
+  // hz:dffff673:D9, Codex código r11 #4 y #7: el precio no trae su propio aviso, y lo que se supo tarde se quedaba sin decir.
+  it.each([
+    ['sin aviso propio', undefined, 1],
+    ['con el suyo', vi.fn(), 0],
+  ])('🔴 se cortó y luego se supo que no se guardó (%s): el panel lo dice con su motivo', async (_n, onError, veces) => {
+    const error = Object.assign(
+      new AxiosError('424', 'ERR_BAD_REQUEST', undefined, undefined, { status: 424, data: { message: 'No se guardó porque se cortó la conexión.' } } as AxiosResponse),
+      { tardio: true },
+    )
+    const { result } = montar(() => useMutation<unknown, Error, void>({ mutationFn: () => Promise.reject(error), onError }))
+    act(() => result.current.mutate())
+    await waitFor(() => expect(result.current.isError).toBe(true))
+    expect(m.toast).toHaveBeenCalledTimes(veces)
+    if (veces) expect(m.toast).toHaveBeenCalledWith({ title: 'No se guardó porque se cortó la conexión.', variant: 'destructive' })
+  })
+
   it('un error que no es de la red sigue como antes', async () => {
     onlineManager.setOnline(true)
     const { result } = montar(() => useMutation({ mutationFn: () => Promise.reject(new Error('500')) }))

@@ -127,28 +127,13 @@ describe('lo que quedó de antes de recargar', () => {
   })
 })
 
-describe('al no mandarse', () => {
+// Codex código r10 #6 y r11 #7: buscar el texto en la página callaba el motivo si otra cosa ya lo había dicho.
+it('🔴 cambió la cuenta con la pantalla a la vista: se dice siempre, aunque ese texto ya esté por otra cosa', async () => {
   const MOTIVO = 'Cambió la cuenta en este navegador antes de confirmar el último cambio. No sabemos si se guardó.'
-  it('🔴 la pantalla sólo dijo «Error» (o nada): el motivo lo dice el panel', async () => {
-    m.falla(MOTIVO)
-    await pasan(1000)
-    expect(avisos()).toEqual([MOTIVO])
-  })
-
-  it('la pantalla ya enseña el motivo: no se repite', async () => {
-    m.falla(MOTIVO)
-    act(() => void toast({ title: 'Error', description: MOTIVO })) // la pantalla lo recibe después que el panel
-    await pasan(1000)
-    expect(avisos()).toEqual([`Error${MOTIVO}`])
-  })
-
-  // Codex código r10 #6
-  it('🔴 lo que está a la vista es de antes: se dice', async () => {
-    act(() => void toast({ title: MOTIVO, duration: Infinity }))
-    m.falla(MOTIVO)
-    await pasan(1000)
-    expect(avisos()).toEqual([MOTIVO, MOTIVO])
-  })
+  act(() => void toast({ title: MOTIVO, duration: Infinity }))
+  act(() => m.falla(MOTIVO))
+  await pasan(1000)
+  expect(avisos()).toEqual([MOTIVO, MOTIVO])
 })
 
 it('mientras tarda lo dice una vez, y lo quita al terminar', async () => {
@@ -160,7 +145,7 @@ it('mientras tarda lo dice una vez, y lo quita al terminar', async () => {
   m.cambia()
   await pasan(60_000)
   expect(avisos()).toEqual([
-    'Seguimos guardando tu cambioEstá tardando más de lo normal. Si se cortó el internet, lo guardamos en cuanto vuelva, o te decimos si no se pudo.',
+    'Seguimos guardando tu cambioEstá tardando más de lo normal. Si se cortó el internet, en cuanto vuelva te decimos si se guardó.',
   ])
   m.tarda = false
   m.cambia()
@@ -277,62 +262,32 @@ describe('lo que está en pantalla', () => {
   })
 })
 
-// Codex código r8 #3: el rechazo que llegaba con la persona ya en otra página no lo decía nadie.
-describe('un rechazo que llega tarde y ya se le contestó a su pantalla', () => {
-  const TARDE = { tipo: 'hecho', bien: false, enPantalla: true, mensaje: 'La tasa va de 0 a 100' }
-  it('🔴 nadie lo dijo: lo dice el panel, y se queda', async () => {
-    await saberse(TARDE)
-    expect(avisos()).toEqual([])
-    await pasan(60_000)
-    expect(avisos()).toEqual([expect.stringMatching(/^Hubo un problema con tu cambio \(0?3:42.*\)La tasa va de 0 a 100$/)])
-  })
-
-  it('su pantalla ya dio el motivo: no se repite', async () => {
-    await saberse(TARDE)
-    act(() => void toast({ title: 'La tasa va de 0 a 100' }))
-    await pasan(1000)
-    expect(avisos()).toHaveLength(1)
-  })
-
-  // Codex código r10 #6: «La tasa va de 0 a 100» de otro producto seguía a la vista y callaba éste.
-  it('🔴 el mismo texto ya estaba a la vista por otra cosa: se dice', async () => {
+// Codex código r8 #3, r9 #3 y r11 #7: el rechazo que llegaba con la persona ya en otra página, o a la vez que otro igual, no lo decía nadie.
+describe('un rechazo que llegó cuando ya se le había dicho que tardaba', () => {
+  const TARDE = { tipo: 'hecho', bien: false, mensaje: 'La tasa va de 0 a 100' }
+  it('🔴 se dice, aunque ese mismo texto esté a la vista por otra cosa, y se queda', async () => {
     act(() => void toast({ title: 'La tasa va de 0 a 100', duration: Infinity }))
     await saberse(TARDE)
-    await pasan(1000)
-    expect(avisos()).toEqual(['La tasa va de 0 a 100', expect.stringMatching(/^Hubo un problema con tu cambio/)])
+    await pasan(60_000)
+    expect(avisos()).toEqual([
+      'La tasa va de 0 a 100',
+      expect.stringMatching(/^Hubo un problema con tu cambio \(0?3:42.*\)La tasa va de 0 a 100$/),
+    ])
   })
 
-  // Codex código r9 #3: cualquier aviso rojo del mismo medio segundo, también el del panel, callaba el rechazo.
   it('🔴 dos precios rechazados al volver la red: cuenta los dos, aunque digan lo mismo', async () => {
     await saberse(TARDE)
-    await pasan(100)
     await saberse({ ...TARDE, lugar: 'put /y' })
     await pasan(1000)
     expect(avisos()).toEqual([expect.stringMatching(/^Hubo un problema con 2 cambios/)])
-  })
-
-  it('🔴 en ese medio segundo sale el error de otra cosa: el rechazo se dice igual', async () => {
-    await saberse(TARDE)
-    act(() => void toast({ title: 'No se pudo cargar el menú', variant: 'destructive' }))
-    await pasan(1000)
-    expect(avisos()).toEqual(['No se pudo cargar el menú', expect.stringMatching(/^Hubo un problema con tu cambio/)])
-  })
-
-  it('un error de antes no cuenta como suyo', async () => {
-    act(() => void toast({ title: 'Otra cosa falló', variant: 'destructive', duration: Infinity }))
-    await saberse(TARDE)
-    await pasan(1000)
-    expect(avisos()).toHaveLength(2)
   })
 })
 
 // Codex código r9 #4: el aviso de una persona se quedaba a la vista de quien entraba después, y el que venía en camino salía con la otra ya adentro.
 describe('entra otra persona', () => {
-  it('🔴 lo que se le dijo a la anterior se quita, y lo que estaba por decirse ya no sale', async () => {
+  it('🔴 lo que se le dijo a la anterior se quita', async () => {
     await saberse({ tipo: 'por-confirmar' }, { tipo: 'cerrado', lugar: 'post /y' })
     expect(avisos()).toHaveLength(2)
-    await saberse({ tipo: 'hecho', bien: false, enPantalla: true, mensaje: 'La tasa va de 0 a 100', lugar: 'put /z' })
-    act(() => m.falla('Cambió la cuenta'))
     act(() => m.entraOtra())
     await pasan(1000)
     expect(avisos()).toEqual([])
