@@ -116,12 +116,14 @@ class Servidor {
         }, 12_000) // tarda 12 s en llegar, y contesta con la sesión que traía
       }
       if (paso === 'demasiadas') return responder(429, '{"message":"Demasiadas peticiones"}')
-      if (paso === 'atorada')
+      if (paso === 'atorada') {
+        setTimeout(() => mal(new AxiosError('timeout', AxiosError.ECONNABORTED, config)), config.timeout || 1e9)
         return void setTimeout(
           () =>
             this.numeros.get(numero!)?.estado === 'cerrado' ? responder(409, '{}', 'cerrado') : responder(this.contesta, hacer(), 'nuevo'),
-          15_000,
+          25_000,
         )
+      }
       const data = hacer()
       if (paso === 'pierde-la-respuesta') return void setTimeout(sinRed, 10)
       responder(this.contesta, data, numero && !this.anterior ? 'nuevo' : undefined)
@@ -265,7 +267,7 @@ describe('se pierde la respuesta', () => {
   ] as const)('🔴 no llegó (%s): se dice, y nunca se manda después', async (_como, tocar, guion, veces) => {
     servidor.guion = [...guion]
     const g = tocar()
-    await pasan(25)
+    await pasan(50)
     expect(g.error.response).toMatchObject({ status: 424, data: { code: 'GUARDADO_NO_LLEGO' } })
     await pasan(600)
     expect([servidor.hechas, servidor.recibidas.filter(r => r.unaVez).length, seguro.estado()]).toEqual([[], veces, NADA])
@@ -381,6 +383,14 @@ describe('mientras no se sabe, la pantalla espera la verdad', () => {
 })
 
 describe('el SERVIDOR lo está haciendo, sólo va lento', () => {
+  // Preguntar lo cierra si todavía no entraba: con 20 s, un SERVIDOR atorado 25 perdía un guardado que hoy sí entra.
+  it('🔴 se atora 25 s con el guardado en la puerta: entra, y nadie pregunta antes', async () => {
+    servidor.guion = ['atorada']
+    const g = crear()
+    await pasan(26)
+    expect([g.valor?.status, servidor.hechas.length, servidor.recibidas.filter(r => r.url === CERRAR).length]).toEqual([201, 1, 0])
+  })
+
   it.each(['se-cuelga-y-lo-hace', 'se-corta-y-sigue-haciendolo'] as const)('%s: espera a que termine, tarde lo que tarde', async paso => {
     servidor.guion = [paso]
     const g = crear()
@@ -424,7 +434,7 @@ describe('cada guardado es el suyo: nadie adivina', () => {
     const dos = crear('+10')
     await pasan(1)
     servidor.terminar[0]()
-    await pasan(20)
+    await pasan(50)
     expect([uno.valor?.status, dos.valor?.status, servidor.hechas.length]).toEqual([201, 201, 2])
   })
 
@@ -755,12 +765,12 @@ describe('la sesión venció a medio guardado', () => {
 describe('la misma pestaña duplicada a medio guardado', () => {
   // Codex código r10 #1 y r11 #5: la copia preguntaba por $113, y con eso lo cerraba antes de que llegara.
   it('🔴 $113 todavía va en camino: la copia no se lo quita, y al saberse dice que sí llegó', async () => {
-    servidor.guion = ['atorada'] // tarda 15 s en llegar
+    servidor.guion = ['atorada'] // tarda 25 s en llegar
     const corregido = precio(113)
     await pasan(0.1)
     abrirPanel({ otraPestana: true })
     leer()
-    await pasan(12)
+    await pasan(23)
     expect(servidor.recibidas.filter(r => r.url === CERRAR)).toHaveLength(0)
     await pasan(8)
     expect(corregido.valor).toMatchObject({ status: 201 })

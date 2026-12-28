@@ -47,8 +47,8 @@ const FUERA = new RegExp(
 const ESCRITURAS = ['post', 'put', 'patch', 'delete']
 
 const TARDA_MS = 8_000
-/** Si el SERVIDOR sólo va lento, la pregunta contesta «se está haciendo»: un plazo corto no estorba. */
-const PLAZO_DEL_INTENTO_MS = 20_000
+/** Preguntar cierra lo que todavía no entraba: antes se le da tiempo a un SERVIDOR atorado. Si ya entró y sólo va lento, contesta «se está haciendo». */
+const PLAZO_DEL_INTENTO_MS = 45_000
 const PLAZO_DE_LA_PREGUNTA_MS = 8_000
 /** El SERVIDOR olvida los números a las 24 h. */
 const VIGENCIA_MS = 23 * 3_600_000
