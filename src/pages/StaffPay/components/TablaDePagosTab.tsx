@@ -208,7 +208,7 @@ export function TablaDePagosTab() {
                   <Select
                     value={nivelDe(m.staffId)?.payLevelId ?? ''}
                     onValueChange={payLevelId => pedirAsignacion(m.staffId, `${m.firstName} ${m.lastName}`.trim(), payLevelId)}
-                    disabled={activos.length === 0 || !permisoNiveles.puede || qNiveles.vieja || qAsignaciones.vieja}
+                    disabled={activos.length === 0 || !permisoNiveles.puede || qAsignaciones.vieja}
                   >
                     <SelectTrigger className="w-48 cursor-pointer" aria-label={`${m.firstName} ${m.lastName}`}>
                       <SelectValue placeholder={t('who.noLevel')} />

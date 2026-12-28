@@ -37,7 +37,7 @@ export function NivelDePagoSection({ staffId, staffName, className }: Props) {
   const lecturas = [qNiveles, qAsignaciones]
   const sinLeer = lecturas.some(q => q.data === undefined)
   const caidas = lecturas.filter(q => falloDeCarga(q))
-  const vieja = lecturas.some(q => q.vieja)
+  const { vieja } = qAsignaciones
   const niveles = qNiveles.data ?? []
   const actual = (qAsignaciones.data ?? []).find(a => a.staffId === staffId)
   const activos = niveles.filter(n => !n.archivedAt)
