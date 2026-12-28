@@ -6,7 +6,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import type { DepositAnswer, Reservation } from '@/types/reservation'
 import { Currency } from '@/utils/currency'
 
-import { depositoAlCancelar } from '../destinoDelDeposito'
+import { comoLoDejo, depositoAlCancelar } from '../destinoDelDeposito'
 
 interface DestinoDelDepositoProps {
   reservation: Reservation
@@ -53,11 +53,20 @@ export function DestinoDelDeposito({ reservation, opciones, valor, onCambio, dis
   )
 }
 
+/** Lo que dejó en la caja del punto de venta no se decide en esta ventana: se dice que queda pendiente. */
+function LoDejoEnLaCaja({ reservation }: Pick<DestinoDelDepositoProps, 'reservation'>) {
+  const { t } = useTranslation('reservations')
+  const how = comoLoDejo(t, reservation)
+  return (
+    how && <p className="text-sm">{t('detail.depositDecision.atRegister', { amount: Currency(Number(reservation.depositAmount)), how })}</p>
+  )
+}
+
 /** Dentro de una ventana que marca «No se presentó»: nada, la pregunta, o que queda sin decidir y quién la contesta. */
 export function DepositoAlNoVenir({ puedeDecidir, ...props }: Omit<DestinoDelDepositoProps, 'opciones'> & { puedeDecidir: boolean }) {
   const { t } = useTranslation('reservations')
   const decision = props.reservation.depositDecision
-  if (!decision?.noShowOptions.length) return null
+  if (!decision?.noShowOptions.length) return <LoDejoEnLaCaja reservation={props.reservation} />
   if (puedeDecidir) return <DestinoDelDeposito {...props} opciones={decision.noShowOptions} />
   return <p className="text-sm">{t('detail.depositDecision.leftOpen', { amount: Currency(Number(decision.amount)) })}</p>
 }
@@ -66,7 +75,7 @@ export function DepositoAlNoVenir({ puedeDecidir, ...props }: Omit<DestinoDelDep
 export function DepositoAlCancelar(props: Omit<DestinoDelDepositoProps, 'opciones'>) {
   const { t } = useTranslation('reservations')
   const decision = props.reservation.depositDecision
-  if (!decision?.onCancel) return null
+  if (!decision?.onCancel) return <LoDejoEnLaCaja reservation={props.reservation} />
   const { opciones } = depositoAlCancelar(decision, props.valor)
   if (opciones.length) return <DestinoDelDeposito {...props} opciones={opciones} />
   return <p className="text-sm">{t('detail.depositDecision.willRefund', { amount: Currency(Number(decision.amount)) })}</p>

@@ -11,7 +11,7 @@ import { Currency } from '@/utils/currency'
 import { useVenueDateTime } from '@/utils/datetime'
 
 import { avisoDeDevolucion, avisoSinGuardar } from '../avisoDeDevolucion'
-import { comoQuedo, depositoAlNoVenir, palabraDelDeposito, useDestino } from '../destinoDelDeposito'
+import { comoLoDejo, comoQuedo, depositoAlNoVenir, palabraDelDeposito, useDestino } from '../destinoDelDeposito'
 import { useAccionDelAnticipo, type Aviso, type PropsDelAnticipo } from '../useAccionDelAnticipo'
 import { DepositoAlNoVenir, DestinoDelDeposito } from './DestinoDelDeposito'
 import { AMBER_PANEL } from './UndoNoShow'
@@ -73,6 +73,10 @@ export function PreguntaDelAnticipo({ canUndoCheckIn, ...props }: PropsDelAntici
   // Si ya llegó, el SERVIDOR no marca la llegada otra vez.
   const yaLlego = status === 'CHECKED_IN' || status === 'COMPLETED'
   const sinDevolver = t(`detail.depositQuestion.remainder.${yaLlego ? 'hintArrived' : 'hint'}`)
+
+  // hz:0e9fdf20:D24: devolver lo de la caja sólo se puede ahí, donde está el dinero.
+  const how = comoLoDejo(t, reservation)
+  const enLaCaja = how && <p>{t('detail.depositQuestion.atRegister', { how })}</p>
 
   const puedeCancelar = can('reservations:cancel')
   const alNoVenir = depositoAlNoVenir(decision, destino, puedeCancelar)
@@ -188,6 +192,7 @@ export function PreguntaDelAnticipo({ canUndoCheckIn, ...props }: PropsDelAntici
             <p>{t('detail.depositQuestion.askManager')}</p>
           </>
         )}
+        {enLaCaja}
         {deLaCaja.length > 0 && puedeModificar && (
           <div>
             <Button size="sm" variant="outline" disabled={apagado} onClick={() => setSiVino(true)} data-tour="reservation-deposit-came">
@@ -267,6 +272,7 @@ export function PreguntaDelAnticipo({ canUndoCheckIn, ...props }: PropsDelAntici
               </Fragment>
             )
           })}
+          {enLaCaja}
           {!puedeCancelar && sePuede('CHARGED_ALL') && <p>{t('detail.depositQuestion.askManagerIfAll')}</p>}
           {destinos.length > 0 && (
             <Button size="sm" variant="ghost" disabled={apagado} onClick={() => setSiVino(false)} data-tour="reservation-deposit-back">

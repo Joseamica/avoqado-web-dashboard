@@ -756,3 +756,71 @@ describe('Anticipo — pagado y devolverlo', () => {
     await waitFor(() => expect(svc.getReservation).toHaveBeenCalledTimes(2))
   })
 })
+
+/** hz:0e9fdf20:D24: el dinero está en la caja del punto de venta. El panel lo cuenta, y no ofrece devolverlo a una tarjeta que nunca se usó. */
+describe('Anticipo — lo dejó en la caja', () => {
+  const DEJADO: Partial<Reservation> = {
+    ...PEDIDO,
+    depositStatus: 'PAID',
+    depositPaidAt: '2027-03-01T17:00:00.000Z',
+    depositPayUrl: null,
+    depositPaidWith: 'CASH',
+    depositRefundable: false,
+    depositDecision: { amount: '300', options: [], onCancel: null, cancelOptions: [], noShowOptions: [] },
+    depositAtRegister: {
+      paidWith: 'CASH',
+      receivedBy: 'Lupita Gómez',
+      receivedAt: '2027-03-01T17:00:00.000Z',
+      canPayBack: true,
+      returnedBy: null,
+      returnedAt: null,
+    },
+  }
+
+  it('dice cómo lo dejó, quién lo recibió y dónde se devuelve', async () => {
+    await abrirFicha(cita(DEJADO))
+    expect(await screen.findByText('Lo dejó en efectivo en la caja · Se descuenta de su cuenta al marcar la llegada')).toBeTruthy()
+    expect(screen.getByText('Lo recibió Lupita Gómez el 2027-03-01, 17:00')).toBeTruthy()
+    expect(screen.getByText('Para devolverlo: en el punto de venta, desde su cita, con «Devolver $300.00».')).toBeTruthy()
+    expect(boton('Devolver anticipo')).toBeNull()
+    expect(boton('Quitar anticipo')).toBeNull()
+  })
+
+  it('ya devuelto: quién lo devolvió, y nada más que hacer', async () => {
+    await abrirFicha(
+      cita({
+        ...DEJADO,
+        depositStatus: 'REFUNDED',
+        refundStatus: 'SUCCEEDED',
+        depositPaidWith: 'TRANSFER',
+        depositDecision: null,
+        depositAtRegister: {
+          ...DEJADO.depositAtRegister!,
+          paidWith: 'TRANSFER',
+          canPayBack: false,
+          returnedBy: 'Beto Ruiz',
+          returnedAt: '2027-03-02T18:30:00.000Z',
+        },
+      }),
+    )
+    expect(await screen.findByText('Devolución registrada en la caja, por transferencia')).toBeTruthy()
+    expect(screen.getByText('Lo devolvió Beto Ruiz el 2027-03-02, 18:30')).toBeTruthy()
+    expect(screen.queryByText(/Para devolverlo/)).toBeNull()
+  })
+
+  it('en una cancelada pregunta qué se hace, sin ofrecer su tarjeta, y dice dónde se devuelve', async () => {
+    await abrirFicha(
+      cita({
+        ...DEJADO,
+        status: 'CANCELLED',
+        depositDecision: { ...DEJADO.depositDecision!, options: ['KEEP'] } as Reservation['depositDecision'],
+      }),
+    )
+    const pregunta = await screen.findByRole('region', { name: '¿Qué hacemos con sus $300.00?' })
+    expect(within(pregunta).getByText('El negocio se los queda')).toBeTruthy()
+    expect(within(pregunta).queryByText('Se le devuelven')).toBeNull()
+    expect(
+      within(pregunta).getByText('Los dejó en efectivo en la caja. Si hay que devolvérselos, se hace en el punto de venta, desde su cita.'),
+    ).toBeTruthy()
+  })
+})

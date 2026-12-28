@@ -2598,6 +2598,8 @@
       "RESERVATION_DEPOSIT_REQUESTED": "Anticipo pedido en una reservación",
       "RESERVATION_DEPOSIT_LINK_SENT": "Liga del anticipo enviada por WhatsApp",
       "RESERVATION_DEPOSIT_REQUEST_REMOVED": "Anticipo quitado de una reservación",
+      "RESERVATION_DEPOSIT_RECEIVED": "Anticipo de una reservación recibido en la caja",
+      "RESERVATION_DEPOSIT_PAID_BACK": "Anticipo de una reservación devuelto en la caja",
       "RESERVATION_DEPOSIT_SETTLED": "Depósito marcado como ya descontado en la caja",
       "RESERVATION_DEPOSIT_KEPT": "El negocio se quedó con el depósito de una reservación",
       "RESERVATION_DEPOSIT_ANSWERED": "Respuesta sobre un depósito sin usar",
