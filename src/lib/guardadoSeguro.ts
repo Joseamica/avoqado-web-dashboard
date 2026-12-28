@@ -119,7 +119,7 @@ function conCandado<T>(numero: string, hacer: () => Promise<T>): Promise<T> {
     entro = true
     return hacer()
   }
-  return navigator.locks.request(numero, adentro).catch((error: unknown) => {
+  return (navigator.locks.request(numero, adentro) as Promise<T>).catch((error: unknown) => {
     if (entro) throw error
     return hacer()
   })
