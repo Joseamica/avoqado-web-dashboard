@@ -25,17 +25,23 @@ export function avisarDeGuardados(qc: QueryClient) {
       if (!document.body.textContent?.includes(mensaje)) toast({ title: mensaje, variant: 'destructive' })
     }, YA_LO_DIJO_MS)
   })
+  const dichos = new Map<string, ReturnType<typeof toast>>()
+  guardados.alIntentar(lugar => {
+    dichos.get(lugar)?.dismiss() // ya lo está haciendo otra vez
+    dichos.delete(lugar)
+  })
   guardados.alSaberse(d => {
     const texto = d.tipo === 'hecho' ? (d.bien ? 'llego' : 'conProblema') : d.tipo === 'cerrado' ? 'noLlego' : 'noSabemos'
     // La hora dice cuál: mientras tanto la persona pudo guardar otras cosas.
     const hora = new Date(d.desde).toLocaleTimeString(getIntlLocale(i18n.language), { hour: 'numeric', minute: '2-digit' })
-    toast({
+    const aviso = toast({
       title: i18n.t(`guardado.${texto}`, { hora }),
       description: (d.tipo === 'hecho' && d.mensaje) || i18n.t(`guardado.${texto}Descripcion`),
       variant: texto === 'llego' ? undefined : 'destructive',
       // Llega solo, minutos después de haber tocado «Guardar»: se queda hasta que la persona lo cierre.
       duration: Infinity,
     })
+    dichos.set(d.lugar, aviso)
     // Pudo cambiar algo que ya está en pantalla.
     if (d.tipo !== 'cerrado') void qc.invalidateQueries()
   })

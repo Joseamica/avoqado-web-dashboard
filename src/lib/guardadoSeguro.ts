@@ -45,8 +45,10 @@ const ANOTADOS = 'guardados-pendientes'
 
 type Mando = 'primero' | 'otra-vez' | 'pregunta'
 type Veredicto = { tipo: 'hecho'; respuesta: AxiosResponse } | { tipo: 'cerrado' | 'sin-saber' | 'ajeno' | 'version-anterior' }
-/** En qué quedó un guardado cuya pantalla ya se había soltado; `desde`: cuándo se tocó «Guardar». */
-export type Desenlace = { desde: number } & ({ tipo: 'hecho'; bien: boolean; mensaje?: string } | { tipo: 'cerrado' | 'sin-saber' })
+/** En qué quedó un guardado cuya pantalla ya se había soltado; `desde`: cuándo se tocó «Guardar»; `lugar`: método y dirección. */
+export type Desenlace = { desde: number; lugar: string } & (
+  { tipo: 'hecho'; bien: boolean; mensaje?: string } | { tipo: 'cerrado' | 'sin-saber' }
+)
 
 type Motivo = 'POR_CONFIRMAR' | 'NO_LLEGO' | 'SIN_SABER' | 'ANTERIOR_LLEGO' | 'ANTERIOR_EN_CURSO' | 'SIN_CONEXION'
 
@@ -86,6 +88,7 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable }
   const alCambiar = new Set<() => void>()
   const interesados = new Set<(d: Desenlace) => void>()
   const alFallar = new Set<(mensaje: string) => void>()
+  const alIntentar = new Set<(lugar: string) => void>()
   /** ¿El SERVIDOR sabe de números? Lo dice en cada respuesta de `/dashboard`. */
   let avisa = false
   /** La huella de la sesión con que contestó la última vez: si cambia, lo anterior ya no se manda otra vez. */
@@ -214,9 +217,9 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable }
     anotar()
   }
 
-  function contar({ desde }: Pendiente, v: Veredicto) {
+  function contar({ desde, lugar }: Pendiente, v: Veredicto) {
     if (v.tipo === 'ajeno' || v.tipo === 'version-anterior') return // de otra persona: no se le cuenta a ésta
-    const d: Desenlace = v.tipo === 'hecho' ? { desde, tipo: 'hecho', ...comoSalio(v.respuesta) } : { desde, tipo: v.tipo }
+    const d: Desenlace = v.tipo === 'hecho' ? { desde, lugar, tipo: 'hecho', ...comoSalio(v.respuesta) } : { desde, lugar, tipo: v.tipo }
     interesados.forEach(fn => fn(d))
   }
 
@@ -236,6 +239,7 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable }
     pendientes.add(p)
     salidas++
     anotar()
+    alIntentar.forEach(fn => fn(lugar))
     const relojes = [
       setTimeout(notificar, TARDA_MS),
       setTimeout(() => soltarSiToca(p), SOLTAR_MS),
@@ -313,6 +317,11 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable }
     alFallar: (fn: (mensaje: string) => void) => {
       alFallar.add(fn)
       return () => void alFallar.delete(fn)
+    },
+    /** Sale un guardado de ese lugar. */
+    alIntentar: (fn: (lugar: string) => void) => {
+      alIntentar.add(fn)
+      return () => void alIntentar.delete(fn)
     },
     /** En qué quedó lo que la pantalla ya había soltado. */
     alSaberse: (fn: (d: Desenlace) => void) => {

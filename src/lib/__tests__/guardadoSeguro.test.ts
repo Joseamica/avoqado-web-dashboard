@@ -246,7 +246,7 @@ describe('más de 45 s sin saber', () => {
     await pasan(120)
     servidor.red = true
     await pasan(31)
-    expect(sabidos).toMatchObject([{ tipo: 'hecho', bien: true, desde: expect.any(Number) }])
+    expect(sabidos).toMatchObject([{ tipo: 'hecho', bien: true, desde: expect.any(Number), lugar: `post ${DESCUENTOS}` }])
     expect([servidor.hechas.length, seguro.estado().pendiente, sessionStorage.length]).toEqual([1, false, 0])
   })
 
@@ -392,6 +392,17 @@ describe('guardar otra vez en el mismo lugar', () => {
     await pasan(9)
     expect(dos.error.response).toMatchObject({ status: 503, data: { code: 'GUARDADO_SIN_CONEXION' } })
     expect(servidor.recibidas).toHaveLength(antes)
+  })
+
+  it('avisa dónde se está guardando, cuando de verdad sale', async () => {
+    const lugares: string[] = []
+    seguro.alIntentar(l => lugares.push(l))
+    servidor.guion = ['pierde-la-respuesta']
+    crear()
+    await pasan(0.5)
+    crear() // no sale: el anterior sí llegó
+    await pasan(3)
+    expect(lugares).toEqual([`post ${DESCUENTOS}`])
   })
 
   it('en otro lugar no espera a nadie', async () => {

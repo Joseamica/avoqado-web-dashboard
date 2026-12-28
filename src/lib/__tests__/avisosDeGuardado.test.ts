@@ -11,6 +11,7 @@ const m = vi.hoisted(() => ({
   cambia: () => undefined as void,
   falla: (_mensaje: string) => undefined as void,
   sabe: (_d: Desenlace) => undefined as void,
+  intenta: (_lugar: string) => undefined as void,
 }))
 vi.mock('i18next', () => ({
   default: { language: 'es', t: (clave: string, datos?: { hora: string }) => (datos ? `${clave} ${datos.hora}` : clave) },
@@ -19,6 +20,7 @@ vi.mock('@/hooks/use-toast', () => ({ toast: m.toast }))
 vi.mock('@/api', () => ({
   guardados: {
     alFallar: (fn: typeof m.falla) => void (m.falla = fn),
+    alIntentar: (fn: typeof m.intenta) => void (m.intenta = fn),
     subscribe: (fn: typeof m.cambia) => void (m.cambia = fn),
     estado: () => ({ tarda: m.tarda, pendiente: false }),
     alSaberse: (fn: typeof m.sabe) => void (m.sabe = fn),
@@ -73,12 +75,22 @@ describe('mientras tarda', () => {
 
 describe('al saberse en qué quedó', () => {
   const desde = new Date(2026, 11, 27, 15, 42).getTime()
+  const lugar = 'post /x'
+
+  it('al guardar otra vez ahí mismo, el «vuelve a hacerlo» de antes se quita', () => {
+    m.sabe({ desde, lugar, tipo: 'cerrado' })
+    m.intenta('post /otro')
+    expect(m.quitar).not.toHaveBeenCalled()
+    m.intenta(lugar)
+    m.intenta(lugar)
+    expect(m.quitar).toHaveBeenCalledTimes(1)
+  })
 
   it.each([
-    [{ desde, tipo: 'hecho', bien: true }, 'llego', true, undefined],
-    [{ desde, tipo: 'hecho', bien: false, mensaje: 'Ese nombre ya existe' }, 'conProblema', true, 'destructive'],
-    [{ desde, tipo: 'cerrado' }, 'noLlego', false, 'destructive'],
-    [{ desde, tipo: 'sin-saber' }, 'noSabemos', true, 'destructive'],
+    [{ desde, lugar, tipo: 'hecho', bien: true }, 'llego', true, undefined],
+    [{ desde, lugar, tipo: 'hecho', bien: false, mensaje: 'Ese nombre ya existe' }, 'conProblema', true, 'destructive'],
+    [{ desde, lugar, tipo: 'cerrado' }, 'noLlego', false, 'destructive'],
+    [{ desde, lugar, tipo: 'sin-saber' }, 'noSabemos', true, 'destructive'],
   ] as const)('%o: dice cuál, hasta que lo cierren, y refresca si pudo cambiar algo', (desenlace, texto, refresca, variant) => {
     const refrescar = vi.spyOn(qc, 'invalidateQueries').mockResolvedValue()
     m.sabe(desenlace)
