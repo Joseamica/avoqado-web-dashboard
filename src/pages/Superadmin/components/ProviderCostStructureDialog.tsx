@@ -145,7 +145,7 @@ export const ProviderCostStructureDialog: React.FC<ProviderCostStructureDialogPr
             {/* Merchant Account */}
             <div className="grid gap-2">
               <Label htmlFor="merchantAccount">
-                Merchant Account <span className="text-destructive">*</span>
+                Cuenta <span className="text-destructive">*</span>
               </Label>
               <Select
                 value={formData.merchantAccountId}
@@ -169,7 +169,7 @@ export const ProviderCostStructureDialog: React.FC<ProviderCostStructureDialogPr
             {/* Effective From */}
             <div className="grid gap-2">
               <Label htmlFor="effectiveFrom">
-                Effective From <span className="text-destructive">*</span>
+                Vigente desde <span className="text-destructive">*</span>
               </Label>
               <Input
                 id="effectiveFrom"

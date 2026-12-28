@@ -305,3 +305,33 @@ describe('bundleToSetupState · partial settlement', () => {
     expect(s.settlement.dayType).toBe('BUSINESS_DAYS')
   })
 })
+
+describe('bundleToSetupState · con algo programado para otro día (hz:a2645786:D4)', () => {
+  it('hidrata lo que rige hoy, no lo programado', () => {
+    const manana = '2999-01-01T00:00:00.000Z'
+    const hastaManana = '2998-12-31T23:59:59.999Z'
+    const state = bundleToSetupState({
+      merchant: fakeMerchant,
+      angelpayAccount: fakeAngelPayAccount,
+      costStructures: [
+        { ...fakeCostStructure, id: 'cs2', effectiveFrom: manana, creditRate: 0.09 },
+        { ...fakeCostStructure, effectiveTo: hastaManana },
+      ],
+      pricingStructures: [
+        { ...fakePricingStructure, id: 'ps2', effectiveFrom: manana, creditRate: 0.1 },
+        { ...fakePricingStructure, effectiveTo: hastaManana },
+      ],
+      settlementConfigurations: [
+        { ...fakeSettlementRow('DEBIT', 9), id: 'sc2', effectiveFrom: manana, cutoffTime: '10:00' },
+        { ...fakeSettlementRow('DEBIT', 2), effectiveTo: hastaManana },
+      ],
+      revenueShare: null,
+      attachedTerminals: [],
+      venuePaymentConfig: fakeVenuePaymentConfig,
+    })
+    expect(state.cost.creditRate).toBe(0.018)
+    expect(state.pricing.creditRate).toBe(0.032)
+    expect(state.settlement.daysDebit).toBe(2)
+    expect(state.settlement.cutoffTime).toBe('22:30')
+  })
+})

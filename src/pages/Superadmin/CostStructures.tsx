@@ -7,24 +7,25 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import DataTable from '@/components/data-table'
 import { type ColumnDef } from '@tanstack/react-table'
-import { DollarSign, Plus, Pencil, Trash2, CheckCircle, XCircle } from 'lucide-react'
+import { DollarSign, Plus, Pencil, Trash2, CheckCircle, Clock, XCircle } from 'lucide-react'
 import { paymentProviderAPI, type ProviderCostStructure } from '@/services/paymentProvider.service'
 import { useTranslation } from 'react-i18next'
 import { ProviderCostStructureDialog } from './components/ProviderCostStructureDialog'
 import { useToast } from '@/hooks/use-toast'
-import { useVenueDateTime } from '@/utils/datetime'
+import { estadosDeVersiones, esVersionNueva, useFechaDeVigencia } from './components/merchant-accounts/vigencia'
 import { includesNormalized } from '@/lib/utils'
 
 const CostStructures: React.FC = () => {
   const { t } = useTranslation('superadmin')
   const { toast } = useToast()
   const queryClient = useQueryClient()
-  const { formatDate } = useVenueDateTime()
+  const fechaDeVigencia = useFechaDeVigencia()
   const listQuery = useQuery({
     queryKey: ['provider-cost-structures'],
     queryFn: () => paymentProviderAPI.getProviderCostStructures(),
   })
   const { data: costStructures = [], isLoading } = listQuery
+  const estados = useMemo(() => estadosDeVersiones(costStructures, cs => cs.merchantAccountId), [costStructures])
   const [searchTerm, setSearchTerm] = useState('')
   const [selectedProviderId, setSelectedProviderId] = useState<string>('all')
   const [selectedMerchantId, setSelectedMerchantId] = useState<string>('all')
@@ -69,6 +70,11 @@ const CostStructures: React.FC = () => {
     setSelectedMerchantId('all') // Reset merchant filter when provider changes
   }
 
+  // El SERVIDOR dice por qué no se pudo («Ya hay un costo que empieza en esa fecha…»); el texto general, sólo si no contestó.
+  const avisoDeError = (general: string) => (error: any) => {
+    toast({ title: t('costStructures.toasts.error'), description: error?.response?.data?.message || t(general), variant: 'destructive' })
+  }
+
   // Create mutation
   const createMutation = useMutation({
     mutationFn: paymentProviderAPI.createProviderCostStructure,
@@ -76,9 +82,7 @@ const CostStructures: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['provider-cost-structures'] })
       toast({ title: t('costStructures.toasts.success'), description: t('costStructures.toasts.createSuccess') })
     },
-    onError: () => {
-      toast({ title: t('costStructures.toasts.error'), description: t('costStructures.toasts.createError'), variant: 'destructive' })
-    },
+    onError: avisoDeError('costStructures.toasts.createError'),
   })
 
   // Update mutation
@@ -88,9 +92,7 @@ const CostStructures: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['provider-cost-structures'] })
       toast({ title: t('costStructures.toasts.success'), description: t('costStructures.toasts.updateSuccess') })
     },
-    onError: () => {
-      toast({ title: t('costStructures.toasts.error'), description: t('costStructures.toasts.updateError'), variant: 'destructive' })
-    },
+    onError: avisoDeError('costStructures.toasts.updateError'),
   })
 
   // Deactivate mutation
@@ -100,9 +102,7 @@ const CostStructures: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['provider-cost-structures'] })
       toast({ title: t('costStructures.toasts.success'), description: t('costStructures.toasts.deactivateSuccess') })
     },
-    onError: () => {
-      toast({ title: t('costStructures.toasts.error'), description: t('costStructures.toasts.deactivateError'), variant: 'destructive' })
-    },
+    onError: avisoDeError('costStructures.toasts.deactivateError'),
   })
 
   // Delete mutation
@@ -112,13 +112,13 @@ const CostStructures: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['provider-cost-structures'] })
       toast({ title: t('costStructures.toasts.success'), description: t('costStructures.toasts.deleteSuccess') })
     },
-    onError: () => {
-      toast({ title: t('costStructures.toasts.error'), description: t('costStructures.toasts.deleteError'), variant: 'destructive' })
-    },
+    onError: avisoDeError('costStructures.toasts.deleteError'),
   })
 
   const handleSave = async (data: any) => {
-    if (selectedCostStructure) {
+    const versionNueva =
+      selectedCostStructure && estados.get(selectedCostStructure.id) === 'rige' && esVersionNueva(data.effectiveFrom, selectedCostStructure)
+    if (selectedCostStructure && !versionNueva) {
       await updateMutation.mutateAsync({ id: selectedCostStructure.id, data })
     } else {
       await createMutation.mutateAsync(data)
@@ -190,7 +190,7 @@ const CostStructures: React.FC = () => {
     {
       accessorKey: 'effectiveFrom',
       header: t('costStructures.columns.effectiveFrom'),
-      cell: ({ row }) => formatDate(row.original.effectiveFrom),
+      cell: ({ row }) => fechaDeVigencia(row.original.effectiveFrom),
     },
     {
       accessorKey: 'debitRate',
@@ -225,25 +225,28 @@ const CostStructures: React.FC = () => {
     {
       accessorKey: 'active',
       header: t('costStructures.columns.status'),
-      cell: ({ row }) => (
-        <Badge
-          className={
-            row.original.active ? 'bg-green-100 text-green-800 dark:bg-green-500/20 dark:text-green-200' : 'bg-muted text-muted-foreground'
-          }
-        >
-          {row.original.active ? (
-            <>
-              <CheckCircle className="w-3 h-3 mr-1" />
-              {t('costStructures.status.active')}
-            </>
-          ) : (
-            <>
-              <XCircle className="w-3 h-3 mr-1" />
-              {t('costStructures.status.inactive')}
-            </>
-          )}
-        </Badge>
-      ),
+      cell: ({ row }) => {
+        const estado = estados.get(row.original.id)
+        if (estado === 'programada') {
+          return (
+            <Badge className="bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-200">
+              <Clock className="w-3 h-3 mr-1" />
+              {t('costStructures.status.scheduled')}
+            </Badge>
+          )
+        }
+        return estado === 'rige' ? (
+          <Badge className="bg-green-100 text-green-800 dark:bg-green-500/20 dark:text-green-200">
+            <CheckCircle className="w-3 h-3 mr-1" />
+            {t('costStructures.status.active')}
+          </Badge>
+        ) : (
+          <Badge className="bg-muted text-muted-foreground">
+            <XCircle className="w-3 h-3 mr-1" />
+            {t('costStructures.status.inactive')}
+          </Badge>
+        )
+      },
     },
     {
       id: 'actions',
@@ -298,7 +301,7 @@ const CostStructures: React.FC = () => {
           <CardContent>
             <div className="text-2xl font-bold">{costStructures.length}</div>
             <p className="text-xs text-muted-foreground">
-              {costStructures.filter(cs => cs.active).length} {t('costStructures.stats.active')}
+              {costStructures.filter(cs => estados.get(cs.id) === 'rige').length} {t('costStructures.stats.active')}
             </p>
           </CardContent>
         </Card>

@@ -24,6 +24,7 @@ import {
 import { cn } from '@/lib/utils'
 import type { SettlementSlice, SetupState } from '../types'
 import type { SetupAction } from '../useSetupReducer'
+import { vigente } from '../../wizardDatos'
 
 interface Props {
   state: SetupState
@@ -181,7 +182,7 @@ function SettlementDialogBody({
         throw new Error('merchantAccountId required in edit mode')
       }
       const byCard = (cardType: TransactionCardType) =>
-        existingConfigs.find(c => c.cardType === cardType && c.effectiveTo === null)
+        vigente(existingConfigs.filter(c => c.cardType === cardType))
 
       const desired: Array<{ cardType: TransactionCardType; days: number | undefined }> = [
         { cardType: 'DEBIT', days: draft.daysDebit },

@@ -17,6 +17,7 @@ import {
 import { VenuePricingStructureDialog } from './components/VenuePricingStructureDialog'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn, includesNormalized } from '@/lib/utils'
+import { estadosDeVersiones, esVersionNueva, useFechaDeVigencia } from './components/merchant-accounts/vigencia'
 
 interface Venue {
   id: string
@@ -27,6 +28,7 @@ interface Venue {
 const VenuePricing: React.FC = () => {
   const { toast } = useToast()
   const queryClient = useQueryClient()
+  const fechaDeVigencia = useFechaDeVigencia()
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedVenue, setSelectedVenue] = useState<Venue | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -60,8 +62,8 @@ const VenuePricing: React.FC = () => {
       setSelectedVenue(null)
       setEditingStructure(null)
     },
-    onError: () => {
-      toast({ title: 'Error', description: 'Error al configurar tarifas', variant: 'destructive' })
+    onError: (error: any) => {
+      toast({ title: 'Error', description: error?.response?.data?.message || 'Error al configurar tarifas', variant: 'destructive' })
     },
   })
 
@@ -76,8 +78,8 @@ const VenuePricing: React.FC = () => {
       setSelectedVenue(null)
       setEditingStructure(null)
     },
-    onError: () => {
-      toast({ title: 'Error', description: 'Error al actualizar tarifas', variant: 'destructive' })
+    onError: (error: any) => {
+      toast({ title: 'Error', description: error?.response?.data?.message || 'Error al actualizar tarifas', variant: 'destructive' })
     },
   })
 
@@ -91,20 +93,23 @@ const VenuePricing: React.FC = () => {
     )
   }, [venues, searchQuery])
 
-  // Group structures by venue
+  // La que rige hoy en cada posición y, aparte, la que entra después (hz:a2645786:D3): «la última de la lista» era la más vieja.
   const structuresByVenue = useMemo(() => {
     const grouped = new Map<string, {
       PRIMARY?: VenuePricingStructure
       SECONDARY?: VenuePricingStructure
       TERTIARY?: VenuePricingStructure
+      programadas?: { [posicion in VenuePricingStructure['accountType']]?: VenuePricingStructure }
     }>()
+    const estados = estadosDeVersiones(pricingStructures, p => `${p.venueId}|${p.accountType}`)
 
     pricingStructures.forEach((structure) => {
       const existing = grouped.get(structure.venueId) || {}
-      grouped.set(structure.venueId, {
-        ...existing,
-        [structure.accountType]: structure,
-      })
+      const estado = estados.get(structure.id)
+      if (estado === 'rige') existing[structure.accountType] = structure
+      // De la más nueva a la más vieja: queda la próxima en entrar.
+      if (estado === 'programada') existing.programadas = { ...existing.programadas, [structure.accountType]: structure }
+      grouped.set(structure.venueId, existing)
     })
 
     return grouped
@@ -118,7 +123,7 @@ const VenuePricing: React.FC = () => {
   }
 
   const handleSave = async (data: any) => {
-    if (editingStructure) {
+    if (editingStructure && !esVersionNueva(data.effectiveFrom, editingStructure)) {
       await updateMutation.mutateAsync({ id: editingStructure.id, data })
     } else {
       await createMutation.mutateAsync(data)
@@ -132,13 +137,15 @@ const VenuePricing: React.FC = () => {
   const AccountTypeBadge: React.FC<{
     type: 'PRIMARY' | 'SECONDARY' | 'TERTIARY'
     structure?: VenuePricingStructure
+    programada?: VenuePricingStructure
     venue: Venue
-  }> = ({ type, structure, venue }) => {
+  }> = ({ type, structure, programada, venue }) => {
     const config = {
       PRIMARY: { label: 'Primaria', color: 'text-green-600 dark:text-green-400', bg: 'bg-green-500/10' },
       SECONDARY: { label: 'Secundaria', color: 'text-yellow-600 dark:text-yellow-400', bg: 'bg-yellow-500/10' },
       TERTIARY: { label: 'Terciaria', color: 'text-orange-600 dark:text-orange-400', bg: 'bg-orange-500/10' },
     }[type]
+    const cambia = programada && ` · ${structure ? 'cambia' : 'empieza'} el ${fechaDeVigencia(programada.effectiveFrom)}`
 
     if (!structure) {
       return (
@@ -150,7 +157,7 @@ const VenuePricing: React.FC = () => {
                 className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-muted/50 border border-dashed border-border hover:bg-muted transition-colors cursor-pointer"
               >
                 <Minus className="w-3 h-3 text-muted-foreground" />
-                <span className="text-xs text-muted-foreground">Sin configurar</span>
+                <span className="text-xs text-muted-foreground">Sin configurar{cambia}</span>
               </button>
             </TooltipTrigger>
             <TooltipContent>
@@ -175,7 +182,7 @@ const VenuePricing: React.FC = () => {
               )}
             >
               <CheckCircle2 className="w-3 h-3" />
-              <span className="text-xs font-medium">{config.label}</span>
+              <span className="text-xs font-medium">{config.label}{cambia}</span>
             </button>
           </TooltipTrigger>
           <TooltipContent className="max-w-xs">
@@ -185,6 +192,12 @@ const VenuePricing: React.FC = () => {
               <p>AMEX: {formatRate(structure.amexRate)} · Intl: {formatRate(structure.internationalRate)}</p>
               {(structure as any).includesTax === false && (
                 <p className="text-amber-600 dark:text-amber-400">+ IVA al calcular fees (×1.16)</p>
+              )}
+              {programada && (
+                <p>
+                  Desde el {fechaDeVigencia(programada.effectiveFrom)} — Débito: {formatRate(programada.debitRate)} · Crédito:{' '}
+                  {formatRate(programada.creditRate)} · AMEX: {formatRate(programada.amexRate)} · Intl: {formatRate(programada.internationalRate)}
+                </p>
               )}
               <p className="text-muted-foreground mt-2">Click para editar</p>
             </div>
@@ -309,9 +322,9 @@ const VenuePricing: React.FC = () => {
 
                   {/* Account Badges */}
                   <div className="flex items-center gap-2">
-                    <AccountTypeBadge type="PRIMARY" structure={structures?.PRIMARY} venue={venue} />
-                    <AccountTypeBadge type="SECONDARY" structure={structures?.SECONDARY} venue={venue} />
-                    <AccountTypeBadge type="TERTIARY" structure={structures?.TERTIARY} venue={venue} />
+                    <AccountTypeBadge type="PRIMARY" structure={structures?.PRIMARY} programada={structures?.programadas?.PRIMARY} venue={venue} />
+                    <AccountTypeBadge type="SECONDARY" structure={structures?.SECONDARY} programada={structures?.programadas?.SECONDARY} venue={venue} />
+                    <AccountTypeBadge type="TERTIARY" structure={structures?.TERTIARY} programada={structures?.programadas?.TERTIARY} venue={venue} />
                   </div>
                 </div>
               )

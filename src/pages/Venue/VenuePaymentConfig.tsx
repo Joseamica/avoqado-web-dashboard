@@ -35,6 +35,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useParams } from 'react-router-dom'
 import { PaymentSetupWizard } from '../Superadmin/components/merchant-accounts/PaymentSetupWizard'
+import { esVersionNueva } from '../Superadmin/components/merchant-accounts/vigencia'
+import { vigente } from '../Superadmin/components/merchant-accounts/wizardDatos'
 import { usePositionConfirm } from '../Superadmin/components/position-lock/PositionConfirmDialog'
 import {
   isPositionConfirmCancel,
@@ -489,7 +491,7 @@ const VenuePaymentConfig: React.FC = () => {
   // === COMPUTED VALUES ===
 
   const primaryCost = useMemo(() => costStructures.find(c => c.accountType === 'PRIMARY'), [costStructures])
-  const primaryPricing = useMemo(() => pricingStructures.find(p => p.accountType === 'PRIMARY' && p.active), [pricingStructures])
+  const primaryPricing = useMemo(() => vigente(pricingStructures.filter(p => p.accountType === 'PRIMARY' && p.active)), [pricingStructures])
 
   const margins = useMemo(() => {
     if (!primaryCost || !primaryPricing) return null
@@ -576,8 +578,8 @@ const VenuePaymentConfig: React.FC = () => {
       toast({ title: t('common:success'), description: t('venuePaymentConfig.createSuccess') })
       setPricingDialogOpen(false)
     },
-    onError: () => {
-      toast({ title: t('common:error'), description: t('venuePaymentConfig.createError'), variant: 'destructive' })
+    onError: error => {
+      toast({ title: t('common:error'), description: serverMessage(error, t('venuePaymentConfig.createError')), variant: 'destructive' })
     },
   })
 
@@ -589,8 +591,8 @@ const VenuePaymentConfig: React.FC = () => {
       toast({ title: t('common:success'), description: t('venuePaymentConfig.updateSuccess') })
       setPricingDialogOpen(false)
     },
-    onError: () => {
-      toast({ title: t('common:error'), description: t('venuePaymentConfig.updateError'), variant: 'destructive' })
+    onError: error => {
+      toast({ title: t('common:error'), description: serverMessage(error, t('venuePaymentConfig.updateError')), variant: 'destructive' })
     },
   })
 
@@ -624,7 +626,7 @@ const VenuePaymentConfig: React.FC = () => {
   }
 
   const handleSavePricing = async (data: any) => {
-    if (selectedPricing) {
+    if (selectedPricing && !esVersionNueva(data.effectiveFrom, selectedPricing)) {
       await updatePricingMutation.mutateAsync({ id: selectedPricing.id, data })
     } else {
       await createPricingMutation.mutateAsync(data)
