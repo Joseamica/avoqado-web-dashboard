@@ -22,8 +22,9 @@ export function BotonReintentar({ query, className }: { query: EstadoDeCarga; cl
  * Tras guardar, los botones que parten de lo que se ve esperan a que se relea: si tarda, se dice por qué. Una relectura rápida no parpadea. A los 15 s
  * se puede volver a pedir: una conexión que se queda abierta sin contestar ni falla ni se pausa, y no habría otra salida. Si falló o no hay red, lo dice
  * `AvisoDeCarga`: entre los dos, lo que está apagado siempre dice por qué.
+ * `flotante`: encima de una lista larga (como hijo directo de su contenedor), pegado arriba sin moverla: quien guardó en la fila 55 no ve el encabezado.
  */
-export function Actualizando({ query, className }: { query: EstadoDeCarga; className?: string }) {
+export function Actualizando({ query, className, flotante }: { query: EstadoDeCarga; className?: string; flotante?: boolean }) {
   const { t } = useTranslation('common')
   const esperando = !!query.vieja && !falloDeCarga(query)
   const [tarda, setTarda] = useState<'no' | 'poco' | 'mucho'>('no')
@@ -41,8 +42,15 @@ export function Actualizando({ query, className }: { query: EstadoDeCarga; class
     setVez(vez + 1)
     reintentarCarga(query)
   }
-  return (
-    <div role="status" className={cn('flex items-center gap-2 text-sm text-muted-foreground', className)}>
+  const aviso = (
+    <div
+      role="status"
+      className={cn(
+        'flex items-center gap-2 text-sm text-muted-foreground',
+        flotante && 'rounded-full border border-input bg-background px-4 py-2 shadow-sm',
+        className,
+      )}
+    >
       <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
       {t('updating')}
       {tarda === 'mucho' && (
@@ -52,6 +60,7 @@ export function Actualizando({ query, className }: { query: EstadoDeCarga; class
       )}
     </div>
   )
+  return flotante ? <div className="sticky top-2 z-10 m-0! flex h-0 items-start justify-center">{aviso}</div> : aviso
 }
 
 /**

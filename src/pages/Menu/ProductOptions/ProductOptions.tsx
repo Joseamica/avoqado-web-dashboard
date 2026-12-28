@@ -70,10 +70,8 @@ export default function ProductOptions() {
             </div>
           ) : (
             <div className="space-y-4">
-              <div className="flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground">
-                <p>{t('biblioteca.total', { count: total })}</p>
-                <Actualizando query={q} />
-              </div>
+              <Actualizando query={q} flotante />
+              <p className="text-sm text-muted-foreground">{t('biblioteca.total', { count: total })}</p>
               <ul className="space-y-2">
                 {items.map(o => (
                   <li key={o.id}>

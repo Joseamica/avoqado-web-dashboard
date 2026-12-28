@@ -152,6 +152,7 @@ export function PeriodoAbiertoTab({
 
   return (
     <div className="space-y-4" data-tour="staffpay-period">
+      {!listaVieja && <Actualizando query={reportQuery} flotante />}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           {/* Ancla del foco: a donde vuelve al cerrar un modal cuyo botón ya no existe (QA defecto 12). */}
@@ -167,7 +168,6 @@ export function PeriodoAbiertoTab({
           {data.parcial && data.venueIds.length > 0 && (
             <span className="text-xs text-muted-foreground">{data.venueIds.map(nombreSede).join(' · ')}</span>
           )}
-          {!listaVieja && <Actualizando query={reportQuery} className="text-xs" />}
         </div>
         {mostrarFiltro && (
           <div className="flex items-center gap-2" data-tour="staffpay-period-venue-filter">

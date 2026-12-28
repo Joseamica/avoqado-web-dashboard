@@ -1,9 +1,16 @@
 import { useCallback, useSyncExternalStore } from 'react'
-import { notifyManager, useQueryClient, type InvalidateQueryFilters, type Query, type QueryClient, type QueryKey } from '@tanstack/react-query'
+import {
+  notifyManager,
+  useQueryClient,
+  type InvalidateQueryFilters,
+  type Query,
+  type QueryClient,
+  type QueryKey,
+} from '@tanstack/react-query'
 import type { EstadoDeCarga } from '@/lib/falloDeCarga'
 
 /** Espera 10 s como mucho. `undefined`: se acabó la espera; la lectura sigue por su cuenta. */
-export const conTope = <T,>(lectura: Promise<T>): Promise<T | undefined> =>
+export const conTope = <T>(lectura: Promise<T>): Promise<T | undefined> =>
   Promise.race([lectura, new Promise<undefined>(listo => setTimeout(listo, 10_000))])
 
 /**
@@ -37,10 +44,12 @@ export function useConVieja<T extends { isPlaceholderData: boolean; isFetchNextP
   return { ...query, refetch: refetch as T['refetch'], vieja: (marcada && !query.isFetchNextPageError) || query.isPlaceholderData }
 }
 
-const useCacheDe = (qc: QueryClient) => useCallback((avisar: () => void) => qc.getQueryCache().subscribe(notifyManager.batchCalls(avisar)), [qc])
+const useCacheDe = (qc: QueryClient) =>
+  useCallback((avisar: () => void) => qc.getQueryCache().subscribe(notifyManager.batchCalls(avisar)), [qc])
 
 /** Marcada y sin su propio aviso: la que falló o espera la red ya lo trae. */
-const porActualizar = ({ state: s }: Query) => s.isInvalidated && s.fetchStatus !== 'paused' && !(s.status === 'error' && s.fetchStatus === 'idle')
+const porActualizar = ({ state: s }: Query) =>
+  s.isInvalidated && s.fetchStatus !== 'paused' && !(s.status === 'error' && s.fetchStatus === 'idle')
 
 /**
  * Las consultas a la vista que cuelgan de `queryKey`, como una sola para `Actualizando`: una pantalla con varias (las páginas de una lista, sus

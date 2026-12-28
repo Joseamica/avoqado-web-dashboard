@@ -186,10 +186,8 @@ export function TablaDePagosTab() {
 
       {/* 2. Quién es qué */}
       <section className="rounded-lg border border-input p-4 space-y-3">
-        <div className="flex flex-wrap items-center gap-x-3">
-          <h3 className="font-semibold">{t('who.title')}</h3>
-          <Actualizando query={qAsignaciones} className="text-xs" />
-        </div>
+        <Actualizando query={qAsignaciones} flotante />
+        <h3 className="font-semibold">{t('who.title')}</h3>
         <AvisoDeCarga query={qEquipo} hayDatos={qEquipo.data !== undefined} />
         {faltaParaQuien.length > 0 ? (
           faltaParaQuien.some(q => falloDeCarga(q)) ? null : <Skeleton className="h-10 w-full" />
@@ -237,10 +235,8 @@ export function TablaDePagosTab() {
 
       {/* 3. Cuadrícula */}
       <section className="rounded-lg border border-input p-4 space-y-4">
-        <div className="flex flex-wrap items-center gap-x-3">
-          <h3 className="font-semibold">{t('grid.title')}</h3>
-          <Actualizando query={qTablas} className="text-xs" />
-        </div>
+        <Actualizando query={qTablas} flotante />
+        <h3 className="font-semibold">{t('grid.title')}</h3>
 
         {faltaParaCuadricula && !falloDeCarga(faltaParaCuadricula) && <Skeleton className="h-64 w-full" />}
 
