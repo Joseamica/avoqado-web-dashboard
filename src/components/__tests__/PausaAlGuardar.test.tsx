@@ -88,6 +88,18 @@ describe('la página en pausa', () => {
     document.removeEventListener('keydown', atajo)
   })
 
+  it('🔴 un navegador sin `showModal` (Safari de antes de 2022): sigue como hoy, sin tronar ni quedarse sordo', () => {
+    delete (HTMLDialogElement.prototype as Partial<HTMLDialogElement>).showModal
+    document.addEventListener('keydown', atajo)
+    render(<Pantalla />)
+    poner(true)
+    atajo.mockClear()
+    fireEvent.keyDown(screen.getByLabelText('precio'), { key: 'k', metaKey: true })
+    expect(atajo).toHaveBeenCalledTimes(1)
+    poner(false)
+    document.removeEventListener('keydown', atajo)
+  })
+
   it('si se resuelve en un momento no se ve nada; a los 2 s dice qué pasa y cómo salir', () => {
     render(<Pantalla />)
     poner(true)

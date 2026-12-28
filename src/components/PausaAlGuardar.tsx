@@ -40,6 +40,7 @@ function Pausa() {
 
   useLayoutEffect(() => {
     const dialogo = ref.current!
+    if (!dialogo.showModal) return // Safari de antes de 2022: sin pausa, como antes de esto
     LO_DE_LA_PERSONA.forEach(que => window.addEventListener(que, callar, true))
     dialogo.showModal()
     dialogo.focus() // y no su botón: quien estaba escribiendo recargaría con un espacio
