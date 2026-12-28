@@ -18,6 +18,7 @@ import {
   DASHBOARD_SUPER_CATEGORIES,
   TPV_SUPER_CATEGORIES,
   filterCategoriesByModules,
+  sinCasillasDeOtroModulo,
   categoriaTrasBuscar,
   filterPermissionsBySearch,
 } from '@/lib/permissions/permissionGroups'
@@ -95,6 +96,13 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
     [checkModuleAccess],
   )
 
+  // Un conjunto nuevo nace sin lo que esta tienda no ve: si no, quedaría concedido sin que nadie lo marcara (hz:99e19f75:D27).
+  const empezarDesdeElNivel = (rol: StaffRole) => {
+    const lista = sinCasillasDeOtroModulo(plantillaDelNivel(rol), checkModuleAccess)
+    setSelectedPermissions(lista)
+    listaAlAbrir.current = lista
+  }
+
   const isEditing = !!permissionSet
 
   // Step state
@@ -131,8 +139,7 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
         // Creating: start at preset step with standard preset loaded
         setName('')
         setSelectedPreset('standard')
-        setSelectedPermissions(plantillaDelNivel(StaffRole.CASHIER))
-        listaAlAbrir.current = plantillaDelNivel(StaffRole.CASHIER)
+        empezarDesdeElNivel(StaffRole.CASHIER)
         setStep('preset')
       }
       setSearchTerm('')
@@ -273,14 +280,11 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
   }, [])
 
   // Select a preset and immediately load its permissions
-  const handlePresetSelect = useCallback((presetId: string) => {
+  const handlePresetSelect = (presetId: string) => {
     setSelectedPreset(presetId)
     const preset = PERMISSION_PRESETS.find(p => p.id === presetId)
-    if (preset) {
-      setSelectedPermissions(plantillaDelNivel(preset.role))
-      listaAlAbrir.current = plantillaDelNivel(preset.role)
-    }
-  }, [])
+    if (preset) empezarDesdeElNivel(preset.role)
+  }
 
   // Go to customize step (permissions already loaded from preset)
   const handleCustomize = () => {

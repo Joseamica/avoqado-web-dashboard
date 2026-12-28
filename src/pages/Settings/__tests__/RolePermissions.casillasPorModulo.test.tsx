@@ -21,7 +21,15 @@ import {
 const ESPERA = { timeout: 15000 }
 vi.setConfig({ testTimeout: 60000 })
 
-const SERIALIZADO = ['cash-out:read', 'cash-out:view_own', 'cash-out:withdraw', 'cash-out:manage', 'cash-out:report', 'manual-sales:create', 'inventory:org-manage']
+const SERIALIZADO = [
+  'cash-out:read',
+  'cash-out:view_own',
+  'cash-out:withdraw',
+  'cash-out:manage',
+  'cash-out:report',
+  'manual-sales:create',
+  'inventory:org-manage',
+]
 const MARCA_BLANCA = ['goals:org-manage']
 const POR_MODULO = [...SERIALIZADO, ...MARCA_BLANCA]
 
@@ -47,7 +55,10 @@ vi.mock('@/context/AuthContext', () => ({ useAuth: () => auth }))
 vi.mock('@/hooks/use-tier-feature-access', () => ({
   useVenueTier: () => ({ hasFeatureAccess: () => false, isLoading: false, isResolved: true }),
 }))
-vi.mock('@/hooks/use-role-config', () => ({ useRoleConfig: () => h.roleConfig, roleConfigQueryKey: (v: string | null) => ['role-config', v] }))
+vi.mock('@/hooks/use-role-config', () => ({
+  useRoleConfig: () => h.roleConfig,
+  roleConfigQueryKey: (v: string | null) => ['role-config', v],
+}))
 vi.mock('@/services/role-config.service', async importOriginal => ({
   ...(await importOriginal<object>()),
   default: { getRoleConfigs: () => Promise.resolve({ configs: h.roleConfig.configs }) },
@@ -114,9 +125,16 @@ describe('Roles y permisos — casillas de una función que se prende por módul
     expect(MARCA_BLANCA.filter(p => conSerializado.has(p))).toEqual([])
     const conTodo = casillasCon('SERIALIZED_INVENTORY', 'WHITE_LABEL_DASHBOARD')
     // Con los dos módulos se ve el catálogo entero: nadie pierde una casilla.
-    expect(Object.values(PERMISSION_CATEGORIES).flatMap(c => [...c.permissions]).filter(p => !conTodo.has(p))).toEqual([])
+    expect(
+      Object.values(PERMISSION_CATEGORIES)
+        .flatMap(c => [...c.permissions])
+        .filter(p => !conTodo.has(p)),
+    ).toEqual([])
     // Lo único escondido son las de módulo («Verificación de ventas» ya lo estaba). «Inventario serializado» NO se esconde: se vende.
     expect([...conTodo].filter(p => !sin.has(p) && !p.startsWith('sale-verifications:')).sort()).toEqual([...POR_MODULO].sort())
+    // Codex r1 #2: el stock de la marca blanca funciona con su propio módulo, así que ahí también se ve y se puede apagar.
+    expect(casillasCon('WHITE_LABEL_DASHBOARD').has('inventory:org-manage')).toBe(true)
+    expect(casillasCon('WHITE_LABEL_DASHBOARD').has('cash-out:withdraw')).toBe(false)
     expect(sin.has('serialized-inventory:sell')).toBe(true)
     expect(sin.has('inventory:read')).toBe(true)
   })
@@ -125,7 +143,13 @@ describe('Roles y permisos — casillas de una función que se prende por módul
     const { unmount } = renderEditor()
     await screen.findAllByRole('checkbox', {}, ESPERA)
     expect(screen.getAllByText('Inventario').length).toBeGreaterThan(0)
-    for (const nombre of ['Retiros de efectivo', 'Retiros de comisiones', 'Metas del negocio', 'Ventas manuales', 'Inventario a nivel negocio']) {
+    for (const nombre of [
+      'Retiros de efectivo',
+      'Retiros de comisiones',
+      'Metas del negocio',
+      'Ventas manuales',
+      'Inventario a nivel negocio',
+    ]) {
       expect(screen.queryByText(nombre)).not.toBeInTheDocument()
     }
     unmount()

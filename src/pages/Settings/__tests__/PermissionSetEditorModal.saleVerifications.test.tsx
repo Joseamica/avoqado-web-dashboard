@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import i18n from '@/i18n'
@@ -13,7 +13,7 @@ import type { PermissionSet } from '@/services/permissionSet.service'
 const ESPERA = { timeout: 15000 }
 vi.setConfig({ testTimeout: 60000 })
 
-const h = vi.hoisted(() => ({ modules: new Set<string>(), update: vi.fn() }))
+const h = vi.hoisted(() => ({ modules: new Set<string>(), update: vi.fn(), create: vi.fn() }))
 
 const auth = { checkModuleAccess: (code: string) => h.modules.has(code) }
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => auth }))
@@ -23,7 +23,7 @@ vi.mock('@/services/rolePermission.service', () => ({
   default: { getRoleHierarchyInfo: async () => ({ success: true, data: { dependenciasDelEditor: {} } }) },
 }))
 vi.mock('@/services/permissionSet.service', () => ({
-  default: { update: (...a: unknown[]) => h.update(...a), create: async () => ({}) },
+  default: { update: (...a: unknown[]) => h.update(...a), create: (...a: unknown[]) => h.create(...a) },
 }))
 
 import PermissionSetEditorModal from '../components/PermissionSetEditorModal'
@@ -41,7 +41,7 @@ const conjunto: PermissionSet = {
   _count: { staffVenues: 0 },
 }
 
-function renderEditor(permissionSet: PermissionSet = conjunto) {
+function renderEditor(permissionSet: PermissionSet | null = conjunto) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   return render(
     <QueryClientProvider client={qc}>
@@ -60,6 +60,8 @@ beforeEach(() => {
   h.modules = new Set()
   h.update.mockReset()
   h.update.mockResolvedValue({ success: true, data: conjunto })
+  h.create.mockReset()
+  h.create.mockResolvedValue({ success: true, data: conjunto })
 })
 
 describe('Conjuntos de permisos — «Verificación de ventas»', () => {
@@ -101,5 +103,44 @@ describe('Conjuntos de permisos — casillas de una función que se prende por m
     renderEditor()
     await screen.findAllByRole('checkbox', {}, ESPERA)
     for (const nombre of NOMBRES) expect(screen.getAllByText(nombre).length).toBeGreaterThan(0)
+  })
+
+  // Codex r1 #1: el nivel de fábrica trae permisos de módulo; el conjunto nuevo se guardaba con casillas que el dueño no ve.
+  const crearDesdeElNivel = async (nivel: RegExp) => {
+    renderEditor(null)
+    await userEvent.type(await screen.findByPlaceholderText(/Líder de Barra/, {}, ESPERA), 'Encargada')
+    await userEvent.click(screen.getByRole('button', { name: nivel }))
+    await userEvent.click(screen.getByRole('button', { name: /Personalizar/ }))
+    await screen.findAllByRole('checkbox', {}, ESPERA)
+    await userEvent.click(screen.getByRole('button', { name: /^Guardar/ }))
+    await waitFor(() => expect(h.create).toHaveBeenCalled(), ESPERA)
+    return h.create.mock.calls[0][1].permissions as string[]
+  }
+  const deModulo = (l: string[]) =>
+    l.filter(p => /^(cash-out|goals|manual-sales|sale-verifications):|^inventory:org-manage$/.test(p)).sort()
+
+  it.each([
+    [/^Mejorado/, ['cash-out:read', 'cash-out:report', 'sale-verifications:approve', 'sale-verifications:review']],
+    [
+      /^Completo/,
+      [
+        'cash-out:manage',
+        'cash-out:read',
+        'cash-out:report',
+        'inventory:org-manage',
+        'sale-verifications:approve',
+        'sale-verifications:review',
+      ],
+    ],
+  ])('un conjunto nuevo desde %s no guarda lo que no se ve; con los módulos sí lo trae', async (nivel, conModulo) => {
+    const sin = await crearDesdeElNivel(nivel)
+    expect(deModulo(sin)).toEqual([])
+    cleanup()
+    h.create.mockClear()
+    h.modules = new Set(['SERIALIZED_INVENTORY', 'WHITE_LABEL_DASHBOARD'])
+    const con = await crearDesdeElNivel(nivel)
+    expect(deModulo(con)).toEqual(conModulo)
+    // Lo demás del nivel es idéntico: sólo se quitó lo de módulo.
+    expect(con.filter(p => !conModulo.includes(p)).sort()).toEqual([...sin].sort())
   })
 })
