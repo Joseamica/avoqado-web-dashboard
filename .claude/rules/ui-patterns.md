@@ -66,6 +66,12 @@ Regular Dialog is only appropriate for:
 
 Everything else (create forms, edit forms, file uploads, wizards, detail views) → `FullScreenModal`.
 
+### A window that saves can't be closed while it saves
+
+A window with typed data that closes itself on success needs one line inside it: `<NoCerrarMientras guarda={mutation.isPending} />` (`src/components/ui/no-cerrar-mientras.tsx`).
+Without it, on a slow connection the user closes it, opens another one, and the first response closes the second one and loses what was typed (hz:fefe1a4f:D4).
+A hand-made «Cancelar» (`onClick={() => setOpen(false)}`) also takes `disabled={mutation.isPending}`. Not for imports, exports, photo uploads or auto-saving switches.
+
 ### Form Pattern Inside FullScreenModal
 
 Follow the ProductWizardDialog pattern:
