@@ -967,14 +967,16 @@ const ExistingUserPasswordVerification: React.FC<ExistingUserPasswordVerificatio
           <Alert className="bg-blue-50 border-blue-200 dark:bg-blue-950/30 dark:border-blue-800">
             <CheckCircle className="h-4 w-4 text-blue-600" />
             <AlertDescription>
-              {t('invitedTo', 'Has sido invitado a')} <strong>{invitationDetails.organizationName}</strong>
-              {invitationDetails.venueName && (
-                <>
-                  {' '}
-                  {t('at', 'en')} <strong>{invitationDetails.venueName}</strong>
-                </>
-              )}{' '}
-              {t('as', 'como')} <strong>{invitationDetails.roleDisplayName || invitationDetails.role}</strong>
+              <p>
+                {t('invitedTo', 'Has sido invitado a')} <strong>{invitationDetails.organizationName}</strong>
+                {invitationDetails.venueName && (
+                  <>
+                    {' '}
+                    {t('at', 'en')} <strong>{invitationDetails.venueName}</strong>
+                  </>
+                )}{' '}
+                {t('as', 'como')} <strong>{invitationDetails.roleDisplayName || invitationDetails.role}</strong>
+              </p>
               <p className="mt-1 break-all">
                 {t('emailLabel')}: <strong>{invitationDetails.email}</strong>
               </p>
