@@ -1524,6 +1524,7 @@
       "aprobadoPor": "Authorized by",
       "overrideAuthorizedBy": "Authorized by",
       "authorizedByName": "Authorized by",
+      "uploadedByName": "Recorded by the session of",
       "autorizoStaffVenueId": "Authorized by",
       "managerStaffVenueId": "Authorized by",
       "authorizedByStaffVenueId": "PIN of",

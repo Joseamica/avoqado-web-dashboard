@@ -517,6 +517,7 @@
       "aprobadoPor": "Autorisé par",
       "overrideAuthorizedBy": "Autorisé par",
       "authorizedByName": "Autorisé par",
+      "uploadedByName": "Enregistrée par la session de",
       "autorizoStaffVenueId": "Autorisé par",
       "managerStaffVenueId": "Autorisé par",
       "authorizedByStaffVenueId": "Code PIN de",
