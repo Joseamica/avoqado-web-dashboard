@@ -1017,6 +1017,14 @@ describe('SettingsTab', () => {
     await waitFor(() => expect(updateSettings).toHaveBeenCalledWith('venue-1', { hours: null }))
   })
 
+  it('🔴 un turno al que le falta una hora dice de qué día es (hz:7adb287b:D2)', async () => {
+    getSettings.mockResolvedValue(base({ enabled: true, hours: { friday: { enabled: true, ranges: [{ open: '', close: '' }] } } }))
+    renderTab()
+    await formularioCargado()
+    expect(await screen.findByRole('alert')).toHaveTextContent('availability.missingTime')
+    expect(screen.queryByText('settings.hours.errors.incompleteRange')).toBeNull()
+  })
+
   it('compartir: liga, snippet de script (sin iframe) y QR con el slug', async () => {
     getSettings.mockResolvedValue(base())
     renderTab()

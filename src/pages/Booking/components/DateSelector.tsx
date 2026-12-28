@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Calendar } from '@/components/ui/calendar'
+import { overnightNotes } from '@/pages/OnlineOrdering/lib/hours'
 import type { OperatingHours } from '@/types/reservation'
 
 interface DateSelectorProps {
@@ -34,8 +35,10 @@ export function DateSelector({ selectedDate, onSelect, maxAdvanceDays, timezone,
 		]
 		if (operatingHours) {
 			const closedDays: number[] = []
+			// Aquí cada hora sale en su fecha verdadera: si el viernes cierra a las 2:00, el sábado se puede tocar (hz:dfe25992:D33).
+			const conMadrugada = overnightNotes(operatingHours).filter(n => n.close !== '0:00')
 			DAY_MAP.forEach((name, i) => {
-				if (!operatingHours[name]?.enabled) closedDays.push(i)
+				if (!operatingHours[name]?.enabled && !conMadrugada.some(n => n.nextDay === name)) closedDays.push(i)
 			})
 			if (closedDays.length > 0) {
 				matchers.push({ dayOfWeek: closedDays })

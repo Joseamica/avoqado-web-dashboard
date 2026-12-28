@@ -15,6 +15,7 @@ import { TimePicker } from '@/components/ui/time-picker'
 import { useAccess } from '@/hooks/use-access'
 import { useToast } from '@/hooks/use-toast'
 import { falloDeCarga } from '@/lib/falloDeCarga'
+import { diasSinHora } from '@/pages/OnlineOrdering/lib/hours'
 import { getProducts } from '@/services/menu.service'
 import reservationService from '@/services/reservation.service'
 import teamService, { type TeamMember } from '@/services/team.service'
@@ -26,7 +27,9 @@ import {
   prepareStaffSchedulePayload,
   type ScheduleExceptionError,
 } from '../staff-schedule-editor-model'
+import { NotasDeMadrugada } from './NotasDeMadrugada'
 import { OperatingHoursEditor } from './OperatingHoursEditor'
+import { TurnosSinHora } from './TurnosSinHora'
 
 interface ReservationStaffConfigurationProps {
   venueId: string
@@ -340,7 +343,13 @@ function StaffScheduleEditor({
                 <Switch id="custom-weekly" checked={useCustomWeekly} onCheckedChange={setUseCustomWeekly} />
               </div>
 
-              {useCustomWeekly ? <OperatingHoursEditor value={weekly} onChange={setWeekly} /> : null}
+              {useCustomWeekly ? (
+                <>
+                  <OperatingHoursEditor value={weekly} onChange={setWeekly} />
+                  <NotasDeMadrugada hours={weekly} />
+                  <TurnosSinHora hours={weekly} />
+                </>
+              ) : null}
 
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-3">
@@ -421,6 +430,9 @@ function StaffScheduleEditor({
                           onChange={endTime => updateException(index, { endTime })}
                           label={t('settings.staffing.endTime')}
                         />
+                        {exception.startTime && exception.endTime && exception.endTime < exception.startTime ? (
+                          <p className="text-xs text-muted-foreground sm:col-span-2">{t('settings.staffing.endsNextDay')}</p>
+                        ) : null}
                       </div>
                     ) : null}
 
@@ -443,7 +455,7 @@ function StaffScheduleEditor({
               </div>
 
               <div className="flex justify-end">
-                <Button type="button" onClick={() => saveMutation.mutate()} disabled={!canUpdate || saveMutation.isPending}>
+                <Button type="button" onClick={() => saveMutation.mutate()} disabled={!canUpdate || saveMutation.isPending || (useCustomWeekly && diasSinHora(weekly).length > 0)}>
                   {saveMutation.isPending ? tCommon('loading') : t('settings.staffing.saveSchedule')}
                 </Button>
               </div>

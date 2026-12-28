@@ -11,6 +11,7 @@ import {
   diaLocal,
   fechaDelDia,
   horasConEventos,
+  horasDelHorario,
   paddingDelCarril,
   posicionDelCarril,
   repartirCarriles,
@@ -188,5 +189,17 @@ describe('D114 · la columna usa la fecha que se ve, no la de otra zona', () => 
       expect(fechaDelDia(diaLocal('2026-11-18'))).toBe('2026-11-18')
       expect(fechaDelDia(diaLocal('2027-03-14'))).toBe('2027-03-14')
     }
+  })
+})
+
+describe('horasDelHorario (hz:dfe25992:D33)', () => {
+  const semana = (open: string, close: string) => ({ friday: { enabled: true, ranges: [{ open, close }] }, monday: { enabled: false, ranges: [] } }) as any
+  it('un horario de día sale como siempre', () => {
+    expect(horasDelHorario(semana('10:00', '14:00'))).toEqual([10, 11, 12, 13, 14])
+    expect(horasDelHorario(null)).toHaveLength(16)
+  })
+  it('un bar de 18:00 a 02:00 se ve completo hasta las 12 de la noche (antes salía de 8 a 23)', () => {
+    expect(horasDelHorario(semana('18:00', '02:00'))).toEqual([18, 19, 20, 21, 22, 23])
+    expect(horasDelHorario(semana('18:00', '00:00'))).toEqual([18, 19, 20, 21, 22, 23])
   })
 })

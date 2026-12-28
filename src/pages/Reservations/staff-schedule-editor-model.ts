@@ -26,7 +26,8 @@ export function getScheduleExceptionError(exceptions: StaffScheduleException[]):
     if (exception.endDate < exception.startDate) return 'DATE_RANGE'
     if (exception.kind === 'HOURS') {
       if (!exception.startTime || !exception.endTime) return 'HOURS_REQUIRED'
-      if (exception.endTime <= exception.startTime) return 'INVALID_HOURS'
+      // Terminar «antes» de empezar (18:00 a 02:00) es terminar al día siguiente (hz:dfe25992:D33).
+      if (exception.endTime === exception.startTime) return 'INVALID_HOURS'
     }
   }
 

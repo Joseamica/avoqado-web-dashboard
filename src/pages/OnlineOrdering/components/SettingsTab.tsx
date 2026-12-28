@@ -35,6 +35,7 @@ import { useToast } from '@/hooks/use-toast'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { PrivacyNoticeModal } from '@/pages/Customers/components/PrivacyNoticeModal'
 import { OperatingHoursEditor } from '@/pages/Reservations/components/OperatingHoursEditor'
+import { TurnosSinHora } from '@/pages/Reservations/components/TurnosSinHora'
 import { getSettings, getToPay, onlineOrderingKeys, serverMessage, updateSettings } from '@/services/onlineOrdering.service'
 import { StaffRole } from '@/types'
 import type { OnlineOrderingSettings, OnlineOrderingSettingsInput, StoreRequirement } from '@/types/onlineOrdering'
@@ -1269,11 +1270,15 @@ export function SettingsTab() {
           {hours && (
             <>
               <OperatingHoursEditor value={hours} onChange={editarHorario} />
-              {hourErrors.map(e => (
-                <p key={e} className="text-sm text-destructive">
-                  {t(`settings.hours.errors.${e}`)}
-                </p>
-              ))}
+              {hourErrors.map(e =>
+                e === 'incompleteRange' ? (
+                  <TurnosSinHora key={e} hours={hours} />
+                ) : (
+                  <p key={e} className="text-sm text-destructive">
+                    {t(`settings.hours.errors.${e}`)}
+                  </p>
+                ),
+              )}
               {notes.map(n => (
                 <p key={`${n.day}-${n.close}`} className="text-xs text-muted-foreground">
                   {t('settings.hours.overnight', {

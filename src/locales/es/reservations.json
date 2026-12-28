@@ -419,6 +419,10 @@
     "recurringSchedule": "Calendario recurrente",
     "resetWeek": "Restablecer semana a los valores predeterminados",
     "invalidTime": "Introduce una hora válida",
+    "missingTime": "{{day}}: falta una hora",
+    "overnight": "{{day}}: cierra a las {{time}} del {{nextDay}}",
+    "overlapping": "{{day}}: su madrugada se encima con lo que abre el {{nextDay}}",
+    "overlappingSameDay": "{{day}}: dos horarios se enciman",
     "done": "Listo",
     "singleChangeSoon": "Muy pronto podrás cambiar el horario de una sola fecha. Por ahora, los cambios aplican a todas las semanas.",
     "comingSoon": "Muy pronto",
@@ -829,12 +833,13 @@
       "saveSchedule": "Guardar horario",
       "scheduleSaved": "Horario del profesionista guardado",
       "scheduleUpdatePermission": "Necesitas permiso para actualizar el equipo y guardar este horario.",
+      "endsNextDay": "Termina al día siguiente.",
       "exceptionErrors": {
         "MAX_EXCEPTIONS": "Un profesionista puede tener como máximo 30 excepciones por fecha.",
         "DATE_REQUIRED": "Cada excepción necesita fecha inicial y final.",
         "DATE_RANGE": "La fecha final no puede ser anterior a la fecha inicial.",
         "HOURS_REQUIRED": "Un horario especial necesita hora inicial y final.",
-        "INVALID_HOURS": "La hora final debe ser posterior a la hora inicial."
+        "INVALID_HOURS": "La hora final debe ser distinta a la hora inicial."
       }
     },
     "settingsTour": {

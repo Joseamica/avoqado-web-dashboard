@@ -14,7 +14,9 @@ import { Switch } from '@/components/ui/switch'
 import { PermissionGate } from '@/components/PermissionGate'
 import { useAccess } from '@/hooks/use-access'
 import { useToast } from '@/hooks/use-toast'
+import { diasSinHora } from '@/pages/OnlineOrdering/lib/hours'
 import { OperatingHoursEditor } from '@/pages/Reservations/components/OperatingHoursEditor'
+import { TurnosSinHora } from '@/pages/Reservations/components/TurnosSinHora'
 import { attendanceService, type WeeklySchedule, type WorkScheduleException } from '@/services/attendance.service'
 import { useVenueDateTime } from '@/utils/datetime'
 
@@ -162,6 +164,7 @@ export function WorkScheduleSection({ venueId, staffVenueId }: Props) {
                 }}
               />
             </div>
+            <TurnosSinHora hours={weekly} />
 
             <div className="space-y-3 border-t border-border pt-4">
               <div className="flex items-center justify-between">
@@ -326,7 +329,7 @@ export function WorkScheduleSection({ venueId, staffVenueId }: Props) {
               >
                 {t('common:cancel')}
               </Button>
-              <Button className="cursor-pointer" onClick={() => save.mutate()} disabled={save.isPending || !editable}>
+              <Button className="cursor-pointer" onClick={() => save.mutate()} disabled={save.isPending || !editable || (hasSchedule && diasSinHora(weekly).length > 0)}>
                 {save.isPending ? t('workSchedule.saving') : t('workSchedule.save')}
               </Button>
             </div>
