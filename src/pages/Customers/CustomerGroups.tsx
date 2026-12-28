@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ColumnDef } from '@tanstack/react-table'
 import { Check, ChevronsUpDown, MoreHorizontal, Pencil, Plus, Trash2, Users, X } from 'lucide-react'
-import { useState, useCallback, useMemo, useEffect } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -36,6 +36,7 @@ import {
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { useDebounce } from '@/hooks/useDebounce'
 import { useToast } from '@/hooks/use-toast'
 import { nombreCompleto } from '@/lib/nombreCompleto'
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
@@ -72,15 +73,22 @@ export default function CustomerGroups() {
   const [editingGroup, setEditingGroup] = useState<CustomerGroup | null>(null)
   const [deletingGroup, setDeletingGroup] = useState<CustomerGroup | null>(null)
 
+  // Busca el SERVIDOR, en todos los grupos: aquí sólo está la página que se ve.
+  const [searchTerm, setSearchTerm] = useState('')
+  const search = useDebounce(searchTerm.trim(), 300)
+
   // Fetch customer groups
   const listQuery = useQuery({
-    queryKey: ['customer-groups', venueId, pagination.pageIndex, pagination.pageSize],
+    queryKey: ['customer-groups', venueId, pagination.pageIndex, pagination.pageSize, search],
     queryFn: () =>
       customerService.getCustomerGroups(venueId, {
         page: pagination.pageIndex + 1,
         pageSize: pagination.pageSize,
+        search: search || undefined,
       }),
     refetchOnWindowFocus: true,
+    // Mientras llega la búsqueda sigue lo que había, pero nunca los grupos de otra sucursal.
+    placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[1] === venueId ? previous : undefined),
   })
   const { data: groupsData, isLoading } = listQuery
 
@@ -104,16 +112,10 @@ export default function CustomerGroups() {
   // Memoized groups list
   const groups = useMemo(() => groupsData?.data || [], [groupsData?.data])
 
-  // Client-side search
-  const handleSearch = useCallback((search: string, rows: CustomerGroup[]) => {
-    if (!search) return rows
-    const q = search.toLowerCase()
-    return rows.filter(g => {
-      const name = g.name.toLowerCase()
-      const description = (g.description || '').toLowerCase()
-      return name.includes(q) || description.includes(q)
-    })
-  }, [])
+  const handleSearchChange = (value: string) => {
+    setSearchTerm(value)
+    setPagination(prev => ({ ...prev, pageIndex: 0 }))
+  }
 
   // Column definitions
   const columns: ColumnDef<CustomerGroup>[] = useMemo(
@@ -226,19 +228,22 @@ export default function CustomerGroups() {
       </div>
 
       {/* Data Table */}
-      <DataTable
-        query={listQuery}
-        data={groups}
-        columns={columns}
-        isLoading={isLoading}
-        pagination={pagination}
-        setPagination={setPagination}
-        tableId="customer-groups:list"
-        rowCount={groupsData?.meta.totalCount || 0}
-        enableSearch={true}
-        searchPlaceholder={t('list.searchPlaceholder')}
-        onSearch={handleSearch}
-      />
+      <div aria-busy={listQuery.isPlaceholderData} className="aria-busy:[&_table]:opacity-50">
+        <DataTable
+          query={listQuery}
+          data={groups}
+          columns={columns}
+          isLoading={isLoading}
+          pagination={pagination}
+          setPagination={setPagination}
+          tableId="customer-groups:list"
+          rowCount={groupsData?.meta.totalCount || 0}
+          enableSearch={true}
+          searchPlaceholder={t('groups.searchPlaceholder')}
+          searchValue={searchTerm}
+          onSearchChange={handleSearchChange}
+        />
+      </div>
 
       {/* Edit Group Dialog */}
       {editingGroup && (

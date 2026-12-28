@@ -217,6 +217,7 @@
   "groups": {
     "title": "Customer Groups",
     "subtitle": "Organize customers into groups for better targeting",
+    "searchPlaceholder": "Search groups...",
     "emptyState": {
       "title": "No groups yet",
       "description": "Create your first customer group to start organizing customers"

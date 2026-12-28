@@ -34,6 +34,8 @@ export interface CustomerGroupQueryParams {
 	page?: number
 	pageSize?: number
 	active?: boolean
+	/** Nombre o descripción, en todos los grupos del negocio. */
+	search?: string
 }
 
 // Customer Service
@@ -130,6 +132,7 @@ export const customerService = {
 		if (params.page) searchParams.append('page', params.page.toString())
 		if (params.pageSize) searchParams.append('pageSize', params.pageSize.toString())
 		if (params.active !== undefined) searchParams.append('active', params.active.toString())
+		if (params.search) searchParams.append('search', params.search)
 
 		const queryString = searchParams.toString()
 		const url = `/api/v1/dashboard/venues/${venueId}/customer-groups${queryString ? `?${queryString}` : ''}`
