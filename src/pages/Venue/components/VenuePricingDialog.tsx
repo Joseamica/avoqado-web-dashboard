@@ -12,6 +12,8 @@ import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
 import { useTranslation } from 'react-i18next'
 import { VenuePricingStructure } from '@/services/paymentProvider.service'
+import { Checkbox } from '@/components/ui/checkbox'
+import { fechaDeVigenciaOHoy } from '../../Superadmin/components/merchant-accounts/merchant-setup-panel/fechaDeVigencia'
 import { diaDeVigencia } from '../../Superadmin/components/merchant-accounts/vigencia'
 
 interface VenuePricingDialogProps {
@@ -28,6 +30,7 @@ interface VenuePricingDialogProps {
     creditRate: number
     amexRate: number
     internationalRate: number
+    includesTax: boolean | null
     fixedFeePerTransaction?: number
     monthlyServiceFee?: number
     notes?: string
@@ -50,6 +53,8 @@ export const VenuePricingDialog: React.FC<VenuePricingDialogProps> = ({
   const [creditRate, setCreditRate] = useState('')
   const [amexRate, setAmexRate] = useState('')
   const [internationalRate, setInternationalRate] = useState('')
+  // `null` = la tarifa no lo tenía definido: se conserva así hasta que alguien toque la casilla (hz:a2645786:D4).
+  const [includesTax, setIncludesTax] = useState<boolean | null>(true)
   const [fixedFee, setFixedFee] = useState('')
   const [monthlyServiceFee, setMonthlyServiceFee] = useState('')
   const [effectiveFrom, setEffectiveFrom] = useState('')
@@ -62,6 +67,7 @@ export const VenuePricingDialog: React.FC<VenuePricingDialogProps> = ({
       setCreditRate((pricing.creditRate * 100).toFixed(2))
       setAmexRate((pricing.amexRate * 100).toFixed(2))
       setInternationalRate((pricing.internationalRate * 100).toFixed(2))
+      setIncludesTax((pricing as { includesTax?: boolean | null }).includesTax ?? null)
       setFixedFee(pricing.fixedFeePerTransaction ? pricing.fixedFeePerTransaction.toString() : '')
       setMonthlyServiceFee(pricing.monthlyServiceFee ? pricing.monthlyServiceFee.toString() : '')
       setEffectiveFrom(pricing.effectiveFrom ? diaDeVigencia(pricing.effectiveFrom) : '')
@@ -72,10 +78,11 @@ export const VenuePricingDialog: React.FC<VenuePricingDialogProps> = ({
       setCreditRate('')
       setAmexRate('')
       setInternationalRate('')
+      setIncludesTax(true)
       setFixedFee('')
       setMonthlyServiceFee('')
       // Default to today's date for new pricing
-      setEffectiveFrom(new Date().toISOString().split('T')[0])
+      setEffectiveFrom(fechaDeVigenciaOHoy(''))
       setNotes('')
     }
   }, [pricing, open])
@@ -98,6 +105,7 @@ export const VenuePricingDialog: React.FC<VenuePricingDialogProps> = ({
         creditRate: parseFloat(creditRate) / 100,
         amexRate: parseFloat(amexRate) / 100,
         internationalRate: parseFloat(internationalRate) / 100,
+        includesTax,
         fixedFeePerTransaction: fixedFee ? parseFloat(fixedFee) : undefined,
         monthlyServiceFee: monthlyServiceFee ? parseFloat(monthlyServiceFee) : undefined,
         notes: notes || undefined,
@@ -217,6 +225,21 @@ export const VenuePricingDialog: React.FC<VenuePricingDialogProps> = ({
                     <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">%</span>
                   </div>
                 </div>
+              </div>
+            </div>
+
+            <div className="flex items-start gap-3">
+              <Checkbox
+                id="plusTax"
+                checked={includesTax === false}
+                onCheckedChange={marcada => setIncludesTax(!marcada)}
+                className="mt-0.5 cursor-pointer"
+              />
+              <div className="space-y-1">
+                <Label htmlFor="plusTax" className="cursor-pointer">
+                  {t('venuePaymentConfig.plusTax')}
+                </Label>
+                <p className="text-xs text-muted-foreground">{t('venuePaymentConfig.plusTaxHelp')}</p>
               </div>
             </div>
 

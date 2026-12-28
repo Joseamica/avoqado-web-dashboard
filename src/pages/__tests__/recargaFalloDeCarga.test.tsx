@@ -636,6 +636,40 @@ describe('Configuración de cobros: el margen y la tarifa', () => {
     expect(seVe('$0.00')).toBe(false)
   })
 
+  // hz:a2645786:D4. Antes decía «Tarifas no configuradas» y su botón abría un alta vacía que reemplazaba la tarifa de hoy.
+  it('hay tarifa y hoy no rige ningún costo: lo dice, sin margen en cero y sin ofrecer configurarlas', async () => {
+    pintar(<VenuePaymentConfig />, { rutas: [[COSTOS, { data: [] }], ...rutas.slice(1)], params: { slug: 'mi-negocio' } })
+    await screen.findByText('venuePaymentConfig.noCostToday')
+    await sinConsultasEnCamino()
+    expect(screen.queryByText('Tarifas no configuradas')).toBeNull()
+    expect(screen.queryByRole('button', { name: /Configurar Tarifas/ })).toBeNull()
+    expect(screen.getByRole('button', { name: /Editar Tarifas/ })).toBeEnabled()
+    expect(seVe('0.00%')).toBe(false)
+  })
+
+  it('programadas caídas: avisa y no deja editar, porque ese día podría estar ocupado', async () => {
+    red.caida = /venue-pricing\/structures/
+    pintar(<VenuePaymentConfig />, { rutas, params: { slug: 'mi-negocio' } })
+    await screen.findByText(CON_DATOS)
+    await sinConsultasEnCamino()
+    expect(screen.getByRole('button', { name: /Editar Tarifas/ })).toBeDisabled()
+    expect(seVe('1.00%')).toBe(true)
+  })
+
+  it('la casilla del IVA enseña el de la tarifa y se guarda con ella', async () => {
+    const enviado = vi.spyOn(api, 'put')
+    const conIva = { data: [{ ...precio, id: 'p1', venueId: 'v1', includesTax: false }] }
+    pintar(<VenuePaymentConfig />, { rutas: [[PRECIOS, conIva], ...rutas], params: { slug: 'mi-negocio' } })
+    const editar = await screen.findByRole('button', { name: /Editar Tarifas/ })
+    await waitFor(() => expect(editar).toBeEnabled())
+    fireEvent.click(editar)
+    const casilla = await screen.findByRole('checkbox', { name: 'venuePaymentConfig.plusTax' })
+    expect(casilla).toBeChecked()
+    fireEvent.submit(casilla.closest('form')!)
+    await waitFor(() => expect(enviado).toHaveBeenCalled())
+    expect(enviado.mock.calls[0][1]).toMatchObject({ includesTax: false, debitRate: 0.02 })
+  })
+
   it('leídas: los números de hoy, sin aviso', async () => {
     pintar(<VenuePaymentConfig />, { rutas, params: { slug: 'mi-negocio' } })
     await waitFor(() => expect(seVe('$3.00')).toBe(true))

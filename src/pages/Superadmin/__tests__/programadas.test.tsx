@@ -128,14 +128,22 @@ describe('estadosDeVersiones', () => {
 describe('qué se guarda al editar la que rige', () => {
   const hoy = diaDeVigencia(new Date().toISOString())
   const manana = new Date(Date.parse(hoy) + 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
-  const masIva = { effectiveFrom: HOY, includesTax: false, taxRate: '0.08', contractReference: 'C-1', volumePenalty: null }
+  const masIva = { effectiveFrom: HOY, taxRate: '0.08', contractReference: 'C-1', volumePenalty: null }
 
-  it('una versión nueva conserva el IVA y lo demás que el formulario no enseña; lo que sí manda, gana', () => {
+  it('una versión nueva conserva lo que el formulario no enseña; lo que sí manda, gana', () => {
     expect(alGuardar(masIva, { effectiveFrom: manana, creditRate: 0.03 })).toEqual({
       nueva: true,
       datos: { ...masIva, minimumMonthlyVolume: undefined, effectiveFrom: manana, creditRate: 0.03 },
     })
-    expect(alGuardar(masIva, { effectiveFrom: hoy, includesTax: true })).toMatchObject({ nueva: true, datos: { includesTax: true } })
+    expect(alGuardar(masIva, { effectiveFrom: hoy, taxRate: '0.16' })).toMatchObject({ nueva: true, datos: { taxRate: '0.16' } })
+  })
+
+  it('si ese día ya empieza otra, lo oculto es el de ésa y no el de hoy, se haya guardado en la hora de México o en UTC', () => {
+    for (const effectiveFrom of [PROGRAMADA, '2999-02-01T06:00:00.000Z']) {
+      const suya = { effectiveFrom, taxRate: '0.16', contractReference: null }
+      const { nueva, datos } = alGuardar(masIva, { effectiveFrom: '2999-02-01' }, true, [suya, masIva])
+      expect([nueva, datos]).toEqual([true, { taxRate: '0.16', contractReference: null, effectiveFrom: '2999-02-01' }])
+    }
   })
 
   it('corregirle la fecha a otro día que ya pasó edita su fila: el SERVIDOR no acepta altas en el pasado', () => {
@@ -242,6 +250,12 @@ describe('Tarifas por Venue', () => {
     const [accion, datos] = await guardar('2999-03-01')
     expect(accion).toBe('crearTarifa')
     expect(datos).toMatchObject({ venueId: 'v1', creditRate: 0.03, effectiveFrom: '2999-03-01T00:00:00.000Z' })
+  })
+
+  it('sobre el día de una programada conserva lo oculto de ésa', async () => {
+    red.tarifas = [{ ...red.tarifas[0], taxRate: '0.16' }, { ...red.tarifas[1], taxRate: '0.08' }]
+    const [accion, datos] = await guardar('2999-02-01')
+    expect([accion, datos.taxRate]).toEqual(['crearTarifa', '0.16'])
   })
 
   it('sin cambiar la fecha corrige la de hoy', async () => {

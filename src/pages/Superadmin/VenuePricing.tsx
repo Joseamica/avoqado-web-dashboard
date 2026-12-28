@@ -123,7 +123,10 @@ const VenuePricing: React.FC = () => {
   }
 
   const handleSave = async (data: any) => {
-    const { nueva, datos } = editingStructure ? alGuardar(editingStructure, data) : { nueva: true, datos: data }
+    const suyas = pricingStructures.filter(
+      p => p.active && p.venueId === editingStructure?.venueId && p.accountType === editingStructure.accountType,
+    )
+    const { nueva, datos } = editingStructure ? alGuardar(editingStructure, data, true, suyas) : { nueva: true, datos: data }
     if (editingStructure && !nueva) {
       await updateMutation.mutateAsync({ id: editingStructure.id, data: datos })
     } else {

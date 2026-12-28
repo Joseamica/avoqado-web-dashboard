@@ -486,11 +486,12 @@ const VenuePaymentConfig: React.FC = () => {
   const { data: pricingStructures = [] } = pricingQuery
 
   // La de arriba sólo trae la que rige: la programada se pide aparte, para que programarla no parezca que no se guardó (hz:a2645786:D4).
-  const { data: versiones = [] } = useQuery({
+  const versionesQuery = useQuery({
     queryKey: ['venue-pricing-structures', venue?.id, 'versiones'],
     queryFn: () => paymentProviderAPI.getVenuePricingStructures({ venueId: venue!.id, accountType: 'PRIMARY', active: true }),
     enabled: isSuperadmin && !!venue?.id && !!paymentConfig,
   })
+  const { data: versiones = [] } = versionesQuery
   const fechaDeVigencia = useFechaDeVigencia()
   const estados = estadosDeVersiones(versiones, () => 'PRIMARY')
   const programada = versiones.filter(v => estados.get(v.id) === 'programada').pop()
@@ -513,6 +514,7 @@ const VenuePaymentConfig: React.FC = () => {
     }
   }, [primaryCost, primaryPricing])
 
+  const porcentaje = (tasa: number) => `${(Number(tasa) * 100).toFixed(2)}%`
   const averageMargin = margins ? ((margins.debit + margins.credit + margins.amex + margins.international) / 4) * 100 : 0
 
   const marginsHealthy = margins && margins.debit >= 0 && margins.credit >= 0
@@ -636,7 +638,7 @@ const VenuePaymentConfig: React.FC = () => {
   }
 
   const handleSavePricing = async (data: any) => {
-    const { nueva, datos } = selectedPricing ? alGuardar(selectedPricing, data) : { nueva: true, datos: data }
+    const { nueva, datos } = selectedPricing ? alGuardar(selectedPricing, data, true, versiones) : { nueva: true, datos: data }
     if (selectedPricing && !nueva) {
       await updatePricingMutation.mutateAsync({ id: selectedPricing.id, data: datos })
     } else {
@@ -860,10 +862,10 @@ const VenuePaymentConfig: React.FC = () => {
           <div className="col-span-12 lg:col-span-4 grid grid-cols-2 gap-4">
             <MetricCard
               label="Margen Promedio"
-              value={tarifasSinLeer ? '—' : `${averageMargin.toFixed(2)}%`}
+              value={margins ? `${averageMargin.toFixed(2)}%` : '—'}
               icon={<TrendingUp className="w-4 h-4" />}
-              accent={averageMargin >= 0 ? 'green' : 'orange'}
-              trend={tarifasSinLeer ? 'neutral' : averageMargin >= 0 ? 'up' : 'down'}
+              accent={!margins ? 'blue' : averageMargin >= 0 ? 'green' : 'orange'}
+              trend={!margins ? 'neutral' : averageMargin >= 0 ? 'up' : 'down'}
               tooltip="Promedio de tu margen en todos los tipos de tarjeta"
             />
             <MetricCard
@@ -895,14 +897,33 @@ const VenuePaymentConfig: React.FC = () => {
               </div>
             </div>
             {primaryPricing && (
-              <Button variant="outline" size="sm" onClick={() => handleEditPricing(primaryPricing)}>
+              // Sin las programadas no se sabe si el día elegido ya tiene una: guardar le pondría encima lo de hoy.
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={isSuperadmin && versionesQuery.data === undefined}
+                onClick={() => handleEditPricing(primaryPricing)}
+              >
                 Editar Tarifas
               </Button>
             )}
           </div>
 
-          <AvisoDeCarga query={falloDeCarga(pricingQuery) ? pricingQuery : costQuery} hayDatos={!tarifasSinLeer} />
-          {tarifasSinLeer ? null : !primaryPricing || !primaryCost ? (
+          <AvisoDeCarga query={[pricingQuery, costQuery, versionesQuery].find(falloDeCarga) ?? null} hayDatos={!tarifasSinLeer} />
+          {tarifasSinLeer ? null : primaryPricing && !primaryCost ? (
+            // Sin costo de hoy no hay margen, pero la tarifa existe: «Configurar Tarifas» la reemplazaría.
+            <div className="flex flex-col items-center py-8 text-center">
+              <h4 className="font-medium">{t('venuePaymentConfig.noCostToday')}</h4>
+              <p className="text-sm text-muted-foreground mt-1 max-w-md">
+                {t('venuePaymentConfig.noCostTodayHelp', {
+                  debito: porcentaje(primaryPricing.debitRate),
+                  credito: porcentaje(primaryPricing.creditRate),
+                  amex: porcentaje(primaryPricing.amexRate),
+                  internacional: porcentaje(primaryPricing.internationalRate),
+                })}
+              </p>
+            </div>
+          ) : !primaryPricing || !primaryCost ? (
             <div className="flex flex-col items-center py-8 text-center">
               <div className="p-4 rounded-full bg-yellow-500/10 mb-4">
                 <AlertCircle className="w-8 h-8 text-yellow-500" />

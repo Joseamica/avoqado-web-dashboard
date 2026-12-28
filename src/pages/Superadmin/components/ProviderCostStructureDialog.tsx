@@ -9,6 +9,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { type ProviderCostStructure, paymentProviderAPI } from '@/services/paymentProvider.service'
 import { Loader2, Info } from 'lucide-react'
+import { fechaDeVigenciaOHoy } from './merchant-accounts/merchant-setup-panel/fechaDeVigencia'
 import { diaDeVigencia } from './merchant-accounts/vigencia'
 
 interface ProviderCostStructureDialogProps {
@@ -52,7 +53,7 @@ export const ProviderCostStructureDialog: React.FC<ProviderCostStructureDialogPr
 
   const [formData, setFormData] = useState({
     merchantAccountId: initialMerchantAccountId || '',
-    effectiveFrom: new Date().toISOString().split('T')[0],
+    effectiveFrom: fechaDeVigenciaOHoy(''),
     debitRate: 0,
     creditRate: 0,
     amexRate: 0,
@@ -83,7 +84,7 @@ export const ProviderCostStructureDialog: React.FC<ProviderCostStructureDialogPr
     } else {
       setFormData({
         merchantAccountId: initialMerchantAccountId || '',
-        effectiveFrom: new Date().toISOString().split('T')[0],
+        effectiveFrom: fechaDeVigenciaOHoy(''),
         debitRate: 0,
         creditRate: 0,
         amexRate: 0,

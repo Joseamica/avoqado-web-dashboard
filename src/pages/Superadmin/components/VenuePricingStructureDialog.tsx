@@ -11,6 +11,7 @@ import { Loader2, TrendingUp, ChevronRight, ChevronLeft, Check, HelpCircle, Doll
 import React, { useEffect, useState } from 'react'
 import api from '@/api'
 import { cn } from '@/lib/utils'
+import { fechaDeVigenciaOHoy } from './merchant-accounts/merchant-setup-panel/fechaDeVigencia'
 import { diaDeVigencia } from './merchant-accounts/vigencia'
 
 interface VenuePricingStructureDialogProps {
@@ -66,7 +67,7 @@ export const VenuePricingStructureDialog: React.FC<VenuePricingStructureDialogPr
   const [formData, setFormData] = useState({
     venueId: initialVenueId || '',
     accountType: 'PRIMARY' as 'PRIMARY' | 'SECONDARY' | 'TERTIARY',
-    effectiveFrom: new Date().toISOString().split('T')[0],
+    effectiveFrom: fechaDeVigenciaOHoy(''),
     debitRate: '' as number | '',
     creditRate: '' as number | '',
     amexRate: '' as number | '',
@@ -157,7 +158,7 @@ export const VenuePricingStructureDialog: React.FC<VenuePricingStructureDialogPr
       setFormData({
         venueId: initialVenueId || '',
         accountType: initialAccountType || 'PRIMARY',
-        effectiveFrom: new Date().toISOString().split('T')[0],
+        effectiveFrom: fechaDeVigenciaOHoy(''),
         debitRate: '',
         creditRate: '',
         amexRate: '',
