@@ -979,6 +979,32 @@ describe('Wizard de Pagos · la tarifa que se confirma es la que va a quedar', (
     ])
   })
 
+  it('Codex r1: enseña las dos cuotas, con los decimales que se guardan', async () => {
+    await abrir()
+    await capturaDebito('3.704')
+    const [fija, mensual] = screen.getAllByRole('spinbutton').slice(4, 6)
+    fireEvent.change(fija, { target: { value: '0.004' } })
+    fireEvent.change(mensual, { target: { value: '1150' } })
+    const dialogo = await pregunta(posicion('PRIMARY', 0.022))
+    expect(dialogo).toHaveTextContent('Débito 3.70 %')
+    expect(dialogo).toHaveTextContent('$0.004 por cobro · $1,150.00 al mes')
+    await confirma()
+    expect(hechas('setOrganizationPricing')[0][2]).toMatchObject({
+      debitRate: expect.closeTo(0.037, 10),
+      fixedFeePerTransaction: 0.004,
+      monthlyServiceFee: 1150,
+    })
+  })
+
+  it('Codex r1: si lo capturado se guarda igual que lo vigente, enseña la del servidor y no escribe ninguna', async () => {
+    await abrir()
+    await capturaDebito('2.204')
+    const dialogo = await pregunta(posicion('PRIMARY', 0.022))
+    expect(dialogo).toHaveTextContent('desde 1 ene 2026')
+    await confirma()
+    expect(hechas('setOrganizationPricing')).toEqual([])
+  })
+
   it('si no se cambió, enseña la que manda el servidor y no escribe ninguna', async () => {
     await abrir()
     await ir('Pricing')

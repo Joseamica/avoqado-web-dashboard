@@ -28,12 +28,16 @@ export interface RatesLink {
 
 const fecha = (iso: string) => new Date(iso).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' })
 
+// La cuota por cobro se guarda con hasta 4 decimales.
+const pesos = (n: number) => `$${n.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`
+
 function Tarifa({ pricing }: { pricing: ShownPricing }) {
   return (
     <span className="tabular-nums">
       Débito {percent(pricing.debitRate)} · Crédito {percent(pricing.creditRate)} · Amex {percent(pricing.amexRate)} · Internacional{' '}
       {percent(pricing.internationalRate)}
-      {pricing.fixedFeePerTransaction ? ` · $${pricing.fixedFeePerTransaction.toFixed(2)} por cobro` : ''}
+      {pricing.fixedFeePerTransaction ? ` · ${pesos(pricing.fixedFeePerTransaction)} por cobro` : ''}
+      {pricing.monthlyServiceFee ? ` · ${pesos(pricing.monthlyServiceFee)} al mes` : ''}
       {pricing.includesTax === true ? ' · IVA incluido' : pricing.includesTax === false ? ' · más IVA' : ''}
     </span>
   )

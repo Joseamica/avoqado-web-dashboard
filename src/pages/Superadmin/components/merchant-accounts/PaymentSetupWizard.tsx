@@ -231,6 +231,20 @@ function iguales<T>(a: T | undefined, b: T | undefined, llaves: readonly (keyof 
 /** ¿Misma tarifa? El IVA cuenta: «sin definir» (`null`) no es «incluido» (`true`) ni «más IVA» (`false`). */
 export const mismaTarifa = (a?: PricingData, b?: PricingData) => iguales(a, b, LLAVES_DE_TARIFA)
 
+/** Con los decimales que guarda la base: así lo que se compara, lo que enseña el diálogo y lo que se escribe es lo mismo. */
+const comoSeGuarda = (p: PricingData): PricingData => {
+  const a = (n: number, decimales: number) => Math.round(n * 10 ** decimales) / 10 ** decimales
+  return {
+    ...p,
+    debitRate: a(p.debitRate, 2),
+    creditRate: a(p.creditRate, 2),
+    amexRate: a(p.amexRate, 2),
+    internationalRate: a(p.internationalRate, 2),
+    fixedFeePerTransaction: p.fixedFeePerTransaction && a(p.fixedFeePerTransaction, 4),
+    monthlyServiceFee: p.monthlyServiceFee && a(p.monthlyServiceFee, 2),
+  }
+}
+
 /** Lo que el asistente leyó del servidor: «Guardar» sólo escribe lo que difiere de esto, y nada si el servidor ya cambió. */
 interface Cargado {
   costo: Record<string, CostStructureData>
@@ -695,7 +709,7 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
         // 4 (abajo). La tarifa de la organización: sólo si cambió contra la vigente cargada; si no había, sólo si la persona vio
         // el paso (D18: antes se cerraba y se volvía a crear idéntica en cada «Guardar», o nacía la de default sin que nadie la viera).
         // Se decide aquí porque el diálogo del paso 1 enseña ésta, no la que está por reemplazarse (hz:a2645786:D5).
-        const pricingData = state.pricing.PRIMARY
+        const pricingData = state.pricing.PRIMARY && comoSeGuarda(state.pricing.PRIMARY)
         const tarifaAntes = leido.tarifaOrg
         const escribeTarifa = pricingData && (tarifaAntes ? !mismaTarifa(pricingData, tarifaAntes) : vio('pricing'))
         const tarifaNueva = escribeTarifa && {
