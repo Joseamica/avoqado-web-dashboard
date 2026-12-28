@@ -122,12 +122,12 @@ export const logout = async (allDevices = false): Promise<{ success?: boolean; a
 
 export const AUTH_STATUS_QUERY_KEY = ['status'] as const
 
-export const getAuthStatus = async (): Promise<AuthStatusResponse> => {
-  const response = await api.get<AuthStatusResponse>('/api/v1/dashboard/auth/status')
+export const getAuthStatus = async (opciones?: { timeout?: number }): Promise<AuthStatusResponse> => {
+  const response = await api.get<AuthStatusResponse>('/api/v1/dashboard/auth/status', opciones)
   return response.data
 }
 
-export const switchVenue = async (newVenueId: string, opciones?: { timeout: number }) => {
+export const switchVenue = async (newVenueId: string, opciones?: { timeout: number; deFondo?: boolean }) => {
   const response = await api.post('/api/v1/dashboard/auth/switch-venue', { venueId: newVenueId }, opciones)
   return response.data
 }
