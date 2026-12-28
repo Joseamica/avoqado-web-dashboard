@@ -1733,6 +1733,7 @@ function TpvIdContent() {
                     isLocked={tpv?.isLocked ?? false}
                     isInMaintenance={isInMaintenance}
                     activationPending={canOfferActivation(tpv)}
+                    missingSerial={!tpv?.serialNumber}
                     isSuperadmin={isSuperAdmin}
                     venueId={venueId!}
                     currentVersion={tpv?.version}

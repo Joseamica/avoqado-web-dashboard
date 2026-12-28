@@ -245,7 +245,7 @@ export function OrgTerminalDrawer({
                 variant="outline"
                 size="sm"
                 className="h-8 gap-1.5"
-                disabled={isRemoteActivateBusy}
+                disabled={isRemoteActivateBusy || !terminal.serialNumber}
                 onClick={() => onRemoteActivate(terminal)}
               >
                 <Zap className="h-3.5 w-3.5" />
@@ -267,6 +267,10 @@ export function OrgTerminalDrawer({
                 <LogOut className="h-3.5 w-3.5" />
                 {t('terminals.actions.revokeSessions', { defaultValue: 'Cerrar sesiones' })}
               </Button>
+            )}
+            {/* Renglón y no globo: también se lee en una tablet (hz:4c6cc82a:D13). */}
+            {canOfferActivation(terminal) && supportsCommand(TpvCommandType.REMOTE_ACTIVATE) && onRemoteActivate && !terminal.serialNumber && (
+              <p className="w-full text-xs text-muted-foreground">{t('terminals.actions.remoteActivateNoSerial')}</p>
             )}
           </div>
         )}

@@ -648,6 +648,7 @@
       "delete": "Delete",
       "generateCode": "Generate Activation Code",
       "remoteActivate": "Remote Activate",
+      "remoteActivateNoSerial": "To activate it remotely, its serial number is missing: add it, or activate it with a code.",
       "lock": "Lock",
       "unlock": "Unlock",
       "maintenance": "Maintenance Mode",
@@ -730,7 +731,7 @@
       "noAnswer": "The server didn't give a clear answer: it may have worked. Check before doing it again.",
       "remoteActivationSent": "Remote activation",
       "remoteActivationUnknown": "We don't know if it was activated",
-      "remoteActivationUnknownDesc": "The server didn't give a clear answer. If the button to activate it is gone, it worked. If it's still there, tap it again: it won't be activated twice.",
+      "remoteActivationUnknownDesc": "The server didn't give a clear answer. If the button to activate it is gone, it worked, unless someone retired it. If it's still there, tap it again: it won't be activated twice.",
       "merchantsAssigned": "Merchants assigned successfully",
       "command": {
         "LOCK": "Lock command sent",

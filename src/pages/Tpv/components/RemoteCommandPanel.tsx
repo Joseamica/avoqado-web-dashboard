@@ -110,6 +110,8 @@ interface RemoteCommandPanelProps {
   isLocked?: boolean
   isInMaintenance?: boolean
   activationPending: boolean
+  /** Sin número de serie el SERVIDOR no activa a distancia: se ve apagado y dice qué falta (hz:4c6cc82a:D13). */
+  missingSerial?: boolean
   isSuperadmin?: boolean // true if current user is SUPERADMIN
   venueId: string
   currentVersion?: string // Current TPV version (e.g., "1.3.1") for downgrade detection
@@ -150,6 +152,7 @@ function RemoteCommandPanelContent({
   isLocked = false,
   isInMaintenance = false,
   activationPending,
+  missingSerial = false,
   isSuperadmin = false,
   venueId,
   currentVersion,
@@ -829,7 +832,7 @@ function RemoteCommandPanelContent({
                         className="w-full justify-start p-3 h-auto border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-700 dark:border-amber-700 dark:bg-amber-900/20 dark:hover:bg-amber-900/30 dark:text-amber-400"
                         onClick={() => setRemoteActivateDialog({ open: true })}
                         // Aunque no conecte: una que nunca se ha activado no late (hz:4c6cc82a:D13).
-                        disabled={remoteActivateMutation.isPending}
+                        disabled={remoteActivateMutation.isPending || missingSerial}
                       >
                         <div className="flex items-center space-x-3 w-full">
                           {remoteActivateMutation.isPending ? (
@@ -841,7 +844,7 @@ function RemoteCommandPanelContent({
                             <p className="text-sm font-medium">
                               {remoteActivateMutation.isPending ? t('commands.sending') : t('commands.remoteActivate')}
                             </p>
-                            <p className="text-xs opacity-80">{t('commands.remoteActivateDesc')}</p>
+                            <p className="text-xs opacity-80">{t(missingSerial ? 'commands.remoteActivateNoSerial' : 'commands.remoteActivateDesc')}</p>
                           </div>
                         </div>
                       </Button>

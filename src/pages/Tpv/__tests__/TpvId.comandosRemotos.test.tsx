@@ -160,6 +160,12 @@ describe('«Comandos Remotos» separa «no conecta» de «está inactiva» (hz:4
     expect(screen.queryByRole('button', { name: /Activar Remotamente|Instalar Versión/ })).not.toBeInTheDocument()
   })
 
+  it('SUPERADMIN · por activar y sin número de serie: el botón queda apagado y dice qué le falta', async () => {
+    await abrirPanel('SUPERADMIN', { ...POR_ACTIVAR, serialNumber: null }, 60)
+    expect(boton(/Activar Remotamente/)).toBeDisabled()
+    expect(boton(/Activar Remotamente/)).toHaveTextContent('Le falta su número de serie')
+  })
+
   // Una que nunca se ha activado no late: pedir que conecte dejaba el botón apagado justo en las que lo necesitan (hz:4c6cc82a:D13).
   it.each([
     ['nunca se ha encendido', { ...POR_ACTIVAR, lastHeartbeat: null }],

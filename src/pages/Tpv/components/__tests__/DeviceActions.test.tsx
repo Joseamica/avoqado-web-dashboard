@@ -315,21 +315,25 @@ describe('capability-aware device actions', () => {
     expect(screen.queryByText('terminals.actions.factoryReset')).not.toBeInTheDocument()
   })
 
-  it('turns off the org drawer activation button while its request is in flight (hz:4c6cc82a:D13)', () => {
+  it.each([
+    ['its request is in flight', 'AVQD-1', true],
+    ['the serial number is missing, and says so', null, false],
+  ])('turns off the org drawer activation button while %s (hz:4c6cc82a:D13)', (_case, serialNumber, isRemoteActivateBusy) => {
     const capabilities = { ...baseCapabilities, requiresActivation: true, supportedRemoteCommands: [TpvCommandType.REMOTE_ACTIVATE] }
     renderWithClient(
       <OrgTerminalDrawer
         orgId="org-1"
         terminalId="device-1"
-        fromCache={{ ...orgTerminal(capabilities), status: 'INACTIVE', activatedAt: null }}
+        fromCache={{ ...orgTerminal(capabilities), serialNumber, status: 'INACTIVE', activatedAt: null }}
         onClose={vi.fn()}
         onCommand={vi.fn()}
         onRemoteActivate={vi.fn()}
-        isRemoteActivateBusy
+        isRemoteActivateBusy={isRemoteActivateBusy}
       />,
     )
 
     expect(screen.getByRole('button', { name: 'terminals.actions.remoteActivate' })).toBeDisabled()
+    expect(screen.queryAllByText('terminals.actions.remoteActivateNoSerial')).toHaveLength(serialNumber ? 0 : 1)
   })
 
   it('shows only a provisioned TPV action set in the org drawer', () => {

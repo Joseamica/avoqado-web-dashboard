@@ -648,6 +648,7 @@
       "delete": "Eliminar",
       "generateCode": "Generar Código de Activación",
       "remoteActivate": "Activación Remota",
+      "remoteActivateNoSerial": "Para activarla a distancia le falta su número de serie: agrégalo o actívala con un código.",
       "lock": "Bloquear",
       "unlock": "Desbloquear",
       "maintenance": "Modo Mantenimiento",
@@ -730,7 +731,7 @@
       "noAnswer": "No hubo respuesta clara del servidor: puede que sí haya quedado. Revísalo antes de repetirlo.",
       "remoteActivationSent": "Activación remota",
       "remoteActivationUnknown": "No sabemos si quedó activada",
-      "remoteActivationUnknownDesc": "No hubo respuesta clara del servidor. Si el botón para activarla ya no sale, sí quedó. Si sigue ahí, tócalo otra vez: no se activa dos veces.",
+      "remoteActivationUnknownDesc": "No hubo respuesta clara del servidor. Si el botón para activarla ya no sale, sí quedó, a menos que alguien la haya retirado. Si sigue ahí, tócalo otra vez: no se activa dos veces.",
       "merchantsAssigned": "Comercios asignados exitosamente",
       "command": {
         "LOCK": "Comando de bloqueo enviado",
