@@ -19,7 +19,7 @@ import { TimePicker } from '@/components/ui/time-picker'
 import { useToast } from '@/hooks/use-toast'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { falloDeCarga } from '@/lib/falloDeCarga'
-import { DAY_KEYS, encimadoDelDia, type DayKey } from '@/pages/OnlineOrdering/lib/hours'
+import { DAY_KEYS, diasSinHora, encimadoDelDia, turnosCompletos, type DayKey } from '@/pages/OnlineOrdering/lib/hours'
 import reservationService from '@/services/reservation.service'
 import type { OperatingHours } from '@/types/reservation'
 
@@ -76,6 +76,9 @@ export function EditAvailabilityDialog({ open, onOpenChange }: EditAvailabilityD
 						: t('availability.overlapping', { day: nombre(day), nextDay: nombre(encimado).toLowerCase() })
 			}
 		}
+		for (const day of diasSinHora(hours)) {
+			errors[day] ??= t('availability.missingTime', { day: t(`settings.operatingHours.days.${day}`) })
+		}
 		return errors
 	}, [hours, t])
 
@@ -91,7 +94,7 @@ export function EditAvailabilityDialog({ open, onOpenChange }: EditAvailabilityD
 				...prev,
 				[day]: {
 					enabled,
-					ranges: enabled && current.ranges.length === 0 ? [{ open: '09:00', close: '17:00' }] : current.ranges,
+					ranges: !enabled ? turnosCompletos(current.ranges) : current.ranges.length ? current.ranges : [{ open: '09:00', close: '17:00' }],
 				},
 			}
 		})
@@ -156,6 +159,9 @@ export function EditAvailabilityDialog({ open, onOpenChange }: EditAvailabilityD
 		if (!hours) return null
 		const schedule = hours[day]
 		const error = validationErrors[day]
+		// Si falta una hora, en rojo va el hueco, no las horas que sí están.
+		const falta = schedule.ranges.some(r => !r.open || !r.close)
+		const enRojo = (hora: string) => !!error && (!falta || !hora)
 
 		return (
 			<div key={day}>
@@ -177,7 +183,7 @@ export function EditAvailabilityDialog({ open, onOpenChange }: EditAvailabilityD
 										value={range.open}
 										onChange={time => updateRange(day, index, 'open', time)}
 										label=""
-										error={!!error}
+										error={enRojo(range.open)}
 										className="w-[110px] min-w-0 px-3 sm:px-4"
 										placeholder="--:--"
 									/>
@@ -186,7 +192,7 @@ export function EditAvailabilityDialog({ open, onOpenChange }: EditAvailabilityD
 										value={range.close}
 										onChange={time => updateRange(day, index, 'close', time)}
 										label=""
-										error={!!error}
+										error={enRojo(range.close)}
 										className="w-[110px] min-w-0 px-3 sm:px-4"
 										placeholder="--:--"
 									/>

@@ -66,7 +66,6 @@ describe('Configuración de Reservaciones en pestañas (D680)', () => {
     await user.click(screen.getByRole('button', { name: 'actions.saveChanges' }))
 
     await waitFor(() => expect(updateSettings).toHaveBeenCalledTimes(1))
-    const saved = savedSettings()
     expect(updateSettings).toHaveBeenCalledWith('venue-1', {
       scheduling: {
         slotIntervalMin: 30,
@@ -111,7 +110,7 @@ describe('Configuración de Reservaciones en pestañas (D680)', () => {
       waitlist: { enabled: true, maxSize: 25, priorityMode: 'broadcast' },
       reminders: { enabled: true, channels: ['WHATSAPP', 'EMAIL'], minutesBefore: [1440, 60] },
       googleCalendar: { eventDetailLevel: 'SERVICE' },
-      operatingHours: saved.operatingHours,
+      // Sin `operatingHours`: mandarlo guardaba el horario de fábrica como elegido por el dueño (hz:7adb287b:D4).
     })
   })
 

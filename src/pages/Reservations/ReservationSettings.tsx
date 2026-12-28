@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, type ReactNode } from 'react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { useForm } from 'react-hook-form'
@@ -768,9 +768,6 @@ export default function ReservationSettings() {
   // Single watch() call — one subscription instead of many inline calls
   const formValues = watch()
 
-  // Operating hours managed separately in calendar
-  const [operatingHours, setOperatingHours] = useState<OperatingHours | null>(null)
-
   // Los Ajustes se vuelven a leer después de guardar: esa lectura pone lo que cambió otra persona, pero no pisa lo que el dueño ya está
   // cambiando otra vez. Al abrir, o en otra sucursal, se carga todo.
   const formularioDe = useRef<string | null>(null)
@@ -780,7 +777,6 @@ export default function ReservationSettings() {
       formularioDe.current = venueId
       const elegida = relectura && getFieldState('tableDurationMin').isTouched ? getValues('tableDurationMin') : undefined
       const staffAwareSettings = readStaffAwareSettings(settings)
-      setOperatingHours(settings.operatingHours)
       reset(
         {
           slotIntervalMin: settings.scheduling.slotIntervalMin,
@@ -840,7 +836,8 @@ export default function ReservationSettings() {
         capacityMode: data.capacityMode ?? 'pacing',
         showStaffPicker: data.showStaffPicker ?? false,
       })
-      // Transform flat form → nested API shape + include operatingHours
+      // Transform flat form → nested API shape. El horario no va: se edita en «Editar disponibilidad», y mandarlo de aquí guardaba como
+      // elegido por el dueño el horario de fábrica (hz:7adb287b:D4).
       return reservationService.updateSettings(venueId, {
         scheduling: {
           slotIntervalMin: data.slotIntervalMin,
@@ -900,7 +897,6 @@ export default function ReservationSettings() {
         googleCalendar: {
           eventDetailLevel: data.googleCalendarEventDetailLevel,
         },
-        ...(operatingHours ? { operatingHours } : {}),
       })
     },
     onSuccess: (_, guardado) => {
@@ -1711,7 +1707,7 @@ export default function ReservationSettings() {
             </section>
 
             {/* Profesionistas: horarios y asignación. Guarda con sus PROPIOS botones, no con «Guardar cambios». */}
-            {venueId ? <ReservationStaffConfiguration venueId={venueId} venueHours={operatingHours} /> : null}
+            {venueId ? <ReservationStaffConfiguration venueId={venueId} venueHours={settings?.operatingHours ?? null} /> : null}
 
             {/* ---------------------------------------------------- Cobro de las citas */}
             <section className="space-y-3" data-tour="reservation-settings-payments-appointments">
