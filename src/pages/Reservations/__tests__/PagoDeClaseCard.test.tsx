@@ -557,8 +557,13 @@ describe('PagoDeClaseCard', () => {
     m.diff.mockReturnValue({ ...vieja, isFetching: true })
     const { rerender } = conRouter(<PagoDeClaseCard sessionId="s1" />)
     expect(screen.getByRole('button', { name: /differences\.settleIn/ })).toBeDisabled()
-    m.diff.mockReturnValue({ ...vieja, isPaused: true, isFetching: false }) // sin red espera, sin decir que falló (Codex código r10 #2)
-    rerender(<PagoDeClaseCard />)
+    // Sin red se queda en pausa, que no es un error: también se dice (Codex código r10 #2).
+    m.diff.mockReturnValue({ ...vieja, isPaused: true, isFetching: false })
+    rerender(
+      <MemoryRouter>
+        <PagoDeClaseCard sessionId="s1" />
+      </MemoryRouter>,
+    )
     expect(screen.getByText('differences.loadError')).toBeInTheDocument()
     m.diff.mockReturnValue({ ...vieja, isError: true, isFetching: false })
     rerender(
