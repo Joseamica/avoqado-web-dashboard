@@ -649,6 +649,7 @@
       "generateCode": "Generate Activation Code",
       "remoteActivate": "Remote Activate",
       "remoteActivateNoSerial": "To activate it remotely, its serial number is missing: add it, or activate it with a code.",
+      "remoteActivateMoving": "It can be activated remotely once it finishes moving to another venue, or if you cancel the move.",
       "lock": "Lock",
       "unlock": "Unlock",
       "maintenance": "Maintenance Mode",

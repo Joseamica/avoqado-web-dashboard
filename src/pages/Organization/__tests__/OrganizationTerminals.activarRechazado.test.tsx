@@ -92,6 +92,15 @@ it.each([
   expect(releida()).toBe(true)
 })
 
+it('🔴 activada con la lista todavía bajando: esa lectura es de antes, así que se pide otra', async () => {
+  const lecturas: Array<(lista: object) => void> = []
+  leerLista.mockImplementation(() => new Promise(resolve => lecturas.push(resolve)))
+  activar.mockResolvedValue({ message: 'Terminal activada.' })
+  const { releida } = await tocar('a distancia')
+  expect(releida()).toBe(true)
+  expect(lecturas).toHaveLength(2)
+})
+
 it('🔴 «código» sin respuesta del SERVIDOR: lo dice la app, no el error en inglés de la red', async () => {
   codigo.mockRejectedValue({ isAxiosError: true, message: 'Network Error' })
   await tocar('código')

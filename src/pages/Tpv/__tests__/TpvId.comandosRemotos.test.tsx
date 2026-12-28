@@ -56,7 +56,7 @@ const APAGADA = 'Terminal offline — se ejecutará al reconectarse'
 const ENCIENDELA = 'La terminal debe estar encendida y conectada'
 const ESCRIBE = 'Está inactiva: escribe a soporte de Avoqado'
 
-async function abrirPanel(role: string, aparato: object, haceMinutos: number) {
+async function abrirPanel(role: string, aparato: object, haceMinutos: number, fichaDeSuperadmin?: object) {
   sesion.role = role
   apiGet.mockImplementation(async (ruta: string) =>
     ruta.includes('/tpv/')
@@ -72,7 +72,7 @@ async function abrirPanel(role: string, aparato: object, haceMinutos: number) {
             lastHeartbeat: new Date(Date.now() - haceMinutos * 60_000).toISOString(),
             capabilities: {
               requiresActivation: true,
-              canManagePaymentConfiguration: false,
+              canManagePaymentConfiguration: !!fichaDeSuperadmin,
               canAcceptTerminalPaymentRequests: true,
               customerDisplay: {
                 presence: 'UNSUPPORTED',
@@ -96,7 +96,7 @@ async function abrirPanel(role: string, aparato: object, haceMinutos: number) {
             ...aparato,
           },
         }
-      : { data: { data: [] } },
+      : { data: { data: (ruta.includes('/superadmin/terminals/') && fichaDeSuperadmin) || [] } },
   )
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -166,6 +166,20 @@ describe('«Comandos Remotos» separa «no conecta» de «está inactiva» (hz:4
     expect(boton(/Activar Remotamente/)).toHaveTextContent('Le falta su número de serie')
   })
 
+  it.each([
+    ['sigue en la de origen: apagado, y dice por qué', 'venue-1', true],
+    ['ya está en la de destino: se puede', 'venue-0', false],
+  ])('🔴 SUPERADMIN · por activar mientras cambia de sucursal, %s (hz:4c6cc82a:D13)', async (_caso, fromVenueId, apagado) => {
+    await abrirPanel('SUPERADMIN', POR_ACTIVAR, 60, {
+      id: 'device-1',
+      venueId: 'venue-1',
+      assignedMerchantIds: [],
+      migration: { inProgress: true, commandId: 'c1', fromVenueId, toVenueId: 'venue-2' },
+    })
+    await waitFor(() => expect((boton(/Activar Remotamente/) as HTMLButtonElement).disabled).toBe(apagado))
+    if (apagado) expect(boton(/Activar Remotamente/)).toHaveTextContent('cuando termine de migrarse')
+  })
+
   // Una que nunca se ha activado no late: pedir que conecte dejaba el botón apagado justo en las que lo necesitan (hz:4c6cc82a:D13).
   it.each([
     ['nunca se ha encendido', { ...POR_ACTIVAR, lastHeartbeat: null }],
@@ -204,7 +218,7 @@ describe('«Comandos Remotos» separa «no conecta» de «está inactiva» (hz:4
       apiPost.mockRejectedValue(error)
       await activar()
       expect(avisos[0].title).toBe('No sabemos si quedó activada')
-      expect(avisos[0].description).toMatch(/no se activa dos veces/)
+      expect(avisos[0].description).toMatch(/a menos que alguien la haya retirado.*no se activa dos veces/)
       expect(releida()).toBe(true)
     })
 

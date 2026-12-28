@@ -397,10 +397,12 @@ export default function OrganizationTerminals() {
 
   const remoteActivationMutation = useMutation({
     mutationFn: (terminalId: string) => sendOrgTerminalRemoteActivation(orgId!, terminalId),
-    // También si falló: pudo quedar activada y perderse la respuesta (hz:4c6cc82a:D13).
-    onSettled: () => {
-      invalidateTerminals()
-      queryClient.invalidateQueries({ queryKey: ['org-terminal', orgId] }) // el cajón, si no viene en esta página de la lista
+    // También si falló: pudo quedar activada y perderse la respuesta (hz:4c6cc82a:D13). Y sin la lectura que ya venía en camino, que es de
+    // antes: mientras una lista baja por primera vez, invalidarla la reusa. `org-terminal` es el cajón, si no viene en esta página de la lista.
+    onSettled: async () => {
+      const keys = [['org-terminals'], ['org-terminal', orgId]]
+      await Promise.all(keys.map(queryKey => queryClient.cancelQueries({ queryKey })))
+      keys.forEach(queryKey => queryClient.invalidateQueries({ queryKey }))
     },
     onSuccess: data => toast({ title: t('terminals.toast.remoteActivationSent'), description: data?.message, duration: 15_000 }),
     onError: err =>

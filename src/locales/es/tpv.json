@@ -273,6 +273,7 @@
     "remoteActivate": "Activar Remotamente",
     "remoteActivateDesc": "Activa esta terminal pre-registrada sin código",
     "remoteActivateNoSerial": "Le falta su número de serie: agrégalo o actívala con un código.",
+    "remoteActivateMoving": "Se podrá activar a distancia cuando termine de migrarse a otra sucursal, o si cancelas la migración.",
     "remoteActivateTooltip": "Queda activada al momento, aunque esté apagada (SUPERADMIN)",
     "remoteActivateSent": "Activación remota",
     "remoteActivateUnknown": "No sabemos si quedó activada",

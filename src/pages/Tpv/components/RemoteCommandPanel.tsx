@@ -52,6 +52,7 @@ import { useAccess } from '@/hooks/use-access'
 import { sinRespuestaClara } from '@/lib/sinRespuestaClara'
 import { sendTpvCommand } from '@/services/tpv.service'
 import { terminalAPI, AppUpdate } from '@/services/superadmin-terminals.service'
+import type { remoteActivationBlock } from '../deviceCapabilities'
 import {
   COMMAND_DEFINITIONS,
   TpvCommandPayload,
@@ -110,8 +111,8 @@ interface RemoteCommandPanelProps {
   isLocked?: boolean
   isInMaintenance?: boolean
   activationPending: boolean
-  /** Sin número de serie el SERVIDOR no activa a distancia: se ve apagado y dice qué falta (hz:4c6cc82a:D13). */
-  missingSerial?: boolean
+  /** Por qué el SERVIDOR no la activaría a distancia: el botón se ve apagado y lo dice (hz:4c6cc82a:D13). */
+  activationBlock?: ReturnType<typeof remoteActivationBlock>
   isSuperadmin?: boolean // true if current user is SUPERADMIN
   venueId: string
   currentVersion?: string // Current TPV version (e.g., "1.3.1") for downgrade detection
@@ -152,7 +153,7 @@ function RemoteCommandPanelContent({
   isLocked = false,
   isInMaintenance = false,
   activationPending,
-  missingSerial = false,
+  activationBlock = null,
   isSuperadmin = false,
   venueId,
   currentVersion,
@@ -832,7 +833,7 @@ function RemoteCommandPanelContent({
                         className="w-full justify-start p-3 h-auto border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-700 dark:border-amber-700 dark:bg-amber-900/20 dark:hover:bg-amber-900/30 dark:text-amber-400"
                         onClick={() => setRemoteActivateDialog({ open: true })}
                         // Aunque no conecte: una que nunca se ha activado no late (hz:4c6cc82a:D13).
-                        disabled={remoteActivateMutation.isPending || missingSerial}
+                        disabled={remoteActivateMutation.isPending || !!activationBlock}
                       >
                         <div className="flex items-center space-x-3 w-full">
                           {remoteActivateMutation.isPending ? (
@@ -844,7 +845,13 @@ function RemoteCommandPanelContent({
                             <p className="text-sm font-medium">
                               {remoteActivateMutation.isPending ? t('commands.sending') : t('commands.remoteActivate')}
                             </p>
-                            <p className="text-xs opacity-80">{t(missingSerial ? 'commands.remoteActivateNoSerial' : 'commands.remoteActivateDesc')}</p>
+                            <p className="text-xs opacity-80 whitespace-normal text-left">
+                              {activationBlock === 'NoSerial'
+                                ? t('commands.remoteActivateNoSerial')
+                                : activationBlock === 'Moving'
+                                  ? t('commands.remoteActivateMoving')
+                                  : t('commands.remoteActivateDesc')}
+                            </p>
                           </div>
                         </div>
                       </Button>

@@ -6,7 +6,7 @@ import { StatusPulse } from '@/components/ui/status-pulse'
 import { useVenueDateTime } from '@/utils/datetime'
 import { getDateFnsLocale } from '@/utils/i18n-locale'
 import { getTerminalStatusInfo } from '@/lib/terminal-status'
-import { canHardDeleteDevice, canOfferActivation, canSendCommand, getDeviceActionPolicy } from '@/pages/Tpv/deviceCapabilities'
+import { canHardDeleteDevice, canOfferActivation, canSendCommand, getDeviceActionPolicy, remoteActivationBlock } from '@/pages/Tpv/deviceCapabilities'
 import { useAuth } from '@/context/AuthContext'
 import { isOrganizationOwner } from '@/lib/permissions/organizationOwner'
 import {
@@ -99,6 +99,7 @@ export function OrgTerminalDrawer({
 
   const terminal: OrgTerminal | null = fromCache ?? fetched ?? null
   const actionPolicy = getDeviceActionPolicy(terminal)
+  const activationBlock = remoteActivationBlock(terminal?.serialNumber, terminal?.venue.id, terminal?.migration)
   const supportsCommand = (command: TpvCommandType) => canSendCommand(terminal, command)
   // Borrar de fábrica y cambiar el comercio son del DUEÑO DE LA ORGANIZACIÓN: el servidor los rechaza a
   // cualquier otro (requireOrgOwner). La página deja entrar también al OWNER de una sucursal, así que aquí se
@@ -245,7 +246,7 @@ export function OrgTerminalDrawer({
                 variant="outline"
                 size="sm"
                 className="h-8 gap-1.5"
-                disabled={isRemoteActivateBusy || !terminal.serialNumber}
+                disabled={isRemoteActivateBusy || !!activationBlock}
                 onClick={() => onRemoteActivate(terminal)}
               >
                 <Zap className="h-3.5 w-3.5" />
@@ -269,8 +270,10 @@ export function OrgTerminalDrawer({
               </Button>
             )}
             {/* Renglón y no globo: también se lee en una tablet (hz:4c6cc82a:D13). */}
-            {canOfferActivation(terminal) && supportsCommand(TpvCommandType.REMOTE_ACTIVATE) && onRemoteActivate && !terminal.serialNumber && (
-              <p className="w-full text-xs text-muted-foreground">{t('terminals.actions.remoteActivateNoSerial')}</p>
+            {canOfferActivation(terminal) && supportsCommand(TpvCommandType.REMOTE_ACTIVATE) && onRemoteActivate && activationBlock && (
+              <p className="w-full text-xs text-muted-foreground">
+                {activationBlock === 'NoSerial' ? t('terminals.actions.remoteActivateNoSerial') : t('terminals.actions.remoteActivateMoving')}
+              </p>
             )}
           </div>
         )}

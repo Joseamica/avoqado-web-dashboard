@@ -649,6 +649,7 @@
       "generateCode": "Generar Código de Activación",
       "remoteActivate": "Activación Remota",
       "remoteActivateNoSerial": "Para activarla a distancia le falta su número de serie: agrégalo o actívala con un código.",
+      "remoteActivateMoving": "Se podrá activar a distancia cuando termine de migrarse a otra sucursal, o si cancelas la migración.",
       "lock": "Bloquear",
       "unlock": "Desbloquear",
       "maintenance": "Modo Mantenimiento",

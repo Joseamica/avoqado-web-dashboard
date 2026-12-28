@@ -270,6 +270,7 @@
     "remoteActivate": "Remote Activate",
     "remoteActivateDesc": "Activate this pre-registered terminal without a code",
     "remoteActivateNoSerial": "Its serial number is missing: add it, or activate it with a code.",
+    "remoteActivateMoving": "It can be activated remotely once it finishes moving to another venue, or if you cancel the move.",
     "remoteActivateTooltip": "It's activated right away, even if it's off (SUPERADMIN)",
     "remoteActivateSent": "Remote activation",
     "remoteActivateUnknown": "We don't know if it was activated",

@@ -336,6 +336,32 @@ describe('capability-aware device actions', () => {
     expect(screen.queryAllByText('terminals.actions.remoteActivateNoSerial')).toHaveLength(serialNumber ? 0 : 1)
   })
 
+  it.each([
+    ['still in the origin venue: the server rejects it, so it is off and says why', 'venue-1', 'venue-2', true],
+    ['already in the destination venue: the server activates it', 'venue-0', 'venue-1', false],
+  ])('org drawer activation while moving venues, %s (hz:4c6cc82a:D13)', (_case, fromVenueId, toVenueId, off) => {
+    const capabilities = { ...baseCapabilities, requiresActivation: true, supportedRemoteCommands: [TpvCommandType.REMOTE_ACTIVATE] }
+    renderWithClient(
+      <OrgTerminalDrawer
+        orgId="org-1"
+        terminalId="device-1"
+        fromCache={{
+          ...orgTerminal(capabilities),
+          serialNumber: 'AVQD-1',
+          status: 'INACTIVE',
+          activatedAt: null,
+          migration: { inProgress: true, commandId: 'c1', fromVenueId, toVenueId },
+        }}
+        onClose={vi.fn()}
+        onCommand={vi.fn()}
+        onRemoteActivate={vi.fn()}
+      />,
+    )
+
+    expect((screen.getByRole('button', { name: 'terminals.actions.remoteActivate' }) as HTMLButtonElement).disabled).toBe(off)
+    expect(screen.queryAllByText('terminals.actions.remoteActivateMoving')).toHaveLength(off ? 1 : 0)
+  })
+
   it('shows only a provisioned TPV action set in the org drawer', () => {
     const capabilities = {
       ...baseCapabilities,
