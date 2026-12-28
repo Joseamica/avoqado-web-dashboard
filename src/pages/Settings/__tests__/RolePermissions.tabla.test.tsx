@@ -6,13 +6,13 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import i18n from '@/i18n'
 
 /** La lista de «Roles y permisos» (D12): si su lectura falla, lo dice en vez de enseñar «Sin acceso» y 0 empleados (Codex r16 #7). */
-const h = vi.hoisted(() => ({ getAll: vi.fn(), sets: vi.fn(async () => ({ data: [] as unknown[] })) }))
+const h = vi.hoisted(() => ({ getAll: vi.fn(), sets: vi.fn(async () => ({ data: [] as unknown[] })), conModulo: true }))
 const auth = {
   user: { venues: [{ id: 'v-1', slug: 'negocio' }] },
   activeVenue: { id: 'v-1' },
   staffInfo: { role: 'OWNER' },
   checkFeatureAccess: () => true,
-  checkModuleAccess: () => true,
+  checkModuleAccess: () => h.conModulo,
   getVenueBySlug: () => ({ id: 'v-1', slug: 'negocio' }),
   checkVenueAccess: () => true,
   isAuthenticated: true,
@@ -109,6 +109,28 @@ describe('lista de puestos', () => {
     expect(await fila('VIEWER')).toHaveTextContent('Sin Acceso')
     expect(await fila('Equipo nocturno')).toHaveTextContent('Sin Acceso')
     expect(await fila('WAITER')).toHaveTextContent('1 permisos')
+  })
+
+  // hz:99e19f75:D27, Codex r1 #5: el resumen decía «Operaciones Principales» por permisos que el editor ya no enseña.
+  it.each([
+    [false, 'Ventas y Órdenes', 'Sin Acceso'],
+    [true, 'Operaciones Principales, Ventas y Órdenes', 'Operaciones Principales'],
+  ])('el resumen sólo cuenta casillas que el negocio ve (módulo: %s)', async (conModulo, delPuesto, delConjunto) => {
+    h.conModulo = conModulo
+    try {
+      h.getAll.mockResolvedValue({
+        success: true,
+        data: [{ role: 'WAITER', permissions: ['cash-out:withdraw', 'orders:read'], deniedPermissions: [], isCustom: true, staffCount: 1 }],
+      })
+      h.sets.mockResolvedValue({ data: [{ ...conjunto, permissions: ['cash-out:withdraw'] }] })
+      pintar()
+      const acceso = async (nombre: string) =>
+        (await screen.findByText(nombre, {}, { timeout: 15000 })).closest('button')!.querySelector('.line-clamp-2')!.textContent!.trim()
+      expect(await acceso('WAITER')).toBe(delPuesto)
+      expect(await acceso('Equipo nocturno')).toBe(delConjunto)
+    } finally {
+      h.conModulo = true
+    }
   })
 
   it('r18 #7 la lectura de puestos colgada no deja en gris los conjuntos que ya llegaron', async () => {

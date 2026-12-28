@@ -99,7 +99,8 @@ const PERMISOS_EXCLUIDOS = new Set([
 /**
  * Curación: cómo se agrupa el catálogo para que la pantalla se lea.
  *
- * Cada entrada es `[CLAVE_DE_CATEGORIA, [recursos del servidor], 'etiqueta de respaldo']`.
+ * Cada entrada es `[CLAVE_DE_CATEGORIA, [recursos del servidor], 'etiqueta de respaldo']`. En vez de un recurso puede ir UN permiso
+ * (`'inventory:org-manage'`): sale de la categoría de su recurso y va en ésta.
  * La etiqueta de respaldo sólo se usa si falta la traducción
  * (`rolePermissions.categories.<clave en minúsculas>`); el texto que ve el usuario
  * sale de i18n.
@@ -114,7 +115,8 @@ const CURACION = {
     ['REPORTS', ['reports'], 'Reports'],
     ['SETTLEMENTS', ['settlements'], 'Settlements'],
     ['ACCOUNTING', ['accounting'], 'Contabilidad'],
-    ['CASH_OUT', ['cash-out'], 'Retiros de efectivo'],
+    // Retiro de comisiones de promotores (función de un módulo); sacar dinero de la caja es `cash-drawer:pay-out` (hz:99e19f75:D27).
+    ['CASH_OUT', ['cash-out'], 'Retiros de comisiones'],
     ['ACTIVITY', ['activity'], 'Activity Log'],
   ],
   'sales-orders': [
@@ -139,6 +141,8 @@ const CURACION = {
     ['CASH_MACHINE', ['cash-machine'], 'Máquina de efectivo'],
     ['TPV', ['tpv'], 'TPV Management'],
     ['INVENTORY', ['inventory'], 'Inventory'],
+    // Aparte, para que sólo la vea quien tiene su módulo (`CATEGORY_REQUIRED_MODULE` en permissionGroups.ts, hz:99e19f75:D27).
+    ['INVENTORY_ORG', ['inventory:org-manage'], 'Organization-level Inventory'],
     ['INVENTORY_TRANSFERS', ['inventory-transfers'], 'Inter-venue Transfers'],
     ['PRINTERS', ['printers'], 'Impresoras'],
     ['RECEIPT_LAYOUT', ['receipt-layout'], 'Diseño del ticket'],
@@ -237,7 +241,9 @@ if (sinCategoria.length) {
   process.exit(2)
 }
 
-const inexistentes = recursosCurados.filter(r => !porRecurso[r])
+// Una entrada con `:` es un permiso suelto que tiene su propia categoría.
+const sueltos = new Set(recursosCurados.filter(r => r.includes(':')))
+const inexistentes = recursosCurados.filter(r => (sueltos.has(r) ? !porRecurso[r.split(':')[0]]?.includes(r) : !porRecurso[r]))
 if (inexistentes.length) {
   console.error(`✖ CURACION menciona recursos que el servidor ya no tiene: ${inexistentes.join(', ')}.`)
   console.error('  Quítalos de CURACION — si no, el catálogo ofrece permisos fantasma.')
@@ -251,7 +257,8 @@ if (duplicados.length) {
 }
 
 // ── Construcción del artefacto ─────────────────────────────────────────────
-const permisosDe = recursos => recursos.flatMap(r => porRecurso[r]).filter(p => !PERMISOS_EXCLUIDOS.has(p))
+const permisosDe = recursos =>
+  recursos.flatMap(r => (sueltos.has(r) ? [r] : porRecurso[r].filter(p => !sueltos.has(p)))).filter(p => !PERMISOS_EXCLUIDOS.has(p))
 
 const categorias = Object.values(CURACION)
   .flat()
