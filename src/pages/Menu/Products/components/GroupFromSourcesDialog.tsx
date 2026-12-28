@@ -1,5 +1,5 @@
 import { falloDeCarga, reintentarSirve } from '@/lib/falloDeCarga'
-import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { Actualizando, AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { useMutation } from '@tanstack/react-query'
 import { AlertTriangle, ChevronDown, Loader2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
@@ -163,6 +163,8 @@ function Tarjeta(p: {
   agrupada: boolean
   onRevisar: () => void
   tour: string
+  /** La lista es de antes de agrupar: se ve, pero no se usa (hz:fefe1a4f:D4). */
+  vieja?: boolean
   /** Sin botón: la propuesta todavía no se puede agrupar (lo explica su contenido). */
   sinBoton?: boolean
   children?: ReactNode
@@ -179,7 +181,7 @@ function Tarjeta(p: {
         {p.sinBoton ? null : p.agrupada ? (
           <Badge variant="secondary">{t('fuentes.agrupada')}</Badge>
         ) : (
-          <Button size="sm" className="cursor-pointer" onClick={p.onRevisar} data-tour={`${p.tour}-review`}>
+          <Button size="sm" className="cursor-pointer" disabled={p.vieja} onClick={p.onRevisar} data-tour={`${p.tour}-review`}>
             {t('fuentes.revisar')}
           </Button>
         )}
@@ -218,13 +220,17 @@ function PanelDeSugerencias(p: { venueId: string; onRevisar: (s: GroupSuggestion
     return (
       <>
         <AvisoDeCarga query={q} hayDatos />
-        <p className="text-sm text-muted-foreground">{t('fuentes.vacio')}</p>
+        <Actualizando query={q} />
+        {!q.vieja && <p className="text-sm text-muted-foreground">{t('fuentes.vacio')}</p>}
       </>
     )
 
   return (
     <div className="space-y-3">
-      <p className="text-sm text-muted-foreground">{t('fuentes.totalSugerencias', { count: total })}</p>
+      <div className="flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground">
+        <p>{t('fuentes.totalSugerencias', { count: total })}</p>
+        <Actualizando query={q} />
+      </div>
       <ul className="space-y-3">
         {items.map(s => (
           <Tarjeta
@@ -236,6 +242,7 @@ function PanelDeSugerencias(p: { venueId: string; onRevisar: (s: GroupSuggestion
               .map(m => m.name)
               .join(' · ')}
             agrupada={false}
+            vieja={q.vieja}
             onRevisar={() => p.onRevisar(s)}
             tour="group-sources-suggestion"
           >
@@ -251,7 +258,7 @@ function PanelDeSugerencias(p: { venueId: string; onRevisar: (s: GroupSuggestion
         <Button
           variant="outline"
           className="w-full cursor-pointer"
-          disabled={q.isFetchingNextPage}
+          disabled={q.isFetchingNextPage || q.vieja}
           onClick={() => void q.fetchNextPage()}
           data-tour="group-sources-load-more"
         >
@@ -507,7 +514,8 @@ function PanelDeShopify(p: { venueId: string; activa: boolean; onRevisar: (x: Sh
     contenido = (
       <>
         <AvisoDeCarga query={q} hayDatos />
-        <p className="text-sm text-muted-foreground">{t('shopify.vacio')}</p>
+        <Actualizando query={q} />
+        {!q.vieja && <p className="text-sm text-muted-foreground">{t('shopify.vacio')}</p>}
       </>
     )
   else
@@ -525,6 +533,7 @@ function PanelDeShopify(p: { venueId: string; activa: boolean; onRevisar: (x: Sh
                 .join(' · ')}
               agrupada={false}
               sinBoton={!x.ready || !!x.blockedReason}
+              vieja={q.vieja}
               onRevisar={() => p.onRevisar(x)}
               tour="group-sources-shopify-proposal"
             >
@@ -547,7 +556,7 @@ function PanelDeShopify(p: { venueId: string; activa: boolean; onRevisar: (x: Sh
           <Button
             variant="outline"
             className="w-full cursor-pointer"
-            disabled={q.isFetchingNextPage}
+            disabled={q.isFetchingNextPage || q.vieja}
             onClick={() => void q.fetchNextPage()}
             data-tour="group-sources-shopify-more"
           >
@@ -561,8 +570,11 @@ function PanelDeShopify(p: { venueId: string; activa: boolean; onRevisar: (x: Sh
     <div className="space-y-3">
       {items.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-muted-foreground">{t('shopify.total', { count: total })}</p>
-          <Button className="cursor-pointer" disabled={todas} onClick={() => setTodas(true)} data-tour="group-sources-shopify-all">
+          <div className="flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground">
+            <p>{t('shopify.total', { count: total })}</p>
+            <Actualizando query={q} />
+          </div>
+          <Button className="cursor-pointer" disabled={todas || q.vieja} onClick={() => setTodas(true)} data-tour="group-sources-shopify-all">
             {t('shopify.agruparTodas', { count: total })}
           </Button>
         </div>

@@ -1,10 +1,10 @@
 // hz:fefe1a4f:D4 — la ventana se cierra en cuanto se guardó. Lo de atrás se queda a la vista, marcado como viejo hasta que llega una lectura buena: quien lo
 // copia para empezar otra captura se apaga mientras tanto.
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider, onlineManager, useQuery } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, keepPreviousData, onlineManager, useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { marcarViejas, useConVieja } from '../lecturaVieja'
+import { marcarViejas, useConVieja, useLecturasViejas } from '../lecturaVieja'
 
 const LLAVE = ['clase', 'c1']
 function diferida() {
@@ -96,5 +96,91 @@ describe('lecturaVieja', () => {
     await waitFor(() => expect(result.current.suya.isFetching).toBe(true))
     expect(result.current.suya.vieja).toBe(false)
     await act(async () => otra.soltar('igual'))
+  })
+})
+
+// Codex código r10 #3: TanStack reutiliza la petición que sigue en camino si la consulta todavía no tiene un dato propio. «Reintentar» volvía a contar
+// los 15 s sin pedir nada.
+describe('«Reintentar» de verdad vuelve a pedir', () => {
+  const muda = () => new Promise<string>(() => undefined)
+
+  it('🔴 la primera lectura nunca contestó', async () => {
+    const { leer, result } = await montar(muda())
+    leer.mockResolvedValue('nuevo')
+    await act(async () => void (await result.current.suya.refetch()))
+    expect(leer).toHaveBeenCalledTimes(2)
+    await waitFor(() => expect(result.current.suya).toMatchObject({ data: 'nuevo', vieja: false }))
+  })
+
+  it('🔴 la página nueva no contesta y se ve la anterior', async () => {
+    const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const leer = vi.fn<(pagina: number) => Promise<string>>().mockResolvedValueOnce('página 1').mockReturnValueOnce(muda())
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={cliente}>{children}</QueryClientProvider>
+    const { result, rerender } = renderHook(
+      ({ pagina }) =>
+        useConVieja(useQuery({ queryKey: ['reporte', pagina], queryFn: () => leer(pagina), placeholderData: keepPreviousData }), ['reporte', pagina]),
+      { wrapper, initialProps: { pagina: 1 } },
+    )
+    await waitFor(() => expect(result.current.data).toBe('página 1'))
+    rerender({ pagina: 2 })
+    await waitFor(() => expect(result.current).toMatchObject({ data: 'página 1', vieja: true, isFetching: true }))
+    leer.mockResolvedValue('página 2')
+    await act(async () => void (await result.current.refetch()))
+    expect(leer).toHaveBeenCalledTimes(3)
+    await waitFor(() => expect(result.current).toMatchObject({ data: 'página 2', vieja: false }))
+  })
+
+  it('una lectura marcada que sigue muda', async () => {
+    const { cliente, leer, result } = await listo()
+    leer.mockReturnValueOnce(muda())
+    act(() => marcarViejas(cliente, { queryKey: ['clase'] }))
+    await waitFor(() => expect(result.current.suya.vieja).toBe(true))
+    leer.mockResolvedValue('nuevo')
+    await act(async () => void (await result.current.suya.refetch()))
+    await waitFor(() => expect(result.current.suya).toMatchObject({ data: 'nuevo', vieja: false }))
+  })
+})
+
+// Codex código r10 #2: el aviso vigilaba una sola consulta y otra era la que tenía apagados los botones.
+describe('un aviso para todas las que apagan algo', () => {
+  const montarDos = async () => {
+    const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const uno = vi.fn<() => Promise<string>>().mockResolvedValueOnce('a')
+    const dos = vi.fn<() => Promise<string>>().mockResolvedValueOnce('b')
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={cliente}>{children}</QueryClientProvider>
+    const { result } = renderHook(
+      () => {
+        useQuery({ queryKey: ['rh', 'puestos', 1], queryFn: uno })
+        useQuery({ queryKey: ['rh', 'puestos', 2], queryFn: dos })
+        return useLecturasViejas(['rh'])
+      },
+      { wrapper },
+    )
+    await waitFor(() => expect(uno.mock.calls.length + dos.mock.calls.length).toBe(2))
+    await waitFor(() => expect(cliente.isFetching()).toBe(0))
+    return { cliente, uno, dos, result }
+  }
+
+  it('🔴 la segunda sigue muda: hay algo por actualizar, y «Reintentar» pide sólo ésa', async () => {
+    const { cliente, uno, dos, result } = await montarDos()
+    expect(result.current.vieja).toBe(false)
+    uno.mockResolvedValue('a2')
+    dos.mockReturnValueOnce(new Promise(() => undefined))
+    act(() => marcarViejas(cliente, { queryKey: ['rh'] }))
+    await waitFor(() => expect(cliente.getQueryData(['rh', 'puestos', 1])).toBe('a2'))
+    expect(result.current.vieja).toBe(true)
+    dos.mockResolvedValue('b2')
+    await act(async () => void (await result.current.refetch()))
+    await waitFor(() => expect(result.current.vieja).toBe(false))
+    expect([uno.mock.calls.length, dos.mock.calls.length]).toEqual([2, 3])
+  })
+
+  it('la que falló o espera la red ya trae su propio aviso: aquí no cuenta', async () => {
+    const { cliente, uno, dos, result } = await montarDos()
+    uno.mockResolvedValue('a2')
+    dos.mockRejectedValue(new Error('x'))
+    act(() => marcarViejas(cliente, { queryKey: ['rh'] }))
+    await waitFor(() => expect(cliente.getQueryState(['rh', 'puestos', 2])?.status).toBe('error'))
+    await waitFor(() => expect(result.current.vieja).toBe(false))
   })
 })

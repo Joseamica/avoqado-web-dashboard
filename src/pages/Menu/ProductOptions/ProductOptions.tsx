@@ -64,7 +64,8 @@ export default function ProductOptions() {
           ) : items.length === 0 ? (
             <div className="flex flex-col items-start gap-4">
               <AvisoDeCarga query={q} hayDatos />
-              <p className="max-w-xl text-muted-foreground">{t(puedeEscribir ? 'biblioteca.vacia' : 'biblioteca.vaciaSoloLectura')}</p>
+              <Actualizando query={q} />
+              {!q.vieja && <p className="max-w-xl text-muted-foreground">{t(puedeEscribir ? 'biblioteca.vacia' : 'biblioteca.vaciaSoloLectura')}</p>}
               {nueva('product-options-new-empty')}
             </div>
           ) : (

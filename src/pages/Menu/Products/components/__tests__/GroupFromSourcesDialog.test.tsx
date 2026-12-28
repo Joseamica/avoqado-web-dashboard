@@ -4,7 +4,7 @@
  * las respuestas van en beforeEach o dentro del `it`.
  */
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import en from '@/locales/en/variants.json'
@@ -99,7 +99,7 @@ function pintar() {
       <GroupFromSourcesDialog open onClose={onClose} venueId="v1" onDone={onDone} />
     </QueryClientProvider>,
   )
-  return { onDone, onClose, usuario }
+  return { onDone, onClose, usuario, qc }
 }
 /** jsdom no implementa `Blob.text()` (el navegador sí, y es lo que usa el diálogo): se la ponemos al archivo de la prueba. */
 const archivoCsv = (contenido: string) => {
@@ -175,6 +175,37 @@ describe('GroupFromSourcesDialog — Sugerencias', () => {
         { productId: 'c2', name: 'Camisa · M', sku: 'C2', values: ['M', ''] },
       ],
     })
+  })
+
+  // Codex código r9 #2 y r10 #1: con la lista de antes, «Cargar más» pegaba una página nueva a las viejas: la que se acababa de usar seguía ahí y otra se perdía.
+  it('🔴 recién agrupada una, la lista de antes se ve pero no se usa ni crece hasta que llega la nueva; si falla, «Reintentar»', async () => {
+    grupos.getGroupSuggestions.mockResolvedValue(pagina([sugerencia('Tenis'), sugerencia('Camisa')], 3))
+    const { usuario, qc } = pintar()
+    await screen.findByText('Tenis')
+    let falla: (e: unknown) => void = () => undefined
+    grupos.getGroupSuggestions.mockReturnValueOnce(new Promise((_ok, mal) => (falla = mal)))
+    act(() => void qc.invalidateQueries({ queryKey: ['products', 'v1'] }))
+    const botones = () => screen.getAllByRole('button', { name: /^fuentes\.(revisar|cargarMas:1)$/ })
+    await waitFor(() => botones().forEach(b => expect(b).toBeDisabled()))
+    expect(botones()).toHaveLength(3)
+    expect(await screen.findByText('updating')).toBeInTheDocument()
+    grupos.getGroupSuggestions.mockRejectedValue(new Error('x')) // la consulta reintenta sola una vez, al segundo
+    await act(async () => falla(new Error('x')))
+    const otraVez = await screen.findByRole('button', { name: 'retry' }, { timeout: 4_000 })
+    botones().forEach(b => expect(b).toBeDisabled())
+    grupos.getGroupSuggestions.mockResolvedValue(pagina([sugerencia('Camisa'), sugerencia('Gorra')], 2))
+    await usuario.click(otraVez)
+    await screen.findByText('Gorra')
+    expect(screen.queryByText('Tenis')).toBeNull()
+    botones().forEach(b => expect(b).toBeEnabled())
+  })
+
+  it('🔴 agrupó la única que había y la lista no llega: no dice que no hay sugerencias', async () => {
+    const { qc } = pintar()
+    await screen.findByText('fuentes.vacio')
+    grupos.getGroupSuggestions.mockReturnValue(new Promise(() => undefined))
+    act(() => void qc.invalidateQueries({ queryKey: ['products', 'v1'] }))
+    await waitFor(() => expect(screen.queryByText('fuentes.vacio')).toBeNull())
   })
 
   it('muestra hasta 4 nombres de ejemplo por tarjeta', async () => {
@@ -544,6 +575,19 @@ describe('GroupFromSourcesDialog — Desde Shopify', () => {
     expect(revisado.inicial).toMatchObject({ name: 'Playera 1', members: [{ productId: 'p1a' }, { productId: 'p1b' }] })
     await usuario.click(screen.getByRole('button', { name: 'agrupado' }))
     expect(onDone).toHaveBeenCalledWith('g9')
+  })
+
+  it('🔴 recién agrupada una, la lista de antes se ve pero no se usa ni crece hasta que llega la nueva (hz:fefe1a4f:D4)', async () => {
+    grupos.listShopifyProposals.mockResolvedValue({ items: [propuestaShopify(1), propuestaShopify(2)], total: 30, nextCursor: gid(2) })
+    const { usuario, qc } = pintar()
+    await abrirShopify(usuario)
+    await screen.findByText('Playera 1')
+    grupos.listShopifyProposals.mockReturnValue(new Promise(() => undefined))
+    act(() => void qc.invalidateQueries({ queryKey: ['products', 'v1'] }))
+    const botones = () => screen.getAllByRole('button', { name: /^(fuentes\.revisar|shopify\.verMas:28|shopify\.agruparTodas:30)$/ })
+    await waitFor(() => botones().forEach(b => expect(b).toBeDisabled()))
+    expect(botones()).toHaveLength(4)
+    expect(await screen.findByText('updating')).toBeInTheDocument()
   })
 
   it('vacío: lo dice (no se confunde con cargando)', async () => {

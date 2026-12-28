@@ -172,7 +172,7 @@ describe('GroupExistingDialog', () => {
     await waitFor(() => expect(onDone).toHaveBeenCalledWith('g9'))
   })
 
-  it('🔴 mientras se aplica no se cierra ni ofrece «Descartar» («tus productos no cambian» no sería cierto) (hz:fefe1a4f:D4)', async () => {
+  it('🔴 mientras se aplica no se cierra ni ofrece «Descartar» («tus productos no cambian» no sería cierto); al terminar se cierra sin esperar la relectura (hz:fefe1a4f:D4)', async () => {
     let resolver: (r: unknown) => void = () => {}
     grupos.applyGroupExisting.mockReturnValueOnce(new Promise(r => (resolver = r)))
     const { onDone, invalidar } = pintar()
@@ -183,30 +183,9 @@ describe('GroupExistingDialog', () => {
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
     expect(screen.queryByText('agrupar.descartar.titulo')).not.toBeInTheDocument()
 
-    // Se cierra con las sugerencias ya releídas: si no, la que se acaba de usar seguía ahí para usarla otra vez (Codex código r9 #2).
-    let releida: () => void = () => {}
-    invalidar.mockReturnValue(new Promise<void>(r => (releida = r)))
-    await act(async () => resolver({ groupId: 'g9', productIds: ['p1', 'p2'], categoryId: 'c1' }))
-    expect(onDone).not.toHaveBeenCalled()
-    await act(async () => releida())
-    await waitFor(() => expect(onDone).toHaveBeenCalledWith('g9'))
-  })
-
-  it('🔴 si la relectura nunca contesta, a los 10 s se cierra igual', async () => {
-    const { onDone, invalidar } = pintar()
-    fireEvent.click(verCambios())
-    await waitFor(() => expect(confirmar()).toBeEnabled())
     invalidar.mockReturnValue(new Promise(() => {}))
-    vi.useFakeTimers()
-    try {
-      fireEvent.click(confirmar())
-      await act(async () => void (await vi.advanceTimersByTimeAsync(9_000)))
-      expect(onDone).not.toHaveBeenCalled()
-      await act(async () => void (await vi.advanceTimersByTimeAsync(1_500)))
-      expect(onDone).toHaveBeenCalledWith('g9')
-    } finally {
-      vi.useRealTimers()
-    }
+    await act(async () => resolver({ groupId: 'g9', productIds: ['p1', 'p2'], categoryId: 'c1' }))
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith('g9'))
   })
 
   it('un problema local (falta un valor) no llama al server y dice cuál', async () => {

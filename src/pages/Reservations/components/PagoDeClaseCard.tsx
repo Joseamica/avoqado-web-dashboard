@@ -226,7 +226,7 @@ export function PagoDeClaseCard({ sessionId, conSeparador = false }: { sessionId
             )}
           </>
         )}
-        {debeRevisar && dif.isError && (
+        {debeRevisar && (dif.isError || falloDeCarga(dif)) && (
           <div className="space-y-2">
             <p className="text-xs text-muted-foreground" role="alert">
               {t('differences.loadError')}

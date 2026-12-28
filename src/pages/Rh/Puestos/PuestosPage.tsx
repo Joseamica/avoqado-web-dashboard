@@ -11,7 +11,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { Actualizando } from '@/components/AvisoDeCarga'
+import { Actualizando, AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
@@ -24,7 +24,7 @@ import { useRoleConfig } from '@/hooks/use-role-config'
 import { useToast } from '@/hooks/use-toast'
 import { textoDelServidor } from '@/utils/apiError'
 import { falloDeCarga } from '@/lib/falloDeCarga'
-import { useArchivePosition, usePositions, usePositionSuggestions } from '@/hooks/useRh'
+import { useArchivePosition, usePositions, usePositionSuggestions, useRhPorActualizar } from '@/hooks/useRh'
 import { useUltimoNoNulo } from '@/pages/StaffPay/alCerrar'
 import { AvisoSinConexion } from '@/pages/StaffPay/components/AvisoSinConexion'
 import type { Puesto } from '@/types/rh'
@@ -119,6 +119,7 @@ export default function PuestosPage() {
   const puedeEditar = can('teams:update')
   const archivar = useArchivePosition()
   const sugeridos = usePositionSuggestions(puedeEditar)
+  const porActualizar = useRhPorActualizar()
 
   const [verArchivados, setVerArchivados] = useState(false)
   const [paginas, setPaginas] = useState(1)
@@ -135,6 +136,9 @@ export default function PuestosPage() {
   const primera = usePositions({ includeArchived: verArchivados, limit: LIMITE, offset: 0 })
   const ultima = usePositions({ includeArchived: verArchivados, limit: LIMITE, offset: (paginas - 1) * LIMITE })
   const total = primera.data?.total ?? 0
+  // Recién creado el primero, la lista de antes está vacía: no es «no hay puestos» (hz:fefe1a4f:D4).
+  const sinSaber = !primera.data || (total === 0 && !!primera.vieja)
+  const fallo = primera.data ? falloDeCarga(primera) : primera.isError
   const mostrados = Math.min((paginas - 1) * LIMITE + (ultima.data?.data.length ?? 0), total)
   const cargandoMas = paginas > 1 && ultima.isLoading
   const hayMas = !!ultima.data?.hasMore
@@ -186,7 +190,7 @@ export default function PuestosPage() {
         <div>
           <div className="flex flex-wrap items-center gap-x-3">
             <h1 className="text-2xl font-bold">{t('positions.title')}</h1>
-            <Actualizando query={primera} />
+            <Actualizando query={porActualizar} />
           </div>
           <p className="text-muted-foreground">{t('positions.subtitle')}</p>
         </div>
@@ -217,17 +221,18 @@ export default function PuestosPage() {
         </div>
       )}
 
-      {/* Si no se pudieron releer no se ofrecen: podría estar el que se acaba de crear. */}
+      {/* Si no se pudieron releer no se ofrecen: podría estar el que se acaba de crear. Si tampoco hay lista, basta el aviso de la lista. */}
+      {puedeEditar && sugeridos.vieja && !fallo && <AvisoDeCarga query={sugeridos} hayDatos />}
       {puedeEditar && <SugeridosChips sugeridos={(sugeridos.vieja && !sugeridos.isFetching ? undefined : sugeridos.data?.data) ?? []} disabled={sugeridos.vieja} onElegir={s => abrir({ name: s.name, suggestedRole: s.suggestedRole })} />}
 
-      {!primera.data && !primera.isError ? (
+      {sinSaber && !fallo ? (
         // Cargando (o sin red / consulta apagada, que aún no es un fallo): esqueleto, nunca «no se pudo cargar».
         <div className="space-y-2" aria-busy="true">
           <Skeleton className="h-10 w-full" />
           <Skeleton className="h-10 w-full" />
           <Skeleton className="h-10 w-full" />
         </div>
-      ) : primera.isError && !primera.data ? (
+      ) : sinSaber ? (
         // Un fallo de verdad se dice como fallo, y no como «no hay puestos».
         <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-destructive/40 p-4 text-sm">
           {t('positions.loadError')}

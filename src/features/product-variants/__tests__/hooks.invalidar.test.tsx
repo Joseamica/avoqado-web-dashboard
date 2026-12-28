@@ -2,10 +2,10 @@
  * Ronda final del bloque 2 (Codex C3): tras agrupar, renombrar, separar, archivar o crecer, TODA pantalla que lee nombres o familias de
  * productos de ese negocio se relee — no sólo la lista. Las de otro negocio no se tocan.
  */
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, renderHook } from '@testing-library/react'
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { useInvalidarCatalogo } from '../hooks'
 
 const filtros = (venueId: string) => ({ venueId, startDate: '2026-10-01', endDate: '2026-10-15', reportType: 'SUMMARY', groupBy: 'none' })
@@ -32,5 +32,18 @@ describe('useInvalidarCatalogo', () => {
     const invalidada = (key: readonly unknown[]) => qc.getQueryState(key)?.isInvalidated
     for (const [pantalla, key] of Object.entries(lectores('v1'))) expect([pantalla, invalidada(key)]).toEqual([pantalla, true])
     for (const [pantalla, key] of Object.entries(lectores('v2'))) expect([pantalla, invalidada(key)]).toEqual([pantalla, false])
+  })
+
+  // hz:fefe1a4f:D4: lo que se apaga tras agrupar se prende con la primera lectura buena; una que salió antes trae lo de antes.
+  it('🔴 la primera lectura de una lista, si salió antes de guardar, no se da por nueva', async () => {
+    const qc = new QueryClient()
+    let vieja: (v: string) => void = () => undefined
+    const leer = vi.fn<() => Promise<string>>().mockReturnValueOnce(new Promise(r => (vieja = r))).mockResolvedValue('después')
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+    const { result } = renderHook(() => ({ lista: useQuery({ queryKey: ['products', 'v1', 'x'], queryFn: leer }), invalidar: useInvalidarCatalogo() }), { wrapper })
+    act(() => void result.current.invalidar('v1'))
+    act(() => vieja('antes'))
+    await waitFor(() => expect(result.current.lista.data).toBeDefined())
+    expect(result.current.lista.data).toBe('después')
   })
 })

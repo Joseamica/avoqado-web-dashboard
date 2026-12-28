@@ -148,7 +148,7 @@ export function useStaffReceipt(staffId: string | null, fecha: string | null, en
   const qc = useQueryClient()
   // `sede` en la llave: el cursor del server la lleva, y una página con otra sede respondería 409 RECIBO_CAMBIO.
   const queryKey = [...staffPayKeys.report(venueId), 'receipt', staffId, fecha, sede ?? null]
-  const q = useInfiniteQuery({
+  const consulta = useInfiniteQuery({
     queryKey,
     queryFn: ({ pageParam }) => staffPayService.receipt(venueId!, staffId!, fecha!, { cursor: pageParam ?? undefined, limit: LIMITE_RECIBO, sede }),
     initialPageParam: null as string | null,
@@ -158,6 +158,7 @@ export function useStaffReceipt(staffId: string | null, fecha: string | null, en
     // El 409 RECIBO_CAMBIO es determinista: reintentarlo sólo retrasa el reinicio.
     retry: (n, e) => n < 1 && (e as { response?: { status?: number } } | null)?.response?.status !== 409,
   })
+  const q = useConVieja(consulta, queryKey)
   // Codex R3-Nuevo 3: si el periodo se cerró entre dos páginas, el server responde 409 RECIBO_CAMBIO; la lista se
   // reinicia desde la página 1 (que ya es el recibo cerrado) en vez de quedarse con un error. `reset`, no `invalidate`:
   // invalidar volvería a pedir las páginas con los cursores viejos y toparía con el mismo 409.

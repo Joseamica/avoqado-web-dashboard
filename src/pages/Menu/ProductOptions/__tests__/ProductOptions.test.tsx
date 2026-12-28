@@ -219,6 +219,21 @@ describe('ProductOptions — la biblioteca de opciones', () => {
     expect(screen.getByRole('button', { name: /^biblioteca\.cargarMas/ })).toBeDisabled()
   })
 
+  // Codex código r10 #6.
+  it('🔴 acaba de crear la primera y la lista no llega: no dice que no hay opciones', async () => {
+    svc.listOptionLibrary.mockResolvedValueOnce(pagina([])).mockReturnValue(new Promise(() => undefined))
+    svc.createLibraryOption.mockResolvedValue(opcion('o9', 'Medida', ['S']))
+    pintar()
+    await screen.findByText('biblioteca.vacia')
+    fireEvent.click(screen.getAllByRole('button', { name: 'biblioteca.nueva' })[0])
+    fireEvent.change(await screen.findByLabelText('biblioteca.nombre'), { target: { value: 'Medida' } })
+    fireEvent.change(screen.getByLabelText('biblioteca.valores'), { target: { value: 'S,' } })
+    fireEvent.click(screen.getByText('biblioteca.guardar'))
+    await waitFor(() => expect(screen.queryByLabelText('biblioteca.nombre')).not.toBeInTheDocument())
+    expect(screen.queryByText('biblioteca.vacia')).not.toBeInTheDocument()
+    expect(await screen.findByText('updating')).toBeInTheDocument()
+  })
+
   it('un error al guardar se avisa en español y la lista se vuelve a leer (el primer intento pudo aplicarse)', async () => {
     svc.createLibraryOption.mockRejectedValue({ response: { status: 400, data: { message: 'Ya existe una opción con el nombre "Medida"' } } })
     pintar()

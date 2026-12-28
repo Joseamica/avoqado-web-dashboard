@@ -49,27 +49,35 @@ export function useArchivedVariants(venueId: string | null | undefined, groupId:
 }
 
 export function useGroupSuggestions(venueId: string | null | undefined, enabled: boolean) {
-  return useInfiniteQuery({
-    queryKey: productGroupKeys.suggestions(venueId ?? ''),
-    queryFn: ({ pageParam }) => svc.getGroupSuggestions(venueId!, { page: pageParam, pageSize: 20 }),
-    initialPageParam: 1,
-    getNextPageParam: siguiente,
-    enabled: !!venueId && enabled,
-    ...CONSULTA,
-    staleTime: 5 * 60_000,
-  })
+  const queryKey = productGroupKeys.suggestions(venueId ?? '')
+  return useConVieja(
+    useInfiniteQuery({
+      queryKey,
+      queryFn: ({ pageParam }) => svc.getGroupSuggestions(venueId!, { page: pageParam, pageSize: 20 }),
+      initialPageParam: 1,
+      getNextPageParam: siguiente,
+      enabled: !!venueId && enabled,
+      ...CONSULTA,
+      staleTime: 5 * 60_000,
+    }),
+    queryKey,
+  )
 }
 
 /** «Desde Shopify»: por cursor (el id de Shopify), de 20 en 20. Cuelga de ['products', venueId]: agrupar la refresca sola. */
 export function useShopifyProposals(venueId: string | null | undefined, enabled: boolean) {
-  return useInfiniteQuery({
-    queryKey: productGroupKeys.shopifyProposals(venueId ?? ''),
-    queryFn: ({ pageParam }) => svc.listShopifyProposals(venueId!, { cursor: pageParam, limit: 20 }),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: last => last?.nextCursor ?? undefined,
-    enabled: !!venueId && enabled,
-    ...CONSULTA,
-  })
+  const queryKey = productGroupKeys.shopifyProposals(venueId ?? '')
+  return useConVieja(
+    useInfiniteQuery({
+      queryKey,
+      queryFn: ({ pageParam }) => svc.listShopifyProposals(venueId!, { cursor: pageParam, limit: 20 }),
+      initialPageParam: undefined as string | undefined,
+      getNextPageParam: last => last?.nextCursor ?? undefined,
+      enabled: !!venueId && enabled,
+      ...CONSULTA,
+    }),
+    queryKey,
+  )
 }
 
 export function useOptionLibrary(venueId: string | null | undefined, enabled: boolean) {
@@ -106,7 +114,13 @@ export const lectoresDelCatalogo = (venueId: string) => [
 export function useInvalidarCatalogo() {
   const qc = useQueryClient()
   return useCallback(
-    (venueId: string) => Promise.all(lectoresDelCatalogo(venueId).map(queryKey => qc.invalidateQueries({ queryKey }))),
+    (venueId: string) =>
+      Promise.all(
+        lectoresDelCatalogo(venueId).map(queryKey => {
+          void qc.cancelQueries({ queryKey }) // una primera lectura que salió antes de guardar llegaría con lo de antes y pasaría por nueva
+          return qc.invalidateQueries({ queryKey })
+        }),
+      ),
     [qc],
   )
 }
