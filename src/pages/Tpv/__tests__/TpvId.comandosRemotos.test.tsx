@@ -5,7 +5,7 @@
  * apagado un botón son dos cosas distintas, y una terminal inactiva o sin activar puede estar conectada.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AxiosError, type AxiosResponse } from 'axios'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
@@ -14,7 +14,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '@/i18n'
 import TpvId from '../TpvId'
 
-const { apiGet, apiPost, avisos, sesion } = vi.hoisted(() => ({
+const { apiGet, apiPost, avisos, sesion, mudanza } = vi.hoisted(() => ({
+  mudanza: { leer: undefined as (() => Promise<object>) | undefined },
   apiGet: vi.fn(),
   apiPost: vi.fn(),
   avisos: [] as { title?: string; description?: string; variant?: string }[],
@@ -56,7 +57,10 @@ const APAGADA = 'Terminal offline — se ejecutará al reconectarse'
 const ENCIENDELA = 'La terminal debe estar encendida y conectada'
 const ESCRIBE = 'Está inactiva: escribe a soporte de Avoqado'
 
-async function abrirPanel(role: string, aparato: object, haceMinutos: number, fichaDeSuperadmin?: object) {
+const abrirPanel = async (...args: Parameters<typeof abrirPanelConCliente>) => (await abrirPanelConCliente(...args)).panel
+
+async function abrirPanelConCliente(role: string, aparato: object, haceMinutos: number, fichaDeSuperadmin?: object) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   sesion.role = role
   apiGet.mockImplementation(async (ruta: string) =>
     ruta.includes('/tpv/')
@@ -96,10 +100,10 @@ async function abrirPanel(role: string, aparato: object, haceMinutos: number, fi
             ...aparato,
           },
         }
-      : { data: { data: (ruta.includes('/superadmin/terminals/') && fichaDeSuperadmin) || [] } },
+      : { data: { data: (ruta.includes('/superadmin/terminals/') && (await (mudanza.leer?.() ?? fichaDeSuperadmin))) || [] } },
   )
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={['/venues/test-venue/devices/device-1']}>
         <Routes>
           <Route path="/venues/:slug/devices/:tpvId" element={<TpvId />} />
@@ -108,7 +112,8 @@ async function abrirPanel(role: string, aparato: object, haceMinutos: number, fi
     </QueryClientProvider>,
   )
   await userEvent.click(await screen.findByRole('button', { name: 'Comandos Remotos' }))
-  return within((await screen.findByRole('button', { name: 'Forzar Actualización' })).closest<HTMLElement>('[data-state=active]')!)
+  const panel = within((await screen.findByRole('button', { name: 'Forzar Actualización' })).closest<HTMLElement>('[data-state=active]')!)
+  return { panel, client }
 }
 
 const fallo = (status: number, data: object) =>
@@ -119,6 +124,7 @@ const boton = (name: string | RegExp) => screen.getByRole('button', { name })
 describe('«Comandos Remotos» separa «no conecta» de «está inactiva» (hz:4c6cc82a:D7)', () => {
   beforeEach(async () => {
     avisos.length = 0
+    mudanza.leer = undefined
     await i18n.changeLanguage('es')
   })
 
@@ -167,17 +173,53 @@ describe('«Comandos Remotos» separa «no conecta» de «está inactiva» (hz:4
   })
 
   it.each([
-    ['sigue en la de origen: apagado, y dice por qué', 'venue-1', true],
-    ['ya está en la de destino: se puede', 'venue-0', false],
-  ])('🔴 SUPERADMIN · por activar mientras cambia de sucursal, %s (hz:4c6cc82a:D13)', async (_caso, fromVenueId, apagado) => {
+    ['sigue en la de origen: apagado, y dice por qué', 'venue-1', 'venue-2', true],
+    ['ya está en la de destino: se puede', 'venue-2', 'venue-1', false],
+  ])('🔴 SUPERADMIN · por activar mientras cambia de sucursal, %s (hz:4c6cc82a:D13)', async (_caso, fromVenueId, toVenueId, apagado) => {
     await abrirPanel('SUPERADMIN', POR_ACTIVAR, 60, {
       id: 'device-1',
       venueId: 'venue-1',
       assignedMerchantIds: [],
-      migration: { inProgress: true, commandId: 'c1', fromVenueId, toVenueId: 'venue-2' },
+      migration: { inProgress: true, commandId: 'c1', fromVenueId, toVenueId },
     })
     await waitFor(() => expect((boton(/Activar Remotamente/) as HTMLButtonElement).disabled).toBe(apagado))
     if (apagado) expect(boton(/Activar Remotamente/)).toHaveTextContent('cuando termine de migrarse')
+  })
+
+  describe('🔴 SUPERADMIN · la mudanza se lee aparte, después de la ficha (hz:4c6cc82a:D13)', () => {
+    const ficha = (inProgress: boolean) => ({
+      id: 'device-1',
+      venueId: 'venue-1',
+      assignedMerchantIds: [],
+      migration: { inProgress, commandId: 'c1', fromVenueId: 'venue-1', toVenueId: 'venue-2' },
+    })
+
+    it('mientras no llega, el botón espera; al llegar sin mudanza, se puede tocar', async () => {
+      let llega!: (ficha: object) => void
+      mudanza.leer = () => new Promise(resolve => (llega = resolve))
+      await abrirPanel('SUPERADMIN', POR_ACTIVAR, 60, ficha(false))
+      expect(boton(/Activar Remotamente/)).toBeDisabled()
+      expect(boton(/Activar Remotamente/)).toHaveTextContent('Comprobando si se puede activar a distancia')
+      llega(ficha(false))
+      await waitFor(() => expect(boton(/Activar Remotamente/)).toBeEnabled())
+    })
+
+    it('si no se pudo leer, se puede tocar: el SERVIDOR decide y dice por qué', async () => {
+      mudanza.leer = () => Promise.reject(fallo(500, {}))
+      await abrirPanel('SUPERADMIN', POR_ACTIVAR, 60, ficha(false))
+      await waitFor(() => expect(boton(/Activar Remotamente/)).toBeEnabled())
+    })
+
+    it('si empieza a mudarse con la pregunta abierta, «Activar Ahora» se apaga y dice por qué', async () => {
+      const { client } = await abrirPanelConCliente('SUPERADMIN', POR_ACTIVAR, 60, ficha(false))
+      await waitFor(() => expect(boton(/Activar Remotamente/)).toBeEnabled())
+      await userEvent.click(boton(/Activar Remotamente/))
+      expect(boton('Activar Ahora')).toBeEnabled()
+      mudanza.leer = async () => ficha(true)
+      await act(() => client.invalidateQueries({ queryKey: ['superadmin-terminal', 'device-1'] }))
+      await waitFor(() => expect(boton('Activar Ahora')).toBeDisabled())
+      expect(screen.getByRole('alertdialog')).toHaveTextContent('cuando termine de migrarse')
+    })
   })
 
   // Una que nunca se ha activado no late: pedir que conecte dejaba el botón apagado justo en las que lo necesitan (hz:4c6cc82a:D13).

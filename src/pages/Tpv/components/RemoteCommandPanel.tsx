@@ -101,6 +101,12 @@ const TOGGLE_DEBOUNCE_DELAY = 500
 // clear the loading state. This handles cases where backend ACK fails or TPV is offline.
 const HEARTBEAT_TIMEOUT = 60_000 // 60 seconds
 
+const ACTIVATION_BLOCK_TEXT = {
+  Checking: 'commands.remoteActivateChecking',
+  NoSerial: 'commands.remoteActivateNoSerial',
+  Moving: 'commands.remoteActivateMoving',
+} as const
+
 interface RemoteCommandPanelProps {
   terminalId: string
   terminalName?: string
@@ -112,7 +118,7 @@ interface RemoteCommandPanelProps {
   isInMaintenance?: boolean
   activationPending: boolean
   /** Por qué el SERVIDOR no la activaría a distancia: el botón se ve apagado y lo dice (hz:4c6cc82a:D13). */
-  activationBlock?: ReturnType<typeof remoteActivationBlock>
+  activationBlock?: ReturnType<typeof remoteActivationBlock> | 'Checking'
   isSuperadmin?: boolean // true if current user is SUPERADMIN
   venueId: string
   currentVersion?: string // Current TPV version (e.g., "1.3.1") for downgrade detection
@@ -846,11 +852,7 @@ function RemoteCommandPanelContent({
                               {remoteActivateMutation.isPending ? t('commands.sending') : t('commands.remoteActivate')}
                             </p>
                             <p className="text-xs opacity-80 whitespace-normal text-left">
-                              {activationBlock === 'NoSerial'
-                                ? t('commands.remoteActivateNoSerial')
-                                : activationBlock === 'Moving'
-                                  ? t('commands.remoteActivateMoving')
-                                  : t('commands.remoteActivateDesc')}
+                              {t(activationBlock ? ACTIVATION_BLOCK_TEXT[activationBlock] : 'commands.remoteActivateDesc')}
                             </p>
                           </div>
                         </div>
@@ -1077,12 +1079,16 @@ function RemoteCommandPanelContent({
               {t('commands.remoteActivateConfirmTitle')}
             </AlertDialogTitle>
             <AlertDialogDescription>
-              {t('commands.remoteActivateConfirmDesc', { terminal: terminalName || terminalId })}
+              {activationBlock
+                ? t(ACTIVATION_BLOCK_TEXT[activationBlock])
+                : t('commands.remoteActivateConfirmDesc', { terminal: terminalName || terminalId })}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t('common:cancel')}</AlertDialogCancel>
             <AlertDialogAction
+              // El dato pudo cambiar con la pregunta abierta (hz:4c6cc82a:D13).
+              disabled={!!activationBlock}
               onClick={() => {
                 remoteActivateMutation.mutate({ terminalId, venueId, activationPending, isSuperadmin })
                 setRemoteActivateDialog({ open: false })

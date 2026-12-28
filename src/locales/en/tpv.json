@@ -269,6 +269,7 @@
     "enterMaintenanceNow": "Enter Maintenance",
     "remoteActivate": "Remote Activate",
     "remoteActivateDesc": "Activate this pre-registered terminal without a code",
+    "remoteActivateChecking": "Checking whether it can be activated remotely…",
     "remoteActivateNoSerial": "Its serial number is missing: add it, or activate it with a code.",
     "remoteActivateMoving": "It can be activated remotely once it finishes moving to another venue, or if you cancel the move.",
     "remoteActivateTooltip": "It's activated right away, even if it's off (SUPERADMIN)",
