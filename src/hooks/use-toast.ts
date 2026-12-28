@@ -70,11 +70,14 @@ const addToRemoveQueue = (toastId: string) => {
 
 export const reducer = (state: State, action: Action): State => {
   switch (action.type) {
-    case actionTypes.ADD_TOAST:
+    case actionTypes.ADD_TOAST: {
+      // El tope es para los que se van solos. Uno que se queda hasta que lo cierren no lo puede borrar el siguiente.
+      let pasajeros = 0
       return {
         ...state,
-        toasts: [action.toast, ...state.toasts].slice(0, TOAST_LIMIT),
+        toasts: [action.toast, ...state.toasts].filter(t => t.duration === Infinity || ++pasajeros <= TOAST_LIMIT),
       }
+    }
 
     case actionTypes.UPDATE_TOAST:
       return {
@@ -150,6 +153,7 @@ function toast({ ...props }: Toast) {
       open: true,
       onOpenChange: open => {
         if (!open) dismiss()
+        props.onOpenChange?.(open)
       },
       style: { marginBottom: '10px' }, // Add margin between toasts
     },

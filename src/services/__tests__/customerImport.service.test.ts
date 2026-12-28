@@ -184,5 +184,7 @@ describe('las dos llamadas', () => {
       '/api/v1/dashboard/venues/v1/customers/import/preview',
       '/api/v1/dashboard/venues/v1/customers/import',
     ])
+    // 200 aunque no entre nadie: sin esto, tras un corte el panel diría «Tu cambio sí llegó» (hz:dffff673:D9, Codex código r1 #1).
+    expect(post.mock.calls[1][2]).toEqual({ repetible: false })
   })
 })

@@ -20,6 +20,7 @@ class Servidor {
   sesion: string | null = 'sesion-a'
   contesta = 201
   lecturas = 200
+  vencida = false // la sesión venció: 401 a todo, sin huella
   anterior = false // una versión que no conoce ni los números ni `/una-vez`
   terminar: Array<() => void> = []
 
@@ -43,6 +44,11 @@ class Servidor {
       }
       if (!this.red) return void setTimeout(sinRed, 10)
       this.recibidas.push({ url, numero, timeout: config.timeout, unaVez })
+      if (this.vencida) {
+        const response = { status: 401, statusText: '', headers: { 'x-envio-unico': '1' }, config, data: '{"message":"Sesión vencida"}' }
+        const vale = config.validateStatus?.(401)
+        return void setTimeout(() => (vale ? ok(response) : mal(new AxiosError('401', 'ERR_BAD_REQUEST', config, {}, response as any))), 10)
+      }
       if (this.anterior && unaVez) return responder(404, 'Cannot POST', undefined, 'text/html')
 
       if (url === CERRAR) {
@@ -96,7 +102,7 @@ let abiertos = 0
 let vivo = 0
 
 const abrirPanel = ({ otraPestana = false } = {}) => {
-  sabidos = []
+  const suyos: Desenlace[] = (sabidos = [])
   alcanzable = vi.fn()
   if (!otraPestana) vivo = ++abiertos // al recargar, lo que hacía la página anterior muere con ella
   const yo = vivo
@@ -106,7 +112,7 @@ const abrirPanel = ({ otraPestana = false } = {}) => {
     traeProteccion: config => !!AxiosHeaders.from(config.headers).get('Idempotency-Key'),
     alcanzable,
   })
-  seguro.alSaberse(d => sabidos.push(d))
+  seguro.alSaberse(d => suyos.push(d))
   api = axios.create({ adapter: seguro.adaptador })
 }
 /** La promesa, sin que un rechazo se quede suelto mientras corre el reloj. */
@@ -307,6 +313,19 @@ describe('más de 45 s sin saber', () => {
     expect(g.error.response.data.code).toBe('GUARDADO_POR_CONFIRMAR')
   })
 
+  // Codex código r1 #6: el plazo del cuerpo no alarga lo que espera la persona, salvo que ni siquiera haya terminado de subir.
+  it.each([
+    [58, 46],
+    [900, 125],
+  ])('nadie contesta nada (%i KB): se suelta a los %i s', async (kb, segundos) => {
+    servidor.guion = Array<Paso>(20).fill('se-traga')
+    const g = crear('x'.repeat(kb * 1024))
+    await pasan(segundos - 20)
+    expect(g.lista).toBe(false)
+    await pasan(20)
+    expect(g.error.response.data.code).toBe('GUARDADO_POR_CONFIRMAR')
+  })
+
   it('a las 23 h ya no pregunta: dice que no sabe', async () => {
     await cortar('pierde-la-respuesta')
     await pasan(23 * 3600)
@@ -442,6 +461,50 @@ describe('recargar a medio guardado', () => {
     expect(sabidos).toMatchObject([{ tipo: 'cerrado' }])
     expect(otra.valor).toMatchObject({ status: 201 })
     expect(servidor.hechas).toHaveLength(1)
+  })
+})
+
+// Codex código r1 #5: con lo de antes de recargar sin averiguar, el mismo botón quedaba bloqueado para siempre.
+describe('recargar cuando el SERVIDOR ya no habla de números', () => {
+  it.each([
+    ['está apagado (los sigue respetando)', () => (servidor.sesion = null), 0, 'hecho'],
+    ['regresó la versión anterior', () => (servidor.anterior = true), 0, 'sin-saber'],
+    ['y ya pasó un día', () => (servidor.sesion = null), 24, 'sin-saber'],
+  ] as const)('%s: igual lo averigua, y se puede volver a guardar', async (_nombre, cambiar, horas, tipo) => {
+    servidor.guion = ['pierde-la-respuesta']
+    crear()
+    await pasan(0.005)
+    vi.setSystemTime(Date.now() + horas * 3_600_000)
+    cambiar()
+    abrirPanel()
+    void api.get('/api/v1/dashboard/venues/v1')
+    await pasan(2)
+    expect(sabidos).toMatchObject([{ tipo }])
+    const otra = crear()
+    await pasan(1)
+    expect(otra.valor).toMatchObject({ status: 201 })
+  })
+})
+
+// Codex código r1 #4 y visto en el navegador (caso 30): la persona veía «Guardando…» 45 s y luego «cuando vuelva la conexión», con la conexión bien.
+describe('la sesión venció a medio guardado', () => {
+  it('la pantalla recibe el 401 de siempre (manda a iniciar sesión) y no se insiste; al entrar, dice si llegó', async () => {
+    servidor.guion = ['pierde-la-respuesta']
+    const g = crear()
+    await pasan(0.5)
+    servidor.vencida = true
+    await pasan(1)
+    expect(g.error.response).toMatchObject({ status: 401, data: { message: 'Sesión vencida' } })
+    await pasan(60)
+    expect(servidor.recibidas.filter(r => r.url === DESCUENTOS)).toHaveLength(2)
+    expect(sabidos).toEqual([])
+
+    abrirPanel() // la página de iniciar sesión
+    servidor.vencida = false
+    void api.get('/api/v1/dashboard/venues/v1')
+    await pasan(2)
+    expect(sabidos).toMatchObject([{ tipo: 'hecho', bien: true }])
+    expect([servidor.hechas.length, sessionStorage.length]).toEqual([1, 0])
   })
 })
 

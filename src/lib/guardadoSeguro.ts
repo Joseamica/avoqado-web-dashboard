@@ -33,7 +33,7 @@ const FUERA =
 const ESCRITURAS = ['post', 'put', 'patch', 'delete']
 
 const SOLTAR_MS = 45_000
-/** Sin ningún corte, el SERVIDOR sólo va lento: hoy también se espera a que termine. */
+/** Sin ningún corte y diciendo «se está haciendo», el SERVIDOR sólo va lento: hoy también se espera a que termine. */
 const SOLTAR_SIN_CORTE_MS = 5 * 60_000
 const TARDA_MS = 8_000
 /** Si el SERVIDOR sólo va lento, la repetición contesta «se está haciendo»: un plazo corto no estorba. Deja repetirlo antes de los 45 s. */
@@ -59,14 +59,19 @@ interface Pendiente {
   desde: number
   /** Se perdió una respuesta: hay que averiguar. */
   perdido: boolean
+  /** Lo que la pantalla espera sin saber nada: 45 s, o lo que tarde en subir un cuerpo muy grande. */
+  espera: number
   /** Hubo al menos un corte (no sólo lentitud). */
   corte: boolean
+  /** El SERVIDOR dijo «se está haciendo». */
+  enCurso: boolean
   /** La última pregunta no tuvo respuesta. */
   sinRed: boolean
   soltado: boolean
   /** El SERVIDOR lo negó por ser de otra sesión: sólo se pregunta. */
   negado: boolean
-  soltar: () => void
+  /** Le contesta a la pantalla; con una respuesta, ésa. Lo demás se averigua sin ella. */
+  soltar: (r?: AxiosResponse) => void
   despertar: () => void
   fin: Promise<Veredicto>
 }
@@ -126,10 +131,9 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable }
     // Un HTML o un 5xx sin aviso es de un intermediario: no dice nada del SERVIDOR.
     if (!aviso && (esHtml(r) || r.status >= 500)) return
     avisa = !!aviso
-    if (aviso && aviso !== '1') {
-      sesion = aviso
-      conSesion()
-    }
+    if (aviso && aviso !== '1') sesion = aviso
+    // Sin huella (apagado, o una versión anterior) basta con que conteste bien: si no, lo de antes de recargar nunca se averiguaría.
+    if (aviso ? aviso !== '1' : r.status < 300 && !FUERA.test(ruta)) conSesion()
     if (ruta !== CERRAR) pendientes.forEach(p => p.sinRed && p.despertar())
   }
 
@@ -159,7 +163,10 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable }
         return null
       }
       if (estado === 'cerrado' || estado === 'sin-saber' || estado === 'ajeno') return { tipo: estado }
-      if (estado === 'en-curso') return null
+      if (estado === 'en-curso') {
+        p.enCurso = true
+        return null
+      }
       const nuestra = !!encabezado(r, 'x-envio-unico')
       // Nadie conoce esa dirección: nada se hizo ahora. Si es el primer intento, nada se hizo nunca.
       if (r.status === 404 && !nuestra && !estado) return { tipo: mando === 'primero' ? 'version-anterior' : 'sin-saber' }
@@ -184,11 +191,14 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable }
       const otraVez = !p.soltado && !p.negado && orden === salidas && suya === sesion
       const mando: Mando = vuelta === 0 ? 'primero' : config && otraVez ? 'otra-vez' : 'pregunta'
       const llave = mando === 'otra-vez' && suya ? `${p.numero}_${suya}` : p.numero
-      const v = veredicto(p, await pedir(mando === 'pregunta' ? pregunta(p) : conNumero(config!, llave)), mando)
+      const r = await pedir(mando === 'pregunta' ? pregunta(p) : conNumero(config!, llave))
+      const v = veredicto(p, r, mando)
       if (v) return v
       p.perdido = true
       notificar()
-      soltarSiToca(p)
+      // La sesión venció: no dice nada del guardado, pero la pantalla tiene que recibirlo para mandar a iniciar sesión.
+      if (typeof r !== 'string' && r.status === 401) soltar(p, r)
+      else if (edad(p) >= (p.enCurso && !p.corte ? SOLTAR_SIN_CORTE_MS : p.espera)) soltar(p)
     }
   }
 
@@ -200,16 +210,28 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable }
     timeout: PLAZO_DE_LA_PREGUNTA_MS,
   })
 
-  function soltarSiToca(p: Pendiente) {
-    if (p.soltado || edad(p) < (p.corte ? SOLTAR_MS : SOLTAR_SIN_CORTE_MS)) return
+  function soltar(p: Pendiente, r?: AxiosResponse) {
+    if (p.soltado) return
     p.soltado = true
-    p.soltar()
+    p.soltar(r)
     notificar()
   }
 
   function pendiente(datos: Pick<Pendiente, 'numero' | 'lugar' | 'desde'>, soltado: boolean): Pendiente {
     const nada = () => undefined
-    return { ...datos, soltado, perdido: soltado, negado: false, corte: false, sinRed: false, soltar: nada, despertar: nada, fin: null! }
+    return {
+      ...datos,
+      soltado,
+      perdido: soltado,
+      negado: false,
+      espera: SOLTAR_MS,
+      corte: false,
+      enCurso: false,
+      sinRed: false,
+      soltar: nada,
+      despertar: nada,
+      fin: null!,
+    }
   }
 
   function quitar(p: Pendiente) {
@@ -236,21 +258,22 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable }
 
   async function guardar(config: InternalAxiosRequestConfig, lugar: string): Promise<AxiosResponse> {
     const p = pendiente({ numero: `envio_${llaveNueva()}`, lugar, desde: Date.now() }, false)
+    p.espera = Math.max(SOLTAR_MS, plazo(config))
     pendientes.add(p)
     salidas++
     anotar()
     alIntentar.forEach(fn => fn(lugar))
     const relojes = [
       setTimeout(notificar, TARDA_MS),
-      setTimeout(() => soltarSiToca(p), SOLTAR_MS),
-      setTimeout(() => soltarSiToca(p), SOLTAR_SIN_CORTE_MS),
+      setTimeout(() => (p.corte || !p.enCurso) && soltar(p), p.espera),
+      setTimeout(() => soltar(p), SOLTAR_SIN_CORTE_MS),
     ]
     p.fin = seguir(p, config).finally(() => {
       relojes.forEach(clearTimeout)
       quitar(p)
     })
     return new Promise((ok, mal) => {
-      p.soltar = () => mal(falla('POR_CONFIRMAR', config))
+      p.soltar = r => (r ? entregar(r, config, ok, mal) : mal(falla('POR_CONFIRMAR', config)))
       p.fin.then(v => {
         if (p.soltado) return contar(p, v)
         if (v.tipo === 'version-anterior') {
@@ -333,14 +356,16 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable }
 
 /** El mismo guardado, con su número y por la dirección que sólo conoce quien lo respeta. */
 function conNumero(config: InternalAxiosRequestConfig, llave: string): InternalAxiosRequestConfig {
-  const pesa = typeof config.data === 'string' ? config.data.length : 0
   return {
     ...config,
     url: config.url!.replace(PANEL, `${PANEL}una-vez/`),
     headers: new AxiosHeaders(config.headers).set('Idempotency-Key', llave),
-    timeout: PLAZO_DEL_INTENTO_MS + pesa / 10, // 10 bytes por ms: aguanta una subida de 10 KB/s
+    timeout: plazo(config),
   }
 }
+
+/** 10 bytes por ms: aguanta una subida de 10 KB/s. */
+const plazo = ({ data }: InternalAxiosRequestConfig) => PLAZO_DEL_INTENTO_MS + (typeof data === 'string' ? data.length : 0) / 10
 
 const esHtml = (r: AxiosResponse) => /text\/html/i.test(encabezado(r, 'content-type') ?? '')
 

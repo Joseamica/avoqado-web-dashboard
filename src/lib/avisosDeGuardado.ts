@@ -3,9 +3,16 @@ import i18n from 'i18next'
 import { guardados } from '@/api'
 import { toast } from '@/hooks/use-toast'
 import { getIntlLocale } from '@/utils/i18n-locale'
+import type { Desenlace } from './guardadoSeguro'
 
 /** Lo que tarda una pantalla en enseñar su propio error. */
 const YA_LO_DIJO_MS = 500
+/** Al volver la conexión suelen saberse varios juntos: se relee una vez. */
+const JUNTOS_MS = 300
+
+type Texto = 'llego' | 'conProblema' | 'noLlego' | 'noSabemos'
+const queDecir = (d: Desenlace): Texto =>
+  d.tipo === 'hecho' ? (d.bien ? 'llego' : 'conProblema') : d.tipo === 'cerrado' ? 'noLlego' : 'noSabemos'
 
 /**
  * Los avisos de `guardadoSeguro.ts`, en un solo lugar para todas las pantallas (hz:dffff673:D9).
@@ -25,24 +32,52 @@ export function avisarDeGuardados(qc: QueryClient) {
       if (!document.body.textContent?.includes(mensaje)) toast({ title: mensaje, variant: 'destructive' })
     }, YA_LO_DIJO_MS)
   })
-  const dichos = new Map<string, ReturnType<typeof toast>>()
-  guardados.alIntentar(lugar => {
-    dichos.get(lugar)?.dismiss() // ya lo está haciendo otra vez
-    dichos.delete(lugar)
-  })
-  guardados.alSaberse(d => {
-    const texto = d.tipo === 'hecho' ? (d.bien ? 'llego' : 'conProblema') : d.tipo === 'cerrado' ? 'noLlego' : 'noSabemos'
+
+  /** Uno por cada cosa que decir, con todos los guardados de los que habla: tres que sí llegaron no tapan al que no. */
+  const dichos = new Map<Texto, { de: Desenlace[]; aviso: ReturnType<typeof toast> }>()
+  const decir = (texto: Texto, de: Desenlace[]) => {
+    const antes = dichos.get(texto)
+    dichos.delete(texto)
+    antes?.aviso.dismiss()
+    if (de.length === 0) return
     // La hora dice cuál: mientras tanto la persona pudo guardar otras cosas.
-    const hora = new Date(d.desde).toLocaleTimeString(getIntlLocale(i18n.language), { hour: 'numeric', minute: '2-digit' })
+    const horas = de.map(d => new Date(d.desde).toLocaleTimeString(getIntlLocale(i18n.language), { hour: 'numeric', minute: '2-digit' }))
+    const count = de.length
     const aviso = toast({
-      title: i18n.t(`guardado.${texto}`, { hora }),
-      description: (d.tipo === 'hecho' && d.mensaje) || i18n.t(`guardado.${texto}Descripcion`),
+      title: i18n.t(`guardado.${texto}`, { count, hora: [...new Set(horas)].join(', ') }),
+      description: (count === 1 && 'mensaje' in de[0] && de[0].mensaje) || i18n.t(`guardado.${texto}Descripcion`, { count }),
       variant: texto === 'llego' ? undefined : 'destructive',
       // Llega solo, minutos después de haber tocado «Guardar»: se queda hasta que la persona lo cierre.
       duration: Infinity,
+      onOpenChange: abierto => !abierto && dichos.get(texto)?.aviso === aviso && dichos.delete(texto),
     })
-    dichos.set(d.lugar, aviso)
+    dichos.set(texto, { de, aviso })
+  }
+  // Ya lo está haciendo otra vez: lo que se dijo de ese lugar sobra.
+  guardados.alIntentar(lugar =>
+    dichos.forEach(
+      ({ de }, texto) =>
+        de.some(d => d.lugar === lugar) &&
+        decir(
+          texto,
+          de.filter(d => d.lugar !== lugar),
+        ),
+    ),
+  )
+
+  let releer: ReturnType<typeof setTimeout> | undefined
+  guardados.alSaberse(d => {
+    const texto = queDecir(d)
+    decir(texto, [...(dichos.get(texto)?.de ?? []), d])
+    if (d.tipo === 'cerrado') return
     // Pudo cambiar algo que ya está en pantalla.
-    if (d.tipo !== 'cerrado') void qc.invalidateQueries()
+    clearTimeout(releer)
+    releer = setTimeout(() => ponerAlDia(qc), JUNTOS_MS)
   })
+}
+
+function ponerAlDia(qc: QueryClient) {
+  // Lo que se está leyendo por primera vez trae la foto de antes del guardado, y TanStack no lo vuelve a pedir al invalidarlo: se pide al terminar.
+  const primeras = qc.getQueryCache().findAll({ fetchStatus: 'fetching', predicate: q => q.state.data === undefined })
+  void qc.invalidateQueries().then(() => primeras.forEach(q => void qc.invalidateQueries({ queryKey: q.queryKey, exact: true })))
 }
