@@ -1735,7 +1735,7 @@ function TpvIdContent() {
                     activationPending={canOfferActivation(tpv)}
                     // La migración llega en otra lectura: hasta tenerla, el botón espera. Si falla, se ofrece y el SERVIDOR decide.
                     activationBlock={
-                      terminalDetailsQuery.isLoading
+                      terminalDetailsQuery.isFetching && !terminalDetailsQuery.isFetchedAfterMount
                         ? 'Checking'
                         : remoteActivationBlock(tpv?.serialNumber, terminalDetails?.venueId, terminalDetails?.migration)
                     }

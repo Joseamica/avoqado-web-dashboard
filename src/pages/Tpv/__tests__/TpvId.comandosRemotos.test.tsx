@@ -59,8 +59,9 @@ const ESCRIBE = 'Está inactiva: escribe a soporte de Avoqado'
 
 const abrirPanel = async (...args: Parameters<typeof abrirPanelConCliente>) => (await abrirPanelConCliente(...args)).panel
 
-async function abrirPanelConCliente(role: string, aparato: object, haceMinutos: number, fichaDeSuperadmin?: object) {
+async function abrirPanelConCliente(role: string, aparato: object, haceMinutos: number, fichaDeSuperadmin?: object, deAntes?: object) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  if (deAntes) client.setQueryData(['superadmin-terminal', 'device-1'], deAntes)
   sesion.role = role
   apiGet.mockImplementation(async (ruta: string) =>
     ruta.includes('/tpv/')
@@ -202,6 +203,17 @@ describe('«Comandos Remotos» separa «no conecta» de «está inactiva» (hz:4
       expect(boton(/Activar Remotamente/)).toHaveTextContent('Comprobando si se puede activar a distancia')
       llega(ficha(false))
       await waitFor(() => expect(boton(/Activar Remotamente/)).toBeEnabled())
+    })
+
+    it('con lo que se leyó en una visita anterior también espera: la mudanza pudo empezar después', async () => {
+      let llega!: (ficha: object) => void
+      mudanza.leer = () => new Promise(resolve => (llega = resolve))
+      await abrirPanelConCliente('SUPERADMIN', POR_ACTIVAR, 60, ficha(true), ficha(false))
+      expect(boton(/Activar Remotamente/)).toBeDisabled()
+      expect(boton(/Activar Remotamente/)).toHaveTextContent('Comprobando si se puede activar a distancia')
+      llega(ficha(true))
+      await waitFor(() => expect(boton(/Activar Remotamente/)).toHaveTextContent('cuando termine de migrarse'))
+      expect(boton(/Activar Remotamente/)).toBeDisabled()
     })
 
     it('si no se pudo leer, se puede tocar: el SERVIDOR decide y dice por qué', async () => {
