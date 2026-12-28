@@ -24,12 +24,11 @@ import { MAX_OPCIONES, MAX_TEXTO_OPCION } from '@/features/product-variants/comb
 import { codigoDelError } from '@/features/product-variants/errors'
 import { useMensajeDeVariantes } from '@/features/product-variants/useMensajeDeVariantes'
 import { cuerpoDeAgrupar, partirEnOpciones, type EstadoAgrupar } from '@/features/product-variants/groupExisting'
-import { useInvalidarCatalogo } from '@/features/product-variants/hooks'
+import { useEsperarCatalogo, useInvalidarCatalogo } from '@/features/product-variants/hooks'
 import { useErrorDeEscritura } from '@/features/product-variants/useErrorDeEscritura'
 import { usePrintStations } from '@/hooks/use-print-stations'
 import { useToast } from '@/hooks/use-toast'
 import { falloDeCarga } from '@/lib/falloDeCarga'
-import { conTope } from '@/lib/lecturaVieja'
 import { includesNormalized } from '@/lib/utils'
 import { getMenuCategories, getModifierGroups } from '@/services/menu.service'
 import { applyGroupExisting, applyShopifyProposal, previewGroupExisting, previewShopifyProposal } from '@/services/productGroups.service'
@@ -62,11 +61,6 @@ interface Vista {
 
 const PRIMERA = '__primera__'
 const VENCIDA = 'PRODUCT_GROUP_PREVIEW_STALE'
-/**
- * Agrupar es de lo poco que NO se cierra en cuanto guardó: espera a que la lista de atrás ya enseñe la familia. Sin eso, los mismos productos se podían
- * volver a elegir, editar sueltos o meter en otra (hz:fefe1a4f:D4, Codex código r11 a r14). Con tope: con la red cortada nadie se queda encerrado.
- */
-const ESPERA_LA_LISTA = 30_000
 
 /** Convertir productos sueltos en variantes de uno nuevo. Se monta al abrir: cada apertura arranca de `inicial`. */
 export function GroupExistingDialog(p: Props) {
@@ -123,6 +117,7 @@ function DialogoAbierto({ onClose, venueId, inicial, avisos, onDone }: Props) {
   const { t } = useTranslation('variants')
   const { toast } = useToast()
   const invalidar = useInvalidarCatalogo()
+  const esperarLaLista = useEsperarCatalogo()
   const alFallar = useErrorDeEscritura(venueId)
   const [inicio] = useState(() => partirEnOpciones(inicial))
   const [estado, setEstado] = useState(inicio)
@@ -158,7 +153,7 @@ function DialogoAbierto({ onClose, venueId, inicial, avisos, onDone }: Props) {
   const aplicar = useMutation({
     mutationFn: (v: Vista) => applyGroupExisting(venueId, v.body, v.preview.fingerprint),
     onSuccess: async (r, v) => {
-      await conTope(invalidar(venueId), ESPERA_LA_LISTA)
+      await esperarLaLista(venueId)
       toast({ title: t('agrupar.listo', { count: r.productIds.length, name: v.body.name }) })
       onDone(r.groupId)
     },
@@ -520,6 +515,7 @@ function DialogoShopify({ onClose, venueId, inicial, shopify, onDone }: Props & 
   const mensaje = useMensajeDeVariantes()
   const { toast } = useToast()
   const invalidar = useInvalidarCatalogo()
+  const esperarLaLista = useEsperarCatalogo()
   const alFallar = useErrorDeEscritura(venueId)
   const crear = shopify.mode === 'CREATE'
   const [categoryId, setCategoryId] = useState<string | undefined>()
@@ -549,7 +545,7 @@ function DialogoShopify({ onClose, venueId, inicial, shopify, onDone }: Props & 
     mutationFn: (v: { choices: ShopifyChoices; fingerprint: string }) =>
       applyShopifyProposal(venueId, shopify.shopifyProductId, v.choices, v.fingerprint),
     onSuccess: async r => {
-      await conTope(invalidar(venueId), ESPERA_LA_LISTA)
+      await esperarLaLista(venueId)
       toast({ title: t('agrupar.listo', { count: r.productIds.length, name: vista.data?.parent.name ?? inicial.name }) })
       onDone(r.groupId)
     },
