@@ -276,15 +276,14 @@ describe('más de 45 s sin saber', () => {
     expect(sabidos[1]).toMatchObject({ tipo: 'hecho', bien: false })
   })
 
-  // Codex código r2 #5: contestan 2xx aunque no hicieran nada. El panel sí tiene con qué saberlo.
+  // Codex código r2 #5 y r3 #4: hay ~20 maneras de contestar 2xx con algo sin hacer, y otras tantas de decir «omitido» habiendo cumplido. El
+  // panel no las adivina: dice que llegó y pide ver si quedó completo. Sólo un `success: false` es un problema seguro.
   it.each([
-    ['agrupar familias', '{"success":true,"data":{"applied":[],"skipped":[{"reason":"x"}]}}', false],
-    ['clases que se repiten', '{"count":0,"skipped":3}', false],
-    ['subir un archivo', '{"success":true,"created":4,"errors":["fila 5"]}', false],
-    ['subir un archivo con repetidos', '{"success":true,"created":4,"duplicates":["8952"],"errors":[]}', false],
-    ['todo entró', '{"success":true,"data":{"applied":[1],"skipped":[]},"errors":[],"failed":0}', true],
-    ['un texto que se llama igual', '{"skipped":"no_overage","failed":false}', true],
-  ])('%s: dice si algo no se hizo', async (_que, data, bien) => {
+    ['agrupar familias', '{"success":true,"data":{"applied":[],"skipped":[{"reason":"x"}]}}', true],
+    ['pólizas sin el efectivo, como lo configuró', '{"posted":7,"skipped":1}', true],
+    ['un gasto sin su cuenta contable', '{"marked":false,"missingMappings":["BANK"]}', true],
+    ['un 207', '{"success":false,"results":[]}', false],
+  ])('%s', async (_que, data, bien) => {
     await cortar('pierde-la-respuesta')
     for (const n of servidor.numeros.values()) n.data = data
     servidor.red = true
@@ -461,6 +460,21 @@ describe('guardar otra vez en el mismo lugar', () => {
     expect(servidor.hechas).toEqual([`post ${DESCUENTOS} {"nombre":"nuevo"}`])
   })
 
+  // Codex código r3 #1: se averiguaba sólo el primero, y con ése basta para dejar salir lo que el segundo ya había hecho.
+  it('dos perdidos en el mismo lugar: el nuevo espera a saber de los dos', async () => {
+    servidor.guion = ['no-llega', 'pierde-la-respuesta']
+    crear('SKU-1')
+    crear('SKU-2')
+    await pasan(0.05)
+    servidor.red = false
+    await pasan(46)
+    servidor.red = true
+    const tres = crear('SKU-2')
+    await pasan(2)
+    expect(tres.error.response).toMatchObject({ status: 424, data: { code: 'GUARDADO_ANTERIOR_LLEGO' } })
+    expect(servidor.hechas).toHaveLength(1)
+  })
+
   it('sigue sin haber red: no sale nada y lo dice', async () => {
     servidor.guion = ['pierde-la-respuesta']
     crear()
@@ -557,7 +571,9 @@ describe('la sesión venció a medio guardado', () => {
     await pasan(0.5)
     servidor.vencida = true
     await pasan(1)
-    expect(g.error.response).toMatchObject({ status: 401, data: { message: 'Sesión vencida' } })
+    // El 401 es de la sesión; del guardado todavía no se sabe (Codex código r3 #3C).
+    expect(g.error.response).toMatchObject({ status: 401, data: { code: 'GUARDADO_POR_CONFIRMAR' } })
+    expect(guardadoSinConfirmar(g.error)).toBe(true)
     await pasan(60)
     expect(servidor.recibidas.filter(r => r.url === DESCUENTOS)).toHaveLength(2)
     expect(sabidos).toEqual([])
@@ -627,7 +643,7 @@ describe('lo que sale igual que hoy', () => {
       'venues/v1/setup-intent',
       'venues/v1/plan/tarjeta/preparar',
       'reviews/r1/generate-response',
-      'venues/v1/onboarding-state/tour',
+      'venues/v1/plan/compra/cotizar',
     ].map((ruta): [string, string, object, object] => [ruta, `/api/v1/dashboard/${ruta}`, {}, {}]),
   ])('%s', async (_nombre, url, config, cuerpo) => {
     const g = siguiendo(api.post(url, cuerpo, config as any))

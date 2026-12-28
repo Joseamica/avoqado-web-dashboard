@@ -42,6 +42,7 @@ describe('aviso cuando no se guarda lo que la persona tocó', () => {
     await waitFor(() => expect(m.toast).toHaveBeenCalledWith(elAviso))
     expect(await screen.findByText('newHome.setup.dismiss')).toBeInTheDocument()
     expect(m.toast).toHaveBeenCalledTimes(1)
+    expect(m.set).toHaveBeenLastCalledWith('v1', expect.any(String), expect.anything(), false) // lo pidió la persona: no va de fondo
   })
 
   // Cada guardado manda la lista entera: dos encimados dejan en pantalla (o en el servidor) lo que no es.

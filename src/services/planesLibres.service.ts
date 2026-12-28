@@ -28,8 +28,9 @@ export const planesLibres = {
     api.post(`${base(venueId)}/compra/${encodeURIComponent(id)}/aceptar`, body).then(data<HybridPayment>),
   prepararTarjeta: (venueId: string, body: { planId: string; intervalo: Intervalo }) =>
     api.post(`${base(venueId)}/tarjeta/preparar`, body).then(data<TarjetaPreparada>),
-  confirmarTarjeta: (venueId: string, setupIntentId: string) =>
-    api.post(`${base(venueId)}/tarjeta/confirmar`, { setupIntentId }).then(data<TarjetaAplicada>),
+  /** `sola`: sale al abrir «Tu plan», sin que nadie la pida. */
+  confirmarTarjeta: (venueId: string, setupIntentId: string, sola = false) =>
+    api.post(`${base(venueId)}/tarjeta/confirmar`, { setupIntentId }, { deFondo: sola }).then(data<TarjetaAplicada>),
   cambiarIntervalo: (venueId: string, body: { intervalo: Intervalo; apunteId: string; revision: number }) =>
     api.post(`${base(venueId)}/tarjeta/intervalo`, body).then(data<{ mensaje?: string }>),
   // Su revisión haría que una repetición conteste 409 sobre una baja que sí se hizo: no se repite sola.

@@ -1,7 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query'
 import i18n from 'i18next'
 import { guardados } from '@/api'
-import { toast } from '@/hooks/use-toast'
+import { corregirAvisos, toast } from '@/hooks/use-toast'
 import { getIntlLocale } from '@/utils/i18n-locale'
 import type { Desenlace } from './guardadoSeguro'
 
@@ -10,6 +10,8 @@ const YA_LO_DIJO_MS = 500
 /** Al volver la conexión suelen saberse varios juntos: se relee una vez. */
 const JUNTOS_MS = 300
 
+const MOTIVOS = ['POR_CONFIRMAR', 'SIN_SABER', 'NO_LLEGO', 'ANTERIOR_LLEGO', 'ANTERIOR_EN_CURSO', 'SIN_CONEXION'] as const
+
 type Texto = 'llego' | 'conProblema' | 'noLlego' | 'noSabemos'
 const queDecir = (d: Desenlace): Texto =>
   d.tipo === 'hecho' ? (d.bien ? 'llego' : 'conProblema') : d.tipo === 'cerrado' ? 'noLlego' : 'noSabemos'
@@ -17,8 +19,8 @@ const queDecir = (d: Desenlace): Texto =>
 /**
  * Los avisos de `guardadoSeguro.ts`, en un solo lugar para todas las pantallas (hz:dffff673:D9).
  *
- * Muchas dicen un «No se pudo guardar» fijo sin leer el motivo: con «no sabemos si llegó», eso invita a repetir lo que quizá ya se guardó. Si
- * medio segundo después el motivo no está en la página, se dice aquí.
+ * Muchas dicen un «No se pudo guardar» fijo, con o sin el motivo abajo: con «no sabemos si llegó», eso invita a repetir lo que quizá ya se guardó.
+ * El error que la pantalla enseña por ese guardado se cambia por el motivo. Si medio segundo después no está en la página, se dice aquí.
  */
 export function avisarDeGuardados(qc: QueryClient) {
   // Como aviso y no en la franja de arriba: ésa queda detrás de las ventanas, que es donde casi siempre se está guardando.
@@ -27,10 +29,23 @@ export function avisarDeGuardados(qc: QueryClient) {
     if (guardados.estado().tarda) tarda ??= toast({ title: i18n.t('guardado.tarda'), duration: Infinity })
     else if (tarda) tarda = void tarda.dismiss()
   })
+  /** El motivo del que acaba de fallar, mientras su pantalla lo enseña. */
+  let reciente: string | undefined
   guardados.alFallar(mensaje => {
+    reciente = mensaje
     setTimeout(() => {
+      reciente = undefined
       if (!document.body.textContent?.includes(mensaje)) toast({ title: mensaje, variant: 'destructive' })
     }, YA_LO_DIJO_MS)
+  })
+
+  corregirAvisos(aviso => {
+    const { title, description, variant } = aviso
+    const dicho = MOTIVOS.map(motivo => i18n.t(`guardado.${motivo}`)).find(motivo => `${title} ${description}`.includes(motivo))
+    // Con algo más que el motivo («Café: …»), la pantalla sabe más que nosotros.
+    const nuestro = dicho ? (description === dicho ? dicho : undefined) : variant === 'destructive' ? reciente : undefined
+    if (dicho || nuestro) reciente = undefined
+    return nuestro ? { ...aviso, title: nuestro, description: undefined } : aviso
   })
 
   /** Uno por cada cosa que decir, con todos los guardados de los que habla: tres que sí llegaron no tapan al que no. */

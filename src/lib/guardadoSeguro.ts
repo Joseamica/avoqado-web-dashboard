@@ -28,15 +28,15 @@ import { llaveNueva } from './llaveDeEnvio'
 const PANEL = '/api/v1/dashboard/'
 const CERRAR = `${PANEL}envios/cerrar`
 /**
- * Ponen cookies, son del asistente, sólo leen o calculan, o salen sin que nadie los pida (el avance del recorrido, el borrador de una respuesta).
- * Censo de los 546 POST del panel, 28-dic. `envioUnicoGuard.test.ts` del SERVIDOR vigila que lo demás pase por el número.
+ * Ponen cookies, son del asistente, sólo leen o calculan, o salen sin que nadie los pida (el borrador de una respuesta). Si de una misma dirección
+ * unos los pide la persona y otros no, ésos llevan `deFondo`. Censo de los 546 POST del panel, 28-dic. `envioUnicoGuard.test.ts` del SERVIDOR vigila que lo demás pase por el número.
  */
 const FUERA = new RegExp(
   [
     '^/api/v1/dashboard/(auth|assistant)/',
-    '/(impersonation|onboarding-state)/',
+    '/impersonation/',
     '/((proration-)?preview|preview-all|migrate-preflight|simulate|calculate-(points|discount)|generate-response)$',
-    '/(commissions/batch|market-benchmark/bulk|shopify-file/proposals|setup-intent|tarjeta/preparar)$',
+    '/(commissions/batch|market-benchmark/bulk|shopify-file/proposals|setup-intent|tarjeta/preparar|compra/cotizar)$',
   ].join('|'),
 )
 const ESCRITURAS = ['post', 'put', 'patch', 'delete']
@@ -95,6 +95,8 @@ interface Opciones {
   sinSesion: (r: AxiosResponse) => void
 }
 
+/** Lo que recibe la pantalla cuando no se sabe, o no se mandó. */
+const cuerpoDe = (motivo: Motivo) => ({ code: `GUARDADO_${motivo}`, message: i18n.t(`guardado.${motivo}`) })
 const espera = (ms: number) => new Promise<void>(listo => setTimeout(listo, ms))
 const direccion = (config: AxiosRequestConfig) => new URL(axios.getUri(config), window.location.origin)
 const encabezado = (r: AxiosResponse, nombre: string) => AxiosHeaders.from(r.headers as AxiosHeaders).get(nombre) as string | undefined
@@ -118,9 +120,9 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
   const edad = (p: Pendiente) => Date.now() - p.desde
 
   function falla(motivo: Motivo, config: InternalAxiosRequestConfig): AxiosError {
-    const message = i18n.t(`guardado.${motivo}`)
+    const data = cuerpoDe(motivo)
+    const { message } = data
     alFallar.forEach(fn => fn(message))
-    const data = { code: `GUARDADO_${motivo}`, message }
     // «No se guardó» o «esto no se mandó» es un no; con las otras dos no se sabe, y muchas pantallas lo distinguen por el 5xx.
     const status = motivo === 'POR_CONFIRMAR' || motivo === 'SIN_SABER' ? 503 : 424
     const response = { status, statusText: '', headers: {}, config, data } as AxiosResponse
@@ -212,7 +214,8 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
       // La sesión venció: no dice nada del guardado, pero la pantalla tiene que recibirlo para mandar a iniciar sesión.
       if (typeof r !== 'string' && r.status === 401) {
         if (p.soltado) sinSesion(r)
-        soltar(p, r)
+        // Ese «no» es de la sesión, no del guardado. En «Ver como» el cuerpo dice qué pasó con ella y se queda.
+        soltar(p, String(r.data).includes('IMPERSONATION') ? r : { ...r, data: JSON.stringify(cuerpoDe('POR_CONFIRMAR')) })
       } else if (edad(p) >= limite(p)) soltar(p)
     }
   }
@@ -263,15 +266,15 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
     interesados.forEach(fn => fn(d))
   }
 
-  /** Guardar otra vez en el mismo lugar: primero, qué pasó con el anterior. */
-  async function saberDelAnterior(lugar: string, config: InternalAxiosRequestConfig) {
-    const anterior = [...pendientes].find(p => p.perdido && p.lugar === lugar)
-    if (!anterior) return
-    anterior.despertar()
-    const v = await Promise.race([anterior.fin, espera(PLAZO_DE_LA_PREGUNTA_MS)])
-    if (!v) throw falla(anterior.sinRed ? 'SIN_CONEXION' : 'ANTERIOR_EN_CURSO', config)
-    if (v.tipo === 'hecho') throw falla('ANTERIOR_LLEGO', config)
-    if (v.tipo === 'sin-saber') throw falla('SIN_SABER', config)
+  /** Guardar otra vez en el mismo lugar: primero, qué pasó con lo anterior. */
+  async function saberDeLoAnterior(lugar: string, config: InternalAxiosRequestConfig) {
+    const anteriores = [...pendientes].filter(p => p.perdido && p.lugar === lugar)
+    if (anteriores.length === 0) return
+    anteriores.forEach(p => p.despertar())
+    const vs = await Promise.race([Promise.all(anteriores.map(p => p.fin)), espera(PLAZO_DE_LA_PREGUNTA_MS)])
+    if (!vs) throw falla(anteriores.some(p => p.sinRed) ? 'SIN_CONEXION' : 'ANTERIOR_EN_CURSO', config)
+    if (vs.some(v => v.tipo === 'hecho')) throw falla('ANTERIOR_LLEGO', config)
+    if (vs.some(v => v.tipo === 'sin-saber')) throw falla('SIN_SABER', config)
   }
 
   async function guardar(config: InternalAxiosRequestConfig, lugar: string): Promise<AxiosResponse> {
@@ -317,7 +320,7 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
     const url = direccion(config)
     if (esDeAqui(config, url.pathname)) {
       const lugar = `${config.method!.toLowerCase()} ${url.pathname}${url.search}`
-      await saberDelAnterior(lugar, config)
+      await saberDeLoAnterior(lugar, config)
       if (avisa && navigator.onLine) return guardar(config, lugar)
     }
     try {
@@ -387,22 +390,15 @@ const plazo = ({ data }: InternalAxiosRequestConfig) => PLAZO_DEL_INTENTO_MS + (
 
 const esHtml = (r: AxiosResponse) => /text\/html/i.test(encabezado(r, 'content-type') ?? '')
 
-/** Donde el SERVIDOR cuenta lo que no hizo, aunque conteste 2xx: una lista con algo o un número mayor que cero (censo del 28-dic). */
-const SIN_HACER = ['skipped', 'errors', 'failed', 'duplicates']
-const algoSinHacer = (o: unknown) =>
-  !!o &&
-  typeof o === 'object' &&
-  SIN_HACER.some(k => ((v: unknown) => (Array.isArray(v) ? v.length : typeof v === 'number' && v) > 0)((o as any)[k]))
-
-/** Llegó, ¿pero salió todo? Un 207 y las altas de varios a la vez contestan 2xx con algo que no se hizo. */
+/** Llegó, ¿pero salió? Un 207 contesta 2xx con `success: false`. Lo que quedó a medias lo ve la persona: el aviso le pide revisar si quedó completo. */
 function comoSalio(r: AxiosResponse): { bien: boolean; mensaje?: string } {
-  let cuerpo: { message?: unknown; success?: unknown; data?: unknown } | null = null
+  let cuerpo: { message?: unknown; success?: unknown } | null = null
   try {
     cuerpo = JSON.parse(String(r.data)) as typeof cuerpo
   } catch {
     // Sin cuerpo, o no es JSON: manda el status.
   }
-  const bien = r.status < 400 && cuerpo?.success !== false && !algoSinHacer(cuerpo) && !algoSinHacer(cuerpo?.data)
+  const bien = r.status < 400 && cuerpo?.success !== false
   return { bien, mensaje: !bien && typeof cuerpo?.message === 'string' ? cuerpo.message : undefined }
 }
 

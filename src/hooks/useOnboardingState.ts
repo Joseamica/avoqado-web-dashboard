@@ -78,9 +78,9 @@ export function useOnboardingKey<T = unknown>(
 
   const setMutation = useMutation({
     mutationKey,
-    mutationFn: async ({ next }: { next: T; warnOnError?: boolean }) => {
+    mutationFn: async ({ next, warnOnError }: { next: T; warnOnError?: boolean }) => {
       if (!venueId) throw new Error('No active venue')
-      await onboardingStateService.set(venueId, key, next)
+      await onboardingStateService.set(venueId, key, next, !warnOnError)
     },
     onMutate: async ({ next }) => {
       await queryClient.cancelQueries({ queryKey })

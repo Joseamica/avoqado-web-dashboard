@@ -68,11 +68,32 @@ describe('al soltar la pantalla', () => {
     expect(avisos()).toEqual([MOTIVO])
   })
 
-  it('la pantalla ya enseña el motivo: no se repite', async () => {
-    act(() => void toast({ title: 'Error', description: MOTIVO }))
+  // Codex código r3 #3A: «No se guardó el cambio» arriba y «No pudimos confirmar si se guardó» abajo. Ninguna pantalla tiene que saberlo.
+  it.each([
+    ['lee el motivo y le pone su título', { title: 'No se guardó el cambio', description: MOTIVO, variant: 'destructive' as const }],
+    ['no lee el motivo', { title: 'Error', description: 'No se pudo guardar. Intenta de nuevo.', variant: 'destructive' as const }],
+    ['ya lo dice sola', { title: MOTIVO, variant: 'destructive' as const }],
+  ])('la pantalla %s: se ve una sola cosa, y es la verdad', async (_como, aviso) => {
     m.falla(MOTIVO)
+    act(() => void toast(aviso))
     await pasan(1000)
-    expect(avisos()).toEqual([`Error${MOTIVO}`])
+    expect(avisos()).toEqual([MOTIVO])
+  })
+
+  it('un aviso que dice algo más que el motivo se queda como está', async () => {
+    m.falla(MOTIVO)
+    act(() => void toast({ title: 'Se guardaron 3 de 5', description: `Café: ${MOTIVO}`, variant: 'destructive' }))
+    await pasan(1000)
+    expect(avisos()).toEqual([`Se guardaron 3 de 5Café: ${MOTIVO}`])
+  })
+
+  it('los avisos de otra cosa no cambian: ni lo que salió bien, ni un error de después', async () => {
+    m.falla(MOTIVO)
+    act(() => void toast({ title: 'Producto creado' }))
+    await pasan(1000)
+    act(() => void toast({ title: 'No se pudo borrar', description: 'Tiene ventas', variant: 'destructive' }))
+    await pasan(0)
+    expect(avisos().sort()).toEqual([MOTIVO, 'No se pudo borrarTiene ventas'])
   })
 })
 
@@ -98,7 +119,7 @@ describe('al saberse en qué quedó', () => {
   }
 
   it.each([
-    [{ tipo: 'hecho', bien: true }, /^Tu cambio sí llegó \(0?3:42.*\)Revisa cómo quedó antes de repetirlo\.$/],
+    [{ tipo: 'hecho', bien: true }, /^Tu cambio sí llegó \(0?3:42.*\)Revisa que haya quedado completo antes de repetirlo\.$/],
     [{ tipo: 'hecho', bien: false, mensaje: 'Ese nombre ya existe' }, /^Hubo un problema con tu cambio \(0?3:42.*\)Ese nombre ya existe$/],
     [{ tipo: 'hecho', bien: false }, /^Hubo un problema con tu cambio \(0?3:42.*\)Revisa cómo quedó antes de repetirlo\.$/],
     [{ tipo: 'cerrado' }, /^Tu cambio no llegó \(0?3:42.*\)No se guardó\. Vuelve a hacerlo\.$/],
@@ -125,7 +146,7 @@ describe('al saberse en qué quedó', () => {
     })
     await pasan(0)
     expect(avisos()).toEqual([
-      expect.stringMatching(/^2 cambios sí llegaron \(0?3:42.*\)Revisa cómo quedaron antes de repetirlos\.$/),
+      expect.stringMatching(/^2 cambios sí llegaron \(0?3:42.*\)Revisa que hayan quedado completos antes de repetirlos\.$/),
       expect.stringMatching(/^Tu cambio no llegó/),
       'Menú creado',
       'Categoría creada',

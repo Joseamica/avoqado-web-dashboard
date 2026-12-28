@@ -136,7 +136,12 @@ function dispatch(action: Action) {
 
 type Toast = Omit<ToasterToast, 'id'>
 
-function toast({ ...props }: Toast) {
+let corregir = (aviso: Toast) => aviso
+/** Lo que dice un aviso, visto antes de salir (`avisosDeGuardado.ts`). */
+export const corregirAvisos = (fn: typeof corregir) => void (corregir = fn)
+
+function toast(aviso: Toast) {
+  const props = corregir(aviso)
   const id = genId()
 
   const update = (props: ToasterToast) =>
