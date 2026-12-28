@@ -272,13 +272,12 @@
       "saveSchedule": "Enregistrer l'horaire",
       "scheduleSaved": "Horaire enregistré",
       "scheduleUpdatePermission": "Le droit de modification de l'équipe est requis.",
-      "endsNextDay": "Se termine le lendemain.",
       "exceptionErrors": {
         "MAX_EXCEPTIONS": "Un professionnel peut avoir au maximum 30 exceptions.",
         "DATE_REQUIRED": "Chaque exception requiert une date de début et de fin.",
         "DATE_RANGE": "La date de fin ne peut pas précéder la date de début.",
         "HOURS_REQUIRED": "Les heures spéciales requièrent un début et une fin.",
-        "INVALID_HOURS": "L'heure de fin doit être différente de l'heure de début."
+        "INVALID_HOURS": "L'heure de fin doit suivre l'heure de début."
       }
     }
   },
