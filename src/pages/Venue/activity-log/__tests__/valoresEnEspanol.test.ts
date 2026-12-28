@@ -89,6 +89,22 @@ describe('bitácora: los valores se leen sin códigos', () => {
     expect(filas('KdsOrder', { items }).items).toBe('Antes (En preparación: 1 · Listos: 0) · Después (En preparación: 0 · Listos: 1)')
   })
 
+  // hz:2eb4740a:D3 — el SERVIDOR anota qué cambió en un descuento; estos cuatro datos salían con su nombre de programa.
+  it.each([
+    [
+      'es',
+      'Se aplica a: Productos Específicos; Usos máximos por cliente: — → 1; Requiere aprobación: Sí; Se pone solo en la tienda en línea: No',
+    ],
+    ['en', 'Applies to: Specific Products; Maximum uses per customer: — → 1; Requires approval: Yes; Applies by itself in the online store: No'],
+  ])('un descuento cambiado dice qué cambió, sin nombres de programa (%s)', async (idioma, leido) => {
+    await i18n.changeLanguage(idioma)
+    const changes = [{ scope: 'ITEM' }, { maxUsesPerCustomer: '— → 1' }, { requiresApproval: true }, { isAutomatic: false }]
+    expect(filas('Discount', { changes }).changes).toBe(leido)
+    for (const scope of ['ORDER', 'ITEM', 'CATEGORY', 'MODIFIER', 'MODIFIER_GROUP', 'CUSTOMER_GROUP', 'QUANTITY'])
+      expect(filas('Discount', { scope }).scope).not.toBe(scope)
+    await i18n.changeLanguage('es')
+  })
+
   it('una lista que sólo trae ids dice cuántos son', () => {
     expect(filas('Order', { items: [{ id: ID }, { id: ID }] }).items).toBe('2')
   })
