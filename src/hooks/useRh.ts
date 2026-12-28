@@ -1,8 +1,8 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useCurrentVenue } from './use-current-venue'
 import { conCancelarEnPausa } from './staffPayPausa'
 import { rhService } from '@/services/rh.service'
-import { releer, releerSinQuitar } from '@/lib/releer'
+import { olvidarLoViejo, releerSinQuitar } from '@/lib/releer'
 
 export const rhKeys = {
   all: (venueId?: string | null) => ['rh', venueId] as const,
@@ -42,16 +42,21 @@ export function usePayOverview(staffId?: string, enabled = true) {
  * TeamId.tsx): se refrescan las tres y sólo de ESTA sede.
  */
 const lecturasDeRh = (venueId: string | null) => [{ queryKey: rhKeys.all(venueId) }, { queryKey: ['team-members', venueId] }, { queryKey: ['team-member', venueId] }]
+/** Si tarda, se quita lo de RH; la ficha de la persona no: sostiene la página, y quitarla la desmonta entera. */
+async function releerRh(qc: QueryClient, venueId: string | null) {
+  await releerSinQuitar(qc, ...lecturasDeRh(venueId))
+  olvidarLoViejo(qc, { queryKey: rhKeys.all(venueId) })
+}
 function useInvalidarRh() {
   const qc = useQueryClient()
   const { venueId } = useCurrentVenue()
-  return () => releer(qc, ...lecturasDeRh(venueId))
+  return () => releerRh(qc, venueId)
 }
 /** Asignar, cambiar y terminar: al fallar también se relee, pero sin quitar lo de atrás (el diálogo sigue abierto con lo escrito). */
 function useReleerAlTerminar() {
   const qc = useQueryClient()
   const { venueId } = useCurrentVenue()
-  return (_datos: unknown, error: unknown) => (error ? releerSinQuitar : releer)(qc, ...lecturasDeRh(venueId))
+  return (_datos: unknown, error: unknown) => (error ? releerSinQuitar(qc, ...lecturasDeRh(venueId)) : releerRh(qc, venueId))
 }
 /**
  * Activar, desactivar o dar de baja a una persona cambia cuántas personas vigentes tiene cada puesto (los chips de Personas y

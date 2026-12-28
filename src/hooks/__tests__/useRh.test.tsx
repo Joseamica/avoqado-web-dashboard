@@ -1,7 +1,7 @@
 // RH 1a (Tarea 8): asignar/cambiar/terminar un puesto refresca TODO lo que lo lee — el módulo `['rh', sede]` y la lista del
 // equipo `['team-members', sede, …]` (que trae `currentAssignments`) —; y `usePositions` no pide nada sin sede.
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { rhKeys, useAssignPosition, useChangeAssignment, useInvalidarConteosDePuesto, usePositions } from '../useRh'
@@ -60,7 +60,12 @@ describe('RH: capa de datos', () => {
     m.assign.mockResolvedValue({ id: 'a1' })
     const con = (total: number) => ({ data: [], total, hasMore: false })
     m.positions.mockResolvedValueOnce(con(1)).mockResolvedValueOnce(con(2)).mockReturnValue(new Promise(() => undefined))
-    const { result } = montar(() => ({ lista: usePositions(), asignar: useAssignPosition() }))
+    const ficha = vi.fn().mockResolvedValueOnce('Ana').mockResolvedValueOnce('Ana').mockReturnValue(new Promise(() => undefined))
+    const { result } = montar(() => ({
+      lista: usePositions(),
+      ficha: useQuery({ queryKey: ['team-member', 'v1', 'sv1'], queryFn: ficha }),
+      asignar: useAssignPosition(),
+    }))
     await waitFor(() => expect(result.current.lista.data?.total).toBe(1))
     const asignar = () => result.current.asignar.mutateAsync({ staffId: 's1', body: { positionId: 'p1' } })
     await act(asignar)
@@ -74,6 +79,8 @@ describe('RH: capa de datos', () => {
       await act(() => vi.advanceTimersByTimeAsync(200))
       expect(listo).toHaveBeenCalled()
       expect(result.current.lista.data).toBeUndefined()
+      // La ficha sostiene la página: quitarla la desmonta entera, con el ofrecimiento de cambiarle el rol.
+      expect(result.current.ficha.data).toBe('Ana')
     } finally {
       vi.useRealTimers()
     }

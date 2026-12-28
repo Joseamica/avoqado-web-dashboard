@@ -254,9 +254,10 @@ export function useClassPay(sessionId: string | null, enabled = true) {
 
 const lecturasDePago = (venueId: string | null) => ({ queryKey: staffPayKeys.all(venueId) })
 type Lecturas = Parameters<typeof olvidarLoViejo>[1]
-/** Todo menos el acceso: no se edita, y sin él la página entera se queda en blanco. */
+/** Sin el acceso la página entera se queda en blanco; sobre los niveles y la tabla puede haber precios escritos sin publicar. */
+const SOSTIENEN = ['access', 'levels', 'tables']
 const olvidarPago = (qc: QueryClient, venueId: string | null, ...otras: Lecturas[]) =>
-  olvidarLoViejo(qc, { ...lecturasDePago(venueId), predicate: q => q.queryKey[2] !== 'access' }, ...otras)
+  olvidarLoViejo(qc, { ...lecturasDePago(venueId), predicate: q => !SOSTIENEN.includes(q.queryKey[2] as string) }, ...otras)
 async function releerPago(qc: QueryClient, venueId: string | null, ...otras: Lecturas[]) {
   await releerSinQuitar(qc, lecturasDePago(venueId), ...otras)
   olvidarPago(qc, venueId, ...otras)
@@ -322,14 +323,15 @@ export function useCreateTable() {
 }
 /** `simulacion`: como en `useAssignLevel`, la vista previa lleva su propia llave. */
 export function usePublishTable(simulacion = false) {
-  const { venueId } = useCurrentVenue(); const inv = useReleerPago(); const qc = useQueryClient()
+  const { venueId } = useCurrentVenue(); const qc = useQueryClient()
   const mutationKey = [...staffPayKeys.all(venueId), simulacion ? 'publish-table-simulation' : 'publish-table']
   const mutacion = useMutation({
     mutationKey,
     mutationFn: (
       p: { tableId: string; effectiveFrom: string; maxCount: number; countMode?: 'BOOKED' | 'ATTENDED'; cells: CeldaDto[]; simular?: boolean } & ReglasPayload,
     ) => staffPayService.publish(venueId!, p.tableId, { ...p, countMode: p.countMode ?? 'BOOKED' }),
-    onSuccess: (_d, p) => (p.simular ? undefined : inv()),
+    // Lo escrito ya se publicó: aquí la tabla vieja sí se quita, o lo que se escribiera encima se perdería al llegar la nueva.
+    onSuccess: (_d, p) => (p.simular ? undefined : releerPago(qc, venueId, { queryKey: staffPayKeys.tables(venueId) })),
   })
   return conCancelarEnPausa(mutacion, qc, mutationKey)
 }
