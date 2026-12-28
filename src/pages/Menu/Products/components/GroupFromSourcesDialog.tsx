@@ -227,10 +227,8 @@ function PanelDeSugerencias(p: { venueId: string; onRevisar: (s: GroupSuggestion
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground">
-        <p>{t('fuentes.totalSugerencias', { count: total })}</p>
-        <Actualizando query={q} />
-      </div>
+      <Actualizando query={q} flotante />
+      <p className="text-sm text-muted-foreground">{t('fuentes.totalSugerencias', { count: total })}</p>
       <ul className="space-y-3">
         {items.map(s => (
           <Tarjeta
@@ -514,7 +512,6 @@ function PanelDeShopify(p: { venueId: string; activa: boolean; onRevisar: (x: Sh
     contenido = (
       <>
         <AvisoDeCarga query={q} hayDatos />
-        <Actualizando query={q} />
         {!q.vieja && <p className="text-sm text-muted-foreground">{t('shopify.vacio')}</p>}
       </>
     )
@@ -568,12 +565,10 @@ function PanelDeShopify(p: { venueId: string; activa: boolean; onRevisar: (x: Sh
 
   return (
     <div className="space-y-3">
+      <Actualizando query={q} flotante />
       {items.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground">
-            <p>{t('shopify.total', { count: total })}</p>
-            <Actualizando query={q} />
-          </div>
+          <p className="text-sm text-muted-foreground">{t('shopify.total', { count: total })}</p>
           <Button className="cursor-pointer" disabled={todas || q.vieja} onClick={() => setTodas(true)} data-tour="group-sources-shopify-all">
             {t('shopify.agruparTodas', { count: total })}
           </Button>

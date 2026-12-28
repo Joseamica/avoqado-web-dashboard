@@ -186,12 +186,10 @@ export default function PuestosPage() {
 
   return (
     <div className="space-y-6 bg-background p-4 text-foreground">
+      <Actualizando query={porActualizar} flotante />
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <div className="flex flex-wrap items-center gap-x-3">
-            <h1 className="text-2xl font-bold">{t('positions.title')}</h1>
-            <Actualizando query={porActualizar} />
-          </div>
+          <h1 className="text-2xl font-bold">{t('positions.title')}</h1>
           <p className="text-muted-foreground">{t('positions.subtitle')}</p>
         </div>
         <div className="flex flex-wrap items-center gap-4">

@@ -138,6 +138,8 @@ export function DesglosePersona({
         onOpenAutoFocus={foco.onOpenAutoFocus}
         onCloseAutoFocus={foco.onCloseAutoFocus}
       >
+        {/* Tras un ajuste el total de arriba ya es el nuevo y los renglones todavía no (hz:fefe1a4f:D4). */}
+        <Actualizando query={recibo} flotante />
         <SheetHeader>
           <SheetTitle>{t('period.detailTitle', { name: nombre })}</SheetTitle>
           <SheetDescription>
@@ -145,8 +147,6 @@ export function DesglosePersona({
               ? t('period.detailSummary', { count: clases, total: monto(total) })
               : t('period.detailSummaryTotal', { total: monto(total) })}
           </SheetDescription>
-          {/* Tras un ajuste el total de arriba ya es el nuevo y los renglones todavía no (hz:fefe1a4f:D4). */}
-          <Actualizando query={recibo} />
           {/* Totales por tipo del recibo ENTERO (los suma el server): sólo si hay más de un tipo. */}
           {porTipo.length > 1 && (
             <dl className="flex flex-wrap gap-x-4 gap-y-1 pt-1 text-sm" data-tour="staffpay-receipt-by-type">

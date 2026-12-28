@@ -161,6 +161,7 @@ export function PeriodosTab({ activa }: { activa: boolean }) {
 
   return (
     <div className="space-y-6">
+      <Actualizando query={periodsQuery} flotante />
       <AvisoSedesFuera activa={activa} />
       {isError && (
         // Ya hay lista, pero recargarla falló (p. ej. tras un cierre): se dice, para que nada se quede cargando sin fin.
@@ -176,10 +177,7 @@ export function PeriodosTab({ activa }: { activa: boolean }) {
       )}
       <div className="flex flex-wrap items-start gap-x-6 gap-y-4">
         <div className="w-full space-y-1.5 sm:w-96">
-          <div className="flex flex-wrap items-center gap-x-3">
-            <Label htmlFor="staffpay-periodo">{t('periods.period')}</Label>
-            <Actualizando query={periodsQuery} className="text-xs" />
-          </div>
+          <Label htmlFor="staffpay-periodo">{t('periods.period')}</Label>
           <Select value={clave(actual)} onValueChange={setElegido}>
             <SelectTrigger
               id="staffpay-periodo"
