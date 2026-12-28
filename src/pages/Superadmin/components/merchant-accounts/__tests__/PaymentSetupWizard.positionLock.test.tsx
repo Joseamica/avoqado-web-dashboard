@@ -45,6 +45,7 @@ vi.mock('@/services/paymentProvider.service', () => {
         venues: [],
         venuePricingStructures: [],
       }),
+      getAllPaymentProviders: async () => [],
       getMerchantAccountsList: async () => [{ id: 'acc-1', displayName: 'Cuenta 1' }],
       batchAssignTerminals: anota('batchAssignTerminals'),
       removeMerchantFromTerminal: anota('removeMerchantFromTerminal'),
@@ -70,6 +71,7 @@ vi.mock('@/services/superadmin-organizations.service', () => ({
   },
 }))
 vi.mock('@/services/settlementConfiguration.service', () => ({
+  getSettlementConfigurations: async () => [],
   bulkCreateSettlementConfigurations: async (...args: unknown[]) => {
     red.llamadas.push(['bulkCreateSettlementConfigurations', ...args])
     return []

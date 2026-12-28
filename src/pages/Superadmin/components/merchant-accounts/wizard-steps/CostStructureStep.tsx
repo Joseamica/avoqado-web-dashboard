@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo } from 'react'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useQuery } from '@tanstack/react-query'
@@ -113,7 +114,12 @@ function MerchantCostCard({
   alCargar?: (merchantId: string, data: CostStructureData) => void
 }) {
   // Fetch existing cost structures for this merchant
-  const { data: existingCosts = [], isLoading: costsLoading } = useQuery({
+  const {
+    data: existingCosts = [],
+    isLoading: costsLoading,
+    isError: sinLeer,
+    refetch,
+  } = useQuery({
     queryKey: ['cost-structures', merchantId],
     queryFn: () => paymentProviderAPI.getProviderCostStructures({ merchantAccountId: merchantId, active: true }),
     enabled: !!merchantId,
@@ -127,7 +133,7 @@ function MerchantCostCard({
 
   // Initialize with existing data if available
   useEffect(() => {
-    if (costsLoading) return
+    if (costsLoading || sinLeer) return
     if (existing) {
       const round4 = (n: number) => Math.round(n * 10000) / 10000
       // Only skip if already loaded from this same existing record
@@ -165,7 +171,7 @@ function MerchantCostCard({
         },
       })
     }
-  }, [costsLoading, hasExisting, existingCosts, merchantId, dispatch]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [costsLoading, sinLeer, hasExisting, existingCosts, merchantId, dispatch]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleRateChange = (field: keyof CostStructureData, value: string) => {
     const numValue = value === '' ? 0 : parseFloat(value)
@@ -224,6 +230,14 @@ function MerchantCostCard({
       {costsLoading ? (
         <div className="flex items-center justify-center py-8">
           <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+        </div>
+      ) : sinLeer && !currentData ? (
+        // Vacía parecería «sin costo», y capturar una tasa reemplazaría a las que sí tiene.
+        <div className="flex items-center justify-between gap-4 text-sm text-muted-foreground">
+          <p>No pudimos leer el costo de esta cuenta. «Guardar» no lo va a cambiar.</p>
+          <Button variant="outline" size="sm" onClick={() => refetch()}>
+            Reintentar
+          </Button>
         </div>
       ) : (
         <div className="space-y-4">

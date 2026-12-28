@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
@@ -9,6 +10,9 @@ import { corteDe, type Corte } from '../wizardDatos'
 interface SettlementStepProps {
   state: WizardState
   dispatch: React.Dispatch<any>
+  /** Si ya se leyeron los plazos de la cuenta principal elegida: sin leerlos no se editan (se pisarían los suyos). */
+  lectura: 'lista' | 'cargando' | 'error'
+  onReintentar: () => void
 }
 
 const CARD_TYPES = [
@@ -83,7 +87,7 @@ const DaysInput: React.FC<{
   )
 }
 
-export const SettlementStep: React.FC<SettlementStepProps> = ({ state, dispatch }) => {
+export const SettlementStep: React.FC<SettlementStepProps> = ({ state, dispatch, lectura, onReintentar }) => {
   const settlement = state.settlement
 
   const handleChange = (field: keyof SettlementData, value: any) => {
@@ -96,6 +100,23 @@ export const SettlementStep: React.FC<SettlementStepProps> = ({ state, dispatch 
   const handleGeneral = (cambio: Partial<Corte>) => {
     const propios = Object.fromEntries(Object.entries(settlement.propios ?? {}).map(([t, c]) => [t, { ...c, ...cambio }]))
     dispatch({ type: 'SET_SETTLEMENT', data: { ...settlement, ...cambio, propios } })
+  }
+
+  if (lectura !== 'lista') {
+    return (
+      <div className="rounded-2xl border border-border/50 bg-card p-6 text-sm text-muted-foreground">
+        {lectura === 'cargando' ? (
+          'Cargando los plazos de la cuenta principal...'
+        ) : (
+          <div className="flex items-center justify-between gap-4">
+            <p>No pudimos leer los plazos de esta cuenta. «Guardar» no los va a cambiar.</p>
+            <Button variant="outline" size="sm" onClick={onReintentar}>
+              Reintentar
+            </Button>
+          </div>
+        )}
+      </div>
+    )
   }
 
   return (

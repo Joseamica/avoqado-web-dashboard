@@ -1,3 +1,4 @@
+import type { SettlementConfiguration } from '@/services/settlementConfiguration.service'
 import type { SettlementData } from './PaymentSetupWizard'
 
 /** La fila que rige ahora, con la regla del cobro (`getEffectivePricingForSlot` y `findActiveProviderCostStructure` del
@@ -26,3 +27,35 @@ export const plazosPorTarjeta = (s: SettlementData) =>
     const { dayType, cutoffTime, cutoffTimezone } = corteDe(s, cardType)
     return { cardType, settlementDays: s[key], settlementDayType: dayType, cutoffTime, cutoffTimezone }
   })
+
+type Plazo = ReturnType<typeof plazosPorTarjeta>[number]
+export const mismoPlazo = (a: Plazo, b: Plazo) =>
+  a.cardType === b.cardType &&
+  a.settlementDays === b.settlementDays &&
+  a.settlementDayType === b.settlementDayType &&
+  a.cutoffTime === b.cutoffTime &&
+  a.cutoffTimezone === b.cutoffTimezone
+
+/** El plazo que rige hoy de cada tarjeta que tiene uno. */
+export const plazosDelServidor = (filas: SettlementConfiguration[]): Plazo[] =>
+  TARJETAS.flatMap(({ cardType }) => {
+    const p = vigente(filas.filter(f => f.cardType === cardType))
+    if (!p) return []
+    const { settlementDays, settlementDayType, cutoffTime, cutoffTimezone } = p
+    return [{ cardType, settlementDays, settlementDayType, cutoffTime, cutoffTimezone }]
+  })
+
+/** Los plazos de una cuenta como los edita el asistente: el corte general es el de débito (o la primera tarjeta con plazo), y la
+ *  que tenga otro corte u otro tipo de días conserva el suyo. */
+export function formularioDePlazos(filas: SettlementConfiguration[], base: SettlementData): SettlementData {
+  const plazos = plazosDelServidor(filas)
+  if (plazos.length === 0) return { ...base }
+  const corte = (p: Plazo): Corte => ({ dayType: p.settlementDayType, cutoffTime: p.cutoffTime, cutoffTimezone: p.cutoffTimezone })
+  const general = corte(plazos[0])
+  const datos: SettlementData = { ...base, ...general, propios: {} }
+  for (const p of plazos) {
+    datos[TARJETAS.find(t => t.cardType === p.cardType)!.key] = p.settlementDays
+    if (!mismoPlazo(p, { ...plazos[0], cardType: p.cardType, settlementDays: p.settlementDays })) datos.propios![p.cardType] = corte(p)
+  }
+  return datos
+}

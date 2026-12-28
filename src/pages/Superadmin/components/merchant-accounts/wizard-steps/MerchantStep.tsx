@@ -346,8 +346,11 @@ export const MerchantStep: React.FC<MerchantStepProps> = ({
   context,
   onMerchantsRefresh,
 }) => {
-  const [showSecondary, setShowSecondary] = useState(!!state.merchants.secondary)
-  const [showTertiary, setShowTertiary] = useState(!!state.merchants.tertiary)
+  const [secondaryAdded, setShowSecondary] = useState(false)
+  const [tertiaryAdded, setShowTertiary] = useState(false)
+  // Las cuentas guardadas llegan después de abrir: con cuenta, la posición se enseña siempre.
+  const showSecondary = secondaryAdded || !!state.merchants.secondary
+  const showTertiary = tertiaryAdded || !!state.merchants.tertiary
   const [creatingForSlot, setCreatingForSlot] = useState<SlotConfig | null>(null)
   const [selectedProvider, setSelectedProvider] = useState<ProviderKey | null>(null)
 
