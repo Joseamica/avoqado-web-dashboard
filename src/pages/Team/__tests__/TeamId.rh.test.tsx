@@ -295,6 +295,19 @@ describe('Ficha de la persona en pestañas (RH 1a)', () => {
     expect(m.positions).toHaveBeenCalledWith(expect.not.objectContaining({ includeArchived: true }), true)
   })
 
+  // hz:fefe1a4f:D4 (Codex código r9 #4): elegir copia «checa entrada y salida»; con el catálogo de antes de editar el puesto se guardaba lo contrario.
+  it('🔴 recién editado un puesto, no se elige hasta que llega el catálogo nuevo; si falla, se puede volver a pedir', async () => {
+    const refetch = vi.fn()
+    m.positions.mockReturnValue({ ...consulta(pagina([puesto()])), vieja: true, isError: true, isFetching: false, refetch })
+    await montar()
+    abrirPestana('profile.tabs.positionAndPay')
+    fireEvent.click(screen.getByRole('button', { name: 'profile.assign' }))
+    expect(campo('positionId')).toBeDisabled()
+    expect(campo('relation')).toBeEnabled()
+    fireEvent.click(screen.getByRole('button', { name: 'retry' }))
+    expect(refetch).toHaveBeenCalledTimes(1)
+  })
+
   it.each([
     ['falla', { data: undefined, isError: true, fetchStatus: 'idle', refetch: vi.fn() }, 'positions.loadError'],
     ['sin red', { data: undefined, isError: false, fetchStatus: 'paused', refetch: vi.fn() }, 'profile.positionsOffline'],

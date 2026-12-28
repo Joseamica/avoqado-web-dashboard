@@ -549,6 +549,25 @@ describe('PagoDeClaseCard', () => {
     expect(m.dialogo).toHaveBeenLastCalledWith(expect.objectContaining({ classVenueId: 'v1', sessionId: 's1', desde: 'clase' }))
   })
 
+  // hz:fefe1a4f:D4 (Codex código r9 #1).
+  it('🔴 recién ajustada la clase, «Liquidar» espera la diferencia nueva; si no llega, se puede volver a pedir', () => {
+    const refetch = vi.fn()
+    const vieja = { ...diferencia([fila('a', 'Ana Martínez', '50.00')]), vieja: true, refetch }
+    m.pay.mockReturnValue({ data: pago({ llegoTarde: true }) })
+    m.diff.mockReturnValue({ ...vieja, isFetching: true })
+    const { rerender } = conRouter(<PagoDeClaseCard sessionId="s1" />)
+    expect(screen.getByRole('button', { name: /differences\.settleIn/ })).toBeDisabled()
+    m.diff.mockReturnValue({ ...vieja, isError: true, isFetching: false })
+    rerender(
+      <MemoryRouter>
+        <PagoDeClaseCard sessionId="s1" />
+      </MemoryRouter>,
+    )
+    expect(screen.getByRole('button', { name: /differences\.settleIn/ })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'retry' }))
+    expect(refetch).toHaveBeenCalledTimes(1)
+  })
+
   it('una sustitución de igual monto (−$480 y +$480, total cero) muestra a las dos personas y el botón (Codex R1-19)', () => {
     m.pay.mockReturnValue({ data: contabilizada({ ajuste: { payCountOverride: null, payAmountOverride: null, payExcluded: false, reason: 'La cubrió Sofía', at: null } }) })
     m.diff.mockReturnValue(diferencia([fila('a', 'Ana Martínez', '-480.00'), fila('s', 'Sofía Ruiz', '480.00')]))

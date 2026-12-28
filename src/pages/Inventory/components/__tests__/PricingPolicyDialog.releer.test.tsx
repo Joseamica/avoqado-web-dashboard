@@ -58,6 +58,26 @@ describe('guardar la política de precio con la relectura lenta', () => {
     expect(await screen.findByDisplayValue('45')).toBeInTheDocument()
   })
 
+  it('🔴 si al reabrir la lectura nunca contesta, a los 15 s se puede volver a pedir (Codex código r9 #3)', async () => {
+    m.leer.mockResolvedValueOnce(politica(40)).mockReturnValueOnce(new Promise(() => undefined)).mockResolvedValue(politica(45))
+    m.tabla.mockResolvedValue('nueva')
+    m.guardar.mockResolvedValue({ data: {} })
+    pintar()
+    await screen.findByDisplayValue('40')
+    guardar()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    vi.useFakeTimers()
+    try {
+      fireEvent.click(screen.getByText('otra vez'))
+      await act(async () => void (await vi.advanceTimersByTimeAsync(15_500)))
+      fireEvent.click(screen.getByRole('button', { name: 'retry' }))
+      await act(async () => void (await vi.advanceTimersByTimeAsync(100)))
+      expect(screen.getByDisplayValue('45')).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('🔴 lo que ya se está escribiendo no se pisa si llega otra lectura', async () => {
     m.leer.mockResolvedValueOnce(politica(40)).mockResolvedValue(politica(45))
     m.tabla.mockResolvedValue('nueva')

@@ -227,10 +227,14 @@ export function PagoDeClaseCard({ sessionId, conSeparador = false }: { sessionId
           </>
         )}
         {debeRevisar && dif.isError && (
-          <p className="text-xs text-muted-foreground" role="alert">
-            {t('differences.loadError')}
-          </p>
+          <div className="space-y-2">
+            <p className="text-xs text-muted-foreground" role="alert">
+              {t('differences.loadError')}
+            </p>
+            {!dif.isFetching && <BotonReintentar query={dif} />}
+          </div>
         )}
+        {debeRevisar && <Actualizando query={dif} className="text-xs" />}
         {diferencia?.bloqueada && venueId && (
           <div className="space-y-1 rounded-md border border-amber-500/40 p-2">
             <p className="text-xs">{t('differences.blockedCard')}</p>
@@ -249,7 +253,14 @@ export function PagoDeClaseCard({ sessionId, conSeparador = false }: { sessionId
               </div>
             ))}
             {can('staffpay:close') ? (
-              <Button type="button" size="sm" className="cursor-pointer" onClick={abrir(() => setLiquidando(true))} data-tour="class-pay-settle">
+              <Button
+                type="button"
+                size="sm"
+                className="cursor-pointer"
+                disabled={dif.vieja}
+                onClick={abrir(() => setLiquidando(true))}
+                data-tour="class-pay-settle"
+              >
                 {t('differences.settleIn', { periodo: nombre(diferencia.destino) })}
               </Button>
             ) : (

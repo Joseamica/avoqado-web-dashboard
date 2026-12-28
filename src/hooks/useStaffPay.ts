@@ -204,14 +204,16 @@ const estado = (e: unknown) => (e as { response?: { status?: number } } | null)?
  * que la tarjeta de la clase y el diálogo compartan la misma consulta. Un 4xx no se reintenta (es determinista).
  */
 export function useClassDifference(classVenueId: string | null, sessionId: string | null, enabled = true) {
-  return useQuery({
-    queryKey: staffPayKeys.classDifference(classVenueId, sessionId),
+  const queryKey = staffPayKeys.classDifference(classVenueId, sessionId)
+  const consulta = useQuery({
+    queryKey,
     queryFn: () => staffPayService.classDifference(classVenueId!, sessionId!),
     enabled: !!classVenueId && !!sessionId && enabled,
     staleTime: 0,
     retry: (n, e) => n < 1 && !((estado(e) ?? 0) >= 400 && (estado(e) ?? 0) < 500),
     refetchOnWindowFocus: false,
   })
+  return useConVieja(consulta, queryKey)
 }
 /**
  * Liquidar la diferencia de UNA clase, bajo la sede de la clase. Al terminar refresca sólo lo que cambia: las diferencias

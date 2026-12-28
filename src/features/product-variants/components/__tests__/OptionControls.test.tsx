@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -90,6 +90,26 @@ describe('OptionLibraryPicker', () => {
     expect(await screen.findByRole('button', { name: /Talla/ })).toBeEnabled()
   })
 
+  it('🔴 recién guardada una opción y sin internet: lo dice, en vez de una lista apagada sin razón (Codex código r9 #3)', async () => {
+    vi.mocked(svc.listOptionLibrary).mockResolvedValue(pagina([opcion('o1', 'Talla', ['S'])]))
+    const cliente = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } })
+    render(
+      <QueryClientProvider client={cliente}>
+        <OptionLibraryPicker venueId="v1" onPick={vi.fn()} />
+      </QueryClientProvider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'biblioteca.picker.usar' }))
+    await screen.findByRole('button', { name: /Talla/ })
+    onlineManager.setOnline(false)
+    try {
+      act(() => void cliente.invalidateQueries())
+      expect(await screen.findByRole('button', { name: 'biblioteca.picker.reintentar' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /Talla/ })).toBeDisabled()
+    } finally {
+      onlineManager.setOnline(true)
+    }
+  })
+
   it('vacío y error se distinguen; el error ofrece reintentar', async () => {
     vi.mocked(svc.listOptionLibrary).mockRejectedValue(new Error('boom'))
     montar()
@@ -119,7 +139,7 @@ describe('OptionLibraryPicker', () => {
     montar()
     fireEvent.click(await screen.findByRole('button', { name: 'biblioteca.picker.cargarMas:29' }))
     expect(await screen.findByText('biblioteca.picker.errorMas')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Talla/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Talla/ })).toBeEnabled() // lo que ya se veía no cambió
     expect(screen.queryByText('biblioteca.picker.error')).not.toBeInTheDocument()
     vi.mocked(svc.listOptionLibrary).mockResolvedValue(pagina([opcion('o2', 'Color', ['Rojo'])], 30, 2))
     fireEvent.click(screen.getByRole('button', { name: 'biblioteca.picker.reintentar' }))

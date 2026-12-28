@@ -380,8 +380,10 @@ describe('la lista de puestos de antes de guardar', () => {
   it('🔴 si no se pudo releer, los puestos siguen a la vista con el aviso y «Reintentar»', () => {
     const refetch = vi.fn()
     m.positions.mockReturnValue({ ...pagina([puesto()]), vieja: true, isError: true, refetch })
+    m.sugeridos.mockReturnValue({ data: { data: [{ name: 'Recepcionista', suggestedRole: 'CASHIER' }] }, vieja: true, isError: true, isFetching: false })
     render(<PuestosPage />)
     expect(screen.getByText('Mesero')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^positions\.add:/ })).toBeNull() // los sugeridos de antes ofrecían el que se acaba de crear
     expect(screen.getByText('positions.loadError')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'positions.retry' }))
     expect(refetch).toHaveBeenCalledTimes(1)
