@@ -51,11 +51,11 @@ describe('al saberse en qué quedó', () => {
     [{ tipo: 'hecho', status: 400, mensaje: 'Ese nombre ya existe' }, 'conProblema', false, 'destructive'],
     [{ tipo: 'cerrado' }, 'noLlego', false, 'destructive'],
     [{ tipo: 'sin-saber' }, 'noSabemos', true, 'destructive'],
-  ] as const)('%o: lo dice, y refresca sólo si pudo cambiar algo', (desenlace, texto, refresca, variant) => {
+  ] as const)('%o: lo dice hasta que lo cierren, y refresca sólo si pudo cambiar algo', (desenlace, texto, refresca, variant) => {
     const refrescar = vi.spyOn(qc, 'invalidateQueries').mockResolvedValue()
     m.sabe(desenlace)
     const description = 'mensaje' in desenlace ? 'Ese nombre ya existe' : `guardado.${texto}Descripcion`
-    expect(m.toast).toHaveBeenCalledExactlyOnceWith({ title: `guardado.${texto}`, description, variant })
+    expect(m.toast).toHaveBeenCalledExactlyOnceWith({ title: `guardado.${texto}`, description, variant, duration: Infinity })
     expect(refrescar).toHaveBeenCalledTimes(refresca ? 1 : 0)
   })
 })

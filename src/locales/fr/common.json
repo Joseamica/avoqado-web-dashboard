@@ -503,7 +503,7 @@
     "tarda": "Cela prend plus de temps que d'habitude. Nous nous en occupons.",
     "pendiente": "Votre dernier changement est en attente. Nous vous dirons s'il a été enregistré dès le retour de la connexion.",
     "llego": "Votre dernier changement est bien arrivé",
-    "llegoDescripcion": "Vérifiez le résultat.",
+    "llegoDescripcion": "Inutile de l'enregistrer à nouveau. Vérifiez le résultat.",
     "conProblema": "Votre dernier changement n'a pas pu être enregistré",
     "conProblemaDescripcion": "Vérifiez-le et réessayez.",
     "noLlego": "Votre dernier changement n'est pas arrivé",

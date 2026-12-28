@@ -25,6 +25,8 @@ export function avisarDeGuardados(qc: QueryClient) {
       title: i18n.t(`guardado.${texto}`),
       description: (d.tipo === 'hecho' && d.mensaje) || i18n.t(`guardado.${texto}Descripcion`),
       variant: texto === 'llego' ? undefined : 'destructive',
+      // Llega solo, minutos después de haber tocado «Guardar»: se queda hasta que la persona lo cierre.
+      duration: Infinity,
     })
     // Pudo cambiar algo que ya está en pantalla.
     if (d.tipo !== 'cerrado' && !rechazado) void qc.invalidateQueries()

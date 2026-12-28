@@ -76,7 +76,7 @@ let servidor: Servidor
 let seguro: ReturnType<typeof crearGuardadoSeguro>
 let api: ReturnType<typeof axios.create>
 let sabidos: Desenlace[]
-let alcanzable: ReturnType<typeof vi.fn>
+let alcanzable: ReturnType<typeof vi.fn<(si: boolean) => void>>
 let abiertos = 0
 
 const abrirPanel = () => {
@@ -101,6 +101,7 @@ const siguiendo = <T>(p: Promise<T>) => {
   )
   return v
 }
+const ultima = () => servidor.recibidas[servidor.recibidas.length - 1]
 const pasan = (segundos: number) => vi.advanceTimersByTimeAsync(segundos * 1000)
 const crear = (nombre = 'A', url = DESCUENTOS) => siguiendo(api.post(url, { nombre }))
 
@@ -121,7 +122,7 @@ describe('cuando todo va bien', () => {
     const g = crear()
     await pasan(1)
     expect(g.valor).toMatchObject({ status: 201, data: { id: 1 } })
-    expect(servidor.recibidas.at(-1)!.numero).toMatch(/^envio_[0-9a-f-]{36}$/)
+    expect(ultima().numero).toMatch(/^envio_[0-9a-f-]{36}$/)
     expect([servidor.hechas.length, seguro.estado(), sessionStorage.length]).toEqual([1, { tarda: false, pendiente: false }, 0])
   })
 
@@ -376,7 +377,7 @@ describe('lo que sale igual que hoy', () => {
     const g = crear()
     await pasan(1)
     expect([g.error.code, g.error.response]).toEqual(['ERR_NETWORK', undefined])
-    expect(servidor.recibidas.at(-1)!.numero).toBeUndefined()
+    expect(ultima().numero).toBeUndefined()
   })
 
   it.each([
@@ -398,7 +399,7 @@ describe('lo que sale igual que hoy', () => {
     const g = siguiendo(api.post(url, cuerpo, config as any))
     await pasan(1)
     expect(g.valor).toMatchObject({ status: 201 })
-    expect(servidor.recibidas.at(-1)!.numero ?? '').not.toMatch(/^envio_/)
+    expect(ultima().numero ?? '').not.toMatch(/^envio_/)
     expect(sessionStorage.length).toBe(0)
   })
 
@@ -418,7 +419,7 @@ describe('lo que sale igual que hoy', () => {
     servidor.sesion = 'sesion-a'
     crear()
     await pasan(1)
-    expect(servidor.recibidas.at(-1)!.numero).toMatch(/^envio_/)
+    expect(ultima().numero).toMatch(/^envio_/)
   })
 })
 
@@ -450,6 +451,6 @@ describe('lo que ve la persona mientras tanto', () => {
   it('un cuerpo grande tiene más plazo: aguanta una subida de 10 KB/s', async () => {
     void crear('x'.repeat(900 * 1024))
     await pasan(1)
-    expect(servidor.recibidas.at(-1)!.timeout).toBeGreaterThan(110_000)
+    expect(ultima().timeout).toBeGreaterThan(110_000)
   })
 })

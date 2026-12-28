@@ -268,7 +268,7 @@
     "tarda": "This is taking longer than usual. We're still on it.",
     "pendiente": "Your last change is pending. We'll tell you whether it was saved as soon as you're back online.",
     "llego": "Your last change did go through",
-    "llegoDescripcion": "Check how it looks.",
+    "llegoDescripcion": "No need to save it again. Check how it looks.",
     "conProblema": "Your last change couldn't be saved",
     "conProblemaDescripcion": "Check it and try again.",
     "noLlego": "Your last change didn't go through",

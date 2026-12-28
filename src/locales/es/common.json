@@ -268,7 +268,7 @@
     "tarda": "Está tardando más de lo normal. Seguimos en eso.",
     "pendiente": "Tu último cambio está pendiente. En cuanto vuelva la conexión te decimos si se guardó.",
     "llego": "Tu último cambio sí llegó",
-    "llegoDescripcion": "Revisa cómo quedó.",
+    "llegoDescripcion": "No hace falta guardarlo otra vez. Revisa cómo quedó.",
     "conProblema": "Tu último cambio no se pudo guardar",
     "conProblemaDescripcion": "Revísalo y vuelve a intentarlo.",
     "noLlego": "Tu último cambio no llegó",
