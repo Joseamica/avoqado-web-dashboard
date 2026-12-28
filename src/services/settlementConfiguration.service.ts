@@ -74,11 +74,14 @@ export async function getSettlementConfigurations(filters?: {
   merchantAccountId?: string
   cardType?: TransactionCardType
   includeExpired?: boolean
+  /** También los que empiezan otro día: sin pedirlos, el SERVIDOR manda sólo el que rige (hz:a2645786:D1). */
+  includeScheduled?: boolean
 }): Promise<SettlementConfiguration[]> {
   const params = new URLSearchParams()
   if (filters?.merchantAccountId) params.append('merchantAccountId', filters.merchantAccountId)
   if (filters?.cardType) params.append('cardType', filters.cardType)
   if (filters?.includeExpired) params.append('includeExpired', 'true')
+  if (filters?.includeScheduled) params.append('includeScheduled', 'true')
 
   const response = await api.get(`/api/v1/dashboard/superadmin/settlement-configurations?${params.toString()}`)
   return response.data.data

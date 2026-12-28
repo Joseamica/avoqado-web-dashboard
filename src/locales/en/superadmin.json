@@ -1925,6 +1925,7 @@
       "actions": "Actions"
     },
     "status": {
+      "scheduled": "Scheduled",
       "active": "Active",
       "inactive": "Inactive"
     },
@@ -3137,6 +3138,7 @@
       "hint": "These terms will be shown to the client in their available balance"
     },
     "status": {
+      "scheduled": "Scheduled",
       "active": "Active",
       "expired": "Expired",
       "pending": "Pending"
