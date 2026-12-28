@@ -21,11 +21,11 @@ export const onboardingStateService = {
   },
 
   /** Upsert a single state key. `solo`: nadie lo pidió (el avance del recorrido). */
-  set: async <T = unknown>(venueId: string, key: string, state: T, solo: boolean): Promise<void> => {
+  set: async <T = unknown>(venueId: string, key: string, state: T, solo?: boolean): Promise<void> => {
     await api.put(
       `/api/v1/dashboard/venues/${venueId}/onboarding-state/${encodeURIComponent(key)}`,
       { state },
-      { deFondo: solo },
+      solo ? { repetible: true } : undefined, // como antes del número: se repite una vez y no avisa
     )
   },
 

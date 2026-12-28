@@ -1,7 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query'
 import i18n from 'i18next'
 import { guardados } from '@/api'
-import { corregirAvisos, toast } from '@/hooks/use-toast'
+import { callarAvisos, toast } from '@/hooks/use-toast'
 import { getIntlLocale } from '@/utils/i18n-locale'
 import type { Desenlace } from './guardadoSeguro'
 
@@ -10,17 +10,18 @@ const YA_LO_DIJO_MS = 500
 /** Al volver la conexión suelen saberse varios juntos: se relee una vez. */
 const JUNTOS_MS = 300
 
-const MOTIVOS = ['POR_CONFIRMAR', 'SIN_SABER', 'NO_LLEGO', 'ANTERIOR_LLEGO', 'ANTERIOR_EN_CURSO', 'SIN_CONEXION'] as const
-
-type Texto = 'llego' | 'conProblema' | 'noLlego' | 'noSabemos'
-const queDecir = (d: Desenlace): Texto =>
-  d.tipo === 'hecho' ? (d.bien ? 'llego' : 'conProblema') : d.tipo === 'cerrado' ? 'noLlego' : 'noSabemos'
+type Texto = 'porConfirmar' | 'llego' | 'conProblema' | 'noLlego' | 'noSabemos'
+const queDecir = (d: Desenlace): Texto | undefined => {
+  if (d.tipo === 'hecho') return d.bien ? 'llego' : 'conProblema'
+  return ({ 'por-confirmar': 'porConfirmar', cerrado: 'noLlego', 'sin-saber': 'noSabemos', olvidado: undefined } as const)[d.tipo]
+}
 
 /**
  * Los avisos de `guardadoSeguro.ts`, en un solo lugar para todas las pantallas (hz:dffff673:D9).
  *
- * Muchas dicen un «No se pudo guardar» fijo, con o sin el motivo abajo: con «no sabemos si llegó», eso invita a repetir lo que quizá ya se guardó.
- * El error que la pantalla enseña por ese guardado se cambia por el motivo. Si medio segundo después no está en la página, se dice aquí.
+ * Mientras no se sepa si se guardó hay UN aviso que se queda, y al saberse se cambia por lo que pasó. Muchas pantallas dicen un «No se pudo guardar»
+ * fijo: ese aviso es el que dice la verdad, y si tocan «Guardar» otra vez no se hace doble. Si algo no se mandó y medio segundo después el motivo no
+ * está en la página, se dice aquí.
  */
 export function avisarDeGuardados(qc: QueryClient) {
   // Como aviso y no en la franja de arriba: ésa queda detrás de las ventanas, que es donde casi siempre se está guardando.
@@ -29,24 +30,16 @@ export function avisarDeGuardados(qc: QueryClient) {
     if (guardados.estado().tarda) tarda ??= toast({ title: i18n.t('guardado.tarda'), duration: Infinity })
     else if (tarda) tarda = void tarda.dismiss()
   })
-  /** El motivo del que acaba de fallar, mientras su pantalla lo enseña. */
-  let reciente: string | undefined
   guardados.alFallar(mensaje => {
-    reciente = mensaje
     setTimeout(() => {
-      reciente = undefined
       if (!document.body.textContent?.includes(mensaje)) toast({ title: mensaje, variant: 'destructive' })
     }, YA_LO_DIJO_MS)
   })
 
-  corregirAvisos(aviso => {
-    const { title, description, variant } = aviso
-    const dicho = MOTIVOS.map(motivo => i18n.t(`guardado.${motivo}`)).find(motivo => `${title} ${description}`.includes(motivo))
-    // Con algo más que el motivo («Café: …»), la pantalla sabe más que nosotros.
-    const nuestro = dicho ? (description === dicho ? dicho : undefined) : variant === 'destructive' ? reciente : undefined
-    if (dicho || nuestro) reciente = undefined
-    return nuestro ? { ...aviso, title: nuestro, description: undefined } : aviso
-  })
+  // La pantalla repite la duda con su propio título («No se guardó el cambio»): sobra, el aviso que se queda ya lo dice bien.
+  callarAvisos(({ title, description }) =>
+    (['POR_CONFIRMAR', 'SIN_SABER'] as const).some(duda => (description ?? title) === i18n.t(`guardado.${duda}`)),
+  )
 
   /** Uno por cada cosa que decir, con todos los guardados de los que habla: tres que sí llegaron no tapan al que no. */
   const dichos = new Map<Texto, { de: Desenlace[]; aviso: ReturnType<typeof toast> }>()
@@ -61,7 +54,8 @@ export function avisarDeGuardados(qc: QueryClient) {
     const aviso = toast({
       title: i18n.t(`guardado.${texto}`, { count, hora: [...new Set(horas)].join(', ') }),
       description: (count === 1 && 'mensaje' in de[0] && de[0].mensaje) || i18n.t(`guardado.${texto}Descripcion`, { count }),
-      variant: texto === 'llego' ? undefined : 'destructive',
+      // Quedarse sin conexión no es un error.
+      variant: texto === 'llego' || texto === 'porConfirmar' ? undefined : 'destructive',
       // Llega solo, minutos después de haber tocado «Guardar»: se queda hasta que la persona lo cierre.
       duration: Infinity,
       fijo: true,
@@ -83,9 +77,12 @@ export function avisarDeGuardados(qc: QueryClient) {
 
   let releer: ReturnType<typeof setTimeout> | undefined
   guardados.alSaberse(d => {
+    const dudas = dichos.get('porConfirmar')?.de ?? []
+    const siguen = dudas.filter(o => o.lugar !== d.lugar || o.desde !== d.desde)
+    if (siguen.length < dudas.length) decir('porConfirmar', siguen)
     const texto = queDecir(d)
-    decir(texto, [...(dichos.get(texto)?.de ?? []), d])
-    if (d.tipo === 'cerrado') return
+    if (texto) decir(texto, [...(dichos.get(texto)?.de ?? []), d])
+    if (d.tipo !== 'hecho' && d.tipo !== 'sin-saber') return
     // Pudo cambiar algo que ya está en pantalla.
     clearTimeout(releer)
     releer = setTimeout(() => ponerAlDia(qc), JUNTOS_MS)

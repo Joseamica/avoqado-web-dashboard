@@ -42,7 +42,17 @@ describe('aviso cuando no se guarda lo que la persona tocó', () => {
     await waitFor(() => expect(m.toast).toHaveBeenCalledWith(elAviso))
     expect(await screen.findByText('newHome.setup.dismiss')).toBeInTheDocument()
     expect(m.toast).toHaveBeenCalledTimes(1)
-    expect(m.set).toHaveBeenLastCalledWith('v1', expect.any(String), expect.anything(), false) // lo pidió la persona: no va de fondo
+    expect(m.set).toHaveBeenLastCalledWith('v1', expect.any(String), expect.anything(), undefined) // lo pidió la persona: va protegido
+  })
+
+  // Codex código r4 #2: con la sesión vencida a medio averiguar decía «No se pudo guardar» sin saberlo. Eso ya lo dice el panel.
+  it('si el panel todavía lo está averiguando, no dice que no se guardó', async () => {
+    m.set.mockRejectedValue({ response: { status: 401, data: { code: 'GUARDADO_POR_CONFIRMAR', message: 'x' } } })
+    pintar(<HomeSetupChecklist />)
+    fireEvent.click(await screen.findByText('newHome.setup.dismiss'))
+    await waitFor(() => expect(m.set).toHaveBeenCalled())
+    expect(await screen.findByText('newHome.setup.dismiss')).toBeInTheDocument()
+    expect(m.toast).not.toHaveBeenCalled()
   })
 
   // Cada guardado manda la lista entera: dos encimados dejan en pantalla (o en el servidor) lo que no es.

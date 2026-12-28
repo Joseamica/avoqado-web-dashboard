@@ -184,6 +184,18 @@ describe('ProductGroupDialog', () => {
     expect(avisos.toast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive', title: 'variantesTabla.algunasFallaron' }))
   })
 
+  // Codex código r4 #2: «1 variante no se guardó» sin saberlo.
+  it('si de la única que se mandó todavía no se sabe, su renglón lo dice y no se cuenta como fallada', async () => {
+    menu.updateProduct.mockRejectedValue({
+      response: { status: 503, data: { code: 'GUARDADO_POR_CONFIRMAR', message: 'No pudimos confirmar si se guardó.' } },
+    })
+    pintar()
+    fireEvent.change(await screen.findByLabelText('variantesTabla.precio'), { target: { value: '249' } })
+    fireEvent.click(screen.getByRole('button', { name: 'variantesTabla.guardar' }))
+    expect(await screen.findByText('No pudimos confirmar si se guardó.')).toBeInTheDocument()
+    expect(avisos.toast).not.toHaveBeenCalled()
+  })
+
   it('un error del catálogo maestro no felicita ni marca el renglón (su aviso ya salió)', async () => {
     maestro.atrapa = true
     menu.updateProduct.mockRejectedValue({ response: { status: 409, data: { code: 'MASTER_CATALOG_LOCKED' } } })

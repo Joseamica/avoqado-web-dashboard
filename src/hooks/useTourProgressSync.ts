@@ -84,13 +84,16 @@ export function useTourProgressSync(): void {
       // (ej: el cache se hidrató del backend y los listeners disparan
       // como "write").
       if (prev.lastStepIndex === index) return
-      setValueRef.current({
-        ...current,
-        steps: {
-          ...current.steps,
-          [stepId]: { ...prev, lastStepIndex: index },
+      setValueRef.current(
+        {
+          ...current,
+          steps: {
+            ...current.steps,
+            [stepId]: { ...prev, lastStepIndex: index },
+          },
         },
-      })
+        { solo: true },
+      )
     }
 
     const unsubscribe = subscribeTourProgressWrites((stepId, index) => {

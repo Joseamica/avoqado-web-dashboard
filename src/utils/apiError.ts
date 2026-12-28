@@ -1,4 +1,5 @@
 import i18n from 'i18next'
+import { motivoDelPanel } from '@/lib/sinRespuestaClara'
 
 /**
  * El 403 de `checkPermission` del SERVIDOR (falta un permiso), dicho en palabras; `undefined` si el rechazo es otro (hz:446f6f48:D6).
@@ -56,5 +57,5 @@ export function mensajeDelServidor4xx(err: unknown): string | undefined {
   const r = (err as { response?: { status?: unknown; data?: { message?: unknown } } } | null | undefined)?.response
   const m = faltaPermiso(err) ?? r?.data?.message
   const es4xx = typeof r?.status === 'number' && r.status >= 400 && r.status < 500
-  return es4xx && typeof m === 'string' && m.trim() !== '' ? m : undefined
+  return motivoDelPanel(err) ?? (es4xx && typeof m === 'string' && m.trim() !== '' ? m : undefined)
 }

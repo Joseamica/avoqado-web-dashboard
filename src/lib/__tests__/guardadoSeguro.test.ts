@@ -98,6 +98,7 @@ let servidor: Servidor
 let seguro: ReturnType<typeof crearGuardadoSeguro>
 let api: ReturnType<typeof axios.create>
 let sabidos: Desenlace[]
+let dudas: Desenlace[]
 let alcanzable: ReturnType<typeof vi.fn<(si: boolean) => void>>
 let sinSesion: ReturnType<typeof vi.fn<(r: AxiosResponse) => void>>
 let abiertos = 0
@@ -105,6 +106,7 @@ let vivo = 0
 
 const abrirPanel = ({ otraPestana = false } = {}) => {
   const suyos: Desenlace[] = (sabidos = [])
+  const susDudas: Desenlace[] = (dudas = [])
   alcanzable = vi.fn()
   sinSesion = vi.fn()
   if (!otraPestana) vivo = ++abiertos // al recargar, lo que hacía la página anterior muere con ella
@@ -116,7 +118,7 @@ const abrirPanel = ({ otraPestana = false } = {}) => {
     alcanzable,
     sinSesion,
   })
-  seguro.alSaberse(d => suyos.push(d))
+  seguro.alSaberse(d => (d.tipo === 'por-confirmar' ? susDudas : suyos).push(d))
   api = axios.create({ adapter: seguro.adaptador })
 }
 /** La promesa, sin que un rechazo se quede suelto mientras corre el reloj. */
@@ -260,6 +262,8 @@ describe('más de 45 s sin saber', () => {
     servidor.red = true
     await pasan(31)
     expect(sabidos).toMatchObject([{ tipo: 'hecho', bien: true, desde: expect.any(Number), lugar: `post ${DESCUENTOS}` }])
+    // El mismo del que se dijo «no pudimos confirmar»: así ese aviso se cambia por éste.
+    expect(dudas).toEqual([{ tipo: 'por-confirmar', desde: sabidos[0].desde, lugar: sabidos[0].lugar }])
     expect([servidor.hechas.length, seguro.estado().pendiente, sessionStorage.length]).toEqual([1, false, 0])
   })
 

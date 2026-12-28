@@ -60,40 +60,75 @@ afterEach(async () => {
 const desde = new Date(2026, 11, 27, 15, 42).getTime()
 const lugar = 'post /x'
 
+const saberse = async (...ds: Array<Record<string, unknown>>) => {
+  act(() => ds.forEach(d => m.sabe({ desde, lugar, ...d } as Desenlace)))
+  await pasan(0)
+}
+
 describe('al soltar la pantalla', () => {
   const MOTIVO = 'No pudimos confirmar si se guardó. En cuanto vuelva la conexión te avisamos.'
+  const DUDA = /^No pudimos confirmar si tu cambio se guardó \(0?3:42.*\)En cuanto vuelva la conexión te avisamos\.$/
+
+  it('un solo aviso, que se queda mientras no se sepa; al saberse se cambia por lo que pasó', async () => {
+    await saberse({ tipo: 'por-confirmar' })
+    act(() => void toast({ title: 'No se guardó el cambio', description: MOTIVO, variant: 'destructive' })) // el de la pantalla
+    await pasan(10 * 60_000)
+    expect(avisos()).toEqual([expect.stringMatching(DUDA)])
+    await saberse({ tipo: 'hecho', bien: true })
+    await pasan(1000)
+    expect(avisos()).toEqual([expect.stringMatching(/^Tu cambio sí llegó/)])
+  })
+
+  it('dos por confirmar y se sabe de uno: el otro sigue', async () => {
+    await saberse({ tipo: 'por-confirmar', lugar: 'put /a' }, { tipo: 'por-confirmar', lugar: 'put /b', desde: desde + 60_000 })
+    expect(avisos()).toEqual([expect.stringMatching(/^No pudimos confirmar si 2 cambios se guardaron/)])
+    await saberse({ tipo: 'cerrado', lugar: 'put /a' })
+    await pasan(1000)
+    expect(avisos().sort()).toEqual([
+      expect.stringMatching(/^No pudimos confirmar si tu cambio.*3:43/),
+      expect.stringMatching(/^Tu cambio no llegó.*3:42/),
+    ])
+  })
+
+  it('era de otra persona: se quita y no se dice en qué quedó', async () => {
+    await saberse({ tipo: 'por-confirmar' }, { tipo: 'olvidado' })
+    await pasan(1000)
+    expect(avisos()).toEqual([])
+  })
+
+  // Codex código r4 #1: el aviso se corregía por cercanía en el tiempo, y se llevaba el rechazo de otro proveedor.
+  it('🔴 lo que dicen otros avisos en ese instante no se toca', async () => {
+    act(() => {
+      m.sabe({ desde, lugar, tipo: 'por-confirmar' })
+      toast({ title: 'No se guardó el precio de Lala', description: 'El precio ahora es $26', variant: 'destructive' })
+      toast({
+        title: 'No sabemos si se guardó el precio de Alpura',
+        description: 'Ábrelo otra vez para ver cuál quedó',
+        variant: 'destructive',
+      })
+    })
+    await pasan(1000)
+    expect(avisos().sort()).toEqual([
+      expect.stringMatching(DUDA),
+      'No sabemos si se guardó el precio de AlpuraÁbrelo otra vez para ver cuál quedó',
+      'No se guardó el precio de LalaEl precio ahora es $26',
+    ])
+  })
+})
+
+describe('al no mandarse', () => {
+  const MOTIVO = 'Lo que habías mandado antes sí llegó, así que esto no se mandó.'
   it('🔴 la pantalla sólo dijo «Error» (o nada): el motivo lo dice el panel', async () => {
     m.falla(MOTIVO)
     await pasan(1000)
     expect(avisos()).toEqual([MOTIVO])
   })
 
-  // Codex código r3 #3A: «No se guardó el cambio» arriba y «No pudimos confirmar si se guardó» abajo. Ninguna pantalla tiene que saberlo.
-  it.each([
-    ['lee el motivo y le pone su título', { title: 'No se guardó el cambio', description: MOTIVO, variant: 'destructive' as const }],
-    ['no lee el motivo', { title: 'Error', description: 'No se pudo guardar. Intenta de nuevo.', variant: 'destructive' as const }],
-    ['ya lo dice sola', { title: MOTIVO, variant: 'destructive' as const }],
-  ])('la pantalla %s: se ve una sola cosa, y es la verdad', async (_como, aviso) => {
+  it('la pantalla ya enseña el motivo: no se repite', async () => {
+    act(() => void toast({ title: 'Error', description: MOTIVO }))
     m.falla(MOTIVO)
-    act(() => void toast(aviso))
     await pasan(1000)
-    expect(avisos()).toEqual([MOTIVO])
-  })
-
-  it('un aviso que dice algo más que el motivo se queda como está', async () => {
-    m.falla(MOTIVO)
-    act(() => void toast({ title: 'Se guardaron 3 de 5', description: `Café: ${MOTIVO}`, variant: 'destructive' }))
-    await pasan(1000)
-    expect(avisos()).toEqual([`Se guardaron 3 de 5Café: ${MOTIVO}`])
-  })
-
-  it('los avisos de otra cosa no cambian: ni lo que salió bien, ni un error de después', async () => {
-    m.falla(MOTIVO)
-    act(() => void toast({ title: 'Producto creado' }))
-    await pasan(1000)
-    act(() => void toast({ title: 'No se pudo borrar', description: 'Tiene ventas', variant: 'destructive' }))
-    await pasan(0)
-    expect(avisos().sort()).toEqual([MOTIVO, 'No se pudo borrarTiene ventas'])
+    expect(avisos()).toEqual([`Error${MOTIVO}`])
   })
 })
 
@@ -113,11 +148,6 @@ it('mientras tarda lo dice una vez, y lo quita al terminar', async () => {
 })
 
 describe('al saberse en qué quedó', () => {
-  const saberse = async (...ds: Array<Record<string, unknown>>) => {
-    act(() => ds.forEach(d => m.sabe({ desde, lugar, ...d } as Desenlace)))
-    await pasan(0)
-  }
-
   it.each([
     [{ tipo: 'hecho', bien: true }, /^Tu cambio sí llegó \(0?3:42.*\)Revisa que haya quedado completo antes de repetirlo\.$/],
     [{ tipo: 'hecho', bien: false, mensaje: 'Ese nombre ya existe' }, /^Hubo un problema con tu cambio \(0?3:42.*\)Ese nombre ya existe$/],

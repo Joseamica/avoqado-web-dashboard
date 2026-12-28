@@ -103,6 +103,18 @@ describe('StoreCreditSection (ficha del cliente)', () => {
     expect(await screen.findByText('storeCredit.notAllowed')).toBeInTheDocument()
   })
 
+  it('si el panel todavía averigua si se guardó, dice eso y no que falló', async () => {
+    change.mockRejectedValue({
+      response: { status: 503, data: { code: 'GUARDADO_POR_CONFIRMAR', message: 'No pudimos confirmar si se guardó.' } },
+    })
+    const user = userEvent.setup()
+    wrap(<StoreCreditSection venueId="v1" customerId="c1" storeCredit={CON_SALDO} />)
+    await user.click(screen.getByRole('button', { name: 'storeCredit.change' }))
+    await user.type(screen.getByLabelText('storeCredit.newPhone'), '5512344321')
+    await user.click(screen.getByRole('button', { name: 'storeCredit.save' }))
+    expect(await screen.findByText('No pudimos confirmar si se guardó.')).toBeInTheDocument()
+  })
+
   it('congelado: «Saldo a favor congelado» con la razón, no «$0»', () => {
     wrap(<StoreCreditSection venueId="v1" customerId="c1" storeCredit={{ ...CON_SALDO, balanceCents: 0, blocked: true }} />)
     expect(screen.getByText('storeCredit.blocked')).toBeInTheDocument()

@@ -101,6 +101,19 @@ it('retains the draft after 409 and performs no automatic retry', async () => {
   expect(save).toHaveBeenCalledTimes(1)
   expect(screen.getByRole('button', { name: 'save' })).toBeDisabled()
 })
+// Codex código r4 #2: «No pudimos guardar los tiempos… inténtalo de nuevo» de algo que quizá sí se guardó.
+it('si el panel todavía averigua si se guardó, dice eso y conserva el borrador', async () => {
+  save.mockRejectedValueOnce({
+    response: { status: 503, data: { code: 'GUARDADO_POR_CONFIRMAR', message: 'No pudimos confirmar si se guardó.' } },
+  })
+  renderPage()
+  await userEvent.click(await screen.findByRole('button', { name: 'customize' }))
+  await userEvent.type(screen.getByRole('textbox', { name: 'courseName 2' }), ' nueva')
+  await userEvent.click(screen.getByRole('button', { name: 'save' }))
+  expect(await screen.findByText('No pudimos confirmar si se guardó.')).toBeInTheDocument()
+  expect(screen.queryByText('saveError')).not.toBeInTheDocument()
+  expect(screen.getByRole('textbox', { name: 'courseName 2' })).toHaveValue('Principales nueva')
+})
 it('requires confirmation to restore inheritance and sends null with own revision', async () => {
   renderPage(true, { ...catalog, hasOwnConfiguration: true, source: 'VENUE', revision: 'v:4' })
   await userEvent.click(await screen.findByRole('button', { name: 'restore' }))

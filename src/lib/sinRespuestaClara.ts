@@ -9,6 +9,14 @@ export function sinRespuestaClara(error: unknown): boolean {
   return typeof respuesta?.data?.message !== 'string' || respuesta.data.error === 'IDEMPOTENCY_IN_FLIGHT'
 }
 
+type RespuestaDelPanel = { response?: { data?: { code?: unknown; message?: string } } } | null | undefined
+
+/** Lo que dice el panel de un guardado que averiguó él (`guardadoSeguro.ts`); de cualquier otro error, nada. Va en lugar de un «No se pudo guardar» fijo. */
+export function motivoDelPanel(error: unknown): string | undefined {
+  const data = (error as RespuestaDelPanel)?.response?.data
+  return typeof data?.code === 'string' && data.code.startsWith('GUARDADO_') ? data.message : undefined
+}
+
 /** No hubo respuesta, y lo que contestó `guardadoSeguro.ts` es que todavía no se sabe si se guardó. Un 5xx del SERVIDOR no entra aquí. */
 export function guardadoSinConfirmar(error: unknown): boolean {
   const respuesta = (error as { response?: { data?: { code?: unknown } } }).response

@@ -12,6 +12,7 @@ import { Label } from '@/components/ui/label'
 import { PermissionGate } from '@/components/PermissionGate'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
+import { motivoDelPanel } from '@/lib/sinRespuestaClara'
 import { changeStoreCreditPhone } from '@/services/giftCard.service'
 import { limpiarTelefono } from '@/pages/GiftCards/giftCardText'
 import type { Customer } from '@/types/customer'
@@ -55,7 +56,7 @@ export function StoreCreditSection({
           ? t('storeCredit.outdated')
           : code === 'STORE_CREDIT_PHONE_NOT_ALLOWED'
             ? t('storeCredit.notAllowed')
-            : t('storeCredit.error'),
+            : (motivoDelPanel(err) ?? t('storeCredit.error')),
       )
       // Tras CUALQUIER error se relee la ficha: lo que se ve debe ser lo que hay (y el siguiente intento lleva los 4 vigentes).
       void queryClient.invalidateQueries({ queryKey: ['customer', venueId, customerId] })

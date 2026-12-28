@@ -54,12 +54,15 @@ const ANOTADOS = 'guardados-pendientes'
 
 type Mando = 'primero' | 'otra-vez' | 'pregunta'
 type Veredicto = { tipo: 'hecho'; respuesta: AxiosResponse } | { tipo: 'cerrado' | 'sin-saber' | 'ajeno' | 'version-anterior' }
-/** En qué quedó un guardado cuya pantalla ya se había soltado; `desde`: cuándo se tocó «Guardar»; `lugar`: método y dirección. */
+/**
+ * Qué se sabe de un guardado cuya pantalla ya se soltó: primero `por-confirmar`, y luego en qué quedó (`olvidado`: era de otra persona, a ésta no
+ * se le cuenta). `desde`: cuándo se tocó «Guardar»; `lugar`: método y dirección.
+ */
 export type Desenlace = { desde: number; lugar: string } & (
-  { tipo: 'hecho'; bien: boolean; mensaje?: string } | { tipo: 'cerrado' | 'sin-saber' }
+  { tipo: 'hecho'; bien: boolean; mensaje?: string } | { tipo: 'cerrado' | 'sin-saber' | 'por-confirmar' | 'olvidado' }
 )
 
-type Motivo = 'POR_CONFIRMAR' | 'NO_LLEGO' | 'SIN_SABER' | 'ANTERIOR_LLEGO' | 'ANTERIOR_EN_CURSO' | 'SIN_CONEXION'
+type Motivo = 'POR_CONFIRMAR' | 'NO_LLEGO' | 'SIN_SABER' | 'ANTERIOR_LLEGO' | 'ANTERIOR_SIN_SABER' | 'ANTERIOR_EN_CURSO' | 'SIN_CONEXION'
 
 interface Pendiente {
   numero: string
@@ -122,11 +125,12 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
   function falla(motivo: Motivo, config: InternalAxiosRequestConfig): AxiosError {
     const data = cuerpoDe(motivo)
     const { message } = data
-    alFallar.forEach(fn => fn(message))
     // «No se guardó» o «esto no se mandó» es un no; con las otras dos no se sabe, y muchas pantallas lo distinguen por el 5xx.
-    const status = motivo === 'POR_CONFIRMAR' || motivo === 'SIN_SABER' ? 503 : 424
+    const duda = motivo === 'POR_CONFIRMAR' || motivo === 'SIN_SABER'
+    if (!duda) alFallar.forEach(fn => fn(message)) // de las dudas ya va su aviso, por `alSaberse`
+    const status = duda ? 503 : 424
     const response = { status, statusText: '', headers: {}, config, data } as AxiosResponse
-    return new AxiosError(message, status === 503 ? AxiosError.ERR_BAD_RESPONSE : AxiosError.ERR_BAD_REQUEST, config, undefined, response)
+    return new AxiosError(message, duda ? AxiosError.ERR_BAD_RESPONSE : AxiosError.ERR_BAD_REQUEST, config, undefined, response)
   }
 
   function anotar() {
@@ -260,9 +264,10 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
     anotar()
   }
 
-  function contar({ desde, lugar }: Pendiente, v: Veredicto) {
-    if (v.tipo === 'ajeno' || v.tipo === 'version-anterior') return // de otra persona: no se le cuenta a ésta
-    const d: Desenlace = v.tipo === 'hecho' ? { desde, lugar, tipo: 'hecho', ...comoSalio(v.respuesta) } : { desde, lugar, tipo: v.tipo }
+  function contar({ desde, lugar }: Pendiente, v: Veredicto | { tipo: 'por-confirmar' }) {
+    const tipo = v.tipo === 'ajeno' || v.tipo === 'version-anterior' ? 'olvidado' : v.tipo
+    const d: Desenlace =
+      v.tipo === 'hecho' ? { desde, lugar, tipo: 'hecho', ...comoSalio(v.respuesta) } : ({ desde, lugar, tipo } as Desenlace)
     interesados.forEach(fn => fn(d))
   }
 
@@ -274,7 +279,7 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
     const vs = await Promise.race([Promise.all(anteriores.map(p => p.fin)), espera(PLAZO_DE_LA_PREGUNTA_MS)])
     if (!vs) throw falla(anteriores.some(p => p.sinRed) ? 'SIN_CONEXION' : 'ANTERIOR_EN_CURSO', config)
     if (vs.some(v => v.tipo === 'hecho')) throw falla('ANTERIOR_LLEGO', config)
-    if (vs.some(v => v.tipo === 'sin-saber')) throw falla('SIN_SABER', config)
+    if (vs.some(v => v.tipo === 'sin-saber')) throw falla('ANTERIOR_SIN_SABER', config)
   }
 
   async function guardar(config: InternalAxiosRequestConfig, lugar: string): Promise<AxiosResponse> {
@@ -293,7 +298,11 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
       quitar(p)
     })
     return new Promise((ok, mal) => {
-      p.soltar = r => (r ? entregar(r, config, ok, mal) : mal(falla('POR_CONFIRMAR', config)))
+      p.soltar = r => {
+        if (r) return entregar(r, config, ok, mal)
+        contar(p, { tipo: 'por-confirmar' })
+        mal(falla('POR_CONFIRMAR', config))
+      }
       p.fin.then(v => {
         if (p.soltado) return contar(p, v)
         if (v.tipo === 'version-anterior') {
@@ -357,7 +366,7 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
       alCambiar.add(fn)
       return () => void alCambiar.delete(fn)
     },
-    /** Lo que se le contestó a una pantalla cuyo guardado se perdió. */
+    /** Por qué no se mandó o no llegó, dicho a la pantalla que espera. */
     alFallar: (fn: (mensaje: string) => void) => {
       alFallar.add(fn)
       return () => void alFallar.delete(fn)
@@ -367,7 +376,7 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
       alIntentar.add(fn)
       return () => void alIntentar.delete(fn)
     },
-    /** En qué quedó lo que la pantalla ya había soltado, o que no se sabe. */
+    /** Qué se sabe de lo que la pantalla ya soltó, o que no se va a saber. */
     alSaberse: (fn: (d: Desenlace) => void) => {
       interesados.add(fn)
       return () => void interesados.delete(fn)
