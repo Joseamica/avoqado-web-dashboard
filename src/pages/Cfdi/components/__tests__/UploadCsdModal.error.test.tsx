@@ -167,7 +167,7 @@ describe('UploadCsdModal · desde el toque no se cierra', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
-  it('si sale mientras lee los archivos, ya no se manda', async () => {
+  it.each(['cierra la ventana', 'se va a otra página'])('si %s mientras lee los archivos, ya no se manda', async como => {
     let leer: () => void = () => {}
     const leidos = new Promise<void>(r => (leer = r))
     class Lector {
@@ -180,10 +180,11 @@ describe('UploadCsdModal · desde el toque no se cierra', () => {
     vi.stubGlobal('FileReader', Lector)
     const manda = vi.fn(() => Promise.resolve({}))
     subida = manda
-    const { rerender } = render(<UploadCsdModal open onClose={() => {}} emisor={emisor} />, conQuery)
+    const { rerender, unmount } = render(<UploadCsdModal open onClose={() => {}} emisor={emisor} />, conQuery)
     llenar()
     fireEvent.click(subir())
-    rerender(<UploadCsdModal open={false} onClose={() => {}} emisor={emisor} />)
+    if (como === 'cierra la ventana') rerender(<UploadCsdModal open={false} onClose={() => {}} emisor={emisor} />)
+    else unmount()
     await act(async () => leer())
     await act(async () => {})
     expect(manda).not.toHaveBeenCalled()

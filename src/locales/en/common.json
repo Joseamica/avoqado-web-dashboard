@@ -6,6 +6,7 @@
   "search": "Search...",
   "cancel": "Cancel",
   "close": "Close",
+  "stillSaving": "Still in progress. You can close this window, but what you already sent won't be canceled.",
   "done": "Done",
   "send": "Send",
   "sending": "Sending...",

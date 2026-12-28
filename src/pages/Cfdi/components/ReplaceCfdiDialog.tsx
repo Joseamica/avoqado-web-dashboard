@@ -190,7 +190,7 @@ export function ReplaceCfdiDialog({ cfdi, onOpenChange }: ReplaceCfdiDialogProps
             </div>
 
             <AlertDialogFooter>
-              <AlertDialogCancel disabled={replaceMutation.isPending}>{t('replaceDialog.cancel')}</AlertDialogCancel>
+              <AlertDialogCancel>{t('replaceDialog.cancel')}</AlertDialogCancel>
               <Button onClick={handleConfirm} disabled={replaceMutation.isPending || corregidaEnDuda || formaOcupada}>
                 {replaceMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 {yaTimbrada ? t('replaceDialog.finishConfirm') : t('replaceDialog.confirm')}

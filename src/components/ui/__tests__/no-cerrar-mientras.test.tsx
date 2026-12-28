@@ -135,20 +135,24 @@ it('una ventana encima no traba la de abajo, y fuera de una ventana no hace nada
   expect(cambiar).toHaveBeenCalledWith(false)
 })
 
-it('nadie se queda encerrado: a los 15 s se puede salir, también si la espera no termina nunca', () => {
+it('nadie se queda encerrado: a los 30 s se puede salir y dice que lo mandado sigue, aunque la espera no termine nunca', () => {
   vi.useFakeTimers()
   try {
     render(<Pantalla cual="Dialog" />)
     act(() => guardar(true))
-    act(() => vi.advanceTimersByTime(14_900))
+    act(() => vi.advanceTimersByTime(29_900))
     expect(cerrar()).toBeDisabled()
+    expect(screen.queryByRole('status')).toBeNull()
     act(() => vi.advanceTimersByTime(200))
     expect(cerrar()).toBeEnabled()
+    expect(screen.getByRole('status')).toHaveTextContent('common:stillSaving')
     // Termina y guarda otra vez: vuelve a esperar, y la cuenta no se descuadra.
     act(() => guardar(false))
     expect(cerrar()).toBeEnabled()
+    expect(screen.queryByRole('status')).toBeNull()
     act(() => guardar(true))
     expect(cerrar()).toBeDisabled()
+    expect(screen.queryByRole('status')).toBeNull()
   } finally {
     vi.useRealTimers()
   }

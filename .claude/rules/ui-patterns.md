@@ -71,7 +71,8 @@ Everything else (create forms, edit forms, file uploads, wizards, detail views) 
 A window with typed data that closes itself on success needs one line inside it: `<NoCerrarMientras guarda={mutation.isPending} />` (`src/components/ui/no-cerrar-mientras.tsx`).
 Without it, on a slow connection the user closes it, opens another one, and the first response closes the second one and loses what was typed (hz:fefe1a4f:D4).
 A hand-made «Cancelar» (`onClick={() => setOpen(false)}`) also takes `disabled={mutation.isPending}`. Not for imports, exports, photo uploads or auto-saving switches.
-The lock lasts at most 15 s, so nobody gets trapped by a request that never answers.
+The lock lasts at most 30 s, so nobody gets trapped by a request that never answers; then the window says that leaving doesn't cancel what was sent.
+In an `AlertDialog` don't add `disabled={isPending}` to `AlertDialogCancel`: the lock already handles it, and there is no ✕ to leave once it expires.
 
 ### Form Pattern Inside FullScreenModal
 

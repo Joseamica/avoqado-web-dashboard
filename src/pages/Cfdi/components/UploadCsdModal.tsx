@@ -48,7 +48,6 @@ export function UploadCsdModal({ open, onClose, emisor }: UploadCsdModalProps) {
   // Cada vez que se abre es otra captura: lo que conteste la anterior ya no la toca.
   const apertura = useRef(0)
   useEffect(() => {
-    apertura.current++
     if (open) {
       setSubiendo(false)
       setCerFile(null)
@@ -57,6 +56,7 @@ export function UploadCsdModal({ open, onClose, emisor }: UploadCsdModalProps) {
       setIlegible(false)
       reset() // ni el rechazo de la vez anterior ni su respuesta tardía llegan a ésta
     }
+    return () => void (apertura.current += 1) // también al irse a otra página
   }, [open, reset])
 
   const canSubmit = !subiendo && !!cerFile && !!keyFile && password.length > 0

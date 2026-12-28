@@ -99,7 +99,7 @@ export function CancelCfdiDialog({ cfdi, onOpenChange }: CancelCfdiDialogProps) 
         </div>
 
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={cancelMutation.isPending}>{t('cancelDialog.cancel')}</AlertDialogCancel>
+          <AlertDialogCancel>{t('cancelDialog.cancel')}</AlertDialogCancel>
           <Button variant="destructive" onClick={handleConfirm} disabled={!canSubmit}>
             {cancelMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             {t('cancelDialog.confirm')}

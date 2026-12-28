@@ -6,6 +6,7 @@
   "search": "Buscar...",
   "cancel": "Cancelar",
   "close": "Cerrar",
+  "stillSaving": "Sigue en curso. Puedes cerrar esta ventana, pero lo que ya mandaste no se cancela.",
   "done": "Listo",
   "send": "Enviar",
   "sending": "Enviando...",
