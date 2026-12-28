@@ -1,4 +1,23 @@
 {
+  "trialChat": {
+    "title": "Avoqado con ChatGPT o Claude",
+    "question": "¿A qué hora vendí más ayer?",
+    "watch": "Ver ejemplo · 18 s",
+    "hide": "Minimizar invitación",
+    "transcript": "Ejemplo de una cafetería. Ayer vendió más de 10 a 11 de la mañana. El latte fue el más vendido y conviene reponer leche y café.",
+    "loading": "Cargando video…",
+    "error": "No se pudo cargar el video. Puedes ver los pasos para conectarte o volver a intentarlo.",
+    "retry": "Reintentar",
+    "connect": "Conectarme",
+    "connectTitle": "Conecta tu negocio",
+    "choose": "Elige dónde quieres consultar tus datos.",
+    "chatgpt": "Abre las apps de ChatGPT, busca Avoqado y toca «Conectar».",
+    "claude": "Abre Avoqado en Claude y toca «Conectar». También puedes buscarlo en Personalizar → Conectores.",
+    "authorize": "Revisa la cuenta y los permisos en Avoqado. Si estás de acuerdo, confirma la conexión.",
+    "ask": "Vuelve al chat y pregunta «¿Qué sucursales tengo en Avoqado?». Funciona aunque todavía no tengas ventas.",
+    "open": "Abrir {{provider}}",
+    "help": "Si no aparece tu cuenta, entra al panel de Avoqado en el mismo navegador y vuelve a intentarlo."
+  },
   "mcpAnnouncement": {
     "title": "Novedad: conecta Avoqado a tu IA",
     "body": "Usa Claude, ChatGPT u otra IA para preguntarle a tu negocio en lenguaje natural — «¿cómo van mis ventas?», «cancela la reserva de las 8».",
