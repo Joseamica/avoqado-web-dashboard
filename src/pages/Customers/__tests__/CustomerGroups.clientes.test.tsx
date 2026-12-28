@@ -249,7 +249,7 @@ describe('Editar un grupo de más de 100', () => {
 
   it('una lectura de antes, que llega al volver a abrir, no se usa', async () => {
     let soltar = () => {}
-    const vieja = servidor({ customerGroupId: 'g1', page: 1, pageSize: 100 })
+    const vieja = servidor({ customerGroupId: 'g1', page: '1', pageSize: '100' })
     red.clientes.mockImplementationOnce(() => new Promise(ok => (soltar = () => ok(vieja))))
     pintar()
     const abrir = async () => {

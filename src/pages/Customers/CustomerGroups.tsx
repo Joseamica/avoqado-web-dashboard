@@ -417,10 +417,11 @@ function CustomerGroupForm({ venueId, group, onSuccess }: CustomerGroupFormProps
         groupId = createdId.current = (await customerService.createCustomerGroup(venueId, data)).id
       }
       const toSave = changed.filter(c => c.inGroup !== c.was || sent.current.has(c.customer.id))
-      const send = (move: typeof customerService.assignCustomersToGroup) => (customerIds: string[]) => {
-        customerIds.forEach(id => sent.current.add(id))
-        return move(venueId, groupId, { customerIds })
-      }
+      const send =
+        (move: (...args: Parameters<typeof customerService.assignCustomersToGroup>) => Promise<unknown>) => (customerIds: string[]) => {
+          customerIds.forEach(id => sent.current.add(id))
+          return move(venueId, groupId, { customerIds })
+        }
       const ids = (inGroup: boolean) => toSave.filter(c => c.inGroup === inGroup).map(c => c.customer.id)
       await inBatches(ids(true), send(customerService.assignCustomersToGroup))
       await inBatches(ids(false), send(customerService.removeCustomersFromGroup))
