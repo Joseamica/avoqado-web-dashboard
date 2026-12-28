@@ -37,7 +37,7 @@ vi.mock('@/services/paymentProvider.service', () => {
     (nombre: string) =>
     async (...args: any[]) => {
       red.llamadas.push([nombre, ...args])
-      if (red.rechazo) throw { response: { data: { message: red.rechazo } } }
+      if (red.rechazo) throw { isAxiosError: true, response: { data: { message: red.rechazo } } }
       return {}
     }
   return {
@@ -132,25 +132,17 @@ describe('estadosDeVersiones', () => {
   })
 })
 
-describe('qué se guarda al editar la que rige', () => {
+describe('qué se guarda al editar el costo que rige', () => {
   const hoy = diaDeVigencia(new Date().toISOString())
   const manana = new Date(Date.parse(hoy) + 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
-  const masIva = { effectiveFrom: HOY, taxRate: '0.08', contractReference: 'C-1', volumePenalty: null }
+  const masIva = { effectiveFrom: HOY, taxRate: '0.08' }
 
   it('una versión nueva conserva lo que el formulario no enseña; lo que sí manda, gana', () => {
     expect(alGuardar(masIva, { effectiveFrom: manana, creditRate: 0.03 })).toEqual({
       nueva: true,
-      datos: { ...masIva, minimumMonthlyVolume: undefined, effectiveFrom: manana, creditRate: 0.03 },
+      datos: { ...masIva, effectiveFrom: manana, creditRate: 0.03 },
     })
     expect(alGuardar(masIva, { effectiveFrom: hoy, taxRate: '0.16' })).toMatchObject({ nueva: true, datos: { taxRate: '0.16' } })
-  })
-
-  it('si ese día ya empieza otra, lo oculto es el de ésa y no el de hoy, se haya guardado en la hora de México o en UTC', () => {
-    for (const effectiveFrom of [PROGRAMADA, '2999-02-01T06:00:00.000Z']) {
-      const suya = { effectiveFrom, taxRate: '0.16', contractReference: null }
-      const { nueva, datos } = alGuardar(masIva, { effectiveFrom: '2999-02-01' }, true, [suya, masIva])
-      expect([nueva, datos]).toEqual([true, { taxRate: '0.16', contractReference: null, effectiveFrom: '2999-02-01' }])
-    }
   })
 
   it('corregirle la fecha a otro día que ya pasó edita su fila: el SERVIDOR no acepta altas en el pasado', () => {
@@ -242,42 +234,115 @@ describe('Plazos de una cuenta (panel)', () => {
 })
 
 describe('Tarifas por Venue', () => {
-  const guardar = async (fecha?: string) => {
+  const T = (clave: string) => `venuePaymentConfig.${clave}`
+  /** Abre el menú de la cuenta primaria y elige una acción. */
+  const elegir = async (accion: string | RegExp, cuenta = /Primaria · cambia el 1 feb 2999/) => {
     pintar(<VenuePricing />)
-    fireEvent.click(await screen.findByText(/Primaria · cambia el 1 feb 2999/))
-    const dia = await waitFor(() => document.querySelector<HTMLInputElement>('input[type="date"]')!)
-    expect(dia.value).toBe('2020-01-01')
-    if (fecha) fireEvent.change(dia, { target: { value: fecha } })
-    fireEvent.submit(document.querySelector('form')!)
+    fireEvent.keyDown((await screen.findByText(cuenta)).closest('button')!, { key: 'Enter' })
+    fireEvent.click(await screen.findByRole('menuitem', { name: accion }))
+    await screen.findByLabelText(new RegExp(T('creditRate')))
+  }
+  const campo = (clave: string) => screen.getByLabelText<HTMLInputElement>(new RegExp(T(clave)))
+  const escribir = (clave: string, valor: string) => fireEvent.change(campo(clave), { target: { value: valor } })
+  const botonGuardar = () => screen.getByRole('button', { name: 'common:save' })
+  const guardar = async () => {
+    fireEvent.click(botonGuardar())
     await waitFor(() => expect(red.llamadas).toHaveLength(1))
     return red.llamadas[0]
   }
 
-  it('abre la de hoy, no la más vieja; con una fecha posterior guarda una nueva en vez de moverla', async () => {
-    const [accion, datos] = await guardar('2999-03-01')
+  it('«Editar la de hoy» corrige ésa, sin poder moverle la fecha, y manda sólo lo que se tocó', async () => {
+    await elegir('Editar la de hoy')
+    expect(document.querySelector('input[type="date"]')).toBeNull()
+    expect(campo('creditRate').value).toBe('3.00')
+    expect(botonGuardar()).toBeDisabled()
+    escribir('creditRate', '3.5')
+    expect(await guardar()).toEqual(['editarTarifa', 'hoy', { creditRate: 0.035 }])
+  })
+
+  it('«Editar la del 1 feb 2999» corrige la programada', async () => {
+    await elegir('Editar la del 1 feb 2999')
+    expect(campo('creditRate').value).toBe('9.00')
+    escribir('debitRate', '8')
+    expect(await guardar()).toEqual(['editarTarifa', 'programada', { debitRate: 0.08 }])
+  })
+
+  it('vaciar un dato lo borra: antes no viajaba y se quedaba el de antes', async () => {
+    red.tarifas[1] = { ...red.tarifas[1], contractReference: 'C-1', monthlyServiceFee: '99.00' }
+    await elegir('Editar la de hoy')
+    escribir('contractReference', '')
+    escribir('monthlyServiceFee', '')
+    expect((await guardar())[2]).toEqual({ contractReference: null, monthlyServiceFee: null })
+  })
+
+  it('el IVA «sin definir» se conserva así mientras nadie toque la casilla', async () => {
+    red.tarifas[1] = { ...red.tarifas[1], includesTax: null }
+    await elegir('Editar la de hoy')
+    escribir('creditRate', '3.5')
+    expect((await guardar())[2]).not.toHaveProperty('includesTax')
+  })
+
+  it('«Programar otra» en un día libre crea una copia de la de hoy con lo que se cambió, también lo que no se ve', async () => {
+    const oculto = { includesTax: false, taxRate: '0.08', contractReference: 'C-1', minimumMonthlyVolume: '1000.00', volumePenalty: '5.00' }
+    red.tarifas[1] = { ...red.tarifas[1], ...oculto }
+    await elegir('Programar otra')
+    expect(botonGuardar()).toBeDisabled()
+    escribir('effectiveFrom', '2999-03-01')
+    escribir('creditRate', '3.5')
+    const [accion, datos] = await guardar()
     expect(accion).toBe('crearTarifa')
-    expect(datos).toMatchObject({ venueId: 'v1', creditRate: 0.03, effectiveFrom: '2999-03-01T00:00:00.000Z' })
+    expect(datos).toMatchObject({ ...oculto, venueId: 'v1', accountType: 'PRIMARY', effectiveFrom: '2999-03-01', creditRate: 0.035, debitRate: 0.03 })
+  })
+
+  it('si ese día ya tiene una, se abre ésa y se corrige; al volver a un día libre sigue lo que se había tecleado', async () => {
+    await elegir('Programar otra')
+    escribir('effectiveFrom', '2999-03-12')
+    escribir('creditRate', '3.5')
+    escribir('effectiveFrom', '2999-02-01')
+    screen.getByText(T('dayTaken'))
+    expect(campo('creditRate').value).toBe('9.00')
+    expect(botonGuardar()).toBeDisabled()
+    escribir('effectiveFrom', '2999-02-12')
+    expect(screen.queryByText(T('dayTaken'))).toBeNull()
+    expect(campo('creditRate').value).toBe('3.5')
+    escribir('effectiveFrom', '2999-02-01')
+    escribir('amexRate', '4')
+    expect(await guardar()).toEqual(['editarTarifa', 'programada', { amexRate: 0.04 }])
+  })
+
+  it('una que termina antes de empezar no ocupa su día: el alta la revive, corregirla no', async () => {
+    red.tarifas = [tarifa('muerta', 0.05, '2999-05-01T06:00:00.000Z', HOY), ...red.tarifas]
+    await elegir('Programar otra')
+    escribir('effectiveFrom', '2999-05-01')
+    expect((await guardar())[0]).toBe('crearTarifa')
+  })
+
+  it('sin tarifa de hoy: se puede corregir la programada, y la nueva empieza en blanco y desde hoy', async () => {
+    red.tarifas = [red.tarifas[0]]
+    await elegir('Programar otra', /Sin configurar · empieza el 1 feb 2999/)
+    expect(campo('effectiveFrom').value).toBe(diaDeVigencia(new Date().toISOString()))
+    expect(campo('creditRate').value).toBe('')
+    expect(botonGuardar()).toBeDisabled()
+  })
+
+  it('si el SERVIDOR la rechaza, dice su razón y no se cierra', async () => {
+    red.rechazo = 'Esta tarifa ya no es la que rige'
+    await elegir('Editar la de hoy')
+    escribir('creditRate', '3.5')
+    await guardar()
+    await waitFor(() => expect(red.avisos.map(a => a.description)).toEqual(['Esta tarifa ya no es la que rige']))
+    expect(campo('creditRate').value).toBe('3.5')
   })
 
   it('el formulario se cierra cuando ya llegó lo guardado: reabrirlo antes traía lo viejo y el siguiente guardado lo deshacía', async () => {
     let llega = () => {}
-    const guardado = guardar()
-    await screen.findByText(/Primaria · cambia el 1 feb 2999/)
+    await elegir('Editar la de hoy')
+    escribir('creditRate', '3.5')
     red.espera = new Promise(listo => (llega = () => listo(undefined)))
-    await guardado
+    await guardar()
     await new Promise(r => setTimeout(r, 50))
     expect(document.querySelector('form')).not.toBeNull()
     llega()
     await waitFor(() => expect(document.querySelector('form')).toBeNull())
-  })
-
-  it('sobre el día de una programada conserva lo oculto de ésa', async () => {
-    red.tarifas = [{ ...red.tarifas[0], taxRate: '0.16' }, { ...red.tarifas[1], taxRate: '0.08' }]
-    const [accion, datos] = await guardar('2999-02-01')
-    expect([accion, datos.taxRate]).toEqual(['crearTarifa', '0.16'])
-  })
-
-  it('sin cambiar la fecha corrige la de hoy', async () => {
-    expect((await guardar()).slice(0, 2)).toEqual(['editarTarifa', 'hoy'])
   })
 })

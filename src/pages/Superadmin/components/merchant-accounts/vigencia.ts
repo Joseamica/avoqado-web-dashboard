@@ -26,28 +26,21 @@ export const diaDeVigencia = (iso: string) =>
     ? iso.slice(0, 10)
     : new Date(iso).toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' })
 
-type Editada = { effectiveFrom: string } & Partial<
-  Record<'taxRate' | 'minimumMonthlyVolume' | 'volumePenalty' | 'contractReference', unknown>
->
-
-/** Qué se guarda al editar la versión que rige (`rige` = false: cualquier otra, que siempre se corrige en su fila).
+/** Qué se guarda al editar el COSTO que rige (`rige` = false: cualquier otro, que siempre se corrige en su fila). En las tarifas la
+ *  persona elige «Editar» o «Programar otra» y no hace falta deducirlo (`VenuePricingDialog`).
  *  - El mismo día conserva su instante: el formulario sólo sabe de días.
- *  - Otro día, de hoy en adelante, es una versión NUEVA: mover la que hay dejaría sin ninguna los días de en medio. Lleva también lo
- *    que el formulario no enseña: omitido en un alta se guardaría vacío. Si en `versiones` ya hay una que empieza ese día, el SERVIDOR
- *    la corrige en su fila: entonces lo oculto es el de ésa, no el de hoy.
+ *  - Otro día, de hoy en adelante, es una versión NUEVA: mover la que hay dejaría sin ninguna los días de en medio. Lleva también la
+ *    tasa del IVA, que el formulario no enseña.
  *  - Un día que ya pasó corrige la fila, como siempre: el alta los rechaza. */
 export function alGuardar<D extends { effectiveFrom: string }>(
-  editada: Editada,
+  editada: { effectiveFrom: string; taxRate?: unknown },
   datos: D,
   rige = true,
-  versiones: Editada[] = [],
 ): { nueva: boolean; datos: D } {
   const [dia, antes] = [datos.effectiveFrom.slice(0, 10), diaDeVigencia(editada.effectiveFrom)]
   if (dia === antes) return { nueva: false, datos: { ...datos, effectiveFrom: editada.effectiveFrom } }
   if (!rige || dia < antes || dia < fechaDeVigenciaOHoy('')) return { nueva: false, datos }
-  const deEseDia = versiones.find(v => v !== editada && diaDeVigencia(v.effectiveFrom) === dia)
-  const { taxRate, minimumMonthlyVolume, volumePenalty, contractReference } = deEseDia ?? editada
-  return { nueva: true, datos: { taxRate, minimumMonthlyVolume, volumePenalty, contractReference, ...datos } }
+  return { nueva: true, datos: { taxRate: editada.taxRate, ...datos } }
 }
 
 export function useFechaDeVigencia() {

@@ -150,8 +150,13 @@ export interface VenuePricingStructure {
   creditRate: number
   amexRate: number
   internationalRate: number
+  /** true = la tasa ya es la final; false = se le suma IVA; null = sin definir. */
+  includesTax?: boolean | null
+  taxRate?: number | string
   fixedFeePerTransaction: number | null
   monthlyServiceFee: number | null
+  minimumMonthlyVolume?: number | string | null
+  volumePenalty?: number | string | null
   active: boolean
   contractReference?: string | null
   notes?: string | null

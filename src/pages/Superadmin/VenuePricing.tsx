@@ -1,23 +1,16 @@
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import React, { useState, useMemo } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { paymentProviderAPI, type VenuePricingStructure } from '@/services/paymentProvider.service'
 import api from '@/api'
-import { useToast } from '@/hooks/use-toast'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import {
-  Building2,
-  Search,
-  TrendingUp,
-  CheckCircle2,
-  Minus,
-  DollarSign,
-} from 'lucide-react'
-import { VenuePricingStructureDialog } from './components/VenuePricingStructureDialog'
+import { Building2, Search, TrendingUp, CheckCircle2, Minus, DollarSign } from 'lucide-react'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { VenuePricingDialog } from '../Venue/components/VenuePricingDialog'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn, includesNormalized } from '@/lib/utils'
-import { alGuardar, estadosDeVersiones, useFechaDeVigencia } from './components/merchant-accounts/vigencia'
+import { estadosDeVersiones, useFechaDeVigencia } from './components/merchant-accounts/vigencia'
 
 interface Venue {
   id: string
@@ -25,14 +18,14 @@ interface Venue {
   slug: string
 }
 
+type Posicion = VenuePricingStructure['accountType']
+
 const VenuePricing: React.FC = () => {
-  const { toast } = useToast()
-  const queryClient = useQueryClient()
   const fechaDeVigencia = useFechaDeVigencia()
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedVenue, setSelectedVenue] = useState<Venue | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
-  const [selectedAccountType, setSelectedAccountType] = useState<'PRIMARY' | 'SECONDARY' | 'TERTIARY'>('PRIMARY')
+  const [selectedAccountType, setSelectedAccountType] = useState<Posicion>('PRIMARY')
   const [editingStructure, setEditingStructure] = useState<VenuePricingStructure | null>(null)
 
   // Fetch all venues
@@ -52,164 +45,108 @@ const VenuePricing: React.FC = () => {
   })
   const { data: pricingStructures = [], isLoading: loadingStructures } = estructurasQuery
 
-  // Create mutation
-  const createMutation = useMutation({
-    mutationFn: paymentProviderAPI.createVenuePricingStructure,
-    // Se espera la lectura nueva: reabrir el formulario con la anterior y guardarlo desharía este cambio (hz:a2645786:D4).
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['venue-pricing-structures'] })
-      toast({ title: 'Éxito', description: 'Tarifas configuradas correctamente' })
-      setDialogOpen(false)
-      setSelectedVenue(null)
-      setEditingStructure(null)
-    },
-    onError: (error: any) => {
-      toast({ title: 'Error', description: error?.response?.data?.message || 'Error al configurar tarifas', variant: 'destructive' })
-    },
-  })
-
-  // Update mutation
-  const updateMutation = useMutation({
-    mutationFn: ({ id, data }: { id: string; data: any }) =>
-      paymentProviderAPI.updateVenuePricingStructure(id, data),
-    // Se espera la lectura nueva: reabrir el formulario con la anterior y guardarlo desharía este cambio (hz:a2645786:D4).
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['venue-pricing-structures'] })
-      toast({ title: 'Éxito', description: 'Tarifas actualizadas correctamente' })
-      setDialogOpen(false)
-      setSelectedVenue(null)
-      setEditingStructure(null)
-    },
-    onError: (error: any) => {
-      toast({ title: 'Error', description: error?.response?.data?.message || 'Error al actualizar tarifas', variant: 'destructive' })
-    },
-  })
-
   // Filter venues by search
   const filteredVenues = useMemo(() => {
     if (!searchQuery.trim()) return venues
-    return venues.filter(
-      (venue) =>
-        includesNormalized(venue.name ?? '', searchQuery) ||
-        includesNormalized(venue.slug ?? '', searchQuery)
-    )
+    return venues.filter(venue => includesNormalized(venue.name ?? '', searchQuery) || includesNormalized(venue.slug ?? '', searchQuery))
   }, [venues, searchQuery])
 
-  // La que rige hoy en cada posición y, aparte, la que entra después (hz:a2645786:D3): «la última de la lista» era la más vieja.
+  // Por negocio y cuenta: la que rige hoy, las programadas (de la próxima a la última) y todas, para el formulario (hz:a2645786:D3 y D4).
   const structuresByVenue = useMemo(() => {
-    const grouped = new Map<string, {
-      PRIMARY?: VenuePricingStructure
-      SECONDARY?: VenuePricingStructure
-      TERTIARY?: VenuePricingStructure
-      programadas?: { [posicion in VenuePricingStructure['accountType']]?: VenuePricingStructure }
-    }>()
-    const estados = estadosDeVersiones(pricingStructures, p => `${p.venueId}|${p.accountType}`)
-
-    pricingStructures.forEach((structure) => {
-      const existing = grouped.get(structure.venueId) || {}
-      const estado = estados.get(structure.id)
-      if (estado === 'rige') existing[structure.accountType] = structure
-      // De la más nueva a la más vieja: queda la próxima en entrar.
-      if (estado === 'programada') existing.programadas = { ...existing.programadas, [structure.accountType]: structure }
-      grouped.set(structure.venueId, existing)
-    })
-
-    return grouped
+    const grupo = (p: VenuePricingStructure) => `${p.venueId}|${p.accountType}`
+    const estados = estadosDeVersiones(pricingStructures, grupo)
+    const grupos = new Map<string, { rige?: VenuePricingStructure; programadas: VenuePricingStructure[]; todas: VenuePricingStructure[] }>()
+    for (const p of pricingStructures) {
+      const suyo = grupos.get(grupo(p)) ?? { programadas: [], todas: [] }
+      suyo.todas.push(p)
+      if (estados.get(p.id) === 'rige') suyo.rige = p
+      if (estados.get(p.id) === 'programada') suyo.programadas.unshift(p)
+      grupos.set(grupo(p), suyo)
+    }
+    return grupos
   }, [pricingStructures])
 
-  const handleOpenDialog = (venue: Venue, accountType: 'PRIMARY' | 'SECONDARY' | 'TERTIARY', existing?: VenuePricingStructure) => {
+  /** `editar` en `null` = programar otra (o la primera). */
+  const abrir = (venue: Venue, accountType: Posicion, editar: VenuePricingStructure | null) => {
     setSelectedVenue(venue)
     setSelectedAccountType(accountType)
-    setEditingStructure(existing || null)
+    setEditingStructure(editar)
     setDialogOpen(true)
   }
 
-  const handleSave = async (data: any) => {
-    const suyas = pricingStructures.filter(
-      p => p.active && p.venueId === editingStructure?.venueId && p.accountType === editingStructure.accountType,
-    )
-    const { nueva, datos } = editingStructure ? alGuardar(editingStructure, data, true, suyas) : { nueva: true, datos: data }
-    if (editingStructure && !nueva) {
-      await updateMutation.mutateAsync({ id: editingStructure.id, data: datos })
-    } else {
-      await createMutation.mutateAsync(datos)
-    }
-  }
-
   const formatRate = (rate: number | string) => {
-    return `${Number(rate) * 100}%`
+    return `${(Number(rate) * 100).toFixed(2)}%`
   }
 
-  const AccountTypeBadge: React.FC<{
-    type: 'PRIMARY' | 'SECONDARY' | 'TERTIARY'
-    structure?: VenuePricingStructure
-    programada?: VenuePricingStructure
-    venue: Venue
-  }> = ({ type, structure, programada, venue }) => {
+  /** Se llama como función, no como componente: declarado aquí dentro se volvería a montar en cada lectura y cerraría su menú. */
+  const cuenta = (type: Posicion, venue: Venue) => {
+    const { rige: structure, programadas = [] } = structuresByVenue.get(`${venue.id}|${type}`) ?? {}
     const config = {
       PRIMARY: { label: 'Primaria', color: 'text-green-600 dark:text-green-400', bg: 'bg-green-500/10' },
       SECONDARY: { label: 'Secundaria', color: 'text-yellow-600 dark:text-yellow-400', bg: 'bg-yellow-500/10' },
       TERTIARY: { label: 'Terciaria', color: 'text-orange-600 dark:text-orange-400', bg: 'bg-orange-500/10' },
     }[type]
-    const cambia = programada && ` · ${structure ? 'cambia' : 'empieza'} el ${fechaDeVigencia(programada.effectiveFrom)}`
+    const cambia = programadas[0] && ` · ${structure ? 'cambia' : 'empieza'} el ${fechaDeVigencia(programadas[0].effectiveFrom)}`
+    const nada = !structure && programadas.length === 0
 
-    if (!structure) {
-      return (
+    const boton = (
+      <button
+        onClick={nada ? () => abrir(venue, type, null) : undefined}
+        className={cn(
+          'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border transition-all cursor-pointer',
+          structure
+            ? [config.bg, config.color, 'border-current/20 hover:scale-105']
+            : 'bg-muted/50 border-dashed border-border hover:bg-muted text-muted-foreground',
+        )}
+      >
+        {structure ? <CheckCircle2 className="w-3 h-3" /> : <Minus className="w-3 h-3" />}
+        <span className={cn('text-xs', structure && 'font-medium')}>
+          {structure ? config.label : 'Sin configurar'}
+          {cambia}
+        </span>
+      </button>
+    )
+
+    return (
+      <DropdownMenu>
         <TooltipProvider>
           <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                onClick={() => handleOpenDialog(venue, type)}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-muted/50 border border-dashed border-border hover:bg-muted transition-colors cursor-pointer"
-              >
-                <Minus className="w-3 h-3 text-muted-foreground" />
-                <span className="text-xs text-muted-foreground">Sin configurar{cambia}</span>
-              </button>
-            </TooltipTrigger>
-            <TooltipContent>
-              <p>Click para configurar cuenta {config.label.toLowerCase()}</p>
+            <TooltipTrigger asChild>{nada ? boton : <DropdownMenuTrigger asChild>{boton}</DropdownMenuTrigger>}</TooltipTrigger>
+            <TooltipContent className="max-w-xs">
+              <div className="space-y-1 text-xs">
+                <p className="font-semibold">{config.label}</p>
+                {structure && (
+                  <>
+                    <p>
+                      Débito: {formatRate(structure.debitRate)} · Crédito: {formatRate(structure.creditRate)}
+                    </p>
+                    <p>
+                      AMEX: {formatRate(structure.amexRate)} · Intl: {formatRate(structure.internationalRate)}
+                    </p>
+                    {structure.includesTax === false && <p>+ IVA al calcular la comisión</p>}
+                  </>
+                )}
+                {programadas.map(p => (
+                  <p key={p.id}>
+                    Desde el {fechaDeVigencia(p.effectiveFrom)} — Débito: {formatRate(p.debitRate)} · Crédito: {formatRate(p.creditRate)} ·
+                    AMEX: {formatRate(p.amexRate)} · Intl: {formatRate(p.internationalRate)}
+                  </p>
+                ))}
+                <p className="mt-2">{nada ? 'Clic para configurarla' : 'Clic para editar o programar otra'}</p>
+              </div>
             </TooltipContent>
           </Tooltip>
         </TooltipProvider>
-      )
-    }
-
-    return (
-      <TooltipProvider>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <button
-              onClick={() => handleOpenDialog(venue, type, structure)}
-              className={cn(
-                "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border cursor-pointer transition-all hover:scale-105",
-                config.bg,
-                config.color,
-                "border-current/20"
-              )}
-            >
-              <CheckCircle2 className="w-3 h-3" />
-              <span className="text-xs font-medium">{config.label}{cambia}</span>
-            </button>
-          </TooltipTrigger>
-          <TooltipContent className="max-w-xs">
-            <div className="space-y-1 text-xs">
-              <p className="font-semibold">{config.label}</p>
-              <p>Débito: {formatRate(structure.debitRate)} · Crédito: {formatRate(structure.creditRate)}</p>
-              <p>AMEX: {formatRate(structure.amexRate)} · Intl: {formatRate(structure.internationalRate)}</p>
-              {(structure as any).includesTax === false && (
-                <p className="text-amber-600 dark:text-amber-400">+ IVA al calcular fees (×1.16)</p>
-              )}
-              {programada && (
-                <p>
-                  Desde el {fechaDeVigencia(programada.effectiveFrom)} — Débito: {formatRate(programada.debitRate)} · Crédito:{' '}
-                  {formatRate(programada.creditRate)} · AMEX: {formatRate(programada.amexRate)} · Intl: {formatRate(programada.internationalRate)}
-                </p>
-              )}
-              <p className="text-muted-foreground mt-2">Click para editar</p>
-            </div>
-          </TooltipContent>
-        </Tooltip>
-      </TooltipProvider>
+        <DropdownMenuContent align="end">
+          {structure && <DropdownMenuItem onSelect={() => abrir(venue, type, structure)}>Editar la de hoy</DropdownMenuItem>}
+          {programadas.map(p => (
+            <DropdownMenuItem key={p.id} onSelect={() => abrir(venue, type, p)}>
+              Editar la del {fechaDeVigencia(p.effectiveFrom)}
+            </DropdownMenuItem>
+          ))}
+          <DropdownMenuItem onSelect={() => abrir(venue, type, null)}>Programar otra</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
     )
   }
 
@@ -219,9 +156,7 @@ const VenuePricing: React.FC = () => {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold text-foreground">Tarifas por Venue</h1>
-          <p className="text-muted-foreground mt-1">
-            Configura las comisiones que Avoqado cobra a cada establecimiento
-          </p>
+          <p className="text-muted-foreground mt-1">Configura las comisiones que Avoqado cobra a cada establecimiento</p>
         </div>
       </div>
 
@@ -248,9 +183,7 @@ const VenuePricing: React.FC = () => {
             </div>
             <div>
               <h3 className="font-semibold text-green-900 dark:text-green-100">Margen = Tu Ganancia</h3>
-              <p className="text-sm text-green-700 dark:text-green-300 mt-1">
-                Tarifa venue − Costo procesador = Margen de Avoqado
-              </p>
+              <p className="text-sm text-green-700 dark:text-green-300 mt-1">Tarifa venue − Costo procesador = Margen de Avoqado</p>
             </div>
           </div>
         </Card>
@@ -262,9 +195,7 @@ const VenuePricing: React.FC = () => {
             </div>
             <div>
               <h3 className="font-semibold text-purple-900 dark:text-purple-100">4 Tipos de Tarjeta</h3>
-              <p className="text-sm text-purple-700 dark:text-purple-300 mt-1">
-                Débito, Crédito, AMEX e Internacional
-              </p>
+              <p className="text-sm text-purple-700 dark:text-purple-300 mt-1">Débito, Crédito, AMEX e Internacional</p>
             </div>
           </div>
         </Card>
@@ -274,16 +205,9 @@ const VenuePricing: React.FC = () => {
       <div className="flex items-center gap-4">
         <div className="relative flex-1 max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-          <Input
-            placeholder="Buscar venue..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-9"
-          />
+          <Input placeholder="Buscar venue..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="pl-9" />
         </div>
-        <div className="text-sm text-muted-foreground">
-          {venuesQuery.data === undefined ? '—' : filteredVenues.length} venues
-        </div>
+        <div className="text-sm text-muted-foreground">{venuesQuery.data === undefined ? '—' : filteredVenues.length} venues</div>
       </div>
 
       {/* Table */}
@@ -299,61 +223,46 @@ const VenuePricing: React.FC = () => {
           {venuesQuery.data !== undefined && <AvisoDeCarga query={venuesQuery} hayDatos />}
           {estructurasQuery.data !== undefined && <AvisoDeCarga query={estructurasQuery} hayDatos />}
           {loadingVenues || loadingStructures ? (
-            <div className="px-6 py-12 text-center text-muted-foreground">
-              Cargando venues...
-            </div>
+            <div className="px-6 py-12 text-center text-muted-foreground">Cargando venues...</div>
           ) : venuesQuery.data === undefined || estructurasQuery.data === undefined ? (
             <div className="px-6 py-6">
               <AvisoDeCarga query={venuesQuery.data === undefined ? venuesQuery : estructurasQuery} hayDatos={false} />
             </div>
           ) : filteredVenues.length === 0 ? (
-            <div className="px-6 py-12 text-center text-muted-foreground">
-              No se encontraron venues
-            </div>
+            <div className="px-6 py-12 text-center text-muted-foreground">No se encontraron venues</div>
           ) : (
-            filteredVenues.map((venue) => {
-              const structures = structuresByVenue.get(venue.id)
-              const _hasAny = structures?.PRIMARY || structures?.SECONDARY || structures?.TERTIARY
-
-              return (
-                <div
-                  key={venue.id}
-                  className="grid grid-cols-[1fr_auto] items-center gap-4 px-6 py-4 hover:bg-muted/30 transition-colors"
-                >
-                  {/* Venue Info */}
-                  <div>
-                    <h3 className="font-medium">{venue.name}</h3>
-                    <p className="text-sm text-muted-foreground">{venue.slug}</p>
-                  </div>
-
-                  {/* Account Badges */}
-                  <div className="flex items-center gap-2">
-                    <AccountTypeBadge type="PRIMARY" structure={structures?.PRIMARY} programada={structures?.programadas?.PRIMARY} venue={venue} />
-                    <AccountTypeBadge type="SECONDARY" structure={structures?.SECONDARY} programada={structures?.programadas?.SECONDARY} venue={venue} />
-                    <AccountTypeBadge type="TERTIARY" structure={structures?.TERTIARY} programada={structures?.programadas?.TERTIARY} venue={venue} />
-                  </div>
+            filteredVenues.map(venue => (
+              <div key={venue.id} className="grid grid-cols-[1fr_auto] items-center gap-4 px-6 py-4 hover:bg-muted/30 transition-colors">
+                {/* Venue Info */}
+                <div>
+                  <h3 className="font-medium">{venue.name}</h3>
+                  <p className="text-sm text-muted-foreground">{venue.slug}</p>
                 </div>
-              )
-            })
+
+                {/* Account Badges */}
+                <div className="flex items-center gap-2">
+                  {cuenta('PRIMARY', venue)}
+                  {cuenta('SECONDARY', venue)}
+                  {cuenta('TERTIARY', venue)}
+                </div>
+              </div>
+            ))
           )}
         </div>
       </Card>
 
       {/* Dialog */}
-      <VenuePricingStructureDialog
-        open={dialogOpen}
-        onOpenChange={(open) => {
-          setDialogOpen(open)
-          if (!open) {
-            setSelectedVenue(null)
-            setEditingStructure(null)
-          }
-        }}
-        venueId={selectedVenue?.id}
-        initialAccountType={selectedAccountType}
-        pricingStructure={editingStructure}
-        onSave={handleSave}
-      />
+      {selectedVenue && (
+        <VenuePricingDialog
+          open={dialogOpen}
+          onOpenChange={setDialogOpen}
+          venueId={selectedVenue.id}
+          venueName={selectedVenue.name}
+          accountType={selectedAccountType}
+          versiones={structuresByVenue.get(`${selectedVenue.id}|${selectedAccountType}`)?.todas ?? []}
+          editar={editingStructure}
+        />
+      )}
     </div>
   )
 }

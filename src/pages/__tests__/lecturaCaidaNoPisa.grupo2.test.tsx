@@ -186,8 +186,8 @@ const CASOS: Caso[] = [
     lectura: /pricing-structures/,
     // Las tarifas sólo se leen con la configuración de pagos a la mano: sin ella la pantalla ni llega a ofrecerlas.
     cache: [['venue-payment-config', 'v1'], CONFIG_DE_PAGOS],
-    dato: () => screen.findByRole('button', { name: /Editar Tarifas/ }),
-    guardar: () => boton(/Editar Tarifas/),
+    dato: () => screen.findByRole('button', { name: 'venuePaymentConfig.edit' }),
+    guardar: () => boton(/venuePaymentConfig\.edit$/),
     formulario: () => boton(/Configurar Tarifas/),
   },
   {

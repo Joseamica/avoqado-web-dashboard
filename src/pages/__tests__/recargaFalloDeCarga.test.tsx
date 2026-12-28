@@ -643,7 +643,7 @@ describe('Configuración de cobros: el margen y la tarifa', () => {
     await sinConsultasEnCamino()
     expect(screen.queryByText('Tarifas no configuradas')).toBeNull()
     expect(screen.queryByRole('button', { name: /Configurar Tarifas/ })).toBeNull()
-    expect(screen.getByRole('button', { name: /Editar Tarifas/ })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'venuePaymentConfig.edit' })).toBeEnabled()
     expect(seVe('0.00%')).toBe(false)
   })
 
@@ -652,7 +652,8 @@ describe('Configuración de cobros: el margen y la tarifa', () => {
     pintar(<VenuePaymentConfig />, { rutas, params: { slug: 'mi-negocio' } })
     await screen.findByText(CON_DATOS)
     await sinConsultasEnCamino()
-    expect(screen.getByRole('button', { name: /Editar Tarifas/ })).toBeDisabled()
+    for (const accion of ['edit', 'scheduleAnother'])
+      expect(screen.getByRole('button', { name: `venuePaymentConfig.${accion}` })).toBeDisabled()
     expect(seVe('1.00%')).toBe(true)
   })
 
@@ -660,14 +661,25 @@ describe('Configuración de cobros: el margen y la tarifa', () => {
     const enviado = vi.spyOn(api, 'put')
     const conIva = { data: [{ ...precio, id: 'p1', venueId: 'v1', includesTax: false }] }
     pintar(<VenuePaymentConfig />, { rutas: [[PRECIOS, conIva], ...rutas], params: { slug: 'mi-negocio' } })
-    const editar = await screen.findByRole('button', { name: /Editar Tarifas/ })
+    const editar = await screen.findByRole('button', { name: 'venuePaymentConfig.edit' })
     await waitFor(() => expect(editar).toBeEnabled())
     fireEvent.click(editar)
     const casilla = await screen.findByRole('checkbox', { name: 'venuePaymentConfig.plusTax' })
     expect(casilla).toBeChecked()
-    fireEvent.submit(casilla.closest('form')!)
+    fireEvent.click(casilla)
+    fireEvent.click(screen.getByRole('button', { name: 'common:save' }))
     await waitFor(() => expect(enviado).toHaveBeenCalled())
-    expect(enviado.mock.calls[0][1]).toMatchObject({ includesTax: false, debitRate: 0.02 })
+    expect(enviado.mock.calls[0]).toEqual([expect.stringMatching(/structures\/p1$/), { includesTax: true }])
+  })
+
+  it('sin tarifa de hoy pero con una programada: dice cuándo empieza y deja corregirla', async () => {
+    const programada = { data: [{ ...precio, id: 'p2', venueId: 'v1', effectiveFrom: '2999-02-01T06:00:00.000Z' }] }
+    const lista: Ruta = [/venue-pricing\/structures/, programada]
+    pintar(<VenuePaymentConfig />, { rutas: [lista, [PRECIOS, { data: [] }], ...rutas], params: { slug: 'mi-negocio' } })
+    await screen.findByText('venuePaymentConfig.noPricingToday')
+    expect(screen.queryByText('Tarifas no configuradas')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'venuePaymentConfig.editScheduled' }))
+    expect(await screen.findByLabelText<HTMLInputElement>(/venuePaymentConfig.debitRate/)).toHaveValue(2)
   })
 
   it('al cambiar la cuenta principal se vuelven a pedir sus costos: el margen no es el de la cuenta anterior', async () => {
