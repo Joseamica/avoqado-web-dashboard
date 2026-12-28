@@ -699,6 +699,15 @@ const CreateVenueWizard: React.FC<CreateVenueWizardProps> = ({ open, onOpenChang
         const [costo] = costs
         const [tarifa] = pricing
         const [base] = settlements
+        if (!costo && !tarifa && !base) {
+          setMerchant(prev => ({ ...prev, copyFromVenueId: '' }))
+          setCopiedFromVenueName('')
+          toast({
+            title: 'No había nada que copiar',
+            description: `${venueName} no tiene costos ni plazos de Blumon, ni tarifa propia. Elige otra o usa «Nueva cuenta».`,
+          })
+          return
+        }
         const dias = (tipo: string, inicial: number) => settlements.find(x => x.cardType === tipo)?.settlementDays ?? inicial
         setMerchant(prev => ({
           ...prev,
@@ -725,7 +734,7 @@ const CreateVenueWizard: React.FC<CreateVenueWizardProps> = ({ open, onOpenChang
         }))
         const faltan = [!costo && 'costos de Blumon', !tarifa && 'tarifa propia', !base && 'plazos de Blumon'].filter(Boolean).join(', ')
         toast({
-          title: !costo && !tarifa && !base ? 'No había nada que copiar' : faltan ? 'Se copió una parte' : 'Tarifas copiadas',
+          title: faltan ? 'Se copió una parte' : 'Tarifas copiadas',
           description: faltan ? `${venueName} no tiene: ${faltan}. Captúralo a mano.` : 'Costos, tarifas y plazos pre-llenados.',
         })
       } catch {

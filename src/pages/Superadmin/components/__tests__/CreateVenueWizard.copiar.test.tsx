@@ -132,20 +132,32 @@ describe('CreateVenueWizard · «Copiar de otro venue»', () => {
     await waitFor(() => expect(red.avisos.at(-1)?.description).toContain('con cuenta de cobro configurada'))
   })
 
-  it('de A a B sin tarifas: no queda nada de A, y lo dice', async () => {
+  it('de A a B, que no tiene nada: lo dice, no se queda como «Copiado de» y no queda nada de A', async () => {
     await hastaCobros()
     await clic('Copiar de otro venue')
     await elegir('A')
     expect(enPantalla()).toEqual(expect.arrayContaining([2, 3, 9]))
     await clic('Cambiar')
-    await elegir('B')
-    expect(red.avisos.at(-1)).toMatchObject({ title: 'No había nada que copiar', description: expect.stringContaining('Sucursal B') })
-    expect(enPantalla().slice(0, 4)).toEqual([0, 0, 0, 0]) // costos
-    expect(enPantalla().slice(-4)).toEqual([0, 0, 0, 0]) // tarifas
-    expect(enPantalla()).not.toContain(9) // los 9 días de AMEX de A
-    // El Auto-Fetch llena lo que B no traía con el cálculo por giro.
+    await clic('Sucursal B')
+    await waitFor(() =>
+      expect(red.avisos.at(-1)).toMatchObject({ title: 'No había nada que copiar', description: expect.stringContaining('Sucursal B') }),
+    )
+    expect(screen.queryByText(/Copiado de/)).toBeNull()
+    // Sin copia, el Auto-Fetch propone por giro (9 % y 9 × 1.2) y los plazos son los de siempre, no los 9 días de AMEX de A.
     await autoFetch()
-    expect(enPantalla()).toEqual(expect.arrayContaining([9, 10.8]))
+    expect(enPantalla()).toEqual([9, 9, 9, 9, 0, 0, 1, 1, 3, 3, 2, 10.8, 10.8, 10.8, 10.8, 0, 0])
+  })
+
+  it('de A a C, que sólo tiene tarifa: los costos y los plazos de A no se quedan', async () => {
+    red.configs.C = red.configs.B
+    red.tarifas.C = [tasas(0.04)]
+    await hastaCobros()
+    await clic('Copiar de otro venue')
+    await elegir('A')
+    await clic('Cambiar')
+    await elegir('C')
+    expect(enPantalla()).toEqual([0, 0, 0, 0, 0, 0, 1, 1, 3, 3, 2, 4, 4, 4, 4, 0, 0])
+    expect(red.avisos.at(-1)?.title).toBe('Se copió una parte')
   })
 
   it('si la primera sucursal contesta después de la segunda, gana la segunda', async () => {
