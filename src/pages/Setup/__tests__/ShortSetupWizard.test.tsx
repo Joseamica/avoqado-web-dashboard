@@ -13,6 +13,15 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { readTrialWelcome, saveTrialWelcome, trialWelcomeKey } from '@/lib/trialWelcome'
+vi.mock('@/context/AuthContext', () => ({
+  useAuth: () => ({
+    user: { id: 'user_1' },
+    getVenueBasePath: (v: { slug: string }) => '/venues/' + v.slug,
+    getVenueDefaultPage: () => 'home',
+  }),
+}))
+
 const getProgress = vi.fn()
 const saveStep = vi.fn()
 const acceptTerms = vi.fn()
@@ -80,7 +89,7 @@ vi.mock('../steps/BusinessTypeStep', () => ({
   ),
 }))
 
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import ShortSetupWizard from '../ShortSetupWizard'
 import { ACQUISITION_STORAGE_KEY } from '@/lib/acquisition'
 import { LEGAL_DOCS_VERSION } from '@/config/legal'
@@ -116,10 +125,20 @@ function sembrarAtribucion(offerParam: string | null) {
   })
 }
 
-function pintar() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+function Sesion({ obtener }: { obtener: () => Promise<unknown> }) {
+  useQuery({ queryKey: ['status'], queryFn: obtener, staleTime: Infinity })
+  return null
+}
+
+function pintar(
+  venues: object[] = [],
+  refrescar?: () => Promise<unknown>,
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+) {
+  client.setQueryData(['status'], { authenticated: true, user: { id: 'user_1', venues } })
   return render(
     <QueryClientProvider client={client}>
+      {refrescar && <Sesion obtener={refrescar} />}
       <ShortSetupWizard organizationId="org_1" />
     </QueryClientProvider>,
   )
@@ -312,14 +331,101 @@ describe('ShortSetupWizard — guardados', () => {
 })
 
 describe('ShortSetupWizard — cierre', () => {
+  const key = trialWelcomeKey('user_1', 'venue_1')
+  it.each([
+    [{ planActivation: { sinTarjeta: true, tarjetaQueCobrara: null } }, 'new'],
+    [{ planActivation: { sinTarjeta: true } }, 'new'],
+    [{ pruebaLocal: { planName: 'Básico', endsAt: '2027-12-01', conTarjeta: false } }, 'new'],
+    [{ pruebaLocal: { planName: 'Básico', endsAt: '2027-12-01', conTarjeta: true } }, null],
+    [{ planActivation: { sinTarjeta: true, tarjetaQueCobrara: { last4: '9876' } } }, null],
+    [{ planActivation: { sinTarjeta: false } }, null],
+    [{}, null],
+  ] as const)('recuerda la bienvenida sólo al terminar la prueba sin tarjeta %j', async (extra, expected) => {
+    getProgress.mockResolvedValue(progresoDe({ planActivationStatus: 'ACTIVE', ...extra }))
+    pintar()
+    const enter = await screen.findByRole('button', { name: /Entrar a Avoqado/i })
+    expect(readTrialWelcome(key)).toBeNull()
+    await userEvent.setup().click(enter)
+    await waitFor(() => expect(navigate).toHaveBeenCalled())
+    expect(readTrialWelcome(key)).toBe(expected)
+    expect(readTrialWelcome(trialWelcomeKey('user_2', 'venue_1'))).toBeNull()
+    expect(readTrialWelcome(trialWelcomeKey('user_1', 'venue_2'))).toBeNull()
+  })
+
+  it.each([
+    [{ sinTarjeta: true }, {}, 'new'],
+    [{ sinTarjeta: true, tarjetaQueCobrara: { last4: '9876' } }, { sinTarjeta: true }, null],
+    [{ trialModality: 'RENEWS_AS_PRO' }, { sinTarjeta: true }, null],
+    [{ sinTarjeta: true, tarjetaQueCobrara: null }, { sinTarjeta: true, tarjetaQueCobrara: { last4: '9876' } }, 'new'],
+  ] as const)('usa la modalidad y sucursal que confirma el cierre %j', async (final, previa, esperado) => {
+    getProgress.mockResolvedValue(progresoDe({ planActivationStatus: 'ACTIVE', planActivation: previa }))
+    completeSetup.mockResolvedValue({ data: { venue: { id: 'venue_final' }, ...final } })
+    pintar()
+    await userEvent.setup().click(await screen.findByRole('button', { name: /Entrar a Avoqado/i }))
+    await waitFor(() => expect(navigate).toHaveBeenCalled())
+    expect(readTrialWelcome(key)).toBeNull()
+    expect(readTrialWelcome(trialWelcomeKey('user_1', 'venue_final'))).toBe(esperado)
+  })
+
+  it('respeta una tarjeta confirmada durante el cierre aunque el cierre la omita', async () => {
+    const client = new QueryClient()
+    const inicial = { planActivationStatus: 'ACTIVE', planActivation: { sinTarjeta: true } }
+    getProgress.mockResolvedValue(progresoDe(inicial))
+    completeSetup.mockImplementation(async () => {
+      client.setQueryData(
+        ['onboarding-progress', 'org_1', null],
+        progresoDe({
+          ...inicial,
+          planActivation: { sinTarjeta: true, tarjetaQueCobrara: { last4: '9876' } },
+        }).data,
+      )
+      return { data: { sinTarjeta: true } }
+    })
+    pintar([], undefined, client)
+    await userEvent.setup().click(await screen.findByRole('button', { name: /Entrar a Avoqado/i }))
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/', { replace: true }))
+    expect(readTrialWelcome(key)).toBeNull()
+  })
+
+  it('mantiene minimizado el ejemplo al repetir un alta que ya terminó', async () => {
+    saveTrialWelcome(key!, 'compact')
+    getProgress.mockResolvedValue(progresoDe({ completedAt: '2026-12-27', pruebaLocal: { conTarjeta: false } }))
+    pintar()
+    await userEvent.setup().click(await screen.findByRole('button', { name: /Entrar a Avoqado/i }))
+    await waitFor(() => expect(navigate).toHaveBeenCalled())
+    expect(readTrialWelcome(key)).toBe('compact')
+  })
+
+  it.each(['renovada', 'fallida', 'inactiva'])('sólo dirige al negocio nuevo con una sesión renovada (%s)', async estado => {
+    getProgress.mockResolvedValue(progresoDe({ planActivationStatus: 'ACTIVE', planActivation: { sinTarjeta: true } }))
+    const venues = [
+      { id: 'venue_2', slug: 'original', role: 'OWNER' },
+      { id: 'venue_1', slug: 'vieja', role: 'OWNER' },
+    ]
+    pintar(
+      venues,
+      estado === 'inactiva'
+        ? undefined
+        : async () => {
+            if (estado === 'fallida') throw Error('offline')
+            return { authenticated: true, user: { id: 'user_1', venues: [venues[0], { ...venues[1], slug: 'nueva' }] } }
+          },
+    )
+    await userEvent.setup().click(await screen.findByRole('button', { name: /Entrar a Avoqado/i }))
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith(estado === 'renovada' ? '/venues/nueva/home' : '/', { replace: true }))
+  })
+
   it('un complete que falla MUESTRA el mensaje del servidor y no navega', async () => {
-    getProgress.mockResolvedValue(progresoDe({ planActivationStatus: 'ACTIVE' }))
+    getProgress.mockResolvedValue(
+      progresoDe({ planActivationStatus: 'ACTIVE', planActivation: { sinTarjeta: true, tarjetaQueCobrara: null } }),
+    )
     completeSetup.mockRejectedValue({ response: { data: { message: 'Acepta los términos para terminar' } } })
 
     pintar()
     await userEvent.setup().click(await screen.findByRole('button', { name: /Entrar a Avoqado/i }))
 
     expect(await screen.findByText(/Acepta los términos para terminar/)).toBeInTheDocument()
+    expect(readTrialWelcome(key)).toBeNull()
     expect(navigate).not.toHaveBeenCalled()
   })
 
