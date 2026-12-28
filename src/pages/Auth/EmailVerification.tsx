@@ -39,7 +39,7 @@ export default function EmailVerification() {
   // Check if user is logged in and get their email
   const { data: statusData, isLoading: isCheckingAuth } = useQuery({
     queryKey: ['status'],
-    queryFn: authService.getAuthStatus,
+    queryFn: () => authService.getAuthStatus(),
     staleTime: 5 * 60 * 1000, // Consider data fresh for 5 minutes
     retry: false,
   })

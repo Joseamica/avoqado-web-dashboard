@@ -132,6 +132,7 @@ beforeEach(() => {
 
 const boton = (name: string) => screen.getByRole('button', { name })
 const guardar = () => boton('modifiers.forms.save')
+// La foto se pinta un instante antes de que el formulario reciba el precio: el precio se espera, no se busca de golpe.
 const foto = () => screen.queryByAltText('products.imageAlt')
 
 /** «Sustituir» abre el selector con un input suelto: se atrapa y se le da el archivo. */
@@ -194,7 +195,7 @@ describe('ficha de producto: la foto (hz:15ec4b14:D1)', () => {
     svc.getProduct.mockResolvedValue(producto({ imageUrl: null }))
     await act(() => qc.invalidateQueries({ queryKey: ['product', 'v1', 'p1'] }))
     await waitFor(() => expect(foto()).not.toBeInTheDocument())
-    await userEvent.type(screen.getByDisplayValue('250'), '0')
+    await userEvent.type(await screen.findByDisplayValue('250'), '0')
     expect(await guardado(2)).not.toHaveProperty('imageUrl')
   })
 
@@ -208,7 +209,7 @@ describe('ficha de producto: la foto (hz:15ec4b14:D1)', () => {
     svc.getProduct.mockResolvedValue(producto({ imageUrl: deOtro })) // la relectura ya trae la del otro
     await guardado(1)
     await waitFor(() => expect(foto()).toHaveAttribute('src', deOtro))
-    fireEvent.change(screen.getByDisplayValue('250'), { target: { value: '275' } })
+    fireEvent.change(await screen.findByDisplayValue('250'), { target: { value: '275' } })
     expect(await guardado(2)).not.toHaveProperty('imageUrl')
   })
 
@@ -266,7 +267,7 @@ describe('ficha de producto: la foto (hz:15ec4b14:D1)', () => {
     svc.getProduct.mockResolvedValue(producto({ imageUrl: null })) // la quitaron desde la ventana
     await act(() => qc.invalidateQueries({ queryKey: ['product', 'v1', 'p1'] }))
     await waitFor(() => expect(foto()).not.toBeInTheDocument())
-    fireEvent.change(screen.getByDisplayValue('250'), { target: { value: '275' } })
+    fireEvent.change(await screen.findByDisplayValue('250'), { target: { value: '275' } })
     expect(await guardado(2)).not.toHaveProperty('imageUrl')
   })
 
@@ -281,7 +282,7 @@ describe('ficha de producto: la foto (hz:15ec4b14:D1)', () => {
     const nueva = (await guardado(1)).imageUrl
     await waitFor(() => expect(guardar()).toBeDisabled())
     expect(foto()).toHaveAttribute('src', nueva)
-    fireEvent.change(screen.getByDisplayValue('250'), { target: { value: '275' } })
+    fireEvent.change(await screen.findByDisplayValue('250'), { target: { value: '275' } })
     expect(await guardado(2)).not.toHaveProperty('imageUrl')
     await act(async () => fallar(new Error('sin red')))
     expect(foto()).toHaveAttribute('src', nueva)
@@ -297,7 +298,7 @@ describe('ficha de producto: la foto (hz:15ec4b14:D1)', () => {
     svc.updateProduct.mockReturnValueOnce(new Promise(si => (contestar = si)))
     svc.getProduct.mockReturnValue(new Promise(() => {})) // la relectura no llega
     const nueva = (await guardado(1)).imageUrl
-    fireEvent.change(screen.getByDisplayValue('250'), { target: { value: '280' } })
+    fireEvent.change(await screen.findByDisplayValue('250'), { target: { value: '280' } })
     await act(async () => contestar(producto({ imageUrl: nueva })))
     await waitFor(() => expect(guardar()).toBeEnabled())
     expect(screen.getByDisplayValue('280')).toBeInTheDocument()
@@ -311,7 +312,7 @@ describe('ficha de producto: la foto (hz:15ec4b14:D1)', () => {
     svc.updateProduct.mockReturnValueOnce(new Promise(si => (contestar = si)))
     renderFicha()
     await waitFor(() => expect(foto()).toBeInTheDocument())
-    fireEvent.change(screen.getByDisplayValue('250'), { target: { value: '275' } })
+    fireEvent.change(await screen.findByDisplayValue('250'), { target: { value: '275' } })
     await guardado(1)
     await waitFor(() => expect(boton('products.create.delete')).toBeDisabled())
     await act(async () => contestar(producto({ imageUrl: A, price: 275 })))

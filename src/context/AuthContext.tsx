@@ -12,7 +12,7 @@ import { useToast } from '@/hooks/use-toast'
 import { User, Venue, SessionVenue, StaffRole } from '@/types'
 import { soloTieneSuAltaAMedias } from '@/lib/altaAMedias'
 import { identifyUser, resetUser } from '@/lib/posthog'
-import { prepareInviteTokenForGoogle, resolvePostLoginRedirect } from '@/lib/pendingInvitation'
+import { aceptacionEnviada, prepareInviteTokenForGoogle, resolvePostLoginRedirect } from '@/lib/pendingInvitation'
 import { FEATURE_ROUTE_MAP } from '@/hooks/useWhiteLabelConfig'
 import { destinoDelPanel, sucursalPorOmision } from '@/lib/destinoAlEntrar'
 import { pageForOtherVenue } from '@/utils/pageForOtherVenue'
@@ -126,7 +126,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   // staleTime reduced from 5min to 1min to ensure KYC status changes reflect faster
   const { data: statusData, isLoading: isStatusLoading } = useQuery({
     queryKey: authService.AUTH_STATUS_QUERY_KEY,
-    queryFn: authService.getAuthStatus,
+    queryFn: () => authService.getAuthStatus(),
     staleTime: 1 * 60 * 1000, // 1 minute - faster sync for KYC/status changes
     retry: false,
     // /auth/entrar canjea un boleto y pone cookies nuevas: ahí el proveedor NUNCA consulta /status (ni al
@@ -488,7 +488,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       try {
         const status = await queryClient.fetchQuery({
           queryKey: ['status'],
-          queryFn: authService.getAuthStatus,
+          queryFn: () => authService.getAuthStatus(),
           staleTime: 0,
         })
         if (!status.authenticated) {
@@ -519,7 +519,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     // fetchQuery directly returns the data, guaranteeing we have fresh data for redirect
     const freshStatus = await queryClient.fetchQuery({
       queryKey: ['status'],
-      queryFn: authService.getAuthStatus,
+      queryFn: () => authService.getAuthStatus(),
       staleTime: 0, // Force fresh fetch, ignore any cached data
     })
     console.log('[AUTH] ✅ Fresh auth status received:', { authenticated: freshStatus?.authenticated, hasUser: !!freshStatus?.user })
@@ -1104,7 +1104,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   //    The status query runs in background; if session is invalid, routing will redirect to login
   // 3. When on /login page - no need to show "verifying session" on login page
   const isOnLoginPage = location.pathname === '/login'
-  const shouldSkipLoadingScreen = isLoggingOutRef.current || hasSessionHintOnMount.current || isOnLoginPage
+  // 4. Con una invitación ya mandada: la pantalla de carga desmontaría la página a media aceptación (hz:dffff673:D3)
+  const estaAceptando = !!aceptacionEnviada(/^\/invite\/([^/]+)/.exec(location.pathname)?.[1])
+  const shouldSkipLoadingScreen = isLoggingOutRef.current || hasSessionHintOnMount.current || isOnLoginPage || estaAceptando
 
   // Live-demo initialization ALWAYS shows the friendly "Preparando tu demo…" screen
   // (it only runs on demo.dashboard), so a returning visitor with a stale session

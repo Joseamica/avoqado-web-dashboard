@@ -51,6 +51,50 @@ export function clearInviteToken(): void {
   }
 }
 
+const ENVIADA_KEY = 'avoqado_invitacion_enviada'
+/** La misma, por si el navegador no deja guardar: aguanta todo menos recargar. */
+let enviadaEnMemoria: string | null = null
+
+/**
+ * La invitación cuya aceptación ya mandó esta pestaña (hz:dffff673:D3). Aceptada, su liga ya no se puede volver a leer: si la página se
+ * desmonta, recarga o vuelve de iniciar sesión, con esto retoma donde iba en vez de decir «ya se usó». Nunca guarda la contraseña.
+ */
+export function recordarAceptacion(token: string, invitacion: object): () => void {
+  const estaVez = JSON.stringify({ token, invitacion, intento: `${Date.now()}-${Math.random()}` })
+  enviadaEnMemoria = estaVez
+  try {
+    sessionStorage.setItem(ENVIADA_KEY, estaVez)
+  } catch {
+    /* sin espacio o bloqueado: queda la de memoria */
+  }
+  // Olvida sólo ESTE envío: su rechazo puede llegar cuando ya se mandó otro (Codex r6)
+  return () => {
+    if (enviadaEnMemoria === estaVez) olvidarAceptacion(token)
+  }
+}
+
+export function aceptacionEnviada<T>(token?: string): T | null {
+  let texto = enviadaEnMemoria
+  try {
+    texto = texto ?? sessionStorage.getItem(ENVIADA_KEY)
+    const guardada = JSON.parse(texto ?? 'null')
+    return token && guardada?.token === token ? (guardada.invitacion ?? null) : null
+  } catch {
+    return null
+  }
+}
+
+/** Sólo la suya: una respuesta tardía no borra la que otra persona acaba de mandar en la misma pestaña. */
+export function olvidarAceptacion(token: string): void {
+  if (!aceptacionEnviada(token)) return
+  enviadaEnMemoria = null
+  try {
+    sessionStorage.removeItem(ENVIADA_KEY)
+  } catch {
+    /* no-op */
+  }
+}
+
 interface ResolveArgs {
   /** `pendingInvitations` from the auth response — present only when the user has no active venues. */
   pendingInvitations?: PendingInvitation[]

@@ -81,8 +81,9 @@ export function OfflineBanner() {
             {isOffline ? t('errors.offlineDescription') : t('errors.serverUnavailableDescription')}
           </span>
         </div>
-        {/* Reloading the signup page loses the password and consent. Retry from the form itself. */}
-        {!/^\/signup\/?$/.test(window.location.pathname) && (
+        {/* Reloading the signup page loses the password and consent; reloading an invitation that was just accepted says it was
+            already used. Retry from the form itself. */}
+        {!/^\/(signup|invite\/[^/]+)\/?$/.test(window.location.pathname) && (
           <Button
             variant="ghost"
             size="sm"

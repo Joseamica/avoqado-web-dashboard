@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createInstance } from 'i18next'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
 
@@ -69,6 +69,7 @@ const svc = vi.hoisted(() => ({
   undoNoShow: vi.fn(),
   resolveNoShowCorrection: vi.fn(),
   reschedule: vi.fn(),
+  getAvailability: vi.fn(async (): Promise<unknown> => ({ date: '', slots: [] })),
   rescheduleClass: vi.fn(),
   checkIn: vi.fn(),
   undoCheckIn: vi.fn(),
@@ -127,8 +128,7 @@ function createTestReservation(status: ReservationStatus): Reservation {
   }
 }
 
-const renderDetail = async (extra?: ReactNode) => {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+const renderDetail = async (extra?: ReactNode, qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })) => {
   const utils = render(
     <QueryClientProvider client={qc}>
       <MemoryRouter initialEntries={['/venues/test/reservations/res-test-1']}>
@@ -1104,8 +1104,8 @@ describe('ReservationDetail — Reagendar', () => {
     zona.valor = 'America/Mexico_City'
   })
 
-  async function abrirReagendar() {
-    const ficha = await renderDetail()
+  async function abrirReagendar(qc?: QueryClient) {
+    const ficha = await renderDetail(undefined, qc)
     fireEvent.click(screen.getByText('actions.reschedule'))
     await screen.findAllByText('detail.reschedule.title')
     return ficha
@@ -1190,6 +1190,133 @@ describe('ReservationDetail — Reagendar', () => {
     expect(svc.reschedule.mock.calls[0][2]).toMatchObject({ expectedStartsAt: alAbrir.startsAt, expectedEndsAt: alAbrir.endsAt })
     await waitFor(() => expect(screen.queryByText('detail.reschedule.confirm')).toBeNull())
     await waitFor(() => expect(svc.getReservation.mock.calls.length).toBeGreaterThan(leidas))
+  })
+
+  // hz:c4dc4b15:D1: la hora se escribía a ciegas y el «no está disponible» salía hasta confirmar.
+  describe('avisa si la persona no está libre a la hora escrita', () => {
+    const cita = {
+      ...createTestReservation('CONFIRMED'),
+      startsAt: '2040-01-10T16:00:00.000Z',
+      endsAt: '2040-01-10T17:00:00.000Z',
+      assignedStaffId: 'ana',
+    }
+    const libres = (...horas: string[]) => ({
+      date: '',
+      slots: horas.map(h => ({ startsAt: `2040-01-11T${h}:00.000Z`, endsAt: '', availableTables: [], availableStaff: [] })),
+    })
+    const escribir = (cual: 0 | 1, value: string) =>
+      fireEvent.change(document.querySelectorAll('input[type="datetime-local"]')[cual], { target: { value } })
+    const avisos = () => screen.queryAllByRole('status').map(aviso => aviso.textContent)
+    const contesto = async (veces: number) => {
+      await waitFor(() => expect(svc.getAvailability).toHaveBeenCalledTimes(veces))
+      await act(() => new Promise(r => setTimeout(r, 0)))
+    }
+
+    it('🔴 pregunta por ESTA cita en el día escrito; la hora que no viene se avisa y no se bloquea', async () => {
+      svc.getAvailability.mockResolvedValue(libres('17:00'))
+      mockReservation = cita
+      await abrirReagendar()
+      escribir(0, '2040-01-11T12:00')
+      await waitFor(() => expect(avisos()).toEqual(['form.timeNotListed']))
+      expect(svc.getAvailability).toHaveBeenLastCalledWith('test-venue', { date: '2040-01-11', reservationId: 'res-test-1' })
+      expect(screen.getByText('detail.reschedule.confirm').closest('button')).toBeEnabled()
+      escribir(0, '2040-01-11T11:00')
+      expect(avisos()).toEqual([])
+    })
+
+    it('sin haberla cambiado, sin respuesta o con error no se inventa nada', async () => {
+      mockReservation = cita
+      let contesta = (_: unknown) => {}
+      svc.getAvailability.mockImplementationOnce(() => new Promise(r => (contesta = r)))
+      await abrirReagendar()
+      // Alargarla sin mover el inicio no es otra hora.
+      escribir(1, '2040-01-10T11:30')
+      expect(svc.getAvailability).not.toHaveBeenCalled()
+      escribir(0, '2040-01-11T12:00')
+      await contesto(1)
+      expect(avisos()).toEqual([])
+      await act(async () => contesta(libres()))
+      await waitFor(() => expect(avisos()).toEqual(['form.timeNotListed']))
+      svc.getAvailability.mockRejectedValue(new Error('Network Error'))
+      escribir(0, '2040-01-12T12:00')
+      await contesto(2)
+      expect(avisos()).toEqual([])
+    })
+
+    it('🔴 la lista de la vez que se abrió antes no cuenta: ni si llega tarde ni si ahora no hay internet', async () => {
+      let llegaTarde = (_: unknown) => {}
+      svc.getAvailability.mockImplementationOnce(() => new Promise(r => (llegaTarde = r)))
+      svc.getAvailability.mockResolvedValue(libres('18:00'))
+      mockReservation = cita
+      const cerrarYAbrir = async () => {
+        fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+        await waitFor(() => expect(screen.queryByText('detail.reschedule.confirm')).toBeNull())
+        fireEvent.click(screen.getByText('actions.reschedule'))
+        await screen.findByText('detail.reschedule.confirm')
+      }
+      await abrirReagendar()
+      escribir(0, '2040-01-11T12:00')
+      await contesto(1)
+      // Mientras tanto otra persona liberó las 12.
+      await cerrarYAbrir()
+      escribir(0, '2040-01-11T12:00')
+      await contesto(2)
+      await act(async () => llegaTarde(libres('17:00')))
+      expect(avisos()).toEqual([])
+      escribir(0, '2040-01-11T13:00')
+      expect(avisos()).toEqual(['form.timeNotListed'])
+
+      act(() => onlineManager.setOnline(false))
+      try {
+        await cerrarYAbrir()
+        escribir(0, '2040-01-11T13:00')
+        await act(() => new Promise(r => setTimeout(r, 0)))
+        expect(avisos()).toEqual([])
+      } finally {
+        act(() => onlineManager.setOnline(true))
+      }
+    })
+
+    it('🔴 al salir de la ficha y volver con otra persona, la respuesta de la anterior no cuenta', async () => {
+      let llegaTarde = (_: unknown) => {}
+      svc.getAvailability.mockImplementationOnce(() => new Promise(r => (llegaTarde = r)))
+      svc.getAvailability.mockResolvedValue(libres('18:00'))
+      mockReservation = cita
+      const { qc, unmount } = await abrirReagendar()
+      escribir(0, '2040-01-11T12:00')
+      await contesto(1)
+      unmount()
+      mockReservation = { ...cita, assignedStaffId: 'beto' }
+      qc.removeQueries({ queryKey: ['reservation'] })
+      await abrirReagendar(qc)
+      escribir(0, '2040-01-11T12:00')
+      await contesto(2)
+      await act(async () => llegaTarde(libres('17:00')))
+      expect(avisos()).toEqual([])
+    })
+
+    it('la lista mide lo que dura hoy: si se acorta, no dice que no cabe', async () => {
+      svc.getAvailability.mockResolvedValue(libres())
+      mockReservation = cita
+      await abrirReagendar()
+      escribir(0, '2040-01-11T12:00')
+      await waitFor(() => expect(avisos()).toEqual(['form.timeNotListed']))
+      escribir(1, '2040-01-11T12:30')
+      expect(avisos()).toEqual([])
+    })
+
+    it('sin nadie asignado no se pregunta, y una hora que ya pasó se dice así', async () => {
+      mockReservation = { ...cita, assignedStaffId: null }
+      const { unmount } = await abrirReagendar()
+      escribir(0, '2040-01-11T12:00')
+      expect(svc.getAvailability).not.toHaveBeenCalled()
+      unmount()
+      svc.getAvailability.mockResolvedValue(libres())
+      mockReservation = cita
+      await abrirReagendar()
+      escribir(0, '2020-01-11T12:00')
+      await waitFor(() => expect(avisos()).toEqual(['form.timePast']))
+    })
   })
 
   // hz:4088e050:D3: alargar o acortar UNA cita. La ventana abría en blanco y había que volver a escribir las dos horas.

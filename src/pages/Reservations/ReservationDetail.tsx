@@ -119,6 +119,7 @@ function FichaDeReserva() {
   const [cancelReason, setCancelReason] = useState('')
   // hz:4088e050:D6: el horario que tenía al abrir la ventana. La ficha se relee sola por detrás: con el de ahora no se notaría el cambio.
   const [horarioAlReagendar, setHorarioAlReagendar] = useState<Pick<Reservation, 'startsAt' | 'endsAt'> | null>(null)
+  const [abiertaA, setAbiertaA] = useState(0)
   const [rescheduleStart, setRescheduleStart] = useState('')
   const [rescheduleEnd, setRescheduleEnd] = useState('')
   const [rescheduleMinutes, setRescheduleMinutes] = useState(0)
@@ -153,6 +154,26 @@ function FichaDeReserva() {
   const mismoHorario =
     nuevoInicio === horarioAlReagendar?.startsAt &&
     minutosEntre(nuevoInicio, nuevoFin) === minutosEntre(horarioAlReagendar?.startsAt ?? null, horarioAlReagendar?.endsAt ?? null)
+  // hz:c4dc4b15:D1: ¿quien la atiende está libre a la hora nueva? Sólo avisa: decide el SERVIDOR al guardar.
+  const cambioDeHora = !!nuevoInicio && nuevoInicio !== horarioAlReagendar?.startsAt
+  const yaPaso = cambioDeHora && Date.parse(nuevoInicio) < Date.now()
+  const diaNuevo = rescheduleStart.slice(0, 10)
+  const horariosLibres = useQuery({
+    // Cada vez que se abre la ventana se pregunta de nuevo: la lista de la vez pasada, aunque siga en camino, ya no contesta.
+    queryKey: ['reservation-availability', venueId, diaNuevo, 'reagendar', reservationId, abiertaA, reservation?.assignedStaffId],
+    queryFn: () => reservationService.getAvailability(venueId, { date: diaNuevo, reservationId }),
+    enabled: showRescheduleDialog && cambioDeHora && !yaPaso && !!reservation?.assignedStaffId,
+    retry: 1,
+  })
+  // La lista mide lo que la cita dura hoy: si se acorta, podría caber donde no viene. Mientras se pide, o si falló, no se sabe.
+  const seAcorta = rescheduleMinutes < minutosEntre(horarioAlReagendar?.startsAt ?? null, horarioAlReagendar?.endsAt ?? null)
+  const noViene =
+    cambioDeHora &&
+    !seAcorta &&
+    horariosLibres.fetchStatus === 'idle' && // sin internet queda en pausa, con la lista anterior
+    !horariosLibres.isError &&
+    horariosLibres.data?.slots.every(slot => minutosEntre(slot.startsAt, nuevoInicio) !== 0)
+  const avisoDeHora = yaPaso || noViene ? t(yaPaso ? 'form.timePast' : 'form.timeNotListed', { time: rescheduleStart.slice(11, 16) }) : ''
   // hz:4088e050:D3: al mover el inicio, el fin se mueve igual; cambiar el fin alarga o acorta la cita.
   const cambiarInicio = (local: string) => {
     setRescheduleStart(local)
@@ -611,6 +632,7 @@ function FichaDeReserva() {
                 // Viene marcado el canal por el que de verdad le llega: WhatsApp, correo o, sin datos, ninguno.
                 setRescheduleChannel(avisosPosibles(reservation)[0])
                 setHorarioAlReagendar(reservation)
+                setAbiertaA(Date.now())
                 setRescheduleStart(horaDelNegocio(reservation.startsAt, venueTimezone))
                 setRescheduleEnd(horaDelNegocio(reservation.endsAt, venueTimezone))
                 setRescheduleMinutes(minutosEntre(reservation.startsAt, reservation.endsAt))
@@ -1119,6 +1141,11 @@ function FichaDeReserva() {
           <div className="space-y-2">
             <Label>{t('detail.reschedule.newStartTime')}</Label>
             <Input type="datetime-local" value={rescheduleStart} onChange={e => cambiarInicio(e.target.value)} />
+            {avisoDeHora && (
+              <p role="status" className="text-xs text-amber-700 dark:text-amber-400">
+                {avisoDeHora}
+              </p>
+            )}
           </div>
           <div className="space-y-2">
             <Label>{t('detail.reschedule.newEndTime')}</Label>

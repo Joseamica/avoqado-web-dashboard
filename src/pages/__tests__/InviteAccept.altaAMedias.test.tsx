@@ -11,6 +11,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthProvider, useAuth } from '@/context/AuthContext'
 import InviteAccept from '@/pages/InviteAccept'
 import GoogleOAuthCallback from '@/pages/Auth/GoogleOAuthCallback'
+import { aceptacionEnviada, olvidarAceptacion, recordarAceptacion } from '@/lib/pendingInvitation'
 import { reiniciarCanjesParaPruebas } from '@/lib/googleSignupIntent'
 import { stashInviteToken } from '@/lib/pendingInvitation'
 import api from '@/api'
@@ -76,8 +77,8 @@ const ALTA_SIN_SUCURSAL: Usuario = { ...ALTA_A_MEDIAS, venues: [] }
 const CON_SUCURSAL_ACTIVA: Usuario = { id: 's-1', email: CORREO, role: 'ADMIN', onboardingCompleted: true, venues: [OTRA_ACTIVA] }
 
 /**
- * `cuenta` es quien inicia sesión con contraseña cuando se abrió sin sesión. `seCorta`: el SERVIDOR acepta pero su respuesta no
- * llega; con «y-la-sesion» tampoco llega la siguiente lectura de la sesión. `google`: lo que contesta el SERVIDOR al volver de Google.
+ * `cuenta` es quien inicia sesión con contraseña cuando se abrió sin sesión. `seCorta`: el SERVIDOR acepta pero se pierden sus
+ * primeras N respuestas, como diga `corte`. `noSeLeeLaSesion`: después de aceptar falla esa lectura una vez, así. `alAbrirNoSeLeyo`: falló la primera, la de abrir la página. `sesionVence`: tras el primer envío. `yaNoSirve`: la cancelaron o la aceptó otra persona. `google`: lo que contesta el SERVIDOR al volver de Google.
  */
 function abrir(
   ruta: string,
@@ -85,7 +86,13 @@ function abrir(
     sesion,
     cuenta,
     invitacion = {},
-    seCorta,
+    seCorta = 0,
+    corte = new Error('Network Error'),
+    noSeLeeLaSesion,
+    alAbrirNoSeLeyo = false,
+    sesionVence = false,
+    ligaUsada = false,
+    yaNoSirve = false,
     laQueInvita = LA_QUE_INVITA,
     google = {},
     cambioFalla = false,
@@ -93,7 +100,13 @@ function abrir(
     sesion?: Usuario
     cuenta?: Usuario
     invitacion?: object
-    seCorta?: 'aceptar' | 'y-la-sesion'
+    seCorta?: number
+    corte?: unknown
+    noSeLeeLaSesion?: () => unknown
+    alAbrirNoSeLeyo?: boolean
+    sesionVence?: boolean
+    ligaUsada?: boolean
+    yaNoSirve?: boolean
     laQueInvita?: { role?: string }
     google?: { rechazo?: string; entra?: Usuario; respuesta?: object }
     cambioFalla?: boolean
@@ -101,12 +114,14 @@ function abrir(
 ) {
   let actual = sesion ?? null
   let aceptada = false
-  let sesionCaida = false
   mockedApi.get.mockImplementation(async (url: string) => {
     if (url.endsWith('/auth/status')) {
-      if (sesionCaida) {
-        sesionCaida = false
-        throw new Error('Network Error')
+      if (!aceptada && alAbrirNoSeLeyo) throw { response: { status: 502, data: '<html>' } }
+      if (aceptada) await new Promise(r => setTimeout(r, 30)) // que alcance a pintarse lo que se ve mientras
+      if (aceptada && noSeLeeLaSesion) {
+        const asi = noSeLeeLaSesion
+        noSeLeeLaSesion = undefined
+        return asi()
       }
       const user =
         actual && aceptada
@@ -122,14 +137,17 @@ function abrir(
       return { data: { authenticated: !!user, user } }
     }
     if (url.endsWith('/google/url')) return { data: { authUrl: '#google' } }
+    if (aceptada || ligaUsada) throw { response: { status: 404, data: {} } } // la liga ya se usó: volver a abrirla no sirve
     return { data: { ...INVITACION, ...invitacion } }
   })
-  mockedApi.post.mockImplementation(async (url: string) => {
+  mockedApi.post.mockImplementation(async (url: string, datos?: { password?: string }) => {
     if (url.endsWith('/accept')) {
-      if (aceptada) throw { response: { status: 404, data: { message: 'Invitación no encontrada o ya utilizada' } } }
-      aceptada = true
-      sesionCaida = seCorta === 'y-la-sesion'
-      if (seCorta) throw new Error('Network Error')
+      if (aceptada && !datos?.password && !actual)
+        throw { response: { status: 404, data: { message: 'Invitación no encontrada o ya utilizada' } } }
+      if (yaNoSirve) throw { response: { status: 404, data: { message: 'Invitación no encontrada o ya utilizada' } } }
+      aceptada = true // repetirla contesta lo mismo a quien ya la aceptó
+      if (sesionVence) actual = null
+      if (seCorta-- > 0) throw corte
       return { data: { message: 'ok', user: { id: 's-1', organizationId: LA_QUE_INVITA.organizationId }, tokens: {} } }
     }
     if (url.endsWith('/auth/login')) actual = cuenta ?? null
@@ -181,14 +199,17 @@ function abrir(
 
 const ruta = () => screen.getByTestId('ruta').textContent
 const botonDeAceptar = () => screen.findByRole('button', { name: 'directAccept.acceptButton' })
-const caeEn = (esperada: string) => waitFor(() => expect(ruta()).toBe(esperada), { timeout: 3000 })
+const caeEn = (esperada: string) => waitFor(() => expect(ruta()).toBe(esperada), { timeout: 4500 })
 
 beforeEach(() => {
+  avisos.length = 0
+  mockedApi.post.mockClear()
   // El `localStorage` de src/test/setup.ts no guarda nada, y aquí la última sucursal usada es parte del caso.
   const guardado = new Map<string, string>()
   vi.mocked(localStorage.getItem).mockImplementation(k => guardado.get(k) ?? null)
   vi.mocked(localStorage.setItem).mockImplementation((k, v) => void guardado.set(k, v))
   sessionStorage.clear()
+  for (const t of ['tok-1', 'tok-2']) olvidarAceptacion(t)
   reiniciarCanjesParaPruebas()
   vi.spyOn(console, 'log').mockImplementation(() => {})
 })
@@ -204,7 +225,7 @@ describe('Invitación abierta con un alta propia a medias', () => {
     await userEvent.type(screen.getByLabelText('labels.pinRequired'), '4321')
     await userEvent.click(aceptar)
 
-    expect(mockedApi.post).toHaveBeenCalledWith('/api/v1/invitations/tok-1/accept', { pin: '4321' })
+    expect(mockedApi.post).toHaveBeenCalledWith('/api/v1/invitations/tok-1/accept', { pin: '4321' }, { timeout: 10_000 })
     await caeEn('/venues/la-que-invita/home')
   })
 
@@ -299,8 +320,8 @@ describe('Ya trabaja en otra sucursal del mismo negocio que se llama igual', () 
     await caeEn('/venues/la-que-invita/home')
   })
 
-  it('🔴 la invitan desde la suya a todas y la respuesta se pierde: gana la otra y entra a la suya', async () => {
-    abrir('/invite/tok-1', { sesion: EMPLEADA, invitacion: { ...INVITACION, venueId: HOMONIMA.id }, seCorta: 'aceptar' })
+  it('🔴 la invitan desde la suya a todas y se pierden las respuestas: gana la otra y entra a la suya', async () => {
+    abrir('/invite/tok-1', { sesion: EMPLEADA, invitacion: { ...INVITACION, venueId: HOMONIMA.id }, seCorta: 1 })
     await userEvent.click(await botonDeAceptar())
     await caeEn('/venues/homonima/home')
   })
@@ -320,30 +341,345 @@ describe('Con la red mala', () => {
 
   it('🔴 si se acepta pero la respuesta no llega, entra igual a la sucursal que invitó', async () => {
     localStorage.setItem('avoqado_current_venue_slug', VACIA.slug)
-    abrir('/invite/tok-1', { ...SIN_PIN, seCorta: 'aceptar' })
+    abrir('/invite/tok-1', { ...SIN_PIN, seCorta: 1 })
     await userEvent.click(await botonDeAceptar())
     await caeEn('/venues/la-que-invita/home')
   })
 
-  it('🔴 y si tampoco se pudo leer la sesión, puede volver a tocar y entra', async () => {
-    const queryClient = abrir('/invite/tok-1', { ...SIN_PIN, seCorta: 'y-la-sesion' })
+  // hz:dffff673:D3. Las tres puertas: con la sesión abierta, con su contraseña y creando la cuenta.
+  const conSuContrasena = async () => {
+    await userEvent.type(await screen.findByLabelText('labels.password'), 'mi-contrasena')
+    return screen.getByRole('button', { name: 'existingAccount.acceptButton' })
+  }
+  const creandoLaCuenta = async () => {
+    await userEvent.type(await screen.findByLabelText(/^labels\.password/), 'Una-clave-2026')
+    await userEvent.type(screen.getByLabelText(/^labels\.confirmPassword/), 'Una-clave-2026')
+    return screen.getByRole('button', { name: 'acceptButton' })
+  }
+  const PUERTAS = [
+    ['con la sesión abierta', SIN_PIN, botonDeAceptar],
+    ['con su contraseña', { cuenta: ALTA_A_MEDIAS, invitacion: { userAlreadyHasPassword: true, requirePin: false } }, conSuContrasena],
+    [
+      'creando la cuenta',
+      { cuenta: CON_SUCURSAL_ACTIVA, invitacion: { firstName: 'Ana', lastName: 'Ruiz', requirePin: false } },
+      creandoLaCuenta,
+    ],
+  ] as const
+  const errores = () => avisos.filter(a => a.title === 'common:error').map(a => a.description)
+
+  const CORTES = [
+    ['se corta la conexión', new Error('Network Error')],
+    ['no contesta a tiempo', Object.assign(new Error('timeout of 10000ms exceeded'), { code: 'ECONNABORTED' })],
+    ['contesta el intermediario con 502', { response: { status: 502, data: '<html>' } }],
+  ] as const
+  const envios = () => mockedApi.post.mock.calls.filter(([url]) => String(url).endsWith('/accept')).length
+
+  describe.each(PUERTAS)('🔴 %s', (_puerta, opciones, boton) => {
+    it.each(CORTES)('%s una vez: se manda otra vez sola y entra sin ver ningún error', async (_n, corte) => {
+      abrir('/invite/tok-1', { ...opciones, seCorta: 1, corte })
+      await userEvent.click(await boton())
+      await caeEn('/venues/la-que-invita/home')
+      expect(errores()).toEqual([])
+      expect(envios()).toBe(2)
+    })
+
+    it.each(CORTES)('%s dos veces, y vence mientras tanto: pide revisar la conexión y al tocar otra vez entra', async (_n, corte) => {
+      const vence = { expiresAt: new Date(Date.now() + 900).toISOString() }
+      abrir('/invite/tok-1', { ...opciones, invitacion: { ...opciones.invitacion, ...vence }, seCorta: 2, corte })
+      await userEvent.click(await boton())
+      await waitFor(() => expect([...errores(), screen.queryByText('errors.loadError')?.textContent]).toContain('errors.loadError'), {
+        timeout: 3000,
+      })
+      expect(ruta()).toBe('/invite/tok-1')
+
+      await userEvent.click(screen.getByRole('button', { name: /acceptButton$/ }))
+      await caeEn('/venues/la-que-invita/home')
+    })
+  })
+
+  // Esta puerta es sólo de quien no tiene contraseña: su salida es Google, que reconoce la invitación que ya aceptó.
+  it('🔴 ya trabaja en otra y el SERVIDOR perdió su sesión justo ahí: no dice «aceptada» ni se va, y le queda Google', async () => {
+    abrir('/invite/tok-1', {
+      sesion: CON_SUCURSAL_ACTIVA,
+      invitacion: { requirePin: false },
+      noSeLeeLaSesion: () => ({ data: { authenticated: false, user: null } }),
+    })
     await userEvent.click(await botonDeAceptar())
-    await botonDeAceptar()
-    // La sesión se vuelve a leer sola (al regresar a la pestaña): la sucursal ya aparece ANTES del segundo toque.
-    await act(() => queryClient.refetchQueries({ queryKey: ['status'] }))
-    await userEvent.click(await botonDeAceptar())
+    await waitFor(() => expect(errores()).toEqual(['errors.loadError']))
+    expect(avisos.map(a => a.title)).toEqual(['common:error'])
+    expect(await screen.findByRole('button', { name: /google/i })).toBeEnabled()
+    expect(ruta()).toBe('/invite/tok-1')
+  })
+
+  it('🔴 ya trabaja en otra y no se pudo leer la nueva: no dice «aceptada» ni abre la otra, y otro toque entra', async () => {
+    abrir('/invite/tok-1', {
+      sesion: CON_SUCURSAL_ACTIVA,
+      invitacion: { requirePin: false },
+      noSeLeeLaSesion: () => Promise.reject(new Error('Network Error')),
+    })
+    const aceptar = await botonDeAceptar()
+    await userEvent.click(aceptar)
+    await waitFor(() => expect(errores()).toEqual(['errors.loadError']))
+    expect(avisos.map(a => a.title)).toEqual(['common:error'])
+    expect(ruta()).toBe('/invite/tok-1')
+
+    await userEvent.click(aceptar)
     await caeEn('/venues/la-que-invita/home')
   })
 
-  it('🔴 ganar otra sucursal mientras tanto no prueba que ésta se aceptó: sin respuesta y con 404 sale el error', async () => {
-    avisos.length = 0
-    const NORTE = { ...LA_QUE_INVITA, id: 'v-norte', slug: 'norte', name: 'Norte' }
-    abrir('/invite/tok-1', { ...SIN_PIN, laQueInvita: NORTE, seCorta: 'aceptar' })
-    for (const veces of [1, 2]) {
-      await userEvent.click(await botonDeAceptar())
-      await waitFor(() => expect(avisos.map(a => a.title)).toEqual(Array(veces).fill('common:error')))
+  it.each([
+    ['y la segunda sí', undefined],
+    ['ni la segunda', () => Promise.reject(new Error('Network Error'))],
+  ])('🔴 no se pudo leer la sesión al abrir la página, %s: no se desmonta a media aceptación', async (_n, noSeLeeLaSesion) => {
+    abrir('/invite/tok-1', {
+      cuenta: ALTA_A_MEDIAS,
+      invitacion: { userAlreadyHasPassword: true, requirePin: false },
+      alAbrirNoSeLeyo: true,
+      seCorta: 1,
+      noSeLeeLaSesion,
+    })
+    await userEvent.click(await conSuContrasena())
+    if (noSeLeeLaSesion) {
+      await userEvent.click(await screen.findByRole('button', { name: /retry/ }, { timeout: 3000 }))
     }
-    expect(avisos[1].description).toBe('Invitación no encontrada o ya utilizada')
+    await caeEn('/venues/la-que-invita/home')
+    expect(screen.queryByText('invalidTitle')).toBeNull()
+  })
+
+  it('🔴 no se pudo leer al abrir que seguía la sesión de otra persona: entra con la suya, no con la de ella', async () => {
+    abrir('/invite/tok-1', {
+      sesion: { ...CON_SUCURSAL_ACTIVA, id: 's-ajena', email: 'otra@test.mx' },
+      cuenta: ALTA_A_MEDIAS,
+      invitacion: { userAlreadyHasPassword: true, requirePin: false },
+      alAbrirNoSeLeyo: true,
+    })
+    await userEvent.click(await conSuContrasena())
+    await caeEn('/venues/la-que-invita/home')
+    expect(mockedApi.post).toHaveBeenCalledWith(
+      '/api/v1/dashboard/auth/login',
+      expect.objectContaining({ email: CORREO }),
+      expect.anything(),
+    )
+  })
+
+  it('🔴 el navegador no tiene espacio para recordar la sucursal: entra igual', async () => {
+    abrir('/invite/tok-1', SIN_PIN)
+    const aceptar = await botonDeAceptar()
+    vi.mocked(localStorage.setItem).mockImplementation(() => {
+      throw new DOMException('lleno', 'QuotaExceededError')
+    })
+    await userEvent.click(aceptar)
+    await caeEn('/venues/la-que-invita/home')
+  })
+
+  it('🔴 ya venía en camino una lectura de antes de aceptar: no la usa, y abre la que la invitó', async () => {
+    const queryClient = abrir('/invite/tok-1', { sesion: CON_SUCURSAL_ACTIVA, invitacion: { requirePin: false } })
+    const aceptar = await botonDeAceptar()
+    const deAntes = { authenticated: true, user: CON_SUCURSAL_ACTIVA }
+    void queryClient
+      .fetchQuery({ queryKey: ['status'], staleTime: 0, queryFn: () => new Promise(r => setTimeout(() => r(deAntes), 800)) })
+      .catch(() => {})
+    await userEvent.click(aceptar)
+    await caeEn('/venues/la-que-invita/home')
+    expect(mockedApi.get).toHaveBeenLastCalledWith('/api/v1/dashboard/auth/status', { timeout: 10_000 })
+  })
+
+  describe('🔴 la página pierde el hilo después de mandarla: retoma, nunca dice «ya se usó»', () => {
+    const DOS_PERDIDAS = { cuenta: ALTA_A_MEDIAS, invitacion: { userAlreadyHasPassword: true, requirePin: false }, seCorta: 2 }
+    const perderLasDos = async () => {
+      await userEvent.click(await conSuContrasena())
+      expect(await screen.findByText('errors.loadError', undefined, { timeout: 3000 })).toBeInTheDocument()
+    }
+
+    it('vuelve el internet y el panel relee la sesión solo: el formulario y lo escrito siguen ahí', async () => {
+      const queryClient = abrir('/invite/tok-1', { ...DOS_PERDIDAS, alAbrirNoSeLeyo: true })
+      await perderLasDos()
+      mockedApi.get.mockImplementation(() => new Promise(() => {})) // la relectura no contesta nunca
+      act(() => void queryClient.refetchQueries({ queryKey: ['status'] }))
+      await new Promise(res => setTimeout(res, 100))
+      expect(screen.getByLabelText('labels.password')).toHaveValue('mi-contrasena')
+      expect(screen.getByRole('button', { name: 'existingAccount.acceptButton' })).toBeEnabled()
+    })
+
+    it('se va a iniciar sesión y vuelve: termina sola y entra a la que la invitó', async () => {
+      abrir('/invite/tok-1', { cuenta: ALTA_A_MEDIAS, invitacion: { firstName: 'Ana', lastName: 'Ruiz', requirePin: false }, seCorta: 2 })
+      await userEvent.click(await creandoLaCuenta())
+      await waitFor(() => expect(errores()).toEqual(['errors.loadError']), { timeout: 3000 })
+      await userEvent.click(screen.getByRole('button', { name: 'loginHere' }))
+      await userEvent.click(await screen.findByRole('button', { name: 'entrar' }))
+      await caeEn('/venues/la-que-invita/home')
+      expect(screen.queryByText('invalidTitle')).toBeNull()
+      expect(sessionStorage.getItem('avoqado_invitacion_enviada')).toBeNull()
+    })
+
+    it('nunca guarda la contraseña ni el PIN', async () => {
+      abrir('/invite/tok-1', DOS_PERDIDAS)
+      await perderLasDos()
+      expect(sessionStorage.getItem('avoqado_invitacion_enviada')).toContain('tok-1')
+      expect(JSON.stringify({ ...sessionStorage })).not.toMatch(/mi-contrasena/)
+      expect(sessionStorage.getItem('avoqado_invitacion_enviada')).not.toMatch(/mi-contrasena|4321/)
+    })
+
+    it('su sesión venció entre los dos envíos: lo dice, no «ya utilizada»', async () => {
+      abrir('/invite/tok-1', { ...SIN_PIN, seCorta: 1, sesionVence: true })
+      await userEvent.click(await botonDeAceptar())
+      await waitFor(() => expect(errores()).toEqual(['errors.sessionLost']), { timeout: 3000 })
+      expect(await screen.findByRole('button', { name: /google/i })).toBeEnabled()
+      // Su cuenta no tiene contraseña: inventar una aquí acababa en «ya utilizada»
+      expect(screen.queryByText('orCreatePassword')).toBeNull()
+      expect(screen.getByLabelText(/labels\.confirmPassword/)).not.toBeVisible()
+    })
+
+    const MANDADA = { ...INVITACION, requirePin: false, userAlreadyHasPassword: true }
+
+    it('retomada con su contraseña: termina UNA vez, no dos', async () => {
+      recordarAceptacion('tok-1', MANDADA)
+      abrir('/invite/tok-1', { cuenta: ALTA_A_MEDIAS, ligaUsada: true })
+      await userEvent.click(await conSuContrasena())
+      await caeEn('/venues/la-que-invita/home')
+      const veces = (fin: string) => mockedApi.post.mock.calls.filter(([url]) => String(url).endsWith(fin)).length
+      expect([veces('/accept'), veces('/auth/switch-venue')]).toEqual([1, 1])
+    })
+
+    it('se fue de la página y la respuesta llega tarde: no la mueve, no inicia sesión ni borra la de otra persona', async () => {
+      abrir('/invite/tok-1', { cuenta: ALTA_A_MEDIAS, invitacion: { firstName: 'Ana', lastName: 'Ruiz', requirePin: false } })
+      const boton = await creandoLaCuenta()
+      const contesta = mockedApi.post.getMockImplementation() as (url: string, datos?: object) => Promise<unknown>
+      let soltar!: () => void
+      const tarde = new Promise<void>(res => (soltar = res))
+      mockedApi.post.mockImplementation(async (url: string, datos?: object) => {
+        if (url.endsWith('/accept')) await tarde
+        return contesta(url, datos)
+      })
+      await userEvent.click(boton)
+      await userEvent.click(screen.getByRole('button', { name: 'loginHere' }))
+      recordarAceptacion('tok-2', MANDADA)
+      soltar()
+      await new Promise(res => setTimeout(res, 1300))
+      expect(ruta()).toBe('/login')
+      expect(mockedApi.post.mock.calls.map(([url]) => url)).not.toContain('/api/v1/dashboard/auth/login')
+      expect(aceptacionEnviada('tok-2')).not.toBeNull()
+    })
+
+    it('la rechazaron de forma clara (409): no queda nada que retomar', async () => {
+      abrir('/invite/tok-1', DOS_PERDIDAS)
+      const boton = await conSuContrasena()
+      mockedApi.post.mockRejectedValue({ response: { status: 409, data: { message: 'Tu acceso cambió' } } })
+      await userEvent.click(boton)
+      expect(await screen.findByText('Tu acceso cambió')).toBeInTheDocument()
+      expect(aceptacionEnviada('tok-1')).toBeNull()
+    })
+
+    it('la pestaña no tiene espacio para recordarla: se va a iniciar sesión, vuelve y entra igual', async () => {
+      const lleno = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new DOMException('lleno', 'QuotaExceededError')
+      })
+      abrir('/invite/tok-1', { cuenta: ALTA_A_MEDIAS, invitacion: { firstName: 'Ana', lastName: 'Ruiz', requirePin: false }, seCorta: 2 })
+      await userEvent.click(await creandoLaCuenta())
+      await waitFor(() => expect(errores()).toEqual(['errors.loadError']), { timeout: 3000 })
+      await userEvent.click(screen.getByRole('button', { name: 'loginHere' }))
+      await userEvent.click(await screen.findByRole('button', { name: 'entrar' }))
+      await caeEn('/venues/la-que-invita/home')
+      lleno.mockRestore()
+    })
+
+    it('«Cerrar sesión y continuar» sin poder cerrarla: lo dice y no presume que se cerró', async () => {
+      abrir('/invite/tok-1', { sesion: { ...CON_SUCURSAL_ACTIVA, email: 'otra@test.mx' } })
+      const boton = await screen.findByRole('button', { name: /emailMismatch\.logoutAndContinue/ })
+      mockedApi.post.mockRejectedValue(new Error('Network Error'))
+      await userEvent.click(boton)
+      await waitFor(() => expect(errores()).toEqual(['errors.loadError']))
+      expect(JSON.stringify(avisos)).not.toContain('emailMismatch.loggedOut')
+      expect(screen.getByText('emailMismatch.title')).toBeInTheDocument()
+    })
+
+    // Todos los rechazos del SERVIDOR al aceptar, tras un envío sin respuesta: en la repetición sola y al tocar otra vez.
+    const SE_OLVIDA = { 400: false, 401: false, 403: false, 404: true, 409: true, 410: true, 429: false }
+    const CASOS = Object.entries(SE_OLVIDA).flatMap(([status, seOlvida]) =>
+      [1, 2].map(perdidas => ({ status: Number(status), seOlvida, perdidas })),
+    )
+    it.each(CASOS)('se pierden $perdidas y luego $status: ¿se olvida? $seOlvida', async ({ status, seOlvida, perdidas }) => {
+      abrir('/invite/tok-1', DOS_PERDIDAS)
+      const boton = await conSuContrasena()
+      let van = 0
+      mockedApi.post.mockImplementation(async () => {
+        if (van++ < perdidas) throw new Error('Network Error')
+        throw { response: { status, data: { message: 'Rechazo claro' } } }
+      })
+      await userEvent.click(boton)
+      if (perdidas === 2) {
+        expect(await screen.findByText('errors.loadError', undefined, { timeout: 3000 })).toBeInTheDocument()
+        await userEvent.click(screen.getByRole('button', { name: 'existingAccount.acceptButton' }))
+      }
+      expect(await screen.findByText('Rechazo claro', undefined, { timeout: 3000 })).toBeInTheDocument()
+      expect(aceptacionEnviada('tok-1') === null).toBe(seOlvida)
+    })
+
+    it('se pierde una, el PIN está ocupado, sale y la cancelan: al volver no le inventa una cuenta', async () => {
+      abrir('/invite/tok-1', { cuenta: ALTA_A_MEDIAS, invitacion: { firstName: 'Ana', lastName: 'Ruiz', requirePin: false } })
+      const boton = await creandoLaCuenta()
+      let van = 0
+      const contesta = mockedApi.post.getMockImplementation() as (url: string) => Promise<unknown>
+      mockedApi.post.mockImplementation(async (url: string) => {
+        if (!url.endsWith('/accept')) return contesta(url)
+        if (van++ < 1) throw new Error('Network Error')
+        throw { response: { status: 409, data: { message: 'PIN no disponible' } } }
+      })
+      await userEvent.click(boton)
+      await waitFor(() => expect(van).toBe(2), { timeout: 3000 })
+      const lee = mockedApi.get.getMockImplementation() as (url: string) => Promise<unknown>
+      mockedApi.get.mockImplementation(async (url: string) => {
+        if (url.includes('/invitations/')) throw { response: { status: 404, data: {} } }
+        return lee(url)
+      })
+      await userEvent.click(screen.getByRole('button', { name: 'loginHere' }))
+      await userEvent.click(await screen.findByRole('button', { name: 'entrar' }))
+      expect(await screen.findByText('invalidTitle')).toBeInTheDocument()
+      expect(screen.queryByText('existingAccount.title')).toBeNull()
+    })
+
+    it('el rechazo de un envío viejo llega después de mandar otro: no borra el nuevo', () => {
+      const olvidarElViejo = recordarAceptacion('tok-1', MANDADA)
+      const olvidarElNuevo = recordarAceptacion('tok-1', MANDADA)
+      olvidarElViejo()
+      expect(aceptacionEnviada('tok-1')).not.toBeNull()
+      olvidarElNuevo()
+      expect(aceptacionEnviada('tok-1')).toBeNull()
+    })
+
+    it('con su sesión pierde las dos y después se le vence: sólo le ofrece volver a entrar', async () => {
+      const queryClient = abrir('/invite/tok-1', { ...SIN_PIN, seCorta: 2 })
+      await userEvent.click(await botonDeAceptar())
+      await waitFor(() => expect(errores()).toEqual(['errors.loadError']), { timeout: 3000 })
+      act(() => void queryClient.setQueryData(['status'], { authenticated: false, user: null }))
+      expect(await screen.findByRole('button', { name: /google/i })).toBeEnabled()
+      expect(screen.queryByText('orCreatePassword')).toBeNull()
+    })
+
+    it('la mandó, no llegó y la cancelaron: al retomarla dice que ya no sirve, y no se queda recordada', async () => {
+      sessionStorage.setItem(
+        'avoqado_invitacion_enviada',
+        JSON.stringify({ token: 'tok-1', invitacion: { ...INVITACION, requirePin: false } }),
+      )
+      abrir('/invite/tok-1', { sesion: ALTA_A_MEDIAS, yaNoSirve: true, ligaUsada: true })
+      expect(await screen.findByText('invalidTitle')).toBeInTheDocument()
+      expect(sessionStorage.getItem('avoqado_invitacion_enviada')).toBeNull()
+    })
+  })
+
+  it('🔴 la cancelaron y mientras tanto ganó otra sucursal que se llama igual: no dice «aceptada»', async () => {
+    const queryClient = abrir('/invite/tok-1', { ...SIN_PIN, yaNoSirve: true })
+    const aceptar = await botonDeAceptar()
+    const HOMONIMA = { ...LA_QUE_INVITA, id: 'v-homonima', slug: 'homonima' }
+    act(() =>
+      queryClient.setQueryData(['status'], {
+        authenticated: true,
+        user: { ...ALTA_A_MEDIAS, venues: [...ALTA_A_MEDIAS.venues, HOMONIMA] },
+      }),
+    )
+    await userEvent.click(aceptar)
+    await waitFor(() => expect(avisos.map(a => a.title)).toEqual(['common:error']))
+    expect(avisos[0].description).toBe('Invitación no encontrada o ya utilizada')
     expect(ruta()).toBe('/invite/tok-1')
   })
 })
@@ -404,7 +740,7 @@ describe('Invitación abierta por otras personas con sesión', () => {
     await waitFor(() => expect(reconectar).toHaveBeenCalledOnce())
     const cambio = mockedApi.post.mock.calls.findIndex(([url]) => url === '/api/v1/dashboard/auth/switch-venue')
     // Con tope: si nunca contesta, no se queda en «Aceptando…».
-    expect(mockedApi.post.mock.calls[cambio].slice(1)).toEqual([{ venueId: LA_QUE_INVITA.id }, { timeout: 20_000 }])
+    expect(mockedApi.post.mock.calls[cambio].slice(1)).toEqual([{ venueId: LA_QUE_INVITA.id }, { timeout: 20_000, deFondo: true }])
     expect(mockedApi.post.mock.invocationCallOrder[cambio]).toBeLessThan(reconectar.mock.invocationCallOrder[0])
     await caeEn('/venues/la-que-invita/home')
   })
