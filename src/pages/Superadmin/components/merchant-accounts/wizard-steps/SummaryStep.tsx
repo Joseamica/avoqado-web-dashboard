@@ -11,11 +11,16 @@ import {
   Store,
 } from 'lucide-react'
 import type { WizardState, WizardContext } from '../PaymentSetupWizard'
+import { corteDe, costoVacio, TARJETAS } from '../wizardDatos'
 
 interface SummaryStepProps {
   state: WizardState
   context: WizardContext
+  /** Si se leyeron los plazos de la cuenta principal elegida: sin leerlos no se enseñan los de otra ni los de fábrica. */
+  plazosLeidos: boolean
 }
+
+const NOMBRE_DE_TARJETA = { DEBIT: 'Débito', CREDIT: 'Crédito', AMEX: 'AMEX', INTERNATIONAL: "Int'l", OTHER: 'Otro' }
 
 function getMarginColor(margin: number): string {
   if (margin >= 0.3) return 'text-green-600'
@@ -23,29 +28,14 @@ function getMarginColor(margin: number): string {
   return 'text-red-600'
 }
 
-export const SummaryStep: React.FC<SummaryStepProps> = ({ state, context }) => {
+export const SummaryStep: React.FC<SummaryStepProps> = ({ state, context, plazosLeidos }) => {
   const primaryMerchantId = state.merchants.primary?.merchantId
-  const primaryCost = primaryMerchantId ? state.costStructures[primaryMerchantId] : null
+  const costo = primaryMerchantId ? state.costStructures[primaryMerchantId] : null
+  // Los ceros que siembra «Costos» no son un costo: el margen sería falso.
+  const primaryCost = costo && !(costo.mode === 'new' && costoVacio(costo)) ? costo : null
   const primaryPricing = state.pricing.PRIMARY
-  const enabledOverrides = Object.values(state.venueOverrides).filter(v => v.enabled)
 
-  // Count what will be created
-  const itemsToCreate: string[] = []
-  const merchantCount = [state.merchants.primary, state.merchants.secondary, state.merchants.tertiary].filter(Boolean).length
   const terminalCount = Object.values(state.terminalAssignments).reduce((sum, ids) => sum + ids.length, 0)
-  const costCount = Object.keys(state.costStructures).filter(k => state.costStructures[k]?.mode === 'new').length
-  const hasPricing = !!primaryPricing
-  const hasSettlement = state.settlement.debitDays > 0
-
-  itemsToCreate.push('1 OrganizationPaymentConfig')
-  if (merchantCount > 0) itemsToCreate.push(`${merchantCount} asignación${merchantCount > 1 ? 'es' : ''} de cuenta`)
-  if (terminalCount > 0) itemsToCreate.push(`${terminalCount} asignación${terminalCount > 1 ? 'es' : ''} de terminal`)
-  if (costCount > 0) itemsToCreate.push(`${costCount} estructura${costCount > 1 ? 's' : ''} de costos`)
-  if (hasPricing) itemsToCreate.push('1 OrganizationPricingStructure')
-  if (hasSettlement) itemsToCreate.push('5 SettlementConfigurations')
-  if (enabledOverrides.length > 0) {
-    itemsToCreate.push(`Hasta ${enabledOverrides.length} VenuePricingStructure${enabledOverrides.length > 1 ? 's' : ''} (solo si difieren de org)`)
-  }
 
   return (
     <div className="space-y-6">
@@ -102,13 +92,13 @@ export const SummaryStep: React.FC<SummaryStepProps> = ({ state, context }) => {
             <h4 className="font-medium">Terminales</h4>
           </div>
           <p className="text-sm text-muted-foreground">
-            {terminalCount} terminal{terminalCount > 1 ? 'es' : ''} será{terminalCount > 1 ? 'n' : ''} asignada{terminalCount > 1 ? 's' : ''}
+            {terminalCount === 1 ? '1 terminal asignada' : `${terminalCount} terminales asignadas`}
           </p>
         </div>
       )}
 
       {/* Costs vs Pricing (Margins) */}
-      {primaryCost && primaryPricing && (
+      {primaryPricing && (
         <div className="rounded-2xl border border-border/50 bg-card p-6">
           <div className="flex items-center gap-2 mb-3">
             <DollarSign className="h-4 w-4 text-muted-foreground" />
@@ -129,25 +119,25 @@ export const SummaryStep: React.FC<SummaryStepProps> = ({ state, context }) => {
               { label: 'AMEX', costKey: 'amexRate' as const, priceKey: 'amexRate' as const },
               { label: 'Int\'l', costKey: 'internationalRate' as const, priceKey: 'internationalRate' as const },
             ].map(row => {
-              const cost = primaryCost[row.costKey] || 0
+              const cost = primaryCost?.[row.costKey] || 0
               const price = primaryPricing[row.priceKey] || 0
               const margin = price - cost
 
               return (
                 <div key={row.label} className="grid grid-cols-4 gap-4 text-sm py-1">
                   <span className="font-medium">{row.label}</span>
-                  <span className="text-muted-foreground">{cost.toFixed(2)}%</span>
+                  <span className="text-muted-foreground">{primaryCost ? `${cost.toFixed(2)}%` : '—'}</span>
                   <span>{price.toFixed(2)}%</span>
-                  <span className={cn('font-medium', getMarginColor(margin))}>
-                    {margin >= 0 ? '+' : ''}{margin.toFixed(2)}%
+                  <span className={cn('font-medium', primaryCost && getMarginColor(margin))}>
+                    {primaryCost ? `${margin >= 0 ? '+' : ''}${margin.toFixed(2)}%` : '—'}
                   </span>
                 </div>
               )
             })}
-            {(primaryCost.includesTax === false || primaryPricing.includesTax === false) && (
+            {(primaryCost?.includesTax === false || primaryPricing.includesTax === false) && (
               <p className="text-xs text-amber-600 dark:text-amber-400 pt-2 border-t border-border/30">
-                <strong>+ IVA</strong> aplicado al calcular fees ({primaryCost.includesTax === false ? 'costo provider' : ''}
-                {primaryCost.includesTax === false && primaryPricing.includesTax === false ? ' + ' : ''}
+                <strong>+ IVA</strong> aplicado al calcular fees ({primaryCost?.includesTax === false ? 'costo provider' : ''}
+                {primaryCost?.includesTax === false && primaryPricing.includesTax === false ? ' + ' : ''}
                 {primaryPricing.includesTax === false ? 'pricing venue' : ''}).
               </p>
             )}
@@ -161,27 +151,28 @@ export const SummaryStep: React.FC<SummaryStepProps> = ({ state, context }) => {
           <Calendar className="h-4 w-4 text-muted-foreground" />
           <h4 className="font-medium">Liquidación</h4>
         </div>
-        <div className="flex flex-wrap gap-3 text-sm">
-          <span>
-            Débito: <strong>{state.settlement.debitDays}</strong> día{state.settlement.debitDays !== 1 ? 's' : ''}{' '}
-            {state.settlement.dayType === 'BUSINESS_DAYS' ? 'háb.' : 'cal.'}
-          </span>
-          <span className="text-muted-foreground">|</span>
-          <span>
-            Crédito: <strong>{state.settlement.creditDays}</strong> día{state.settlement.creditDays !== 1 ? 's' : ''}
-          </span>
-          <span className="text-muted-foreground">|</span>
-          <span>
-            AMEX: <strong>{state.settlement.amexDays}</strong> día{state.settlement.amexDays !== 1 ? 's' : ''}
-          </span>
-          <span className="text-muted-foreground">|</span>
-          <span>
-            Int'l: <strong>{state.settlement.internationalDays}</strong> día{state.settlement.internationalDays !== 1 ? 's' : ''}
-          </span>
-        </div>
-        <p className="text-xs text-muted-foreground mt-2">
-          Corte: {state.settlement.cutoffTime} {state.settlement.cutoffTimezone.replace('America/', '')}
-        </p>
+        {plazosLeidos ? (
+          <>
+            <div className="flex flex-wrap gap-3 text-sm">
+              {TARJETAS.map(({ cardType, key }) => {
+                const { dayType, cutoffTime } = corteDe(state.settlement, cardType)
+                const dias = state.settlement[key]
+                return (
+                  <span key={cardType}>
+                    {NOMBRE_DE_TARJETA[cardType]}: <strong>{dias}</strong> día{dias !== 1 ? 's' : ''}{' '}
+                    {dayType === 'BUSINESS_DAYS' ? 'háb.' : 'cal.'}
+                    {cutoffTime !== state.settlement.cutoffTime && ` (corte ${cutoffTime})`}
+                  </span>
+                )
+              })}
+            </div>
+            <p className="text-xs text-muted-foreground mt-2">
+              Corte: {state.settlement.cutoffTime} {state.settlement.cutoffTimezone.replace('America/', '')}
+            </p>
+          </>
+        ) : (
+          <p className="text-sm text-muted-foreground">No pudimos leer los plazos de la cuenta principal. «Guardar» no los va a cambiar.</p>
+        )}
       </div>
 
       {/* Venue Overrides */}
@@ -216,18 +207,9 @@ export const SummaryStep: React.FC<SummaryStepProps> = ({ state, context }) => {
         </div>
       )}
 
-      {/* What will be created */}
-      <div className="rounded-2xl border border-dashed border-border bg-muted/20 p-6">
-        <h4 className="font-medium mb-3">Se creará:</h4>
-        <ul className="space-y-1">
-          {itemsToCreate.map((item, i) => (
-            <li key={i} className="flex items-center gap-2 text-sm text-muted-foreground">
-              <span className="w-1.5 h-1.5 rounded-full bg-primary flex-shrink-0" />
-              {item}
-            </li>
-          ))}
-        </ul>
-      </div>
+      <p className="rounded-2xl border border-dashed border-border bg-muted/20 p-6 text-sm text-muted-foreground">
+        Al guardar sólo se escribe lo que cambiaste y, si la organización no tenía tarifa, la que ves arriba. Lo demás se queda como está.
+      </p>
     </div>
   )
 }
