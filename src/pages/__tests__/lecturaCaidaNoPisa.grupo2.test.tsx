@@ -81,6 +81,7 @@ const TASAS = { debitRate: 0.02, creditRate: 0.03, amexRate: 0.04, international
 const CONFIG_DE_PAGOS = { id: 'cfg1', primaryAccount: { id: 'a1', displayName: 'Cuenta', provider: { name: 'Blumon' } } }
 const LECTURAS: [RegExp, unknown][] = [
   [/pricing-structures/, { data: [{ id: 'ps1', accountType: 'PRIMARY', active: true, effectiveFrom: '2024-01-01T00:00:00.000Z', fixedFeePerTransaction: 1, ...TASAS }] }],
+  [/venue-pricing\/structures/, { data: [] }],
   [/cost-structures/, { data: [{ id: 'cs1', accountType: 'PRIMARY', ...TASAS }] }],
   [/venues\/v1\/payment-config$/, { data: CONFIG_DE_PAGOS }],
   [/organizations\/org1$/, { id: 'org1', name: 'Org Real', email: 'org@real.mx', phone: '5551234567', taxId: 'RFC123', billingEmail: 'fac@real.mx' }],
