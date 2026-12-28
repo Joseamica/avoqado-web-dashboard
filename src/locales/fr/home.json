@@ -1,23 +1,4 @@
 {
-  "trialChat": {
-    "title": "Avoqado avec ChatGPT ou Claude",
-    "question": "À quelle heure ai-je vendu le plus hier ?",
-    "watch": "Voir en espagnol · 18 s",
-    "hide": "Réduire l’invitation",
-    "transcript": "Exemple de café. Hier, les ventes ont culminé entre 10 h et 11 h. Le latte a été le plus vendu. Il faut racheter du lait et du café.",
-    "loading": "Chargement de la vidéo…",
-    "error": "La vidéo n’a pas pu se charger. Consultez les étapes de connexion ou réessayez.",
-    "retry": "Réessayer",
-    "connect": "Me connecter",
-    "connectTitle": "Connectez votre entreprise",
-    "choose": "Choisissez où consulter vos données.",
-    "chatgpt": "Ouvrez les applications de ChatGPT, recherchez Avoqado et choisissez « Connecter ».",
-    "claude": "Ouvrez Avoqado dans Claude et choisissez « Connecter ». Vous pouvez aussi le trouver dans Personnaliser → Connecteurs.",
-    "authorize": "Vérifiez votre compte et les autorisations dans Avoqado. Confirmez si vous êtes d’accord.",
-    "ask": "Retournez dans le chat et demandez « Quels sont mes établissements dans Avoqado ? » Vous pouvez le faire avant votre première vente.",
-    "open": "Ouvrir {{provider}}",
-    "help": "Si votre compte ne s’affiche pas, connectez-vous à Avoqado dans le même navigateur et réessayez."
-  },
   "title": "Dashboard",
   "filters": {
     "today": "Today",

@@ -21,6 +21,7 @@ function ConnectSteps() {
           <button
             type="button"
             key={name}
+            data-tour={name === 'ChatGPT' ? 'trial-chat-chatgpt' : 'trial-chat-claude'}
             aria-pressed={provider === name}
             className="min-h-11 rounded-lg text-sm font-semibold text-muted-foreground aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm"
             onClick={() => setProvider(name)}
@@ -43,6 +44,7 @@ function ConnectSteps() {
       </ol>
       <Button asChild className="min-h-11 rounded-xl">
         <a
+          data-tour="trial-chat-directory"
           href={directories[provider]}
           target="_blank"
           rel="noopener noreferrer"
@@ -95,13 +97,13 @@ export function TrialChatWelcome({ storageKey, initial }: { storageKey: string; 
         className={
           compact
             ? 'mb-2'
-            : 'relative isolate mb-4 overflow-hidden rounded-2xl bg-[#072f29] px-5 pb-2 pt-5 text-emerald-50 max-[360px]:px-4 sm:px-7 sm:py-5'
+            : 'relative isolate mb-4 overflow-hidden rounded-2xl bg-chat-cover px-5 pb-2 pt-5 text-chat-cover-foreground max-[360px]:px-4 sm:px-7 sm:py-5'
         }
       >
         {!compact && (
           <div className="flex items-center justify-between gap-3">
             <span className="relative flex flex-col items-start gap-2 sm:pr-4">
-              <span className="text-xs font-semibold tracking-normal text-[#cafa9a] sm:text-sm">{t('trialChat.title')}</span>
+              <span className="text-xs font-semibold tracking-normal text-chat-accent sm:text-sm">{t('trialChat.title')}</span>
               <span className="max-w-[16em] text-balance text-[21px] font-semibold leading-[1.12] tracking-tight sm:text-3xl">
                 {t('trialChat.question')}
               </span>
@@ -111,12 +113,12 @@ export function TrialChatWelcome({ storageKey, initial }: { storageKey: string; 
                 {[20, 40, 31, 66, 48, 79, 100, 62, 70, 45, 24].map((height, i) => (
                   <span
                     key={i}
-                    className="h-full w-[6%] rounded-t-full bg-gradient-to-t from-transparent to-[#63b798]"
+                    className="h-full w-[6%] rounded-t-full bg-linear-to-t from-transparent to-chat-chart"
                     style={{ height: height + '%' }}
                   />
                 ))}
               </span>
-              <span className="relative grid size-14 shrink-0 place-items-center rounded-full bg-[#ccfb9d] text-[#07372c] shadow-lg ring-8 ring-emerald-50/10 sm:size-[72px]">
+              <span className="relative grid size-14 shrink-0 place-items-center rounded-full bg-chat-accent text-chat-cover shadow-lg ring-8 ring-emerald-50/10 sm:size-[72px]">
                 <Play className="ml-1 size-6 fill-current sm:size-7" />
               </span>
             </span>
@@ -125,6 +127,7 @@ export function TrialChatWelcome({ storageKey, initial }: { storageKey: string; 
         <div className="flex flex-wrap items-center justify-between gap-x-2 text-sm max-[360px]:text-xs">
           <button
             type="button"
+            data-tour="trial-chat-watch"
             aria-haspopup="dialog"
             className={
               'flex min-h-11 items-center gap-2 font-medium hover:underline ' +
@@ -142,7 +145,7 @@ export function TrialChatWelcome({ storageKey, initial }: { storageKey: string; 
             type="button"
             data-tour="home-chatbot-overview"
             aria-haspopup="dialog"
-            className={'relative flex min-h-11 items-center gap-1 font-semibold hover:underline ' + (compact ? '' : 'text-[#ccfb9d]')}
+            className={'relative flex min-h-11 items-center gap-1 font-semibold hover:underline ' + (compact ? '' : 'text-chat-accent')}
             onClick={event => {
               opener.current = event.currentTarget
               guide()
@@ -156,7 +159,7 @@ export function TrialChatWelcome({ storageKey, initial }: { storageKey: string; 
           <button
             type="button"
             aria-label={t('trialChat.hide')}
-            className="absolute right-0 top-0 flex size-11 items-center justify-center rounded-full text-emerald-50/90 hover:text-lime-200"
+            className="absolute right-0 top-0 flex size-11 items-center justify-center rounded-full text-chat-cover-foreground/90 hover:text-lime-200"
             onClick={() => {
               minimize()
               track('trial_chat_invitation_dismissed')
@@ -196,7 +199,7 @@ export function TrialChatWelcome({ storageKey, initial }: { storageKey: string; 
                   {t('trialChat.error')}
                 </p>
               ) : (
-                <div className="relative overflow-hidden rounded-xl bg-[#062923]">
+                <div className="relative overflow-hidden rounded-xl bg-chat-cover">
                   <video
                     controls
                     muted
@@ -225,7 +228,10 @@ export function TrialChatWelcome({ storageKey, initial }: { storageKey: string; 
                     }}
                   />
                   {playback === 'loading' && (
-                    <span role="status" className="pointer-events-none absolute inset-x-0 top-1/3 text-center text-sm text-emerald-50">
+                    <span
+                      role="status"
+                      className="pointer-events-none absolute inset-x-0 top-1/3 text-center text-sm text-chat-cover-foreground"
+                    >
                       {t('trialChat.loading')}
                     </span>
                   )}
@@ -234,15 +240,17 @@ export function TrialChatWelcome({ storageKey, initial }: { storageKey: string; 
               <Button
                 type="button"
                 className={
-                  'min-h-12 w-full rounded-xl text-base ' + (playback === 'ended' ? 'bg-[#ccfb9d] text-[#07372c] hover:bg-[#bbf488]' : '')
+                  'min-h-12 w-full rounded-xl text-base ' +
+                  (playback === 'ended' ? 'bg-chat-accent text-chat-cover hover:bg-chat-accent/90' : '')
                 }
+                data-tour="trial-chat-connect"
                 onClick={guide}
               >
                 {t('trialChat.connect')}
                 <ArrowRight aria-hidden className="size-4" />
               </Button>
               {playback === 'error' && (
-                <Button type="button" variant="ghost" onClick={play}>
+                <Button type="button" variant="ghost" data-tour="trial-chat-retry" onClick={play}>
                   <RotateCcw aria-hidden className="size-4" />
                   {t('trialChat.retry')}
                 </Button>
