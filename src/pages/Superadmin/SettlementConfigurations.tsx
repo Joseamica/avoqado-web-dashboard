@@ -179,9 +179,9 @@ const SettlementConfigurations: React.FC = () => {
     setDialogOpen(true)
   }
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = (id: string) => {
     if (confirm(t('settlementConfigurations.confirmations.delete'))) {
-      await deleteMutation.mutateAsync(id)
+      deleteMutation.mutate(id)
     }
   }
 
