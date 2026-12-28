@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DateTime } from 'luxon'
 import { AlertTriangle, CheckCircle2, Download, Loader2 } from 'lucide-react'
-import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { Actualizando, AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Badge } from '@/components/ui/badge'
@@ -122,7 +122,7 @@ export function DesglosePersona({
       variant="outline"
       size="sm"
       className="mt-3 w-full cursor-pointer"
-      disabled={recibo.isFetchingNextPage}
+      disabled={recibo.isFetchingNextPage || recibo.vieja}
       onClick={() => recibo.fetchNextPage()}
     >
       {recibo.isFetchingNextPage && <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />}
@@ -145,6 +145,8 @@ export function DesglosePersona({
               ? t('period.detailSummary', { count: clases, total: monto(total) })
               : t('period.detailSummaryTotal', { total: monto(total) })}
           </SheetDescription>
+          {/* Tras un ajuste el total de arriba ya es el nuevo y los renglones todavía no (hz:fefe1a4f:D4). */}
+          <Actualizando query={recibo} />
           {/* Totales por tipo del recibo ENTERO (los suma el server): sólo si hay más de un tipo. */}
           {porTipo.length > 1 && (
             <dl className="flex flex-wrap gap-x-4 gap-y-1 pt-1 text-sm" data-tour="staffpay-receipt-by-type">

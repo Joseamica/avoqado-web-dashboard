@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Actualizando } from '@/components/AvisoDeCarga'
 import { Button } from '@/components/ui/button'
+import { falloDeCarga } from '@/lib/falloDeCarga'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { unirPaginas, useOptionLibrary } from '../hooks'
 import type { OpcionEditable } from '../combinations'
@@ -23,11 +24,13 @@ export function OptionLibraryPicker({ venueId, onPick, disabled }: { venueId: st
       <PopoverContent className="w-80 p-2" align="start">
         {q.isLoading ? (
           <p className="flex items-center gap-2 p-3 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />{t('biblioteca.picker.cargando')}</p>
-        ) : q.isError && items.length === 0 ? (
+        ) : (q.isError || falloDeCarga(q)) && items.length === 0 ? (
           <div className="space-y-2 p-3 text-sm">
             <p className="text-destructive">{t('biblioteca.picker.error')}</p>
             <Button type="button" size="sm" variant="outline" onClick={() => q.refetch()}>{t('biblioteca.picker.reintentar')}</Button>
           </div>
+        ) : items.length === 0 && q.vieja ? (
+          <Actualizando query={q} className="p-3" />
         ) : items.length === 0 ? (
           <p className="p-3 text-sm text-muted-foreground">{t('biblioteca.picker.vacia')}</p>
         ) : (

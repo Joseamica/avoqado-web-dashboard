@@ -110,6 +110,30 @@ describe('OptionLibraryPicker', () => {
     }
   })
 
+  // Codex código r10 #6.
+  it.each([
+    ['todavía no llega', true],
+    ['se fue la red', false],
+  ])('🔴 recién creada la primera opción y la lista nueva %s: no dice que no hay ninguna', async (_como, enLinea) => {
+    vi.mocked(svc.listOptionLibrary).mockResolvedValueOnce(pagina([])).mockReturnValue(new Promise(() => undefined) as never)
+    const cliente = new QueryClient()
+    render(
+      <QueryClientProvider client={cliente}>
+        <OptionLibraryPicker venueId="v1" onPick={vi.fn()} />
+      </QueryClientProvider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'biblioteca.picker.usar' }))
+    await screen.findByText('biblioteca.picker.vacia')
+    onlineManager.setOnline(enLinea)
+    try {
+      act(() => void cliente.invalidateQueries())
+      expect(await screen.findByText(enLinea ? 'updating' : 'biblioteca.picker.error')).toBeInTheDocument()
+      expect(screen.queryByText('biblioteca.picker.vacia')).toBeNull()
+    } finally {
+      onlineManager.setOnline(true)
+    }
+  })
+
   it('vacío y error se distinguen; el error ofrece reintentar', async () => {
     vi.mocked(svc.listOptionLibrary).mockRejectedValue(new Error('boom'))
     montar()

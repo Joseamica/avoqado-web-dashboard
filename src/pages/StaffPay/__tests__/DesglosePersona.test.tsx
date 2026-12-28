@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { DesglosePersona } from '../components/DesglosePersona'
 import { monto } from '../conSigno'
@@ -272,4 +272,25 @@ describe('DesglosePersona', () => {
     render(<DesglosePersona staffId="a" staffName="Ana" clases={0} total="0.00" fecha="2026-09-01" cerrado onClose={vi.fn()} />)
     expect(screen.queryByText('period.pendingTitle')).toBeNull()
   })
+})
+
+// Codex código r10 #5: tras un ajuste, el encabezado ya traía el total nuevo y los renglones seguían siendo los de antes.
+it('🔴 con el recibo de antes del ajuste dice «Actualizando…» y no pide más páginas; si no llega, «Reintentar»', () => {
+  const refetch = vi.fn()
+  const viejo = { ...recibo([{ tipo: 'AJUSTE', fecha: '2026-10-03', hora: null, sede: 'W', concepto: 'Bono', lugares: null, monto: '100.00' }], '100.00'), hasNextPage: true, vieja: true, isPaused: false, error: null, refetch }
+  m.recibo.mockReturnValue({ ...viejo, isFetching: true })
+  const props = { staffId: 'a', staffName: 'Ana', clases: 0, total: '150.00', fecha: '2026-10-01', onClose: () => undefined }
+  vi.useFakeTimers()
+  try {
+    const { rerender } = render(<DesglosePersona {...props} />)
+    act(() => void vi.advanceTimersByTime(1000))
+    expect(screen.getByText('updating')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'period.loadMore' })).toBeDisabled()
+    m.recibo.mockReturnValue({ ...viejo, isFetching: false, isError: true })
+    rerender(<DesglosePersona {...props} />)
+    fireEvent.click(screen.getByRole('button', { name: 'retry' }))
+    expect(refetch).toHaveBeenCalledTimes(1)
+  } finally {
+    vi.useRealTimers()
+  }
 })

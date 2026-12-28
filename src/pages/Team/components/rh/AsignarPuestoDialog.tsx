@@ -249,7 +249,9 @@ export function AsignarPuestoDialog({ open, staffId, hoy, onClose, onAsignado }:
           </p>
         )}
         <section className="space-y-5 rounded-2xl border border-border/50 bg-card p-6">
-          {!puestos.data ? (
+          {/* Recién creado el primero, la lista de antes está vacía: no es «no hay puestos» (hz:fefe1a4f:D4). */}
+          {lista.length === 0 && <Actualizando query={puestos} />}
+          {!puestos.data || (lista.length === 0 && puestos.vieja) ? (
             <PuestosSinDatos q={puestos} />
           ) : lista.length === 0 ? (
             <p className="text-sm text-muted-foreground">{t('profile.noPositions')}</p>

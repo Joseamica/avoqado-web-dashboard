@@ -308,6 +308,16 @@ describe('Ficha de la persona en pestañas (RH 1a)', () => {
     expect(refetch).toHaveBeenCalledTimes(1)
   })
 
+  // Codex código r10 #6.
+  it('🔴 recién creado el primer puesto, si el catálogo nuevo no llegó no dice que no hay puestos', async () => {
+    m.positions.mockReturnValue({ ...consulta(pagina([])), vieja: true, isError: true, isFetching: false, refetch: vi.fn() })
+    await montar()
+    abrirPestana('profile.tabs.positionAndPay')
+    fireEvent.click(screen.getByRole('button', { name: 'profile.assign' }))
+    expect(screen.getByText('positions.loadError')).toBeInTheDocument()
+    expect(screen.queryByText('profile.noPositions')).toBeNull()
+  })
+
   it.each([
     ['falla', { data: undefined, isError: true, fetchStatus: 'idle', refetch: vi.fn() }, 'positions.loadError'],
     ['sin red', { data: undefined, isError: false, fetchStatus: 'paused', refetch: vi.fn() }, 'profile.positionsOffline'],

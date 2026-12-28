@@ -98,6 +98,20 @@ describe('Actualizando', () => {
     }
   })
 
+  // Codex código r10 #2: lo que está apagado siempre dice por qué, aunque nadie esté pidiendo el dato en ese instante.
+  it('🔴 vieja y sin nadie pidiéndola: también lo dice y ofrece «Reintentar»; si falló, eso ya lo dice el otro aviso', () => {
+    vi.useFakeTimers()
+    try {
+      const { rerender } = render(<Actualizando query={consulta({ ...alDia, isFetching: false, vieja: true })} />)
+      act(() => void vi.advanceTimersByTime(15_500))
+      expect(screen.getByRole('button', { name: 'retry' })).toBeInTheDocument()
+      rerender(<Actualizando query={consulta({ ...alDia, isFetching: false, isError: true, vieja: true })} />)
+      expect(screen.queryByRole('status')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('una relectura normal, sin que nada se haya guardado, no dice nada', () => {
     vi.useFakeTimers()
     try {

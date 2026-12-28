@@ -20,11 +20,12 @@ export function BotonReintentar({ query, className }: { query: EstadoDeCarga; cl
 
 /**
  * Tras guardar, los botones que parten de lo que se ve esperan a que se relea: si tarda, se dice por qué. Una relectura rápida no parpadea. A los 15 s
- * se puede volver a pedir: una conexión que se queda abierta sin contestar ni falla ni se pausa, y no habría otra salida.
+ * se puede volver a pedir: una conexión que se queda abierta sin contestar ni falla ni se pausa, y no habría otra salida. Si falló o no hay red, lo dice
+ * `AvisoDeCarga`: entre los dos, lo que está apagado siempre dice por qué.
  */
 export function Actualizando({ query, className }: { query: EstadoDeCarga; className?: string }) {
   const { t } = useTranslation('common')
-  const esperando = !!query.vieja && query.isFetching
+  const esperando = !!query.vieja && !falloDeCarga(query)
   const [tarda, setTarda] = useState<'no' | 'poco' | 'mucho'>('no')
   const [vez, setVez] = useState(0)
   useEffect(() => {

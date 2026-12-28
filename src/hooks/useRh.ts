@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCurrentVenue } from './use-current-venue'
 import { conCancelarEnPausa } from './staffPayPausa'
-import { marcarViejas, useConVieja } from '@/lib/lecturaVieja'
+import { marcarViejas, useConVieja, useLecturasViejas } from '@/lib/lecturaVieja'
 import { rhService } from '@/services/rh.service'
 
 export const rhKeys = {
@@ -28,6 +28,11 @@ export function usePositionSuggestions(enabled = true) {
   const { venueId } = useCurrentVenue()
   const queryKey = rhKeys.suggestions(venueId)
   return useConVieja(useQuery({ queryKey, queryFn: () => rhService.suggestions(venueId!), enabled: !!venueId && enabled, ...pesado }), queryKey)
+}
+/** Para el aviso de una pantalla de RH: cada página de puestos y los sugeridos son consultas distintas, y cualquiera apaga sus botones (hz:fefe1a4f:D4). */
+export function useRhPorActualizar() {
+  const { venueId } = useCurrentVenue()
+  return useLecturasViejas(rhKeys.all(venueId))
 }
 export function useStaffAssignments(staffId?: string, page = 0) {
   const { venueId } = useCurrentVenue()
