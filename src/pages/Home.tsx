@@ -22,6 +22,9 @@ import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { AvisoCobrosQrIncompletos } from '@/components/AvisoCobrosQrIncompletos'
 import { SummaryQueryBoundary } from '@/components/SummaryQueryBoundary'
 import { KYCStatusBanner } from '@/components/KYCStatusBanner'
+import { useAuth } from '@/context/AuthContext'
+import { readTrialWelcome, trialWelcomeKey } from '@/lib/trialWelcome'
+import { TrialChatWelcome } from '@/components/home/TrialChatWelcome'
 import { McpAnnouncementBanner } from '@/components/home/McpAnnouncementBanner'
 import { McpConnectCard } from '@/components/home/McpConnectCard'
 import { AnnouncementBanner } from '@/components/announcements/AnnouncementBanner'
@@ -85,6 +88,9 @@ export default function Home() {
   const localeCode = getIntlLocale(i18n.language)
   const { venueTimezone } = useVenueDateTime()
   const { fullBasePath, venueId, venue } = useCurrentVenue()
+  const { user } = useAuth()
+  const welcomeKey = (role ?? venue?.role) === StaffRole.OWNER ? trialWelcomeKey(user?.id, venueId) : null
+  const welcome = readTrialWelcome(welcomeKey)
   // Available Balance (incl. the "today settlement" widget) is a PRO feature (ADVANCED_REPORTS).
   // Gate the query + the widget so free venues don't fire a now-403 request or see a dead card.
   const { hasFeatureAccess } = useVenueTier()
@@ -490,7 +496,11 @@ export default function Home() {
             dentro del dashboard, algo que un anuncio de plataforma todavía no sabe hacer
             (los suyos abren contenido o un enlace). Por eso convive en vez de migrar.
             Decisión del founder, 2026-08-27. */}
-        <McpAnnouncementBanner />
+        {welcomeKey && welcome ? (
+          <TrialChatWelcome key={welcomeKey} storageKey={welcomeKey} initial={welcome} />
+        ) : (
+          <McpAnnouncementBanner />
+        )}
         <AnnouncementBanner />
 
         <Tabs value={activeTab} onValueChange={handleTabChange} className="space-y-5">
@@ -529,10 +539,12 @@ export default function Home() {
                 La tarjeta era el chatbot legacy — su burbuja está apagada desde
                 junio de 2026 y el input mandaba una señal que nadie escuchaba;
                 ahora abre la guía Claude / Codex (decisión del founder, 15-sep). */}
-            <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
-              <div className={hasAvailableBalance ? 'xl:col-span-9' : 'xl:col-span-12'}>
-                <McpConnectCard />
-              </div>
+            <div className={welcome ? 'empty:hidden' : 'grid grid-cols-1 gap-4 xl:grid-cols-12'}>
+              {!welcome && (
+                <div className={hasAvailableBalance ? 'xl:col-span-9' : 'xl:col-span-12'}>
+                  <McpConnectCard />
+                </div>
+              )}
 
               {/* Liquidación de hoy — celda hermana del chatbot. PRO (Available Balance):
                   oculta para venues sin acceso, para no dejar una card muerta ni disparar
