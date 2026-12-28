@@ -111,7 +111,7 @@ export function CajonSinVenta() {
                           </span>
                         )}
                       </td>
-                      <td className="px-4 py-2">
+                      <td className="min-w-40 px-4 py-2">
                         {o.staffName}
                         {o.uploadedByName && (
                           <span className="block text-xs text-muted-foreground">
