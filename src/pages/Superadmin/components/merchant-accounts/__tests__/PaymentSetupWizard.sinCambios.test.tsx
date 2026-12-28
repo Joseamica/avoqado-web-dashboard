@@ -38,7 +38,6 @@ vi.mock('@/services/paymentProvider.service', () => {
         { id: 'acc-1', displayName: 'Cuenta 1' },
         { id: 'acc-2', displayName: 'Cuenta 2' },
       ],
-      getAllPaymentProviders: async () => [],
       getProviderCostStructures: async ({ merchantAccountId }: { merchantAccountId: string }) => red.costos[merchantAccountId] ?? [],
       batchAssignTerminals: anota('batchAssignTerminals'),
       removeMerchantFromTerminal: anota('removeMerchantFromTerminal'),
@@ -413,6 +412,19 @@ describe('PaymentSetupWizard · sucursales y guardados que fallan', () => {
     const org = tarifasEscritas().filter(([n]) => n === 'setOrganizationPricing')
     expect(org).toHaveLength(2)
     expect(org[1][2]).toMatchObject({ creditRate: expect.closeTo(0.025, 10) })
+  })
+
+  it('r3 #6: pasar por «Resumen» mientras carga no cuenta como haber visto la tarifa de fábrica', async () => {
+    let llega = (_: unknown) => {}
+    red.resumen = new Promise(r => (llega = r))
+    red.costos = {}
+    await abrir({ esperarGuardar: false })
+    await ir('Resumen') // todavía cargando: no se ve ningún importe
+    await ir('Cuentas')
+    await act(async () => llega(sinNada()))
+    await waitFor(() => expect(screen.getByRole('button', { name: /Guardar/ })).not.toBeDisabled())
+    await guardar()
+    expect(tarifasEscritas()).toEqual([])
   })
 
   it('apagar, guardar, volver a encender a mano y editar SÍ escribe la tarifa de la sucursal (Codex r5 #1)', async () => {

@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { Button } from '@/components/ui/button'
-import { isProviderCompatibleWithBrand } from '@/lib/providerDeviceCompatibility'
 import { cn } from '@/lib/utils'
 import { useToast } from '@/hooks/use-toast'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -428,7 +427,9 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
   const [plazosDe, setPlazosDe] = useState<string>()
   const plazosLeidos = plazosDe === principalId
   const [lleno, setLleno] = useState(false)
-  const [creando, setCreando] = useState(false)
+  // Se llena sólo con una lectura terminada: nunca con lo guardado en memoria mientras llega lo nuevo (Codex r3 #2).
+  const recienLeido = resumenQuery.isSuccess && !resumenQuery.isFetching && cuentasQuery.isSuccess && !cuentasQuery.isFetching
+  const [creando, setCreando] = useState(0) // cuántas altas de cuenta siguen en camino
   // «Guardar» compara contra lo leído: hasta que todo esté leído no hay contra qué, y mandaría como cambio lo que nadie editó.
   // Con los plazos ilegibles sí deja: no se escriben.
   const leyendo = !lleno || cuentasQuery.isFetching || (!plazosLeidos && (plazosQuery.isFetching || !plazosQuery.isError))
@@ -439,8 +440,8 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
   // D18: pasos que la persona abrió. La tarifa de organización que NO existe (la de default) sólo se crea si la vio.
   const vistos = useRef(new Set<string>())
   useEffect(() => {
-    if (open) vistos.current.add(STEPS[state.currentStep].key)
-  }, [open, state.currentStep])
+    if (open && lleno) vistos.current.add(STEPS[state.currentStep].key) // mientras carga no se ve nada
+  }, [open, lleno, state.currentStep])
   const vio = (paso: string) => vistos.current.has(paso) || vistos.current.has('summary')
   // Candado de posiciones (Codex p12-r4 #5): las cuentas «vistas» son las de la PRIMERA lectura con la que se llenó el
   // formulario, no las de una recarga posterior (al volver a la pestaña) que el formulario no muestra.
@@ -464,18 +465,13 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
     dispatch({ type: 'RESET' })
   }
   useEffect(() => {
-    if (!open) return
-    if (seenAtFill.current === undefined && existingSummary !== undefined) {
-      seenAtFill.current = seenFromConfig(existingSummary.config ?? null)
-    }
-  }, [open, existingSummary])
-  useEffect(() => {
     if (!open) {
       olvidarLoLeido()
       return
     }
-    if (prefilled.current || !existingSummary || !cuentasQuery.isSuccess) return
+    if (prefilled.current || !existingSummary || !recienLeido) return
     prefilled.current = true
+    seenAtFill.current = seenFromConfig(existingSummary.config ?? null)
 
     // D18 (Codex r2 #2): sin configuración de cuentas igual se cargan las tarifas que existan (antes se mostraban las de
     // default y podían reemplazarlas).
@@ -577,7 +573,7 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
     }
     cargado.current = foto
     setLleno(true)
-  }, [open, existingSummary, allMerchants, cuentasQuery.isSuccess])
+  }, [open, existingSummary, allMerchants, recienLeido])
 
   const handleClose = useCallback(() => {
     dispatch({ type: 'RESET' })
@@ -719,9 +715,6 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
           state.merchants.tertiary,
         ].filter((m): m is MerchantSelection => !!m)
         const configuredMerchantIds = new Set(configuredMerchants.map(m => m.merchantId))
-        // Sólo para decidir si se quita una cuenta que ya no está entre las elegidas; se lee antes de escribir nada.
-        const hayFueraDeLasElegidas = [...asignadas].some(par => !configuredMerchantIds.has(par.split('|')[1]))
-        const proveedores = hayFueraDeLasElegidas ? await paymentProviderAPI.getAllPaymentProviders() : []
 
         // 1. Create/update OrganizationPaymentConfig FIRST, through the position lock (tarifa al comercio, paso 1): if the
         // server asks to confirm and the operator cancels (or it fails), NOTHING else is written — no terminal is touched.
@@ -734,8 +727,8 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
               tertiaryAccountId: state.merchants.tertiary?.merchantId,
               positionConfirmations: pc,
             }),
-          // The accounts this screen shows are the org config it loaded (`undefined` while unread: assert none).
-          seenAtFill.current ?? (existingSummary === undefined ? undefined : seenFromConfig(existingSummary.config ?? null)),
+          // The accounts this screen shows are the org config it loaded.
+          seenAtFill.current,
         )
 
         // 2. Batch assign terminals for ALL configured merchants + reconcile orphans
@@ -768,17 +761,16 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
         for (const terminal of orgTerminals) {
           // No aceptó una cuenta nueva: conserva las que tenía. Quitárselas la podía dejar sin ninguna para cobrar.
           if (sinAsignar.some(f => f.id === terminal.id)) continue
-          // Su marca no funciona con ninguna de las cuentas elegidas: quitarle la de antes la dejaría sin cobrar (Codex r1 H1).
-          const algunaSirve = configuredMerchants.some(m => {
-            const providerId = allMerchants.find(a => a.id === m.merchantId)?.providerId ?? m.merchant.providerId
-            const codigo = proveedores.find(p => p.id === providerId)?.code
-            return !!codigo && isProviderCompatibleWithBrand(codigo, terminal.brand)
-          })
+          // Una cuenta que ya no está elegida se quita sólo si la terminal queda con alguna de las elegidas: si no, la dejaría sin
+          // la única asignada, y heredar la de la organización no siempre le sirve (Codex r1 H1, r3 #1).
+          const quedaConUna = configuredMerchants.some(
+            m => asignadas.has(`${terminal.id}|${m.merchantId}`) && state.terminalAssignments[m.merchantId]?.includes(terminal.id),
+          )
           for (const par of [...asignadas].filter(a => a.startsWith(`${terminal.id}|`))) {
             const merchantId = par.split('|')[1]
             const configurada = configuredMerchantIds.has(merchantId)
             if (configurada && (state.terminalAssignments[merchantId] || []).includes(terminal.id)) continue
-            if (!configurada && !algunaSirve) {
+            if (!configurada && !quedaConUna) {
               conservan.push(nombreDe(terminal))
               continue
             }
@@ -956,14 +948,14 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
       }
 
       const conservadas = conservan.length
-        ? ` Se dejó la cuenta que ya tenían en ${[...new Set(conservan)].join(', ')}: ninguna de las elegidas funciona con su marca.`
+        ? ` Se dejó la cuenta que ya tenían en ${[...new Set(conservan)].join(', ')}: no tienen asignada ninguna de las elegidas.`
         : ''
       if (sinAsignar.length > 0) {
         toast({
           variant: 'destructive',
           duration: 20_000, // Los 5 s normales no alcanzan para leer qué terminal y por qué.
           title: 'Se guardó, pero faltan terminales',
-          description: `${sinAsignar.map(f => f.texto).join('. ')}. Sus cuentas asignadas no cambiaron; corrígelo en «Terminales» y vuelve a guardar.${conservadas}`,
+          description: `${sinAsignar.map(f => f.texto).join('. ')}. Conservan las cuentas que ya tenían; corrígelo en «Terminales» y vuelve a guardar.${conservadas}`,
         })
       } else {
         toast({
@@ -973,6 +965,7 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
         })
       }
 
+      if (sinAsignar.length > 0) releerTodo() // las casillas enseñan lo que sí quedó
       invalidarLasDemas()
     } catch (error: unknown) {
       if (isPositionConfirmCancel(error)) return
@@ -1013,7 +1006,7 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
             allMerchants={allMerchants}
             existingSummary={existingSummary ?? null}
             context={context}
-            onCreando={setCreando}
+            onCreando={empieza => setCreando(n => n + (empieza ? 1 : -1))}
             onMerchantsRefresh={() => queryClient.invalidateQueries({ queryKey: ['merchant-accounts-list-active'] })}
           />
         )
@@ -1078,7 +1071,9 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
   return (
     <FullScreenModal
       open={open}
-      onClose={handleClose}
+      // Cerrar y reabrir a medio guardar mezclaba lo viejo de la pantalla con lo recién guardado (Codex r3 #3).
+      onClose={() => !saving && handleClose()}
+      closeDisabled={saving}
       title={`Configuración de Pagos — ${context.orgName}`}
       contentClassName="bg-muted/30"
     >
@@ -1151,10 +1146,7 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => {
-                        resumenQuery.refetch()
-                        cuentasQuery.refetch()
-                      }}
+                      onClick={releerTodo}
                     >
                       Reintentar
                     </Button>
@@ -1184,7 +1176,7 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
                 <Button
                   variant="outline"
                   onClick={handleSave}
-                  disabled={saving || creando || leyendo || !state.merchants.primary}
+                  disabled={saving || creando > 0 || leyendo || !state.merchants.primary}
                 >
                   {saving ? (
                     <>

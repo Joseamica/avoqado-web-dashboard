@@ -29,6 +29,9 @@ const red = vi.hoisted(() => ({
   terminalesConError: {} as Record<string, string[]>,
   /** Nombre de la escritura que falla la próxima vez. */
   falla: null as string | null,
+  cerrado: 0,
+  /** La lista de cuentas no se puede leer. */
+  sinCuentas: false,
   /** El resumen de la organización no se puede leer. */
   sinRed: false,
   avisos: [] as Array<{ title?: string; description?: string; variant?: string }>,
@@ -58,12 +61,10 @@ vi.mock('@/services/paymentProvider.service', () => {
         if (red.sinRed) throw new Error('Network Error')
         return red.resumen
       },
-      getMerchantAccountsList: async () => 
-        [1, 2, 3].map(n => ({ id: `acc-${n}`, displayName: `Cuenta ${n}`, providerId: red.proveedor[`acc-${n}`] ?? 'prov-blumon' })),
-      getAllPaymentProviders: async () => [
-        { id: 'prov-blumon', code: 'BLUMON' },
-        { id: 'prov-angel', code: 'ANGELPAY' },
-      ],
+      getMerchantAccountsList: async () => {
+        if (red.sinCuentas) throw new Error('Network Error')
+        return [1, 2, 3].map(n => ({ id: `acc-${n}`, displayName: `Cuenta ${n}`, providerId: red.proveedor[`acc-${n}`] ?? 'prov-blumon' }))
+      },
       getProviderCostStructures: async ({ merchantAccountId }: any) => {
         if (red.costoIlegible.has(merchantAccountId)) throw new Error('Network Error')
         return red.costos[merchantAccountId] ?? []
@@ -108,6 +109,9 @@ vi.mock('../wizard-steps/MerchantStep', () => ({
   MerchantStep: ({ dispatch, allMerchants, onCreando }: any) => [
     <button key="creando" onClick={() => onCreando(true)}>
       creando cuenta
+    </button>,
+    <button key="creada" onClick={() => onCreando(false)}>
+      cuenta creada
     </button>,
     ...allMerchants.flatMap((m: any) => [
       <button key={m.id} onClick={() => dispatch({ type: 'SET_PRIMARY_MERCHANT', merchant: { mode: 'existing', merchantId: m.id, merchant: m } })}>
@@ -183,7 +187,7 @@ async function abrir({ esperar = true } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={client}>
-      <PaymentSetupWizard open onClose={() => {}} context={{ organizationId: 'org-1', orgName: 'Org Uno' }} />
+      <PaymentSetupWizard open onClose={() => (red.cerrado += 1)} context={{ organizationId: 'org-1', orgName: 'Org Uno' }} />
     </QueryClientProvider>,
   )
   const guardar = await screen.findByRole('button', { name: /Guardar/ })
@@ -223,7 +227,8 @@ beforeEach(() => {
   red.terminalesConError = {}
   red.falla = null
   red.pierde = null
-  red.sinRed = false
+  red.sinRed = red.sinCuentas = false
+  red.cerrado = 0
   red.espera = red.esperaResumen = red.esperaPlazos = null
   red.proveedor = {}
   red.costoIlegible.clear()
@@ -275,9 +280,9 @@ describe('Wizard de Pagos · terminales', () => {
   })
 
   // Codex r1, H1-H5.
-  it('H1: no le quita su cuenta a una terminal cuya marca no funciona con ninguna de las elegidas, y lo dice', async () => {
+  it('H1: una cuenta que ya no está elegida se quita sólo si la terminal queda con una de las elegidas; si no, la conserva y lo dice', async () => {
     red.resumen.terminals = [
-      { ...T1, serialNumber: 'S-1', assignedMerchantIds: ['acc-vieja'] },
+      { ...T1, serialNumber: 'S-1', assignedMerchantIds: ['acc-1', 'acc-vieja'] },
       { ...T2, serialNumber: 'S-2', assignedMerchantIds: ['acc-angel'] },
     ]
     await abrir()
@@ -285,6 +290,35 @@ describe('Wizard de Pagos · terminales', () => {
     expect(hechas('removeMerchantFromTerminal')).toEqual([['removeMerchantFromTerminal', 'acc-vieja', 'term-1']])
     expect(aviso.description).toContain('Barra (serie S-2)')
     expect(aviso.description).toContain('Se dejó la cuenta que ya tenían')
+  })
+
+  it('r3 #1: si falló asignarle la cuenta nueva, el siguiente «Guardar» no le quita la única que tiene', async () => {
+    red.resumen.terminals = [{ ...T1, assignedMerchantIds: ['acc-vieja'] }]
+    await abrir()
+    await ir('Terminales')
+    fireEvent.click(within(screen.getByText('Cuenta 1').closest('.rounded-2xl') as HTMLElement).getByRole('checkbox'))
+    red.falla = 'batchAssignTerminals'
+    expect((await guardar()).title).toBe('Error al guardar')
+    await releido()
+    expect((await guardar()).description).toContain('Se dejó la cuenta que ya tenían')
+    expect(hechas('removeMerchantFromTerminal')).toEqual([])
+  })
+
+  it('r3 #5: si una cuenta entra y otra no, no dice que nada cambió, y las casillas quedan como el servidor', async () => {
+    red.resumen.terminals = [{ ...T1, assignedMerchantIds: ['acc-1'] }]
+    await abrir()
+    await ir('Terminales')
+    const casilla = (n: number) => within(screen.getByText(`Cuenta ${n}`).closest('.rounded-2xl') as HTMLElement).getByRole('checkbox')
+    fireEvent.click(casilla(2))
+    fireEvent.click(casilla(3))
+    red.terminalesConError = { 'acc-3': ['Error asignando terminal term-1: Cannot assign'] }
+    red.resumen = { ...red.resumen, terminals: [{ ...T1, assignedMerchantIds: ['acc-1', 'acc-2'] }] }
+    const { description } = await guardar()
+    expect(description).toContain('Conservan las cuentas que ya tenían')
+    expect(description).not.toContain('no cambiaron')
+    await releido()
+    await ir('Terminales')
+    expect([1, 2, 3].map(n => (casilla(n) as HTMLElement).getAttribute('data-state'))).toEqual(['checked', 'checked', 'unchecked'])
   })
 
   it('H2: si algo falla después, también dice qué terminal no entró', async () => {
@@ -701,19 +735,57 @@ describe('Wizard de Pagos · no guarda ni dice lo que no leyó', () => {
     expect(aviso.description).not.toContain('Se dejó la cuenta')
   })
 
-  it('N6: si no se sabe de qué procesador es la cuenta elegida, no le quita la suya a la terminal', async () => {
-    red.proveedor = { 'acc-1': 'prov-desconocido' }
-    red.resumen.terminals = [{ id: 'T9', name: 'Barra', brand: 'NEXGO', type: 'TPV_ANDROID', assignedMerchantIds: ['acc-vieja'] }]
-    await abrir()
-    fireEvent.click(screen.getByRole('button', { name: 'sólo acc-1' }))
-    await guardar()
-    expect(hechas('removeMerchantFromTerminal')).toEqual([])
-  })
-
   it('N9: mientras se crea una cuenta no se puede guardar', async () => {
     await abrir()
     fireEvent.click(screen.getByRole('button', { name: 'creando cuenta' }))
     expect(boton()).toBeDisabled()
+    // r3 #4: con dos altas a la vez, espera a las dos.
+    fireEvent.click(screen.getByRole('button', { name: 'creando cuenta' }))
+    fireEvent.click(screen.getByRole('button', { name: 'cuenta creada' }))
+    expect(boton()).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'cuenta creada' }))
+    expect(boton()).toBeEnabled()
+  })
+
+  it('r3 #2: «Reintentar» llena con lo que hay ahora, no con el resumen que ya había llegado', async () => {
+    red.sinCuentas = true
+    await abrir({ esperar: false })
+    const reintentar = await screen.findByRole('button', { name: 'Reintentar' })
+    const nuevo = [costo('cs-1', 1.5, { creditRate: '0.03', monthlyFee: '81' })]
+    red.costos['acc-1'] = nuevo
+    red.resumen = organizacion()
+    red.resumen.config.primaryAccount.costStructures = nuevo
+    red.sinCuentas = false
+    const { promesa, soltar } = pendiente()
+    red.esperaResumen = promesa
+    fireEvent.click(reintentar)
+    await act(() => new Promise(r => setTimeout(r, 50))) // las cuentas ya llegaron; el resumen no
+    expect(boton()).toBeDisabled()
+    await soltar()
+    await waitFor(() => expect(boton()).toBeEnabled())
+    await ir('Costos')
+    fireEvent.change(await debitoDe('Cuenta 1'), { target: { value: '2.1' } })
+    await guardar()
+    expect(hechas('updateProviderCostStructure')[0][2]).toMatchObject({ creditRate: expect.closeTo(0.03, 10), monthlyFee: 81 })
+  })
+
+  it('r3 #3: mientras guarda no se puede cerrar', async () => {
+    const { promesa, soltar } = pendiente()
+    red.espera = promesa
+    await abrir()
+    await ir('Costos')
+    fireEvent.change(await debitoDe('Cuenta 3'), { target: { value: '2.1' } })
+    await act(async () => {
+      fireEvent.click(boton())
+    })
+    const equis = document.querySelector('[data-tour="bundle-editor-close"]') as HTMLElement
+    expect(equis).toBeDisabled()
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    expect(red.cerrado).toBe(0)
+    await soltar()
+    await waitFor(() => expect(equis).toBeEnabled())
+    fireEvent.click(equis)
+    expect(red.cerrado).toBe(1)
   })
 
   it('N10: «Resumen» y el menú no anuncian costos ni plazos que no se van a escribir', async () => {
@@ -723,7 +795,7 @@ describe('Wizard de Pagos · no guarda ni dice lo que no leyó', () => {
     expect(screen.getByText('2 estructuras')).toBeInTheDocument()
     await ir('Resumen')
     expect(screen.queryByText(/estructuras? de costos$|SettlementConfigurations/)).toBeNull()
-    expect(screen.getByText(/sólo se escribe lo que cambiaste/)).toBeInTheDocument()
+    expect(screen.getByText(/sólo se escribe lo que cambiaste y, si la organización no tenía tarifa/)).toBeInTheDocument()
   })
 
   it('A1: mientras guarda tampoco se cambia de paso', async () => {

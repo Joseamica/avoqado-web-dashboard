@@ -206,7 +206,7 @@ export const SummaryStep: React.FC<SummaryStepProps> = ({ state, context, plazos
       )}
 
       <p className="rounded-2xl border border-dashed border-border bg-muted/20 p-6 text-sm text-muted-foreground">
-        Al guardar sólo se escribe lo que cambiaste; lo demás se queda como está.
+        Al guardar sólo se escribe lo que cambiaste y, si la organización no tenía tarifa, la que ves arriba. Lo demás se queda como está.
       </p>
     </div>
   )

@@ -154,7 +154,7 @@ export const TerminalStep: React.FC<TerminalStepProps> = ({ state, dispatch, ter
               </h4>
               <p className="text-xs text-muted-foreground mt-1">
                 Las siguientes terminales tienen cuentas asignadas que NO están en la configuración actual.
-                Al guardar se eliminarán, salvo en las terminales cuya marca no funciona con ninguna de las cuentas elegidas.
+                Al guardar se quitan de las terminales que queden con alguna de las cuentas elegidas; las demás las conservan.
               </p>
               <div className="mt-2 space-y-1">
                 {orphanedAssignments.map((o, i) => (
