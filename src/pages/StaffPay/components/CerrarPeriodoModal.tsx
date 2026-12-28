@@ -108,8 +108,12 @@ export function CerrarPeriodoModal({ open, fecha, etiqueta, onOpenChange, onCerr
         if (resp?.status && data?.message) toast({ title: data.message, variant: 'destructive' })
         setEntiendo(false)
         setIncierto('revisando')
-        const lectura = refetch().then(r => setIncierto(r?.isError ? 'sinRed' : 'noSeCerro'))
-        if ((await releer(lectura.then(() => true))) === undefined) setIncierto('sinRed')
+        const averiguar = async () => {
+          const r = await refetch()
+          setIncierto(r?.isError ? 'sinRed' : 'noSeCerro')
+          return true
+        }
+        if (!(await releer(averiguar()))) setIncierto('sinRed')
       } else {
         toast({ title: data?.message ?? t('errors.generic'), variant: 'destructive' })
         // Un 4xx (otro lo cerró, cambió un permiso, una clase empezó…) deja el preview viejo diciendo «se puede cerrar»:

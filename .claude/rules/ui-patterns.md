@@ -73,6 +73,8 @@ Without it, on a slow connection the user closes it, opens another one, and the 
 A hand-made «Cancelar» (`onClick={() => setOpen(false)}`) also takes `disabled={mutation.isPending}`. Not for imports, exports, photo uploads or auto-saving switches.
 There is no way out while it saves, on purpose: letting go leaves an old response alive, and reloading cuts multi-request saves in half. A save in doubt belongs to
 `src/lib/guardadoSeguro.ts` (hz:dffff673:D9). While it saves, also disable whatever opens another window on top: the success closes both.
+If reopening the record with stale data and saving would undo the change, wait for the re-read before closing: `onSuccess: () => releer(invalidate())`
+(`src/lib/releer.ts`, capped at 10 s). Never wait for a read without that cap, and give a save that carries its own key a timeout (`PLAZO_CON_LLAVE`).
 
 ### Form Pattern Inside FullScreenModal
 
