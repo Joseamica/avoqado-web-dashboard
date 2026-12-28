@@ -10,7 +10,18 @@ import CustomerGroups from '../CustomerGroups'
  * página salía como «Sin resultados».
  */
 const { grupos, sucursal } = vi.hoisted(() => ({ grupos: vi.fn(), sucursal: { id: 'v1' } }))
-vi.mock('@/services/customer.service', () => ({ default: { getCustomerGroups: grupos } }))
+// Se simula la red, no `customer.service`: con el servicio simulado estas pruebas pasaban y la petición real salía sin la búsqueda.
+vi.mock('@/api', () => ({
+  default: {
+    get: async (url: string) => {
+      const { pathname, searchParams: q } = new URL(url, 'http://x')
+      const [, venueId, recurso] = pathname.match(/^\/api\/v1\/dashboard\/venues\/([^/]+)\/(.+)$/)!
+      if (recurso !== 'customer-groups') throw new Error(`petición de más: ${url}`)
+      const search = q.get('search')
+      return { data: await grupos(venueId, { page: Number(q.get('page')), pageSize: Number(q.get('pageSize')), ...(search !== null && { search }) }) }
+    },
+  },
+}))
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (k: string) => k, i18n: { language: 'es' } }),
   Trans: () => null,
