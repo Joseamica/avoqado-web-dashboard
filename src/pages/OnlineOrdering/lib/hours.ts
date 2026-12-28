@@ -37,5 +37,20 @@ export function overnightNotes(hours: OperatingHours | null): { day: DayKey; nex
   return notes
 }
 
+/**
+ * Con qué día se enciman los turnos de `day`: él mismo, el siguiente (viernes de 18:00 a 2:00 y el sábado abre a la 1:00) o `null`.
+ * Mismo criterio que el servidor para la madrugada: tocar la hora exacta se vale y un día cerrado no estorba (hz:dfe25992:D33).
+ */
+export function encimadoDelDia(hours: OperatingHours, day: DayKey): DayKey | null {
+  if (!hours[day]?.enabled) return null
+  const turnos = hours[day].ranges
+    .filter(r => r.open && r.close && r.open !== r.close)
+    .map(r => ({ open: r.open, close: r.close < r.open ? '24:00' : r.close, madrugada: r.close < r.open ? r.close : '' }))
+  if (turnos.some((a, i) => turnos.some((b, j) => i !== j && a.open < b.close && b.open < a.close))) return day
+  const siguiente = DAY_KEYS[(DAY_KEYS.indexOf(day) + 1) % 7]
+  const abre = hours[siguiente]?.enabled ? hours[siguiente].ranges.filter(r => r.open && r.close) : []
+  return turnos.some(a => abre.some(r => r.open < a.madrugada)) ? siguiente : null
+}
+
 export const defaultWeek = (): OperatingHours =>
   Object.fromEntries(DAY_KEYS.map(d => [d, { enabled: true, ranges: [{ open: '09:00', close: '22:00' }] }])) as unknown as OperatingHours

@@ -26,6 +26,7 @@ import {
   prepareStaffSchedulePayload,
   type ScheduleExceptionError,
 } from '../staff-schedule-editor-model'
+import { NotasDeMadrugada } from './NotasDeMadrugada'
 import { OperatingHoursEditor } from './OperatingHoursEditor'
 
 interface ReservationStaffConfigurationProps {
@@ -340,7 +341,12 @@ function StaffScheduleEditor({
                 <Switch id="custom-weekly" checked={useCustomWeekly} onCheckedChange={setUseCustomWeekly} />
               </div>
 
-              {useCustomWeekly ? <OperatingHoursEditor value={weekly} onChange={setWeekly} /> : null}
+              {useCustomWeekly ? (
+                <>
+                  <OperatingHoursEditor value={weekly} onChange={setWeekly} />
+                  <NotasDeMadrugada hours={weekly} />
+                </>
+              ) : null}
 
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-3">
@@ -421,6 +427,9 @@ function StaffScheduleEditor({
                           onChange={endTime => updateException(index, { endTime })}
                           label={t('settings.staffing.endTime')}
                         />
+                        {exception.startTime && exception.endTime && exception.endTime < exception.startTime ? (
+                          <p className="text-xs text-muted-foreground sm:col-span-2">{t('settings.staffing.endsNextDay')}</p>
+                        ) : null}
                       </div>
                     ) : null}
 

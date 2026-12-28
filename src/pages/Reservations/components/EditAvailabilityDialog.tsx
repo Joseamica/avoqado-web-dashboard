@@ -19,34 +19,13 @@ import { TimePicker } from '@/components/ui/time-picker'
 import { useToast } from '@/hooks/use-toast'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { falloDeCarga } from '@/lib/falloDeCarga'
+import { DAY_KEYS, encimadoDelDia, type DayKey } from '@/pages/OnlineOrdering/lib/hours'
 import reservationService from '@/services/reservation.service'
 import type { OperatingHours } from '@/types/reservation'
 
-const DAY_KEYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] as const
-type DayKey = (typeof DAY_KEYS)[number]
+import { NotasDeMadrugada } from './NotasDeMadrugada'
 
 const MAX_RANGES = 3
-
-/** Check if two time ranges overlap. Times are "HH:mm" strings. */
-function rangesOverlap(a: { open: string; close: string }, b: { open: string; close: string }): boolean {
-	// Empty values → skip validation
-	if (!a.open || !a.close || !b.open || !b.close) return false
-	return a.open < b.close && b.open < a.close
-}
-
-/** Validate all ranges for a day: no open >= close, no overlaps. Returns error key or null. */
-function validateDayRanges(ranges: { open: string; close: string }[]): string | null {
-	for (const range of ranges) {
-		if (!range.open || !range.close) continue
-		if (range.open >= range.close) return 'invalidTime'
-	}
-	for (let i = 0; i < ranges.length; i++) {
-		for (let j = i + 1; j < ranges.length; j++) {
-			if (rangesOverlap(ranges[i], ranges[j])) return 'overlapping'
-		}
-	}
-	return null
-}
 
 interface EditAvailabilityDialogProps {
 	open: boolean
@@ -81,20 +60,26 @@ export function EditAvailabilityDialog({ open, onOpenChange }: EditAvailabilityD
 		}
 	}, [open, settings])
 
-	// Validate all days — compute errors map
-	const validationErrors = useMemo<Record<DayKey, string | null>>(() => {
-		const errors = {} as Record<DayKey, string | null>
+	// Qué tiene mal cada día. Cerrar «antes» de abrir (18:00 a 02:00) es cerrar al día siguiente: se vale (hz:dfe25992:D33).
+	const validationErrors = useMemo(() => {
+		const errors: Partial<Record<DayKey, string>> = {}
+		if (!hours) return errors
 		for (const day of DAY_KEYS) {
-			if (!hours || !hours[day].enabled) {
-				errors[day] = null
-			} else {
-				errors[day] = validateDayRanges(hours[day].ranges)
+			if (!hours[day].enabled) continue
+			const encimado = encimadoDelDia(hours, day)
+			if (hours[day].ranges.some(r => r.open && r.open === r.close)) errors[day] = t('availability.invalidTime')
+			else if (encimado) {
+				const nombre = (d: DayKey) => t(`settings.operatingHours.days.${d}`)
+				errors[day] =
+					encimado === day
+						? t('availability.overlappingSameDay', { day: nombre(day) })
+						: t('availability.overlapping', { day: nombre(day), nextDay: nombre(encimado).toLowerCase() })
 			}
 		}
 		return errors
-	}, [hours])
+	}, [hours, t])
 
-	const hasAnyError = useMemo(() => Object.values(validationErrors).some(Boolean), [validationErrors])
+	const primerError = Object.values(validationErrors)[0]
 
 	// Mutation helpers
 	const toggleDay = useCallback((day: DayKey) => {
@@ -236,6 +221,7 @@ export function EditAvailabilityDialog({ open, onOpenChange }: EditAvailabilityD
 								<TimePicker disabled label="" className="w-[110px] min-w-0 px-3 opacity-40 sm:px-4" placeholder="--:--" />
 							</div>
 						)}
+						<NotasDeMadrugada hours={hours} day={day} />
 					</div>
 				</div>
 			</div>
@@ -250,10 +236,10 @@ export function EditAvailabilityDialog({ open, onOpenChange }: EditAvailabilityD
 				</DialogHeader>
 
 				{/* Validation error banner — like Square */}
-				{hasAnyError && (
+				{primerError && (
 					<div className="flex items-center gap-2 px-4 py-2.5 rounded-md bg-destructive text-destructive-foreground text-sm">
 						<AlertTriangle className="h-4 w-4 shrink-0" />
-						{t('availability.invalidTime', { defaultValue: 'Introduce una hora válida' })}
+						{primerError}
 					</div>
 				)}
 
@@ -303,7 +289,7 @@ export function EditAvailabilityDialog({ open, onOpenChange }: EditAvailabilityD
 				<DialogFooter className="pt-2">
 					<Button
 						onClick={() => saveMutation.mutate()}
-						disabled={saveMutation.isPending || !hours || hasAnyError}
+						disabled={saveMutation.isPending || !hours || !!primerError}
 						className="ml-auto"
 					>
 						{saveMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}

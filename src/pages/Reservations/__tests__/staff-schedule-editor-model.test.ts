@@ -32,10 +32,18 @@ describe('staff schedule editor model', () => {
           endDate: '2026-07-22',
           kind: 'HOURS',
           startTime: '18:00',
-          endTime: '09:00',
+          endTime: '18:00',
         },
       ]),
     ).toBe('INVALID_HOURS')
+  })
+
+  it('hz:dfe25992:D33 · un horario especial que termina de madrugada (18:00 a 02:00) se puede guardar', () => {
+    expect(
+      getScheduleExceptionError([
+        { startDate: '2026-07-22', endDate: '2026-07-22', kind: 'HOURS', startTime: '18:00', endTime: '02:00' },
+      ]),
+    ).toBeNull()
   })
 
   it('sends null for inherited weekly hours and strips forbidden OFF time fields', () => {

@@ -44,7 +44,7 @@ import { getDateFnsLocale } from '@/utils/i18n-locale'
 import reservationService from '@/services/reservation.service'
 import classSessionService, { type ClassSession } from '@/services/classSession.service'
 import googleCalendarService, { type ExternalBusyBlock } from '@/services/googleCalendar.service'
-import type { Reservation, ReservationSettings, ReservationStatus, RescheduleNotificationChannel } from '@/types/reservation'
+import type { Reservation, ReservationStatus, RescheduleNotificationChannel } from '@/types/reservation'
 
 import { BotonGuardarReserva, CreateReservationForm, useGuardandoReserva } from './CreateReservation'
 import { useMesaDelGiro } from './mesa-del-giro'
@@ -62,6 +62,7 @@ import {
   diaLocal,
   fechaDelDia,
   horasConEventos,
+  horasDelHorario,
   paddingDelCarril,
   posicionDelCarril,
   type Carril,
@@ -117,23 +118,6 @@ const statusColorMap: Record<ReservationStatus, string> = {
   COMPLETED: 'bg-muted border-border text-muted-foreground',
   CANCELLED: 'bg-red-500/20 border-red-500/40 text-red-700 dark:text-red-300',
   NO_SHOW: 'bg-orange-500/20 border-orange-500/40 text-orange-700 dark:text-orange-300',
-}
-
-const DEFAULT_HOURS = Array.from({ length: 16 }, (_, i) => i + 8)
-
-function computeHoursFromSettings(settings?: ReservationSettings | null): number[] {
-  if (!settings?.operatingHours) return DEFAULT_HOURS
-  let earliest = 24
-  let latest = 0
-  for (const day of Object.values(settings.operatingHours)) {
-    if (!day.enabled) continue
-    for (const range of day.ranges) {
-      earliest = Math.min(earliest, parseInt(range.open.split(':')[0]))
-      latest = Math.max(latest, parseInt(range.close.split(':')[0]))
-    }
-  }
-  if (earliest >= latest) return DEFAULT_HOURS
-  return Array.from({ length: latest - earliest + 1 }, (_, i) => i + earliest)
 }
 
 function addDays(date: Date, days: number): Date {
@@ -361,7 +345,7 @@ export default function ReservationCalendar() {
   const HOURS = useMemo(
     () =>
       horasConEventos(
-        computeHoursFromSettings(settings),
+        horasDelHorario(settings?.operatingHours),
         // D112: el calendario ya trae canceladas; una cancelada sólo estira la cuadrícula si se están mostrando.
         [...reservations.filter(r => !r.classSessionId && (r.status !== 'CANCELLED' || calendarAttrs.showCancelled)), ...classSessions],
         venueTimezone,
