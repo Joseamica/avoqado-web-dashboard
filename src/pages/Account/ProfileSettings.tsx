@@ -55,15 +55,14 @@ export default function ProfileSettings() {
     gcalConnectionsData?.connections?.find(c => c.scope === 'STAFF_PERSONAL' && c.staffId === user?.id && c.status !== 'DISCONNECTED') ??
     null
 
-  const profileForm = useForm({
-    defaultValues: {
-      email: user?.email || '',
-      firstName: user?.firstName || '',
-      lastName: user?.lastName || '',
-      phone: user?.phone || '',
-      pin: currentPin,
-    },
-  })
+  const guardado = {
+    email: user?.email || '',
+    firstName: user?.firstName || '',
+    lastName: user?.lastName || '',
+    phone: user?.phone || '',
+    pin: currentPin,
+  }
+  const profileForm = useForm({ defaultValues: guardado })
 
   const editProfile = useMutation({
     mutationFn: async (formValues: any) => {
@@ -72,29 +71,19 @@ export default function ProfileSettings() {
       if (formValues.lastName) payload.lastName = formValues.lastName
       if (formValues.email) payload.email = formValues.email
       if (formValues.phone) payload.phone = formValues.phone
-      // Sólo se manda el PIN si la persona lo cambió: quien trae un PIN viejo de 8 números debe poder cambiar su teléfono. Se compara con lo
-      // último guardado, no con la sesión, que se actualiza después.
-      if (formValues.pin !== profileForm.formState.defaultValues?.pin) payload.pin = formValues.pin || null
+      // Sólo se manda el PIN si la persona lo cambió: quien trae un PIN viejo de 8 números debe poder cambiar su teléfono.
+      if (formValues.pin !== undefined && formValues.pin !== currentPin) payload.pin = formValues.pin || null
       const response = await api.patch(`/api/v1/dashboard/${venueId}/account`, payload)
       return response.data
     },
-    onSuccess: (data: { emailChangePending?: string | null }, enviado) => {
-      // La pantalla y «Cancelar» se quedan con lo último guardado (hz:4c6cc82a:D9): un campo vacío no se manda (menos el PIN) y un correo
-      // nuevo cambia hasta abrir su enlace, así que esos conservan el anterior.
-      const antes = profileForm.formState.defaultValues
-      profileForm.reset({
-        firstName: enviado.firstName || antes?.firstName,
-        lastName: enviado.lastName || antes?.lastName,
-        email: (!data?.emailChangePending && enviado.email) || antes?.email,
-        phone: enviado.phone || antes?.phone,
-        pin: enviado.pin,
-      })
+    onSuccess: (data: { emailChangePending?: string | null }) => {
       if (data?.emailChangePending) {
         // El correo NO cambió todavía: cambia al abrir el enlace que le llegó al correo nuevo.
         toast({
           title: t('toast.emailPending.title'),
           description: t('toast.emailPending.description', { email: data.emailChangePending }),
         })
+        profileForm.setValue('email', user?.email || '')
       } else {
         toast({ title: t('toast.success.title'), description: t('toast.success.description') })
       }
@@ -290,7 +279,7 @@ export default function ProfileSettings() {
                     <Button type="submit" disabled={editProfile.isPending}>
                       {editProfile.isPending ? t('common:saving') : t('common:save')}
                     </Button>
-                    <Button type="button" variant="outline" onClick={() => profileForm.reset()} disabled={editProfile.isPending}>
+                    <Button type="button" variant="outline" onClick={() => profileForm.reset(guardado)} disabled={editProfile.isPending}>
                       {t('common:cancel')}
                     </Button>
                   </div>
