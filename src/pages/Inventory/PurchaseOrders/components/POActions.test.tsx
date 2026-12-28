@@ -219,7 +219,7 @@ it('cancelar: la ventana se cierra en cuanto quedó; «Cancelar» sigue apagado 
   fireEvent.click(screen.getByRole('button', { name: 'actions.cancel' }))
   const ventana = await screen.findByRole('alertdialog')
   fireEvent.change(ventana.querySelector('textarea')!, { target: { value: 'Ya no la queremos' } })
-  fireEvent.click(within(ventana).getAllByRole('button').at(-1)!)
+  fireEvent.click(within(ventana).getAllByRole('button').slice(-1)[0])
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
   expect(cancelMock).toHaveBeenCalledTimes(1)
   expect(screen.getByRole('button', { name: 'actions.cancel' })).toBeDisabled()
