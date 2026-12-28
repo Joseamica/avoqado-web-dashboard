@@ -204,14 +204,19 @@
     "confirmDescription": "¿Estás seguro de que deseas enviar el comando {{command}} a este terminal?",
     "requiresOnline": "Esta acción requiere que el terminal esté conectado",
     "offlineQueued": "Terminal offline — se ejecutará al reconectarse",
+    "offlineError": "Terminal sin conexión",
+    "offlineErrorDesc": "Para esta acción la terminal necesita estar en línea",
     "dangerousAction": "Esta es una acción peligrosa que puede afectar las operaciones del terminal",
     "confirmTitle": "Confirmar comando",
     "confirmDesc": "¿Seguro que quieres enviar el comando «{{command}}» a la terminal {{terminal}}?",
     "execute": "Ejecutar",
     "groups": {
       "deviceState": "Estado del Dispositivo",
+      "deviceStateDesc": "Bloquea la terminal o ponla en mantenimiento",
       "appLifecycle": "Ciclo de Vida de la App",
-      "dataManagement": "Gestión de Datos"
+      "appLifecycleDesc": "Reinicia, actualiza y limpia la caché",
+      "dataManagement": "Gestión de Datos",
+      "dataManagementDesc": "Lo que la terminal tiene guardado"
     },
     "types": {
       "LOCK": "Bloquear",
