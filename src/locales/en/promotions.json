@@ -172,7 +172,7 @@
         "6": "Sat"
       },
       "hints": {
-        "automatic": "When enabled, this discount will be automatically applied at checkout when conditions are met",
+        "automatic": "In your online store it applies by itself to customers who sign in. At the register and on the payment terminal, your team picks it at checkout.",
         "priority": "Higher priority discounts are applied first (default: 0)",
         "stackable": "When enabled, this discount can be combined with other discounts",
         "applyBeforeTax": "Apply the discount before calculating taxes"
@@ -309,7 +309,7 @@
         },
         "automatic": {
           "title": "Automatic Discounts",
-          "description": "When enabled, this discount will automatically apply at checkout if conditions are met - no code needed!",
+          "description": "In your online store it applies by itself, with no code, to customers who sign in and meet the conditions. At the register and on the payment terminal it is not applied by itself: your team picks it at checkout.",
           "example": "Best for:",
           "exampleText": "Happy hour deals, loyalty rewards, minimum purchase discounts"
         },
