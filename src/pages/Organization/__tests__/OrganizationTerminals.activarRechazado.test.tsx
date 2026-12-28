@@ -8,7 +8,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import OrganizationTerminals from '../OrganizationTerminals'
 
 const avisos: Array<{ title?: string; variant?: string; description?: string }> = []
-const { activar, leerLista } = vi.hoisted(() => ({ activar: vi.fn(), leerLista: vi.fn() }))
+const { activar, codigo, leerLista } = vi.hoisted(() => ({ activar: vi.fn(), codigo: vi.fn(), leerLista: vi.fn() }))
 const MOTIVO = 'Esta terminal está retirada y ya no se puede activar.'
 
 vi.mock('react-i18next', () => {
@@ -17,14 +17,11 @@ vi.mock('react-i18next', () => {
 })
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: (a: object) => avisos.push(a) }) }))
 vi.mock('@/services/organization.service', () => ({ getOrganizationVenues: async () => [] }))
-vi.mock('@/services/organizationDashboard.service', () => {
-  const rechaza = () => Promise.reject({ message: 'Request failed', response: { status: 400, data: { message: MOTIVO } } })
-  return {
-    getOrgTerminals: leerLista,
-    generateOrgTerminalActivationCode: rechaza,
-    sendOrgTerminalRemoteActivation: activar,
-  }
-})
+vi.mock('@/services/organizationDashboard.service', () => ({
+  getOrgTerminals: leerLista,
+  generateOrgTerminalActivationCode: codigo,
+  sendOrgTerminalRemoteActivation: activar,
+}))
 vi.mock('../components/OrgTerminalDrawer', () => ({
   OrgTerminalDrawer: ({ isRemoteActivateBusy, ...p }: Record<string, (t: { id: string }) => void>) => (
     <>
@@ -70,6 +67,7 @@ beforeEach(() => {
   avisos.length = 0
   leerLista.mockReset().mockResolvedValue({ terminals: [], total: 0, page: 1, pageSize: 20, totalPages: 0 })
   activar.mockReset().mockRejectedValue(RECHAZO)
+  codigo.mockReset().mockRejectedValue(RECHAZO)
 })
 
 it.each(['código', 'a distancia'])('🔴 «%s» rechazado: dice el motivo del SERVIDOR', async boton => {
@@ -92,6 +90,12 @@ it.each([
   const { releida } = await tocar('a distancia')
   expect(avisos).toEqual([expect.objectContaining({ title: 'terminals.toast.remoteActivationUnknown' })])
   expect(releida()).toBe(true)
+})
+
+it('🔴 «código» sin respuesta del SERVIDOR: lo dice la app, no el error en inglés de la red', async () => {
+  codigo.mockRejectedValue({ isAxiosError: true, message: 'Network Error' })
+  await tocar('código')
+  expect(avisos).toEqual([expect.objectContaining({ variant: 'destructive', description: 'terminals.toast.noAnswer' })])
 })
 
 it('🔴 mientras espera, el botón se apaga: un doble toque manda una sola activación', async () => {

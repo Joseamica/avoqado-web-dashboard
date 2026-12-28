@@ -727,6 +727,7 @@
       "deleted": "Terminal eliminada exitosamente",
       "alreadyGone": "Esa terminal ya no está en la lista",
       "activationCodeGenerated": "Código de activación generado",
+      "noAnswer": "No hubo respuesta clara del servidor: puede que sí haya quedado. Revísalo antes de repetirlo.",
       "remoteActivationSent": "Activación remota",
       "remoteActivationUnknown": "No sabemos si quedó activada",
       "remoteActivationUnknownDesc": "No hubo respuesta clara del servidor. Si el botón para activarla ya no sale, sí quedó. Si sigue ahí, tócalo otra vez: no se activa dos veces.",

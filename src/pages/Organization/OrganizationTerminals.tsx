@@ -343,7 +343,7 @@ export default function OrganizationTerminals() {
     toast({
       variant: 'destructive',
       title: t('terminals.actions.error'),
-      description: err.response?.data?.message ?? err.message,
+      description: err.response?.data?.message ?? t('terminals.toast.noAnswer'), // sin el del SERVIDOR, el de la red viene en inglés
     })
 
   const deleting = useRef(false) // el segundo de un doble clic llega antes de que `isPending` apague el botón
