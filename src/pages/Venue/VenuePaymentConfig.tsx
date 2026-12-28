@@ -498,8 +498,8 @@ const VenuePaymentConfig: React.FC = () => {
   // De la próxima a la última.
   const programadas = versiones.filter(v => estados.get(v.id) === 'programada').reverse()
 
-  // Sin las programadas no se sabe si el día elegido ya tiene una.
-  const versionesSinLeer = isSuperadmin && versionesQuery.data === undefined
+  // Sin las programadas, o si la última lectura falló, no se sabe si el día elegido ya tiene una.
+  const versionesSinLeer = isSuperadmin && (versionesQuery.data === undefined || versionesQuery.isError)
 
   // Sin estas dos lecturas no se sabe si ya hay tarifa: «Configurar Tarifas» reemplazaría la vigente.
   const tarifasSinLeer = costQuery.data === undefined || pricingQuery.data === undefined
@@ -858,7 +858,13 @@ const VenuePaymentConfig: React.FC = () => {
                     {t(`venuePaymentConfig.${primaryPricing || tarifasSinLeer ? 'scheduledFrom' : 'startsOn'}`, {
                       fecha: fechaDeVigencia(programada.effectiveFrom),
                     })}{' '}
-                    <Button variant="link" size="sm" className="h-auto p-0 underline" onClick={() => abrirTarifas(programada)}>
+                    <Button
+                      variant="link"
+                      size="sm"
+                      className="h-auto p-0 underline"
+                      disabled={versionesSinLeer}
+                      onClick={() => abrirTarifas(programada)}
+                    >
                       {t('venuePaymentConfig.editScheduled')}
                     </Button>
                   </p>

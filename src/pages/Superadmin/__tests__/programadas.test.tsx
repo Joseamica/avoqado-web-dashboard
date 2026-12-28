@@ -3,9 +3,9 @@
  * Las pantallas, los diálogos y TanStack son de verdad; sólo se finge el servicio.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ReactElement } from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import es from '@/locales/es/superadmin.json'
 
@@ -22,6 +22,10 @@ const red = vi.hoisted(() => ({
   rechazo: null as string | null,
   /** Lo que tarda en llegar la lectura de tarifas. */
   espera: null as Promise<unknown> | null,
+  /** Lecturas que se caen. */
+  caidas: [] as Array<'tarifas' | 'costo'>,
+  /** El costo que hoy cobra el procesador de la cuenta primaria. */
+  costoDeHoy: 0.02,
 }))
 
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: (t: any) => red.avisos.push(t) }) }))
@@ -48,12 +52,21 @@ vi.mock('@/services/paymentProvider.service', () => {
       // Como el SERVIDOR: sin pedirlas, las programadas no vienen.
       getVenuePricingStructures: async (filtros?: { includeScheduled?: boolean }) => {
         await red.espera
+        if (red.caidas.includes('tarifas')) throw new Error('sin red')
         return filtros?.includeScheduled ? red.tarifas : []
       },
-      getVenuePaymentConfig: async () => null,
+      getVenuePaymentConfig: async () => ({ primaryAccountId: 'm1' }),
+      getActiveCostStructure: async () => {
+        if (red.caidas.includes('costo')) throw new Error('sin red')
+        return { debitRate: red.costoDeHoy, creditRate: red.costoDeHoy, amexRate: red.costoDeHoy, internationalRate: red.costoDeHoy }
+      },
       updateProviderCostStructure: anota('editarCosto'),
       createProviderCostStructure: anota('crearCosto'),
-      updateVenuePricingStructure: anota('editarTarifa'),
+      // Como el SERVIDOR: la siguiente lectura ya trae el cambio.
+      updateVenuePricingStructure: async (id: string, cambios: object) => {
+        await anota('editarTarifa')(id, cambios)
+        red.tarifas = red.tarifas.map(f => (f.id === id ? { ...f, ...cambios } : f))
+      },
       createVenuePricingStructure: anota('crearTarifa'),
     },
   }
@@ -89,8 +102,13 @@ const tarifa = (id: string, creditRate: number, effectiveFrom: string, effective
   venueId: 'v1',
   accountType: 'PRIMARY',
 })
-const pintar = (ui: ReactElement) =>
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>)
+let cliente: QueryClient
+const pintar = (ui: ReactElement) => {
+  cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(<QueryClientProvider client={cliente}>{ui}</QueryClientProvider>)
+}
+/** Lo que pasa al volver a la pestaña: se lee otra vez. */
+const releer = () => act(() => cliente.invalidateQueries())
 
 beforeEach(() => {
   // Como las entrega el SERVIDOR: de la más nueva a la más vieja.
@@ -109,7 +127,10 @@ beforeEach(() => {
   red.avisos = []
   red.rechazo = null
   red.espera = null
+  red.caidas = []
+  red.costoDeHoy = 0.02
 })
+afterEach(() => void vi.useRealTimers())
 
 describe('estadosDeVersiones', () => {
   it('una por grupo rige; la apagada y la que termina antes de empezar no se anuncian', () => {
@@ -211,33 +232,57 @@ describe('Costo de una cuenta (diálogo)', () => {
 })
 
 describe('Plazos de una cuenta (panel)', () => {
-  it('guardar cambia el plazo de hoy y no el programado', async () => {
-    const plazo = (id: string, effectiveFrom: string, effectiveTo: string | null) => ({ id, cardType: 'DEBIT', effectiveFrom, effectiveTo })
-    red.plazos = [plazo('programado', PROGRAMADA, null), plazo('hoy', HOY, FIN_DE_LA_DE_HOY)]
-    const settlement = {
-      daysDebit: 2,
-      daysCredit: 2,
-      daysAmex: 2,
-      daysInternational: 2,
-      dayType: 'BUSINESS_DAYS',
-      cutoffTime: '23:00',
-      cutoffTimezone: 'America/Mexico_City',
-      effectiveFrom: '',
-    }
-    pintar(<SettlementCard state={{ settlement } as any} dispatch={() => {}} mode="edit" merchantAccountId="m1" />)
+  const plazo = (id: string, cardType: string, effectiveFrom: string, effectiveTo: string | null) => ({ id, cardType, effectiveFrom, effectiveTo })
+  const settlement = {
+    daysDebit: 2,
+    daysCredit: 2,
+    daysAmex: 2,
+    daysInternational: 2,
+    dayType: 'BUSINESS_DAYS',
+    cutoffTime: '23:00',
+    cutoffTimezone: 'America/Mexico_City',
+    effectiveFrom: '',
+  }
+  const abrir = async (dispatch: (accion: any) => void = () => {}) => {
+    pintar(<SettlementCard state={{ settlement } as any} dispatch={dispatch} mode="edit" merchantAccountId="m1" />)
     fireEvent.click(screen.getAllByRole('button')[0])
     const guardar = await screen.findByRole('button', { name: 'Guardar cambios' })
-    await waitFor(() => expect((guardar as HTMLButtonElement).disabled).toBe(false))
-    fireEvent.click(guardar)
+    await waitFor(() => expect(guardar).toBeEnabled())
+    return guardar
+  }
+
+  it('guardar cambia el plazo de hoy y no el programado', async () => {
+    red.plazos = [plazo('programado', 'DEBIT', PROGRAMADA, null), plazo('hoy', 'DEBIT', HOY, FIN_DE_LA_DE_HOY)]
+    fireEvent.click(await abrir())
     await waitFor(() => expect(red.llamadas.map(l => l[1])).toEqual(['hoy']))
+  })
+
+  it('un tipo de tarjeta sin plazo que rija hoy no se puede cambiar, ni queda en pantalla como si se hubiera guardado', async () => {
+    red.plazos = [plazo('programado', 'DEBIT', PROGRAMADA, null), ...['CREDIT', 'AMEX', 'INTERNATIONAL'].map(t => plazo(t, t, HOY, null))]
+    const acciones: any[] = []
+    const guardar = await abrir(a => acciones.push(a))
+    const [debito, credito] = screen.getAllByRole('spinbutton')
+    expect(debito).toBeDisabled()
+    expect(debito).toHaveValue(null)
+    screen.getByText('Sin plazo vigente hoy')
+    fireEvent.change(credito, { target: { value: '5' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar a todos' }))
+    fireEvent.click(guardar)
+    await waitFor(() => expect(acciones).toHaveLength(1))
+    // «Aplicar a todos» copia lo que se ve, no el valor del apagado.
+    expect(red.llamadas.map(l => [l[1], l[2].settlementDays])).toEqual([['CREDIT', 5], ['AMEX', 5], ['INTERNATIONAL', 5]])
+    expect(acciones[0].settlement.daysDebit).toBe(2)
   })
 })
 
 describe('Tarifas por Venue', () => {
   const T = (clave: string) => `venuePaymentConfig.${clave}`
   /** Abre el menú de la cuenta primaria y elige una acción. */
-  const elegir = async (accion: string | RegExp, cuenta = /Primaria · cambia el 1 feb 2999/) => {
+  const elegir = async (accion: string | RegExp, cuenta?: RegExp) => {
     pintar(<VenuePricing />)
+    await abrirMenu(accion, cuenta)
+  }
+  const abrirMenu = async (accion: string | RegExp, cuenta = /Primaria · cambia el 1 feb 2999/) => {
     fireEvent.keyDown((await screen.findByText(cuenta)).closest('button')!, { key: 'Enter' })
     fireEvent.click(await screen.findByRole('menuitem', { name: accion }))
     await screen.findByLabelText(new RegExp(T('creditRate')))
@@ -318,7 +363,14 @@ describe('Tarifas por Venue', () => {
     expect((await guardar())[0]).toBe('crearTarifa')
   })
 
-  it('sin tarifa de hoy: se puede corregir la programada, y la nueva empieza en blanco y desde hoy', async () => {
+  it('sin tarifa de hoy se puede corregir la programada', async () => {
+    red.tarifas = [red.tarifas[0]]
+    await elegir('Editar la del 1 feb 2999', /Sin configurar · empieza el 1 feb 2999/)
+    escribir('creditRate', '8')
+    expect(await guardar()).toEqual(['editarTarifa', 'programada', { creditRate: 0.08 }])
+  })
+
+  it('sin tarifa de hoy, la nueva empieza en blanco y desde hoy', async () => {
     red.tarifas = [red.tarifas[0]]
     await elegir('Programar otra', /Sin configurar · empieza el 1 feb 2999/)
     expect(campo('effectiveFrom').value).toBe(diaDeVigencia(new Date().toISOString()))
@@ -343,9 +395,7 @@ describe('Tarifas por Venue', () => {
     await guardar()
     fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
     await waitFor(() => expect(document.querySelector('form')).toBeNull())
-    fireEvent.keyDown((await screen.findByText(/Primaria · cambia el 1 feb 2999/)).closest('button')!, { key: 'Enter' })
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Programar otra' }))
-    await screen.findByLabelText(new RegExp(T('effectiveFrom')))
+    await abrirMenu('Programar otra')
     llega()
     await waitFor(() => expect(red.avisos.map(a => a.description)).toEqual([T('pricingSaved')]))
     expect(document.querySelector('form')).not.toBeNull()
@@ -359,7 +409,61 @@ describe('Tarifas por Venue', () => {
     await guardar()
     await new Promise(r => setTimeout(r, 50))
     expect(document.querySelector('form')).not.toBeNull()
+    // Lo que se teclee mientras guarda se perdería al cerrarse.
+    expect(campo('creditRate')).toBeDisabled()
     llega()
     await waitFor(() => expect(document.querySelector('form')).toBeNull())
+    await abrirMenu('Editar la de hoy')
+    expect(campo('creditRate').value).toBe('3.50')
+  })
+
+  it('si se guardó y no se pudo volver a leer, no deja abrir otra sobre la lista de antes; al leer bien, sí', async () => {
+    await elegir('Editar la de hoy')
+    escribir('creditRate', '3.5')
+    red.caidas = ['tarifas']
+    await guardar()
+    await waitFor(() => expect(document.querySelector('form')).toBeNull())
+    const boton = screen.getByText(/Primaria · cambia el 1 feb 2999/).closest('button')!
+    expect(boton).toBeDisabled()
+    red.caidas = []
+    await releer()
+    await waitFor(() => expect(boton).toBeEnabled())
+  })
+
+  it('al empezar la programada, volver a la pestaña ya la enseña como la de hoy aunque lleguen las mismas filas', async () => {
+    red.tarifas = [tarifa('programada', 0.09, PROGRAMADA), tarifa('hoy', 0.03, HOY)]
+    pintar(<VenuePricing />)
+    await screen.findByText(/Primaria · cambia el 1 feb 2999/)
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse(PROGRAMADA) + 1 })
+    await releer()
+    await waitFor(() => expect(screen.queryByText(/cambia el/)).toBeNull())
+    await abrirMenu('Editar la de hoy', /^Primaria$/)
+    expect(campo('creditRate').value).toBe('9.00')
+  })
+
+  it('el margen es contra el costo de hoy; si no se pudo leer, no se enseña el de antes', async () => {
+    await elegir('Editar la de hoy')
+    expect(await screen.findAllByText(T('marginOverCost'))).toHaveLength(4)
+    fireEvent.click(screen.getByRole('button', { name: 'common:cancel' }))
+    red.caidas = ['costo']
+    await abrirMenu('Editar la de hoy')
+    expect(screen.queryByText(T('marginOverCost'))).toBeNull()
+  })
+
+  it('el cargo fijo enseña su cero y no acepta más decimales de los que se guardan', async () => {
+    red.tarifas[1] = { ...red.tarifas[1], fixedFeePerTransaction: '0.0000' }
+    await elegir('Editar la de hoy')
+    const fijo = campo('fixedFeePerTransaction')
+    expect(fijo.value).toBe('0')
+    escribir('fixedFeePerTransaction', '0.1235')
+    expect(fijo.validity.valid).toBe(true)
+    escribir('fixedFeePerTransaction', '0.12346')
+    expect(fijo.validity.valid).toBe(false)
+  })
+
+  it('las notas conservan sus renglones', async () => {
+    red.tarifas[1] = { ...red.tarifas[1], notes: 'Contrato A\nNo renovar' }
+    await elegir('Editar la de hoy')
+    expect(campo('notes').value).toBe('Contrato A\nNo renovar')
   })
 })

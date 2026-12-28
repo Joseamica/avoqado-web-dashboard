@@ -43,7 +43,7 @@ const VenuePricing: React.FC = () => {
     queryKey: ['venue-pricing-structures'],
     queryFn: () => paymentProviderAPI.getVenuePricingStructures({ includeScheduled: true }),
   })
-  const { data: pricingStructures = [], isLoading: loadingStructures } = estructurasQuery
+  const { data: pricingStructures = [], isLoading: loadingStructures, dataUpdatedAt } = estructurasQuery
 
   // Filter venues by search
   const filteredVenues = useMemo(() => {
@@ -54,7 +54,7 @@ const VenuePricing: React.FC = () => {
   // Por negocio y cuenta: la que rige hoy, las programadas (de la próxima a la última) y todas, para el formulario (hz:a2645786:D3 y D4).
   const structuresByVenue = useMemo(() => {
     const grupo = (p: VenuePricingStructure) => `${p.venueId}|${p.accountType}`
-    const estados = estadosDeVersiones(pricingStructures, grupo)
+    const estados = estadosDeVersiones(pricingStructures, grupo, dataUpdatedAt)
     const grupos = new Map<string, { rige?: VenuePricingStructure; programadas: VenuePricingStructure[]; todas: VenuePricingStructure[] }>()
     for (const p of pricingStructures) {
       const suyo = grupos.get(grupo(p)) ?? { programadas: [], todas: [] }
@@ -64,7 +64,7 @@ const VenuePricing: React.FC = () => {
       grupos.set(grupo(p), suyo)
     }
     return grupos
-  }, [pricingStructures])
+  }, [pricingStructures, dataUpdatedAt])
 
   /** `editar` en `null` = programar otra (o la primera). */
   const abrir = (venue: Venue, accountType: Posicion, editar: VenuePricingStructure | null) => {
@@ -92,8 +92,10 @@ const VenuePricing: React.FC = () => {
     const boton = (
       <button
         onClick={nada ? () => abrir(venue, type, null) : undefined}
+        // Si la última lectura falló, la lista puede no traer lo que se acaba de guardar: se programaría encima sin verlo.
+        disabled={estructurasQuery.isError}
         className={cn(
-          'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border transition-all cursor-pointer',
+          'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border transition-all cursor-pointer disabled:pointer-events-none disabled:opacity-50',
           structure
             ? [config.bg, config.color, 'border-current/20 hover:scale-105']
             : 'bg-muted/50 border-dashed border-border hover:bg-muted text-muted-foreground',

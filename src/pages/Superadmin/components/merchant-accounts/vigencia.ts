@@ -6,9 +6,14 @@ type Version = { id: string; effectiveFrom: string; effectiveTo?: string | null;
 export type EstadoDeVersion = 'rige' | 'programada' | 'anterior'
 
 /** Qué es hoy cada versión de un costo, una tarifa o un plazo: la que rige (una por grupo), la que entra otro día, o ninguna.
- *  Las filas llegan como las entrega el SERVIDOR: dentro de cada grupo, de la más nueva a la más vieja. */
-export function estadosDeVersiones<T extends Version>(filas: T[], grupo: (fila: T) => string): Map<string, EstadoDeVersion> {
-  const ahora = Date.now()
+ *  Las filas llegan como las entrega el SERVIDOR: dentro de cada grupo, de la más nueva a la más vieja.
+ *  `ahora`: dentro de un `useMemo`, la hora de la lectura (`dataUpdatedAt`). Si llegan las mismas filas TanStack conserva el arreglo,
+ *  y sin ella la que empezó anoche seguiría saliendo como programada. */
+export function estadosDeVersiones<T extends Version>(
+  filas: T[],
+  grupo: (fila: T) => string,
+  ahora = Date.now(),
+): Map<string, EstadoDeVersion> {
   const grupos = new Map<string, T[]>()
   for (const f of filas) if (f.active !== false) grupos.set(grupo(f), [...(grupos.get(grupo(f)) ?? []), f])
   const rigen = new Set([...grupos.values()].map(g => vigente(g, ahora)?.id))

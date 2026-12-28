@@ -657,6 +657,19 @@ describe('Configuración de cobros: el margen y la tarifa', () => {
     expect(seVe('1.00%')).toBe(true)
   })
 
+  it('programadas leídas que ya no se pudieron volver a leer: tampoco deja editar sobre la lista de antes', async () => {
+    const lista = { data: [{ ...precio, id: 'p1', venueId: 'v1' }, { ...precio, id: 'p2', venueId: 'v1', effectiveFrom: '2999-02-01T06:00:00.000Z' }] }
+    pintar(<VenuePaymentConfig />, { rutas: [[/venue-pricing\/structures/, lista], ...rutas], params: { slug: 'mi-negocio' } })
+    const botones = () => ['edit', 'scheduleAnother', 'editScheduled'].map(a => screen.getByRole('button', { name: `venuePaymentConfig.${a}` }))
+    await waitFor(() => botones().forEach(b => expect(b).toBeEnabled()))
+    red.caida = /venue-pricing\/structures/
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ['venue-pricing-structures'] })
+    })
+    await screen.findByText(CON_DATOS)
+    botones().forEach(b => expect(b).toBeDisabled())
+  })
+
   it('la casilla del IVA enseña el de la tarifa y se guarda con ella', async () => {
     const enviado = vi.spyOn(api, 'put')
     const conIva = { data: [{ ...precio, id: 'p1', venueId: 'v1', includesTax: false }] }

@@ -24,8 +24,11 @@ const CostStructures: React.FC = () => {
     queryKey: ['provider-cost-structures'],
     queryFn: () => paymentProviderAPI.getProviderCostStructures(),
   })
-  const { data: costStructures = [], isLoading } = listQuery
-  const estados = useMemo(() => estadosDeVersiones(costStructures, cs => cs.merchantAccountId), [costStructures])
+  const { data: costStructures = [], isLoading, dataUpdatedAt } = listQuery
+  const estados = useMemo(
+    () => estadosDeVersiones(costStructures, cs => cs.merchantAccountId, dataUpdatedAt),
+    [costStructures, dataUpdatedAt],
+  )
   const [searchTerm, setSearchTerm] = useState('')
   const [selectedProviderId, setSelectedProviderId] = useState<string>('all')
   const [selectedMerchantId, setSelectedMerchantId] = useState<string>('all')

@@ -47,6 +47,14 @@ function isSettlementValid(s: SettlementSlice): boolean {
   )
 }
 
+const DIAS = {
+  DEBIT: 'daysDebit',
+  CREDIT: 'daysCredit',
+  AMEX: 'daysAmex',
+  INTERNATIONAL: 'daysInternational',
+} as const
+const TIPOS = Object.keys(DIAS) as Array<keyof typeof DIAS>
+
 const dayTypeLabel = (t: SettlementSlice['dayType']) =>
   t === 'BUSINESS_DAYS' ? 'días hábiles' : 'días naturales'
 
@@ -157,10 +165,22 @@ function SettlementDialogBody({
 
   const canSave = isSettlementValid(draft) && !filasSinLeer
 
+  const byCard = (cardType: TransactionCardType) => vigente(existingConfigs.filter(c => c.cardType === cardType))
+  /** Los días de un tipo de tarjeta. Sin plazo que rija hoy no hay fila que cambiar (puede haber uno programado): se dice y se apaga. */
+  const dias = (cardType: keyof typeof DIAS, hint: string) => {
+    const sinRegla = mode === 'edit' && !filasSinLeer && !byCard(cardType)
+    return {
+      value: sinRegla ? undefined : draft[DIAS[cardType]],
+      hint: sinRegla ? 'Sin plazo vigente hoy' : hint,
+      disabled: sinRegla,
+      onChange: (v: number | undefined) => setField({ [DIAS[cardType]]: v }),
+    }
+  }
+
   const handleApplyAll = () => {
-    // Take DÉBITO as reference (falls back to CRÉDITO, then 1) and copy to the
+    // Take the first visible value (DÉBITO, then CRÉDITO…) and copy to the
     // other three. Useful when all card types settle on the same cadence.
-    const ref = draft.daysDebit ?? draft.daysCredit ?? 1
+    const ref = TIPOS.map(cardType => dias(cardType, '').value).find(v => v !== undefined) ?? 1
     setField({
       daysDebit: ref,
       daysCredit: ref,
@@ -181,19 +201,10 @@ function SettlementDialogBody({
       if (!merchantAccountId) {
         throw new Error('merchantAccountId required in edit mode')
       }
-      const byCard = (cardType: TransactionCardType) =>
-        vigente(existingConfigs.filter(c => c.cardType === cardType))
-
-      const desired: Array<{ cardType: TransactionCardType; days: number | undefined }> = [
-        { cardType: 'DEBIT', days: draft.daysDebit },
-        { cardType: 'CREDIT', days: draft.daysCredit },
-        { cardType: 'AMEX', days: draft.daysAmex },
-        { cardType: 'INTERNATIONAL', days: draft.daysInternational },
-      ]
-
       const updates: Array<Promise<unknown>> = []
-      const sinFila: TransactionCardType[] = []
-      for (const { cardType, days } of desired) {
+      const sinFila: Array<keyof typeof DIAS> = []
+      for (const cardType of TIPOS) {
+        const days = draft[DIAS[cardType]]
         if (days === undefined) continue
         const existing = byCard(cardType)
         if (!existing) {
@@ -229,7 +240,9 @@ function SettlementDialogBody({
       queryClient.invalidateQueries({
         queryKey: ['settlement-configs-by-merchant', merchantAccountId],
       })
-      dispatch({ type: 'SET_SETTLEMENT', settlement: draft })
+      // Lo que no se cambió se queda como estaba: el resumen no puede enseñarlo como guardado.
+      const omitidos = Object.fromEntries(sinFila.map(cardType => [DIAS[cardType], state.settlement[DIAS[cardType]]]))
+      dispatch({ type: 'SET_SETTLEMENT', settlement: { ...draft, ...omitidos } })
       toast({
         title: 'Liquidación actualizada',
         description: sinFila.length ? `Sin regla activa, no se cambió: ${sinFila.join(', ')}` : undefined,
@@ -280,30 +293,10 @@ function SettlementDialogBody({
           </Button>
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <NumberField
-            label="Débito"
-            value={draft.daysDebit}
-            hint="T+N días"
-            onChange={v => setField({ daysDebit: v })}
-          />
-          <NumberField
-            label="Crédito"
-            value={draft.daysCredit}
-            hint="T+N días"
-            onChange={v => setField({ daysCredit: v })}
-          />
-          <NumberField
-            label="Amex"
-            value={draft.daysAmex}
-            hint="típicamente T+3"
-            onChange={v => setField({ daysAmex: v })}
-          />
-          <NumberField
-            label="Internacional"
-            value={draft.daysInternational}
-            hint="típicamente T+3"
-            onChange={v => setField({ daysInternational: v })}
-          />
+          <NumberField label="Débito" {...dias('DEBIT', 'T+N días')} />
+          <NumberField label="Crédito" {...dias('CREDIT', 'T+N días')} />
+          <NumberField label="Amex" {...dias('AMEX', 'típicamente T+3')} />
+          <NumberField label="Internacional" {...dias('INTERNATIONAL', 'típicamente T+3')} />
         </div>
       </div>
 
@@ -385,11 +378,13 @@ function NumberField({
   value,
   onChange,
   hint,
+  disabled,
 }: {
   label: string
   value: number | undefined
   onChange: (v: number | undefined) => void
   hint?: string
+  disabled?: boolean
 }) {
   return (
     <div className="space-y-1">
@@ -399,6 +394,7 @@ function NumberField({
         step="1"
         min="0"
         value={value ?? ''}
+        disabled={disabled}
         onChange={e => {
           const raw = e.target.value
           onChange(raw === '' ? undefined : parseFloat(raw))

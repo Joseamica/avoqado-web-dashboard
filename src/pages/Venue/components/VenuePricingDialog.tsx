@@ -7,6 +7,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
 import { useToast } from '@/hooks/use-toast'
 import { cn } from '@/lib/utils'
 import { paymentProviderAPI, type VenuePricingStructure } from '@/services/paymentProvider.service'
@@ -109,7 +110,7 @@ const Formulario: React.FC<Omit<Props, 'open' | 'onOpenChange'> & { cerrar: () =
     if (tecleado[campo] !== undefined) return tecleado[campo]
     if (guardado === null || guardado === undefined) return ''
     if (esTasa(campo)) return (Number(guardado) * 100).toFixed(2)
-    return esTexto(campo) ? String(guardado) : String(Number(guardado) || '')
+    return esTexto(campo) ? String(guardado) : String(Number(guardado))
   }
   // `null` = la tarifa no lo tenía definido: se conserva así hasta que alguien toque la casilla.
   const incluyeIva = tecleado.includesTax ?? (origen ? origen.includesTax : true)
@@ -147,8 +148,9 @@ const Formulario: React.FC<Omit<Props, 'open' | 'onOpenChange'> & { cerrar: () =
     },
   })
 
-  // El costo que hoy cobra el procesador de esa cuenta, para ver el margen mientras se escribe. Sin él no se enseña margen.
-  const { data: costo } = useQuery({
+  // El costo que hoy cobra el procesador de esa cuenta, para ver el margen mientras se escribe. Sin leerlo no se enseña margen, ni
+  // el de la vez pasada: por eso no se guarda al cerrar (`gcTime`).
+  const costoQuery = useQuery({
     queryKey: ['provider-cost-structures', 'cuenta', venueId, accountType],
     queryFn: async () => {
       const config = await paymentProviderAPI.getVenuePaymentConfig(venueId)
@@ -160,7 +162,9 @@ const Formulario: React.FC<Omit<Props, 'open' | 'onOpenChange'> & { cerrar: () =
       return cuenta ? await paymentProviderAPI.getActiveCostStructure(cuenta) : null
     },
     retry: false,
+    gcTime: 0,
   })
+  const costo = costoQuery.isError ? null : costoQuery.data
 
   const completa = TASAS.every(tasa => enPantalla(tasa) !== '') && (tarifa ? Object.keys(tecleado).length > 0 : dia !== '')
   const cuenta = { PRIMARY: 'primaryAccount', SECONDARY: 'secondaryAccount', TERTIARY: 'tertiaryAccount' }[accountType]
@@ -217,7 +221,8 @@ const Formulario: React.FC<Omit<Props, 'open' | 'onOpenChange'> & { cerrar: () =
           if (completa && !guardar.isPending) guardar.mutate(undefined, { onSuccess: cerrar })
         }}
       >
-        <div className="space-y-6 py-4">
+        {/* Apagado mientras guarda: lo que se tecleara entonces se perdería al cerrarse. */}
+        <fieldset disabled={guardar.isPending} className="min-w-0 space-y-6 py-4">
           {editar ? (
             <div className="space-y-1">
               <p className="text-sm font-medium">
@@ -279,14 +284,17 @@ const Formulario: React.FC<Omit<Props, 'open' | 'onOpenChange'> & { cerrar: () =
           <div className="space-y-4">
             <h3 className="text-sm font-medium">{t('venuePaymentConfig.fixedFees')}</h3>
             <div className="grid grid-cols-2 gap-4">
-              {campo('fixedFeePerTransaction', { step: 'any', placeholder: '0.50' }, '$', t('venuePaymentConfig.fixedFeeHelp'))}
+              {campo('fixedFeePerTransaction', { step: '0.0001', placeholder: '0.50' }, '$', t('venuePaymentConfig.fixedFeeHelp'))}
               {campo('monthlyServiceFee', { placeholder: '0.00' }, '$')}
             </div>
           </div>
 
           {campo('contractReference', {})}
-          {campo('notes', {})}
-        </div>
+          <div className="space-y-2">
+            <Label htmlFor="notes">{t('venuePaymentConfig.notes')}</Label>
+            <Textarea id="notes" rows={2} value={enPantalla('notes')} onChange={e => teclear({ notes: e.target.value })} />
+          </div>
+        </fieldset>
 
         <DialogFooter>
           <Button type="button" variant="outline" onClick={cerrar} disabled={guardar.isPending}>

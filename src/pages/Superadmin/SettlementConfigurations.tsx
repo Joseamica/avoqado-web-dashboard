@@ -74,8 +74,11 @@ const SettlementConfigurations: React.FC = () => {
     queryKey: ['settlement-configurations'],
     queryFn: () => getSettlementConfigurations(),
   })
-  const { data: configurations = [], isLoading } = listQuery
-  const estados = useMemo(() => estadosDeVersiones(configurations, c => `${c.merchantAccountId}|${c.cardType}`), [configurations])
+  const { data: configurations = [], isLoading, dataUpdatedAt } = listQuery
+  const estados = useMemo(
+    () => estadosDeVersiones(configurations, c => `${c.merchantAccountId}|${c.cardType}`, dataUpdatedAt),
+    [configurations, dataUpdatedAt],
+  )
 
   const { data: merchantAccounts = [] } = useQuery({
     queryKey: ['merchant-accounts-list'],
