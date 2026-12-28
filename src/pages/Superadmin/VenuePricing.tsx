@@ -55,8 +55,9 @@ const VenuePricing: React.FC = () => {
   // Create mutation
   const createMutation = useMutation({
     mutationFn: paymentProviderAPI.createVenuePricingStructure,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['venue-pricing-structures'] })
+    // Se espera la lectura nueva: reabrir el formulario con la anterior y guardarlo desharía este cambio (hz:a2645786:D4).
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['venue-pricing-structures'] })
       toast({ title: 'Éxito', description: 'Tarifas configuradas correctamente' })
       setDialogOpen(false)
       setSelectedVenue(null)
@@ -71,8 +72,9 @@ const VenuePricing: React.FC = () => {
   const updateMutation = useMutation({
     mutationFn: ({ id, data }: { id: string; data: any }) =>
       paymentProviderAPI.updateVenuePricingStructure(id, data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['venue-pricing-structures'] })
+    // Se espera la lectura nueva: reabrir el formulario con la anterior y guardarlo desharía este cambio (hz:a2645786:D4).
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['venue-pricing-structures'] })
       toast({ title: 'Éxito', description: 'Tarifas actualizadas correctamente' })
       setDialogOpen(false)
       setSelectedVenue(null)

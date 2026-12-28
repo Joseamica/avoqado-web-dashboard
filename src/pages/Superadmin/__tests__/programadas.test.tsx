@@ -20,6 +20,8 @@ const red = vi.hoisted(() => ({
   tarifas: [] as any[],
   plazos: [] as any[],
   rechazo: null as string | null,
+  /** Lo que tarda en llegar la lectura de tarifas. */
+  espera: null as Promise<unknown> | null,
 }))
 
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: (t: any) => red.avisos.push(t) }) }))
@@ -43,7 +45,10 @@ vi.mock('@/services/paymentProvider.service', () => {
       getProviderCostStructures: async () => red.costos,
       getProviderCostStructuresByMerchantAccount: async () => red.costos,
       getAllMerchantAccounts: async () => [{ id: 'm1', displayName: 'Cuenta 1' }],
-      getVenuePricingStructures: async () => red.tarifas,
+      getVenuePricingStructures: async () => {
+        await red.espera
+        return red.tarifas
+      },
       getVenuePaymentConfig: async () => null,
       updateProviderCostStructure: anota('editarCosto'),
       createProviderCostStructure: anota('crearCosto'),
@@ -102,6 +107,7 @@ beforeEach(() => {
   red.llamadas = []
   red.avisos = []
   red.rechazo = null
+  red.espera = null
 })
 
 describe('estadosDeVersiones', () => {
@@ -250,6 +256,18 @@ describe('Tarifas por Venue', () => {
     const [accion, datos] = await guardar('2999-03-01')
     expect(accion).toBe('crearTarifa')
     expect(datos).toMatchObject({ venueId: 'v1', creditRate: 0.03, effectiveFrom: '2999-03-01T00:00:00.000Z' })
+  })
+
+  it('el formulario se cierra cuando ya llegó lo guardado: reabrirlo antes traía lo viejo y el siguiente guardado lo deshacía', async () => {
+    let llega = () => {}
+    const guardado = guardar()
+    await screen.findByText(/Primaria · cambia el 1 feb 2999/)
+    red.espera = new Promise(listo => (llega = () => listo(undefined)))
+    await guardado
+    await new Promise(r => setTimeout(r, 50))
+    expect(document.querySelector('form')).not.toBeNull()
+    llega()
+    await waitFor(() => expect(document.querySelector('form')).toBeNull())
   })
 
   it('sobre el día de una programada conserva lo oculto de ésa', async () => {

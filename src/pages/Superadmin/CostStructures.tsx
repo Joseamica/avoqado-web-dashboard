@@ -78,8 +78,8 @@ const CostStructures: React.FC = () => {
   // Create mutation
   const createMutation = useMutation({
     mutationFn: paymentProviderAPI.createProviderCostStructure,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['provider-cost-structures'] })
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['provider-cost-structures'] })
       toast({ title: t('costStructures.toasts.success'), description: t('costStructures.toasts.createSuccess') })
     },
     onError: avisoDeError('costStructures.toasts.createError'),
@@ -88,8 +88,8 @@ const CostStructures: React.FC = () => {
   // Update mutation
   const updateMutation = useMutation({
     mutationFn: ({ id, data }: { id: string; data: any }) => paymentProviderAPI.updateProviderCostStructure(id, data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['provider-cost-structures'] })
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['provider-cost-structures'] })
       toast({ title: t('costStructures.toasts.success'), description: t('costStructures.toasts.updateSuccess') })
     },
     onError: avisoDeError('costStructures.toasts.updateError'),

@@ -472,7 +472,8 @@ const VenuePaymentConfig: React.FC = () => {
   const configLoading = !!venue?.id && paymentConfig === undefined && !falloDeCarga(paymentConfigQuery)
 
   const costQuery = useQuery({
-    queryKey: ['venue-cost-structures', venue?.id],
+    // Con la cuenta: al cambiarla, el costo de la anterior ya no es el de esta comparación.
+    queryKey: ['venue-cost-structures', venue?.id, paymentConfig?.primaryAccountId],
     queryFn: () => paymentProviderAPI.getVenueCostStructuresByVenueId(venue!.id),
     enabled: !!venue?.id && !!paymentConfig,
   })
@@ -584,8 +585,9 @@ const VenuePaymentConfig: React.FC = () => {
 
   const createPricingMutation = useMutation({
     mutationFn: (data: any) => paymentProviderAPI.createVenuePricingStructure(data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['venue-pricing-structures', venue?.id] })
+    // Se espera la lectura nueva: reabrir el formulario con la anterior y guardarlo desharía este cambio (hz:a2645786:D4).
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['venue-pricing-structures', venue?.id] })
       queryClient.invalidateQueries({ queryKey: ['payment-readiness', venue?.id] })
       toast({ title: t('common:success'), description: t('venuePaymentConfig.createSuccess') })
       setPricingDialogOpen(false)
@@ -597,8 +599,9 @@ const VenuePaymentConfig: React.FC = () => {
 
   const updatePricingMutation = useMutation({
     mutationFn: ({ id, data }: { id: string; data: any }) => paymentProviderAPI.updateVenuePricingStructure(id, data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['venue-pricing-structures', venue?.id] })
+    // Se espera la lectura nueva: reabrir el formulario con la anterior y guardarlo desharía este cambio (hz:a2645786:D4).
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['venue-pricing-structures', venue?.id] })
       queryClient.invalidateQueries({ queryKey: ['payment-readiness', venue?.id] })
       toast({ title: t('common:success'), description: t('venuePaymentConfig.updateSuccess') })
       setPricingDialogOpen(false)

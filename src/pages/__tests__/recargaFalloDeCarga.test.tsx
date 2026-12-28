@@ -670,6 +670,17 @@ describe('Configuración de cobros: el margen y la tarifa', () => {
     expect(enviado.mock.calls[0][1]).toMatchObject({ includesTax: false, debitRate: 0.02 })
   })
 
+  it('al cambiar la cuenta principal se vuelven a pedir sus costos: el margen no es el de la cuenta anterior', async () => {
+    const conCuenta = (id: string) => ({ data: { ...CONFIG, primaryAccountId: id, primaryAccount: { ...CONFIG.primaryAccount, id } } })
+    pintar(<VenuePaymentConfig />, { rutas: [...rutas.slice(0, 2), [/payment-config$/, conCuenta('m1')]], params: { slug: 'mi-negocio' } })
+    await waitFor(() => expect(seVe('1.00%')).toBe(true))
+    red.rutas = [[COSTOS, { data: [] }], rutas[1], [/payment-config$/, conCuenta('m2')]]
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ['venue-payment-config'] })
+    })
+    await screen.findByText('venuePaymentConfig.noCostToday')
+  })
+
   it('leídas: los números de hoy, sin aviso', async () => {
     pintar(<VenuePaymentConfig />, { rutas, params: { slug: 'mi-negocio' } })
     await waitFor(() => expect(seVe('$3.00')).toBe(true))
