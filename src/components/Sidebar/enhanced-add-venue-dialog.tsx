@@ -23,6 +23,7 @@ import { Building, CreditCard, DollarSign, Calculator, Info } from 'lucide-react
 import { BusinessType } from '@/types'
 import { AddressAutocomplete, type PlaceDetails } from '@/components/address-autocomplete'
 import { getIntlLocale } from '@/utils/i18n-locale'
+import { motivoParaAviso } from '@/utils/apiError'
 
 interface EnhancedAddVenueDialogProps {
   onClose: () => void
@@ -177,7 +178,7 @@ export function EnhancedAddVenueDialog({ onClose, navigate }: EnhancedAddVenueDi
     onError: (error: any) => {
       toast({
         title: 'Error Creating Venue',
-        description: error.message || 'Failed to create venue.',
+        description: motivoParaAviso(error),
         variant: 'destructive',
       })
     },

@@ -25,6 +25,7 @@ import React from 'react'
 import { useForm } from 'react-hook-form'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
+import { motivoParaAviso } from '@/utils/apiError'
 
 // ----------------------------
 // Helpers y datos iniciales
@@ -218,7 +219,7 @@ export default function MenuId() {
       form.setValue('isActive', !form.getValues('isActive'))
       toast({
         title: t('menuId.toast.errorStatus'),
-        description: error.message || t('menuId.toast.errorStatusDesc'),
+        description: motivoParaAviso(error, t('menuId.toast.errorStatusDesc')),
         variant: 'destructive',
       })
     },

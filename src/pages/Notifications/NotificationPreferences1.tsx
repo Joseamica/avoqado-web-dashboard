@@ -24,6 +24,7 @@ import {
 import { cn } from '@/lib/utils'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { motivoParaAviso } from '@/utils/apiError'
 
 const iconMap: Record<string, React.ComponentType<{ className?: string }>> = {
   ShoppingBag,
@@ -54,7 +55,7 @@ export default function NotificationPreferences1() {
       toast({ title: t('saved'), description: t('preferencesSaved') })
     },
     onError: (error: any) => {
-      toast({ title: t('error'), description: error.message || t('failedToUpdate'), variant: 'destructive' })
+      toast({ title: t('error'), description: motivoParaAviso(error, t('failedToUpdate')), variant: 'destructive' })
     },
   })
 

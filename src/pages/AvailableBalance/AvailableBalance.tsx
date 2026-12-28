@@ -52,6 +52,7 @@ import { NextDepositHero } from './NextDepositHero'
 import { SettlementWeekStrip } from '@/components/settlement/SettlementWeekStrip'
 import { SettlementTimelineTable } from './SettlementTimelineTable'
 import { SettlementReportDialog } from './SettlementReportDialog'
+import { motivoParaAviso } from '@/utils/apiError'
 
 // Tab filter type
 type TabValue = 'all' | 'cards' | 'cash'
@@ -287,7 +288,7 @@ function AvailableBalanceContent() {
       } else {
         toast({
           title: t('simulate.error'),
-          description: err.message || err.response?.data?.message || t('error.unexpected'),
+          description: motivoParaAviso(err, t('error.unexpected')),
           variant: 'destructive',
         })
       }
