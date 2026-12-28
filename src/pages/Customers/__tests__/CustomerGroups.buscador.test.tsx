@@ -157,4 +157,17 @@ describe('Grupos de clientes: el buscador busca en todos', () => {
     await screen.findByText('Zafiro')
     expect(pedidos().filter(p => p.search)).toEqual([{ page: 1, pageSize: 20, search: 'zafiro' }])
   })
+
+  it('una búsqueda repetida que antes salió vacía no dice «sin resultados» mientras se vuelve a leer', async () => {
+    pintar()
+    await screen.findByText('Grupo 1')
+    fireEvent.change(buscador(), { target: { value: 'nadie' } })
+    await screen.findByText(/no_results|noResults/)
+    fireEvent.change(buscador(), { target: { value: '' } })
+    await screen.findByText('Grupo 1')
+    grupos.mockImplementation(() => new Promise(() => {}))
+    fireEvent.change(buscador(), { target: { value: 'nadie' } })
+    await waitFor(() => expect(pedidos().filter(p => p.search === 'nadie')).toHaveLength(2))
+    expect(screen.queryByText(/no_results|noResults/)).toBeNull()
+  })
 })

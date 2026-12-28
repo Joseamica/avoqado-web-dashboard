@@ -233,6 +233,47 @@ describe('Editar un grupo de más de 100', () => {
     expect([...enviado('assign'), ...enviado('remove')]).toEqual([])
   })
 
+  it('si el guardado no llegó a mover a nadie, repetirlo no manda a quien quedó como estaba', async () => {
+    await editar()
+    buscar('socia 115')
+    fireEvent.click(await opcion('Socia 115'))
+    fireEvent.click(await opcion('Socia 115'))
+    red.put.mockRejectedValueOnce(new Error('ese nombre ya existe'))
+    guardar()
+    await waitFor(() => expect(red.put).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(document.querySelector('form button[type=submit]')).toBeEnabled())
+    guardar()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect([...enviado('assign'), ...enviado('remove')]).toEqual([])
+  })
+
+  it('una lectura de antes, que llega al volver a abrir, no hace que se ignore una baja', async () => {
+    let soltar = () => {}
+    const vieja = servidor({ customerGroupId: 'g1', page: 1, pageSize: 100 })
+    red.clientes.mockImplementationOnce(() => new Promise(ok => (soltar = () => ok(vieja))))
+    pintar()
+    const abrir = async () => {
+      const fila = (await screen.findByText('Martes')).closest('tr')!
+      await userEvent.click(within(fila).getAllByRole('button').slice(-1)[0])
+      await userEvent.click(await screen.findByRole('menuitem', { name: /edit/i }))
+      fireEvent.click(await screen.findByRole('combobox'))
+      buscar('otra 1')
+    }
+    await abrir()
+    await opcion('Otra 1')
+    TODOS = TODOS.map(c => (c.id === 'Otra1' ? { ...c, customerGroup: { id: 'g1' } } : c)) // entró en un guardado a medias
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByPlaceholderText('groups.form.searchCustomers')).toBeNull())
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await abrir()
+    await waitFor(async () => expect(marcada(await opcion('Otra 1'))).toBe(true))
+    fireEvent.click(await opcion('Otra 1'))
+    soltar()
+    guardar()
+    await waitFor(() => expect(enviado('remove')).toEqual([['Otra1']]))
+  })
+
   it('después de un guardado a medias, el número es el de lo que se ve', async () => {
     TODOS = [...crear(3, 'Socia', true), ...crear(1, 'Otra')]
     await editar()
@@ -244,7 +285,8 @@ describe('Editar un grupo de más de 100', () => {
       return { data: {} }
     })
     guardar()
-    await waitFor(() => expect(red.clientes.mock.calls.filter(([q]) => q.customerGroupId)).toHaveLength(2))
+    await waitFor(() => expect(enviado('remove')).toHaveLength(1))
+    expect(screen.getByText('groups.form.customersSelected {"count":3}')).toBeInTheDocument()
     fireEvent.click(await opcion('Otra 1'))
     expect(await screen.findByText('groups.form.customersSelected {"count":2}')).toBeInTheDocument()
   })

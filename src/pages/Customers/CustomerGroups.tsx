@@ -92,8 +92,10 @@ export default function CustomerGroups() {
     // Mientras llega la búsqueda sigue lo que había, pero nunca los grupos de otra sucursal ni un «sin resultados» de lo que se buscó antes.
     placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[1] === venueId && previous?.data.length ? previous : undefined),
   })
-  const searching = listQuery.isPlaceholderData || searchTerm.trim() !== search
   const { data: groupsData, isLoading } = listQuery
+  // También una búsqueda repetida que antes salió vacía, mientras se vuelve a leer.
+  const searching =
+    listQuery.isPlaceholderData || searchTerm.trim() !== search || (!!search && listQuery.isFetching && !groupsData?.data.length)
 
   // Delete mutation
   const deleteGroupMutation = useMutation({
@@ -318,10 +320,11 @@ function CustomerGroupForm({ venueId, group, onSuccess }: CustomerGroupFormProps
   const [customerSearch, setCustomerSearch] = useState('')
   const search = useDebounce(customerSearch.trim(), 300)
 
-  // Busca el SERVIDOR, entre todos los clientes, de 100 en 100 (hz:fefe1a4f:D9). `gcTime: 0`, aquí y en los del grupo: al volver a abrir
-  // la ventana, una copia de antes de guardar diría que alguien no está cuando ya entró.
+  // Busca el SERVIDOR, entre todos los clientes, de 100 en 100 (hz:fefe1a4f:D9). Cada vez que se abre la ventana lee
+  // de nuevo (`openedAt`): una respuesta de antes de guardar, aunque llegue tarde, diría que alguien no está cuando ya entró.
+  const [openedAt] = useState(() => Date.now())
   const customersQuery = useInfiniteQuery({
-    queryKey: ['customers-for-group', venueId, search],
+    queryKey: ['customers-for-group', venueId, openedAt, search],
     queryFn: ({ pageParam }) => customerService.getCustomers(venueId, { page: pageParam, pageSize: 100, search: search || undefined }),
     initialPageParam: 1,
     getNextPageParam: (last, pages) => (pages.length * 100 < last.meta.totalCount ? pages.length + 1 : undefined),
@@ -337,28 +340,30 @@ function CustomerGroupForm({ venueId, group, onSuccess }: CustomerGroupFormProps
 
   // Fetch customers already in this group (when editing)
   const groupCustomersQuery = useQuery({
-    queryKey: ['group-customers', venueId, group?.id],
+    queryKey: ['group-customers', venueId, openedAt, group?.id],
     queryFn: () => customerService.getCustomers(venueId, { page: 1, pageSize: 100, customerGroupId: group?.id }),
     enabled: isEditing && !!group?.id,
     gcTime: 0,
+    // Fija mientras la ventana está abierta: el conteo es «los que había» más lo que se tocó aquí.
+    staleTime: Infinity,
   })
 
-  // Lo que la persona cambió, y no la lista de quiénes están: de un grupo de más de 100 aquí no bajan todos, y uno que sale al buscar
-  // también tiene que verse marcado y poder quitarse.
-  const [changes, setChanges] = useState<Map<string, { customer: Customer; inGroup: boolean }>>(new Map())
+  // Lo que la persona tocó y cómo estaba (`was`), y no la lista de quiénes están: de un grupo de más de 100 aquí no bajan todos, y uno
+  // que sale al buscar también tiene que verse marcado y poder quitarse.
+  const [changes, setChanges] = useState<Map<string, { customer: Customer; was: boolean; inGroup: boolean }>>(new Map())
   const members = groupCustomersQuery.data?.data ?? []
-  // Con la lista completa manda ella; si el grupo no cabe en 100, también lo que dice la ficha de cada quien.
-  const membersComplete = members.length === groupCustomersQuery.data?.meta.totalCount
-  const isMember = (customer: Customer) =>
-    members.some(m => m.id === customer.id) || (isEditing && !membersComplete && customer.customerGroup?.id === group.id)
+  const isMember = (customer: Customer) => members.some(m => m.id === customer.id) || (isEditing && customer.customerGroup?.id === group.id)
   const isSelected = (customer: Customer) => changes.get(customer.id)?.inGroup ?? isMember(customer)
   const toggleCustomer = (customer: Customer) =>
-    setChanges(prev => new Map(prev).set(customer.id, { customer, inGroup: !(prev.get(customer.id)?.inGroup ?? isMember(customer)) }))
+    setChanges(prev => {
+      const before = prev.get(customer.id) ?? { customer, was: isMember(customer), inGroup: isMember(customer) }
+      return new Map(prev).set(customer.id, { ...before, inGroup: !before.inGroup })
+    })
 
   const changed = [...changes.values()]
-  const added = changed.filter(c => c.inGroup && !isMember(c.customer)).map(c => c.customer)
-  const removed = changed.filter(c => !c.inGroup && isMember(c.customer))
-  const selectedCustomers = [...members.filter(isSelected), ...added]
+  const added = changed.filter(c => c.inGroup && !c.was)
+  const removed = changed.filter(c => !c.inGroup && c.was)
+  const selectedCustomers = [...members.filter(isSelected), ...added.map(c => c.customer).filter(c => !members.some(m => m.id === c.id))]
   // Sin saber cuántos hay en el grupo (no han llegado, o falló) no se dice un número.
   const membersUnknown = isEditing && !groupCustomersQuery.data
   const selectedCount = membersUnknown ? 0 : (groupCustomersQuery.data?.meta.totalCount ?? 0) + added.length - removed.length
@@ -395,9 +400,11 @@ function CustomerGroupForm({ venueId, group, onSuccess }: CustomerGroupFormProps
 
   // El grupo que ya se creó, si lo que falló fue meter a los clientes: «Crear Grupo» otra vez sigue con ése y no choca con su nombre.
   const createdId = useRef<string | undefined>(undefined)
+  // A quiénes ya se intentó mover: si falló a medias no se sabe cómo quedaron, y se mandan otra vez aunque aquí los hayan dejado como estaban.
+  const sent = useRef(new Set<string>())
 
   const saveMutation = useMutation({
-    mutationFn: async ({ formData, toSave }: { formData: FormData; toSave: typeof changed }) => {
+    mutationFn: async (formData: FormData) => {
       const data = {
         name: formData.name,
         description: formData.description || undefined,
@@ -410,24 +417,22 @@ function CustomerGroupForm({ venueId, group, onSuccess }: CustomerGroupFormProps
       } else {
         groupId = createdId.current = (await customerService.createCustomerGroup(venueId, data)).id
       }
+      const toSave = changed.filter(c => c.inGroup !== c.was || sent.current.has(c.customer.id))
+      toSave.forEach(c => sent.current.add(c.customer.id))
       const ids = (inGroup: boolean) => toSave.filter(c => c.inGroup === inGroup).map(c => c.customer.id)
       await inBatches(ids(true), customerIds => customerService.assignCustomersToGroup(venueId, groupId, { customerIds }))
       await inBatches(ids(false), customerIds => customerService.removeCustomersFromGroup(venueId, groupId, { customerIds }))
     },
     onSuccess: () => {
       toast({ title: t(isEditing ? 'toasts.groupUpdateSuccess' : 'toasts.groupCreateSuccess') })
+      onSuccess()
+    },
+    // También si falla: pudo entrar una parte.
+    onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ['customer-groups', venueId] })
       queryClient.invalidateQueries({ queryKey: ['customers', venueId] })
-      onSuccess()
-      // También las que siguen en camino: salieron antes de guardar.
-      queryClient.removeQueries({ queryKey: ['customers-for-group', venueId] })
-      queryClient.removeQueries({ queryKey: ['group-customers', venueId] })
     },
     onError: (error: any) => {
-      // Pudo entrar una parte: se vuelve a leer quiénes están.
-      queryClient.invalidateQueries({ queryKey: ['customers-for-group', venueId] })
-      queryClient.invalidateQueries({ queryKey: ['group-customers', venueId] })
-      queryClient.invalidateQueries({ queryKey: ['customer-groups', venueId] })
       toast({
         title: tCommon('common.error'),
         description: error.response?.data?.message || t('toasts.error'),
@@ -436,16 +441,10 @@ function CustomerGroupForm({ venueId, group, onSuccess }: CustomerGroupFormProps
     },
   })
 
-  const onSubmit = (formData: FormData) => {
-    // Sólo lo que cambia. Después de un guardado a medias va todo lo que tocó: repetirlo deja el grupo como se ve aquí.
-    const toSave = saveMutation.isError ? changed : changed.filter(c => c.inGroup !== isMember(c.customer))
-    saveMutation.mutate({ formData, toSave })
-  }
-
   const isPending = saveMutation.isPending
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+    <form onSubmit={handleSubmit(formData => saveMutation.mutate(formData))} className="space-y-4">
       <div className="space-y-2">
         <Label htmlFor="name">{t('groups.form.fields.name')} *</Label>
         <Input id="name" placeholder={t('groups.form.placeholders.name')} {...register('name')} />
@@ -491,11 +490,7 @@ function CustomerGroupForm({ venueId, group, onSuccess }: CustomerGroupFormProps
             <Command shouldFilter={false}>
               <CommandInput placeholder={t('groups.form.searchCustomers')} value={customerSearch} onValueChange={setCustomerSearch} />
               <CommandList aria-busy={searching} className="aria-busy:opacity-50">
-                {falloDeCarga(customersQuery) ? (
-                  <div className="p-3">
-                    <AvisoDeCarga query={customersQuery} hayDatos={foundCustomers.length > 0} />
-                  </div>
-                ) : (
+                {!falloDeCarga(customersQuery) && (
                   <CommandEmpty>
                     {searching || customersQuery.isPending ? tCommon('loading') : t('groups.form.noCustomersFound')}
                   </CommandEmpty>
@@ -513,7 +508,12 @@ function CustomerGroupForm({ venueId, group, onSuccess }: CustomerGroupFormProps
                 </CommandGroup>
               </CommandList>
             </Command>
-            {/* Fuera de `Command`: adentro, Enter en «Cargar más» marcaría al cliente resaltado. */}
+            {/* Fuera de `Command`: adentro, Enter en «Reintentar» o «Cargar más» marcaría al cliente resaltado. */}
+            {falloDeCarga(customersQuery) && (
+              <div className="p-3">
+                <AvisoDeCarga query={customersQuery} hayDatos={foundCustomers.length > 0} />
+              </div>
+            )}
             {totalFound > foundCustomers.length && (
               <div className="flex items-center justify-between gap-2 border-t border-input px-3 py-1 text-xs text-muted-foreground">
                 {t('groups.form.showingFirst', { shown: foundCustomers.length, total: totalFound })}
