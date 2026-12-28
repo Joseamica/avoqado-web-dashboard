@@ -89,16 +89,41 @@ describe('bitácora: los valores se leen sin códigos', () => {
     expect(filas('KdsOrder', { items }).items).toBe('Antes (En preparación: 1 · Listos: 0) · Después (En preparación: 0 · Listos: 1)')
   })
 
-  // hz:2eb4740a:D3 — el SERVIDOR anota qué cambió en un descuento; estos cuatro datos salían con su nombre de programa.
+  // hz:2eb4740a:D3 — el SERVIDOR anota qué cambió en un descuento o un cupón; estos datos salían con su nombre de programa.
   it.each([
     [
       'es',
-      'Se aplica a: Productos Específicos; Usos máximos por cliente: — → 1; Requiere aprobación: Sí; Se pone solo en la tienda en línea: No',
+      'Se aplica a: Productos Específicos; Usos totales máximos: 5 → —; Usos máximos: — → 50; Usos máximos por cliente: — → 1; ' +
+        'Requiere aprobación: Sí; Se pone solo en la tienda en línea: No; Grupo de clientes: Frecuentes; Cantidad a comprar: 1 → 2; ' +
+        'Cantidad a recibir: 1 → 2; Descuento en productos recibidos: 100 % → 50 %; Comprar de productos: 0 → 1 (+1); ' +
+        'Recibir de productos: 2 → 1 (−1); Acumulable: Sí; Aplicar antes de impuestos: No',
     ],
-    ['en', 'Applies to: Specific Products; Maximum uses per customer: — → 1; Requires approval: Yes; Applies by itself in the online store: No'],
+    [
+      'en',
+      'Applies to: Specific Products; Maximum total uses: 5 → —; Maximum uses: — → 50; Maximum uses per customer: — → 1; ' +
+        'Requires approval: Yes; Applies by itself in the online store: No; Customer group: Frecuentes; Buy quantity: 1 → 2; ' +
+        'Get quantity: 1 → 2; Discount on get items: 100 % → 50 %; Buy from products: 0 → 1 (+1); ' +
+        'Get from products: 2 → 1 (−1); Stackable: Yes; Apply before tax: No',
+    ],
   ])('un descuento cambiado dice qué cambió, sin nombres de programa (%s)', async (idioma, leido) => {
     await i18n.changeLanguage(idioma)
-    const changes = [{ scope: 'ITEM' }, { maxUsesPerCustomer: '— → 1' }, { requiresApproval: true }, { isAutomatic: false }]
+    const cambio = {
+      scope: 'ITEM',
+      maxTotalUses: '5 → —',
+      maxUses: '— → 50',
+      maxUsesPerCustomer: '— → 1',
+      requiresApproval: true,
+      isAutomatic: false,
+      customerGroup: 'Frecuentes',
+      buyQuantity: '1 → 2',
+      getQuantity: '1 → 2',
+      getDiscountPercent: '100 % → 50 %',
+      buyItemIds: '0 → 1 (+1)',
+      getItemIds: '2 → 1 (−1)',
+      isStackable: true,
+      applyBeforeTax: false,
+    }
+    const changes = Object.entries(cambio).map(([campo, valor]) => ({ [campo]: valor }))
     expect(filas('Discount', { changes }).changes).toBe(leido)
     for (const scope of ['ORDER', 'ITEM', 'CATEGORY', 'MODIFIER', 'MODIFIER_GROUP', 'CUSTOMER_GROUP', 'QUANTITY'])
       expect(filas('Discount', { scope }).scope).not.toBe(scope)
