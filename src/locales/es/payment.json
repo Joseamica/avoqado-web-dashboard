@@ -841,7 +841,7 @@
     "dateIsFixed": "Al editar, la fecha no cambia. Para que empiecen otras un día distinto, usa «Programar otra».",
     "dayTaken": "Ese día ya tiene tarifas. Son las de abajo: si guardas, las corriges.",
     "dayTakenMeanwhile": "Ese día se acaba de ocupar y no se guardó nada. Revisa las tarifas que ya tiene antes de corregirlas.",
-    "changedMeanwhile": "Estas tarifas acaban de cambiar y no se guardó nada. Revisa las de abajo y vuelve a guardar.",
+    "changedMeanwhile": "Estas tarifas acaban de cambiar y no se guardó nada. Revísalas en el formulario y vuelve a guardar.",
     "pricingGone": "Estas tarifas ya no están vigentes ni programadas. Cierra y elige otra.",
     "effectiveFromHelpFirst": "Empiezan ese día a las 0:00, hora del centro de México.",
     "marginOverCost": "Margen: {{margen}}% (costo de hoy: {{costo}}%)",

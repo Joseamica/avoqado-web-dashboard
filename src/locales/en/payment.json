@@ -841,7 +841,7 @@
     "dateIsFixed": "Editing does not change the date. To have other rates start on a different day, use “Schedule another”.",
     "dayTaken": "That day already has rates. They are shown below: saving corrects them.",
     "dayTakenMeanwhile": "That day was just taken and nothing was saved. Check the rates it already has before correcting them.",
-    "changedMeanwhile": "These rates just changed and nothing was saved. Check the ones below and save again.",
+    "changedMeanwhile": "These rates just changed and nothing was saved. Check them in the form and save again.",
     "pricingGone": "These rates are no longer in effect or scheduled. Close this and choose another.",
     "effectiveFromHelpFirst": "They start that day at 12:00 a.m., Mexico City time.",
     "marginOverCost": "Margin: {{margen}}% (today’s cost: {{costo}}%)",
