@@ -50,8 +50,9 @@ export function textoDelServidor(err: unknown): string | undefined {
 /** El `message` de axios va en inglés: aquí, el nuestro. Lo usa el `Toaster`, por donde pasan todos los avisos (hz:9934d7f6:D1). */
 export function sinInglesDeAxios<T>(texto: T): T | string {
   if (typeof texto !== 'string') return texto
-  if (/^(Network Error|timeout of \d+ms exceeded)$/.test(texto)) return i18n.t('common:errors.checkConnection')
-  return /^Request failed with status code \d+$/.test(texto) ? i18n.t('common:errorUnexpected') : texto
+  return texto
+    .replace(/Network Error|timeout of \d+ms exceeded/, i18n.t('common:errors.checkConnection'))
+    .replace(/Request failed with status code \d+/, i18n.t('common:errorUnexpected'))
 }
 
 /**
