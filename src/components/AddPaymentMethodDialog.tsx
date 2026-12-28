@@ -105,7 +105,7 @@ function AddPaymentMethodForm({ venueId, onSuccess, onCancel }: AddPaymentMethod
 
     try {
       // 1. Get SetupIntent client secret from backend
-      const setupIntentResponse = await api.post(`/api/v1/dashboard/venues/${venueId}/setup-intent`)
+      const setupIntentResponse = await api.post(`/api/v1/dashboard/venues/${venueId}/setup-intent`, undefined, { timeout: 30_000 })
       const { clientSecret } = setupIntentResponse.data.data
 
       if (!clientSecret) {

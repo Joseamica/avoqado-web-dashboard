@@ -22,6 +22,7 @@ import { OptionValuesInput } from '@/features/product-variants/components/Option
 import { useMensajeDeVariantes } from '@/features/product-variants/useMensajeDeVariantes'
 import { useInvalidarCatalogo } from '@/features/product-variants/hooks'
 import { useToast } from '@/hooks/use-toast'
+import { releer } from '@/lib/releer'
 import { createLibraryOption, deleteLibraryOption, updateLibraryOption } from '@/services/productGroups.service'
 import type { OptionLibraryListItem } from '@/types/productGroup'
 
@@ -67,7 +68,7 @@ export function OptionEditorDialog({ venueId, option, puedeEscribir, onClose }: 
       onClose()
     },
     onError: err => toast({ variant: 'destructive', title: t('biblioteca.errorGuardar'), description: mensaje(err) }),
-    onSettled: () => invalidar(venueId),
+    onSettled: () => releer(invalidar(venueId)),
   })
 
   const borrar = useMutation({
@@ -77,7 +78,7 @@ export function OptionEditorDialog({ venueId, option, puedeEscribir, onClose }: 
       onClose()
     },
     onError: err => toast({ variant: 'destructive', title: t('biblioteca.errorBorrar'), description: mensaje(err) }),
-    onSettled: () => invalidar(venueId),
+    onSettled: () => releer(invalidar(venueId)),
   })
 
   const ocupado = guardar.isPending || borrar.isPending

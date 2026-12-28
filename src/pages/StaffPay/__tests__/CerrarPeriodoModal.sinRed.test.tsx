@@ -81,22 +81,29 @@ describe('cerrar el periodo con la respuesta perdida (C4)', () => {
     expect(m.close).toHaveBeenCalledTimes(1)
   })
 
-  // hz:fefe1a4f:D4 — la ventana no se cierra mientras manda el cierre; releer ya no es guardar, y sin red duraría hasta que vuelva.
-  it('la ventana no se deja cerrar mientras manda el cierre; mientras sólo relee, sí', async () => {
+  // hz:fefe1a4f:D4 — si pudiera salir mientras relee, abriría un ajuste en un periodo que quizá ya se cerró, y al saberse lo perdería.
+  it('la ventana no se deja cerrar mientras manda el cierre ni mientras lo averigua; si releer no contesta, a los 10 s sí, y lo dice', async () => {
     const envio = diferida<never>()
-    const relectura = diferida<typeof OK>()
-    m.preview.mockResolvedValueOnce(OK).mockReturnValueOnce(relectura.promesa)
+    m.preview.mockResolvedValueOnce(OK).mockReturnValueOnce(new Promise(() => undefined))
     m.close.mockReturnValue(envio.promesa)
     abrir()
     await waitFor(() => expect(cerrar()).toBeEnabled())
     fireEvent.click(cerrar())
     await waitFor(() => expect(screen.getByTestId('candado')).toHaveTextContent('puesto'))
-    await act(async () => envio.fallar(sinRed()))
-    expect(await screen.findByText('close.uncertainChecking')).toBeInTheDocument()
-    expect(screen.getByTestId('candado')).toHaveTextContent('suelto')
-    // Volver a mandarlo sí espera a la relectura.
-    expect(cerrar()).toBeDisabled()
-    await act(async () => relectura.soltar(OK))
+    vi.useFakeTimers()
+    try {
+      await act(async () => envio.fallar(sinRed()))
+      expect(screen.getByText('close.uncertainChecking')).toBeInTheDocument()
+      await act(() => vi.advanceTimersByTimeAsync(9_900))
+      expect(screen.getByTestId('candado')).toHaveTextContent('puesto')
+      await act(() => vi.advanceTimersByTimeAsync(200))
+      expect(screen.getByTestId('candado')).toHaveTextContent('suelto')
+      expect(screen.getByText('close.uncertainOffline')).toBeInTheDocument()
+      // Volver a mandarlo sigue esperando a saber.
+      expect(cerrar()).toBeDisabled()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('🔴 si al releer NO se cerró, lo dice y deja volver a intentar con la huella nueva', async () => {

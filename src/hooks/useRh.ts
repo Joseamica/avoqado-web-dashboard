@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCurrentVenue } from './use-current-venue'
 import { conCancelarEnPausa } from './staffPayPausa'
 import { rhService } from '@/services/rh.service'
+import { releer } from '@/lib/releer'
 
 export const rhKeys = {
   all: (venueId?: string | null) => ['rh', venueId] as const,
@@ -38,17 +39,19 @@ export function usePayOverview(staffId?: string, enabled = true) {
 /**
  * Un puesto nuevo, editado o archivado, o una asignación, cambia lo que leen las pantallas de RH (`['rh', sede]`), la lista
  * del equipo (`['team-members', sede, …]`, que trae `currentAssignments`) y la ficha (`['team-member', sede, miembro]`,
- * TeamId.tsx): se refrescan las tres y sólo de ESTA sede. No se esperan (hz:fefe1a4f:D4): la ventana se cierra en cuanto quedó guardado,
- * aunque la red se caiga justo después.
+ * TeamId.tsx): se refrescan las tres y sólo de ESTA sede.
  */
 function useInvalidarRh() {
   const qc = useQueryClient()
   const { venueId } = useCurrentVenue()
-  return () => {
-    void qc.invalidateQueries({ queryKey: rhKeys.all(venueId) })
-    void qc.invalidateQueries({ queryKey: ['team-members', venueId] })
-    void qc.invalidateQueries({ queryKey: ['team-member', venueId] })
-  }
+  return () =>
+    releer(
+      Promise.all([
+        qc.invalidateQueries({ queryKey: rhKeys.all(venueId) }),
+        qc.invalidateQueries({ queryKey: ['team-members', venueId] }),
+        qc.invalidateQueries({ queryKey: ['team-member', venueId] }),
+      ]),
+    )
 }
 /**
  * Activar, desactivar o dar de baja a una persona cambia cuántas personas vigentes tiene cada puesto (los chips de Personas y

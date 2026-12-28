@@ -10,6 +10,7 @@ import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useAccess } from '@/hooks/use-access'
 import { useToast } from '@/hooks/use-toast'
 import { useClosePeriod, useClosePreview, useStaffPaySedes } from '@/hooks/useStaffPay'
+import { releer } from '@/lib/releer'
 import { cn } from '@/lib/utils'
 import { useVenueDateTime } from '@/utils/datetime'
 import type { Bloqueo, ResultadoCierreDto, SedeEnPagoAlPersonalDto } from '@/types/staffPay'
@@ -100,22 +101,22 @@ export function CerrarPeriodoModal({ open, fecha, etiqueta, onOpenChange, onCerr
       if (data?.code === 'HUELLA_CAMBIO') {
         toast({ title: t('close.changed'), description: t('close.changedHelp') })
         setEntiendo(false)
-        await refetch()
+        await releer(refetch())
       } else if (!resp?.status || resp.status >= 500) {
         // Sin respuesta (o 5xx): el servidor pudo haber cerrado. Se dice y se relee; si cerró, el efecto de arriba lo dice.
         // Volver a intentar no cierra dos veces: el servidor reconoce el cierre hecho (`yaCerrado`) o pide revisar (huella).
         if (resp?.status && data?.message) toast({ title: data.message, variant: 'destructive' })
         setEntiendo(false)
         setIncierto('revisando')
-        const r = await refetch()
-        setIncierto(r?.isError ? 'sinRed' : 'noSeCerro')
+        const lectura = refetch().then(r => setIncierto(r?.isError ? 'sinRed' : 'noSeCerro'))
+        if ((await releer(lectura.then(() => true))) === undefined) setIncierto('sinRed')
       } else {
         toast({ title: data?.message ?? t('errors.generic'), variant: 'destructive' })
         // Un 4xx (otro lo cerró, cambió un permiso, una clase empezó…) deja el preview viejo diciendo «se puede cerrar»:
         // se recarga para que aparezcan los bloqueos reales y el botón se apague.
         if (resp?.status && resp.status >= 400 && resp.status < 500) {
           setEntiendo(false)
-          await refetch()
+          await releer(refetch())
         }
       }
     } finally {
@@ -177,7 +178,8 @@ export function CerrarPeriodoModal({ open, fecha, etiqueta, onOpenChange, onCerr
       onOpenAutoFocus={foco.onOpenAutoFocusPantallaCompleta}
       onCloseAutoFocus={foco.onCloseAutoFocus}
     >
-      <NoCerrarMientras guarda={cerrar.isPending && !cerrar.isPaused} />
+      {/* También mientras averigua si se cerró: un ajuste que se empiece antes de saberlo se perdería al llegar el periodo cerrado. */}
+      <NoCerrarMientras guarda={enviando && !cerrar.isPaused} />
       <div className="mx-auto max-w-xl space-y-4 p-6">
         {cerrar.isPaused && (
           <section role="status" className="flex items-start gap-2 rounded-2xl border border-amber-500/40 bg-card p-4 text-sm" data-tour="staffpay-close-offline">

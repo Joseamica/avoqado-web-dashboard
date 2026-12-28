@@ -8,6 +8,7 @@ import { esPayOverviewDe } from './useRh'
 import { staffPayService } from '@/services/staffPay.service'
 import type { AjusteClaseInput, AjusteManualInput, AjustePreviewQuery, CeldaDto, LiquidarInput, PreviewLiquidacionDto } from '@/types/staffPay'
 import type { ReglasPayload } from '@/pages/StaffPay/reglas'
+import { releer } from '@/lib/releer'
 
 export const staffPayKeys = {
   all: (venueId: string | null) => ['staff-pay', venueId] as const,
@@ -254,7 +255,7 @@ export function useClassPay(sessionId: string | null, enabled = true) {
 function useInvalidarTodo() {
   const { venueId } = useCurrentVenue()
   const qc = useQueryClient()
-  return () => qc.invalidateQueries({ queryKey: staffPayKeys.all(venueId) })
+  return () => releer(qc.invalidateQueries({ queryKey: staffPayKeys.all(venueId) }))
 }
 /**
  * Lo que cambia lo PAGADO (marcar pagado) o `staffPayActive` (activar, activar o desactivar una sede) también cambia las
@@ -265,7 +266,7 @@ function useInvalidarTodo() {
 function useInvalidarPagado() {
   const qc = useQueryClient()
   const inv = useInvalidarTodo()
-  return () => Promise.all([inv(), qc.invalidateQueries({ queryKey: [...commissionKeys.all, 'stats'] })])
+  return () => releer(Promise.all([inv(), qc.invalidateQueries({ queryKey: [...commissionKeys.all, 'stats'] })]))
 }
 export function useCreateLevel() {
   const { venueId } = useCurrentVenue(); const inv = useInvalidarTodo(); const qc = useQueryClient()
@@ -313,7 +314,7 @@ export function usePublishTable(simulacion = false) {
 export function useAdjustClass(sessionId: string | null) {
   const { venueId } = useCurrentVenue(); const inv = useInvalidarTodo(); const qc = useQueryClient()
   const mutationKey = [...staffPayKeys.all(venueId), 'adjust-class', sessionId]
-  const mutacion = useMutation({ mutationKey, mutationFn: (p: AjusteClaseInput) => staffPayService.adjustClass(venueId!, sessionId!, p), onSuccess: () => void inv() })
+  const mutacion = useMutation({ mutationKey, mutationFn: (p: AjusteClaseInput) => staffPayService.adjustClass(venueId!, sessionId!, p), onSuccess: inv })
   return conCancelarEnPausa(mutacion, qc, mutationKey)
 }
 export function useSetPeriodicity() {
@@ -325,7 +326,6 @@ export function useSetPeriodicity() {
 /**
  * Sin respuesta (o un 5xx) el periodo pudo haberse cerrado (E6a-fix2 C4): se relee todo MENOS la vista previa del cierre, que la
  * relee el modal para decir qué pasó (una sola petición, la suya); sin esperar, así el modal dice «revisando…» mientras tanto.
- * Tampoco se espera la relectura del éxito, aquí ni en los ajustes (hz:fefe1a4f:D4): la ventana se cierra en cuanto quedó guardado.
  */
 export function useClosePeriod() {
   const { venueId } = useCurrentVenue(); const qc = useQueryClient(); const inv = useInvalidarTodo()
@@ -333,7 +333,7 @@ export function useClosePeriod() {
   const mutacion = useMutation({
     mutationKey,
     mutationFn: (b: { fecha: string; huellaEsperada: string; confirmarHuerfanas: boolean }) => staffPayService.close(venueId!, b),
-    onSuccess: () => void inv(),
+    onSuccess: inv,
     onError: err => {
       if ((estado(err) ?? 500) < 500) return
       void qc.invalidateQueries({ queryKey: staffPayKeys.all(venueId), predicate: q => !q.queryKey.includes('close-preview') })
@@ -364,7 +364,7 @@ export function useAddAdjustment() {
   const mutacion = useMutation({
     mutationKey,
     mutationFn: (b: AjusteManualInput) => staffPayService.addAdjustment(venueId!, b),
-    onSuccess: () => void inv(),
+    onSuccess: inv,
     onError: err => {
       const code = (err as { response?: { data?: { code?: string } } } | null)?.response?.data?.code
       if ((estado(err) ?? 500) >= 500 || code === 'CLAVE_REUTILIZADA') void inv()

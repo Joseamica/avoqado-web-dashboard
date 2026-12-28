@@ -55,14 +55,27 @@ describe('RH: capa de datos', () => {
     expect(cliente.getQueryState(['team-member', 'v2', 'sv1'])?.isInvalidated).toBe(false)
   })
 
-  // hz:fefe1a4f:D4 — con la red caída justo después de guardar, la ventana se quedaba en «Guardando…» hasta que volviera.
-  it('asignar termina en cuanto el SERVIDOR lo guardó, aunque la lista tarde en volver a leerse', async () => {
+  // hz:fefe1a4f:D4 — sin esperar, la persona reabría la ficha con lo viejo y al guardar deshacía lo que acababa de cambiar.
+  it('asignar termina cuando la lista ya trae lo guardado; si la lista no contesta, a los 10 s', async () => {
     m.assign.mockResolvedValue({ id: 'a1' })
-    m.positions.mockResolvedValueOnce({ data: [], total: 0, hasMore: false }).mockReturnValue(new Promise(() => undefined))
+    const con = (total: number) => ({ data: [], total, hasMore: false })
+    m.positions.mockResolvedValueOnce(con(1)).mockResolvedValueOnce(con(2)).mockReturnValue(new Promise(() => undefined))
     const { result } = montar(() => ({ lista: usePositions(), asignar: useAssignPosition() }))
-    await waitFor(() => expect(result.current.lista.data).toBeDefined())
-    await act(() => result.current.asignar.mutateAsync({ staffId: 's1', body: { positionId: 'p1' } }))
-    await waitFor(() => expect(m.positions).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(result.current.lista.data?.total).toBe(1))
+    const asignar = () => result.current.asignar.mutateAsync({ staffId: 's1', body: { positionId: 'p1' } })
+    await act(asignar)
+    await waitFor(() => expect(result.current.lista.data?.total).toBe(2))
+    vi.useFakeTimers()
+    try {
+      const listo = vi.fn()
+      void asignar().then(listo)
+      await act(() => vi.advanceTimersByTimeAsync(9_900))
+      expect(listo).not.toHaveBeenCalled()
+      await act(() => vi.advanceTimersByTimeAsync(200))
+      expect(listo).toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('🔴 un choque (409 «Esta asignación cambió…») también refresca: la ficha deja de mostrar la versión vieja', async () => {

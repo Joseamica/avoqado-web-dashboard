@@ -78,26 +78,35 @@ describe('sin respuesta, el periodo se vuelve a leer', () => {
   })
 })
 
-// hz:fefe1a4f:D4 — con la red caída justo después de guardar, la ventana se quedaba en «Guardando…» hasta que volviera.
-describe('la ventana no espera a que el periodo se vuelva a leer', () => {
-  const releerNoContesta = () => m.report.mockResolvedValueOnce({ periodo: { estado: 'OPEN' } }).mockReturnValue(new Promise(() => undefined))
-  const cierre = { fecha: '2026-09-01', huellaEsperada: 'h', confirmarHuerfanas: false }
-
+// hz:fefe1a4f:D4 — la ventana espera a que el periodo se vuelva a leer (sin eso se reabre con lo viejo y se pisa lo recién guardado), con tope.
+describe('un guardado termina cuando el periodo ya se volvió a leer, o a los 10 s', () => {
   it.each([
     ['un ajuste', () => useAddAdjustment(), ajuste, m.add],
     ['el ajuste de una clase', () => useAdjustClass('c1'), {}, m.adjustClass],
-    ['el cierre', () => useClosePeriod(), cierre, m.close],
-  ])('%s termina en cuanto el SERVIDOR lo guardó', async (_que, usar, datos, servicio) => {
-    releerNoContesta()
+    ['el cierre', () => useClosePeriod(), { fecha: '2026-09-01', huellaEsperada: 'h', confirmarHuerfanas: false }, m.close],
+  ])('%s', async (_que, usar, datos, servicio) => {
+    const con = (estado: string) => ({ periodo: { estado } })
+    m.report.mockReset().mockResolvedValueOnce(con('OPEN')).mockResolvedValueOnce(con('CLOSED')).mockReturnValue(new Promise(() => undefined))
     servicio.mockResolvedValue({ ok: true })
     const { result } = montar(usar as () => { mutateAsync: (d: unknown) => Promise<unknown> })
-    await waitFor(() => expect(result.current.periodo.data).toBeDefined())
+    await waitFor(() => expect(result.current.periodo.data?.periodo.estado).toBe('OPEN'))
     await act(() => result.current.accion.mutateAsync(datos))
-    await waitFor(() => expect(m.report).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(result.current.periodo.data?.periodo.estado).toBe('CLOSED'))
+    vi.useFakeTimers()
+    try {
+      const listo = vi.fn()
+      void result.current.accion.mutateAsync(datos).then(listo)
+      await act(() => vi.advanceTimersByTimeAsync(9_900))
+      expect(listo).not.toHaveBeenCalled()
+      await act(() => vi.advanceTimersByTimeAsync(200))
+      expect(listo).toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('un ajuste sin respuesta lo dice al momento, sin esperar la relectura', async () => {
-    releerNoContesta()
+    m.report.mockReset().mockResolvedValueOnce({ periodo: { estado: 'OPEN' } }).mockReturnValue(new Promise(() => undefined))
     m.add.mockRejectedValue(new Error('Network Error'))
     const { result } = montar(() => useAddAdjustment())
     await waitFor(() => expect(result.current.periodo.data).toBeDefined())
