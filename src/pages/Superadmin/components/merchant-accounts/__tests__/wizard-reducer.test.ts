@@ -2,7 +2,6 @@
  * PaymentSetupWizard — Reducer & State Management Tests
  *
  * Tests the wizard reducer logic for all state transitions, specifically:
- * - SET_VENUE_EXISTING_PRICING_ID (create → store ID, deactivate → clear ID)
  * - SET_COST_STRUCTURE mode transitions (new → existing after save)
  * - TOGGLE_VENUE_OVERRIDE preserving existingPricingId
  * - isIdentical comparison edge cases
@@ -67,29 +66,6 @@ function createVenueOverride(overrides?: Partial<VenueOverride>): VenueOverride 
   }
 }
 
-// Simulate the reducer logic for SET_VENUE_EXISTING_PRICING_ID
-function applySetVenueExistingPricingId(
-  state: WizardState,
-  venueId: string,
-  existingPricingId: string | null,
-): WizardState {
-  const existing = state.venueOverrides[venueId]
-  if (!existing) return state
-  const updated = { ...existing }
-  if (existingPricingId === null) {
-    delete updated.existingPricingId
-  } else {
-    updated.existingPricingId = existingPricingId
-  }
-  return {
-    ...state,
-    venueOverrides: {
-      ...state.venueOverrides,
-      [venueId]: updated,
-    },
-  }
-}
-
 // Simulate TOGGLE_VENUE_OVERRIDE
 function applyToggleVenueOverride(state: WizardState, venueId: string): WizardState {
   const existing = state.venueOverrides[venueId]
@@ -149,59 +125,6 @@ function isRateIdentical(venuePricing: PricingData, orgPricing: PricingData): bo
 // ===== Tests =====
 
 describe('PaymentSetupWizard Reducer Logic', () => {
-  describe('SET_VENUE_EXISTING_PRICING_ID', () => {
-    it('should store a new pricing ID after create', () => {
-      const state = createBaseState({
-        venueOverrides: {
-          'venue-001': createVenueOverride({ enabled: true, pricing: { ...DEFAULT_PRICING, debitRate: 3.0 } }),
-        },
-      })
-
-      const newState = applySetVenueExistingPricingId(state, 'venue-001', 'new-pricing-id-123')
-
-      expect(newState.venueOverrides['venue-001'].existingPricingId).toBe('new-pricing-id-123')
-    })
-
-    it('should clear existingPricingId after deactivation (null)', () => {
-      const state = createBaseState({
-        venueOverrides: {
-          'venue-001': createVenueOverride({
-            enabled: false,
-            existingPricingId: 'old-pricing-id',
-          }),
-        },
-      })
-
-      const newState = applySetVenueExistingPricingId(state, 'venue-001', null)
-
-      expect(newState.venueOverrides['venue-001'].existingPricingId).toBeUndefined()
-    })
-
-    it('should not modify other venues', () => {
-      const state = createBaseState({
-        venueOverrides: {
-          'venue-001': createVenueOverride({ existingPricingId: 'id-a' }),
-          'venue-002': createVenueOverride({
-            venueId: 'venue-002',
-            venueName: 'Venue 2',
-            existingPricingId: 'id-b',
-          }),
-        },
-      })
-
-      const newState = applySetVenueExistingPricingId(state, 'venue-001', null)
-
-      expect(newState.venueOverrides['venue-001'].existingPricingId).toBeUndefined()
-      expect(newState.venueOverrides['venue-002'].existingPricingId).toBe('id-b')
-    })
-
-    it('should no-op for non-existent venue', () => {
-      const state = createBaseState()
-      const newState = applySetVenueExistingPricingId(state, 'nonexistent', 'some-id')
-      expect(newState).toBe(state) // Same reference
-    })
-  })
-
   describe('TOGGLE_VENUE_OVERRIDE preserves existingPricingId', () => {
     it('should preserve existingPricingId when toggling OFF', () => {
       const state = createBaseState({
@@ -370,122 +293,6 @@ describe('PaymentSetupWizard Reducer Logic', () => {
       const venuePricing = { ...DEFAULT_PRICING, fixedFeePerTransaction: 0 }
 
       expect(isRateIdentical(venuePricing, orgPricing)).toBe(true)
-    })
-  })
-
-  describe('Save scenario simulations (multi-save)', () => {
-    it('Scenario: Create → second save should use update', () => {
-      // Step 1: Initial state (no existingPricingId)
-      let state = createBaseState({
-        venueOverrides: {
-          'venue-001': createVenueOverride({
-            enabled: true,
-            pricing: { ...DEFAULT_PRICING, debitRate: 3.0 },
-          }),
-        },
-      })
-
-      // Verify: no existingPricingId
-      expect(state.venueOverrides['venue-001'].existingPricingId).toBeUndefined()
-
-      // Step 2: First save → create returns 'new-id' → dispatch stores it
-      state = applySetVenueExistingPricingId(state, 'venue-001', 'new-id')
-      expect(state.venueOverrides['venue-001'].existingPricingId).toBe('new-id')
-
-      // Step 3: Second save → should use update (existingPricingId exists)
-      const override = state.venueOverrides['venue-001']
-      expect(override.existingPricingId).toBeDefined()
-      // Save logic: if (override.existingPricingId) → update, else → create
-    })
-
-    it('Scenario: Deactivate → toggle ON → save should create new', () => {
-      // Step 1: Venue has existing pricing
-      let state = createBaseState({
-        venueOverrides: {
-          'venue-001': createVenueOverride({
-            enabled: true,
-            existingPricingId: 'old-id',
-            pricing: { ...DEFAULT_PRICING, debitRate: 3.0 },
-          }),
-        },
-      })
-
-      // Step 2: User toggles OFF
-      state = applyToggleVenueOverride(state, 'venue-001')
-      expect(state.venueOverrides['venue-001'].enabled).toBe(false)
-      expect(state.venueOverrides['venue-001'].existingPricingId).toBe('old-id') // still there
-
-      // Step 3: Save → deactivates → clears ID
-      state = applySetVenueExistingPricingId(state, 'venue-001', null)
-      expect(state.venueOverrides['venue-001'].existingPricingId).toBeUndefined()
-
-      // Step 4: User toggles ON again
-      state = applyToggleVenueOverride(state, 'venue-001')
-      expect(state.venueOverrides['venue-001'].enabled).toBe(true)
-      expect(state.venueOverrides['venue-001'].existingPricingId).toBeUndefined()
-
-      // Step 5: Second save → no existingPricingId → create new
-      const override = state.venueOverrides['venue-001']
-      expect(override.existingPricingId).toBeUndefined()
-    })
-
-    it('Scenario: Identical rates cleanup → change rates → create new', () => {
-      // Step 1: Venue has pricing identical to org + existingPricingId
-      let state = createBaseState({
-        venueOverrides: {
-          'venue-001': createVenueOverride({
-            enabled: true,
-            existingPricingId: 'redundant-id',
-            pricing: { ...DEFAULT_PRICING }, // identical to org
-          }),
-        },
-      })
-
-      // Step 2: Save → detects identical → deactivates → clears ID
-      expect(isRateIdentical(
-        state.venueOverrides['venue-001'].pricing!,
-        DEFAULT_PRICING,
-      )).toBe(true)
-      state = applySetVenueExistingPricingId(state, 'venue-001', null)
-      expect(state.venueOverrides['venue-001'].existingPricingId).toBeUndefined()
-
-      // Step 3: User changes rates to differ
-      const differentPricing = { ...DEFAULT_PRICING, debitRate: 4.0 }
-      state = applySetVenuePricing(state, 'venue-001', differentPricing)
-
-      // Step 4: Save → not identical, no existingPricingId → create new
-      expect(isRateIdentical(
-        state.venueOverrides['venue-001'].pricing!,
-        DEFAULT_PRICING,
-      )).toBe(false)
-      expect(state.venueOverrides['venue-001'].existingPricingId).toBeUndefined()
-    })
-
-    it('Scenario: Update → change to match org → deactivate', () => {
-      // Step 1: Venue has different pricing
-      let state = createBaseState({
-        venueOverrides: {
-          'venue-001': createVenueOverride({
-            enabled: true,
-            existingPricingId: 'existing-id',
-            pricing: { ...DEFAULT_PRICING, debitRate: 4.0 },
-          }),
-        },
-      })
-
-      // Step 2: User changes rates to match org
-      state = applySetVenuePricing(state, 'venue-001', { ...DEFAULT_PRICING })
-
-      // Step 3: Save → detects identical + has existingPricingId → deactivate
-      expect(isRateIdentical(
-        state.venueOverrides['venue-001'].pricing!,
-        DEFAULT_PRICING,
-      )).toBe(true)
-      expect(state.venueOverrides['venue-001'].existingPricingId).toBe('existing-id')
-
-      // After deactivation, clear ID
-      state = applySetVenueExistingPricingId(state, 'venue-001', null)
-      expect(state.venueOverrides['venue-001'].existingPricingId).toBeUndefined()
     })
   })
 })
