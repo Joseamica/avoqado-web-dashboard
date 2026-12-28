@@ -670,6 +670,7 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
     const conservan: string[] = []
     const leido = cargado.current
     const { asignadas, plazos } = leido
+    const REVISION = 'la revisión antes de guardar (no se guardó nada)'
     let guardando = 'la configuración' // qué se estaba mandando, para decirlo si falla
     try {
       const primary = state.merchants.primary
@@ -711,15 +712,16 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
             throw new AlguienLoCambio()
           }
         }
-        guardando = 'la revisión antes de guardar'
+        guardando = REVISION
         const proveedores = await paymentProviderAPI.getAllPaymentProviders()
 
         // 1. Create/update OrganizationPaymentConfig FIRST, through the position lock (tarifa al comercio, paso 1): if the
         // server asks to confirm and the operator cancels (or it fails), NOTHING else is written — no terminal is touched.
-        guardando = 'las cuentas de la organización'
         await run(
           async pc => {
+            guardando = REVISION
             await nadieLoCambio() // también al confirmar: el diálogo pudo quedarse abierto un buen rato (Codex r5 #1)
+            guardando = 'las cuentas de la organización'
             return setOrganizationPaymentConfig(context.organizationId, {
               primaryAccountId: primary.merchantId,
               secondaryAccountId: state.merchants.secondary?.merchantId,

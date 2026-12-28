@@ -121,7 +121,7 @@ function MerchantCostCard({
     refetch,
   } = useQuery({
     queryKey: ['cost-structures', merchantId],
-    queryFn: () => paymentProviderAPI.getProviderCostStructures({ merchantAccountId: merchantId, active: true }),
+    queryFn: () => paymentProviderAPI.getProviderCostStructures({ merchantAccountId: merchantId, active: true, includeScheduled: true }),
     enabled: !!merchantId,
     gcTime: 0, // al reabrir el asistente nunca se llena con una lectura vieja (Codex r5 #2)
   })
@@ -233,7 +233,7 @@ function MerchantCostCard({
               Hay un costo programado que empieza el{' '}
               {/* «Vigente desde» es un día que se elige y se guarda a medianoche UTC: en hora de México saldría el día anterior. */}
               {new Date(programado.effectiveFrom).toLocaleDateString('es-MX', { dateStyle: 'long', timeZone: 'UTC' })}.{' '}
-              {hasExisting ? 'Aquí ves el de hoy.' : 'Hoy no rige ninguno; si guardas uno aquí, reemplaza al programado.'}
+              {hasExisting ? 'Aquí ves el de hoy.' : 'Hoy no rige ninguno.'}
             </p>
           )}
           {/* Rate inputs */}

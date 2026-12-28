@@ -821,6 +821,15 @@ describe('Wizard de Pagos · otra persona lo cambió mientras estaba abierto', (
     expect(red.llamadas).toEqual([])
   })
 
+  it('r6: si la revisión de antes no se puede leer, lo dice así y no culpa a las cuentas', async () => {
+    await abrir()
+    await ir('Costos')
+    fireEvent.change(await debitoDe('Cuenta 2'), { target: { value: '2.4' } })
+    red.sinRed = true
+    expect((await guardar()).description).toMatch(/^Falló la revisión antes de guardar \(no se guardó nada\):/)
+    expect(red.llamadas).toEqual([])
+  })
+
   it('r5 #2: al reabrir el asistente, «Costos» enseña lo de ahora y no lo que quedó en memoria', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const primera = await abrir({ client })
