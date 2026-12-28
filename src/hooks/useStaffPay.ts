@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react'
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useCurrentVenue } from './use-current-venue'
 import { conCancelarEnPausa } from './staffPayPausa'
 import { useDebounce } from './useDebounce'
@@ -8,7 +8,7 @@ import { esPayOverviewDe } from './useRh'
 import { staffPayService } from '@/services/staffPay.service'
 import type { AjusteClaseInput, AjusteManualInput, AjustePreviewQuery, CeldaDto, LiquidarInput, PreviewLiquidacionDto } from '@/types/staffPay'
 import type { ReglasPayload } from '@/pages/StaffPay/reglas'
-import { olvidarLoViejo, releer, releerSinQuitar } from '@/lib/releer'
+import { olvidarLoViejo, releerSinQuitar } from '@/lib/releer'
 
 export const staffPayKeys = {
   all: (venueId: string | null) => ['staff-pay', venueId] as const,
@@ -253,11 +253,19 @@ export function useClassPay(sessionId: string | null, enabled = true) {
 }
 
 const lecturasDePago = (venueId: string | null) => ({ queryKey: staffPayKeys.all(venueId) })
+type Lecturas = Parameters<typeof olvidarLoViejo>[1]
+/** Todo menos el acceso: no se edita, y sin él la página entera se queda en blanco. */
+const olvidarPago = (qc: QueryClient, venueId: string | null, ...otras: Lecturas[]) =>
+  olvidarLoViejo(qc, { ...lecturasDePago(venueId), predicate: q => q.queryKey[2] !== 'access' }, ...otras)
+async function releerPago(qc: QueryClient, venueId: string | null, ...otras: Lecturas[]) {
+  await releerSinQuitar(qc, lecturasDePago(venueId), ...otras)
+  olvidarPago(qc, venueId, ...otras)
+}
 /** Desde una ventana con `NoCerrarMientras`. */
 function useReleerPago() {
   const { venueId } = useCurrentVenue()
   const qc = useQueryClient()
-  return () => releer(qc, lecturasDePago(venueId))
+  return () => releerPago(qc, venueId)
 }
 /** Desde un interruptor o un aviso suelto, o cuando falló. */
 function useInvalidarTodo() {
@@ -269,7 +277,7 @@ function useInvalidarTodo() {
 export function useOlvidarPagoViejo() {
   const { venueId } = useCurrentVenue()
   const qc = useQueryClient()
-  return () => olvidarLoViejo(qc, lecturasDePago(venueId))
+  return () => olvidarPago(qc, venueId)
 }
 /**
  * Lo que cambia lo PAGADO (marcar pagado) o `staffPayActive` (activar, activar o desactivar una sede) también cambia las
@@ -303,7 +311,7 @@ export function useUpdateLevel() {
 export function useAssignLevel(simulacion = false) {
   const { venueId } = useCurrentVenue(); const qc = useQueryClient()
   const mutationKey = [...staffPayKeys.all(venueId), simulacion ? 'assign-level-simulation' : 'assign-level']
-  const mutacion = useMutation({ mutationKey, mutationFn: (p: { staffId: string; payLevelId: string; effectiveFrom: string; simular?: boolean }) => staffPayService.assign(venueId!, p), onSuccess: (_d, p) => (p.simular ? undefined : releer(qc, lecturasDePago(venueId), { predicate: esPayOverviewDe(p.staffId) })) })
+  const mutacion = useMutation({ mutationKey, mutationFn: (p: { staffId: string; payLevelId: string; effectiveFrom: string; simular?: boolean }) => staffPayService.assign(venueId!, p), onSuccess: (_d, p) => (p.simular ? undefined : releerPago(qc, venueId, { predicate: esPayOverviewDe(p.staffId) })) })
   return conCancelarEnPausa(mutacion, qc, mutationKey)
 }
 export function useCreateTable() {

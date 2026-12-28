@@ -4,13 +4,14 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { useAddAdjustment, useAdjustClass, useAssignLevel, useClosePeriod, usePublishTable, useSetTips, useStaffPayReport } from '../useStaffPay'
+import { useAddAdjustment, useAdjustClass, useAssignLevel, useClosePeriod, usePublishTable, useSetTips, useStaffPayAccess, useStaffPayReport } from '../useStaffPay'
 
-const m = vi.hoisted(() => ({ report: vi.fn(), add: vi.fn(), close: vi.fn(), adjustClass: vi.fn(), assign: vi.fn(), publish: vi.fn(), setTips: vi.fn() }))
+const m = vi.hoisted(() => ({ report: vi.fn(), add: vi.fn(), close: vi.fn(), adjustClass: vi.fn(), assign: vi.fn(), publish: vi.fn(), setTips: vi.fn(), access: vi.fn() }))
 vi.mock('../use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
 vi.mock('@/services/staffPay.service', () => ({
   staffPayService: {
     report: (...a: unknown[]) => m.report(...a),
+    access: (...a: unknown[]) => m.access(...a),
     addAdjustment: (...a: unknown[]) => m.add(...a),
     close: (...a: unknown[]) => m.close(...a),
     adjustClass: (...a: unknown[]) => m.adjustClass(...a),
@@ -23,13 +24,14 @@ vi.mock('@/services/staffPay.service', () => ({
 function montar<R>(usar: () => R) {
   const cliente = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={cliente}>{children}</QueryClientProvider>
-  return renderHook(() => ({ periodo: useStaffPayReport({ offset: 0, limit: 50 }), accion: usar() }), { wrapper })
+  return renderHook(() => ({ periodo: useStaffPayReport({ offset: 0, limit: 50 }), acceso: useStaffPayAccess(), accion: usar() }), { wrapper })
 }
 const ajuste = { staffId: 's1', sede: 'v1', amount: 25, reason: 'Bono', fecha: '2026-10-08', clientKey: 'clave-0001' }
 
 beforeEach(() => {
   vi.clearAllMocks()
   m.report.mockResolvedValue({ periodo: { estado: 'OPEN' } })
+  m.access.mockResolvedValue({ enabled: true })
 })
 
 describe('sin respuesta, el periodo se vuelve a leer', () => {
@@ -92,6 +94,7 @@ describe('un guardado termina cuando el periodo ya se volvió a leer, o a los 10
   ])('%s', async (_que, usar, datos, servicio) => {
     const con = (estado: string) => ({ periodo: { estado } })
     m.report.mockReset().mockResolvedValueOnce(con('OPEN')).mockResolvedValueOnce(con('CLOSED')).mockReturnValue(new Promise(() => undefined))
+    m.access.mockReset().mockResolvedValueOnce({ enabled: true }).mockResolvedValueOnce({ enabled: true }).mockReturnValue(new Promise(() => undefined))
     servicio.mockResolvedValue({ ok: true })
     const { result } = montar(usar as () => { mutateAsync: (d: unknown) => Promise<unknown> })
     await waitFor(() => expect(result.current.periodo.data?.periodo.estado).toBe('OPEN'))
@@ -108,6 +111,8 @@ describe('un guardado termina cuando el periodo ya se volvió a leer, o a los 10
       // Y lo viejo ya no está a la vista: con él se deshacía lo recién guardado (Codex r7 #1 y #2).
       expect(result.current.periodo.data).toBeUndefined()
       expect(result.current.periodo.isFetching).toBe(true)
+      // El acceso no se edita, y sin él la página entera se queda en blanco (visto en el navegador): ése sí se queda.
+      expect(result.current.acceso.data).toEqual({ enabled: true })
     } finally {
       vi.useRealTimers()
     }
