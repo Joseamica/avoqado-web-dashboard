@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ColumnDef } from '@tanstack/react-table'
 import { Check, ChevronsUpDown, MoreHorizontal, Pencil, Plus, Trash2, Users, X } from 'lucide-react'
-import { useState, useMemo } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -347,7 +347,10 @@ function CustomerGroupForm({ venueId, group, onSuccess }: CustomerGroupFormProps
   // también tiene que verse marcado y poder quitarse.
   const [changes, setChanges] = useState<Map<string, { customer: Customer; inGroup: boolean }>>(new Map())
   const members = groupCustomersQuery.data?.data ?? []
-  const isMember = (customer: Customer) => isEditing && (customer.customerGroup?.id === group.id || members.some(m => m.id === customer.id))
+  // Con la lista completa manda ella; si el grupo no cabe en 100, también lo que dice la ficha de cada quien.
+  const membersComplete = members.length === groupCustomersQuery.data?.meta.totalCount
+  const isMember = (customer: Customer) =>
+    members.some(m => m.id === customer.id) || (isEditing && !membersComplete && customer.customerGroup?.id === group.id)
   const isSelected = (customer: Customer) => changes.get(customer.id)?.inGroup ?? isMember(customer)
   const toggleCustomer = (customer: Customer) =>
     setChanges(prev => new Map(prev).set(customer.id, { customer, inGroup: !(prev.get(customer.id)?.inGroup ?? isMember(customer)) }))
@@ -390,52 +393,41 @@ function CustomerGroupForm({ venueId, group, onSuccess }: CustomerGroupFormProps
   const watchedColor = watch('color')
   const watchedActive = watch('active')
 
-  // Assign customers mutation
-  const assignCustomersMutation = useMutation({
-    mutationFn: ({ groupId, customerIds }: { groupId: string; customerIds: string[] }) =>
-      inBatches(customerIds, ids => customerService.assignCustomersToGroup(venueId, groupId, { customerIds: ids })),
-  })
+  // El grupo que ya se creó, si lo que falló fue meter a los clientes: «Crear Grupo» otra vez sigue con ése y no choca con su nombre.
+  const createdId = useRef<string | undefined>(undefined)
 
-  // Remove customers mutation
-  const removeCustomersMutation = useMutation({
-    mutationFn: ({ groupId, customerIds }: { groupId: string; customerIds: string[] }) =>
-      inBatches(customerIds, ids => customerService.removeCustomersFromGroup(venueId, groupId, { customerIds: ids })),
-  })
-
-  // Create mutation - pass customerIds explicitly to avoid stale closure issues
-  const createMutation = useMutation({
-    mutationFn: async ({ formData, customerIds }: { formData: FormData; customerIds: string[] }) => {
-      console.log('🔵 Creating group with data:', formData)
-      console.log('🔵 Customer IDs to assign:', customerIds.length, customerIds)
-
-      const newGroup = await customerService.createCustomerGroup(venueId, {
+  const saveMutation = useMutation({
+    mutationFn: async ({ formData, toSave }: { formData: FormData; toSave: typeof changed }) => {
+      const data = {
         name: formData.name,
         description: formData.description || undefined,
         color: formData.color,
         active: formData.active,
-      })
-
-      console.log('🟢 Group created:', newGroup.id, newGroup.name)
-
-      // Assign selected customers to the new group
-      if (customerIds.length > 0) {
-        console.log('🔵 Assigning customers to group:', newGroup.id)
-        await assignCustomersMutation.mutateAsync({
-          groupId: newGroup.id,
-          customerIds,
-        })
+      }
+      let groupId = group?.id ?? createdId.current
+      if (groupId) {
+        await customerService.updateCustomerGroup(venueId, groupId, data)
       } else {
-        console.log('⚠️ No customers to assign')
+        groupId = createdId.current = (await customerService.createCustomerGroup(venueId, data)).id
       }
-      return newGroup
+      const ids = (inGroup: boolean) => toSave.filter(c => c.inGroup === inGroup).map(c => c.customer.id)
+      await inBatches(ids(true), customerIds => customerService.assignCustomersToGroup(venueId, groupId, { customerIds }))
+      await inBatches(ids(false), customerIds => customerService.removeCustomersFromGroup(venueId, groupId, { customerIds }))
     },
     onSuccess: () => {
-      toast({ title: t('toasts.groupCreateSuccess') })
+      toast({ title: t(isEditing ? 'toasts.groupUpdateSuccess' : 'toasts.groupCreateSuccess') })
       queryClient.invalidateQueries({ queryKey: ['customer-groups', venueId] })
       queryClient.invalidateQueries({ queryKey: ['customers', venueId] })
       onSuccess()
+      // También las que siguen en camino: salieron antes de guardar.
+      queryClient.removeQueries({ queryKey: ['customers-for-group', venueId] })
+      queryClient.removeQueries({ queryKey: ['group-customers', venueId] })
     },
     onError: (error: any) => {
+      // Pudo entrar una parte: se vuelve a leer quiénes están.
+      queryClient.invalidateQueries({ queryKey: ['customers-for-group', venueId] })
+      queryClient.invalidateQueries({ queryKey: ['group-customers', venueId] })
+      queryClient.invalidateQueries({ queryKey: ['customer-groups', venueId] })
       toast({
         title: tCommon('common.error'),
         description: error.response?.data?.message || t('toasts.error'),
@@ -444,62 +436,13 @@ function CustomerGroupForm({ venueId, group, onSuccess }: CustomerGroupFormProps
     },
   })
 
-  // Update mutation - pass customerIds explicitly to avoid stale closure issues
-  const updateMutation = useMutation({
-    mutationFn: async ({ formData, toAdd, toRemove }: { formData: FormData; toAdd: string[]; toRemove: string[] }) => {
-      // Update group info
-      await customerService.updateCustomerGroup(venueId, group!.id, {
-        name: formData.name,
-        description: formData.description || undefined,
-        color: formData.color,
-        active: formData.active,
-      })
-
-      // Assign new customers
-      if (toAdd.length > 0) {
-        await assignCustomersMutation.mutateAsync({
-          groupId: group!.id,
-          customerIds: toAdd,
-        })
-      }
-
-      // Remove customers
-      if (toRemove.length > 0) {
-        await removeCustomersMutation.mutateAsync({
-          groupId: group!.id,
-          customerIds: toRemove,
-        })
-      }
-    },
-    onSuccess: () => {
-      toast({ title: t('toasts.groupUpdateSuccess') })
-      queryClient.invalidateQueries({ queryKey: ['customer-groups', venueId] })
-      queryClient.invalidateQueries({ queryKey: ['customers', venueId] })
-      onSuccess()
-    },
-    onError: (error: any) => {
-      toast({
-        title: tCommon('common.error'),
-        description: error.response?.data?.message || t('toasts.error'),
-        variant: 'destructive',
-      })
-    },
-  })
-
-  const onSubmit = (data: FormData) => {
-    if (isEditing) {
-      // Todo lo que tocó, aunque parezca que ya estaba así: si un guardado se quedó a medias, repetirlo lo deja como se ve aquí.
-      updateMutation.mutate({
-        formData: data,
-        toAdd: changed.filter(c => c.inGroup).map(c => c.customer.id),
-        toRemove: changed.filter(c => !c.inGroup).map(c => c.customer.id),
-      })
-    } else {
-      createMutation.mutate({ formData: data, customerIds: added.map(c => c.id) })
-    }
+  const onSubmit = (formData: FormData) => {
+    // Sólo lo que cambia. Después de un guardado a medias va todo lo que tocó: repetirlo deja el grupo como se ve aquí.
+    const toSave = saveMutation.isError ? changed : changed.filter(c => c.inGroup !== isMember(c.customer))
+    saveMutation.mutate({ formData, toSave })
   }
 
-  const isPending = createMutation.isPending || updateMutation.isPending
+  const isPending = saveMutation.isPending
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
@@ -569,23 +512,24 @@ function CustomerGroupForm({ venueId, group, onSuccess }: CustomerGroupFormProps
                   ))}
                 </CommandGroup>
               </CommandList>
-              {totalFound > foundCustomers.length && (
-                <div className="flex items-center justify-between gap-2 border-t border-input px-3 py-1 text-xs text-muted-foreground">
-                  {t('groups.form.showingFirst', { shown: foundCustomers.length, total: totalFound })}
-                  {customersQuery.hasNextPage && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      disabled={searching || customersQuery.isFetchingNextPage}
-                      onClick={() => void customersQuery.fetchNextPage()}
-                    >
-                      {customersQuery.isFetchingNextPage ? tCommon('loading') : tCommon('infiniteScroll.loadMore')}
-                    </Button>
-                  )}
-                </div>
-              )}
             </Command>
+            {/* Fuera de `Command`: adentro, Enter en «Cargar más» marcaría al cliente resaltado. */}
+            {totalFound > foundCustomers.length && (
+              <div className="flex items-center justify-between gap-2 border-t border-input px-3 py-1 text-xs text-muted-foreground">
+                {t('groups.form.showingFirst', { shown: foundCustomers.length, total: totalFound })}
+                {customersQuery.hasNextPage && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={searching || customersQuery.isFetchingNextPage}
+                    onClick={() => void customersQuery.fetchNextPage()}
+                  >
+                    {customersQuery.isFetchingNextPage ? tCommon('loading') : tCommon('infiniteScroll.loadMore')}
+                  </Button>
+                )}
+              </div>
+            )}
           </PopoverContent>
         </Popover>
 

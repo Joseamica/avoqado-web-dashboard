@@ -141,11 +141,33 @@ describe('Grupo de clientes: se puede elegir a cualquiera', () => {
   })
 })
 
+it('si el grupo se creó pero falló meter a la gente, «Crear Grupo» otra vez sigue con ése', async () => {
+  await nuevo()
+  buscar('vieja')
+  fireEvent.click(await opcion('Vieja 1'))
+  const crearOk = red.post.getMockImplementation()
+  red.post.mockImplementation(async (url: string) => {
+    if (url.endsWith('/assign')) throw new Error('caída')
+    return { data: { id: 'g2', name: 'Zafiro' } }
+  })
+  guardar()
+  await waitFor(() => expect(enviado('assign')).toHaveLength(1))
+  red.post.mockImplementation(crearOk ?? (async () => ({ data: { id: 'g2' } })))
+  await waitFor(() => expect(document.querySelector('form button[type=submit]')).toBeEnabled())
+  guardar()
+  await waitFor(() => expect(enviado('assign')).toHaveLength(2))
+  expect(red.post.mock.calls.filter(([url]) => url.endsWith('/customer-groups'))).toHaveLength(1)
+  expect(red.put.mock.calls[0][0]).toContain('/customer-groups/g2')
+})
+
 it('con más de 100 que coinciden, «Cargar más» llega a la última', async () => {
   await nuevo()
   await opcion('Reciente 1')
-  fireEvent.click(screen.getByRole('button', { name: 'infiniteScroll.loadMore' }))
-  fireEvent.click(await opcion('Vieja 1'))
+  screen.getByRole('button', { name: 'infiniteScroll.loadMore' }).focus()
+  await userEvent.keyboard('{Enter}')
+  const vieja = await opcion('Vieja 1')
+  expect(screen.queryByText(/customersSelected/)).toBeNull() // Enter ahí no marca al resaltado
+  fireEvent.click(vieja)
   expect(screen.queryByRole('button', { name: 'infiniteScroll.loadMore' })).toBeNull()
   buscar('nadie')
   await screen.findByText('groups.form.noCustomersFound')
@@ -198,6 +220,33 @@ describe('Editar un grupo de más de 100', () => {
     guardar()
     await waitFor(() => expect(enviado('remove')).toEqual([['Otra1', 'Socia115']]))
     expect(enviado('assign')).toEqual([['Otra2']])
+  })
+
+  it('marcar y desmarcar lo deja como estaba: no se manda nada', async () => {
+    await editar()
+    buscar('socia 115')
+    fireEvent.click(await opcion('Socia 115'))
+    fireEvent.click(await opcion('Socia 115'))
+    guardar()
+    await waitFor(() => expect(red.put).toHaveBeenCalled())
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect([...enviado('assign'), ...enviado('remove')]).toEqual([])
+  })
+
+  it('después de un guardado a medias, el número es el de lo que se ve', async () => {
+    TODOS = [...crear(3, 'Socia', true), ...crear(1, 'Otra')]
+    await editar()
+    fireEvent.click(await opcion('Otra 1'))
+    fireEvent.click(await opcion('Socia 1'))
+    red.post.mockImplementation(async (url: string) => {
+      if (url.endsWith('/remove')) throw new Error('caída')
+      TODOS = TODOS.map(c => (c.id === 'Otra1' ? { ...c, customerGroup: { id: 'g1' } } : c))
+      return { data: {} }
+    })
+    guardar()
+    await waitFor(() => expect(red.clientes.mock.calls.filter(([q]) => q.customerGroupId)).toHaveLength(2))
+    fireEvent.click(await opcion('Otra 1'))
+    expect(await screen.findByText('groups.form.customersSelected {"count":2}')).toBeInTheDocument()
   })
 
   it('sin poder leer quiénes están, lo dice y no inventa un número', async () => {
