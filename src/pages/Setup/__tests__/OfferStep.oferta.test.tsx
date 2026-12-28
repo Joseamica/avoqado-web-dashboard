@@ -50,6 +50,7 @@ vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: toastEstable }) 
 // El Básico: publicado o no según la prueba (sin el mock, `usePublicBasicPlan` pegaría a la red de verdad).
 const getPublicBasicPlan = vi.hoisted(() => vi.fn())
 vi.mock('@/services/hybridBilling.service', () => ({ getPublicBasicPlan: (...a: unknown[]) => getPublicBasicPlan(...a) }))
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'user_1', organizationId: 'org_1' } }) }))
 vi.mock('react-router-dom', () => ({ useNavigate: () => navigate }))
 vi.mock('@/components/layouts/SetupWizardLayout', () => ({
   SetupWizardLayout: ({ children }: { children: React.ReactNode }) => <div data-testid="layout">{children}</div>,

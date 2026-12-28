@@ -22,6 +22,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'user_1', organizationId: 'org_1' } }) }))
 vi.mock('@/hooks/usePlanOffer', async () => {
   const f = await import('@/hooks/__tests__/planOfferFixtures')
   return f.moduloDelHookConOferta(() => f.ofertaActual.valor)

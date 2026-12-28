@@ -172,7 +172,7 @@
         "6": "Sáb"
       },
       "hints": {
-        "automatic": "Cuando está habilitado, este descuento se aplicará automáticamente al pagar cuando se cumplan las condiciones",
+        "automatic": "En tu tienda en línea se aplica solo a quien entra con su cuenta. En la caja y en la terminal, tu equipo lo escoge al cobrar.",
         "priority": "Los descuentos con mayor prioridad se aplican primero (predeterminado: 0)",
         "stackable": "Cuando está habilitado, este descuento puede combinarse con otros descuentos",
         "applyBeforeTax": "Aplicar el descuento antes de calcular impuestos"
@@ -309,7 +309,7 @@
         },
         "automatic": {
           "title": "Descuentos Automáticos",
-          "description": "Cuando está habilitado, este descuento se aplicará automáticamente al pagar si se cumplen las condiciones - ¡sin código necesario!",
+          "description": "En tu tienda en línea se aplica solo, sin código, a quien entra con su cuenta y cumple las condiciones. En la caja y en la terminal no se pone solo: tu equipo lo escoge al cobrar.",
           "example": "Ideal para:",
           "exampleText": "Ofertas de happy hour, recompensas de lealtad, descuentos por compra mínima"
         },

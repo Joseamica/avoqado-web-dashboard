@@ -202,7 +202,6 @@
     "sendingCommand": "Enviando comando...",
     "confirmCommand": "Confirmar Comando",
     "confirmDescription": "¿Estás seguro de que deseas enviar el comando {{command}} a este terminal?",
-    "requiresOnline": "Esta acción requiere que el terminal esté conectado",
     "offlineQueued": "Terminal offline — se ejecutará al reconectarse",
     "offlineError": "Terminal sin conexión",
     "offlineErrorDesc": "Para esta acción la terminal necesita estar en línea",
@@ -996,7 +995,8 @@
       "pendingActivation": "Falta activar",
       "maintenance": "Mantenimiento",
       "locked": "Bloqueada",
-      "retired": "Retirada"
+      "retired": "Retirada",
+      "inactive": "Inactiva"
     },
     "lastSeen": {
       "justNow": "hace un momento",
@@ -1022,6 +1022,7 @@
       "restartQueued": "Reiniciar al conectarse",
       "maintenance": "Poner en mantenimiento",
       "needsOnline": "Necesita estar en línea",
+      "inactive": "Está inactiva: escribe a soporte de Avoqado",
       "exitMaintenance": "Salir de mantenimiento",
       "delete": "Eliminar"
     },
@@ -1061,6 +1062,7 @@
       "rename": "Cambiar nombre"
     },
     "banner": {
+      "inactive": "Inactiva: nadie puede entrar en esta terminal. Para volver a usarla, escribe a soporte de Avoqado.",
       "maintenance": "En mantenimiento: esta terminal no cobra hasta que salga de mantenimiento.",
       "locked": "Bloqueada: nadie puede usarla hasta que la desbloquees."
     },
