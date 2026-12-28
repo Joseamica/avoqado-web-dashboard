@@ -815,6 +815,7 @@
       "CashCloseout": "Corte de caja",
       "CashDeposit": "Depósito de efectivo",
       "CashDrawerEvent": "Movimiento de caja",
+      "CashDrawerNoSaleOpen": "Cajón de dinero",
       "CashDrawerSession": "Caja",
       "CashOutCommissionRate": "Tasa de comisión",
       "CashOutScheduleDay": "Día de retiro",
@@ -1524,6 +1525,10 @@
       "aprobadoPor": "Autorizó",
       "overrideAuthorizedBy": "Autorizó",
       "authorizedByName": "Autorizó",
+      "openedAt_CashDrawerNoSaleOpen": "Hora del toque",
+      "receivedAt_CashDrawerNoSaleOpen": "Hora en que llegó (la del aparato no era creíble)",
+      "result_CashDrawerNoSaleOpen": "Resultado",
+      "staffName_CashDrawerNoSaleOpen": "Quién",
       "uploadedByName": "La registró la sesión de",
       "autorizoStaffVenueId": "Autorizó",
       "managerStaffVenueId": "Autorizó",
@@ -1796,7 +1801,7 @@
       "CASH_DRAWER_CLOSED": "Caja cerrada",
       "CASH_DRAWER_CLOSED_ON_NEXT_OPEN": "Caja cerrada sin conteo al abrir la del día siguiente",
       "CASH_DRAWER_EVENT_AFTER_CLOSE": "Movimiento que llegó después de cerrar la caja",
-      "CASH_DRAWER_OPENED_NO_SALE": "Cajón abierto sin una venta",
+      "CASH_DRAWER_OPENED_NO_SALE": "Tocó «Abrir cajón» sin una venta",
       "CASH_DRAWER_EVENT_REPOSTED": "Movimiento de caja repuesto",
       "CASH_DRAWER_OPENED": "Caja abierta",
       "CASH_DRAWER_OPEN_LINKED": "Apertura sumada a una caja que ya estaba abierta",
@@ -3046,6 +3051,11 @@
       "TPV_GEOFENCE_RULE_DELETED": "Geovalla borrada"
     },
     "detailValues": {
+      "result_CashDrawerNoSaleOpen": {
+        "SENT": "Orden enviada al cajón",
+        "FAILED": "No se pudo mandar la orden",
+        "UNKNOWN": "Sin confirmar"
+      },
       "tipo_TimeEntry": {
         "ENTRADA": "Entrada",
         "SALIDA": "Salida",

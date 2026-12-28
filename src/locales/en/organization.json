@@ -815,6 +815,7 @@
       "CashCloseout": "Cash closeout",
       "CashDeposit": "Cash deposit",
       "CashDrawerEvent": "Cash drawer event",
+      "CashDrawerNoSaleOpen": "Physical cash drawer",
       "CashDrawerSession": "Cash drawer",
       "CashOutCommissionRate": "Commission rate",
       "CashOutScheduleDay": "Withdrawal day",
@@ -1524,6 +1525,10 @@
       "aprobadoPor": "Authorized by",
       "overrideAuthorizedBy": "Authorized by",
       "authorizedByName": "Authorized by",
+      "openedAt_CashDrawerNoSaleOpen": "Time of the tap",
+      "receivedAt_CashDrawerNoSaleOpen": "Time it arrived (the device clock was not reliable)",
+      "result_CashDrawerNoSaleOpen": "Result",
+      "staffName_CashDrawerNoSaleOpen": "Who",
       "uploadedByName": "Recorded by the session of",
       "autorizoStaffVenueId": "Authorized by",
       "managerStaffVenueId": "Authorized by",
@@ -1796,7 +1801,7 @@
       "CASH_DRAWER_CLOSED": "Cash drawer closed",
       "CASH_DRAWER_CLOSED_ON_NEXT_OPEN": "Cash drawer closed without a count when the next day's was opened",
       "CASH_DRAWER_EVENT_AFTER_CLOSE": "Movement that arrived after the drawer was closed",
-      "CASH_DRAWER_OPENED_NO_SALE": "Cash drawer opened without a sale",
+      "CASH_DRAWER_OPENED_NO_SALE": "Tapped «Open drawer» without a sale",
       "CASH_DRAWER_EVENT_REPOSTED": "Cash drawer event reposted",
       "CASH_DRAWER_OPENED": "Cash drawer opened",
       "CASH_DRAWER_OPEN_LINKED": "Opening joined to an already open cash drawer",
@@ -3046,6 +3051,11 @@
       "TPV_GEOFENCE_RULE_DELETED": "Geofence deleted"
     },
     "detailValues": {
+      "result_CashDrawerNoSaleOpen": {
+        "SENT": "Order sent to the drawer",
+        "FAILED": "The order could not be sent",
+        "UNKNOWN": "Unconfirmed"
+      },
       "tipo_TimeEntry": {
         "ENTRADA": "Clock-in",
         "SALIDA": "Clock-out",

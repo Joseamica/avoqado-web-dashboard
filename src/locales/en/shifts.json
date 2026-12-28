@@ -219,7 +219,7 @@
       "uploadedBy": "Recorded later, while {{name}} was signed in",
       "result": {
         "SENT": "Order sent to the drawer",
-        "FAILED": "The printer did not respond",
+        "FAILED": "The order could not be sent",
         "UNKNOWN": "Unconfirmed"
       },
       "previous": "Previous page",

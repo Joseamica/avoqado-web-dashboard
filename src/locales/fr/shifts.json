@@ -190,7 +190,7 @@
       "uploadedBy": "Enregistré plus tard, avec la session de {{name}}",
       "result": {
         "SENT": "Ordre envoyé au tiroir",
-        "FAILED": "L’imprimante n’a pas répondu",
+        "FAILED": "L’ordre n’a pas pu être envoyé",
         "UNKNOWN": "Non confirmé"
       },
       "previous": "Page précédente",

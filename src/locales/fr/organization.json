@@ -314,6 +314,7 @@
       "CashCloseout": "Clôture de caisse",
       "CashDeposit": "Dépôt d'espèces",
       "CashDrawerEvent": "Mouvement de caisse",
+      "CashDrawerNoSaleOpen": "Tiroir-caisse",
       "CashDrawerSession": "Caisse",
       "CashOutCommissionRate": "Taux de commission",
       "CashOutScheduleDay": "Jour de retrait",
@@ -467,6 +468,13 @@
       "pos-sync-intent": "Synchronisation du point de vente",
       "venue-access": "Accès à l'établissement"
     },
+    "detailValues": {
+      "result_CashDrawerNoSaleOpen": {
+        "SENT": "Ordre envoyé au tiroir",
+        "FAILED": "L’ordre n’a pas pu être envoyé",
+        "UNKNOWN": "Non confirmé"
+      }
+    },
     "detailKeys": {
       "code": "Code",
       "product": "Produit",
@@ -517,6 +525,10 @@
       "aprobadoPor": "Autorisé par",
       "overrideAuthorizedBy": "Autorisé par",
       "authorizedByName": "Autorisé par",
+      "openedAt_CashDrawerNoSaleOpen": "Heure de l’appui",
+      "receivedAt_CashDrawerNoSaleOpen": "Heure d’arrivée (l’horloge de l’appareil n’était pas fiable)",
+      "result_CashDrawerNoSaleOpen": "Résultat",
+      "staffName_CashDrawerNoSaleOpen": "Qui",
       "uploadedByName": "Enregistrée par la session de",
       "autorizoStaffVenueId": "Autorisé par",
       "managerStaffVenueId": "Autorisé par",
@@ -572,7 +584,7 @@
       "CASH_DRAWER_ADJUSTED_AFTER_CLOSE": "Caisse ajustée après clôture",
       "CASH_DRAWER_CLOSED": "Caisse fermée",
       "CASH_DRAWER_EVENT_REPOSTED": "Mouvement de caisse rétabli",
-      "CASH_DRAWER_OPENED_NO_SALE": "Tiroir ouvert sans vente",
+      "CASH_DRAWER_OPENED_NO_SALE": "A touché « Ouvrir le tiroir » sans vente",
       "CASH_DRAWER_OPENED": "Caisse ouverte",
       "CASH_DRAWER_SYNC": "Caisse synchronisée",
       "CASH_OUT_CLAWBACK": "Récupération de commission",

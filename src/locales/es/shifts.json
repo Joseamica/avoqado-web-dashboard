@@ -219,7 +219,7 @@
       "uploadedBy": "Se registró después, con la sesión de {{name}}",
       "result": {
         "SENT": "Orden enviada al cajón",
-        "FAILED": "La impresora no respondió",
+        "FAILED": "No se pudo mandar la orden",
         "UNKNOWN": "Sin confirmar"
       },
       "previous": "Página anterior",
