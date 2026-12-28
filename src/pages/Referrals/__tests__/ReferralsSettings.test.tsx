@@ -348,4 +348,18 @@ describe('ReferralsSettings', () => {
     const celda = (await screen.findByText('active.metrics.couponsEmitted')).parentElement!
     await waitFor(() => expect(celda).toHaveTextContent('2'))
   })
+
+  it('«Pausar» se queda abierta hasta que contesta: antes se cerraba, y la respuesta borraba la razón que se volvía a escribir (hz:fefe1a4f:D4)', async () => {
+    mockGetConfig.mockResolvedValue({ ...pausedConfig, active: true })
+    let contestar: (v: unknown) => void = () => {}
+    mockDeactivate.mockImplementation(() => new Promise(r => (contestar = r)))
+    renderPage()
+    fireEvent.click(await screen.findByText('active.pauseButton'))
+    fireEvent.change(await screen.findByLabelText('active.pauseReasonLabel'), { target: { value: 'temporada baja' } })
+    fireEvent.click(screen.getByRole('button', { name: 'active.pauseSubmit' }))
+    await waitFor(() => expect(mockDeactivate).toHaveBeenCalledWith('venue-1', 'temporada baja'))
+    expect(screen.getByLabelText('active.pauseReasonLabel')).toHaveValue('temporada baja')
+    contestar({ ok: true })
+    await waitFor(() => expect(screen.queryByLabelText('active.pauseReasonLabel')).toBeNull())
+  })
 })

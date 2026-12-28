@@ -3,16 +3,18 @@
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { beforeEach, expect, it, vi } from 'vitest'
 
 const estables = vi.hoisted(() => ({ i18n: { t: (k: string) => k, i18n: { language: 'es' } } }))
-const paquetes = vi.hoisted(() => ({ getPurchases: vi.fn() }))
+const paquetes = vi.hoisted(() => ({ getPurchases: vi.fn(), refundPurchase: vi.fn() }))
 
 vi.mock('react-i18next', () => ({ useTranslation: () => estables.i18n }))
 vi.mock('@/services/creditPack.service', () => ({ default: paquetes }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true, canAny: () => true, canAll: () => true }) }))
 vi.mock('@/components/PermissionGate', () => ({ PermissionGate: ({ children }: { children: ReactNode }) => <>{children}</> }))
 vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatDate: (d: string) => d }) }))
 
@@ -127,4 +129,22 @@ it('si la búsqueda topa, lo dice', async () => {
   paquetes.getPurchases.mockResolvedValue({ data: [compra(1)], meta: { page: 1, limit: 20, total: 1, totalPages: 1, searchCapped: true } })
   pinta()
   expect(await screen.findByText('purchases.searchCapped')).toBeInTheDocument()
+})
+
+it('«Reembolsar» se queda abierta hasta que contesta: antes se cerraba, y la respuesta borraba el motivo de la siguiente (hz:fefe1a4f:D4)', async () => {
+  total = { todas: 1, EXPIRED: 0 }
+  let contestar: (v: unknown) => void = () => {}
+  paquetes.refundPurchase.mockImplementation(() => new Promise(r => (contestar = r)))
+  pinta()
+  await screen.findByText('Ana 1')
+  await userEvent.click(screen.getAllByRole('button', { name: '' }).pop()!)
+  await userEvent.click(await screen.findByText('actions.refund'))
+  fireEvent.change(await screen.findByPlaceholderText('refund.reasonPlaceholder'), { target: { value: 'se fue a vivir lejos' } })
+  fireEvent.click(screen.getByRole('button', { name: 'refund.confirm' }))
+  await waitFor(() => expect(paquetes.refundPurchase).toHaveBeenCalledTimes(1))
+  expect(screen.getByPlaceholderText('refund.reasonPlaceholder')).toHaveValue('se fue a vivir lejos')
+  fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+  expect(screen.getByPlaceholderText('refund.reasonPlaceholder')).toBeInTheDocument()
+  contestar({})
+  await waitFor(() => expect(screen.queryByPlaceholderText('refund.reasonPlaceholder')).toBeNull())
 })

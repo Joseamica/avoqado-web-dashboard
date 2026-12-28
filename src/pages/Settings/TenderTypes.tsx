@@ -262,7 +262,7 @@ export default function TenderTypes() {
         canManage && (
           <div className="flex shrink-0 items-center gap-2">
             {!tender.isSystem && (
-              <Button variant="ghost" size="icon" aria-label={t('form.editTitle')} onClick={() => openEdit(tender)}>
+              <Button variant="ghost" size="icon" aria-label={t('form.editTitle')} disabled={updateMutation.isPending} onClick={() => openEdit(tender)}>
                 <Pencil className="h-4 w-4" />
               </Button>
             )}
@@ -354,7 +354,8 @@ export default function TenderTypes() {
           <p className="mt-1 text-sm text-muted-foreground">{t('description')}</p>
         </div>
         {canManage && (
-          <Button onClick={openCreate} data-tour="tender-types-new">
+          // La respuesta de un interruptor cierra la ventana: mientras se guarda no se abre otra captura.
+          <Button onClick={openCreate} disabled={updateMutation.isPending} data-tour="tender-types-new">
             <Plus className="mr-1 h-4 w-4" />
             {t('newButton')}
           </Button>

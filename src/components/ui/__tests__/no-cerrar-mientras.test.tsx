@@ -134,3 +134,38 @@ it('una ventana encima no traba la de abajo, y fuera de una ventana no hace nada
   escape()
   expect(cambiar).toHaveBeenCalledWith(false)
 })
+
+it('sin conexión se puede salir: lo que falta (volver a leer) queda en pausa y no se sabe hasta cuándo', async () => {
+  render(<Pantalla cual="Dialog" />)
+  act(() => guardar(true))
+  escape()
+  expect(campo()).not.toBeNull()
+  const red = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  act(() => void window.dispatchEvent(new Event('offline')))
+  try {
+    expect(cerrar()).toBeEnabled()
+    escape()
+    await waitFor(() => expect(campo()).toBeNull())
+  } finally {
+    red.mockRestore()
+    act(() => void window.dispatchEvent(new Event('online')))
+  }
+})
+
+it('lo que ya se estaba guardando al abrirla es de otra cosa y no la encierra; lo suyo, sí', async () => {
+  let guarda: (g: boolean) => void = () => {}
+  function OtraCosa() {
+    const [abierta, setAbierta] = useState(true)
+    const [g, setG] = useState(true)
+    guarda = setG
+    return VENTANAS.Dialog({ abierta, cambiar: setAbierta, guarda: g })
+  }
+  render(<OtraCosa />)
+  expect(cerrar()).toBeEnabled()
+  act(() => guarda(false))
+  act(() => guarda(true))
+  expect(cerrar()).toBeDisabled()
+  act(() => guarda(false))
+  escape()
+  await waitFor(() => expect(campo()).toBeNull())
+})

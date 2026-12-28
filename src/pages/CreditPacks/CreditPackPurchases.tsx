@@ -17,6 +17,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -542,6 +543,7 @@ export default function CreditPackPurchasesTab() {
       {refundingPurchase && (
         <AlertDialog open={!!refundingPurchase} onOpenChange={() => setRefundingPurchase(null)}>
           <AlertDialogContent>
+            <NoCerrarMientras guarda={refundMutation.isPending} />
             <AlertDialogHeader>
               <AlertDialogTitle>{t('refund.title')}</AlertDialogTitle>
               <AlertDialogDescription>
@@ -562,7 +564,14 @@ export default function CreditPackPurchasesTab() {
             </div>
             <AlertDialogFooter>
               <AlertDialogCancel>{t('refund.cancel')}</AlertDialogCancel>
-              <AlertDialogAction onClick={() => refundMutation.mutate()} disabled={refundMutation.isPending || !refundReason} className="bg-red-600 hover:bg-red-700">
+              <AlertDialogAction
+                onClick={e => {
+                  e.preventDefault() // se cierra al contestar
+                  refundMutation.mutate()
+                }}
+                disabled={refundMutation.isPending || !refundReason}
+                className="bg-red-600 hover:bg-red-700"
+              >
                 {t('refund.confirm')}
               </AlertDialogAction>
             </AlertDialogFooter>

@@ -22,6 +22,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
 import { useAccess } from '@/hooks/use-access'
@@ -582,6 +583,7 @@ export default function ReferralsSettings() {
         {/* Pause confirmation */}
         <AlertDialog open={pauseOpen} onOpenChange={setPauseOpen}>
           <AlertDialogContent>
+            <NoCerrarMientras guarda={deactivateMutation.isPending} />
             <AlertDialogHeader>
               <AlertDialogTitle>{t('active.pauseConfirmTitle')}</AlertDialogTitle>
               <AlertDialogDescription>{t('active.pauseConfirmDescription')}</AlertDialogDescription>
@@ -602,7 +604,10 @@ export default function ReferralsSettings() {
               <AlertDialogAction
                 // El SERVIDOR pide una razón. Sin ella va este valor FIJO, que la bitácora traduce al idioma de quien la lee
                 // (`activityLog.detailValues.reason`, D32); así también se leen los asientos viejos.
-                onClick={() => deactivateMutation.mutate(pauseReason.trim() || 'No reason provided')}
+                onClick={e => {
+                  e.preventDefault() // se cierra al contestar
+                  deactivateMutation.mutate(pauseReason.trim() || 'No reason provided')
+                }}
                 disabled={deactivateMutation.isPending}
               >
                 {t('active.pauseSubmit')}

@@ -291,6 +291,7 @@ export default function CustomerForm({ venueId, customer, groups, onSuccess }: C
 				<Label htmlFor="customerGroupId">{t('form.fields.group')}</Label>
 				<Select
 					value={watchedGroupId || ''}
+					disabled={isPending}
 					onValueChange={(value) => setValue('customerGroupId', value === 'none' ? '' : value)}
 				>
 					<SelectTrigger>
@@ -374,6 +375,7 @@ export default function CustomerForm({ venueId, customer, groups, onSuccess }: C
 								<button
 									type="button"
 									className="text-primary underline hover:no-underline"
+									disabled={isPending}
 									onClick={() => setShowPrivacyNoticeModal(true)}
 								>
 									{t('form.consentNeedsNoticeLink')}

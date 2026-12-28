@@ -558,7 +558,7 @@ export default function InterVenueTransferDetailPage() {
             )}
             {canCancel && (
               <PermissionGate permission={isSource ? 'inventory-transfers:approve' : 'inventory-transfers:request'}>
-                <Button variant="outline" onClick={() => setDecision('cancel')}>{t('interVenueTransfers.actions.cancel')}</Button>
+                <Button variant="outline" onClick={() => setDecision('cancel')} disabled={actionMutation.isPending}>{t('interVenueTransfers.actions.cancel')}</Button>
               </PermissionGate>
             )}
           </div>

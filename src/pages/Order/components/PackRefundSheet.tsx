@@ -499,6 +499,7 @@ function Devolver({
           <Button
             variant="outline"
             className="rounded-full"
+            disabled={mutation.isPending}
             onClick={() => onPorFuera(hayPropinaPorFuera || !cobro ? null : cobro.paymentId)}
           >
             {t('pack.actions.external')}

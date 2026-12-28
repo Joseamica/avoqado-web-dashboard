@@ -136,3 +136,15 @@ describe('D15 · cliente con un dato de contacto vacío', () => {
 	})
 })
 
+it('mientras se guarda el cliente no se abre otra captura encima: su respuesta cerraba las dos (hz:fefe1a4f:D4)', async () => {
+	mockCreate.mockReset().mockReturnValue(new Promise(() => {}))
+	pintar()
+	const grupo = screen.getByRole('combobox')
+	expect(grupo).toBeEnabled()
+	escribir('firstName', 'Rosa')
+	escribir('lastName', 'Lirio')
+	escribir('phone', '5544102263')
+	enviar()
+	await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1))
+	await waitFor(() => expect(grupo).toBeDisabled())
+})
