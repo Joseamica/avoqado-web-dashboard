@@ -5,9 +5,10 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useStaffPayReport } from '@/hooks/useStaffPay'
 import { CerrarPeriodoModal } from '../components/CerrarPeriodoModal'
 
-const m = vi.hoisted(() => ({ preview: vi.fn(), close: vi.fn(), toast: vi.fn() }))
+const m = vi.hoisted(() => ({ preview: vi.fn(), close: vi.fn(), report: vi.fn(), toast: vi.fn() }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string, o?: unknown) => (o ? `${k}:${JSON.stringify(o)}` : k), i18n: { language: 'es' } }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: m.toast }) }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true }) }))
@@ -35,6 +36,7 @@ vi.mock('@/services/staffPay.service', () => ({
     closePreview: (...a: unknown[]) => m.preview(...a),
     close: (...a: unknown[]) => m.close(...a),
     sedes: vi.fn(),
+    report: (...a: unknown[]) => m.report(...a),
   },
 }))
 
@@ -53,15 +55,24 @@ function diferida<T>() {
   })
   return { promesa, soltar, fallar }
 }
+/** La pantalla de atrás: el reporte del periodo, que se relee junto con el cierre. */
+function DeAtras() {
+  const { data } = useStaffPayReport({ offset: 0, limit: 50 })
+  return <p>{data as unknown as string}</p>
+}
 const abrir = (onOpenChange: (o: boolean) => void = vi.fn()) =>
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
+      <DeAtras />
       <CerrarPeriodoModal open fecha="2026-09-01" etiqueta="septiembre 2026" onOpenChange={onOpenChange} onCerrado={vi.fn()} />
     </QueryClientProvider>,
   )
 const cerrar = () => screen.getByRole('button', { name: /close\.confirmNamed/ })
 
-beforeEach(() => vi.clearAllMocks())
+beforeEach(() => {
+  vi.clearAllMocks()
+  m.report.mockResolvedValue('periodo')
+})
 afterEach(() => onlineManager.setOnline(true))
 
 describe('cerrar el periodo con la respuesta perdida (C4)', () => {
@@ -101,6 +112,31 @@ describe('cerrar el periodo con la respuesta perdida (C4)', () => {
       expect(screen.getByText('close.uncertainOffline')).toBeInTheDocument()
       // Volver a mandarlo sigue esperando a saber.
       expect(cerrar()).toBeDisabled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  // Codex r7 #2 y #4: la lectura que ve el periodo abierto no prueba que el cierre haya terminado, y al salir con la duda se podía empezar un ajuste ahí.
+  it('🔴 la lectura que llega después del tope no cambia lo dicho, y salir con la duda quita de la pantalla el periodo viejo', async () => {
+    const relectura = diferida<typeof OK>()
+    m.preview.mockResolvedValueOnce(OK).mockReturnValueOnce(relectura.promesa).mockReturnValue(new Promise(() => undefined))
+    m.report.mockResolvedValueOnce('periodo abierto').mockReturnValue(new Promise(() => undefined))
+    m.close.mockRejectedValue(sinRed())
+    abrir()
+    expect(await screen.findByText('periodo abierto')).toBeInTheDocument()
+    await waitFor(() => expect(cerrar()).toBeEnabled())
+    vi.useFakeTimers()
+    try {
+      fireEvent.click(cerrar())
+      await act(() => vi.advanceTimersByTimeAsync(10_200))
+      expect(screen.getByText('close.uncertainOffline')).toBeInTheDocument()
+      await act(async () => relectura.soltar(OK))
+      expect(screen.queryByText('close.uncertainNotClosed')).toBeNull()
+      expect(screen.getByText('periodo abierto')).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'cerrar-modal' }))
+      await act(() => vi.advanceTimersByTimeAsync(10))
+      expect(screen.queryByText('periodo abierto')).toBeNull()
     } finally {
       vi.useRealTimers()
     }

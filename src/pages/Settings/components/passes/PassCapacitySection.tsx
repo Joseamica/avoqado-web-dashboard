@@ -21,7 +21,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useInvalidatePasses, usePassCapacity } from '@/hooks/use-passes'
 import { useToast } from '@/hooks/use-toast'
-import { releer } from '@/lib/releer'
+import { conTope } from '@/lib/releer'
 import { deletePassCapRule, setDefaultPassCap, upsertWeeklyPassCap } from '@/services/passes.service'
 import { apiErrorDescription } from '@/utils/apiError'
 import type { WeeklyRuleInput, WeeklyRuleView } from '@/types/passes'
@@ -87,7 +87,7 @@ export function PassCapacitySection({ venueId, canManage, connected }: PassCapac
     onError: (error: unknown, { fromDialog }) => {
       if (!fromDialog) return onError(error)
       setDialogError(errorText(error))
-      return releer(invalidate(venueId, 'rules'))
+      return conTope(invalidate(venueId, 'rules'))
     },
   })
   const removeRule = useMutation({

@@ -8,7 +8,8 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
-import { useAdjustClass } from '@/hooks/useStaffPay'
+import { useAdjustClass, useOlvidarPagoViejo } from '@/hooks/useStaffPay'
+import { esRespuestaDudosa } from '@/lib/respuestaDudosa'
 import { useVenueDateTime } from '@/utils/datetime'
 import type { AjusteClaseInput, PagoDeClaseDto } from '@/types/staffPay'
 import { useAccionDelModal } from '@/pages/StaffPay/accionDelModal'
@@ -52,6 +53,8 @@ export function AjustePagoClaseModal({ sessionId, actual, modo, onClose }: Props
   const [claves, setClaves] = useState(() => ({ guardar: crypto.randomUUID(), quitar: crypto.randomUUID() }))
   // 409 CLAVE_REUTILIZADA (esa clave ya se aplicó con otros valores): se dice en línea y la clave rota, o el modal se atora.
   const [errorClave, setErrorClave] = useState<string | null>(null)
+  const [dudoso, setDudoso] = useState(false)
+  const olvidarLoViejo = useOlvidarPagoViejo()
   // Clase ya contabilizada en un cierre: corregirla no toca lo congelado. Se dice ANTES de guardar, no después.
   const origen = actual.periodoOrigen?.estado === 'CLOSED' ? actual.periodoOrigen : null
   const yaPagada = !!actual.lineas?.some(l => l.concepto === 'SERVICE' && l.pagadoEn)
@@ -80,6 +83,7 @@ export function AjustePagoClaseModal({ sessionId, actual, modo, onClose }: Props
     enVuelo.current = true
     setEnviando(true)
     setErrorClave(null)
+    setDudoso(false)
     try {
       await guardar.mutateAsync({ ...cuerpo, clientKey: claves[cual] })
       toast({ title: t('adjust.saved') })
@@ -89,6 +93,9 @@ export function AjustePagoClaseModal({ sessionId, actual, modo, onClose }: Props
         setClaves(c => ({ ...c, [cual]: crypto.randomUUID() }))
         // El dueño no maneja claves: texto propio (la clave ya rotó; el siguiente clic aplica).
         setErrorClave(t('adjust.keyReused'))
+      } else if (esRespuestaDudosa(err)) {
+        // Quizá sí se guardó (hz:fefe1a4f:D4): se dice aquí y repetir lleva la misma clave.
+        setDudoso(true)
       } else {
         // El mensaje del server, sin «Error de validación: campo:» (full-testing A12).
         toast({ title: mensajeLegible(err) ?? t('errors.generic'), variant: 'destructive' })
@@ -107,9 +114,12 @@ export function AjustePagoClaseModal({ sessionId, actual, modo, onClose }: Props
       enVuelo.current = false
       setEnviando(false)
     }
+    // Salir con la duda: reabrir con la ficha de antes y guardar borraría lo que quizá sí quedó.
+    if (dudoso) olvidarLoViejo()
     onClose()
   }
 
+  const aviso = errorClave ?? (dudoso ? t('manualAdjust.uncertain') : null)
   const foco = useFocoDeVuelta()
   const accion = useAccionDelModal(
     <Button type="button" className="cursor-pointer" disabled={!puedeGuardar} onClick={() => void enviar(nuevo, 'guardar')} data-tour="class-pay-adjust-save">
@@ -148,10 +158,10 @@ export function AjustePagoClaseModal({ sessionId, actual, modo, onClose }: Props
             <span className="text-base">{t('adjust.exclude')}</span>
           </label>
           {reincluye && <p className="text-sm text-muted-foreground">{t('adjust.reincludeNote')}</p>}
-          {errorClave && (
+          {aviso && (
             <p role="alert" className="flex items-start gap-2 rounded-lg border border-amber-500/40 p-3 text-sm">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-              <span>{errorClave}</span>
+              <span>{aviso}</span>
             </p>
           )}
 

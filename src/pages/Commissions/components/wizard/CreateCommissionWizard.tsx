@@ -15,7 +15,7 @@ import StepAmount from './StepAmount'
 import StepConfirm from './StepConfirm'
 import { calcTypeAGuardar, excepcionesAGuardar, ofreceNiveles, tasasPorRolAGuardar } from '../../tasaDelEsquema'
 import { finDelDiaEnLaSede, hoyEnLaSede, inicioDelDiaEnLaSede, useZonaDeLaSede } from '../../fechasDeVigencia'
-import { quedoEnDuda, useEnvioUnico, type Paso } from '../../envioUnico'
+import { noSeSupo, type Paso, quedoEnDuda, useEnvioUnico } from '../../envioUnico'
 import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 
 // Override type for wizard (simplified from CreateCommissionOverrideInput)
@@ -185,6 +185,7 @@ const CreateCommissionWizard = forwardRef<WizardHandle, CreateCommissionWizardPr
       try {
         await envio.enviar(huella, paso => guardar(paso))
       } catch (error: any) {
+        if (noSeSupo(error)) return void toast({ title: t('errors.uncertainTitle'), description: t('errors.uncertain'), variant: 'destructive' })
         toast({
           title: !esquemaCreado.current && !quedoEnDuda(error) ? t('errors.notCreated') : t('errors.saveError'),
           description: error.response?.data?.message || tCommon('common.error'),

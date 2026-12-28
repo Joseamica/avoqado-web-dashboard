@@ -445,6 +445,8 @@
       "successDesc": "Order {{order}} has been marked as paid",
       "errorTitle": "Error",
       "errorDesc": "Failed to settle the order",
+      "uncertainTitle": "We don’t know whether it was settled",
+      "uncertainDesc": "Try again: if it was already settled, it won’t be recorded twice.",
       "dialogTitle": "Settle Order",
       "dialogDesc": "Mark order {{order}} as paid",
       "customer": "Customer",

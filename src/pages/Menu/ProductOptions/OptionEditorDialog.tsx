@@ -1,4 +1,4 @@
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -20,9 +20,9 @@ import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { limpiarOpciones, validarOpciones } from '@/features/product-variants/combinations'
 import { OptionValuesInput } from '@/features/product-variants/components/OptionValuesInput'
 import { useMensajeDeVariantes } from '@/features/product-variants/useMensajeDeVariantes'
-import { useInvalidarCatalogo } from '@/features/product-variants/hooks'
+import { lectoresDelCatalogo } from '@/features/product-variants/hooks'
 import { useToast } from '@/hooks/use-toast'
-import { releer } from '@/lib/releer'
+import { releer, releerSinQuitar } from '@/lib/releer'
 import { createLibraryOption, deleteLibraryOption, updateLibraryOption } from '@/services/productGroups.service'
 import type { OptionLibraryListItem } from '@/types/productGroup'
 
@@ -44,7 +44,8 @@ export function OptionEditorDialog({ venueId, option, puedeEscribir, onClose }: 
   const { t } = useTranslation('variants')
   const mensaje = useMensajeDeVariantes()
   const { toast } = useToast()
-  const invalidar = useInvalidarCatalogo()
+  const qc = useQueryClient()
+  const lecturas = lectoresDelCatalogo(venueId).map(queryKey => ({ queryKey }))
   const [name, setName] = useState(option?.name ?? '')
   const [values, setValues] = useState<string[]>(() => option?.values.map(v => v.value) ?? [])
   const [intento, setIntento] = useState(false)
@@ -56,29 +57,35 @@ export function OptionEditorDialog({ venueId, option, puedeEscribir, onClose }: 
   const limpia = limpiarOpciones([{ name, values }])[0]
   const problema = validarOpciones([limpia], false)
 
-  // Tras CUALQUIER escritura (también si falla) se vuelve a leer la lista: el primer intento de red pudo haberse aplicado. La ventana espera a esa
-  // lectura (hz:fefe1a4f:D4): reabrirla con la lista vieja y guardar borraría los valores recién agregados.
+  // Tras CUALQUIER escritura (también si falla) se vuelve a leer la lista: el primer intento de red pudo haberse aplicado. Al guardar, la ventana se
+  // cierra después de esa lectura (hz:fefe1a4f:D4): reabrirla con la lista vieja y guardar borraría los valores recién agregados.
   const guardar = useMutation({
     mutationFn: () => {
       const body = { name: limpia.name, values: limpia.values }
       return option ? updateLibraryOption(venueId, option.id, body) : createLibraryOption(venueId, body)
     },
-    onSuccess: () => {
+    onSuccess: async () => {
+      await releer(qc, ...lecturas)
       toast({ title: t('biblioteca.guardada') })
       onClose()
     },
-    onError: err => toast({ variant: 'destructive', title: t('biblioteca.errorGuardar'), description: mensaje(err) }),
-    onSettled: () => releer(invalidar(venueId)),
+    onError: err => {
+      toast({ variant: 'destructive', title: t('biblioteca.errorGuardar'), description: mensaje(err) })
+      return releerSinQuitar(qc, ...lecturas)
+    },
   })
 
   const borrar = useMutation({
     mutationFn: () => deleteLibraryOption(venueId, option!.id),
-    onSuccess: () => {
+    onSuccess: async () => {
+      await releer(qc, ...lecturas)
       toast({ title: t('biblioteca.borrada') })
       onClose()
     },
-    onError: err => toast({ variant: 'destructive', title: t('biblioteca.errorBorrar'), description: mensaje(err) }),
-    onSettled: () => releer(invalidar(venueId)),
+    onError: err => {
+      toast({ variant: 'destructive', title: t('biblioteca.errorBorrar'), description: mensaje(err) })
+      return releerSinQuitar(qc, ...lecturas)
+    },
   })
 
   const ocupado = guardar.isPending || borrar.isPending

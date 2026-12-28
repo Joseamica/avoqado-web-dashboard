@@ -4,9 +4,9 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { useAddAdjustment, useAdjustClass, useClosePeriod, useStaffPayReport } from '../useStaffPay'
+import { useAddAdjustment, useAdjustClass, useAssignLevel, useClosePeriod, usePublishTable, useSetTips, useStaffPayReport } from '../useStaffPay'
 
-const m = vi.hoisted(() => ({ report: vi.fn(), add: vi.fn(), close: vi.fn(), adjustClass: vi.fn() }))
+const m = vi.hoisted(() => ({ report: vi.fn(), add: vi.fn(), close: vi.fn(), adjustClass: vi.fn(), assign: vi.fn(), publish: vi.fn(), setTips: vi.fn() }))
 vi.mock('../use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
 vi.mock('@/services/staffPay.service', () => ({
   staffPayService: {
@@ -14,6 +14,9 @@ vi.mock('@/services/staffPay.service', () => ({
     addAdjustment: (...a: unknown[]) => m.add(...a),
     close: (...a: unknown[]) => m.close(...a),
     adjustClass: (...a: unknown[]) => m.adjustClass(...a),
+    assign: (...a: unknown[]) => m.assign(...a),
+    publish: (...a: unknown[]) => m.publish(...a),
+    setTips: (...a: unknown[]) => m.setTips(...a),
   },
 }))
 
@@ -84,6 +87,8 @@ describe('un guardado termina cuando el periodo ya se volvió a leer, o a los 10
     ['un ajuste', () => useAddAdjustment(), ajuste, m.add],
     ['el ajuste de una clase', () => useAdjustClass('c1'), {}, m.adjustClass],
     ['el cierre', () => useClosePeriod(), { fecha: '2026-09-01', huellaEsperada: 'h', confirmarHuerfanas: false }, m.close],
+    ['el nivel de una persona', () => useAssignLevel(), { staffId: 's1', payLevelId: 'n1', effectiveFrom: '2026-10-01' }, m.assign],
+    ['una tabla publicada', () => usePublishTable(), { tableId: 't1', effectiveFrom: '2026-10-01', maxCount: 1, cells: [] }, m.publish],
   ])('%s', async (_que, usar, datos, servicio) => {
     const con = (estado: string) => ({ periodo: { estado } })
     m.report.mockReset().mockResolvedValueOnce(con('OPEN')).mockResolvedValueOnce(con('CLOSED')).mockReturnValue(new Promise(() => undefined))
@@ -100,6 +105,9 @@ describe('un guardado termina cuando el periodo ya se volvió a leer, o a los 10
       expect(listo).not.toHaveBeenCalled()
       await act(() => vi.advanceTimersByTimeAsync(200))
       expect(listo).toHaveBeenCalled()
+      // Y lo viejo ya no está a la vista: con él se deshacía lo recién guardado (Codex r7 #1 y #2).
+      expect(result.current.periodo.data).toBeUndefined()
+      expect(result.current.periodo.isFetching).toBe(true)
     } finally {
       vi.useRealTimers()
     }
@@ -111,5 +119,25 @@ describe('un guardado termina cuando el periodo ya se volvió a leer, o a los 10
     const { result } = montar(() => useAddAdjustment())
     await waitFor(() => expect(result.current.periodo.data).toBeDefined())
     await act(() => expect(result.current.accion.mutateAsync(ajuste)).rejects.toThrow('Network Error'))
+  })
+
+  // La ventana sigue abierta con lo escrito (o es un interruptor suelto, con otra ventana encima): quitar lo de atrás se lo llevaría.
+  it.each([
+    ['un ajuste que falló', () => useAddAdjustment(), ajuste, m.add, new Error('Network Error')],
+    ['prender las propinas', () => useSetTips(), true, m.setTips, null],
+  ])('%s no quita el periodo de la pantalla aunque releer tarde', async (_que, usar, datos, servicio, falla) => {
+    m.report.mockReset().mockResolvedValueOnce({ periodo: { estado: 'OPEN' } }).mockReturnValue(new Promise(() => undefined))
+    if (falla) servicio.mockRejectedValue(falla)
+    else servicio.mockResolvedValue({ ok: true })
+    const { result } = montar(usar as () => { mutateAsync: (d: unknown) => Promise<unknown> })
+    await waitFor(() => expect(result.current.periodo.data).toBeDefined())
+    vi.useFakeTimers()
+    try {
+      void result.current.accion.mutateAsync(datos).catch(() => undefined)
+      await act(() => vi.advanceTimersByTimeAsync(30_000))
+      expect(result.current.periodo.data?.periodo.estado).toBe('OPEN')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

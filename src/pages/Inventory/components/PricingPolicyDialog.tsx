@@ -159,14 +159,8 @@ export function PricingPolicyDialog({ open, onOpenChange, product }: PricingPoli
       }
     },
     onSuccess: async () => {
-      // Force refetch instead of just invalidate to ensure table updates immediately. Se espera antes de cerrar: al reabrirla con la política vieja, la
-      // nueva llegaría encima de lo que se está escribiendo (hz:fefe1a4f:D4).
-      await releer(
-        Promise.all([
-          queryClient.refetchQueries({ queryKey: ['products-pricing', venueId] }),
-          queryClient.refetchQueries({ queryKey: ['pricing-policy', venueId, product?.id] }),
-        ]),
-      )
+      // Se espera antes de cerrar: al reabrirla con la política vieja, la nueva llegaría encima de lo que se está escribiendo (hz:fefe1a4f:D4).
+      await releer(queryClient, { queryKey: ['products-with-recipes', venueId] }, { queryKey: ['pricing-policy', venueId, product?.id] })
       toast({
         title: existingPolicy ? t('pricing.messages.policyUpdated') : t('pricing.messages.policyCreated'),
         variant: 'default',

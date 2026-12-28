@@ -15,7 +15,7 @@ import { useEffect } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
-import { useEnvioUnico, type Paso } from '../envioUnico'
+import { noSeSupo, type Paso, useEnvioUnico } from '../envioUnico'
 
 const tierTypes: TierType[] = ['BY_QUANTITY', 'BY_AMOUNT']
 const tierPeriods: TierPeriod[] = ['DAILY', 'WEEKLY', 'BIWEEKLY', 'MONTHLY', 'QUARTERLY', 'YEARLY']
@@ -93,6 +93,7 @@ export default function CreateTierDialog({ open, onOpenChange, configId, tier, n
     try {
       await envio.enviar(`nivel:${configId}:${tier?.id ?? ''}:${JSON.stringify(data)}`, paso => guardar(data, paso))
     } catch (error: any) {
+      if (noSeSupo(error)) return void toast({ title: t('errors.uncertainTitle'), description: t('errors.uncertain'), variant: 'destructive' })
       toast({
         title: isEditing ? t('errors.updateError') : t('errors.createError'),
         description: error.response?.data?.message || tCommon('common.error'),

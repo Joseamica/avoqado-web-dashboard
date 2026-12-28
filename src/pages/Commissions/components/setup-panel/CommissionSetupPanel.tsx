@@ -23,7 +23,7 @@ import { calcTypeAGuardar, ofreceNiveles, tasasPorRolAGuardar } from '../../tasa
 import { aQuienAplicaAGuardar, restriccionEnElServidor } from '../../aQuienAplica'
 import LimitsCard from './cards/LimitsCard'
 import { finDelDiaEnLaSede, inicioDelDiaEnLaSede, useZonaDeLaSede } from '../../fechasDeVigencia'
-import { quedoEnDuda, useEnvioUnico, type Paso } from '../../envioUnico'
+import { noSeSupo, type Paso, quedoEnDuda, useEnvioUnico } from '../../envioUnico'
 
 interface CommissionSetupPanelProps {
   open: boolean
@@ -132,6 +132,7 @@ export default function CommissionSetupPanel({ open, onOpenChange }: CommissionS
     onError: (err: any) => {
       // Si el esquema sí se creó (falló algo después), que aparezca en la lista; si el server lo rechazó, no se guardó nada.
       if (esquemaCreado.current) queryClient.invalidateQueries({ queryKey: commissionKeys.all })
+      if (noSeSupo(err)) return void toast({ title: t('errors.uncertainTitle'), description: t('errors.uncertain'), variant: 'destructive' })
       toast({
         title: !esquemaCreado.current && !quedoEnDuda(err) ? t('errors.notCreated') : t('errors.createError'),
         description: err?.response?.data?.message || err?.message,

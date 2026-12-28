@@ -187,3 +187,21 @@ it('«Liquidar Orden» se rinde a los 45 s si el SERVIDOR nunca contesta', async
     expect(m.post).toHaveBeenCalledWith('/api/v1/dashboard/venues/v1/orders/o1/settle', { notes: undefined }, { repetible: true, timeout: 45_000 }),
   )
 })
+
+it('«Liquidar Orden» sin respuesta: no dice que falló, relee la lista y la ventana sigue con sus notas', async () => {
+  m.post.mockRejectedValue(Object.assign(new Error('timeout of 45000ms exceeded'), { code: 'ECONNABORTED' }))
+  const user = userEvent.setup()
+  const { invalidate } = montar()
+  await abrirMenu(user)
+  await user.click(await screen.findByRole('menuitem', { name: reports.payLaterAging.rowActions.settle }))
+  await user.type(await screen.findByLabelText(reports.payLaterAging.settle.notesLabel), 'Pagó en efectivo')
+  await user.click(screen.getByRole('button', { name: reports.payLaterAging.settle.confirm }))
+  await waitFor(() =>
+    expect(m.toast).toHaveBeenCalledWith(
+      expect.objectContaining({ title: reports.payLaterAging.settle.uncertainTitle, description: reports.payLaterAging.settle.uncertainDesc }),
+    ),
+  )
+  expect(m.toast).toHaveBeenCalledTimes(1)
+  expect(invalidate).toHaveBeenCalledWith({ queryKey: ['pay-later-aging', 'v1'] })
+  expect(screen.getByLabelText(reports.payLaterAging.settle.notesLabel)).toHaveValue('Pagó en efectivo')
+})

@@ -8,7 +8,7 @@ import { esPayOverviewDe } from './useRh'
 import { staffPayService } from '@/services/staffPay.service'
 import type { AjusteClaseInput, AjusteManualInput, AjustePreviewQuery, CeldaDto, LiquidarInput, PreviewLiquidacionDto } from '@/types/staffPay'
 import type { ReglasPayload } from '@/pages/StaffPay/reglas'
-import { releer } from '@/lib/releer'
+import { olvidarLoViejo, releer, releerSinQuitar } from '@/lib/releer'
 
 export const staffPayKeys = {
   all: (venueId: string | null) => ['staff-pay', venueId] as const,
@@ -252,10 +252,24 @@ export function useClassPay(sessionId: string | null, enabled = true) {
   return useQuery({ queryKey: staffPayKeys.classPay(venueId, sessionId), queryFn: () => staffPayService.classPay(venueId!, sessionId!), enabled: !!venueId && !!sessionId && enabled, retry: false })
 }
 
+const lecturasDePago = (venueId: string | null) => ({ queryKey: staffPayKeys.all(venueId) })
+/** Desde una ventana con `NoCerrarMientras`. */
+function useReleerPago() {
+  const { venueId } = useCurrentVenue()
+  const qc = useQueryClient()
+  return () => releer(qc, lecturasDePago(venueId))
+}
+/** Desde un interruptor o un aviso suelto, o cuando falló. */
 function useInvalidarTodo() {
   const { venueId } = useCurrentVenue()
   const qc = useQueryClient()
-  return () => releer(qc.invalidateQueries({ queryKey: staffPayKeys.all(venueId) }))
+  return () => releerSinQuitar(qc, lecturasDePago(venueId))
+}
+/** Al salir de una ventana sin saber si se guardó: lo que todavía no se pudo releer no se queda a la vista. */
+export function useOlvidarPagoViejo() {
+  const { venueId } = useCurrentVenue()
+  const qc = useQueryClient()
+  return () => olvidarLoViejo(qc, lecturasDePago(venueId))
 }
 /**
  * Lo que cambia lo PAGADO (marcar pagado) o `staffPayActive` (activar, activar o desactivar una sede) también cambia las
@@ -264,9 +278,9 @@ function useInvalidarTodo() {
  * invalidan las estadísticas de TODAS las sedes (`['commissions', 'stats']`), no sólo las de la actual.
  */
 function useInvalidarPagado() {
+  const { venueId } = useCurrentVenue()
   const qc = useQueryClient()
-  const inv = useInvalidarTodo()
-  return () => releer(Promise.all([inv(), qc.invalidateQueries({ queryKey: [...commissionKeys.all, 'stats'] })]))
+  return () => releerSinQuitar(qc, lecturasDePago(venueId), { queryKey: [...commissionKeys.all, 'stats'] })
 }
 export function useCreateLevel() {
   const { venueId } = useCurrentVenue(); const inv = useInvalidarTodo(); const qc = useQueryClient()
@@ -276,9 +290,9 @@ export function useCreateLevel() {
 }
 /** Renombrar o archivar un nivel cambia el nombre que muestra «Cómo se le paga hoy» de RH: se refrescan todos los abiertos. */
 export function useUpdateLevel() {
-  const { venueId } = useCurrentVenue(); const inv = useInvalidarTodo(); const qc = useQueryClient()
+  const { venueId } = useCurrentVenue(); const qc = useQueryClient()
   const mutationKey = [...staffPayKeys.all(venueId), 'update-level']
-  const mutacion = useMutation({ mutationKey, mutationFn: (p: { levelId: string; name?: string; archived?: boolean }) => staffPayService.updateLevel(venueId!, p.levelId, p), onSuccess: () => Promise.all([inv(), qc.invalidateQueries({ predicate: esPayOverviewDe() })]) })
+  const mutacion = useMutation({ mutationKey, mutationFn: (p: { levelId: string; name?: string; archived?: boolean }) => staffPayService.updateLevel(venueId!, p.levelId, p), onSuccess: () => releerSinQuitar(qc, lecturasDePago(venueId), { predicate: esPayOverviewDe() }) })
   return conCancelarEnPausa(mutacion, qc, mutationKey)
 }
 /**
@@ -287,9 +301,9 @@ export function useUpdateLevel() {
  * es de la organización y esa ficha vive en otra llave que `staff-pay`.
  */
 export function useAssignLevel(simulacion = false) {
-  const { venueId } = useCurrentVenue(); const inv = useInvalidarTodo(); const qc = useQueryClient()
+  const { venueId } = useCurrentVenue(); const qc = useQueryClient()
   const mutationKey = [...staffPayKeys.all(venueId), simulacion ? 'assign-level-simulation' : 'assign-level']
-  const mutacion = useMutation({ mutationKey, mutationFn: (p: { staffId: string; payLevelId: string; effectiveFrom: string; simular?: boolean }) => staffPayService.assign(venueId!, p), onSuccess: (_d, p) => { if (p.simular) return; inv(); void qc.invalidateQueries({ predicate: esPayOverviewDe(p.staffId) }) } })
+  const mutacion = useMutation({ mutationKey, mutationFn: (p: { staffId: string; payLevelId: string; effectiveFrom: string; simular?: boolean }) => staffPayService.assign(venueId!, p), onSuccess: (_d, p) => (p.simular ? undefined : releer(qc, lecturasDePago(venueId), { predicate: esPayOverviewDe(p.staffId) })) })
   return conCancelarEnPausa(mutacion, qc, mutationKey)
 }
 export function useCreateTable() {
@@ -300,21 +314,29 @@ export function useCreateTable() {
 }
 /** `simulacion`: como en `useAssignLevel`, la vista previa lleva su propia llave. */
 export function usePublishTable(simulacion = false) {
-  const { venueId } = useCurrentVenue(); const inv = useInvalidarTodo(); const qc = useQueryClient()
+  const { venueId } = useCurrentVenue(); const inv = useReleerPago(); const qc = useQueryClient()
   const mutationKey = [...staffPayKeys.all(venueId), simulacion ? 'publish-table-simulation' : 'publish-table']
   const mutacion = useMutation({
     mutationKey,
     mutationFn: (
       p: { tableId: string; effectiveFrom: string; maxCount: number; countMode?: 'BOOKED' | 'ATTENDED'; cells: CeldaDto[]; simular?: boolean } & ReglasPayload,
     ) => staffPayService.publish(venueId!, p.tableId, { ...p, countMode: p.countMode ?? 'BOOKED' }),
-    onSuccess: (_d, p) => { if (!p.simular) inv() },
+    onSuccess: (_d, p) => (p.simular ? undefined : inv()),
   })
   return conCancelarEnPausa(mutacion, qc, mutationKey)
 }
 export function useAdjustClass(sessionId: string | null) {
-  const { venueId } = useCurrentVenue(); const inv = useInvalidarTodo(); const qc = useQueryClient()
+  const { venueId } = useCurrentVenue(); const inv = useReleerPago(); const trasFallar = useInvalidarTodo(); const qc = useQueryClient()
   const mutationKey = [...staffPayKeys.all(venueId), 'adjust-class', sessionId]
-  const mutacion = useMutation({ mutationKey, mutationFn: (p: AjusteClaseInput) => staffPayService.adjustClass(venueId!, sessionId!, p), onSuccess: inv })
+  const mutacion = useMutation({
+    mutationKey,
+    mutationFn: (p: AjusteClaseInput) => staffPayService.adjustClass(venueId!, sessionId!, p),
+    onSuccess: inv,
+    // Sin respuesta pudo haberse guardado: se relee, como en `useAddAdjustment`.
+    onError: err => {
+      if ((estado(err) ?? 500) >= 500) void trasFallar()
+    },
+  })
   return conCancelarEnPausa(mutacion, qc, mutationKey)
 }
 export function useSetPeriodicity() {
@@ -328,7 +350,7 @@ export function useSetPeriodicity() {
  * relee el modal para decir qué pasó (una sola petición, la suya); sin esperar, así el modal dice «revisando…» mientras tanto.
  */
 export function useClosePeriod() {
-  const { venueId } = useCurrentVenue(); const qc = useQueryClient(); const inv = useInvalidarTodo()
+  const { venueId } = useCurrentVenue(); const qc = useQueryClient(); const inv = useReleerPago()
   const mutationKey = [...staffPayKeys.all(venueId), 'close']
   const mutacion = useMutation({
     mutationKey,
@@ -359,7 +381,7 @@ export function useMarkPaid(periodId: string | null) {
  * CLAVE_REUTILIZADA dice que el de esa clave SÍ se guardó (E6a-fix4 C-n2): también se relee, para que la tabla lo enseñe.
  */
 export function useAddAdjustment() {
-  const { venueId } = useCurrentVenue(); const inv = useInvalidarTodo(); const qc = useQueryClient()
+  const { venueId } = useCurrentVenue(); const inv = useReleerPago(); const trasFallar = useInvalidarTodo(); const qc = useQueryClient()
   const mutationKey = [...staffPayKeys.all(venueId), 'adjustment']
   const mutacion = useMutation({
     mutationKey,
@@ -367,7 +389,7 @@ export function useAddAdjustment() {
     onSuccess: inv,
     onError: err => {
       const code = (err as { response?: { data?: { code?: string } } } | null)?.response?.data?.code
-      if ((estado(err) ?? 500) >= 500 || code === 'CLAVE_REUTILIZADA') void inv()
+      if ((estado(err) ?? 500) >= 500 || code === 'CLAVE_REUTILIZADA') void trasFallar()
     },
   })
   return conCancelarEnPausa(mutacion, qc, mutationKey)

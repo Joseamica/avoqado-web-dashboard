@@ -53,7 +53,7 @@ import { teamService } from '@/services/team.service'
 import { useToast } from '@/hooks/use-toast'
 import type { SalesGoal, SalesGoalPeriod, SalesGoalType } from '@/types/commission'
 import { cn, includesNormalized } from '@/lib/utils'
-import { useEnvioUnico, type Paso } from '../envioUnico'
+import { noSeSupo, type Paso, useEnvioUnico } from '../envioUnico'
 
 const goalSchema = z.object({
 	goal: z.number({ invalid_type_error: 'La meta es requerida' }).min(1, 'La meta debe ser mayor a 0'),
@@ -192,6 +192,7 @@ export default function CreateGoalDialog({
 		} catch (err) {
 			// Si algunas metas fallaron ya se dijo cuáles; el diálogo sigue abierto para reintentar (las creadas no se duplican).
 			if (err === ALGUNAS_FALLARON) return
+			if (noSeSupo(err)) return void toast({ title: t('errors.uncertainTitle'), description: t('errors.uncertain'), variant: 'destructive' })
 			toast({
 				title: isEditing ? t('errors.updateError') : t('errors.createError'),
 				variant: 'destructive',
@@ -229,7 +230,9 @@ export default function CreateGoalDialog({
 						}),
 					)
 					created++
-				} catch {
+				} catch (err) {
+					// No se supo de ésta: no se espera lo mismo por cada persona que falta. Repetir manda las mismas llaves (hz:fefe1a4f:D4).
+					if (noSeSupo(err)) throw err
 					errors++
 				}
 			}

@@ -47,7 +47,7 @@ import { useToast } from '@/hooks/use-toast'
 import type { CommissionCalcType, CommissionOverride } from '@/types/commission'
 import { ofreceTasaPorPersona } from '../tasaDelEsquema'
 import { diaEnLaSede, finDelDiaEnLaSede, inicioDelDiaEnLaSede, useZonaDeLaSede } from '../fechasDeVigencia'
-import { useEnvioUnico, type Paso } from '../envioUnico'
+import { noSeSupo, type Paso, useEnvioUnico } from '../envioUnico'
 import { cn } from '@/lib/utils'
 
 const createOverrideSchema = z.object({
@@ -160,6 +160,7 @@ export default function CreateOverrideDialog({
 		try {
 			await envio.enviar(`excepcion:${configId}:${override?.id ?? ''}:${JSON.stringify(data)}`, paso => guardar(data, paso))
 		} catch (error: any) {
+			if (noSeSupo(error)) return void toast({ title: t('errors.uncertainTitle'), description: t('errors.uncertain'), variant: 'destructive' })
 			toast({
 				title: isEditing ? t('errors.updateError') : t('errors.createError'),
 				description: error.response?.data?.message || tCommon('common.error'),

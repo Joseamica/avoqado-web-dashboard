@@ -74,6 +74,7 @@ vi.mock('@/hooks/useStaffPay', () => ({
   useStaffPayAccess: (enabled?: boolean) => m.access(enabled),
   useClassPay: (...a: unknown[]) => m.pay(...a),
   useAdjustClass: () => ({ mutateAsync: m.adjust, isPending: false }),
+  useOlvidarPagoViejo: () => () => undefined,
   useClassDifference: (...a: unknown[]) => m.diff(...a),
   useStaffPayLevels: () => ({
     data: [

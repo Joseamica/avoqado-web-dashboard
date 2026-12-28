@@ -1,6 +1,6 @@
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { falloDeCarga } from '@/lib/falloDeCarga'
-import { PLAZO_CON_LLAVE } from '@/lib/respuestaDudosa'
+import { esRespuestaDudosa, PLAZO_CON_LLAVE } from '@/lib/respuestaDudosa'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -215,6 +215,12 @@ export default function PayLaterAging() {
       setSettleNotes('')
     },
     onError: (error: any) => {
+      if (esRespuestaDudosa(error)) {
+        // Quizá sí quedó (hz:fefe1a4f:D4): se relee la lista y la ventana sigue con sus notas.
+        queryClient.invalidateQueries({ queryKey: ['pay-later-aging', venueId] })
+        toast({ title: t('payLaterAging.settle.uncertainTitle'), description: t('payLaterAging.settle.uncertainDesc'), variant: 'destructive' })
+        return
+      }
       toast({
         title: t('payLaterAging.settle.errorTitle'),
         description: error.response?.data?.message || t('payLaterAging.settle.errorDesc'),

@@ -194,6 +194,22 @@ describe('ProductOptions — la biblioteca de opciones', () => {
     expect(screen.queryByRole('button', { name: 'biblioteca.nueva' })).not.toBeInTheDocument()
   })
 
+  // hz:fefe1a4f:D4 (Codex r7 #8): se cerraba antes de releer; reabrirla con la lista vieja y guardar borraba la talla recién agregada (el PUT reemplaza todas).
+  it('🔴 al guardar, la ventana espera a que la lista ya traiga lo guardado', async () => {
+    let soltar: (v: unknown) => void = () => undefined
+    pintar()
+    fireEvent.click(await screen.findByText('Talla'))
+    const nombre = await screen.findByLabelText('biblioteca.nombre')
+    fireEvent.change(nombre, { target: { value: 'Tallas' } })
+    svc.listOptionLibrary.mockReturnValue(new Promise(r => (soltar = r)))
+    fireEvent.click(screen.getByText('biblioteca.guardar'))
+    await waitFor(() => expect(svc.listOptionLibrary).toHaveBeenCalledTimes(2))
+    expect(screen.getByLabelText('biblioteca.nombre')).toBeInTheDocument()
+    soltar(pagina([opcion('o1', 'Tallas', ['S', 'M'])]))
+    await waitFor(() => expect(screen.queryByLabelText('biblioteca.nombre')).not.toBeInTheDocument())
+    expect(await screen.findByText('Tallas')).toBeInTheDocument()
+  })
+
   it('un error al guardar se avisa en español y la lista se vuelve a leer (el primer intento pudo aplicarse)', async () => {
     svc.createLibraryOption.mockRejectedValue({ response: { status: 400, data: { message: 'Ya existe una opción con el nombre "Medida"' } } })
     pintar()

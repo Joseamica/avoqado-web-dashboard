@@ -73,6 +73,23 @@ describe('RH: capa de datos', () => {
       expect(listo).not.toHaveBeenCalled()
       await act(() => vi.advanceTimersByTimeAsync(200))
       expect(listo).toHaveBeenCalled()
+      expect(result.current.lista.data).toBeUndefined()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  // El diálogo sigue abierto con lo escrito: si la ficha de atrás se quedara en «Cargando…», se lo llevaría.
+  it('si asignar falla, la lista vieja se queda aunque releer tarde', async () => {
+    m.assign.mockRejectedValue({ response: { status: 409 } })
+    m.positions.mockResolvedValueOnce({ data: [], total: 1, hasMore: false }).mockReturnValue(new Promise(() => undefined))
+    const { result } = montar(() => ({ lista: usePositions(), asignar: useAssignPosition() }))
+    await waitFor(() => expect(result.current.lista.data?.total).toBe(1))
+    vi.useFakeTimers()
+    try {
+      void result.current.asignar.mutateAsync({ staffId: 's1', body: { positionId: 'p1' } }).catch(() => undefined)
+      await act(() => vi.advanceTimersByTimeAsync(30_000))
+      expect(result.current.lista.data?.total).toBe(1)
     } finally {
       vi.useRealTimers()
     }

@@ -20,9 +20,10 @@ export const PLAZO_DE_CANCELAR_CLASE = { timeout: 35_000, repetible: false } as 
 /**
  * Lo que lleva su propia llave (el SERVIDOR reconoce si llega dos veces). Sin plazo, una conexión abierta que nunca contesta dejaba la ventana en
  * «Guardando…» para siempre, y mientras guarda no se deja cerrar (hz:fefe1a4f:D4). Al vencer, la pantalla dice que no se supo y repetir lleva la misma
- * llave. Va arriba de los 40 s que puede durar la transacción más larga de estas rutas (30 s, más 10 s esperando conexión).
+ * llave: nunca que falló, porque el SERVIDOR puede seguir (reintenta sus transacciones). Es por petición: si la conexión se corta antes, `api.ts` la repite
+ * una vez con otro plazo igual.
  */
 export const PLAZO_CON_LLAVE = { timeout: 45_000 } as const
 
-/** Cerrar el periodo de pago: su transacción en el SERVIDOR puede tardar 120 s (`TIMEOUT_CIERRE_MS`). Repetirlo no cierra dos veces. */
+/** Cerrar el periodo de pago: UN intento del SERVIDOR puede tardar 120 s (`TIMEOUT_CIERRE_MS`), y puede reintentar. Repetirlo no cierra dos veces. */
 export const PLAZO_DE_CERRAR_PERIODO = { timeout: 125_000, repetible: true } as const

@@ -6,9 +6,10 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PagoDeClaseDto } from '@/types/staffPay'
+import { useClassPay } from '@/hooks/useStaffPay'
 import { AjustePagoClaseModal } from '../components/AjustePagoClaseModal'
 
-const m = vi.hoisted(() => ({ adjust: vi.fn(), toast: vi.fn() }))
+const m = vi.hoisted(() => ({ adjust: vi.fn(), classPay: vi.fn(), toast: vi.fn() }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string, o?: unknown) => (o ? `${k}:${JSON.stringify(o)}` : k) }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: m.toast }) }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
@@ -26,7 +27,9 @@ vi.mock('@/components/ui/full-screen-modal', () => ({
       </div>
     ) : null,
 }))
-vi.mock('@/services/staffPay.service', () => ({ staffPayService: { adjustClass: (...a: unknown[]) => m.adjust(...a) } }))
+vi.mock('@/services/staffPay.service', () => ({
+  staffPayService: { adjustClass: (...a: unknown[]) => m.adjust(...a), classPay: (...a: unknown[]) => m.classPay(...a) },
+}))
 
 const ACTUAL = {
   classSessionId: 'c1',
@@ -88,5 +91,45 @@ describe('ajustar el pago de una clase sin red (C5)', () => {
     await waitFor(() => expect(m.adjust).toHaveBeenCalledTimes(1))
     await waitFor(() => expect(onClose).toHaveBeenCalled())
     expect(m.toast).toHaveBeenCalledWith({ title: 'adjust.saved' })
+  })
+})
+
+// hz:fefe1a4f:D4 (Codex r7 #1 y #5): decía «Algo salió mal» de algo que quizá sí se guardó, y al reabrir con lo viejo el siguiente ajuste lo borraba.
+describe('ajustar el pago de una clase sin respuesta', () => {
+  function Ficha({ onClose }: { onClose: () => void }) {
+    const { data } = useClassPay('c1')
+    return (
+      <>
+        <p>{data ? 'ficha' : 'cargando'}</p>
+        <AjustePagoClaseModal sessionId="c1" actual={ACTUAL} modo="monto" onClose={onClose} />
+      </>
+    )
+  }
+  it('🔴 dice que no se supo, repetir lleva la misma llave, y salir quita de la pantalla la ficha vieja', async () => {
+    m.classPay.mockResolvedValueOnce(ACTUAL).mockReturnValue(new Promise(() => undefined))
+    m.adjust.mockRejectedValue(Object.assign(new Error('timeout of 45000ms exceeded'), { code: 'ECONNABORTED' }))
+    const onClose = vi.fn()
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
+        <Ficha onClose={onClose} />
+      </QueryClientProvider>,
+    )
+    await screen.findByText('ficha')
+    fireEvent.change(screen.getByLabelText('adjust.amount'), { target: { value: '500' } })
+    fireEvent.change(screen.getByLabelText('adjust.reason'), { target: { value: 'Cubrió una clase' } })
+    const guardar = () => fireEvent.click(screen.getByRole('button', { name: 'adjust.save' }))
+    guardar()
+    expect(await screen.findByText('manualAdjust.uncertain')).toBeInTheDocument()
+    expect(m.toast).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'errors.generic' }))
+    expect(screen.getByLabelText('adjust.amount')).toHaveValue(500)
+    guardar()
+    await waitFor(() => expect(m.adjust).toHaveBeenCalledTimes(2))
+    const llave = (i: number) => (m.adjust.mock.calls[i][2] as { clientKey: string }).clientKey
+    expect(llave(1)).toBe(llave(0))
+    await screen.findByText('manualAdjust.uncertain')
+    expect(screen.getByText('ficha')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'cerrar-ventana' }))
+    expect(onClose).toHaveBeenCalled()
+    expect(await screen.findByText('cargando')).toBeInTheDocument()
   })
 })
