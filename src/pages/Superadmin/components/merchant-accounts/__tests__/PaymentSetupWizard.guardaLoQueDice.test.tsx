@@ -137,7 +137,10 @@ vi.mock('../wizard-steps/MerchantStep', () => ({
       cuenta creada y conectada
     </button>,
     ...allMerchants.flatMap((m: any) => [
-      <button key={m.id} onClick={() => dispatch({ type: 'SET_PRIMARY_MERCHANT', merchant: { mode: 'existing', merchantId: m.id, merchant: m } })}>
+      <button
+        key={m.id}
+        onClick={() => dispatch({ type: 'SET_PRIMARY_MERCHANT', merchant: { mode: 'existing', merchantId: m.id, merchant: m } })}
+      >
         principal {m.id}
       </button>,
       <button
@@ -479,7 +482,11 @@ describe('Wizard de Pagos · costos de las tres cuentas', () => {
     fireEvent.change(await debitoDe('Cuenta 3'), { target: { value: '2.1' } })
     await guardar()
     expect(hechas('updateProviderCostStructure')).toEqual([
-      ['updateProviderCostStructure', 'cs-2', expect.objectContaining({ debitRate: expect.closeTo(0.019, 10), includesTax: false, taxRate: 0.16 })],
+      [
+        'updateProviderCostStructure',
+        'cs-2',
+        expect.objectContaining({ debitRate: expect.closeTo(0.019, 10), includesTax: false, taxRate: 0.16 }),
+      ],
     ])
     expect(hechas('createProviderCostStructure')).toEqual([
       ['createProviderCostStructure', expect.objectContaining({ merchantAccountId: 'acc-3', debitRate: expect.closeTo(0.021, 10) })],
@@ -686,7 +693,12 @@ describe('Wizard de Pagos · plazos por tarjeta', () => {
 
   // Codex r1, H11-H12.
   it('H11: al cambiar la principal enseña los plazos de ESA cuenta y sólo escribe lo que se cambió', async () => {
-    red.plazos['acc-3'] = PLAZOS.map(p => ({ ...p, settlementDayType: 'CALENDAR_DAYS', cutoffTime: '18:00', cutoffTimezone: 'America/Tijuana' }))
+    red.plazos['acc-3'] = PLAZOS.map(p => ({
+      ...p,
+      settlementDayType: 'CALENDAR_DAYS',
+      cutoffTime: '18:00',
+      cutoffTimezone: 'America/Tijuana',
+    }))
     await abrir()
     fireEvent.click(screen.getByRole('button', { name: 'sólo acc-3' }))
     await ir('Liquidación')
@@ -697,7 +709,13 @@ describe('Wizard de Pagos · plazos por tarjeta', () => {
       expect.objectContaining({
         merchantAccountId: 'acc-3',
         configs: [
-          { cardType: 'DEBIT', settlementDays: 6, settlementDayType: 'CALENDAR_DAYS', cutoffTime: '18:00', cutoffTimezone: 'America/Tijuana' },
+          {
+            cardType: 'DEBIT',
+            settlementDays: 6,
+            settlementDayType: 'CALENDAR_DAYS',
+            cutoffTime: '18:00',
+            cutoffTimezone: 'America/Tijuana',
+          },
         ],
       }),
     ])
@@ -826,7 +844,10 @@ describe('Wizard de Pagos · otra persona lo cambió mientras estaba abierto', (
     await ir('Costos')
     fireEvent.change(await debitoDe('Cuenta 2'), { target: { value: '2.4' } })
     red.sinRed = true
-    expect((await guardar()).description).toMatch(/^Falló la revisión antes de guardar \(no se guardó nada\):/)
+    expect(await guardar()).toMatchObject({
+      title: 'No se guardó nada',
+      description: expect.stringMatching(/^No pudimos revisar lo que hay ahora/),
+    })
     expect(red.llamadas).toEqual([])
   })
 

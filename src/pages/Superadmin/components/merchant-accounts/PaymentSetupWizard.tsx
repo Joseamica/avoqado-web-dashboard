@@ -670,8 +670,7 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
     const conservan: string[] = []
     const leido = cargado.current
     const { asignadas, plazos } = leido
-    const REVISION = 'la revisión antes de guardar (no se guardó nada)'
-    let guardando = 'la configuración' // qué se estaba mandando, para decirlo si falla
+    let guardando: string | null = null // qué se estaba mandando, para decirlo si falla; `null` = todavía nada
     try {
       const primary = state.merchants.primary
 
@@ -712,14 +711,13 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
             throw new AlguienLoCambio()
           }
         }
-        guardando = REVISION
         const proveedores = await paymentProviderAPI.getAllPaymentProviders()
 
         // 1. Create/update OrganizationPaymentConfig FIRST, through the position lock (tarifa al comercio, paso 1): if the
         // server asks to confirm and the operator cancels (or it fails), NOTHING else is written — no terminal is touched.
         await run(
           async pc => {
-            guardando = REVISION
+            guardando = null
             await nadieLoCambio() // también al confirmar: el diálogo pudo quedarse abierto un buen rato (Codex r5 #1)
             guardando = 'las cuentas de la organización'
             return setOrganizationPaymentConfig(context.organizationId, {
@@ -970,12 +968,14 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
       toast({
         variant: 'destructive',
         duration: 20_000,
-        title: 'Error al guardar',
-        description: [
-          `Falló ${guardando}: ${serverMessage(error, 'el servidor no confirmó si se guardó')}`,
-          ...sinAsignar.map(f => f.texto),
-          'Volvemos a leer lo que sí quedó guardado: revísalo y captura otra vez lo que falte.',
-        ].join('. '),
+        title: guardando ? 'Error al guardar' : 'No se guardó nada',
+        description: guardando
+          ? [
+              `Falló ${guardando}: ${serverMessage(error, 'el servidor no confirmó si se guardó')}`,
+              ...sinAsignar.map(f => f.texto),
+              'Volvemos a leer lo que sí quedó guardado: revísalo y captura otra vez lo que falte.',
+            ].join('. ')
+          : 'No pudimos revisar lo que hay ahora antes de guardar. Volvemos a leerlo: captura otra vez lo tuyo.',
       })
       releerTodo()
       invalidarLasDemas()
