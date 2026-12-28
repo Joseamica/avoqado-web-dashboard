@@ -1038,6 +1038,8 @@
       "startMinute_AggregatorCapacityRule": "Time (minutes after midnight)",
       "scope_AggregatorCapacityRule": "Applies to",
       "scope_Discount": "Applies to",
+      "tope_Discount": "Maximum amount (MXN)",
+      "compReason": "Comp reason",
       "maxUsesPerCustomer": "Maximum uses per customer",
       "maxTotalUses": "Maximum total uses",
       "maxUses": "Maximum uses",

@@ -4,9 +4,9 @@ import { detailValueOf, toDetailRows } from '../formatActivity'
 
 // hz:bbceb700:D11 — los nombres de los datos ya se leían en español (D8), pero los valores salían en código:
 // «Unidad: KILOGRAM», «Motivo: DROPPED», «Hecho sin internet: true».
-const filas = (entidad: string, data: Record<string, unknown>) => {
+const renglones = (entidad: string, data: Record<string, unknown>) => {
   const t = i18n.getFixedT(i18n.language, 'organization') as unknown as (k: string, o?: Record<string, unknown>) => string
-  const rows = toDetailRows(
+  return toDetailRows(
     data,
     key => {
       const full = `activityLog.detailKeys.${key}`
@@ -16,8 +16,9 @@ const filas = (entidad: string, data: Record<string, unknown>) => {
     word => t(`activityLog.words.${word}`),
     detailValueOf(t, entidad),
   )
-  return Object.fromEntries(rows.map(r => [r.key, r.value]))
 }
+const filas = (entidad: string, data: Record<string, unknown>) =>
+  Object.fromEntries(renglones(entidad, data).map(r => [r.key, r.value]))
 
 const ID = 'cmx9tv3rs004uwaplusmb9w42'
 
@@ -127,6 +128,40 @@ describe('bitácora: los valores se leen sin códigos', () => {
     expect(filas('Discount', { changes }).changes).toBe(leido)
     for (const scope of ['ORDER', 'ITEM', 'CATEGORY', 'MODIFIER', 'MODIFIER_GROUP', 'CUSTOMER_GROUP', 'QUANTITY'])
       expect(filas('Discount', { scope }).scope).not.toBe(scope)
+    await i18n.changeLanguage('es')
+  })
+
+  // hz:2eb4740a:D1 — `DISCOUNT_DELETED` guarda cómo era el descuento, con las llaves en el orden en que las devuelve Postgres.
+  it.each([
+    [
+      'es',
+      'Nombre: Martes | Monto máximo (MXN): 200 | Tipo: Porcentaje | Se aplica a: Orden Completa | Valor: 10 | ' +
+        'Razón de cortesía: Cliente frecuente | Requiere aprobación: Sí',
+      ['Porcentaje', 'Monto Fijo', 'Cortesía'],
+    ],
+    [
+      'en',
+      'Name: Martes | Maximum amount (MXN): 200 | Type: Percentage | Applies to: Entire Order | Value: 10 | ' +
+        'Comp reason: Cliente frecuente | Requires approval: Yes',
+      ['Percentage', 'Fixed Amount', 'Comped'],
+    ],
+  ])('un descuento borrado dice cómo era, sin nombres de programa (%s)', async (idioma, leido, tipos) => {
+    await i18n.changeLanguage(idioma)
+    const borrado = {
+      name: 'Martes',
+      tope: 200,
+      type: 'PERCENTAGE',
+      scope: 'ORDER',
+      value: 10,
+      compReason: 'Cliente frecuente',
+      requiresApproval: true,
+    }
+    expect(
+      renglones('Discount', borrado)
+        .map(r => `${r.label}: ${r.value}`)
+        .join(' | '),
+    ).toBe(leido)
+    expect(['PERCENTAGE', 'FIXED_AMOUNT', 'COMP'].map(type => filas('Discount', { type }).type)).toEqual(tipos)
     await i18n.changeLanguage('es')
   })
 
