@@ -27,9 +27,18 @@ import { llaveNueva } from './llaveDeEnvio'
 
 const PANEL = '/api/v1/dashboard/'
 const CERRAR = `${PANEL}envios/cerrar`
-/** Ponen cookies, son del asistente o sólo calculan. `envioUnicoGuard.test.ts` del SERVIDOR vigila que lo demás pase por el número. */
-const FUERA =
-  /^\/api\/v1\/dashboard\/(auth|assistant)\/|\/impersonation\/|\/(preview|preview-all|simulate|calculate-points|calculate-discount)$/
+/**
+ * Ponen cookies, son del asistente, sólo leen o calculan, o salen sin que nadie los pida (el avance del recorrido, el borrador de una respuesta).
+ * Censo de los 546 POST del panel, 28-dic. `envioUnicoGuard.test.ts` del SERVIDOR vigila que lo demás pase por el número.
+ */
+const FUERA = new RegExp(
+  [
+    '^/api/v1/dashboard/(auth|assistant)/',
+    '/(impersonation|onboarding-state)/',
+    '/((proration-)?preview|preview-all|migrate-preflight|simulate|calculate-(points|discount)|generate-response)$',
+    '/(commissions/batch|market-benchmark/bulk|shopify-file/proposals|setup-intent|tarjeta/preparar)$',
+  ].join('|'),
+)
 const ESCRITURAS = ['post', 'put', 'patch', 'delete']
 
 const SOLTAR_MS = 45_000
@@ -59,7 +68,7 @@ interface Pendiente {
   desde: number
   /** Se perdió una respuesta: hay que averiguar. */
   perdido: boolean
-  /** Lo que la pantalla espera sin saber nada: 45 s, o lo que tarde en subir un cuerpo muy grande. */
+  /** Lo que la pantalla espera si nadie contesta nada: 45 s, o lo que tarde en subir un cuerpo muy grande. */
   espera: number
   /** Hubo al menos un corte (no sólo lentitud). */
   corte: boolean
@@ -82,17 +91,19 @@ interface Opciones {
   base: AxiosRequestConfig
   traeProteccion: (config: InternalAxiosRequestConfig) => boolean
   alcanzable: (si: boolean) => void
+  /** Un 401 al averiguar un guardado cuya pantalla ya no espera: nadie más se va a enterar. */
+  sinSesion: (r: AxiosResponse) => void
 }
 
 const espera = (ms: number) => new Promise<void>(listo => setTimeout(listo, ms))
 const direccion = (config: AxiosRequestConfig) => new URL(axios.getUri(config), window.location.origin)
 const encabezado = (r: AxiosResponse, nombre: string) => AxiosHeaders.from(r.headers as AxiosHeaders).get(nombre) as string | undefined
 
-export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable }: Opciones) {
+export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, sinSesion }: Opciones) {
   const pendientes = new Set<Pendiente>()
   const alCambiar = new Set<() => void>()
   const interesados = new Set<(d: Desenlace) => void>()
-  const alFallar = new Set<(mensaje: string) => void>()
+  const alFallar = new Set<(mensaje: string, motivo: Motivo) => void>()
   const alIntentar = new Set<(lugar: string) => void>()
   /** ¿El SERVIDOR sabe de números? Lo dice en cada respuesta de `/dashboard`. */
   let avisa = false
@@ -108,10 +119,12 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable }
 
   function falla(motivo: Motivo, config: InternalAxiosRequestConfig): AxiosError {
     const message = i18n.t(`guardado.${motivo}`)
-    alFallar.forEach(fn => fn(message))
+    alFallar.forEach(fn => fn(message, motivo))
     const data = { code: `GUARDADO_${motivo}`, message }
-    const response = { status: 503, statusText: '', headers: {}, config, data } as AxiosResponse
-    return new AxiosError(message, AxiosError.ERR_BAD_RESPONSE, config, undefined, response)
+    // «No se guardó» o «esto no se mandó» es un no; con las otras dos no se sabe, y muchas pantallas lo distinguen por el 5xx.
+    const status = motivo === 'POR_CONFIRMAR' || motivo === 'SIN_SABER' ? 503 : 424
+    const response = { status, statusText: '', headers: {}, config, data } as AxiosResponse
+    return new AxiosError(message, status === 503 ? AxiosError.ERR_BAD_RESPONSE : AxiosError.ERR_BAD_REQUEST, config, undefined, response)
   }
 
   function anotar() {
@@ -197,8 +210,10 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable }
       p.perdido = true
       notificar()
       // La sesión venció: no dice nada del guardado, pero la pantalla tiene que recibirlo para mandar a iniciar sesión.
-      if (typeof r !== 'string' && r.status === 401) soltar(p, r)
-      else if (edad(p) >= (p.enCurso && !p.corte ? SOLTAR_SIN_CORTE_MS : p.espera)) soltar(p)
+      if (typeof r !== 'string' && r.status === 401) {
+        if (p.soltado) sinSesion(r)
+        soltar(p, r)
+      } else if (edad(p) >= limite(p)) soltar(p)
     }
   }
 
@@ -209,6 +224,9 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable }
     headers: new AxiosHeaders({ 'Idempotency-Key': p.numero }),
     timeout: PLAZO_DE_LA_PREGUNTA_MS,
   })
+
+  /** Si se cortó, no está subiendo nada: el tiempo de más de un cuerpo grande ya no aplica. */
+  const limite = (p: Pendiente) => (p.corte ? SOLTAR_MS : p.enCurso ? SOLTAR_SIN_CORTE_MS : p.espera)
 
   function soltar(p: Pendiente, r?: AxiosResponse) {
     if (p.soltado) return
@@ -265,8 +283,7 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable }
     alIntentar.forEach(fn => fn(lugar))
     const relojes = [
       setTimeout(notificar, TARDA_MS),
-      setTimeout(() => (p.corte || !p.enCurso) && soltar(p), p.espera),
-      setTimeout(() => soltar(p), SOLTAR_SIN_CORTE_MS),
+      ...[SOLTAR_MS, p.espera, SOLTAR_SIN_CORTE_MS].map(ms => setTimeout(() => ms >= limite(p) && soltar(p), ms)),
     ]
     p.fin = seguir(p, config).finally(() => {
       relojes.forEach(clearTimeout)
@@ -337,7 +354,7 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable }
       return () => void alCambiar.delete(fn)
     },
     /** Lo que se le contestó a una pantalla cuyo guardado se perdió. */
-    alFallar: (fn: (mensaje: string) => void) => {
+    alFallar: (fn: (mensaje: string, motivo: Motivo) => void) => {
       alFallar.add(fn)
       return () => void alFallar.delete(fn)
     },
@@ -369,15 +386,22 @@ const plazo = ({ data }: InternalAxiosRequestConfig) => PLAZO_DEL_INTENTO_MS + (
 
 const esHtml = (r: AxiosResponse) => /text\/html/i.test(encabezado(r, 'content-type') ?? '')
 
-/** Un 207 contesta 2xx con `success: false`: llegó, pero no todo salió. */
+/** Donde el SERVIDOR cuenta lo que no hizo, aunque conteste 2xx: una lista con algo o un número mayor que cero (censo del 28-dic). */
+const SIN_HACER = ['skipped', 'errors', 'failed', 'duplicates']
+const algoSinHacer = (o: unknown) =>
+  !!o &&
+  typeof o === 'object' &&
+  SIN_HACER.some(k => ((v: unknown) => (Array.isArray(v) ? v.length : typeof v === 'number' && v) > 0)((o as any)[k]))
+
+/** Llegó, ¿pero salió todo? Un 207 y las altas de varios a la vez contestan 2xx con algo que no se hizo. */
 function comoSalio(r: AxiosResponse): { bien: boolean; mensaje?: string } {
-  let cuerpo: { message?: unknown; success?: unknown } | null = null
+  let cuerpo: { message?: unknown; success?: unknown; data?: unknown } | null = null
   try {
     cuerpo = JSON.parse(String(r.data)) as typeof cuerpo
   } catch {
     // Sin cuerpo, o no es JSON: manda el status.
   }
-  const bien = r.status < 400 && cuerpo?.success !== false
+  const bien = r.status < 400 && cuerpo?.success !== false && !algoSinHacer(cuerpo) && !algoSinHacer(cuerpo?.data)
   return { bien, mensaje: !bien && typeof cuerpo?.message === 'string' ? cuerpo.message : undefined }
 }
 

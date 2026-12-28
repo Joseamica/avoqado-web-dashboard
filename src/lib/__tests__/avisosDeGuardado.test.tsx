@@ -16,7 +16,7 @@ vi.unmock('react-i18next')
 const m = vi.hoisted(() => ({
   tarda: false,
   cambia: () => undefined as void,
-  falla: (_mensaje: string) => undefined as void,
+  falla: (_mensaje: string, _motivo?: string) => undefined as void,
   sabe: (_d: Desenlace) => undefined as void,
   intenta: (_lugar: string) => undefined as void,
 }))
@@ -146,6 +146,15 @@ describe('al saberse en qué quedó', () => {
     expect(avisos()).toEqual([])
   })
 
+  // Codex código r2 #7: los avisos fijos de otras pantallas (p. ej. «Guardaste otra zona horaria. Recarga») siguen con el tope de siempre.
+  it('un aviso fijo de otra pantalla, cinco veces: no se amontona', async () => {
+    act(() => {
+      for (let i = 0; i < 5; i++) toast({ title: 'Guardaste otra zona horaria', duration: Infinity })
+    })
+    await saberse({ tipo: 'cerrado' })
+    expect(avisos()).toHaveLength(3)
+  })
+
   it('lo que la persona ya cerró no se vuelve a contar', async () => {
     await saberse({ tipo: 'cerrado' })
     fireEvent.click(screen.getByRole('button'))
@@ -179,6 +188,29 @@ describe('lo que está en pantalla se pone al día', () => {
     const o = lista()
     guardado.push('Nuevo')
     sabe('hecho')
+    await pasan(5000)
+    expect(o.getCurrentResult().data).toEqual(['Nuevo'])
+  })
+
+  // Codex código r2 #3: la lectura sigue sin nadie mirando, y su foto vieja se daba por buena al regresar.
+  it('🔴 salió de la lista mientras se cargaba: al regresar ve lo guardado', async () => {
+    const o = lista()
+    guardado.push('Nuevo')
+    sabe('hecho')
+    await pasan(100)
+    o.destroy()
+    await pasan(5000)
+    const otraVez = new QueryObserver(qc, { ...o.options, staleTime: 30_000 })
+    otraVez.subscribe(() => undefined)
+    await pasan(2000)
+    expect(otraVez.getCurrentResult().data).toEqual(['Nuevo'])
+  })
+
+  it('la pantalla dijo «no sabemos si se guardó. Revísalo»: lo que ve para revisarlo es lo de ahora', async () => {
+    const o = lista()
+    await pasan(2000)
+    guardado.push('Nuevo')
+    m.falla('No sabemos si se guardó.', 'SIN_SABER')
     await pasan(5000)
     expect(o.getCurrentResult().data).toEqual(['Nuevo'])
   })

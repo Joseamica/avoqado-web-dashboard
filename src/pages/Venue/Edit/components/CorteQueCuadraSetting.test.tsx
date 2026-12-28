@@ -124,8 +124,12 @@ describe('CorteQueCuadraSetting', () => {
     expect(screen.getByText('edit.corteQueCuadra.readOnly')).toBeInTheDocument()
   })
 
-  it('P1 r8 #6: sin respuesta (se perdió la conexión) no dice «no se guardó» y vuelve a leer lo guardado', async () => {
-    mockPut.mockRejectedValueOnce(new Error('Network Error'))
+  // La segunda es como llega desde que el panel averigua solo si se guardó (hz:dffff673:D9).
+  it.each([
+    new Error('Network Error'),
+    { response: { status: 503, data: { code: 'GUARDADO_POR_CONFIRMAR', message: 'No pudimos confirmar si se guardó.' } } },
+  ])('P1 r8 #6: sin respuesta (se perdió la conexión) no dice «no se guardó» y vuelve a leer lo guardado', async error => {
+    mockPut.mockRejectedValueOnce(error)
     const { invalidateSpy } = renderSetting(false)
 
     fireEvent.click(screen.getByRole('switch', { name: 'edit.corteQueCuadra.switchLabel' }))

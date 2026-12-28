@@ -3,9 +3,10 @@
  * que hace el de verdad (`envioUnico.middleware.ts`): aparta cada número, contesta lo ya contestado y cierra los que no llegaron. Lo que se cuenta
  * al final de cada caso es `servidor.hechas`: cuántas veces se guardó de verdad.
  */
-import axios, { AxiosError, AxiosHeaders, type InternalAxiosRequestConfig } from 'axios'
+import axios, { AxiosError, AxiosHeaders, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { crearGuardadoSeguro, type Desenlace } from '../guardadoSeguro'
+import { guardadoSinConfirmar } from '../sinRespuestaClara'
 
 const DESCUENTOS = '/api/v1/dashboard/venues/v1/discounts'
 const CERRAR = '/api/v1/dashboard/envios/cerrar'
@@ -98,12 +99,14 @@ let seguro: ReturnType<typeof crearGuardadoSeguro>
 let api: ReturnType<typeof axios.create>
 let sabidos: Desenlace[]
 let alcanzable: ReturnType<typeof vi.fn<(si: boolean) => void>>
+let sinSesion: ReturnType<typeof vi.fn<(r: AxiosResponse) => void>>
 let abiertos = 0
 let vivo = 0
 
 const abrirPanel = ({ otraPestana = false } = {}) => {
   const suyos: Desenlace[] = (sabidos = [])
   alcanzable = vi.fn()
+  sinSesion = vi.fn()
   if (!otraPestana) vivo = ++abiertos // al recargar, lo que hacía la página anterior muere con ella
   const yo = vivo
   seguro = crearGuardadoSeguro({
@@ -111,6 +114,7 @@ const abrirPanel = ({ otraPestana = false } = {}) => {
     base: { withCredentials: true },
     traeProteccion: config => !!AxiosHeaders.from(config.headers).get('Idempotency-Key'),
     alcanzable,
+    sinSesion,
   })
   seguro.alSaberse(d => suyos.push(d))
   api = axios.create({ adapter: seguro.adaptador })
@@ -244,6 +248,7 @@ describe('más de 45 s sin saber', () => {
     expect(g.lista).toBe(false)
     await pasan(2)
     expect(g.error.response).toMatchObject({ status: 503, data: { code: 'GUARDADO_POR_CONFIRMAR' } })
+    expect(guardadoSinConfirmar(g.error)).toBe(true)
     expect(seguro.estado().pendiente).toBe(true)
   }
 
@@ -267,6 +272,22 @@ describe('más de 45 s sin saber', () => {
     servidor.red = true
     await pasan(6)
     expect(sabidos[1]).toMatchObject({ tipo: 'hecho', bien: false })
+  })
+
+  // Codex código r2 #5: contestan 2xx aunque no hicieran nada. El panel sí tiene con qué saberlo.
+  it.each([
+    ['agrupar familias', '{"success":true,"data":{"applied":[],"skipped":[{"reason":"x"}]}}', false],
+    ['clases que se repiten', '{"count":0,"skipped":3}', false],
+    ['subir un archivo', '{"success":true,"created":4,"errors":["fila 5"]}', false],
+    ['subir un archivo con repetidos', '{"success":true,"created":4,"duplicates":["8952"],"errors":[]}', false],
+    ['todo entró', '{"success":true,"data":{"applied":[1],"skipped":[]},"errors":[],"failed":0}', true],
+    ['un texto que se llama igual', '{"skipped":"no_overage","failed":false}', true],
+  ])('%s: dice si algo no se hizo', async (_que, data, bien) => {
+    await cortar('pierde-la-respuesta')
+    for (const n of servidor.numeros.values()) n.data = data
+    servidor.red = true
+    await pasan(6)
+    expect(sabidos).toMatchObject([{ tipo: 'hecho', bien }])
   })
 
   it('no había llegado: dice que no se guardó y NO lo manda por su cuenta', async () => {
@@ -326,6 +347,33 @@ describe('más de 45 s sin saber', () => {
     expect(g.error.response.data.code).toBe('GUARDADO_POR_CONFIRMAR')
   })
 
+  // Codex código r2 #6: ese tiempo de más es para lo que sigue subiendo. Si se cortó, no está subiendo nada.
+  it('un cuerpo grande y se corta el internet: también 45 s, y después sólo pregunta', async () => {
+    servidor.guion = Array<Paso>(20).fill('no-llega')
+    const g = crear('x'.repeat(600 * 1024))
+    await pasan(46)
+    expect(g.error.response.data.code).toBe('GUARDADO_POR_CONFIRMAR')
+    const antes = servidor.recibidas.length
+    await pasan(20)
+    expect(servidor.recibidas.slice(antes).map(r => r.url)).toEqual([CERRAR])
+    expect(servidor.hechas).toHaveLength(0)
+  })
+
+  // Codex código r2 #4: el 401 se tiraba, y al tocar «Guardar» otra vez salía «todavía se está guardando».
+  it('vuelve la red y la sesión ya venció: manda a iniciar sesión, y al entrar dice si llegó', async () => {
+    await cortar('pierde-la-respuesta')
+    servidor.vencida = true
+    servidor.red = true
+    await pasan(6)
+    expect(sinSesion).toHaveBeenCalledWith(expect.objectContaining({ status: 401, data: '{"message":"Sesión vencida"}' }))
+    expect(sabidos).toEqual([])
+    abrirPanel()
+    servidor.vencida = false
+    void api.get('/api/v1/dashboard/venues/v1')
+    await pasan(2)
+    expect(sabidos).toMatchObject([{ tipo: 'hecho', bien: true }])
+  })
+
   it('a las 23 h ya no pregunta: dice que no sabe', async () => {
     await cortar('pierde-la-respuesta')
     await pasan(23 * 3600)
@@ -341,8 +389,19 @@ describe('no manda otra vez lo que ya no corresponde', () => {
     const apagar = crear('apagar', '/api/v1/dashboard/venues/v1/x/apagar')
     await pasan(3)
     expect(apagar.valor).toMatchObject({ status: 201 })
-    expect(prender.error.response).toMatchObject({ status: 503, data: { code: 'GUARDADO_NO_LLEGO' } })
+    expect(prender.error.response).toMatchObject({ status: 424, data: { code: 'GUARDADO_NO_LLEGO' } })
     expect(servidor.hechas).toHaveLength(1)
+  })
+
+  // Codex código r2 #1: abrir «Pagos» lee las comisiones con un POST, y eso contaba como otro guardado.
+  it('lo que sólo lee, aunque sea un POST, no le quita el turno', async () => {
+    servidor.guion = ['no-llega', 'bien', 'no-llega', 'bien']
+    const g = crear()
+    await pasan(0.5)
+    void crear('ids', '/api/v1/dashboard/venues/v1/payments/commissions/batch')
+    await pasan(5)
+    expect(g.valor).toMatchObject({ status: 201 })
+    expect(servidor.hechas.filter(h => h.includes(DESCUENTOS))).toHaveLength(1)
   })
 
   it('entró otra persona en otra pestaña, y este panel no lo sabe: no se hace a su nombre', async () => {
@@ -380,7 +439,7 @@ describe('guardar otra vez en el mismo lugar', () => {
     const dos = crear('SKU-2')
     await pasan(3)
     expect(uno.valor).toMatchObject({ status: 201 })
-    expect(dos.error.response).toMatchObject({ status: 503, data: { code: 'GUARDADO_ANTERIOR_LLEGO' } })
+    expect(dos.error.response).toMatchObject({ status: 424, data: { code: 'GUARDADO_ANTERIOR_LLEGO' } })
     expect(servidor.hechas).toHaveLength(1)
     const tres = crear('SKU-3')
     await pasan(1)
@@ -409,7 +468,9 @@ describe('guardar otra vez en el mismo lugar', () => {
     const antes = servidor.recibidas.length
     const dos = crear()
     await pasan(9)
-    expect(dos.error.response).toMatchObject({ status: 503, data: { code: 'GUARDADO_SIN_CONEXION' } })
+    expect(dos.error.response).toMatchObject({ status: 424, data: { code: 'GUARDADO_SIN_CONEXION' } })
+    // «No se mandó» es un no; «no sabemos» no lo es. Las pantallas que lo distinguen lo ven igual que hoy (Codex código r2 #2).
+    expect(guardadoSinConfirmar(dos.error)).toBe(false)
     expect(servidor.recibidas).toHaveLength(antes)
   })
 
@@ -554,6 +615,18 @@ describe('lo que sale igual que hoy', () => {
     ['el asistente', '/api/v1/dashboard/assistant/actions/confirm', {}, {}],
     ['una vista previa', '/api/v1/dashboard/venues/v1/customers/import/preview', {}, {}],
     ['fuera de /dashboard', '/api/v1/superadmin/venues', {}, {}],
+    // Censo del 28-dic: los POST que sólo leen, o que el panel manda sin que nadie los pida.
+    ...[
+      'venues/v1/payments/commissions/batch',
+      'venues/v1/inventory/market-benchmark/bulk',
+      'venues/v1/product-groups/shopify-file/proposals',
+      'venues/v1/features/f1/proration-preview',
+      'organizations/o1/terminals/t1/migrate-preflight',
+      'venues/v1/setup-intent',
+      'venues/v1/plan/tarjeta/preparar',
+      'reviews/r1/generate-response',
+      'venues/v1/onboarding-state/tour',
+    ].map((ruta): [string, string, object, object] => [ruta, `/api/v1/dashboard/${ruta}`, {}, {}]),
   ])('%s', async (_nombre, url, config, cuerpo) => {
     const g = siguiendo(api.post(url, cuerpo, config as any))
     await pasan(1)

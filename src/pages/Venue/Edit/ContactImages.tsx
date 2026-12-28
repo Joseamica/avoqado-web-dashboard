@@ -31,6 +31,7 @@ import { useForm, useWatch } from 'react-hook-form'
 import { useNavigate } from 'react-router-dom'
 import { z } from 'zod'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { guardadoSinConfirmar } from '@/lib/sinRespuestaClara'
 import { useTranslation } from 'react-i18next'
 import { useVenueEditActions } from '../VenueEditLayout'
 import Cropper from 'react-easy-crop'
@@ -115,12 +116,11 @@ function useGuardarImagen(
     enCamino.current = true
     mutacion.mutate(valor, {
       onSuccess: () => alTerminar?.('ok'),
-      onError: (error: any) => alTerminar?.(error?.response ? 'rechazado' : 'sin-respuesta'),
+      onError: (error: any) => alTerminar?.(guardadoSinConfirmar(error) ? 'sin-respuesta' : 'rechazado'),
     })
   }
   /** La que se ve: la recién guardada, hasta que llega una lectura del SERVIDOR posterior al guardado. */
-  const visible = (delServidor: string | null, leidaEn: number) =>
-    guardada && leidaEn <= guardada.desde ? guardada.valor : delServidor // Codex r22 #3: el empate no cuenta como posterior
+  const visible = (delServidor: string | null, leidaEn: number) => (guardada && leidaEn <= guardada.desde ? guardada.valor : delServidor) // Codex r22 #3: el empate no cuenta como posterior
   return { guardar, visible, ocupado: mutacion.isPending }
 }
 
@@ -197,7 +197,8 @@ export default function ContactImages() {
   const errorDeImagen = (error: any) =>
     toast({
       title: t('edit.toast.imageSaveErrorTitle', { defaultValue: 'No se pudo guardar la imagen' }),
-      description: error?.response?.data?.message || t('edit.toast.imageSaveErrorDesc', { defaultValue: 'Revisa cómo quedó y vuelve a intentarlo.' }),
+      description:
+        error?.response?.data?.message || t('edit.toast.imageSaveErrorDesc', { defaultValue: 'Revisa cómo quedó y vuelve a intentarlo.' }),
       variant: 'destructive',
     })
   const guardarLogo = useGuardarImagen(venueId, 'logo', {
@@ -587,403 +588,429 @@ export default function ContactImages() {
                 {/* hz:a3cf9914:D31 (Codex r2 #4): el correo es de venues:manage; lo demás, de «Editar datos de la sucursal». Un ADMIN al que le
                     quitaron la casilla sigue cambiando el correo. */}
                 <fieldset disabled={!canEdit} className="min-w-0 space-y-6">
-                <FormField
-                  control={form.control}
-                  name="phone"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>{t('edit.labels.phone', { defaultValue: 'Teléfono' })}</FormLabel>
-                      <FormControl>
-                        {/* PhoneInput emits E.164 (`+526648442154`) so the backend
+                  <FormField
+                    control={form.control}
+                    name="phone"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t('edit.labels.phone', { defaultValue: 'Teléfono' })}</FormLabel>
+                        <FormControl>
+                          {/* PhoneInput emits E.164 (`+526648442154`) so the backend
                             always receives a canonical, dialable format — fixes
                             the legacy bug where users could save raw 10-digit
                             numbers with no country prefix. */}
-                        <PhoneInput
-                          value={field.value || ''}
-                          onChange={field.onChange}
-                          placeholder={t('edit.placeholders.phone', { defaultValue: '664 844 2154' })}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
+                          <PhoneInput
+                            value={field.value || ''}
+                            onChange={field.onChange}
+                            placeholder={t('edit.placeholders.phone', { defaultValue: '664 844 2154' })}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
 
-                <FormField
-                  control={form.control}
-                  name="website"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>{t('edit.labels.website', { defaultValue: 'Sitio web' })}</FormLabel>
-                      <FormControl>
-                        <Input
-                          placeholder={t('edit.placeholders.website', { defaultValue: 'https://tusitio.com' })}
-                          {...field}
-                          value={field.value || ''}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
+                  <FormField
+                    control={form.control}
+                    name="website"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t('edit.labels.website', { defaultValue: 'Sitio web' })}</FormLabel>
+                        <FormControl>
+                          <Input
+                            placeholder={t('edit.placeholders.website', { defaultValue: 'https://tusitio.com' })}
+                            {...field}
+                            value={field.value || ''}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
 
-                {/* Phase 8 + 11: hero cover photo for the public booking page.
+                  {/* Phase 8 + 11: hero cover photo for the public booking page.
                     Upload button uses Firebase Storage (same path pattern as the
                     logo cropper); the URL field stays available so admins with
                     a CDN can still paste their own hosted asset. */}
-                <FormItem>
-                  <FormLabel>{t('edit.labels.heroImageUrl', { defaultValue: 'Foto de portada (booking)' })}</FormLabel>
-
-                  {portadaPendiente ? (
-                    <div className="mt-2 space-y-2">
-                      <div className="rounded-lg overflow-hidden bg-muted">
-                        <img src={portadaPendiente.vista} alt="" className="w-full max-h-56 object-cover" />
-                      </div>
-                      <p className="text-xs text-muted-foreground">
-                        {t('edit.helpers.heroPending', { defaultValue: 'Así se verá. Todavía no se guarda.' })}
-                      </p>
-                      <div className="flex flex-wrap gap-2">
-                        <Button type="button" variant="outline" size="sm" onClick={() => setPortadaPendiente(null)} disabled={portadaOcupada}>
-                          {t('addDialog.upload.cancel', { defaultValue: 'Cancelar' })}
-                        </Button>
-                        <Button type="button" size="sm" onClick={handleGuardarPortada} disabled={portadaOcupada || !canEdit}>
-                          {portadaOcupada
-                            ? t('edit.actions.saving', { defaultValue: 'Guardando…' })
-                            : t('edit.actions.saveHero', { defaultValue: 'Guardar portada' })}
-                        </Button>
-                      </div>
-                    </div>
-                  ) : portada ? (
-                    <div className="mt-2 space-y-2">
-                      <div className="rounded-lg overflow-hidden bg-muted">
-                        <img
-                          src={portada}
-                          alt=""
-                          className="w-full max-h-56 object-cover"
-                          onError={e => {
-                            ;(e.currentTarget as HTMLImageElement).style.display = 'none'
-                          }}
-                        />
-                      </div>
-                      <div className="flex flex-wrap gap-2">
-                        <Button type="button" variant="outline" size="sm" onClick={handleHeroPickFile} disabled={portadaOcupada || !canEdit}>
-                          {portadaOcupada
-                            ? t('edit.actions.saving', { defaultValue: 'Guardando…' })
-                            : t('edit.actions.replacePhoto', { defaultValue: 'Reemplazar foto' })}
-                        </Button>
-                        <Button type="button" variant="outline" size="sm" onClick={handleHeroRemove} disabled={portadaOcupada || !canEdit}>
-                          {tCommon('remove', { defaultValue: 'Quitar' })}
-                        </Button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="flex flex-wrap gap-2">
-                      <Button type="button" variant="outline" size="sm" onClick={handleHeroPickFile} disabled={portadaOcupada || !canEdit}>
-                        {portadaOcupada
-                          ? t('edit.actions.saving', { defaultValue: 'Guardando…' })
-                          : t('edit.actions.uploadPhoto', { defaultValue: 'Subir foto' })}
-                      </Button>
-                    </div>
-                  )}
-
-                  <input
-                    ref={heroFileInputRef}
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    className="hidden"
-                    onChange={handleHeroFileChange}
-                  />
-
-                  <details className="mt-3">
-                    <summary className="text-xs text-muted-foreground cursor-pointer">
-                      {t('edit.helpers.heroImageUrlAdvanced', { defaultValue: 'Pegar URL en lugar de subir' })}
-                    </summary>
-                    <div className="mt-2 flex gap-2">
-                      <Input
-                        type="url"
-                        placeholder="https://cdn.tu-marca.com/hero.jpg"
-                        value={ligaPegada}
-                        onChange={e => {
-                          setLigaPegada(e.target.value)
-                          setLigaInvalida(false)
-                        }}
-                        onKeyDown={e => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault() // Enter no manda «Guardar» del formulario
-                            handleUsarLiga()
-                          }
-                        }}
-                        disabled={portadaOcupada}
-                      />
-                      <Button type="button" variant="outline" onClick={handleUsarLiga} disabled={portadaOcupada || !ligaPegada.trim()}>
-                        {t('edit.actions.saveUrl', { defaultValue: 'Guardar esta liga' })}
-                      </Button>
-                    </div>
-                    {ligaInvalida && (
-                      <p className="text-sm font-medium text-destructive mt-1">
-                        {t('edit.errors.heroUrlInvalid', { defaultValue: 'Debe ser una liga válida (https://…)' })}
-                      </p>
-                    )}
-                  </details>
-
-                  <p className="text-xs text-muted-foreground mt-2">
-                    {t('edit.helpers.heroImageUrl', {
-                      defaultValue: '16:9 recomendado, mín. 1200px de ancho. Aparece como hero en book.avoqado.io.',
-                    })}
-                  </p>
-                </FormItem>
-
-                <FormField
-                  control={form.control}
-                  name="primaryColor"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>{t('edit.labels.primaryColor', { defaultValue: 'Color Primario' })}</FormLabel>
-                      <FormControl>
-                        <ColorPicker
-                          placeholder={t('edit.placeholders.primaryColor', { defaultValue: '#FF5733' })}
-                          value={field.value || ''}
-                          onChange={field.onChange}
-                        />
-                      </FormControl>
-                      <BookingBrandPreview control={form.control} heroImageUrl={portada} venueName={venue?.name ?? 'Tu venue'} />
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={form.control}
-                  name="secondaryColor"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>{t('edit.labels.secondaryColor', { defaultValue: 'Color Secundario' })}</FormLabel>
-                      <FormControl>
-                        <ColorPicker
-                          placeholder={t('edit.placeholders.secondaryColor', { defaultValue: '#33C4FF' })}
-                          value={field.value || ''}
-                          onChange={field.onChange}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <div className="grid grid-cols-2 gap-4">
-                  <FormField
-                    control={form.control}
-                    name="latitude"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>{t('edit.labels.latitude', { defaultValue: 'Latitud' })}</FormLabel>
-                        <FormControl>
-                          <Input
-                            type="number"
-                            step="any"
-                            placeholder={t('edit.placeholders.latitude', { defaultValue: '19.432608' })}
-                            {...field}
-                            value={field.value ?? ''}
-                            onChange={e => field.onChange(e.target.value ? redondearCoordenada(e.target.value) : null)}
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-                  <FormField
-                    control={form.control}
-                    name="longitude"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>{t('edit.labels.longitude', { defaultValue: 'Longitud' })}</FormLabel>
-                        <FormControl>
-                          <Input
-                            type="number"
-                            step="any"
-                            placeholder={t('edit.placeholders.longitude', { defaultValue: '-99.133209' })}
-                            {...field}
-                            value={field.value ?? ''}
-                            onChange={e => field.onChange(e.target.value ? redondearCoordenada(e.target.value) : null)}
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                </div>
-
-                {canEdit ? (
                   <FormItem>
-                    <FormLabel>{t('edit.labels.logo', { defaultValue: 'Logo' })}</FormLabel>
-                    <FormControl>
-                      <div className="pb-4">
-                        {imageUrl ? (
-                          <div className="flex flex-col items-center space-y-2">
-                            <img
-                              src={imageUrl}
-                              alt={t('edit.logoAlt', { defaultValue: 'Logo' })}
-                              className="max-w-xs max-h-48 object-cover rounded-md"
-                            />
-                            <Button type="button" variant="outline" onClick={handleFileRemove} disabled={logoOcupado}>
-                              {logoOcupado ? t('edit.actions.saving', { defaultValue: 'Guardando…' }) : tCommon('remove', { defaultValue: 'Quitar' })}
-                            </Button>
-                          </div>
-                        ) : imageForCrop ? (
-                          <div className="space-y-4">
-                            {/* Crop area */}
-                            <div className="relative w-full h-80 bg-muted rounded-lg overflow-hidden">
-                              <Cropper
-                                image={imageForCrop}
-                                crop={crop}
-                                zoom={zoom}
-                                rotation={rotation}
-                                aspect={4 / 3}
-                                minZoom={MIN_ZOOM}
-                                maxZoom={MAX_ZOOM}
-                                onCropChange={setCrop}
-                                onZoomChange={setZoom}
-                                onRotationChange={setRotation}
-                                onCropComplete={onCropComplete}
-                                objectFit="contain"
-                                restrictPosition={false}
-                                showGrid={true}
-                              />
-                            </div>
+                    <FormLabel>{t('edit.labels.heroImageUrl', { defaultValue: 'Foto de portada (booking)' })}</FormLabel>
 
-                            {/* Controls */}
-                            <div className="space-y-4 p-4 bg-muted/50 rounded-lg">
-                              {/* Zoom slider */}
-                              <div className="space-y-2">
-                                <div className="flex items-center justify-between">
-                                  <span className="text-sm font-medium">{t('edit.cropper.zoom', { defaultValue: 'Zoom' })}</span>
-                                  <span className="text-xs text-muted-foreground">{Math.round(zoom * 100)}%</span>
-                                </div>
-                                <div className="flex items-center gap-3">
-                                  <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="icon"
-                                    className="h-8 w-8"
-                                    onClick={handleZoomOut}
-                                    disabled={zoom <= MIN_ZOOM}
-                                  >
-                                    <ZoomOut className="h-4 w-4" />
-                                  </Button>
-                                  <Slider
-                                    value={[zoom]}
-                                    min={MIN_ZOOM}
-                                    max={MAX_ZOOM}
-                                    step={0.01}
-                                    onValueChange={([value]) => setZoom(value)}
-                                    className="flex-1"
-                                  />
-                                  <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="icon"
-                                    className="h-8 w-8"
-                                    onClick={handleZoomIn}
-                                    disabled={zoom >= MAX_ZOOM}
-                                  >
-                                    <ZoomIn className="h-4 w-4" />
-                                  </Button>
-                                </div>
-                              </div>
-
-                              {/* Rotation controls */}
-                              <div className="space-y-2">
-                                <div className="flex items-center justify-between">
-                                  <span className="text-sm font-medium">{t('edit.cropper.rotation', { defaultValue: 'Rotación' })}</span>
-                                  <span className="text-xs text-muted-foreground">{rotation}°</span>
-                                </div>
-                                <div className="flex items-center gap-2">
-                                  <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={handleRotateLeft}
-                                    className="flex items-center gap-1"
-                                  >
-                                    <RotateCcw className="h-4 w-4" />
-                                    -90°
-                                  </Button>
-                                  <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={handleRotateRight}
-                                    className="flex items-center gap-1"
-                                  >
-                                    <RotateCw className="h-4 w-4" />
-                                    +90°
-                                  </Button>
-                                  <Button type="button" variant="ghost" size="sm" onClick={handleResetTransform} className="ml-auto">
-                                    {t('edit.cropper.reset', { defaultValue: 'Restablecer' })}
-                                  </Button>
-                                </div>
-                              </div>
-
-                              {/* Info text */}
-                              <p className="text-xs text-muted-foreground text-center">
-                                {t('edit.cropper.instructions', {
-                                  defaultValue: 'Arrastra para mover la imagen. Usa la rueda del mouse o el slider para hacer zoom.',
-                                })}
-                              </p>
-                            </div>
-
-                            {/* Action buttons */}
-                            <div className="flex justify-between">
-                              <Button
-                                variant="outline"
-                                type="button"
-                                onClick={() => {
-                                  logoSubido.current = null
-                                  setImageForCrop(null)
-                                  setRotation(0)
-                                  setZoom(1)
-                                }}
-                                disabled={uploading}
-                              >
-                                {t('addDialog.upload.cancel', { defaultValue: 'Cancelar' })}
-                              </Button>
-                              <Button type="button" onClick={handleCropConfirm} disabled={logoOcupado}>
-                                {uploading
-                                  ? t('edit.actions.saving', { defaultValue: 'Guardando…' })
-                                  : t('edit.actions.saveLogo', { defaultValue: 'Guardar logo' })}
-                              </Button>
-                            </div>
-                          </div>
-                        ) : (
-                          <Input
-                            type="file"
-                            onChange={e => handleFileUpload(e.target.files?.[0])}
-                            className="block w-full p-2 text-sm border rounded-md"
-                            disabled={logoOcupado}
+                    {portadaPendiente ? (
+                      <div className="mt-2 space-y-2">
+                        <div className="rounded-lg overflow-hidden bg-muted">
+                          <img src={portadaPendiente.vista} alt="" className="w-full max-h-56 object-cover" />
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                          {t('edit.helpers.heroPending', { defaultValue: 'Así se verá. Todavía no se guarda.' })}
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setPortadaPendiente(null)}
+                            disabled={portadaOcupada}
+                          >
+                            {t('addDialog.upload.cancel', { defaultValue: 'Cancelar' })}
+                          </Button>
+                          <Button type="button" size="sm" onClick={handleGuardarPortada} disabled={portadaOcupada || !canEdit}>
+                            {portadaOcupada
+                              ? t('edit.actions.saving', { defaultValue: 'Guardando…' })
+                              : t('edit.actions.saveHero', { defaultValue: 'Guardar portada' })}
+                          </Button>
+                        </div>
+                      </div>
+                    ) : portada ? (
+                      <div className="mt-2 space-y-2">
+                        <div className="rounded-lg overflow-hidden bg-muted">
+                          <img
+                            src={portada}
+                            alt=""
+                            className="w-full max-h-56 object-cover"
+                            onError={e => {
+                              ;(e.currentTarget as HTMLImageElement).style.display = 'none'
+                            }}
                           />
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={handleHeroPickFile}
+                            disabled={portadaOcupada || !canEdit}
+                          >
+                            {portadaOcupada
+                              ? t('edit.actions.saving', { defaultValue: 'Guardando…' })
+                              : t('edit.actions.replacePhoto', { defaultValue: 'Reemplazar foto' })}
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={handleHeroRemove}
+                            disabled={portadaOcupada || !canEdit}
+                          >
+                            {tCommon('remove', { defaultValue: 'Quitar' })}
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={handleHeroPickFile}
+                          disabled={portadaOcupada || !canEdit}
+                        >
+                          {portadaOcupada
+                            ? t('edit.actions.saving', { defaultValue: 'Guardando…' })
+                            : t('edit.actions.uploadPhoto', { defaultValue: 'Subir foto' })}
+                        </Button>
+                      </div>
+                    )}
+
+                    <input
+                      ref={heroFileInputRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      className="hidden"
+                      onChange={handleHeroFileChange}
+                    />
+
+                    <details className="mt-3">
+                      <summary className="text-xs text-muted-foreground cursor-pointer">
+                        {t('edit.helpers.heroImageUrlAdvanced', { defaultValue: 'Pegar URL en lugar de subir' })}
+                      </summary>
+                      <div className="mt-2 flex gap-2">
+                        <Input
+                          type="url"
+                          placeholder="https://cdn.tu-marca.com/hero.jpg"
+                          value={ligaPegada}
+                          onChange={e => {
+                            setLigaPegada(e.target.value)
+                            setLigaInvalida(false)
+                          }}
+                          onKeyDown={e => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault() // Enter no manda «Guardar» del formulario
+                              handleUsarLiga()
+                            }
+                          }}
+                          disabled={portadaOcupada}
+                        />
+                        <Button type="button" variant="outline" onClick={handleUsarLiga} disabled={portadaOcupada || !ligaPegada.trim()}>
+                          {t('edit.actions.saveUrl', { defaultValue: 'Guardar esta liga' })}
+                        </Button>
+                      </div>
+                      {ligaInvalida && (
+                        <p className="text-sm font-medium text-destructive mt-1">
+                          {t('edit.errors.heroUrlInvalid', { defaultValue: 'Debe ser una liga válida (https://…)' })}
+                        </p>
+                      )}
+                    </details>
+
+                    <p className="text-xs text-muted-foreground mt-2">
+                      {t('edit.helpers.heroImageUrl', {
+                        defaultValue: '16:9 recomendado, mín. 1200px de ancho. Aparece como hero en book.avoqado.io.',
+                      })}
+                    </p>
+                  </FormItem>
+
+                  <FormField
+                    control={form.control}
+                    name="primaryColor"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t('edit.labels.primaryColor', { defaultValue: 'Color Primario' })}</FormLabel>
+                        <FormControl>
+                          <ColorPicker
+                            placeholder={t('edit.placeholders.primaryColor', { defaultValue: '#FF5733' })}
+                            value={field.value || ''}
+                            onChange={field.onChange}
+                          />
+                        </FormControl>
+                        <BookingBrandPreview control={form.control} heroImageUrl={portada} venueName={venue?.name ?? 'Tu venue'} />
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name="secondaryColor"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t('edit.labels.secondaryColor', { defaultValue: 'Color Secundario' })}</FormLabel>
+                        <FormControl>
+                          <ColorPicker
+                            placeholder={t('edit.placeholders.secondaryColor', { defaultValue: '#33C4FF' })}
+                            value={field.value || ''}
+                            onChange={field.onChange}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <div className="grid grid-cols-2 gap-4">
+                    <FormField
+                      control={form.control}
+                      name="latitude"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>{t('edit.labels.latitude', { defaultValue: 'Latitud' })}</FormLabel>
+                          <FormControl>
+                            <Input
+                              type="number"
+                              step="any"
+                              placeholder={t('edit.placeholders.latitude', { defaultValue: '19.432608' })}
+                              {...field}
+                              value={field.value ?? ''}
+                              onChange={e => field.onChange(e.target.value ? redondearCoordenada(e.target.value) : null)}
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+
+                    <FormField
+                      control={form.control}
+                      name="longitude"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>{t('edit.labels.longitude', { defaultValue: 'Longitud' })}</FormLabel>
+                          <FormControl>
+                            <Input
+                              type="number"
+                              step="any"
+                              placeholder={t('edit.placeholders.longitude', { defaultValue: '-99.133209' })}
+                              {...field}
+                              value={field.value ?? ''}
+                              onChange={e => field.onChange(e.target.value ? redondearCoordenada(e.target.value) : null)}
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  </div>
+
+                  {canEdit ? (
+                    <FormItem>
+                      <FormLabel>{t('edit.labels.logo', { defaultValue: 'Logo' })}</FormLabel>
+                      <FormControl>
+                        <div className="pb-4">
+                          {imageUrl ? (
+                            <div className="flex flex-col items-center space-y-2">
+                              <img
+                                src={imageUrl}
+                                alt={t('edit.logoAlt', { defaultValue: 'Logo' })}
+                                className="max-w-xs max-h-48 object-cover rounded-md"
+                              />
+                              <Button type="button" variant="outline" onClick={handleFileRemove} disabled={logoOcupado}>
+                                {logoOcupado
+                                  ? t('edit.actions.saving', { defaultValue: 'Guardando…' })
+                                  : tCommon('remove', { defaultValue: 'Quitar' })}
+                              </Button>
+                            </div>
+                          ) : imageForCrop ? (
+                            <div className="space-y-4">
+                              {/* Crop area */}
+                              <div className="relative w-full h-80 bg-muted rounded-lg overflow-hidden">
+                                <Cropper
+                                  image={imageForCrop}
+                                  crop={crop}
+                                  zoom={zoom}
+                                  rotation={rotation}
+                                  aspect={4 / 3}
+                                  minZoom={MIN_ZOOM}
+                                  maxZoom={MAX_ZOOM}
+                                  onCropChange={setCrop}
+                                  onZoomChange={setZoom}
+                                  onRotationChange={setRotation}
+                                  onCropComplete={onCropComplete}
+                                  objectFit="contain"
+                                  restrictPosition={false}
+                                  showGrid={true}
+                                />
+                              </div>
+
+                              {/* Controls */}
+                              <div className="space-y-4 p-4 bg-muted/50 rounded-lg">
+                                {/* Zoom slider */}
+                                <div className="space-y-2">
+                                  <div className="flex items-center justify-between">
+                                    <span className="text-sm font-medium">{t('edit.cropper.zoom', { defaultValue: 'Zoom' })}</span>
+                                    <span className="text-xs text-muted-foreground">{Math.round(zoom * 100)}%</span>
+                                  </div>
+                                  <div className="flex items-center gap-3">
+                                    <Button
+                                      type="button"
+                                      variant="outline"
+                                      size="icon"
+                                      className="h-8 w-8"
+                                      onClick={handleZoomOut}
+                                      disabled={zoom <= MIN_ZOOM}
+                                    >
+                                      <ZoomOut className="h-4 w-4" />
+                                    </Button>
+                                    <Slider
+                                      value={[zoom]}
+                                      min={MIN_ZOOM}
+                                      max={MAX_ZOOM}
+                                      step={0.01}
+                                      onValueChange={([value]) => setZoom(value)}
+                                      className="flex-1"
+                                    />
+                                    <Button
+                                      type="button"
+                                      variant="outline"
+                                      size="icon"
+                                      className="h-8 w-8"
+                                      onClick={handleZoomIn}
+                                      disabled={zoom >= MAX_ZOOM}
+                                    >
+                                      <ZoomIn className="h-4 w-4" />
+                                    </Button>
+                                  </div>
+                                </div>
+
+                                {/* Rotation controls */}
+                                <div className="space-y-2">
+                                  <div className="flex items-center justify-between">
+                                    <span className="text-sm font-medium">{t('edit.cropper.rotation', { defaultValue: 'Rotación' })}</span>
+                                    <span className="text-xs text-muted-foreground">{rotation}°</span>
+                                  </div>
+                                  <div className="flex items-center gap-2">
+                                    <Button
+                                      type="button"
+                                      variant="outline"
+                                      size="sm"
+                                      onClick={handleRotateLeft}
+                                      className="flex items-center gap-1"
+                                    >
+                                      <RotateCcw className="h-4 w-4" />
+                                      -90°
+                                    </Button>
+                                    <Button
+                                      type="button"
+                                      variant="outline"
+                                      size="sm"
+                                      onClick={handleRotateRight}
+                                      className="flex items-center gap-1"
+                                    >
+                                      <RotateCw className="h-4 w-4" />
+                                      +90°
+                                    </Button>
+                                    <Button type="button" variant="ghost" size="sm" onClick={handleResetTransform} className="ml-auto">
+                                      {t('edit.cropper.reset', { defaultValue: 'Restablecer' })}
+                                    </Button>
+                                  </div>
+                                </div>
+
+                                {/* Info text */}
+                                <p className="text-xs text-muted-foreground text-center">
+                                  {t('edit.cropper.instructions', {
+                                    defaultValue: 'Arrastra para mover la imagen. Usa la rueda del mouse o el slider para hacer zoom.',
+                                  })}
+                                </p>
+                              </div>
+
+                              {/* Action buttons */}
+                              <div className="flex justify-between">
+                                <Button
+                                  variant="outline"
+                                  type="button"
+                                  onClick={() => {
+                                    logoSubido.current = null
+                                    setImageForCrop(null)
+                                    setRotation(0)
+                                    setZoom(1)
+                                  }}
+                                  disabled={uploading}
+                                >
+                                  {t('addDialog.upload.cancel', { defaultValue: 'Cancelar' })}
+                                </Button>
+                                <Button type="button" onClick={handleCropConfirm} disabled={logoOcupado}>
+                                  {uploading
+                                    ? t('edit.actions.saving', { defaultValue: 'Guardando…' })
+                                    : t('edit.actions.saveLogo', { defaultValue: 'Guardar logo' })}
+                                </Button>
+                              </div>
+                            </div>
+                          ) : (
+                            <Input
+                              type="file"
+                              onChange={e => handleFileUpload(e.target.files?.[0])}
+                              className="block w-full p-2 text-sm border rounded-md"
+                              disabled={logoOcupado}
+                            />
+                          )}
+                        </div>
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  ) : (
+                    <FormItem>
+                      <FormLabel>{t('edit.labels.logo', { defaultValue: 'Logo' })}</FormLabel>
+                      <div className="flex items-center gap-3">
+                        {venue.logo ? (
+                          <img
+                            src={venue.logo}
+                            alt={t('edit.logoAlt', { defaultValue: 'Logo' })}
+                            className="h-16 w-16 object-cover rounded"
+                          />
+                        ) : (
+                          <span className="text-sm text-muted-foreground">{t('edit.noLogo')}</span>
                         )}
                       </div>
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                ) : (
-                  <FormItem>
-                    <FormLabel>{t('edit.labels.logo', { defaultValue: 'Logo' })}</FormLabel>
-                    <div className="flex items-center gap-3">
-                      {venue.logo ? (
-                        <img
-                          src={venue.logo}
-                          alt={t('edit.logoAlt', { defaultValue: 'Logo' })}
-                          className="h-16 w-16 object-cover rounded"
-                        />
-                      ) : (
-                        <span className="text-sm text-muted-foreground">{t('edit.noLogo')}</span>
-                      )}
-                    </div>
-                  </FormItem>
-                )}
-              </fieldset>
+                    </FormItem>
+                  )}
+                </fieldset>
               </div>
             </fieldset>
           </form>

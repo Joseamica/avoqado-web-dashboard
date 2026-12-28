@@ -170,6 +170,11 @@ function traeProteccion(config: InternalAxiosRequestConfig): boolean {
   return !!cuerpo && CAMPOS_QUE_RECONOCEN_LA_REPETICION.some(campo => esTextoConAlgo(cuerpo[campo]))
 }
 
+function irAIniciarSesion() {
+  const loginRedirectUrl = getUnauthorizedLoginRedirectUrl(window.location)
+  if (loginRedirectUrl) window.location.href = loginRedirectUrl
+}
+
 const alcanzable = (si: boolean) => {
   if (isServerReachable === si) return
   isServerReachable = si
@@ -183,6 +188,8 @@ export const guardados = crearGuardadoSeguro({
   base: { baseURL: api.defaults.baseURL, withCredentials: true },
   traeProteccion,
   alcanzable,
+  // La sesión de «Ver como» la limpia su propia pantalla.
+  sinSesion: r => String(r.data).includes('IMPERSONATION') || irAIniciarSesion(),
 })
 api.defaults.adapter = guardados.adaptador
 guardados.subscribe(notifyListeners)
@@ -206,11 +213,8 @@ api.interceptors.response.use(
     const deFondo = config?.deFondo === true
 
     // Network error = server unreachable (not 4xx/5xx which means server IS reachable)
-    const isNetworkError = !error.response && (
-      error.message === 'Network Error' ||
-      error.code === 'ERR_NETWORK' ||
-      error.code === 'ECONNREFUSED'
-    )
+    const isNetworkError =
+      !error.response && (error.message === 'Network Error' || error.code === 'ERR_NETWORK' || error.code === 'ECONNREFUSED')
 
     if (isNetworkError && !deFondo) {
       // Mark server as unreachable
@@ -245,12 +249,7 @@ api.interceptors.response.use(
     }
 
     // Handle 401 - redirect to login preserving deep-link context
-    if (status === 401 && !deFondo && !config?.conCredencial) {
-      const loginRedirectUrl = getUnauthorizedLoginRedirectUrl(window.location)
-      if (loginRedirectUrl) {
-        window.location.href = loginRedirectUrl
-      }
-    }
+    if (status === 401 && !deFondo && !config?.conCredencial) irAIniciarSesion()
 
     // Cientos de pantallas enseñan `data.message` o `data.error` tal cual, y los de falta de permiso llegan en inglés («Permission
     // 'inventory:update' required», «Forbidden»). Sólo cambian esos textos: `required`, `code` y el status se quedan (hz:10fba840:D1).
@@ -262,7 +261,7 @@ api.interceptors.response.use(
     }
 
     return Promise.reject(error)
-  }
+  },
 )
 
 export default api

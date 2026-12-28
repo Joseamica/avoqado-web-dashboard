@@ -27,7 +27,8 @@ export function avisarDeGuardados(qc: QueryClient) {
     if (guardados.estado().tarda) tarda ??= toast({ title: i18n.t('guardado.tarda'), duration: Infinity })
     else if (tarda) tarda = void tarda.dismiss()
   })
-  guardados.alFallar(mensaje => {
+  guardados.alFallar((mensaje, motivo) => {
+    if (motivo === 'SIN_SABER') ponerAlDia(qc) // «Revísalo»: con lo de ahora
     setTimeout(() => {
       if (!document.body.textContent?.includes(mensaje)) toast({ title: mensaje, variant: 'destructive' })
     }, YA_LO_DIJO_MS)
@@ -49,6 +50,7 @@ export function avisarDeGuardados(qc: QueryClient) {
       variant: texto === 'llego' ? undefined : 'destructive',
       // Llega solo, minutos después de haber tocado «Guardar»: se queda hasta que la persona lo cierre.
       duration: Infinity,
+      fijo: true,
       onOpenChange: abierto => !abierto && dichos.get(texto)?.aviso === aviso && dichos.delete(texto),
     })
     dichos.set(texto, { de, aviso })
@@ -77,7 +79,12 @@ export function avisarDeGuardados(qc: QueryClient) {
 }
 
 function ponerAlDia(qc: QueryClient) {
-  // Lo que se está leyendo por primera vez trae la foto de antes del guardado, y TanStack no lo vuelve a pedir al invalidarlo: se pide al terminar.
-  const primeras = qc.getQueryCache().findAll({ fetchStatus: 'fetching', predicate: q => q.state.data === undefined })
-  void qc.invalidateQueries().then(() => primeras.forEach(q => void qc.invalidateQueries({ queryKey: q.queryKey, exact: true })))
+  // Lo que se está leyendo por primera vez, o ya sin nadie mirando, trae la foto de antes del guardado y TanStack la daría por buena: al terminar
+  // cada una se marca otra vez.
+  const leyendo = qc.getQueryCache().findAll({ fetchStatus: 'fetching', predicate: q => q.state.data === undefined || !q.isActive() })
+  void qc.invalidateQueries()
+  for (const q of leyendo) {
+    const otraVez = () => setTimeout(() => void qc.invalidateQueries({ queryKey: q.queryKey, exact: true }))
+    q.promise?.then(otraVez, otraVez)
+  }
 }

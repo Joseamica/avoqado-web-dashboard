@@ -10,6 +10,8 @@ type ToasterToast = ToastProps & {
   title?: React.ReactNode
   description?: React.ReactNode
   action?: ToastActionElement
+  /** No cuenta para el tope ni lo borra el siguiente. Quien lo usa cuida que no se amontonen (`avisosDeGuardado.ts`). */
+  fijo?: boolean
 }
 
 const actionTypes = {
@@ -71,11 +73,10 @@ const addToRemoveQueue = (toastId: string) => {
 export const reducer = (state: State, action: Action): State => {
   switch (action.type) {
     case actionTypes.ADD_TOAST: {
-      // El tope es para los que se van solos. Uno que se queda hasta que lo cierren no lo puede borrar el siguiente.
-      let pasajeros = 0
+      let deTope = 0
       return {
         ...state,
-        toasts: [action.toast, ...state.toasts].filter(t => t.duration === Infinity || ++pasajeros <= TOAST_LIMIT),
+        toasts: [action.toast, ...state.toasts].filter(t => t.fijo || ++deTope <= TOAST_LIMIT),
       }
     }
 
