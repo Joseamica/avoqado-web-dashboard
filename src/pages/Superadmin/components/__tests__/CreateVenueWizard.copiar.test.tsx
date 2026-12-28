@@ -1,0 +1,178 @@
+/**
+ * hz:19df0a5a:D6 · «Copiar de otro venue» decía «Configuración copiada», dejaba seguir y el alta terminaba sin cuenta de cobro. Y al
+ * cambiar de la sucursal A a la B, lo que B no traía se quedaba con lo de A, bajo el letrero «Copiado de: B».
+ * El asistente es de verdad; se fingen los servicios, la dirección y el buscador.
+ */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const red = vi.hoisted(() => ({
+  avisos: [] as Array<{ title?: string; description?: string }>,
+  altas: [] as any[],
+  configs: {} as Record<string, any>,
+  costos: {} as Record<string, any[]>,
+  tarifas: {} as Record<string, any[]>,
+  plazos: {} as Record<string, any[]>,
+}))
+const VENUES = ['A', 'B', 'C', 'D'].map(id => ({ id, name: `Sucursal ${id}` }))
+
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: (t: any) => red.avisos.push(t) }) }))
+vi.mock('@/services/superadmin-organizations.service', () => ({
+  getOrganizationsList: async () => [{ id: 'org-1', name: 'Org Uno', venueCount: 1 }],
+}))
+vi.mock('@/services/superadmin.service', () => ({
+  getAllFeatures: async () => [],
+  superadminAPI: {
+    getAllVenues: async () => VENUES,
+    bulkCreateVenues: async () => ({ summary: { venuesCreated: 1 }, venues: [{ venueId: 'nuevo' }] }),
+  },
+}))
+vi.mock('@/services/settlementConfiguration.service', async original => ({
+  ...(await original<object>()),
+  getSettlementConfigurations: async ({ merchantAccountId }: any) => red.plazos[merchantAccountId] ?? [],
+}))
+vi.mock('@/services/paymentProvider.service', () => ({
+  paymentProviderAPI: {
+    getVenuePaymentConfig: async (id: string) => red.configs[id] ?? null,
+    getProviderCostStructures: async ({ merchantAccountId }: any) => red.costos[merchantAccountId] ?? [],
+    getVenuePricingStructures: async ({ venueId }: any) => red.tarifas[venueId] ?? [],
+    autoFetchBlumonCredentials: async () => ({
+      id: 'x',
+      posId: '777',
+      dukptKeysAvailable: true,
+      mccLookup: { found: true, mcc: '5812', rates: { debito: 9, credito: 9, amex: 9, internacional: 9 } },
+    }),
+    fullSetupBlumonMerchant: async (p: any) => red.altas.push(p),
+  },
+}))
+vi.mock('@/components/address-autocomplete', () => ({
+  AddressAutocomplete: ({ onAddressSelect }: any) => (
+    <button onClick={() => onAddressSelect({ address: 'Calle 1', timezone: 'America/Tijuana' })}>poner dirección</button>
+  ),
+}))
+vi.mock('@/components/search-combobox', () => ({
+  SearchCombobox: ({ items, onSelect }: any) =>
+    items.map((i: any) => (
+      <button key={i.id} onClick={() => onSelect(i)}>
+        {i.label}
+      </button>
+    )),
+}))
+
+import CreateVenueWizard from '../CreateVenueWizard'
+
+const tasas = (x: number, extra = {}) => ({ debitRate: x, creditRate: x, amexRate: x, internationalRate: x, ...extra })
+const clic = async (nombre: string | RegExp) => fireEvent.click(await screen.findByRole('button', { name: nombre }))
+const siguiente = () => screen.getByRole('button', { name: /Siguiente/ })
+const elegir = async (id: string) => {
+  await clic(`Sucursal ${id}`)
+  await screen.findByText(`Copiado de: Sucursal ${id}`)
+}
+/** Los números de la pantalla en orden: 4 costos (+ fijo y mensual), plazos y 4 tarifas. */
+const enPantalla = () => screen.getAllByRole('spinbutton').map(i => Number((i as HTMLInputElement).value))
+
+async function hastaCobros() {
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <CreateVenueWizard open onOpenChange={() => {}} />
+    </QueryClientProvider>,
+  )
+  await clic(/Org Uno/)
+  fireEvent.click(siguiente())
+  fireEvent.change(await screen.findByLabelText(/Nombre del venue/), { target: { value: 'Nueva' } })
+  await clic(/Otr[oa]s?$/)
+  const tipos = screen.getAllByRole('button', { name: 'Otro' })
+  fireEvent.click(tipos[tipos.length - 1])
+  fireEvent.click(siguiente())
+  await clic('poner dirección')
+  fireEvent.click(siguiente())
+  fireEvent.click(siguiente())
+  fireEvent.click(await screen.findByRole('switch'))
+}
+async function autoFetch() {
+  await clic('Nueva cuenta')
+  fireEvent.change(screen.getByPlaceholderText(/0821142850/), { target: { value: '12345678' } })
+  await clic(/Ejecutar Auto-Fetch/)
+  await screen.findByText('Auto-Fetch completado')
+}
+
+beforeEach(() => {
+  red.avisos = []
+  red.altas = []
+  const cuenta = (id: string, code: string) => ({ primaryAccountId: id, primaryAccount: { id, provider: { code } } })
+  red.configs = { A: cuenta('acc-A', 'BLUMON'), B: cuenta('acc-B', 'BLUMON'), D: cuenta('acc-D', 'ANGELPAY') }
+  red.costos = { 'acc-A': [tasas(0.02, { includesTax: false, taxRate: '0.16', monthlyFee: 5 })], 'acc-D': [tasas(0.07)] }
+  red.tarifas = { A: [tasas(0.03, { includesTax: false, taxRate: '0.16' })], D: [tasas(0.08)] }
+  red.plazos = {
+    'acc-A': [{ cardType: 'AMEX', settlementDays: 9, settlementDayType: 'CALENDAR_DAYS', cutoffTime: '20:00', cutoffTimezone: 'X' }],
+  }
+})
+
+describe('CreateVenueWizard · «Copiar de otro venue»', () => {
+  it('sin Auto-Fetch no deja seguir y dice qué falta; con él crea la cuenta con lo copiado, IVA incluido', async () => {
+    await hastaCobros()
+    await clic('Copiar de otro venue')
+    await elegir('A')
+    expect(red.avisos.at(-1)?.title).toBe('Tarifas copiadas')
+    expect(screen.getByText(/Falta la terminal/)).toBeInTheDocument()
+    expect(siguiente()).toBeDisabled()
+
+    await autoFetch()
+    fireEvent.click(siguiente())
+    expect(await screen.findByText('Copiado de: Sucursal A')).toBeInTheDocument()
+    await clic(/Crear Venue/)
+    await waitFor(() => expect(red.altas).toHaveLength(1))
+    expect(red.altas[0]).toMatchObject({
+      target: { type: 'venue', id: 'nuevo' },
+      costStructureOverrides: { debitRate: 2, includesTax: false, taxRate: 0.16, monthlyFee: 5 },
+      venuePricing: { debitRate: 3, includesTax: false, taxRate: 0.16 },
+      settlementConfig: { amexDays: 9, dayType: 'CALENDAR_DAYS', cutoffTime: '20:00' },
+    })
+    await waitFor(() => expect(red.avisos.at(-1)?.description).toContain('con cuenta de cobro configurada'))
+  })
+
+  it('de A a B sin tarifas: no queda nada de A, y lo dice', async () => {
+    await hastaCobros()
+    await clic('Copiar de otro venue')
+    await elegir('A')
+    expect(enPantalla()).toEqual(expect.arrayContaining([2, 3, 9]))
+    await clic('Cambiar')
+    await elegir('B')
+    expect(red.avisos.at(-1)).toMatchObject({ title: 'No había nada que copiar', description: expect.stringContaining('Sucursal B') })
+    expect(enPantalla().slice(0, 4)).toEqual([0, 0, 0, 0]) // costos
+    expect(enPantalla().slice(-4)).toEqual([0, 0, 0, 0]) // tarifas
+    expect(enPantalla()).not.toContain(9) // los 9 días de AMEX de A
+    // El Auto-Fetch llena lo que B no traía con el cálculo por giro.
+    await autoFetch()
+    expect(enPantalla()).toEqual(expect.arrayContaining([9, 10.8]))
+  })
+
+  it('si la primera sucursal contesta después de la segunda, gana la segunda', async () => {
+    let suelta!: (v: unknown) => void
+    const config = red.configs.A
+    red.configs.A = new Promise(r => (suelta = r))
+    red.configs.C = red.configs.B
+    red.tarifas.C = [tasas(0.04)]
+    await hastaCobros()
+    await clic('Copiar de otro venue')
+    await clic('Sucursal A')
+    await clic('Cambiar')
+    await elegir('C')
+    suelta(config)
+    await new Promise(r => setTimeout(r, 20))
+    expect(screen.getByText('Copiado de: Sucursal C')).toBeInTheDocument()
+    expect(enPantalla()).toContain(4)
+    expect(enPantalla()).not.toContain(9)
+    expect(red.avisos).toHaveLength(1)
+  })
+
+  it('de una sucursal de otro procesador copia la tarifa, no su costo ni sus plazos', async () => {
+    await hastaCobros()
+    await clic('Copiar de otro venue')
+    await elegir('D')
+    expect(enPantalla()).toContain(8)
+    expect(enPantalla()).not.toContain(7)
+    expect(red.avisos.at(-1)).toMatchObject({ title: 'Se copió una parte', description: expect.stringContaining('costos de Blumon') })
+  })
+})
