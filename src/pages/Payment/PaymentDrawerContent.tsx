@@ -112,15 +112,21 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
     enabled: !!paymentId && !!venueId,
   })
 
-  const refundsQuery = useQuery<any[]>({
+  const refundsQuery = useQuery<{ refunds: any[]; devolucionesDelFolio?: string[] }>({
     queryKey: ['refunds', paymentId],
     queryFn: async () => {
-      const res = await api.get(`/api/v1/dashboard/venues/${venueId}/payments/${paymentId}/refunds`)
-      return res.data?.data ?? []
+      const res = await api.get(`/api/v1/dashboard/venues/${venueId}/payments/${paymentId}/refunds`, {
+        // La primera vez, y al reintentar tras un fallo, se espera más: una lista lenta que sí llega no se tira dos veces.
+        timeout: queryClient.getQueryState(['refunds', paymentId])?.status === 'success' ? 30_000 : 60_000,
+      })
+      return { refunds: res.data?.data ?? [], devolucionesDelFolio: res.data?.devolucionesDelFolio }
     },
+    // hz:801a9cf9:D2: mientras se lee, «Emitir reembolso» espera; con la red muda no puede esperar para siempre. Al vencer no se repite
+    // sola: el botón se prende con lo ya leído y sale «Reintentar».
+    retry: (veces, error) => veces < 3 && (error as { code?: string }).code !== 'ECONNABORTED',
     enabled: !!paymentId && !!venueId,
   })
-  const { data: refunds = [] } = refundsQuery
+  const refunds = refundsQuery.data?.refunds ?? []
   // Sin leer los reembolsos, «lo que queda» saldría igual al total: no se ofrece reembolsar.
   const reembolsosSinLeer = refundsQuery.data === undefined
 
@@ -381,7 +387,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
                   remainingRefundable <= 0 ||
                   reembolsoEnCamino ||
                   // La ventana se queda con los reembolsos que se ven al abrirla: nunca con los de antes de una relectura.
-                  (!!cardRefund && refundsQuery.isFetching)
+                  refundsQuery.isFetching
                 }
                 onClick={() => {
                   if (remainingRefundable <= 0) {
@@ -734,6 +740,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
         caso={casoDelReembolso(payment)}
         cardRefund={cardRefund}
         reembolsosVistos={refunds.map(r => r.id)}
+        devolucionesDelFolio={refundsQuery.data?.devolucionesDelFolio}
         paymentTipAmount={tip}
         remainingSaleAmount={saldos.venta}
         remainingTipAmount={saldos.propina}
