@@ -567,7 +567,7 @@ it.each([
   servidor.guion = ['va-en-camino'] // tarda 12 s
   const g = precio(11)
   await pasan(1)
-  void api.post('/api/v1/dashboard/auth/logout', {})
+  api.post('/api/v1/dashboard/auth/logout', {}).catch(() => undefined) // en el segundo caso también se rechaza
   await pasan(1)
   servidor.sesion = 'sesion-b'
   leer()
