@@ -1,6 +1,6 @@
 import i18n from 'i18next'
 import { guardados } from '@/api'
-import { huboErrorDesde, toast, ultimoAviso } from '@/hooks/use-toast'
+import { toast } from '@/hooks/use-toast'
 import { getIntlLocale } from '@/utils/i18n-locale'
 import type { Desenlace } from './guardadoSeguro'
 
@@ -20,7 +20,8 @@ const queDecir = (d: Desenlace): Texto | undefined => {
  *
  * Si una pantalla lleva esperando más de lo normal, dice por qué. De lo que quedó de antes de recargar hay UN aviso que se queda, y al saberse se cambia
  * por lo que pasó. No se relee ni se recarga nada por ella: pisaría lo que ya está escribiendo. Si algo no se mandó o se rechazó tarde y medio segundo
- * después nadie lo ha dicho, se dice aquí. Lo que digan las pantallas no se toca.
+ * después su motivo no está a la vista, se dice aquí: otro aviso rojo no prueba que alguien lo haya dicho. Lo que digan las pantallas no se toca, y al
+ * entrar otra persona se quita lo que se le dijo a la anterior.
  */
 export function avisarDeGuardados() {
   // Como aviso y no en la franja de arriba: ésa queda detrás de las ventanas, que es donde casi siempre se está guardando.
@@ -31,11 +32,16 @@ export function avisarDeGuardados() {
     } else if (tarda) tarda = void tarda.dismiss()
   })
   const estaEnLaPagina = (mensaje: string) => !!document.body.textContent?.includes(mensaje)
-  guardados.alFallar(mensaje => {
-    setTimeout(() => {
+  let personas = 0
+  const enseguida = (fn: () => void) => {
+    const deEsta = personas
+    setTimeout(() => deEsta === personas && fn(), YA_LO_DIJO_MS)
+  }
+  guardados.alFallar(mensaje =>
+    enseguida(() => {
       if (!estaEnLaPagina(mensaje)) toast({ title: mensaje, variant: 'destructive' })
-    }, YA_LO_DIJO_MS)
-  })
+    }),
+  )
 
   /** Uno por cada cosa que decir, con todos los guardados de los que habla: tres que sí llegaron no tapan al que no. */
   const dichos = new Map<Texto, { de: Dicho[]; aviso: ReturnType<typeof toast> }>()
@@ -68,6 +74,11 @@ export function avisarDeGuardados() {
     })
   })
 
+  guardados.alEntrarOtra(() => {
+    personas++
+    ;[...dichos.keys()].forEach(texto => decir(texto, []))
+  })
+
   guardados.alSaberse(d => {
     const dudas = dichos.get('porConfirmar')?.de ?? []
     const siguen = dudas.filter(o => o.numero !== d.numero)
@@ -76,9 +87,10 @@ export function avisarDeGuardados() {
     if (!texto) return
     const decirlo = () => decir(texto, [...(dichos.get(texto)?.de ?? []), { ...d, dichoA: Date.now() }])
     if (d.tipo !== 'hecho' || !d.enPantalla) return decirlo()
-    const antes = ultimoAviso()
-    setTimeout(() => {
-      if (!huboErrorDesde(antes) && !(d.mensaje && estaEnLaPagina(d.mensaje))) decirlo()
-    }, YA_LO_DIJO_MS)
+    // Si el motivo está a la vista porque lo dijo el panel de otro guardado, éste se suma.
+    const deOtro = () => dichos.get(texto)?.de.some(o => 'mensaje' in o && o.mensaje === d.mensaje)
+    enseguida(() => {
+      if (!d.mensaje || !estaEnLaPagina(d.mensaje) || deOtro()) decirlo()
+    })
   })
 }

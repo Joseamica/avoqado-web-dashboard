@@ -19,11 +19,13 @@ const m = vi.hoisted(() => ({
   falla: (_mensaje: string) => undefined as void,
   sabe: (_d: Desenlace) => undefined as void,
   intenta: (_lugar: string, _desde: number) => undefined as void,
+  entraOtra: () => undefined as void,
 }))
 vi.mock('@/api', () => ({
   guardados: {
     alFallar: (fn: typeof m.falla) => void (m.falla = fn),
     alIntentar: (fn: typeof m.intenta) => void (m.intenta = fn),
+    alEntrarOtra: (fn: typeof m.entraOtra) => void (m.entraOtra = fn),
     subscribe: (fn: typeof m.cambia) => void (m.cambia = fn),
     estado: () => ({ tarda: m.tarda, pendiente: false }),
     alSaberse: (fn: typeof m.sabe) => void (m.sabe = fn),
@@ -277,14 +279,27 @@ describe('un rechazo que llega tarde y ya se le contestó a su pantalla', () => 
     expect(avisos()).toEqual([expect.stringMatching(/^Hubo un problema con tu cambio \(0?3:42.*\)La tasa va de 0 a 100$/)])
   })
 
-  it.each([
-    ['con sus palabras', { title: 'No se pudo guardar la retención', variant: 'destructive' as const }],
-    ['con las del SERVIDOR', { title: 'La tasa va de 0 a 100' }],
-  ])('su pantalla sí lo dijo, %s: no se repite', async (_como, aviso) => {
+  it('su pantalla ya dio el motivo: no se repite', async () => {
     await saberse(TARDE)
-    act(() => void toast(aviso))
+    act(() => void toast({ title: 'La tasa va de 0 a 100' }))
     await pasan(1000)
     expect(avisos()).toHaveLength(1)
+  })
+
+  // Codex código r9 #3: cualquier aviso rojo del mismo medio segundo, también el del panel, callaba el rechazo.
+  it('🔴 dos precios rechazados al volver la red: cuenta los dos, aunque digan lo mismo', async () => {
+    await saberse(TARDE)
+    await pasan(100)
+    await saberse({ ...TARDE, lugar: 'put /y' })
+    await pasan(1000)
+    expect(avisos()).toEqual([expect.stringMatching(/^Hubo un problema con 2 cambios/)])
+  })
+
+  it('🔴 en ese medio segundo sale el error de otra cosa: el rechazo se dice igual', async () => {
+    await saberse(TARDE)
+    act(() => void toast({ title: 'No se pudo cargar el menú', variant: 'destructive' }))
+    await pasan(1000)
+    expect(avisos()).toEqual(['No se pudo cargar el menú', expect.stringMatching(/^Hubo un problema con tu cambio/)])
   })
 
   it('un error de antes no cuenta como suyo', async () => {
@@ -292,5 +307,18 @@ describe('un rechazo que llega tarde y ya se le contestó a su pantalla', () => 
     await saberse(TARDE)
     await pasan(1000)
     expect(avisos()).toHaveLength(2)
+  })
+})
+
+// Codex código r9 #4: el aviso de una persona se quedaba a la vista de quien entraba después, y el que venía en camino salía con la otra ya adentro.
+describe('entra otra persona', () => {
+  it('🔴 lo que se le dijo a la anterior se quita, y lo que estaba por decirse ya no sale', async () => {
+    await saberse({ tipo: 'por-confirmar' }, { tipo: 'cerrado', lugar: 'post /y' })
+    expect(avisos()).toHaveLength(2)
+    await saberse({ tipo: 'hecho', bien: false, enPantalla: true, mensaje: 'La tasa va de 0 a 100', lugar: 'put /z' })
+    act(() => m.falla('Lo que mandaste antes sí llegó'))
+    act(() => m.entraOtra())
+    await pasan(1000)
+    expect(avisos()).toEqual([])
   })
 })

@@ -10,8 +10,9 @@
  * - Pasados 5 min, si otro guardado salió mientras iba en camino o si cambió la sesión, ya no se manda otra vez: se pregunta en `/envios/cerrar`, que nunca hace nada
  *   («sí llegó» o «no llegó, y ya no va a entrar»). Quien no quiere esperar recarga la página: al volver también se pregunta, y un aviso dice en qué quedó.
  * - Va por `/dashboard/una-vez/…`: una versión anterior del SERVIDOR contesta 404 en vez de hacerlo sin mirar su número, y entonces sale como antes.
- * - Lo que se pide mientras algo está en duda espera su turno (`turno`): al volver la red sale todo en el orden en que se pidió, y lo viejo nunca queda
- *   encima de lo nuevo. Si era CREAR en el mismo lugar y el anterior sí llegó, ya no sale: no se sabe si es otro o el mismo, y no se adivina.
+ * - Lo que se pide mientras algo está en duda espera su turno (`turno`): al volver la red sale todo en el orden en que se pidió. Y dos cambios a lo
+ *   mismo van siempre uno tras otro, también con la red bien: lo viejo nunca queda encima de lo nuevo. Si era CREAR en el mismo lugar y el anterior
+ *   sí llegó, ya no sale: no se sabe si es otro o el mismo, y no se adivina.
  * - Lo que quedó de otra persona no se le cuenta a quien entró después, ni se pregunta a su nombre.
  * - Lo que ya trae su propia protección (llave, plazo, señal, `repetible`, `deFondo`) no pasa por aquí. Tampoco los archivos.
  *
@@ -57,6 +58,8 @@ const PLAZO_DE_LA_PREGUNTA_MS = 8_000
 /** El SERVIDOR olvida los números a las 24 h. */
 const VIGENCIA_MS = 23 * 3_600_000
 const ANOTADOS = 'guardados-pendientes'
+/** Con `ENVIO_UNICO=off` el SERVIDOR ya no ofrece números, pero sigue diciendo de quién es la sesión: lo que quedó a medias tiene dueño. */
+const APAGADO = 'off_'
 
 type Mando = 'primero' | 'otra-vez' | 'pregunta'
 type Veredicto =
@@ -80,12 +83,13 @@ interface Pendiente {
   desde: number
   /** La huella de la sesión que lo pidió. */
   de: string | null
-  /** Se perdió una respuesta, o espera su turno: hay que averiguar. */
+  /** Se perdió una respuesta, o espera a uno que la perdió: hay que averiguar. */
   perdido: boolean
   /** Lo último no tuvo respuesta: ni siquiera se sabe si se está haciendo. */
   duda: boolean
   /** Todavía no sale: espera a lo que se pidió antes. */
   enFila: boolean
+  espero: boolean
   /** Ninguna pantalla lo espera: es de antes de recargar, o la sesión venció. */
   soltado: boolean
   /** Ya se le dijo a la persona que falta confirmarlo. */
@@ -122,6 +126,7 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
   const interesados = new Set<(d: Desenlace) => void>()
   const alFallar = new Set<(mensaje: string) => void>()
   const alIntentar = new Set<(lugar: string, desde: number) => void>()
+  const alEntrarOtra = new Set<() => void>()
   /** ¿El SERVIDOR sabe de números? Lo dice en cada respuesta de `/dashboard`. */
   let avisa = false
   /** La huella de la sesión con que contestó la última vez. Sus primeros 8 son la persona; los demás, la sucursal, el puesto y «Ver como». */
@@ -133,7 +138,8 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
 
   const notificar = () => alCambiar.forEach(fn => fn())
   const edad = (p: Pendiente) => Date.now() - p.desde
-  const deOtra = (p: Pendiente) => !!p.de && !!sesion && p.de.slice(0, 8) !== sesion.slice(0, 8)
+  const otraPersona = (a: string | null, b: string | null) => !!a && !!b && a.slice(0, 8) !== b.slice(0, 8)
+  const deOtra = (p: Pendiente) => otraPersona(p.de, sesion)
   const puedeOtraVez = (p: Pendiente) => !!p.de && !p.soltado && !p.negado && edad(p) < TOPE_MS
   const sinNoticias = (p: Pendiente) => !p.perdido && noticias < p.desde && edad(p) >= SIN_NOTICIAS_MS
 
@@ -167,14 +173,20 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
     const aviso = encabezado(r, 'x-envio-unico')
     // Un HTML o un 5xx sin aviso es de un intermediario: no dice nada del SERVIDOR.
     if (!aviso && (esHtml(r) || r.status >= 500)) return
-    avisa = !!aviso
+    avisa = !!aviso && !aviso.startsWith(APAGADO)
     noticias = Date.now()
-    if (aviso && aviso !== '1') {
-      if (sesion && sesion !== aviso) pendientes.forEach(p => (p.negado = true))
-      sesion = aviso
+    const huella = aviso?.replace(APAGADO, '')
+    if (huella && huella !== '1') {
+      if (sesion && sesion !== huella) pendientes.forEach(p => (p.negado = true))
+      const entroOtra = otraPersona(sesion, huella)
+      sesion = huella
+      if (entroOtra) {
+        alEntrarOtra.forEach(fn => fn())
+        notificar()
+      }
     }
-    // Sin huella (apagado, o una versión anterior) basta con que conteste bien: si no, lo de antes de recargar nunca se averiguaría.
-    if (aviso ? aviso !== '1' : r.status < 300 && !FUERA.test(ruta)) conSesion()
+    // Sin huella (una versión anterior) basta con que conteste bien: si no, lo de antes de recargar nunca se averiguaría.
+    if (huella ? huella !== '1' : r.status < 300 && !FUERA.test(ruta)) conSesion()
     if (ruta !== CERRAR) pendientes.forEach(p => p.duda && p.despertar())
   }
 
@@ -203,6 +215,7 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
         p.negado = true
         return null
       }
+      if (estado === 'ajeno' && mando === 'primero') return { tipo: 'cerrado' } // esperó su turno y ya entró otra: nunca se hizo
       if (estado === 'cerrado' || estado === 'sin-saber' || estado === 'ajeno') return { tipo: estado }
       if (estado === 'en-curso') {
         p.duda = false
@@ -226,22 +239,24 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
   /** Espera su turno. Contesta por qué ya no debe salir; `null`: que salga. */
   async function turno(p: Pendiente): Promise<Veredicto | null> {
     const delMismoLugar = new Set<Pendiente>()
+    const crea = /^(post|delete) /.test(p.lugar)
     for (;;) {
       const antes: Pendiente[] = []
       for (const q of pendientes) {
         if (q === p) break
-        const mismo = q.perdido && q.lugar === p.lugar
+        const mismo = q.lugar === p.lugar && (q.perdido || !crea) // crear dos cosas a la vez sí se vale
         if (!deOtra(q) && (mismo || q.enFila || ((q.duda || sinNoticias(q)) && puedeOtraVez(q)))) antes.push(q)
         if (mismo && !deOtra(q)) delMismoLugar.add(q)
       }
       if (antes.length === 0) break
       if (!p.enFila) antes.forEach(q => q.despertar()) // que se sepa ya, sin esperar su siguiente vuelta
-      p.enFila = p.perdido = true
+      p.enFila = p.espero = true
+      if (antes.some(q => q.perdido || q.duda || sinNoticias(q))) p.perdido = true
       await Promise.race([Promise.all(antes.map(q => q.fin)), espera(1000)])
     }
     p.enFila = false
     if (p.negado || edad(p) >= TOPE_MS) return { tipo: 'cerrado' } // nunca salió
-    if (/^(post|delete) /.test(p.lugar)) {
+    if (crea) {
       const vs = await Promise.all([...delMismoLugar].map(q => q.fin))
       if (vs.some(v => v.tipo === 'hecho')) return { tipo: 'no-salio', motivo: 'ANTERIOR_LLEGO' }
       if (vs.some(v => v.tipo === 'sin-saber')) return { tipo: 'no-salio', motivo: 'ANTERIOR_SIN_SABER' }
@@ -279,9 +294,9 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
         continue
       }
       const mando: Mando = vuelta === 0 ? 'primero' : config && puedeOtraVez(p) ? 'otra-vez' : 'pregunta'
-      const r = await pedir(
-        mando === 'pregunta' ? pregunta(p) : conNumero(config!, mando === 'otra-vez' ? `${p.numero}_${p.de}` : p.numero),
-      )
+      // La repetición y lo que esperó su turno llevan la huella de quien lo pidió: en ese rato pudo entrar otra persona en otra pestaña.
+      const llave = p.de && (mando === 'otra-vez' || p.espero) ? `${p.numero}_${p.de}` : p.numero
+      const r = await pedir(mando === 'pregunta' ? pregunta(p) : conNumero(config!, llave))
       const v = veredicto(p, r, mando)
       if (v) return v
       p.perdido = true
@@ -318,6 +333,7 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
       soltado,
       perdido: soltado,
       enFila: false,
+      espero: false,
       negado: false,
       dicho: false,
       duda: soltado,
@@ -438,6 +454,11 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
     alIntentar: (fn: (lugar: string, desde: number) => void) => {
       alIntentar.add(fn)
       return () => void alIntentar.delete(fn)
+    },
+    /** Contestó la sesión de otra persona: lo que se le dijo a la anterior ya no va. */
+    alEntrarOtra: (fn: () => void) => {
+      alEntrarOtra.add(fn)
+      return () => void alEntrarOtra.delete(fn)
     },
     /** Qué se sabe de lo que la pantalla ya soltó, lo que no se va a saber y lo que se rechazó tarde. */
     alSaberse: (fn: (d: Desenlace) => void) => {

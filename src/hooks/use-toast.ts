@@ -187,8 +187,4 @@ function useToast() {
   }
 }
 
-/** El número del último aviso, y si después de él salió uno de error (`avisosDeGuardado.tsx`). */
-const ultimoAviso = () => count
-const huboErrorDesde = (id: number) => memoryState.toasts.some(t => Number(t.id) > id && t.variant === 'destructive')
-
-export { useToast, toast, ultimoAviso, huboErrorDesde }
+export { useToast, toast }

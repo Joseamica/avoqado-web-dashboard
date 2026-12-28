@@ -11,7 +11,15 @@ import { guardadoSinConfirmar } from '../sinRespuestaClara'
 const DESCUENTOS = '/api/v1/dashboard/venues/v1/discounts'
 const CERRAR = '/api/v1/dashboard/envios/cerrar'
 type Paso =
-  'bien' | 'se-traga' | 'pierde-la-respuesta' | 'no-llega' | 'se-cuelga-y-lo-hace' | 'se-corta-y-sigue-haciendolo' | 'html-502' | 'html-403'
+  | 'bien'
+  | 'se-traga'
+  | 'pierde-la-respuesta'
+  | 'no-llega'
+  | 'se-cuelga-y-lo-hace'
+  | 'se-corta-y-sigue-haciendolo'
+  | 'html-502'
+  | 'html-403'
+  | 'va-en-camino'
 
 class Servidor {
   hechas: string[] = []
@@ -20,6 +28,7 @@ class Servidor {
   guion: Paso[] = []
   red = true
   sesion: string | null = 'sesion-a'
+  apagado = false // `ENVIO_UNICO=off`: ya no ofrece números, pero sigue diciendo de quién es la sesión
   contesta = 201
   lecturas = 200
   vencida = false // la sesión venció: 401 a todo, sin huella
@@ -37,7 +46,8 @@ class Servidor {
       const sinRed = () => mal(new AxiosError('Network Error', AxiosError.ERR_NETWORK, config))
       const responder = (status: number, data: string, estado?: string, tipo = 'application/json') => {
         const headers: Record<string, string> = { 'content-type': tipo }
-        if (this.sesion && !this.anterior && tipo === 'application/json') headers['x-envio-unico'] = this.sesion
+        if (this.sesion && !this.anterior && tipo === 'application/json')
+          headers['x-envio-unico'] = (this.apagado ? 'off_' : '') + this.sesion
         if (estado) headers['x-envio-estado'] = estado
         const response = { status, statusText: '', headers, config, data, request: {} }
         const vale = config.validateStatus ? config.validateStatus(status) : true
@@ -94,6 +104,7 @@ class Servidor {
         if (paso === 'se-corta-y-sigue-haciendolo') return void setTimeout(sinRed, 10)
         return void setTimeout(() => mal(new AxiosError('timeout', AxiosError.ECONNABORTED, config)), config.timeout || 1e9)
       }
+      if (paso === 'va-en-camino') return void setTimeout(() => responder(this.contesta, hacer(), 'nuevo'), 12_000) // tarda 12 s en llegar
       const data = hacer()
       if (paso === 'pierde-la-respuesta') return void setTimeout(sinRed, 10)
       responder(this.contesta, data, numero && !this.anterior ? 'nuevo' : undefined)
@@ -482,6 +493,49 @@ describe('lo que se pide mientras algo está en duda espera su turno', () => {
     expect(seguro.estado()).toEqual(NADA)
   })
 
+  // Codex código r9 #1: una lectura contestada soltaba el turno con el primero todavía en camino, y el de $11 quedaba encima.
+  it.each([[[13]], [[13, 15]], [[13, 14, 15, 16]]])(
+    '🔴 el 11 va en camino y el SERVIDOR contesta otra cosa: %j espera, y queda el último',
+    async siguen => {
+      servidor.guion = ['va-en-camino']
+      const todos = [precio(11)]
+      await pasan(4)
+      for (const p of siguen) todos.push(precio(p))
+      leer()
+      await pasan(1)
+      expect(servidor.hechas).toEqual([])
+      await pasan(10)
+      expect(todos.map(g => g.valor?.status)).toEqual([201, ...siguen.map(() => 201)])
+      expect(servidor.hechas).toEqual([11, ...siguen].map(p => guardado(p)))
+    },
+  )
+
+  it('el SERVIDOR sólo va lento: el mismo precio va uno tras otro, y nadie dice que hay algo por confirmar', async () => {
+    servidor.guion = ['va-en-camino']
+    precio(11)
+    precio(13)
+    await pasan(2)
+    expect(seguro.estado()).toEqual(NADA)
+    await pasan(11)
+    expect(servidor.hechas).toEqual([guardado(11), guardado(13)])
+  })
+
+  // Codex código r9 #2: lo que esperó turno salía por primera vez con la sesión de quien hubiera entrado en otra pestaña.
+  it.each([
+    ['otra persona', 'sesion-b'],
+    ['otra sucursal', 'sesion-a, sucursal 2'],
+  ])('🔴 %s en otra pestaña, y este panel no lo sabe: lo que esperaba no sale a su nombre, y se dice', async (_quien, sesion) => {
+    servidor.guion = ['va-en-camino']
+    precio(11)
+    const trece = precio(13)
+    await pasan(12.005) // ya se hizo el primero, y su respuesta viene en camino
+    expect(servidor.hechas).toEqual([guardado(11)])
+    servidor.sesion = sesion
+    await pasan(3)
+    expect(servidor.hechas).toEqual([guardado(11)])
+    expect(trece.error.response.data.code).toBe('GUARDADO_NO_LLEGO')
+  })
+
   // La red se traga la petición sin decir nada: hasta los 20 s no se sabe que se perdió.
   it('🔴 el primero lleva 5 s sin noticias de nadie: el segundo espera, y se guardan los dos', async () => {
     servidor.guion = ['se-traga']
@@ -734,9 +788,9 @@ describe('recargar a medio guardado', () => {
 // Codex código r1 #5: con lo de antes de recargar sin averiguar, el mismo botón quedaba bloqueado para siempre.
 describe('recargar cuando el SERVIDOR ya no habla de números', () => {
   it.each([
-    ['está apagado (los sigue respetando)', () => (servidor.sesion = null), 0, 'hecho'],
+    ['está apagado (los sigue respetando)', () => (servidor.apagado = true), 0, 'hecho'],
     ['regresó la versión anterior', () => (servidor.anterior = true), 0, 'sin-saber'],
-    ['y ya pasó un día', () => (servidor.sesion = null), 24, 'sin-saber'],
+    ['y ya pasó un día', () => (servidor.apagado = true), 24, 'sin-saber'],
   ] as const)('%s: igual lo averigua, y se puede volver a guardar', async (_nombre, cambiar, horas, tipo) => {
     servidor.guion = ['pierde-la-respuesta']
     crear()
@@ -751,6 +805,43 @@ describe('recargar cuando el SERVIDOR ya no habla de números', () => {
     await pasan(1)
     expect(otra.valor).toMatchObject({ status: 201 })
   })
+})
+
+// Codex código r9 #5: apagado no decía de quién era la sesión, y a quien entraba después le salía «Tu cambio no llegó» de otra persona.
+it('🔴 apagado, y entra otra persona: ni se le cuenta ni se pregunta a su nombre; lo suyo sale como antes', async () => {
+  servidor.guion = ['no-llega']
+  crear()
+  await pasan(0.005)
+  servidor.apagado = true
+  servidor.sesion = 'sesion-b'
+  abrirPanel()
+  leer()
+  await pasan(60)
+  expect([sabidos, dudas, seguro.estado()]).toEqual([[], [], NADA])
+  expect(servidor.recibidas.filter(r => r.url === CERRAR)).toHaveLength(0)
+  crear('de b')
+  await pasan(1)
+  expect(ultima()).toMatchObject({ unaVez: false, numero: undefined })
+})
+
+// Codex código r9 #4: los avisos que ya estaban seguían a la vista de quien entraba después.
+it('🔴 avisa cuando entra otra persona; si sólo cambió de sucursal, no', async () => {
+  const cambio = vi.fn()
+  seguro.alEntrarOtra(cambio)
+  servidor.sesion = 'sesion-a, sucursal 2'
+  leer()
+  await pasan(1)
+  expect(cambio).not.toHaveBeenCalled()
+  servidor.guion = ['se-traga']
+  crear()
+  await pasan(9)
+  const pantalla = vi.fn(() => seguro.estado().tarda)
+  seguro.subscribe(pantalla)
+  servidor.sesion = 'sesion-b'
+  leer()
+  await pasan(1)
+  expect(cambio).toHaveBeenCalledTimes(1)
+  expect(pantalla).toHaveLastReturnedWith(false) // y se quita «Seguimos guardando tu cambio»
 })
 
 // Codex código r1 #4 y visto en el navegador (caso 30): la persona veía «Guardando…» 45 s y luego «cuando vuelva la conexión», con la conexión bien.
