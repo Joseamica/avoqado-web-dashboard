@@ -50,6 +50,7 @@
     "submit": "Update password"
   },
   "rolePermissions": {
+    "filterPlaceholder": "Filter permission sets",
     "niveles": {
       "titulo": "Permission level",
       "ayuda": "A level ticks a list of checkboxes for you. Below you can see each one and adjust it.",
@@ -81,7 +82,7 @@
       "motivoOcupado": "Saving… Wait for it to finish.",
       "motivoTodos": "Turn off «All permissions» to choose a level.",
       "personalizar": {
-        "nombre": "Personalizar",
+        "nombre": "Customize",
         "frase": "You pick each checkbox, below.",
         "ejemplos": "For a role that fits no level"
       },
@@ -110,6 +111,7 @@
       "tpv": "TPV"
     },
     "permissionSets": {
+      "badge": "Set",
       "description": "Create reusable permission bundles and assign them to staff members",
       "create": "Create Set",
       "createTitle": "Create Permission Set",
@@ -295,7 +297,7 @@
       "billing": "Billing & Subscriptions",
       "reports": "Reports",
       "accounting": "Accounting",
-      "cash_out": "Cash Withdrawals",
+      "cash_out": "Commission Withdrawals",
       "activity": "Activity Log",
       "products": "Products",
       "estimates": "Estimates",
@@ -307,6 +309,7 @@
       "upsells": "Upsells",
       "area_tickets": "Area Tickets",
       "inventory_transfers": "Inter-venue Transfers",
+      "inventory_org": "Organization-level Inventory",
       "printers": "Printers",
       "receipt_layout": "Receipt design",
       "customer_display": "Customer display",
@@ -350,6 +353,7 @@
       "shifts": "Open, close, and manage staff shifts.",
       "tpv": "Configure and manage point of sale terminals.",
       "inventory": "Control stock levels, ingredients, and inventory movements.",
+      "inventory_org": "Manage inventory across all of the business's venues.",
       "reviews": "View and respond to customer reviews.",
       "teams": "Invite, edit roles, and manage team members.",
       "tables": "Configure tables, zones, and venue layout.",
@@ -378,7 +382,7 @@
       "tpv_factory_reset": "Reset the terminal to factory settings. Critical and irreversible action.",
       "venue_crypto": "Configure and manage cryptocurrency payments.",
       "accounting": "View, reconcile and manage the venue accounting.",
-      "cash_out": "View and perform cash withdrawals, and see their reports.",
+      "cash_out": "View and perform promoters' commission withdrawals, and see their reports.",
       "cash_machine": "Set up the cash machine on the device and resolve the payments the machine left in doubt.",
       "estimates": "Create estimates without turning them into a sale.",
       "manual_sales": "Record sales entered by hand, outside the checkout flow.",
@@ -625,11 +629,11 @@
       "accounting_read": "View accounting",
       "accounting_reconcile": "Reconcile accounts",
       "accounting_manage": "Manage accounting",
-      "cash-out_read": "View cash withdrawals",
-      "cash-out_view_own": "View own withdrawals",
-      "cash-out_withdraw": "Withdraw cash",
-      "cash-out_manage": "Manage cash withdrawals",
-      "cash-out_report": "View withdrawal reports",
+      "cash-out_read": "View commission withdrawals",
+      "cash-out_view_own": "View own commission withdrawals",
+      "cash-out_withdraw": "Withdraw own commissions",
+      "cash-out_manage": "Manage commission withdrawals",
+      "cash-out_report": "View commission withdrawal reports",
       "activity_read": "View activity log",
       "orders_cancel-unpaid": "Cancel unpaid checks",
       "orders_attach-customer": "Assign customers to paid sales (manager or above)",
@@ -843,6 +847,7 @@
     "impliedByTooltip": "This permission comes bundled with \"{{permission}}\", which the role keeps. To remove it, remove that one too."
   },
   "roleDisplayNames": {
+    "appearance": "Appearance",
     "appearanceDesc": "Name, description and label color",
     "infoAlert": "Customize how role names appear in your venue. This only affects the display name, not the actual permissions.",
     "unsavedChanges": "You have unsaved changes",
