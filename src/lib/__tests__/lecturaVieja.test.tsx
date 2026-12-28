@@ -99,6 +99,17 @@ describe('lecturaVieja', () => {
   })
 })
 
+// Visto en el navegador: la pestaña «Desde Shopify», que nadie había abierto, decía «Actualizando…».
+it('🔴 una consulta apagada que nunca se pidió no tiene nada viejo que enseñar', async () => {
+  const cliente = new QueryClient()
+  const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={cliente}>{children}</QueryClientProvider>
+  const { result } = renderHook(() => useConVieja(useQuery({ queryKey: ['x'], queryFn: async () => 'x', enabled: false }), ['x']), { wrapper })
+  act(() => marcarViejas(cliente, { queryKey: ['x'] }))
+  await act(() => new Promise(r => setTimeout(r, 20))) // TanStack avisa un instante después
+  expect(cliente.getQueryState(['x'])?.isInvalidated).toBe(true)
+  expect(result.current.vieja).toBe(false)
+})
+
 // Codex código r10 #3: TanStack reutiliza la petición que sigue en camino si la consulta todavía no tiene un dato propio. «Reintentar» volvía a contar
 // los 15 s sin pedir nada.
 describe('«Reintentar» de verdad vuelve a pedir', () => {
