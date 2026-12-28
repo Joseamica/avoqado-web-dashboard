@@ -883,7 +883,7 @@ describe('Detalle de campaña: el contador de entregas (superadmin)', () => {
 
 describe('Liquidación: «actualizada» sólo si de verdad se guardó', () => {
   const state = { settlement: { skipped: false, daysDebit: 1, daysCredit: 3, daysAmex: 3, daysInternational: 3, dayType: 'BUSINESS_DAYS', cutoffTime: '23:00', cutoffTimezone: 'America/Mexico_City' } } as never
-  const fila = (cardType: string) => ({ id: `s-${cardType}`, cardType, effectiveTo: null })
+  const fila = (cardType: string) => ({ id: `s-${cardType}`, cardType, effectiveFrom: '2024-01-01T00:00:00.000Z', effectiveTo: null })
   const guardar = async (filas: unknown[]) => {
     const avisos: Array<{ title?: string; description?: string }> = []
     pintar({ pantalla: () => <SettlementCard state={state} dispatch={nada} mode="edit" merchantAccountId="ma1" />, rutas: [[/settlement-configurations/, { data: filas }]] })

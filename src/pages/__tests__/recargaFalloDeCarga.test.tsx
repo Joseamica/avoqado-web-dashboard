@@ -611,7 +611,7 @@ describe('Configuración de cobros: el margen y la tarifa', () => {
   const COSTOS = /cost-structures/
   const PRECIOS = /pricing-structures/
   const costo = { accountType: 'PRIMARY', debitRate: 0.01, creditRate: 0.01, amexRate: 0.01, internationalRate: 0.01 }
-  const precio = { accountType: 'PRIMARY', active: true, debitRate: 0.02, creditRate: 0.02, amexRate: 0.02, internationalRate: 0.02, fixedFeePerTransaction: 3 }
+  const precio = { accountType: 'PRIMARY', active: true, effectiveFrom: '2024-01-01T00:00:00.000Z', debitRate: 0.02, creditRate: 0.02, amexRate: 0.02, internationalRate: 0.02, fixedFeePerTransaction: 3 }
   const rutas: Ruta[] = [
     [COSTOS, { data: [costo] }],
     [PRECIOS, { data: [precio] }],
