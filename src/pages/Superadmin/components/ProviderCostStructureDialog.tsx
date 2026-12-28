@@ -9,6 +9,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { type ProviderCostStructure, paymentProviderAPI } from '@/services/paymentProvider.service'
 import { Loader2, Info } from 'lucide-react'
+import { diaDeVigencia } from './merchant-accounts/vigencia'
 
 interface ProviderCostStructureDialogProps {
   open: boolean
@@ -68,7 +69,7 @@ export const ProviderCostStructureDialog: React.FC<ProviderCostStructureDialogPr
     if (costStructure) {
       setFormData({
         merchantAccountId: costStructure.merchantAccountId,
-        effectiveFrom: costStructure.effectiveFrom.split('T')[0],
+        effectiveFrom: diaDeVigencia(costStructure.effectiveFrom),
         debitRate: Number(costStructure.debitRate) * 100, // Convert to percentage
         creditRate: Number(costStructure.creditRate) * 100,
         amexRate: Number(costStructure.amexRate) * 100,

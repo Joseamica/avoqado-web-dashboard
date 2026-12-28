@@ -11,6 +11,7 @@ import { Loader2, TrendingUp, ChevronRight, ChevronLeft, Check, HelpCircle, Doll
 import React, { useEffect, useState } from 'react'
 import api from '@/api'
 import { cn } from '@/lib/utils'
+import { diaDeVigencia } from './merchant-accounts/vigencia'
 
 interface VenuePricingStructureDialogProps {
   open: boolean
@@ -138,7 +139,7 @@ export const VenuePricingStructureDialog: React.FC<VenuePricingStructureDialogPr
       const formValues = {
         venueId: pricingStructure.venueId,
         accountType: pricingStructure.accountType,
-        effectiveFrom: pricingStructure.effectiveFrom.split('T')[0],
+        effectiveFrom: diaDeVigencia(pricingStructure.effectiveFrom),
         debitRate: Number(pricingStructure.debitRate) * 100,
         creditRate: Number(pricingStructure.creditRate) * 100,
         amexRate: Number(pricingStructure.amexRate) * 100,

@@ -799,6 +799,7 @@
     "internationalRate": "International Rate",
     "fixedFee": "Fixed Fee",
     "editPricing": "Edit Pricing",
+    "scheduledFrom": "These are today's rates. New rates start on {{fecha}}.",
     "createPricing": "Create Pricing",
     "effectiveFrom": "Effective From",
     "effectiveTo": "Effective To",

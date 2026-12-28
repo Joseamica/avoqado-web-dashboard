@@ -12,6 +12,7 @@ import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
 import { useTranslation } from 'react-i18next'
 import { VenuePricingStructure } from '@/services/paymentProvider.service'
+import { diaDeVigencia } from '../../Superadmin/components/merchant-accounts/vigencia'
 
 interface VenuePricingDialogProps {
   open: boolean
@@ -63,7 +64,7 @@ export const VenuePricingDialog: React.FC<VenuePricingDialogProps> = ({
       setInternationalRate((pricing.internationalRate * 100).toFixed(2))
       setFixedFee(pricing.fixedFeePerTransaction ? pricing.fixedFeePerTransaction.toString() : '')
       setMonthlyServiceFee(pricing.monthlyServiceFee ? pricing.monthlyServiceFee.toString() : '')
-      setEffectiveFrom(pricing.effectiveFrom ? new Date(pricing.effectiveFrom).toISOString().split('T')[0] : '')
+      setEffectiveFrom(pricing.effectiveFrom ? diaDeVigencia(pricing.effectiveFrom) : '')
       setNotes(pricing.notes || '')
     } else {
       // Reset to empty for create mode

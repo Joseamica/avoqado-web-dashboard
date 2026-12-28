@@ -799,6 +799,7 @@
     "internationalRate": "Tarifa Internacional",
     "fixedFee": "Tarifa Fija",
     "editPricing": "Editar Precios",
+    "scheduledFrom": "Estas son las de hoy. Otras tarifas empiezan el {{fecha}}.",
     "createPricing": "Crear Precios",
     "effectiveFrom": "Vigente Desde",
     "effectiveTo": "Vigente Hasta",

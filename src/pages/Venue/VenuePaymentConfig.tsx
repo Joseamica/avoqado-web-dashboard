@@ -35,7 +35,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useParams } from 'react-router-dom'
 import { PaymentSetupWizard } from '../Superadmin/components/merchant-accounts/PaymentSetupWizard'
-import { esVersionNueva } from '../Superadmin/components/merchant-accounts/vigencia'
+import { alGuardar, estadosDeVersiones, useFechaDeVigencia } from '../Superadmin/components/merchant-accounts/vigencia'
 import { vigente } from '../Superadmin/components/merchant-accounts/wizardDatos'
 import { usePositionConfirm } from '../Superadmin/components/position-lock/PositionConfirmDialog'
 import {
@@ -485,6 +485,16 @@ const VenuePaymentConfig: React.FC = () => {
   })
   const { data: pricingStructures = [] } = pricingQuery
 
+  // La de arriba sólo trae la que rige: la programada se pide aparte, para que programarla no parezca que no se guardó (hz:a2645786:D4).
+  const { data: versiones = [] } = useQuery({
+    queryKey: ['venue-pricing-structures', venue?.id, 'versiones'],
+    queryFn: () => paymentProviderAPI.getVenuePricingStructures({ venueId: venue!.id, accountType: 'PRIMARY', active: true }),
+    enabled: isSuperadmin && !!venue?.id && !!paymentConfig,
+  })
+  const fechaDeVigencia = useFechaDeVigencia()
+  const estados = estadosDeVersiones(versiones, () => 'PRIMARY')
+  const programada = versiones.filter(v => estados.get(v.id) === 'programada').pop()
+
   // Sin estas dos lecturas no se sabe si ya hay tarifa: «Configurar Tarifas» reemplazaría la vigente.
   const tarifasSinLeer = costQuery.data === undefined || pricingQuery.data === undefined
 
@@ -626,10 +636,11 @@ const VenuePaymentConfig: React.FC = () => {
   }
 
   const handleSavePricing = async (data: any) => {
-    if (selectedPricing && !esVersionNueva(data.effectiveFrom, selectedPricing)) {
-      await updatePricingMutation.mutateAsync({ id: selectedPricing.id, data })
+    const { nueva, datos } = selectedPricing ? alGuardar(selectedPricing, data) : { nueva: true, datos: data }
+    if (selectedPricing && !nueva) {
+      await updatePricingMutation.mutateAsync({ id: selectedPricing.id, data: datos })
     } else {
-      await createPricingMutation.mutateAsync(data)
+      await createPricingMutation.mutateAsync(datos)
     }
   }
 
@@ -876,6 +887,11 @@ const VenuePaymentConfig: React.FC = () => {
               <div>
                 <h3 className="font-semibold">Comparación de Tarifas</h3>
                 <p className="text-sm text-muted-foreground">Lo que cobras vs lo que te cobran</p>
+                {programada && (
+                  <p className="text-sm font-medium">
+                    {t('venuePaymentConfig.scheduledFrom', { fecha: fechaDeVigencia(programada.effectiveFrom) })}
+                  </p>
+                )}
               </div>
             </div>
             {primaryPricing && (

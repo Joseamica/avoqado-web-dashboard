@@ -17,7 +17,7 @@ import {
 import { VenuePricingStructureDialog } from './components/VenuePricingStructureDialog'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn, includesNormalized } from '@/lib/utils'
-import { estadosDeVersiones, esVersionNueva, useFechaDeVigencia } from './components/merchant-accounts/vigencia'
+import { alGuardar, estadosDeVersiones, useFechaDeVigencia } from './components/merchant-accounts/vigencia'
 
 interface Venue {
   id: string
@@ -123,10 +123,11 @@ const VenuePricing: React.FC = () => {
   }
 
   const handleSave = async (data: any) => {
-    if (editingStructure && !esVersionNueva(data.effectiveFrom, editingStructure)) {
-      await updateMutation.mutateAsync({ id: editingStructure.id, data })
+    const { nueva, datos } = editingStructure ? alGuardar(editingStructure, data) : { nueva: true, datos: data }
+    if (editingStructure && !nueva) {
+      await updateMutation.mutateAsync({ id: editingStructure.id, data: datos })
     } else {
-      await createMutation.mutateAsync(data)
+      await createMutation.mutateAsync(datos)
     }
   }
 

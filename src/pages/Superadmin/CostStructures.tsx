@@ -12,7 +12,7 @@ import { paymentProviderAPI, type ProviderCostStructure } from '@/services/payme
 import { useTranslation } from 'react-i18next'
 import { ProviderCostStructureDialog } from './components/ProviderCostStructureDialog'
 import { useToast } from '@/hooks/use-toast'
-import { estadosDeVersiones, esVersionNueva, useFechaDeVigencia } from './components/merchant-accounts/vigencia'
+import { alGuardar, estadosDeVersiones, useFechaDeVigencia } from './components/merchant-accounts/vigencia'
 import { includesNormalized } from '@/lib/utils'
 
 const CostStructures: React.FC = () => {
@@ -116,12 +116,13 @@ const CostStructures: React.FC = () => {
   })
 
   const handleSave = async (data: any) => {
-    const versionNueva =
-      selectedCostStructure && estados.get(selectedCostStructure.id) === 'rige' && esVersionNueva(data.effectiveFrom, selectedCostStructure)
-    if (selectedCostStructure && !versionNueva) {
-      await updateMutation.mutateAsync({ id: selectedCostStructure.id, data })
+    const { nueva, datos } = selectedCostStructure
+      ? alGuardar(selectedCostStructure, data, estados.get(selectedCostStructure.id) === 'rige')
+      : { nueva: true, datos: data }
+    if (selectedCostStructure && !nueva) {
+      await updateMutation.mutateAsync({ id: selectedCostStructure.id, data: datos })
     } else {
-      await createMutation.mutateAsync(data)
+      await createMutation.mutateAsync(datos)
     }
   }
 

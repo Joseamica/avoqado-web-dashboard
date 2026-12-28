@@ -64,7 +64,7 @@ import CostStructures from '../CostStructures'
 import VenuePricing from '../VenuePricing'
 import { CostStructureDialog } from '../components/merchant-accounts/CostStructureDialog'
 import SettlementCard from '../components/merchant-accounts/merchant-setup-panel/cards/SettlementCard'
-import { estadosDeVersiones } from '../components/merchant-accounts/vigencia'
+import { alGuardar, diaDeVigencia, estadosDeVersiones } from '../components/merchant-accounts/vigencia'
 
 const costo = (id: string, creditRate: number, effectiveFrom: string, effectiveTo: string | null = null) => ({
   id,
@@ -122,6 +122,35 @@ describe('estadosDeVersiones', () => {
       encimada: 'anterior',
       otra: 'rige',
     })
+  })
+})
+
+describe('qué se guarda al editar la que rige', () => {
+  const hoy = diaDeVigencia(new Date().toISOString())
+  const manana = new Date(Date.parse(hoy) + 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+  const masIva = { effectiveFrom: HOY, includesTax: false, taxRate: '0.08', contractReference: 'C-1', volumePenalty: null }
+
+  it('una versión nueva conserva el IVA y lo demás que el formulario no enseña; lo que sí manda, gana', () => {
+    expect(alGuardar(masIva, { effectiveFrom: manana, creditRate: 0.03 })).toEqual({
+      nueva: true,
+      datos: { ...masIva, minimumMonthlyVolume: undefined, effectiveFrom: manana, creditRate: 0.03 },
+    })
+    expect(alGuardar(masIva, { effectiveFrom: hoy, includesTax: true })).toMatchObject({ nueva: true, datos: { includesTax: true } })
+  })
+
+  it('corregirle la fecha a otro día que ya pasó edita su fila: el SERVIDOR no acepta altas en el pasado', () => {
+    for (const effectiveFrom of ['2020-01-02', '2019-12-31'])
+      expect(alGuardar(masIva, { effectiveFrom })).toEqual({ nueva: false, datos: { effectiveFrom } })
+  })
+
+  it('sin cambiar el día conserva su instante, también si se guardó de noche (en UTC ya era otro día)', () => {
+    const deNoche = { effectiveFrom: '2020-03-02T02:00:00.000Z' }
+    expect(diaDeVigencia(deNoche.effectiveFrom)).toBe('2020-03-01')
+    expect(alGuardar(deNoche, { effectiveFrom: '2020-03-01T00:00:00.000Z' })).toEqual({ nueva: false, datos: deNoche })
+  })
+
+  it('una que no rige se corrige en su fila aunque cambie de día', () => {
+    expect(alGuardar({ effectiveFrom: PROGRAMADA }, { effectiveFrom: '2999-03-01' }, false).nueva).toBe(false)
   })
 })
 
