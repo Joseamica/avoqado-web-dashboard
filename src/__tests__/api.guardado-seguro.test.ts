@@ -43,7 +43,7 @@ describe('`api` guarda seguro', () => {
     const [uno, dos] = salieron.slice(1).map(c => AxiosHeaders.from(c.headers).get('Idempotency-Key'))
     expect(uno).toMatch(/^envio_/)
     expect(dos).toBe(`${uno}_sesion-a`)
-    expect(getConnectionStatus()).toMatchObject({ isServerReachable: false, pausa: true })
+    expect(getConnectionStatus()).toMatchObject({ isServerReachable: false, pendiente: true })
     perder = false
     await vi.advanceTimersByTimeAsync(3000)
     expect(await guardado).toMatchObject({ status: 200 })

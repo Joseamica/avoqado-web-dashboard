@@ -44,7 +44,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   m.tarda = false
   qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  avisarDeGuardados(qc)
+  avisarDeGuardados()
   render(
     <MemoryRouter>
       <Toaster />
@@ -52,7 +52,7 @@ beforeEach(() => {
   )
 })
 afterEach(async () => {
-  for (const b of screen.queryAllByRole('button')) fireEvent.click(b)
+  for (const b of document.querySelectorAll('[toast-close]')) fireEvent.click(b)
   await pasan(1000)
   vi.useRealTimers()
 })
@@ -149,7 +149,9 @@ it('mientras tarda lo dice una vez, y lo quita al terminar', async () => {
   m.cambia()
   m.cambia()
   await pasan(60_000)
-  expect(avisos()).toEqual(['Está tardando más de lo normal. Seguimos en eso.'])
+  expect(avisos()).toEqual([
+    'Seguimos guardando tu cambioEstá tardando más de lo normal. Si se cortó el internet, lo guardamos en cuanto vuelva, o te decimos si no se pudo.',
+  ])
   m.tarda = false
   m.cambia()
   await pasan(1000)
@@ -158,16 +160,16 @@ it('mientras tarda lo dice una vez, y lo quita al terminar', async () => {
 
 describe('al saberse en qué quedó', () => {
   it.each([
-    [{ tipo: 'hecho', bien: true }, /^Tu cambio sí llegó \(0?3:42.*\)Revisa que haya quedado completo antes de repetirlo\.$/],
-    [{ tipo: 'hecho', bien: false, mensaje: 'Ese nombre ya existe' }, /^Hubo un problema con tu cambio \(0?3:42.*\)Ese nombre ya existe$/],
-    [{ tipo: 'hecho', bien: false }, /^Hubo un problema con tu cambio \(0?3:42.*\)Revisa cómo quedó antes de repetirlo\.$/],
+    [{ tipo: 'hecho', bien: true }, /^Tu cambio sí llegó \(0?3:42.*\)Revisa que haya quedado completo antes de repetirlo\. Si no lo ves, recarga\.Recargar$/],
+    [{ tipo: 'hecho', bien: false, mensaje: 'Ese nombre ya existe' }, /^Hubo un problema con tu cambio \(0?3:42.*\)Ese nombre ya existeRecargar$/],
+    [{ tipo: 'hecho', bien: false }, /^Hubo un problema con tu cambio \(0?3:42.*\)Revisa cómo quedó antes de repetirlo\.Recargar$/],
     [{ tipo: 'cerrado' }, /^Tu cambio no llegó \(0?3:42.*\)No se guardó\. Vuelve a hacerlo\.$/],
-    [{ tipo: 'sin-saber' }, /^No sabemos si tu cambio se guardó \(0?3:42.*\)Revísalo antes de repetirlo\.$/],
+    [{ tipo: 'sin-saber' }, /^No sabemos si tu cambio se guardó \(0?3:42.*\)Recarga y revísalo antes de repetirlo\.Recargar$/],
   ])('%o: lo dice, y se queda hasta que lo cierren', async (d, dice) => {
     await saberse(d)
     await pasan(10 * 60_000)
     expect(avisos()).toEqual([expect.stringMatching(dice)])
-    fireEvent.click(screen.getByRole('button'))
+    fireEvent.click(document.querySelector('[toast-close]')!)
     await pasan(1000)
     expect(avisos()).toEqual([])
   })
@@ -185,7 +187,7 @@ describe('al saberse en qué quedó', () => {
     })
     await pasan(0)
     expect(avisos()).toEqual([
-      expect.stringMatching(/^2 cambios sí llegaron \(0?3:42.*\)Revisa que hayan quedado completos antes de repetirlos\.$/),
+      expect.stringMatching(/^2 cambios sí llegaron \(0?3:42.*\)Revisa que hayan quedado completos antes de repetirlos\. Si no los ves, recarga\.Recargar$/),
       expect.stringMatching(/^Tu cambio no llegó/),
       'Menú creado',
       'Categoría creada',
@@ -224,107 +226,39 @@ describe('al saberse en qué quedó', () => {
   })
 })
 
-describe('lo que está en pantalla se pone al día', () => {
-  let leidas: number
-  let guardado: string[]
-  /** Una lista en pantalla; cada lectura tarda 1 s y trae lo que había al pedirla. */
-  const lista = () => {
-    leidas = 0
-    guardado = []
-    const o = new QueryObserver(qc, {
+// Codex código r7 #7 y #8: releer solo pisaba lo que la persona ya escribía, y cortar esa lectura dejaba vieja la lista de otra cosa.
+describe('lo que está en pantalla', () => {
+  it.each(['hecho', 'sin-saber', 'cerrado'] as const)('🔴 %s: no se relee solo ni se corta ninguna lectura', async tipo => {
+    let leidas = 0
+    const lista = new QueryObserver(qc, {
       queryKey: ['grupos'],
-      queryFn: () => {
-        leidas++
-        const foto = [...guardado]
-        return new Promise<string[]>(ok => setTimeout(() => ok(foto), 1000))
-      },
+      queryFn: () => new Promise<number>(ok => setTimeout(() => ok(++leidas), 1000)),
     })
-    o.subscribe(() => undefined)
-    return o
-  }
-  const sabe = (tipo: 'hecho' | 'cerrado' | 'sin-saber') => m.sabe({ desde, lugar, tipo, bien: true } as Desenlace)
-
-  it('🔴 la lista se estaba cargando cuando se guardó: no se queda con la foto de antes', async () => {
-    const o = lista()
-    guardado.push('Nuevo')
-    sabe('hecho')
+    lista.subscribe(() => undefined)
+    await pasan(500)
+    await saberse({ tipo, bien: true })
+    fireEvent.input(document.body)
     await pasan(5000)
-    expect(o.getCurrentResult().data).toEqual(['Nuevo'])
+    expect(lista.getCurrentResult()).toMatchObject({ data: 1, fetchStatus: 'idle' })
   })
 
-  // Codex código r2 #3: la lectura sigue sin nadie mirando, y su foto vieja se daba por buena al regresar.
-  it('🔴 salió de la lista mientras se cargaba: al regresar ve lo guardado', async () => {
-    const o = lista()
-    guardado.push('Nuevo')
-    sabe('hecho')
-    await pasan(100)
-    o.destroy()
-    await pasan(5000)
-    const otraVez = new QueryObserver(qc, { ...o.options, staleTime: 30_000 })
-    otraVez.subscribe(() => undefined)
-    await pasan(2000)
-    expect(otraVez.getCurrentResult().data).toEqual(['Nuevo'])
+  it.each([
+    [{ tipo: 'hecho', bien: true }, true],
+    [{ tipo: 'hecho', bien: false }, true],
+    [{ tipo: 'sin-saber' }, true],
+    [{ tipo: 'cerrado' }, false], // no cambió nada: recargar sólo borraría lo que sigue escrito
+    [{ tipo: 'por-confirmar' }, false],
+  ])('%o: ¿ofrece «Recargar»? %s', async (d, ofrece) => {
+    await saberse(d)
+    expect(!!screen.queryByRole('button', { name: 'Recargar' })).toBe(ofrece)
   })
 
-  it.each(['hecho', 'sin-saber'] as const)('%s: tres que llegan juntos, una sola lectura', async tipo => {
-    lista()
-    await pasan(2000)
-    sabe(tipo)
-    sabe(tipo)
-    sabe(tipo)
-    await pasan(5000)
-    expect(leidas).toBe(2)
-  })
-
-  // Codex dirección r2 #2: hay formularios que se llenan con cada lectura (el ISR), y releer le borraba a la persona lo que ya escribía.
-  describe('la persona ya está escribiendo en lo que se acaba de recargar', () => {
-    const escribe = () => fireEvent.input(document.body)
-
-    it('🔴 antes de saberse: se marca para la siguiente vez, no se relee ahora', async () => {
-      const o = lista()
-      await pasan(2000)
-      escribe()
-      sabe('hecho')
-      await pasan(5000)
-      expect([leidas, o.getCurrentResult().isStale]).toEqual([1, true])
-    })
-
-    it('🔴 mientras se relee: esa lectura ya no entra', async () => {
-      const o = lista()
-      await pasan(2000)
-      guardado.push('Nuevo')
-      sabe('hecho')
-      await pasan(800)
-      escribe()
-      await pasan(5000)
-      expect([leidas, o.getCurrentResult().data]).toEqual([2, []])
-    })
-
-    it('lo que se lee por primera vez sí termina de cargar', async () => {
-      const o = lista()
-      sabe('hecho')
-      await pasan(400)
-      escribe()
-      await pasan(5000)
-      expect(o.getCurrentResult().data).toEqual([])
-    })
-
-    it('no se sabe si se guardó: se relee, porque se le pide que lo revise', async () => {
-      lista()
-      await pasan(2000)
-      escribe()
-      sabe('sin-saber')
-      sabe('hecho')
-      await pasan(5000)
-      expect(leidas).toBe(2)
-    })
-  })
-
-  it('si no llegó, no hay nada que releer', async () => {
-    lista()
-    await pasan(2000)
-    sabe('cerrado')
-    await pasan(5000)
-    expect(leidas).toBe(1)
+  it('«Recargar» recarga la página', async () => {
+    const reload = vi.fn()
+    vi.stubGlobal('location', { ...window.location, reload })
+    await saberse({ tipo: 'hecho', bien: true })
+    fireEvent.click(screen.getByRole('button', { name: 'Recargar' }))
+    expect(reload).toHaveBeenCalledOnce()
+    vi.unstubAllGlobals()
   })
 })

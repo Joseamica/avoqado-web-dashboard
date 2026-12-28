@@ -24,6 +24,7 @@ class Servidor {
   lecturas = 200
   vencida = false // la sesión venció: 401 a todo, sin huella
   noDejaPreguntar = false // un intermediario tampoco deja pasar la pregunta
+  soloLectura = false // «Ver como»: 403 del propio SERVIDOR a todo lo que no sea leer
   anterior = false // una versión que no conoce ni los números ni `/una-vez`
   terminar: Array<() => void> = []
 
@@ -52,6 +53,7 @@ class Servidor {
         const vale = config.validateStatus?.(401)
         return void setTimeout(() => (vale ? ok(response) : mal(new AxiosError('401', 'ERR_BAD_REQUEST', config, {}, response as any))), 10)
       }
+      if (this.soloLectura && config.method !== 'get') return responder(403, '{"message":"Sólo lectura"}')
       if (this.anterior && unaVez) return responder(404, 'Cannot POST', undefined, 'text/html')
 
       if (url === CERRAR) {
@@ -134,7 +136,7 @@ const siguiendo = <T>(p: Promise<T>) => {
   )
   return v
 }
-const NADA = { tarda: false, pausa: false, pendiente: false }
+const NADA = { tarda: false, pendiente: false }
 const ultima = () => servidor.recibidas[servidor.recibidas.length - 1]
 const pasan = (segundos: number) => vi.advanceTimersByTimeAsync(segundos * 1000)
 const crear = (nombre = 'A', url = DESCUENTOS) => siguiendo(api.post(url, { nombre }))
@@ -249,16 +251,15 @@ describe('se pierde la respuesta', () => {
 
 // Dirección 5 (28-dic). Contestarle «no sabemos» a la pantalla (rondas 3 a 5) o dejar que la persona siguiera tocando mientras se averiguaba (ronda 6)
 // acababa en un aviso falso, en algo que escribió y se borraba o en un precio viejo encima del nuevo.
-describe('mientras no se sabe, la página se queda en pausa', () => {
-  it.each([20, 60, 290])('sin red %i s: al volver queda guardado solo y se quita la pausa', async segundos => {
+describe('mientras no se sabe, la pantalla espera la verdad', () => {
+  it.each([20, 60, 290])('sin red %i s: lo dice mientras espera, y al volver queda guardado solo', async segundos => {
     servidor.guion = ['no-llega']
     const g = crear()
-    expect(seguro.estado().pausa).toBe(false)
     await pasan(0.05)
     servidor.red = false
-    expect(seguro.estado().pausa).toBe(true)
+    expect(seguro.estado()).toEqual({ tarda: false, pendiente: true })
     await pasan(segundos)
-    expect([g.lista, seguro.estado().pausa]).toEqual([false, true])
+    expect([g.lista, seguro.estado()]).toEqual([false, { tarda: true, pendiente: true }])
     servidor.red = true
     await pasan(6)
     expect(g.valor).toMatchObject({ status: 201 })
@@ -271,7 +272,7 @@ describe('mientras no se sabe, la página se queda en pausa', () => {
     await pasan(0.05)
     servidor.red = false
     await pasan(3600)
-    expect([g.lista, seguro.estado().pausa]).toEqual([false, true])
+    expect(g.lista).toBe(false)
     servidor.red = true
     await pasan(6)
     expect(g.valor).toMatchObject({ status: 201, data: { id: 1 } })
@@ -291,7 +292,7 @@ describe('mientras no se sabe, la página se queda en pausa', () => {
     servidor.red = true
     await pasan(6)
     expect(g.error.response).toMatchObject({ status: 424, data: { code: 'GUARDADO_NO_LLEGO' } })
-    expect([servidor.hechas.length, seguro.estado().pausa]).toEqual([0, false])
+    expect([servidor.hechas.length, seguro.estado()]).toEqual([0, NADA])
     // Quien esperó tanto quizá ya no está mirando: el error de la pantalla dura 5 s, así que también sale el aviso que se queda.
     expect(sabidos).toMatchObject([{ tipo: 'cerrado' }])
   })
@@ -316,7 +317,7 @@ describe('mientras no se sabe, la página se queda en pausa', () => {
     expect(g.valor).toMatchObject({ status: 201 })
   })
 
-  // Un bloqueo de un intermediario se contesta igual siempre: insistir sería dejar la página en pausa 5 minutos por nada.
+  // Un bloqueo de un intermediario se contesta igual siempre: insistir sería hacerla esperar 5 minutos por nada.
   it('un intermediario lo rechaza (403 en HTML): no insiste, pregunta y lo dice', async () => {
     servidor.guion = Array<Paso>(20).fill('html-403')
     const g = crear()
@@ -325,30 +326,34 @@ describe('mientras no se sabe, la página se queda en pausa', () => {
     expect(servidor.recibidas.filter(r => r.url === DESCUENTOS)).toHaveLength(1)
   })
 
-  // Codex dirección r2 #6: sin esto la página se quedaba en pausa hasta 23 h, con el internet funcionando.
-  it('🔴 y tampoco deja preguntar: dice que no se sabe, no se queda en pausa', async () => {
+  // Codex dirección r2 #6: sin esto la pantalla esperaba hasta 23 h, con el internet funcionando.
+  it('🔴 y tampoco deja preguntar: dice que no se sabe', async () => {
     servidor.guion = Array<Paso>(20).fill('html-403')
     servidor.noDejaPreguntar = true
     const g = crear()
     await pasan(3)
     expect([g.error.response.status, g.error.response.data.code]).toEqual([503, 'GUARDADO_SIN_SABER'])
-    expect([seguro.estado().pausa, sabidos]).toMatchObject([false, [{ tipo: 'sin-saber' }]])
+    expect([seguro.estado(), sabidos]).toMatchObject([NADA, [{ tipo: 'sin-saber' }]])
+  })
+
+  // Codex código r7 #6: en «Ver como» el SERVIDOR rechaza todo lo que no sea leer, también la pregunta, y lo contesta igual siempre.
+  it('🔴 el SERVIDOR mismo ya no deja ni repetir ni preguntar (403): dice que no se sabe', async () => {
+    servidor.guion = ['pierde-la-respuesta']
+    const g = crear()
+    await pasan(0.05)
+    servidor.soloLectura = true
+    await pasan(5)
+    expect([g.error.response.status, g.error.response.data.code]).toEqual([503, 'GUARDADO_SIN_SABER'])
+    expect([servidor.hechas.length, seguro.estado()]).toEqual([1, NADA])
   })
 })
 
-describe('el SERVIDOR lo está haciendo, sólo va lento: como hoy, sin pausa', () => {
-  it.each([
-    ['se-cuelga-y-lo-hace', 0],
-    ['se-corta-y-sigue-haciendolo', 1], // el segundo que tarda en preguntar
-  ] as const)('%s: espera a que termine, tarde lo que tarde', async (paso, segundosEnPausa) => {
+describe('el SERVIDOR lo está haciendo, sólo va lento', () => {
+  it.each(['se-cuelga-y-lo-hace', 'se-corta-y-sigue-haciendolo'] as const)('%s: espera a que termine, tarde lo que tarde', async paso => {
     servidor.guion = [paso]
     const g = crear()
-    let enPausa = 0
-    for (let t = 0; t < 400; t++) {
-      await pasan(1)
-      if (seguro.estado().pausa) enPausa++
-    }
-    expect([g.lista, enPausa, seguro.estado().tarda]).toEqual([false, segundosEnPausa, true])
+    await pasan(400)
+    expect([g.lista, seguro.estado().tarda]).toEqual([false, true])
     servidor.terminar[0]()
     await pasan(6)
     expect(g.valor).toMatchObject({ status: 201 })

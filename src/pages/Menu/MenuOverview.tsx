@@ -405,7 +405,8 @@ export default function Overview() {
 
   const handlePriceBlur = (productId: string, value: string) => {
     const numericPrice = parseFloat(value)
-    if (!isNaN(numericPrice)) {
+    // Sólo si lo cambió: pasar por el campo no es guardar.
+    if (editedPrices[productId] !== undefined && !isNaN(numericPrice)) {
       updateProductPriceMutation.mutate({ productId, price: numericPrice })
     }
     setEditedPrices(prev => {

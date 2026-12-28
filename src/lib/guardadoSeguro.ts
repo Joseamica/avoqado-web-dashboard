@@ -5,8 +5,8 @@
  * Ahora cada toque sale con su número y, si no se sabe cómo acabó, se manda otra vez con el MISMO número: el SERVIDOR contesta lo de la primera vez
  * si ya se había hecho, y si no había llegado lo hace.
  *
- * - Mientras no se sabe, la página se queda en pausa (`PausaAlGuardar.tsx`) y la pantalla espera la verdad: no se le contesta «no sabemos» (cada una lo
- *   diría a su modo), y nadie escribe, descarta ni guarda otra cosa que lo viejo pueda pisar. Si el SERVIDOR dice «se está haciendo» no hay pausa.
+ * - Mientras no se sabe, la pantalla espera la verdad, igual que cuando el SERVIDOR va lento: su botón sigue en «Guardando…», su ventana no se cierra
+ *   (`no-cerrar-mientras.tsx`) y un aviso dice por qué tarda (`avisosDeGuardado.tsx`). No se le contesta «no sabemos»: cada una lo diría a su modo.
  * - Pasados 5 min, si salió otro guardado después o si ya es otra sesión, ya no se manda otra vez: se pregunta en `/envios/cerrar`, que nunca hace nada
  *   («sí llegó» o «no llegó, y ya no va a entrar»). Quien no quiere esperar recarga la página: al volver también se pregunta, y un aviso dice en qué quedó.
  * - Va por `/dashboard/una-vez/…`: una versión anterior del SERVIDOR contesta 404 en vez de hacerlo sin mirar su número, y entonces sale como antes.
@@ -191,8 +191,8 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
       // Sin estado y al primer intento, lo rechazaron antes de empezar (la sesión, un tope). En una repetición eso no dice nada del primero.
       const clara = nuestra || (r.status < 500 && r.status !== 408 && !esHtml(r))
       if (mando === 'primero' && !estado && clara) return { tipo: 'hecho', respuesta: r }
-      // Un intermediario no lo deja pasar, y va a contestar lo mismo. Si tampoco deja preguntar, no se va a saber.
-      if (!nuestra && r.status >= 400 && r.status < 500 && ![401, 408, 429].includes(r.status)) {
+      // Un intermediario, o el SERVIDOR en «Ver como», no lo deja pasar y va a contestar lo mismo. Si tampoco deja preguntar, no se va a saber.
+      if (r.status >= 400 && r.status < 500 && ![401, 408, 429].includes(r.status)) {
         if (mando === 'pregunta') return { tipo: 'sin-saber' }
         p.negado = true
       }
@@ -218,7 +218,7 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
       const v = veredicto(p, r, mando)
       if (v) return v
       p.perdido = true
-      yaPregunta = vuelta === 0 && r === 'plazo' // si sólo va lento contesta «se está haciendo», y la página casi no se detiene
+      yaPregunta = vuelta === 0 && r === 'plazo' // si sólo va lento, contesta «se está haciendo»
       notificar()
       // La sesión venció: no dice nada del guardado, pero la pantalla tiene que recibirlo para mandar a iniciar sesión.
       if (typeof r !== 'string' && r.status === 401) {
@@ -356,18 +356,10 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
 
   return {
     adaptador,
-    /**
-     * `pausa`: una pantalla espera algo que no se sabe ni si se está haciendo. `tarda`: lleva esperando más de lo normal, y se está haciendo.
-     * `pendiente`: hay un guardado por averiguar.
-     */
+    /** `tarda`: una pantalla lleva esperando más de lo normal. `pendiente`: hay un guardado por averiguar. */
     estado: () => {
-      const todos = [...pendientes],
-        esperan = todos.filter(p => !p.soltado)
-      return {
-        pausa: esperan.some(p => p.duda),
-        tarda: esperan.some(p => !p.duda && edad(p) >= TARDA_MS),
-        pendiente: todos.some(p => p.perdido),
-      }
+      const todos = [...pendientes]
+      return { tarda: todos.some(p => !p.soltado && edad(p) >= TARDA_MS), pendiente: todos.some(p => p.perdido) }
     },
     subscribe: (fn: () => void) => {
       alCambiar.add(fn)
