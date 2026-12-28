@@ -29,6 +29,8 @@ const red = vi.hoisted(() => ({
   terminalesConError: {} as Record<string, string[]>,
   /** Nombre de la escritura que falla la próxima vez. */
   falla: null as string | null,
+  /** Lo que cambia en el servidor cuando llega esa escritura. */
+  alEscribir: {} as Record<string, () => void>,
   cerrado: 0,
   /** La lista de cuentas no se puede leer. */
   sinCuentas: false,
@@ -43,6 +45,7 @@ vi.mock('@/services/paymentProvider.service', () => {
     (nombre: string, respuesta: (...a: any[]) => unknown = () => ({ id: `${nombre}-id` })) =>
     async (...args: any[]) => {
       red.llamadas.push([nombre, ...args])
+      red.alEscribir[nombre]?.()
       if (red.falla === nombre) {
         red.falla = null
         throw new Error('Network Error')
@@ -61,6 +64,10 @@ vi.mock('@/services/paymentProvider.service', () => {
         if (red.sinRed) throw new Error('Network Error')
         return red.resumen
       },
+      getAllPaymentProviders: async () => [
+        { id: 'prov-blumon', code: 'BLUMON' },
+        { id: 'prov-angel', code: 'ANGELPAY' },
+      ],
       getMerchantAccountsList: async () => {
         if (red.sinCuentas) throw new Error('Network Error')
         return [1, 2, 3].map(n => ({ id: `acc-${n}`, displayName: `Cuenta ${n}`, providerId: red.proveedor[`acc-${n}`] ?? 'prov-blumon' }))
@@ -86,7 +93,10 @@ vi.mock('@/services/paymentProvider.service', () => {
 })
 vi.mock('@/services/superadmin-organizations.service', () => ({
   setOrganizationPaymentConfig: async () => ({ success: true }),
-  setOrganizationPricing: async () => ({ success: true }),
+  setOrganizationPricing: async (...a: any[]) => {
+    red.llamadas.push(['setOrganizationPricing', ...a])
+    return { success: true }
+  },
   getOrganizationById: async () => ({ venues: [] }),
 }))
 vi.mock('@/services/settlementConfiguration.service', () => ({
@@ -98,6 +108,7 @@ vi.mock('@/services/settlementConfiguration.service', () => ({
   },
   bulkCreateSettlementConfigurations: async (d: any) => {
     red.llamadas.push(['bulkCreateSettlementConfigurations', d])
+    red.alEscribir.bulkCreateSettlementConfigurations?.()
     if (red.falla === 'bulkCreateSettlementConfigurations') {
       red.falla = null
       throw new Error('Network Error')
@@ -112,6 +123,9 @@ vi.mock('../wizard-steps/MerchantStep', () => ({
     </button>,
     <button key="creada" onClick={() => onCreando(false)}>
       cuenta creada
+    </button>,
+    <button key="conectada" onClick={() => onCreando(false, { id: 'acc-3', terminalIds: ['term-1', 'de-otra-organizacion'] })}>
+      cuenta creada y conectada
     </button>,
     ...allMerchants.flatMap((m: any) => [
       <button key={m.id} onClick={() => dispatch({ type: 'SET_PRIMARY_MERCHANT', merchant: { mode: 'existing', merchantId: m.id, merchant: m } })}>
@@ -229,6 +243,7 @@ beforeEach(() => {
   red.pierde = null
   red.sinRed = red.sinCuentas = false
   red.cerrado = 0
+  red.alEscribir = {}
   red.espera = red.esperaResumen = red.esperaPlazos = null
   red.proveedor = {}
   red.costoIlegible.clear()
@@ -312,13 +327,51 @@ describe('Wizard de Pagos · terminales', () => {
     fireEvent.click(casilla(2))
     fireEvent.click(casilla(3))
     red.terminalesConError = { 'acc-3': ['Error asignando terminal term-1: Cannot assign'] }
-    red.resumen = { ...red.resumen, terminals: [{ ...T1, assignedMerchantIds: ['acc-1', 'acc-2'] }] }
+    red.alEscribir.batchAssignTerminals = () => {
+      red.resumen = { ...red.resumen, terminals: [{ ...T1, assignedMerchantIds: ['acc-1', 'acc-2'] }] }
+    }
     const { description } = await guardar()
     expect(description).toContain('Conservan las cuentas que ya tenían')
     expect(description).not.toContain('no cambiaron')
     await releido()
     await ir('Terminales')
     expect([1, 2, 3].map(n => (casilla(n) as HTMLElement).getAttribute('data-state'))).toEqual(['checked', 'checked', 'unchecked'])
+  })
+
+  it('r4 #1: si la única cuenta elegida que tiene no funciona en su marca, no le quita la que sí le sirve', async () => {
+    red.proveedor = { 'acc-1': 'prov-angel' }
+    red.resumen.terminals = [{ ...T1, assignedMerchantIds: ['acc-1', 'acc-vieja'] }] // PAX con una de AngelPay y una de Blumon
+    await abrir()
+    expect((await guardar()).description).toContain('Se dejó la cuenta que ya tenían')
+    expect(hechas('removeMerchantFromTerminal')).toEqual([])
+  })
+
+  it('r4 #4: la cuenta que ya se quitó de la terminal no vuelve a ponerse al elegirla después', async () => {
+    red.resumen.config = { primaryAccountId: 'acc-1', primaryAccount: red.resumen.config.primaryAccount }
+    red.resumen.terminals = [{ ...T1, assignedMerchantIds: ['acc-1', 'acc-2'] }]
+    red.alEscribir.removeMerchantFromTerminal = () => {
+      red.resumen = { ...red.resumen, terminals: [{ ...T1, assignedMerchantIds: ['acc-1'] }] }
+    }
+    await abrir()
+    await guardar()
+    await releido()
+    fireEvent.click(screen.getByRole('button', { name: 'principal acc-2' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: /Guardar/ })).toBeEnabled())
+    await guardar()
+    expect(hechas('batchAssignTerminals').map(([, cuenta]) => cuenta)).toEqual(['acc-1'])
+  })
+
+  it('dar de alta una cuenta aquí, que el servidor conecta solo a su terminal, no cuenta como cambio de alguien más', async () => {
+    red.resumen.terminals = [{ ...T1, assignedMerchantIds: ['acc-1'] }]
+    await abrir()
+    fireEvent.click(screen.getByRole('button', { name: 'creando cuenta' }))
+    red.resumen = { ...red.resumen, terminals: [{ ...T1, assignedMerchantIds: ['acc-1', 'acc-3'] }] }
+    fireEvent.click(screen.getByRole('button', { name: 'cuenta creada y conectada' }))
+    await ir('Terminales')
+    const cuenta3 = screen.getByText('Cuenta 3').closest('.rounded-2xl') as HTMLElement
+    expect(within(cuenta3).getByRole('checkbox')).toBeChecked()
+    expect((await guardar()).title).toBe('Configuración guardada')
+    expect(hechas('removeMerchantFromTerminal')).toEqual([])
   })
 
   it('H2: si algo falla después, también dice qué terminal no entró', async () => {
@@ -354,7 +407,9 @@ describe('Wizard de Pagos · terminales', () => {
     await ir('Costos')
     fireEvent.change(await debitoDe('Cuenta 1'), { target: { value: '1.7' } })
     red.falla = 'updateProviderCostStructure'
-    red.resumen = { ...red.resumen, terminals: [{ ...T1, assignedMerchantIds: ['acc-1', 'acc-2'] }] } // la terminal sí quedó
+    red.alEscribir.batchAssignTerminals = () => {
+      red.resumen = { ...red.resumen, terminals: [{ ...T1, assignedMerchantIds: ['acc-1', 'acc-2'] }] } // la terminal sí quedó
+    }
     expect((await guardar()).title).toBe('Error al guardar')
     await releido()
     await ir('Terminales')
@@ -440,9 +495,7 @@ describe('Wizard de Pagos · costos de las tres cuentas', () => {
     await ir('Costos')
     fireEvent.change(await debitoDe('Cuenta 3'), { target: { value: '2.1' } })
     red.costos['acc-3'] = [costo('de-otra-persona', 1.4)]
-    const aviso = await guardar()
-    expect(aviso.title).toBe('Error al guardar')
-    expect(aviso.description).toContain('Cuenta 3')
+    expect((await guardar()).title).toBe('No se guardó nada')
     expect(hechas('createProviderCostStructure')).toEqual([])
     expect(hechas('updateProviderCostStructure')).toEqual([])
   })
@@ -486,9 +539,11 @@ describe('Wizard de Pagos · costos de las tres cuentas', () => {
     fireEvent.change(await debitoDe('Cuenta 1'), { target: { value: '1.7' } })
     red.falla = 'updateProviderCostStructure'
     const deOtra = [costo('cs-1', 1.4)]
-    red.costos['acc-1'] = deOtra
-    red.resumen = organizacion()
-    red.resumen.config.primaryAccount.costStructures = deOtra
+    red.alEscribir.updateProviderCostStructure = () => {
+      red.costos['acc-1'] = deOtra
+      red.resumen = organizacion()
+      red.resumen.config.primaryAccount.costStructures = deOtra
+    }
     await guardar()
     await releido()
     await ir('Costos')
@@ -625,7 +680,9 @@ describe('Wizard de Pagos · plazos por tarjeta', () => {
     fireEvent.change(diasDe('Débito'), { target: { value: '2' } })
     fireEvent.change(diasDe('Crédito'), { target: { value: '4' } })
     red.falla = 'bulkCreateSettlementConfigurations'
-    red.plazos['acc-1'] = [plazo('DEBIT', 2), ...PLAZOS.filter(p => p.cardType !== 'DEBIT')] // sólo entró débito
+    red.alEscribir.bulkCreateSettlementConfigurations = () => {
+      red.plazos['acc-1'] = [plazo('DEBIT', 2), ...PLAZOS.filter(p => p.cardType !== 'DEBIT')] // sólo entró débito
+    }
     expect((await guardar()).description).toContain('los plazos')
     await releido()
     await ir('Liquidación')
@@ -674,6 +731,69 @@ describe('Wizard de Pagos · un costo programado no es el de hoy', () => {
     expect((await debitoDe('Cuenta 1')).value).toBe('')
     expect(screen.getByText(/Hay un costo programado que empieza el 1 de enero de 2099/)).toBeInTheDocument()
   })
+})
+
+// Codex r4 #2 y #3: el formulario manda registros completos; guardar sobre una lectura vieja le regresaba lo suyo a la otra persona.
+describe('Wizard de Pagos · otra persona lo cambió mientras estaba abierto', () => {
+  const nadaSeEscribio = async () => {
+    const aviso = await guardar()
+    expect(aviso.title).toBe('No se guardó nada')
+    expect(aviso.variant).toBe('destructive')
+    expect(red.llamadas).toEqual([])
+    await releido()
+  }
+
+  it('el crédito de una cuenta: no se escribe nada, se ve lo suyo y al recapturar se conserva', async () => {
+    await abrir()
+    await ir('Costos')
+    fireEvent.change(await debitoDe('Cuenta 2'), { target: { value: '2.4' } })
+    const deOtra = [costo('cs-2', 1.6, { creditRate: '0.033', monthlyFee: '76' })]
+    red.costos['acc-2'] = deOtra
+    red.resumen = organizacion()
+    red.resumen.config.secondaryAccount.costStructures = deOtra
+    await nadaSeEscribio()
+    await ir('Costos')
+    fireEvent.change(await debitoDe('Cuenta 2'), { target: { value: '2.4' } })
+    expect((await guardar()).title).toBe('Configuración guardada')
+    expect(hechas('updateProviderCostStructure')).toEqual([
+      [
+        'updateProviderCostStructure',
+        'cs-2',
+        expect.objectContaining({ debitRate: expect.closeTo(0.024, 10), creditRate: expect.closeTo(0.033, 10), monthlyFee: 76 }),
+      ],
+    ])
+  })
+
+  it('el plazo de crédito', async () => {
+    red.plazos['acc-1'] = [plazo('DEBIT', 1)]
+    await abrir()
+    await ir('Liquidación')
+    fireEvent.change(diasDe('Débito'), { target: { value: '5' } })
+    red.plazos['acc-1'] = [plazo('DEBIT', 1), plazo('CREDIT', 7)]
+    await nadaSeEscribio()
+    await ir('Liquidación')
+    expect(diasDe('Crédito').value).toBe('7')
+  })
+
+  it('la tarifa de la organización o las cuentas de una terminal', async () => {
+    red.resumen.terminals = [{ id: 'term-1', name: 'Caja', type: 'TPV_ANDROID', brand: 'PAX', assignedMerchantIds: ['acc-1'] }]
+    await abrir()
+    red.resumen = { ...red.resumen, pricingStructures: [{ ...costo('org-2', 2.9), accountType: 'PRIMARY' }] }
+    await nadaSeEscribio()
+    red.resumen = { ...red.resumen, terminals: [{ ...red.resumen.terminals[0], assignedMerchantIds: ['acc-1', 'acc-2'] }] }
+    await nadaSeEscribio()
+  })
+})
+
+it('r4 #5: «Resumen» enseña la tarifa que va a crear aunque la cuenta no tenga costo', async () => {
+  red.resumen.config.primaryAccount.costStructures = []
+  red.costos['acc-1'] = []
+  red.resumen.pricingStructures = []
+  await abrir()
+  await ir('Resumen')
+  expect((screen.getByText('Débito').closest('.grid') as HTMLElement).textContent).toBe('Débito—2.20%—')
+  await guardar()
+  expect(hechas('setOrganizationPricing')[0][2]).toMatchObject({ debitRate: expect.closeTo(0.022, 10) })
 })
 
 // Codex r2: «Guardar» espera a que todo esté leído, y mientras guarda no se mueve nada.

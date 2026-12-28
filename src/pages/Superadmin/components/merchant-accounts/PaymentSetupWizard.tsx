@@ -13,7 +13,8 @@ import {
   setOrganizationPaymentConfig,
   setOrganizationPricing,
 } from '@/services/superadmin-organizations.service'
-import { bulkCreateSettlementConfigurations, getSettlementConfigurations } from '@/services/settlementConfiguration.service'
+import { bulkCreateSettlementConfigurations, getSettlementConfigurations, type SettlementConfiguration } from '@/services/settlementConfiguration.service'
+import { isProviderCompatibleWithBrand } from '@/lib/providerDeviceCompatibility'
 import { usePositionConfirm } from '../position-lock/PositionConfirmDialog'
 import {
   isPositionConfirmCancel,
@@ -44,7 +45,7 @@ import { VenuePricingStep } from './wizard-steps/VenuePricingStep'
 import { SettlementStep } from './wizard-steps/SettlementStep'
 import { VenueOverridesStep } from './wizard-steps/VenueOverridesStep'
 import { SummaryStep } from './wizard-steps/SummaryStep'
-import { formularioDePlazos, mismoPlazo, plazosPorTarjeta, TARJETAS, vigente, type Corte, type Tarjeta } from './wizardDatos'
+import { costoDe, formularioDePlazos, mismoPlazo, plazosPorTarjeta, round4, TARJETAS, vigente, type Corte, type Tarjeta } from './wizardDatos'
 
 // ===== TYPES =====
 
@@ -161,7 +162,6 @@ type WizardAction =
   | { type: 'TOGGLE_VENUE_OVERRIDE'; venueId: string }
   | { type: 'SET_VENUE_PRICING'; venueId: string; data: PricingData; existingPricingId?: string }
   | { type: 'SET_VENUE_SETTLEMENT'; venueId: string; data: SettlementData }
-  | { type: 'SET_VENUE_EXISTING_PRICING_ID'; venueId: string; existingPricingId: string | null }
   | { type: 'RESET' }
 
 // Blumon defaults: DEBIT/CREDIT 1d, AMEX 3d, INTERNATIONAL 3d, OTHER 2d
@@ -186,8 +186,6 @@ export const DEFAULT_PRICING: PricingData = {
 }
 
 // ===== D18: guardar sólo lo que cambió =====
-
-const round4 = (n: number) => Math.round(n * 10000) / 10000
 
 /** Una tarifa guardada (fracciones) como la edita el asistente (porcentaje), con su IVA (`includesTax` y `taxRate`). */
 function tarifaDe(p: any): PricingData {
@@ -237,17 +235,47 @@ export const mismaTarifa = (a?: PricingData, b?: PricingData) => iguales(a, b, L
 const costoVacio = (c: CostStructureData) =>
   !c.debitRate && !c.creditRate && !c.amexRate && !c.internationalRate && !c.fixedCostPerTransaction && !c.monthlyFee
 
-/** Lo que el asistente leyó del servidor al abrirse (y lo que ya guardó): «Guardar» sólo escribe lo que difiere de esto. */
+/** Lo que el asistente leyó del servidor: «Guardar» sólo escribe lo que difiere de esto, y nada si el servidor ya cambió. */
 interface Cargado {
   costo: Record<string, CostStructureData>
   tarifaOrg?: PricingData
   /** Los plazos leídos: de qué cuenta son y qué tarjetas ya tienen uno (vigente o programado). */
   plazos?: { cuenta: string; datos: SettlementData; tarjetas: Tarjeta[] }
-  /** Qué cuentas tiene cada terminal (`terminal|cuenta`): las del resumen y las que esta pantalla fue asignando. */
+  /** Qué cuentas tiene cada terminal (`terminal|cuenta`). */
   asignadas: Set<string>
   sucursales: Record<string, { pricing: PricingData; id: string }>
 }
 const nadaCargado = (): Cargado => ({ costo: {}, sucursales: {}, asignadas: new Set() })
+
+/** Lo que rige hoy según el resumen de la organización. */
+function fotoDe(resumen: any): Cargado {
+  const foto = nadaCargado()
+  for (const t of resumen.terminals ?? []) for (const cuenta of t.assignedMerchantIds ?? []) foto.asignadas.add(`${t.id}|${cuenta}`)
+  const { primaryAccount, secondaryAccount, tertiaryAccount } = resumen.config ?? {}
+  for (const cuenta of [primaryAccount, secondaryAccount, tertiaryAccount]) {
+    const costo = vigente<any>(cuenta?.costStructures ?? [])
+    if (costo) foto.costo[cuenta.id] = costoDe(costo)
+  }
+  const org = vigente<any>((resumen.pricingStructures ?? []).filter((p: any) => p.accountType === 'PRIMARY'))
+  if (org) foto.tarifaOrg = tarifaDe(org)
+  for (const { id } of resumen.venues ?? []) {
+    // D18: el asistente sólo maneja la tarifa PRIMARY de la sucursal (así la crea); antes tomaba la más reciente de
+    // CUALQUIER posición y podía reescribir o desactivar la SECONDARY.
+    const suya = vigente<any>((resumen.venuePricingStructures ?? []).filter((p: any) => p.venueId === id && p.accountType === 'PRIMARY'))
+    if (suya) foto.sucursales[id] = { pricing: tarifaDe(suya), id: suya.id }
+  }
+  return foto
+}
+/** Terminales y tarifas en un texto, para saber si alguien las cambió. */
+const huella = (f: Cargado) => JSON.stringify([[...f.asignadas].sort(), f.tarifaOrg, Object.entries(f.sucursales).sort()])
+
+/** Los plazos de una cuenta como los lee el asistente. Con uno programado la tarjeta YA tiene plazo: no se le crea otro al editar
+ *  las demás. */
+const plazosDe = (cuenta: string, filas: SettlementConfiguration[]) => ({
+  cuenta,
+  datos: formularioDePlazos(filas, DEFAULT_SETTLEMENT),
+  tarjetas: TARJETAS.map(t => t.cardType).filter(t => filas.some(p => p.cardType === t)),
+})
 
 const initialState: WizardState = {
   currentStep: 0,
@@ -350,23 +378,6 @@ function wizardReducer(state: WizardState, action: WizardAction): WizardState {
         },
       }
     }
-    case 'SET_VENUE_EXISTING_PRICING_ID': {
-      const existing = state.venueOverrides[action.venueId]
-      if (!existing) return state
-      const updated = { ...existing }
-      if (action.existingPricingId === null) {
-        delete updated.existingPricingId
-      } else {
-        updated.existingPricingId = action.existingPricingId
-      }
-      return {
-        ...state,
-        venueOverrides: {
-          ...state.venueOverrides,
-          [action.venueId]: updated,
-        },
-      }
-    }
     case 'RESET':
       return { ...initialState }
     default:
@@ -424,8 +435,8 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
     enabled: open && !!principalId,
     gcTime: 0,
   })
-  const [plazosDe, setPlazosDe] = useState<string>()
-  const plazosLeidos = plazosDe === principalId
+  const [plazosLeidosDe, setPlazosLeidosDe] = useState<string>()
+  const plazosLeidos = plazosLeidosDe === principalId
   const [lleno, setLleno] = useState(false)
   // Se llena sólo con una lectura terminada: nunca con lo guardado en memoria mientras llega lo nuevo (Codex r3 #2).
   const recienLeido = resumenQuery.isSuccess && !resumenQuery.isFetching && cuentasQuery.isSuccess && !cuentasQuery.isFetching
@@ -451,18 +462,19 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
     cargado.current = nadaCargado()
     seenAtFill.current = undefined
     vistos.current.clear()
-    setPlazosDe(undefined)
+    setPlazosLeidosDe(undefined)
     setLleno(false)
   }
-  /** Un guardado falló a medias: no se adivina qué quedó. Se vacía el formulario y se llena otra vez con lo que dice el SERVIDOR,
-   *  desde el primer paso, para que un «Guardar» sin revisar no escriba nada (founder, 28-dic: na86e4ce, «A»). */
-  const releerTodo = () => {
+  /** Después de cada «Guardar» (salga bien o mal) no se adivina qué quedó: se vacía el formulario y se llena otra vez con lo que
+   *  dice el SERVIDOR (founder, 28-dic: na86e4ce, «A»). Tras un error regresa al primer paso, para que se revise. */
+  const releerTodo = (paso = 0) => {
     queryClient.resetQueries({ queryKey: ['payment-setup-summary', 'organization', context.organizationId] })
     queryClient.resetQueries({ queryKey: ['merchant-accounts-list-active'] })
     queryClient.resetQueries({ queryKey: ['settlement-configs', 'wizard'] })
     queryClient.resetQueries({ queryKey: ['cost-structures'] })
     olvidarLoLeido()
     dispatch({ type: 'RESET' })
+    dispatch({ type: 'SET_STEP', step: paso })
   }
   useEffect(() => {
     if (!open) {
@@ -497,61 +509,26 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
       }
     }
 
-    // Pre-fill terminal assignments from existing data
-    const terminals = existingSummary.terminals || []
-    const foto = nadaCargado() // D18: la foto contra la que «Guardar» decide qué cambió (sólo eso se escribe).
-    const terminalMap: Record<string, string[]> = {}
-    for (const t of terminals) {
-      const assignedIds = t.assignedMerchantIds || []
-      for (const merchantId of assignedIds) {
-        foto.asignadas.add(`${t.id}|${merchantId}`)
-        if (!terminalMap[merchantId]) terminalMap[merchantId] = []
-        terminalMap[merchantId].push(t.id)
-      }
+    const foto = fotoDe(existingSummary)
+    const porCuenta: Record<string, string[]> = {}
+    for (const par of foto.asignadas) {
+      const [terminal, cuenta] = par.split('|')
+      ;(porCuenta[cuenta] ??= []).push(terminal)
     }
-    for (const [merchantId, terminalIds] of Object.entries(terminalMap)) {
+    for (const [merchantId, terminalIds] of Object.entries(porCuenta)) {
       dispatch({ type: 'SET_TERMINAL_ASSIGNMENTS', merchantId, terminalIds })
     }
-
-    // Pre-fill cost structures from nested merchant data
-    const accounts = [
-      { account: config.primaryAccount, merchantIdKey: 'primaryAccountId' },
-      { account: config.secondaryAccount, merchantIdKey: 'secondaryAccountId' },
-      { account: config.tertiaryAccount, merchantIdKey: 'tertiaryAccountId' },
-    ]
-    for (const { account } of accounts) {
-      const cs: any = vigente(account?.costStructures ?? [])
-      if (!cs) continue
-      const data: CostStructureData = {
-        mode: 'existing',
-        existingId: cs.id,
-        debitRate: round4(Number(cs.debitRate) * 100),
-        creditRate: round4(Number(cs.creditRate) * 100),
-        amexRate: round4(Number(cs.amexRate) * 100),
-        internationalRate: round4(Number(cs.internationalRate) * 100),
-        // D18: sin esto, «Guardar» mandaba `includesTax: null` y borraba el «más IVA» del costo.
-        includesTax: cs.includesTax ?? null,
-        taxRate: cs.taxRate != null ? Number(cs.taxRate) : undefined,
-        fixedCostPerTransaction: Number(cs.fixedCostPerTransaction || 0),
-        monthlyFee: Number(cs.monthlyFee || 0),
-      }
-      dispatch({ type: 'SET_COST_STRUCTURE', merchantId: account.id, data })
-      foto.costo[account.id] = data
-    }
+    for (const [merchantId, data] of Object.entries(foto.costo)) dispatch({ type: 'SET_COST_STRUCTURE', merchantId, data })
 
     // Pre-fill pricing from existing org pricing structures: la VIGENTE de cada posición (antes ganaba la más vieja activa).
     const pricingStructures = existingSummary.pricingStructures || []
     for (const slot of ['PRIMARY', 'SECONDARY', 'TERTIARY'] as const) {
       const ps = vigente(pricingStructures.filter((p: any) => p.accountType === slot))
-      if (!ps) continue
-      const data = tarifaDe(ps)
-      dispatch({ type: 'SET_PRICING', slot, data })
-      if (slot === 'PRIMARY') foto.tarifaOrg = data
+      if (ps) dispatch({ type: 'SET_PRICING', slot, data: tarifaDe(ps) })
     }
 
     // Pre-fill venue overrides from existing venue pricing structures
     const summaryVenues = existingSummary.venues || []
-    const venuePricingList = existingSummary.venuePricingStructures || []
     if (summaryVenues.length > 0) {
       // Init all venues, enable those with existing pricing
       dispatch({
@@ -559,16 +536,10 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
         venues: summaryVenues.map((v: any) => ({ id: v.id, name: v.name, slug: v.slug })),
       })
 
-      for (const venue of summaryVenues) {
-        // D18: el asistente sólo maneja la tarifa PRIMARY de la sucursal (así la crea); antes tomaba la más reciente de
-        // CUALQUIER posición y podía reescribir o desactivar la SECONDARY.
-        const vps = vigente(venuePricingList.filter((p: any) => p.venueId === venue.id && p.accountType === 'PRIMARY'))
-        if (!vps) continue
-        const data = tarifaDe(vps)
+      for (const [venueId, { pricing, id }] of Object.entries(foto.sucursales)) {
         // Enable the override and set its pricing (with existing ID for upsert)
-        dispatch({ type: 'TOGGLE_VENUE_OVERRIDE', venueId: venue.id })
-        dispatch({ type: 'SET_VENUE_PRICING', venueId: venue.id, data, existingPricingId: vps.id })
-        foto.sucursales[venue.id] = { pricing: data, id: vps.id }
+        dispatch({ type: 'TOGGLE_VENUE_OVERRIDE', venueId })
+        dispatch({ type: 'SET_VENUE_PRICING', venueId, data: pricing, existingPricingId: id })
       }
     }
     cargado.current = foto
@@ -608,12 +579,10 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
 
   useEffect(() => {
     if (!open || !principalId || !plazosQuery.data || cargado.current.plazos?.cuenta === principalId) return
-    const datos = formularioDePlazos(plazosQuery.data, DEFAULT_SETTLEMENT)
-    dispatch({ type: 'SET_SETTLEMENT', data: datos })
-    // Con uno programado la tarjeta YA tiene plazo: no se le crea otro al editar las demás.
-    const tarjetas = TARJETAS.map(t => t.cardType).filter(t => plazosQuery.data.some(p => p.cardType === t))
-    cargado.current.plazos = { cuenta: principalId, datos, tarjetas }
-    setPlazosDe(principalId)
+    const leidos = plazosDe(principalId, plazosQuery.data)
+    dispatch({ type: 'SET_SETTLEMENT', data: leidos.datos })
+    cargado.current.plazos = leidos
+    setPlazosLeidosDe(principalId)
   }, [open, principalId, plazosQuery.data])
 
   const getStepSummary = (stepIndex: number): string => {
@@ -702,8 +671,8 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
     setSaving(true)
     const sinAsignar: Array<{ id?: string; texto: string }> = []
     const conservan: string[] = []
-    // La foto de este guardado: una lectura que llegue a media escritura no la cambia.
-    const { asignadas, plazos } = cargado.current
+    const leido = cargado.current
+    const { asignadas, plazos } = leido
     let guardando = 'la configuración' // qué se estaba mandando, para decirlo si falla
     try {
       const primary = state.merchants.primary
@@ -715,6 +684,44 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
           state.merchants.tertiary,
         ].filter((m): m is MerchantSelection => !!m)
         const configuredMerchantIds = new Set(configuredMerchants.map(m => m.merchantId))
+        // Sólo los costos que cambiaron contra lo leído (D18); el sembrado en ceros nunca.
+        const costosPorEscribir = configuredMerchants.filter(({ merchantId }) => {
+          const costo = state.costStructures[merchantId]
+          return costo && !(costo.mode === 'new' && costoVacio(costo)) && !iguales(costo, leido.costo[merchantId], LLAVES_DE_COSTO)
+        })
+        const plazosAntes = plazos?.cuenta === primary.merchantId ? plazos : undefined
+        const plazosAhora = plazosPorTarjeta(state.settlement)
+        const plazosCambiados = plazosAntes
+          ? plazosAhora.filter((p, i) => !mismoPlazo(p, plazosPorTarjeta(plazosAntes.datos)[i]))
+          : []
+
+        // Si otra persona (u otra ventana) cambió algo desde que se leyó, no se escribe nada: el formulario manda registros
+        // completos y le regresaría lo suyo (Codex r4 #2 y #3).
+        guardando = 'la revisión antes de guardar'
+        const [proveedores, resumenDeHoy, plazosDeHoy, ...costosDeHoy] = await Promise.all([
+          paymentProviderAPI.getAllPaymentProviders(),
+          paymentProviderAPI.getPaymentSetupSummary('organization', context.organizationId),
+          plazosCambiados.length > 0 ? getSettlementConfigurations({ merchantAccountId: primary.merchantId }) : null,
+          ...costosPorEscribir.map(m => paymentProviderAPI.getProviderCostStructures({ merchantAccountId: m.merchantId, active: true })),
+        ])
+        const cambiaron =
+          huella(fotoDe(resumenDeHoy)) !== huella(leido) ||
+          (plazosDeHoy && JSON.stringify(plazosDe(primary.merchantId, plazosDeHoy)) !== JSON.stringify(plazosAntes)) ||
+          costosPorEscribir.some(({ merchantId }, i) => {
+            const hoy = vigente(costosDeHoy[i])
+            return JSON.stringify(hoy && costoDe(hoy)) !== JSON.stringify(leido.costo[merchantId])
+          })
+        if (cambiaron) {
+          toast({
+            variant: 'destructive',
+            duration: 20_000,
+            title: 'No se guardó nada',
+            description:
+              'Alguien cambió esta configuración mientras la tenías abierta. Volvemos a leer lo que hay ahora: revísalo y captura otra vez lo tuyo.',
+          })
+          releerTodo()
+          return
+        }
 
         // 1. Create/update OrganizationPaymentConfig FIRST, through the position lock (tarifa al comercio, paso 1): if the
         // server asks to confirm and the operator cancels (or it fails), NOTHING else is written — no terminal is touched.
@@ -763,9 +770,17 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
           if (sinAsignar.some(f => f.id === terminal.id)) continue
           // Una cuenta que ya no está elegida se quita sólo si la terminal queda con alguna de las elegidas: si no, la dejaría sin
           // la única asignada, y heredar la de la organización no siempre le sirve (Codex r1 H1, r3 #1).
-          const quedaConUna = configuredMerchants.some(
-            m => asignadas.has(`${terminal.id}|${m.merchantId}`) && state.terminalAssignments[m.merchantId]?.includes(terminal.id),
-          )
+          // Y esa tiene que servirle a su marca: el servidor acepta una que ya estaba aunque no funcione ahí (Codex r4 #1).
+          const quedaConUna = configuredMerchants.some(m => {
+            const providerId = allMerchants.find(a => a.id === m.merchantId)?.providerId ?? m.merchant.providerId
+            const codigo = proveedores.find(p => p.id === providerId)?.code
+            return (
+              asignadas.has(`${terminal.id}|${m.merchantId}`) &&
+              state.terminalAssignments[m.merchantId]?.includes(terminal.id) &&
+              !!codigo &&
+              isProviderCompatibleWithBrand(codigo, terminal.brand)
+            )
+          })
           for (const par of [...asignadas].filter(a => a.startsWith(`${terminal.id}|`))) {
             const merchantId = par.split('|')[1]
             const configurada = configuredMerchantIds.has(merchantId)
@@ -780,21 +795,12 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
           }
         }
 
-        // 3. Create/update cost structure de cada cuenta (antes sólo la principal) — sólo si cambió contra lo cargado (D18); el
-        // sembrado en ceros nunca, tampoco tras un guardado que falló.
-        for (const cuenta of configuredMerchants) {
+        // 3. Create/update cost structure de cada cuenta (antes sólo la principal).
+        for (const cuenta of costosPorEscribir) {
           const { merchantId } = cuenta
           const costData = state.costStructures[merchantId]
-          if (!costData || (costData.mode === 'new' && costoVacio(costData))) continue
-          if (iguales(costData, cargado.current.costo[merchantId], LLAVES_DE_COSTO)) continue
           guardando = `el costo de ${cuentaDe(cuenta)}`
           const existingId = costData.mode === 'existing' ? costData.existingId : undefined
-          if (!existingId) {
-            // Antes de crear se vuelve a leer: el alta reemplaza al que haya, y uno que la pantalla no conocía no se pisa.
-            if (vigente(await paymentProviderAPI.getProviderCostStructures({ merchantAccountId: merchantId, active: true }))) {
-              throw new Error('ya tiene uno que esta pantalla no mostraba, y no lo cambiamos')
-            }
-          }
           if (existingId) {
             // Update existing cost structure
             await paymentProviderAPI.updateProviderCostStructure(existingId, {
@@ -807,10 +813,8 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
               fixedCostPerTransaction: costData.fixedCostPerTransaction,
               monthlyFee: costData.monthlyFee,
             } as any)
-            cargado.current.costo[merchantId] = costData
           } else {
-            // Create new cost structure — capture ID for subsequent saves
-            const createdCS = await paymentProviderAPI.createProviderCostStructure({
+            await paymentProviderAPI.createProviderCostStructure({
               merchantAccountId: merchantId,
               debitRate: costData.debitRate / 100,
               creditRate: costData.creditRate / 100,
@@ -822,18 +826,15 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
               monthlyFee: costData.monthlyFee,
               effectiveFrom: new Date().toISOString(),
             } as any)
-            // Update state so a second save uses update instead of create
-            const guardado: CostStructureData = { ...costData, mode: 'existing', existingId: createdCS.id }
-            dispatch({ type: 'SET_COST_STRUCTURE', merchantId, data: guardado })
-            cargado.current.costo[merchantId] = guardado
           }
         }
 
         // 4. Create org-level pricing structure — sólo si cambió contra la vigente cargada; si no había, sólo si la persona vio
         // el paso (D18: antes se cerraba y se volvía a crear idéntica en cada «Guardar», o nacía la de default sin que nadie la viera).
         const pricingData = state.pricing.PRIMARY
-        const tarifaAntes = cargado.current.tarifaOrg
-        if (pricingData && (tarifaAntes ? !mismaTarifa(pricingData, tarifaAntes) : vio('pricing'))) {
+        const tarifaAntes = leido.tarifaOrg
+        const escribeTarifa = pricingData && (tarifaAntes ? !mismaTarifa(pricingData, tarifaAntes) : vio('pricing'))
+        if (escribeTarifa) {
           guardando = 'la tarifa de la organización'
           await setOrganizationPricing(context.organizationId, {
             accountType: 'PRIMARY',
@@ -852,24 +853,17 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
             // Por si este formulario se quedó viejo: si en el servidor ya está igual, no la cierra para crear otra idéntica.
             skipIfUnchanged: true,
           } as any)
-          cargado.current.tarifaOrg = pricingData
         }
 
         // 5. Create settlement configs — SÓLO los plazos que la persona editó (D18), más las tarjetas
         // sin ningún plazo, cada una con su corte (na86e4ce). Si los de esta principal no se pudieron leer, ninguno.
-        if (plazos?.cuenta === primary.merchantId) {
-          const antes = plazosPorTarjeta(plazos.datos)
-          const ahora = plazosPorTarjeta(state.settlement)
-          const cambiados = ahora.filter((p, i) => !mismoPlazo(p, antes[i]))
-          if (cambiados.length > 0) {
-            guardando = 'los plazos de liquidación'
-            await bulkCreateSettlementConfigurations({
-              merchantAccountId: primary.merchantId,
-              configs: ahora.filter(p => cambiados.includes(p) || !plazos.tarjetas.includes(p.cardType)),
-              effectiveFrom: new Date().toISOString(),
-            })
-            cargado.current.plazos = { cuenta: primary.merchantId, datos: state.settlement, tarjetas: TARJETAS.map(t => t.cardType) }
-          }
+        if (plazosCambiados.length > 0) {
+          guardando = 'los plazos de liquidación'
+          await bulkCreateSettlementConfigurations({
+            merchantAccountId: primary.merchantId,
+            configs: plazosAhora.filter(p => plazosCambiados.includes(p) || !plazosAntes!.tarjetas.includes(p.cardType)),
+            effectiveFrom: new Date().toISOString(),
+          })
         }
 
         // 6. Handle venue-level pricing overrides
@@ -883,9 +877,6 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
             // Toggle OFF: if venue had an existing override, deactivate it (return to inheritance)
             if (override.existingPricingId) {
               await paymentProviderAPI.deactivateVenuePricingStructure(override.existingPricingId)
-              // Clear stale ID so re-saving won't try to update a deactivated record
-              dispatch({ type: 'SET_VENUE_EXISTING_PRICING_ID', venueId: override.venueId, existingPricingId: null })
-              delete cargado.current.sucursales[override.venueId]
             }
             continue
           }
@@ -894,12 +885,12 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
           if (!override.pricing) continue
 
           // D18: sin cambios contra lo cargado no se toca (antes se reescribía, o se desactivaba si igualaba a la de la organización).
-          const antes = cargado.current.sucursales[override.venueId]
+          const antes = leido.sucursales[override.venueId]
           if (antes && override.existingPricingId === antes.id && mismaTarifa(override.pricing, antes.pricing)) continue
 
           // Codex r3 H1: sólo se compara con una tarifa de organización que EXISTE (la cargada o la que se acaba de guardar);
           // la de default del formulario no es respaldo de nadie.
-          const orgP = cargado.current.tarifaOrg
+          const orgP = escribeTarifa ? pricingData : tarifaAntes
           const vP = override.pricing
           // D18 (Codex r1 #3): el IVA también cuenta; 2.5 % «más IVA» no es la misma tarifa que 2.5 % final.
           const isIdentical = mismaTarifa(vP, orgP)
@@ -907,9 +898,6 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
           if (isIdentical && override.existingPricingId) {
             // Same as org — deactivate existing override (cleanup)
             await paymentProviderAPI.deactivateVenuePricingStructure(override.existingPricingId)
-            // Clear stale ID so re-saving won't try to update a deactivated record
-            dispatch({ type: 'SET_VENUE_EXISTING_PRICING_ID', venueId: override.venueId, existingPricingId: null })
-            delete cargado.current.sucursales[override.venueId]
           } else if (!isIdentical) {
             if (override.existingPricingId) {
               await paymentProviderAPI.updateVenuePricingStructure(override.existingPricingId, {
@@ -922,11 +910,8 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
                 fixedFeePerTransaction: vP.fixedFeePerTransaction,
                 monthlyServiceFee: vP.monthlyServiceFee,
               } as any)
-              cargado.current.sucursales[override.venueId] = { pricing: vP, id: override.existingPricingId }
-              dispatch({ type: 'SET_VENUE_EXISTING_PRICING_ID', venueId: override.venueId, existingPricingId: override.existingPricingId })
             } else {
-              // Create new — capture the returned ID for subsequent saves
-              const created = await paymentProviderAPI.createVenuePricingStructure({
+              await paymentProviderAPI.createVenuePricingStructure({
                 venueId: override.venueId,
                 accountType: 'PRIMARY',
                 debitRate: vP.debitRate / 100,
@@ -939,9 +924,6 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
                 monthlyServiceFee: vP.monthlyServiceFee,
                 effectiveFrom: new Date().toISOString(),
               } as any)
-              // Store the new ID so a second save uses update instead of create
-              dispatch({ type: 'SET_VENUE_EXISTING_PRICING_ID', venueId: override.venueId, existingPricingId: created.id })
-              cargado.current.sucursales[override.venueId] = { pricing: vP, id: created.id }
             }
           }
         }
@@ -965,7 +947,7 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
         })
       }
 
-      if (sinAsignar.length > 0) releerTodo() // las casillas enseñan lo que sí quedó
+      releerTodo(sinAsignar.length > 0 ? 0 : state.currentStep)
       invalidarLasDemas()
     } catch (error: unknown) {
       if (isPositionConfirmCancel(error)) return
@@ -1006,7 +988,15 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
             allMerchants={allMerchants}
             existingSummary={existingSummary ?? null}
             context={context}
-            onCreando={empieza => setCreando(n => n + (empieza ? 1 : -1))}
+            onCreando={(empieza, creada) => {
+              setCreando(n => n + (empieza ? 1 : -1))
+              // El SERVIDOR conecta la cuenta nueva a su terminal: es de esta pantalla, no un cambio de alguien más.
+              const suyas = (creada?.terminalIds ?? []).filter(id => existingSummary?.terminals?.some((t: any) => t.id === id))
+              if (!creada || suyas.length === 0) return
+              suyas.forEach(t => cargado.current.asignadas.add(`${t}|${creada.id}`))
+              const terminalIds = [...new Set([...(state.terminalAssignments[creada.id] ?? []), ...suyas])]
+              dispatch({ type: 'SET_TERMINAL_ASSIGNMENTS', merchantId: creada.id, terminalIds })
+            }}
             onMerchantsRefresh={() => queryClient.invalidateQueries({ queryKey: ['merchant-accounts-list-active'] })}
           />
         )
@@ -1146,7 +1136,7 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={releerTodo}
+                      onClick={() => releerTodo(state.currentStep)}
                     >
                       Reintentar
                     </Button>

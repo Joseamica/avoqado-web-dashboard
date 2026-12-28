@@ -10,7 +10,7 @@ import {
   Loader2,
 } from 'lucide-react'
 import type { WizardState, CostStructureData } from '../PaymentSetupWizard'
-import { vigente } from '../wizardDatos'
+import { costoDe, vigente } from '../wizardDatos'
 
 interface CostStructureStepProps {
   state: WizardState
@@ -135,23 +135,9 @@ function MerchantCostCard({
   useEffect(() => {
     if (costsLoading || sinLeer) return
     if (existing) {
-      const round4 = (n: number) => Math.round(n * 10000) / 10000
       // Only skip if already loaded from this same existing record
       if (currentData?.mode === 'existing' && currentData?.existingId === existing.id) return
-      const data: CostStructureData = {
-        mode: 'existing',
-        existingId: existing.id,
-        debitRate: round4(Number(existing.debitRate) * 100),
-        creditRate: round4(Number(existing.creditRate) * 100),
-        amexRate: round4(Number(existing.amexRate) * 100),
-        internationalRate: round4(Number(existing.internationalRate) * 100),
-        // Hidrata el flag desde la estructura cargada (null/true = no
-        // marcado; false = marcado).
-        includesTax: (existing as any).includesTax ?? null,
-        taxRate: (existing as any).taxRate != null ? Number((existing as any).taxRate) : undefined,
-        fixedCostPerTransaction: Number(existing.fixedCostPerTransaction || 0),
-        monthlyFee: Number(existing.monthlyFee || 0),
-      }
+      const data = costoDe(existing)
       dispatch({ type: 'SET_COST_STRUCTURE', merchantId, data })
       alCargar?.(merchantId, data)
     } else if (!currentData) {
