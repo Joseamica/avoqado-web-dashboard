@@ -56,7 +56,7 @@ describe('SuggestionsBanner', () => {
   it('con plan, permiso y sugerencias dice cuántos grupos y «Revisar» abre el diálogo', async () => {
     const { onRevisar } = pintar()
     expect(await screen.findByText('fuentes.aviso:3')).toBeInTheDocument()
-    expect(grupos.getGroupSuggestions).toHaveBeenCalledWith('v1', { page: 1, pageSize: 20 }, expect.anything())
+    expect(grupos.getGroupSuggestions).toHaveBeenCalledWith('v1', { page: 1, pageSize: 20 })
     fireEvent.click(screen.getByRole('button', { name: 'fuentes.avisoRevisar' }))
     expect(onRevisar).toHaveBeenCalledTimes(1)
   })
@@ -80,11 +80,12 @@ describe('SuggestionsBanner', () => {
     expect(screen.queryByText(/fuentes\.aviso/)).not.toBeInTheDocument()
   })
 
-  it('si la consulta falla tampoco se muestra, y un 409 no se vuelve a pedir', async () => {
+  it('si la consulta falla (después de su reintento) tampoco se muestra', async () => {
     grupos.getGroupSuggestions.mockRejectedValue({ response: { status: 409, data: { message: 'catálogo maestro' } } })
     const { estado } = pintar()
+    // `useGroupSuggestions` trae retry: 1 (1 s): hay que esperar al estado de error de verdad, no a la primera llamada.
     await waitFor(() => expect(estado()).toBe('error'), { timeout: 4000 })
-    expect(grupos.getGroupSuggestions).toHaveBeenCalledTimes(1)
+    expect(grupos.getGroupSuggestions).toHaveBeenCalledTimes(2)
     expect(screen.queryByText(/fuentes\.aviso/)).not.toBeInTheDocument()
   })
 

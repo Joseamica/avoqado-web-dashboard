@@ -7,8 +7,6 @@ import type { Paged } from '@/types/productGroup'
 import { productGroupKeys } from './queryKeys'
 
 const CONSULTA = { staleTime: 30_000, retry: 1, refetchOnWindowFocus: false } as const
-/** Lo que apaga botones mientras se relee (`useConVieja`): los reintentos y el tope de 30 s son de `leerConPlazoTotal`. */
-const CON_PLAZO = { ...CONSULTA, retry: false } as const
 // Tolerante a una respuesta sin la forma paginada (un server viejo o una simulación): sin esto, React Query llama esto al pintar y
 // la excepción tumbaba la pantalla de Productos entera por culpa del aviso de sugerencias.
 const siguiente = <T>(last: Paged<T> | undefined) => (last?.page && last.page * last.pageSize < last.total ? last.page + 1 : undefined)
@@ -52,35 +50,27 @@ export function useArchivedVariants(venueId: string | null | undefined, groupId:
 }
 
 export function useGroupSuggestions(venueId: string | null | undefined, enabled: boolean) {
-  const queryKey = productGroupKeys.suggestions(venueId ?? '')
-  return useConVieja(
-    useInfiniteQuery({
-      queryKey,
-      queryFn: ({ pageParam, signal }) => leerConPlazoTotal(c => svc.getGroupSuggestions(venueId!, { page: pageParam, pageSize: 20 }, c))({ signal }),
-      initialPageParam: 1,
-      getNextPageParam: siguiente,
-      enabled: !!venueId && enabled,
-      ...CON_PLAZO,
-      staleTime: 5 * 60_000,
-    }),
-    queryKey,
-  )
+  return useInfiniteQuery({
+    queryKey: productGroupKeys.suggestions(venueId ?? ''),
+    queryFn: ({ pageParam }) => svc.getGroupSuggestions(venueId!, { page: pageParam, pageSize: 20 }),
+    initialPageParam: 1,
+    getNextPageParam: siguiente,
+    enabled: !!venueId && enabled,
+    ...CONSULTA,
+    staleTime: 5 * 60_000,
+  })
 }
 
 /** «Desde Shopify»: por cursor (el id de Shopify), de 20 en 20. Cuelga de ['products', venueId]: agrupar la refresca sola. */
 export function useShopifyProposals(venueId: string | null | undefined, enabled: boolean) {
-  const queryKey = productGroupKeys.shopifyProposals(venueId ?? '')
-  return useConVieja(
-    useInfiniteQuery({
-      queryKey,
-      queryFn: ({ pageParam, signal }) => leerConPlazoTotal(c => svc.listShopifyProposals(venueId!, { cursor: pageParam, limit: 20 }, c))({ signal }),
-      initialPageParam: undefined as string | undefined,
-      getNextPageParam: last => last?.nextCursor ?? undefined,
-      enabled: !!venueId && enabled,
-      ...CON_PLAZO,
-    }),
-    queryKey,
-  )
+  return useInfiniteQuery({
+    queryKey: productGroupKeys.shopifyProposals(venueId ?? ''),
+    queryFn: ({ pageParam }) => svc.listShopifyProposals(venueId!, { cursor: pageParam, limit: 20 }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: last => last?.nextCursor ?? undefined,
+    enabled: !!venueId && enabled,
+    ...CONSULTA,
+  })
 }
 
 export function useOptionLibrary(venueId: string | null | undefined, enabled: boolean) {
@@ -92,7 +82,8 @@ export function useOptionLibrary(venueId: string | null | undefined, enabled: bo
       initialPageParam: 1,
       getNextPageParam: siguiente,
       enabled: !!venueId && enabled,
-      ...CON_PLAZO,
+      ...CONSULTA,
+      retry: false, // los reintentos y el tope de 30 s son de `leerConPlazoTotal`
     }),
     queryKey,
   )
