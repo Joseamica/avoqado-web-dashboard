@@ -14,6 +14,8 @@ const red = vi.hoisted(() => ({
   costos: {} as Record<string, any[]>,
   tarifas: {} as Record<string, any[]>,
   plazos: {} as Record<string, any[]>,
+  alta: {} as any,
+  espera: undefined as Promise<void> | undefined,
 }))
 const VENUES = ['A', 'B', 'C', 'D'].map(id => ({ id, name: `Sucursal ${id}` }))
 
@@ -37,13 +39,19 @@ vi.mock('@/services/paymentProvider.service', () => ({
     getVenuePaymentConfig: async (id: string) => red.configs[id] ?? null,
     getProviderCostStructures: async ({ merchantAccountId }: any) => red.costos[merchantAccountId] ?? [],
     getVenuePricingStructures: async ({ venueId }: any) => red.tarifas[venueId] ?? [],
-    autoFetchBlumonCredentials: async () => ({
-      id: 'x',
-      posId: '777',
-      dukptKeysAvailable: true,
-      mccLookup: { found: true, mcc: '5812', rates: { debito: 9, credito: 9, amex: 9, internacional: 9 } },
-    }),
-    fullSetupBlumonMerchant: async (p: any) => red.altas.push(p),
+    autoFetchBlumonCredentials: async () => {
+      await red.espera
+      return {
+        id: 'x',
+        posId: '777',
+        dukptKeysAvailable: true,
+        mccLookup: { found: true, mcc: '5812', rates: { debito: 9, credito: 9, amex: 9, internacional: 9 } },
+      }
+    },
+    fullSetupBlumonMerchant: async (p: any) => {
+      red.altas.push(p)
+      return red.alta
+    },
   },
 }))
 vi.mock('@/components/address-autocomplete', () => ({
@@ -100,6 +108,8 @@ async function autoFetch() {
 beforeEach(() => {
   red.avisos = []
   red.altas = []
+  red.alta = { costStructure: { id: 'cs1' } }
+  red.espera = undefined
   const cuenta = (id: string, code: string) => ({ primaryAccountId: id, primaryAccount: { id, provider: { code } } })
   red.configs = { A: cuenta('acc-A', 'BLUMON'), B: cuenta('acc-B', 'BLUMON'), D: cuenta('acc-D', 'ANGELPAY') }
   red.costos = { 'acc-A': [tasas(0.02, { includesTax: false, taxRate: '0.16', monthlyFee: 5 })], 'acc-D': [tasas(0.07)] }
@@ -130,6 +140,38 @@ describe('CreateVenueWizard · «Copiar de otro venue»', () => {
       settlementConfig: { amexDays: 9, dayType: 'CALENDAR_DAYS', cutoffTime: '20:00' },
     })
     await waitFor(() => expect(red.avisos.at(-1)?.description).toContain('con cuenta de cobro configurada'))
+    expect(red.avisos.map(a => a.title)).not.toContain('La terminal ya tenía su costo')
+  })
+
+  it('si la terminal ya tenía costo, el SERVIDOR conserva el suyo y se avisa', async () => {
+    red.alta = { costStructure: null }
+    await hastaCobros()
+    await clic('Copiar de otro venue')
+    await elegir('A')
+    await autoFetch()
+    fireEvent.click(siguiente())
+    await clic(/Crear Venue/)
+    await waitFor(() => expect(red.avisos.map(a => a.title)).toContain('La terminal ya tenía su costo'))
+  })
+
+  it('al cambiar la serie hay que repetir el Auto-Fetch, y uno que contesta tarde de la serie anterior no cuenta', async () => {
+    await hastaCobros()
+    await autoFetch()
+    expect(siguiente()).toBeEnabled()
+    const serie = screen.getByPlaceholderText(/0821142850/)
+    fireEvent.change(serie, { target: { value: '99999999' } })
+    expect(screen.queryByText('Auto-Fetch completado')).toBeNull()
+    expect(siguiente()).toBeDisabled()
+
+    let contesta!: () => void
+    red.espera = new Promise(r => (contesta = r))
+    const avisos = red.avisos.length
+    await clic(/Auto-Fetch/)
+    fireEvent.change(serie, { target: { value: '11111111' } })
+    contesta()
+    await waitFor(() => expect(screen.getByRole('button', { name: /Ejecutar Auto-Fetch/ })).toBeEnabled())
+    expect(screen.queryByText('Auto-Fetch completado')).toBeNull()
+    expect(red.avisos).toHaveLength(avisos)
   })
 
   it('de A a B, que no tiene nada: lo dice, no se queda como «Copiado de» y no queda nada de A', async () => {

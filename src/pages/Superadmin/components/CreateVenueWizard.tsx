@@ -360,6 +360,10 @@ const CreateVenueWizard: React.FC<CreateVenueWizardProps> = ({ open, onOpenChang
   const [copyLoading, setCopyLoading] = useState(false)
   // La última sucursal elegida en «Copiar de otro venue»: si se cambia mientras llega la anterior, la anterior ya no escribe.
   const copiaRef = useRef('')
+  // La terminal que está en pantalla: un Auto-Fetch que contesta después de cambiarla (o de cerrar) ya no es de ésta.
+  const terminal = [merchant.serialNumber, merchant.brand, merchant.model, merchant.environment].join('|')
+  const terminalRef = useRef(terminal)
+  terminalRef.current = terminal
   const [copiedFromVenueName, setCopiedFromVenueName] = useState('')
   const [orgSearch, setOrgSearch] = useState('')
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null)
@@ -524,7 +528,16 @@ const CreateVenueWizard: React.FC<CreateVenueWizardProps> = ({ open, onOpenChang
             // Candado de posiciones: el venue es nuevo (hereda las cuentas de su organización), así que la pantalla no afirma
             // ninguna cuenta; si el SERVIDOR pide confirmar, el diálogo muestra lo que hay y reintenta SÓLO esta llamada.
             try {
-              await runPositionConfirm(pc => paymentProviderAPI.fullSetupBlumonMerchant({ ...setupPayload, positionConfirmations: pc }))
+              const alta = await runPositionConfirm(pc =>
+                paymentProviderAPI.fullSetupBlumonMerchant({ ...setupPayload, positionConfirmations: pc }),
+              )
+              // El costo es de la terminal: si ya tenía uno, el SERVIDOR conserva el suyo y sólo contesta `null`.
+              if (!alta.costStructure) {
+                toast({
+                  title: 'La terminal ya tenía su costo',
+                  description: 'Se conservó ése, no el de la pantalla. Revísalo en «Estructuras de costos».',
+                })
+              }
             } catch (err) {
               // El venue YA existe: cancelar sólo deja la cuenta de cobro sin configurar (no se vuelve a crear el venue).
               if (isPositionConfirmCancel(err)) return { paymentSkipped: true }
@@ -616,6 +629,7 @@ const CreateVenueWizard: React.FC<CreateVenueWizardProps> = ({ open, onOpenChang
         businessCategory: form.type,
         skipCostStructure: true,
       })
+      if (terminalRef.current !== terminal) return
 
       setMerchant(prev => ({
         ...prev,
@@ -668,7 +682,7 @@ const CreateVenueWizard: React.FC<CreateVenueWizardProps> = ({ open, onOpenChang
     } finally {
       setAutofetchLoading(false)
     }
-  }, [merchant, form.name, form.type, form.timezone, toast])
+  }, [merchant, terminal, form.name, form.type, form.timezone, toast])
 
   const handleCopyFromVenue = useCallback(
     async (venueId: string, venueName: string) => {
@@ -1367,6 +1381,10 @@ function StepPayments({
   getMargin: (field: keyof Pick<RateData, 'debitRate' | 'creditRate' | 'amexRate' | 'internationalRate'>) => number
   getMarginColor: (margin: number) => string
 }) {
+  // Otra terminal ya no es la del Auto-Fetch: se vuelve a pedir. Las tasas de la pantalla se quedan.
+  const cambiaTerminal = (cambio: Partial<MerchantData>) =>
+    setMerchant(prev => ({ ...prev, ...cambio, autofetchDone: false, autofetchResult: null, mccResult: null }))
+
   return (
     <div className="space-y-6">
       <div>
@@ -1494,7 +1512,7 @@ function StepPayments({
                   <Input
                     placeholder="Ej: 0821142850"
                     value={merchant.serialNumber}
-                    onChange={e => setMerchant(prev => ({ ...prev, serialNumber: e.target.value }))}
+                    onChange={e => cambiaTerminal({ serialNumber: e.target.value })}
                     className="h-12 text-base font-mono"
                   />
                 </div>
@@ -1502,7 +1520,7 @@ function StepPayments({
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-2">
                     <Label className="text-sm">Marca</Label>
-                    <Select value={merchant.brand} onValueChange={v => setMerchant(prev => ({ ...prev, brand: v }))}>
+                    <Select value={merchant.brand} onValueChange={brand => cambiaTerminal({ brand })}>
                       <SelectTrigger className="h-12 cursor-pointer">
                         <SelectValue />
                       </SelectTrigger>
@@ -1521,7 +1539,7 @@ function StepPayments({
                   </div>
                   <div className="space-y-2">
                     <Label className="text-sm">Modelo</Label>
-                    <Select value={merchant.model} onValueChange={v => setMerchant(prev => ({ ...prev, model: v }))}>
+                    <Select value={merchant.model} onValueChange={model => cambiaTerminal({ model })}>
                       <SelectTrigger className="h-12 cursor-pointer">
                         <SelectValue />
                       </SelectTrigger>
@@ -1557,7 +1575,7 @@ function StepPayments({
                     <Label className="text-sm">Ambiente</Label>
                     <Select
                       value={merchant.environment}
-                      onValueChange={(v: 'SANDBOX' | 'PRODUCTION') => setMerchant(prev => ({ ...prev, environment: v }))}
+                      onValueChange={(environment: 'SANDBOX' | 'PRODUCTION') => cambiaTerminal({ environment })}
                     >
                       <SelectTrigger className="h-12 cursor-pointer">
                         <SelectValue />
