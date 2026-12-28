@@ -20,7 +20,7 @@ const red = vi.hoisted(() => ({
   tarifas: [] as any[],
   plazos: [] as any[],
   rechazo: null as string | null,
-  /** Lo que tarda en llegar la lectura de tarifas. */
+  /** Lo que tarda el SERVIDOR en contestar un guardado. */
   espera: null as Promise<unknown> | null,
   /** Lecturas que se caen. */
   caidas: [] as Array<'tarifas' | 'costo'>,
@@ -41,6 +41,7 @@ vi.mock('@/services/paymentProvider.service', () => {
     (nombre: string) =>
     async (...args: any[]) => {
       red.llamadas.push([nombre, ...args])
+      await red.espera
       if (red.rechazo) throw { isAxiosError: true, response: { data: { message: red.rechazo } } }
       return {}
     }
@@ -51,13 +52,12 @@ vi.mock('@/services/paymentProvider.service', () => {
       getAllMerchantAccounts: async () => [{ id: 'm1', displayName: 'Cuenta 1' }],
       // Como el SERVIDOR: sin pedirlas, las programadas no vienen.
       getVenuePricingStructures: async (filtros?: { includeScheduled?: boolean }) => {
-        await red.espera
-        if (red.caidas.includes('tarifas')) throw new Error('sin red')
+        if (red.caidas.includes('tarifas')) throw { isAxiosError: true }
         return filtros?.includeScheduled ? red.tarifas : []
       },
       getVenuePaymentConfig: async () => ({ primaryAccountId: 'm1' }),
       getActiveCostStructure: async () => {
-        if (red.caidas.includes('costo')) throw new Error('sin red')
+        if (red.caidas.includes('costo')) throw { isAxiosError: true }
         return { debitRate: red.costoDeHoy, creditRate: red.costoDeHoy, amexRate: red.costoDeHoy, internationalRate: red.costoDeHoy }
       },
       updateProviderCostStructure: anota('editarCosto'),
@@ -393,6 +393,8 @@ describe('Tarifas por Venue', () => {
     escribir('creditRate', '3.5')
     red.espera = new Promise(listo => (llega = () => listo(undefined)))
     await guardar()
+    // Apagado mientras guarda: lo que se teclee se perdería al cerrarse.
+    expect(campo('creditRate')).toBeDisabled()
     fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
     await waitFor(() => expect(document.querySelector('form')).toBeNull())
     await abrirMenu('Programar otra')
@@ -401,20 +403,36 @@ describe('Tarifas por Venue', () => {
     expect(document.querySelector('form')).not.toBeNull()
   })
 
-  it('el formulario se cierra cuando ya llegó lo guardado: reabrirlo antes traía lo viejo y el siguiente guardado lo deshacía', async () => {
-    let llega = () => {}
+  it('al reabrirlo trae lo que se acaba de guardar', async () => {
     await elegir('Editar la de hoy')
     escribir('creditRate', '3.5')
-    red.espera = new Promise(listo => (llega = () => listo(undefined)))
     await guardar()
-    await new Promise(r => setTimeout(r, 50))
-    expect(document.querySelector('form')).not.toBeNull()
-    // Lo que se teclee mientras guarda se perdería al cerrarse.
-    expect(campo('creditRate')).toBeDisabled()
-    llega()
     await waitFor(() => expect(document.querySelector('form')).toBeNull())
     await abrirMenu('Editar la de hoy')
-    expect(campo('creditRate').value).toBe('3.50')
+    await waitFor(() => expect(campo('creditRate').value).toBe('3.50'))
+  })
+
+  it('si el día se ocupó después de leer la lista, no la reemplaza: enseña la que ya está', async () => {
+    await elegir('Programar otra')
+    escribir('effectiveFrom', '2999-03-01')
+    escribir('creditRate', '3.5')
+    red.tarifas = [tarifa('de otra persona', 0.07, '2999-03-01T06:00:00.000Z'), ...red.tarifas]
+    fireEvent.click(botonGuardar())
+    await waitFor(() => expect(red.avisos.map(a => a.description)).toEqual([T('dayTakenMeanwhile')]))
+    await screen.findByText(T('dayTaken'))
+    expect(campo('creditRate').value).toBe('7.00')
+    expect(red.llamadas).toEqual([])
+  })
+
+  it('si no se puede comprobar que el día sigue libre, no crea nada y conserva lo tecleado', async () => {
+    await elegir('Programar otra')
+    escribir('effectiveFrom', '2999-03-01')
+    escribir('creditRate', '3.5')
+    red.caidas = ['tarifas']
+    fireEvent.click(botonGuardar())
+    await waitFor(() => expect(red.avisos.map(a => a.description)).toEqual([T('pricingSaveError')]))
+    expect(campo('creditRate').value).toBe('3.5')
+    expect(red.llamadas).toEqual([])
   })
 
   it('si se guardó y no se pudo volver a leer, no deja abrir otra sobre la lista de antes; al leer bien, sí', async () => {

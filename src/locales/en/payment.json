@@ -840,6 +840,7 @@
     "startsOn": "Start on {{fecha}}",
     "dateIsFixed": "Editing does not change the date. To have other rates start on a different day, use “Schedule another”.",
     "dayTaken": "That day already has rates. They are shown below: saving corrects them.",
+    "dayTakenMeanwhile": "That day was just taken and nothing was saved. Check the rates it already has before correcting them.",
     "effectiveFromHelpFirst": "They start that day at 12:00 a.m., Mexico City time.",
     "marginOverCost": "Margin: {{margen}}% (today’s cost: {{costo}}%)",
     "creditWithTax": "Credit with VAT: {{tasa}}%.",

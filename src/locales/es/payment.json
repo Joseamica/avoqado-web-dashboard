@@ -840,6 +840,7 @@
     "startsOn": "Empiezan el {{fecha}}",
     "dateIsFixed": "Al editar, la fecha no cambia. Para que empiecen otras un día distinto, usa «Programar otra».",
     "dayTaken": "Ese día ya tiene tarifas. Son las de abajo: si guardas, las corriges.",
+    "dayTakenMeanwhile": "Ese día se acaba de ocupar y no se guardó nada. Revisa las tarifas que ya tiene antes de corregirlas.",
     "effectiveFromHelpFirst": "Empiezan ese día a las 0:00, hora del centro de México.",
     "marginOverCost": "Margen: {{margen}}% (costo de hoy: {{costo}}%)",
     "creditWithTax": "Crédito con IVA: {{tasa}}%.",

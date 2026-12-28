@@ -94,9 +94,11 @@ const Formulario: React.FC<Omit<Props, 'open' | 'onOpenChange'> & { cerrar: () =
   const [dia, setDia] = useState(deHoy ? '' : hoy)
 
   // La que se corrige: la elegida o, al programar, la que ya empieza ese día. Sin ninguna, se crea.
-  const tarifa = editar
-    ? (versiones.find(v => v.id === editar.id) ?? editar)
-    : versiones.find(v => estados.get(v.id) !== 'anterior' && diaDeVigencia(v.effectiveFrom) === dia)
+  const laDelDia = (lista: VenuePricingStructure[]) => {
+    const suyos = estadosDeVersiones(lista, () => accountType)
+    return lista.find(v => suyos.get(v.id) !== 'anterior' && diaDeVigencia(v.effectiveFrom) === dia)
+  }
+  const tarifa = editar ? (versiones.find(v => v.id === editar.id) ?? editar) : laDelDia(versiones)
   const origen = tarifa ?? deHoy
 
   // Lo tecleado se guarda por tarifa: pasar por un día ocupado mientras se escribe la fecha no pisa lo de la nueva, ni al revés.
@@ -115,8 +117,9 @@ const Formulario: React.FC<Omit<Props, 'open' | 'onOpenChange'> & { cerrar: () =
   // `null` = la tarifa no lo tenía definido: se conserva así hasta que alguien toque la casilla.
   const incluyeIva = tecleado.includesTax ?? (origen ? origen.includesTax : true)
 
+  const releer = () => queryClient.invalidateQueries({ queryKey: ['venue-pricing-structures'] })
   const guardar = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
       // Sólo lo que se tocó: lo demás queda como esté en la base. Un dato vaciado viaja como `null`, que sí lo borra.
       const cambios = Object.fromEntries(
         Object.entries(tecleado).map(([campo, valor]) => {
@@ -125,6 +128,12 @@ const Formulario: React.FC<Omit<Props, 'open' | 'onOpenChange'> & { cerrar: () =
         }),
       )
       if (tarifa) return paymentProviderAPI.updateVenuePricingStructure(tarifa.id, cambios)
+      // Un alta en un día ocupado reemplaza la que hay: se vuelve a mirar justo antes, porque la lista pudo quedarse vieja.
+      const alDia = await paymentProviderAPI.getVenuePricingStructures({ venueId, accountType, active: true, includeScheduled: true })
+      if (laDelDia(alDia)) {
+        releer()
+        throw new Error(t('venuePaymentConfig.dayTakenMeanwhile'))
+      }
       return paymentProviderAPI.createVenuePricingStructure({
         ...(deHoy ? copiaDe(deHoy) : { includesTax: true }),
         ...cambios,
@@ -133,10 +142,9 @@ const Formulario: React.FC<Omit<Props, 'open' | 'onOpenChange'> & { cerrar: () =
         effectiveFrom: dia,
       } as Parameters<typeof paymentProviderAPI.createVenuePricingStructure>[0])
     },
-    // Se espera la lectura nueva: reabrir el formulario con la anterior y guardarlo desharía este cambio.
-    onSuccess: async () => {
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['payment-readiness', venueId] })
-      await queryClient.invalidateQueries({ queryKey: ['venue-pricing-structures'] })
+      releer()
       toast({ title: t('common:success'), description: t('venuePaymentConfig.pricingSaved') })
     },
     onError: error => {
