@@ -99,8 +99,8 @@ export default function Shifts() {
       previousQuery?.queryKey[1] === venueId && previous?.data?.length ? previous : undefined,
   })
   const { data, isLoading } = listQuery
-  // También una búsqueda repetida que antes salió vacía, mientras se vuelve a leer.
-  const searching = listQuery.isPlaceholderData || searchTerm.trim() !== search || (!!search && listQuery.isFetching && !data?.data?.length)
+  // También una búsqueda repetida, mientras se vuelve a leer.
+  const searching = listQuery.isPlaceholderData || searchTerm.trim() !== search || (!!search && listQuery.isFetching)
 
   // Real-time shift updates via Socket.IO
   // El aviso no trae importes: el recuadro dice sólo quién, y sale al instante a quien tiene abierta esta pantalla (que ya
