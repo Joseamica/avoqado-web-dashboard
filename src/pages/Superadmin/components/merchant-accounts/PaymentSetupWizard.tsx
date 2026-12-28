@@ -45,7 +45,7 @@ import { VenuePricingStep } from './wizard-steps/VenuePricingStep'
 import { SettlementStep } from './wizard-steps/SettlementStep'
 import { VenueOverridesStep } from './wizard-steps/VenueOverridesStep'
 import { SummaryStep } from './wizard-steps/SummaryStep'
-import { formularioDePlazos, mismoPlazo, plazosDelServidor, plazosPorTarjeta, TARJETAS, vigente, type Corte, type Tarjeta } from './wizardDatos'
+import { formularioDePlazos, mismoPlazo, plazosPorTarjeta, TARJETAS, vigente, type Corte, type Tarjeta } from './wizardDatos'
 
 // ===== TYPES =====
 
@@ -242,17 +242,13 @@ const costoVacio = (c: CostStructureData) =>
 interface Cargado {
   costo: Record<string, CostStructureData>
   tarifaOrg?: PricingData
-  /** Los plazos leídos: de qué cuenta son, qué tarjetas ya tienen uno (vigente o programado) y cuáles se mandaron sin que
-   *  llegara la respuesta. */
-  plazos?: { cuenta: string; datos: SettlementData; tarjetas: Tarjeta[]; enDuda: Set<Tarjeta> }
+  /** Los plazos leídos: de qué cuenta son y qué tarjetas ya tienen uno (vigente o programado). */
+  plazos?: { cuenta: string; datos: SettlementData; tarjetas: Tarjeta[] }
   /** Qué cuentas tiene cada terminal (`terminal|cuenta`): las del resumen y las que esta pantalla fue asignando. */
   asignadas: Set<string>
   sucursales: Record<string, { pricing: PricingData; id: string }>
-  /** Codex r9 #2: lo que se mandó y cuya respuesta no llegó; no sabemos qué quedó. Sólo ESO se vuelve a escribir aunque se vea
-   *  igual a la foto: antes se repetía todo, también lo que nadie editó (na86e4ce, Codex r1 H9). */
-  incierto: Set<string>
 }
-const nadaCargado = (): Cargado => ({ costo: {}, sucursales: {}, asignadas: new Set(), incierto: new Set() })
+const nadaCargado = (): Cargado => ({ costo: {}, sucursales: {}, asignadas: new Set() })
 
 const initialState: WizardState = {
   currentStep: 0,
@@ -444,27 +440,38 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
   const vistos = useRef(new Set<string>())
   useEffect(() => {
     if (open) vistos.current.add(STEPS[state.currentStep].key)
-    else vistos.current.clear()
   }, [open, state.currentStep])
   const vio = (paso: string) => vistos.current.has(paso) || vistos.current.has('summary')
   // Candado de posiciones (Codex p12-r4 #5): las cuentas «vistas» son las de la PRIMERA lectura con la que se llenó el
   // formulario, no las de una recarga posterior (al volver a la pestaña) que el formulario no muestra.
   const seenAtFill = useRef<SeenAccounts | undefined>(undefined)
+  const olvidarLoLeido = () => {
+    prefilled.current = false
+    cargado.current = nadaCargado()
+    seenAtFill.current = undefined
+    vistos.current.clear()
+    setPlazosDe(undefined)
+    setLleno(false)
+  }
+  /** Un guardado falló a medias: no se adivina qué quedó. Se vacía el formulario y se llena otra vez con lo que dice el SERVIDOR,
+   *  desde el primer paso, para que un «Guardar» sin revisar no escriba nada (founder, 28-dic: na86e4ce, «A»). */
+  const releerTodo = () => {
+    queryClient.resetQueries({ queryKey: ['payment-setup-summary', 'organization', context.organizationId] })
+    queryClient.resetQueries({ queryKey: ['merchant-accounts-list-active'] })
+    queryClient.resetQueries({ queryKey: ['settlement-configs', 'wizard'] })
+    queryClient.resetQueries({ queryKey: ['cost-structures'] })
+    olvidarLoLeido()
+    dispatch({ type: 'RESET' })
+  }
   useEffect(() => {
-    if (!open) {
-      seenAtFill.current = undefined
-      return
-    }
+    if (!open) return
     if (seenAtFill.current === undefined && existingSummary !== undefined) {
       seenAtFill.current = seenFromConfig(existingSummary.config ?? null)
     }
   }, [open, existingSummary])
   useEffect(() => {
     if (!open) {
-      prefilled.current = false
-      cargado.current = nadaCargado()
-      setPlazosDe(undefined)
-      setLleno(false)
+      olvidarLoLeido()
       return
     }
     if (prefilled.current || !existingSummary || !cuentasQuery.isSuccess) return
@@ -609,7 +616,7 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
     dispatch({ type: 'SET_SETTLEMENT', data: datos })
     // Con uno programado la tarjeta YA tiene plazo: no se le crea otro al editar las demás.
     const tarjetas = TARJETAS.map(t => t.cardType).filter(t => plazosQuery.data.some(p => p.cardType === t))
-    cargado.current.plazos = { cuenta: principalId, datos, tarjetas, enDuda: new Set() }
+    cargado.current.plazos = { cuenta: principalId, datos, tarjetas }
     setPlazosDe(principalId)
   }, [open, principalId, plazosQuery.data])
 
@@ -683,6 +690,16 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
     }
   }
 
+  const invalidarLasDemas = () => {
+    queryClient.invalidateQueries({ queryKey: ['payment-setup-summary'] })
+    queryClient.invalidateQueries({ queryKey: ['venue-payment-config'] })
+    queryClient.invalidateQueries({ queryKey: ['merchant-accounts'] })
+    queryClient.invalidateQueries({ queryKey: ['settlement-configs'] })
+    queryClient.invalidateQueries({ queryKey: ['superadmin-organizations'] })
+    queryClient.invalidateQueries({ queryKey: ['org-payment-config'] })
+    queryClient.invalidateQueries({ queryKey: ['cost-structures'] })
+  }
+
   const handleSave = async () => {
     if (!state.merchants.primary) return
 
@@ -690,7 +707,8 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
     const sinAsignar: Array<{ id?: string; texto: string }> = []
     const conservan: string[] = []
     // La foto de este guardado: una lectura que llegue a media escritura no la cambia.
-    const { incierto, asignadas, plazos } = cargado.current
+    const { asignadas, plazos } = cargado.current
+    let guardando = 'la configuración' // qué se estaba mandando, para decirlo si falla
     try {
       const primary = state.merchants.primary
 
@@ -707,6 +725,7 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
 
         // 1. Create/update OrganizationPaymentConfig FIRST, through the position lock (tarifa al comercio, paso 1): if the
         // server asks to confirm and the operator cancels (or it fails), NOTHING else is written — no terminal is touched.
+        guardando = 'las cuentas de la organización'
         await run(
           pc =>
             setOrganizationPaymentConfig(context.organizationId, {
@@ -728,19 +747,20 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
         for (const merchant of configuredMerchants) {
           const tIds = state.terminalAssignments[merchant.merchantId] || []
           if (tIds.length > 0) {
-            const nuevas = new Set(tIds.filter(t => !asignadas.has(`${t}|${merchant.merchantId}`)))
-            nuevas.forEach(t => asignadas.add(`${t}|${merchant.merchantId}`)) // antes de mandar: la respuesta puede no llegar
+            guardando = `las terminales de ${cuentaDe(merchant)}`
+            const entraron = new Set(tIds)
             // Contesta 200 aunque algunas no entren: las que fallaron vienen en `errors`, con el id de la terminal en el texto.
             const { errors } = await paymentProviderAPI.batchAssignTerminals(merchant.merchantId, tIds)
             for (const error of errors ?? []) {
               const id = tIds.find(t => error.includes(t))
-              if (id && nuevas.has(id)) asignadas.delete(`${id}|${merchant.merchantId}`)
+              if (id) entraron.delete(id)
               const nombre = nombreDe(orgTerminals.find(t => t.id === id))
               const razon = error.includes('Cannot assign')
                 ? 'su marca no funciona con esa cuenta'
                 : error.replace(/^Error asignando terminal \S+: /, '').split(id ?? nombre).join(nombre)
               sinAsignar.push({ id, texto: `${nombre} no quedó con ${cuentaDe(merchant)}: ${razon}` })
             }
+            entraron.forEach(t => asignadas.add(`${t}|${merchant.merchantId}`))
           }
         }
 
@@ -762,6 +782,7 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
               conservan.push(nombreDe(terminal))
               continue
             }
+            guardando = `quitar una cuenta de ${nombreDe(terminal)}`
             await paymentProviderAPI.removeMerchantFromTerminal(merchantId, terminal.id)
             asignadas.delete(par)
           }
@@ -771,21 +792,17 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
         // sembrado en ceros nunca, tampoco tras un guardado que falló.
         for (const cuenta of configuredMerchants) {
           const { merchantId } = cuenta
-          const clave = `costo:${merchantId}`
           const costData = state.costStructures[merchantId]
           if (!costData || (costData.mode === 'new' && costoVacio(costData))) continue
-          if (!incierto.has(clave) && iguales(costData, cargado.current.costo[merchantId], LLAVES_DE_COSTO)) continue
-          let existingId = costData.mode === 'existing' ? costData.existingId : undefined
+          if (iguales(costData, cargado.current.costo[merchantId], LLAVES_DE_COSTO)) continue
+          guardando = `el costo de ${cuentaDe(cuenta)}`
+          const existingId = costData.mode === 'existing' ? costData.existingId : undefined
           if (!existingId) {
-            // Antes de crear se vuelve a leer: el alta reemplaza al que haya. Si es el que mandó un intento sin respuesta, se
-            // actualiza; si no, la pantalla no lo conocía y no se pisa.
-            const yaHay = vigente(await paymentProviderAPI.getProviderCostStructures({ merchantAccountId: merchantId, active: true }))
-            if (yaHay && !incierto.has(clave)) {
-              throw new Error(`${cuentaDe(cuenta)} ya tiene un costo que esta pantalla no mostraba, y no lo cambiamos. Cierra y vuelve a abrir.`)
+            // Antes de crear se vuelve a leer: el alta reemplaza al que haya, y uno que la pantalla no conocía no se pisa.
+            if (vigente(await paymentProviderAPI.getProviderCostStructures({ merchantAccountId: merchantId, active: true }))) {
+              throw new Error('ya tiene uno que esta pantalla no mostraba, y no lo cambiamos')
             }
-            existingId = yaHay?.id
           }
-          incierto.add(clave)
           if (existingId) {
             // Update existing cost structure
             await paymentProviderAPI.updateProviderCostStructure(existingId, {
@@ -798,9 +815,7 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
               fixedCostPerTransaction: costData.fixedCostPerTransaction,
               monthlyFee: costData.monthlyFee,
             } as any)
-            const guardado: CostStructureData = { ...costData, mode: 'existing', existingId }
-            if (costData.mode === 'new') dispatch({ type: 'SET_COST_STRUCTURE', merchantId, data: guardado })
-            cargado.current.costo[merchantId] = guardado
+            cargado.current.costo[merchantId] = costData
           } else {
             // Create new cost structure — capture ID for subsequent saves
             const createdCS = await paymentProviderAPI.createProviderCostStructure({
@@ -820,15 +835,14 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
             dispatch({ type: 'SET_COST_STRUCTURE', merchantId, data: guardado })
             cargado.current.costo[merchantId] = guardado
           }
-          incierto.delete(clave)
         }
 
         // 4. Create org-level pricing structure — sólo si cambió contra la vigente cargada; si no había, sólo si la persona vio
         // el paso (D18: antes se cerraba y se volvía a crear idéntica en cada «Guardar», o nacía la de default sin que nadie la viera).
         const pricingData = state.pricing.PRIMARY
         const tarifaAntes = cargado.current.tarifaOrg
-        if (pricingData && (incierto.has('tarifa') || (tarifaAntes ? !mismaTarifa(pricingData, tarifaAntes) : vio('pricing')))) {
-          incierto.add('tarifa')
+        if (pricingData && (tarifaAntes ? !mismaTarifa(pricingData, tarifaAntes) : vio('pricing'))) {
+          guardando = 'la tarifa de la organización'
           await setOrganizationPricing(context.organizationId, {
             accountType: 'PRIMARY',
             debitRate: pricingData.debitRate / 100,
@@ -847,36 +861,22 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
             skipIfUnchanged: true,
           } as any)
           cargado.current.tarifaOrg = pricingData
-          incierto.delete('tarifa')
         }
 
-        // 5. Create settlement configs — SÓLO los plazos que la persona editó (D18) o que otro intento dejó en duda, más las
-        // tarjetas sin ningún plazo, cada una con su corte (na86e4ce). Si los de esta principal no se pudieron leer, ninguno.
+        // 5. Create settlement configs — SÓLO los plazos que la persona editó (D18), más las tarjetas
+        // sin ningún plazo, cada una con su corte (na86e4ce). Si los de esta principal no se pudieron leer, ninguno.
         if (plazos?.cuenta === primary.merchantId) {
           const antes = plazosPorTarjeta(plazos.datos)
           const ahora = plazosPorTarjeta(state.settlement)
-          const cambiados = ahora.filter((p, i) => !mismoPlazo(p, antes[i]) || plazos.enDuda.has(p.cardType))
+          const cambiados = ahora.filter((p, i) => !mismoPlazo(p, antes[i]))
           if (cambiados.length > 0) {
-            let configs = ahora.filter(p => cambiados.includes(p) || !plazos.tarjetas.includes(p.cardType))
-            if (plazos.enDuda.size > 0) {
-              // El intento anterior pudo quedar guardado: lo que ya está igual no se repite.
-              const guardados = plazosDelServidor(await getSettlementConfigurations({ merchantAccountId: primary.merchantId }))
-              configs = configs.filter(p => !guardados.some(g => mismoPlazo(g, p)))
-            }
-            if (configs.length > 0) {
-              configs.forEach(p => plazos.enDuda.add(p.cardType))
-              await bulkCreateSettlementConfigurations({
-                merchantAccountId: primary.merchantId,
-                configs,
-                effectiveFrom: new Date().toISOString(),
-              })
-            }
-            cargado.current.plazos = {
-              cuenta: primary.merchantId,
-              datos: state.settlement,
-              tarjetas: TARJETAS.map(t => t.cardType),
-              enDuda: new Set(),
-            }
+            guardando = 'los plazos de liquidación'
+            await bulkCreateSettlementConfigurations({
+              merchantAccountId: primary.merchantId,
+              configs: ahora.filter(p => cambiados.includes(p) || !plazos.tarjetas.includes(p.cardType)),
+              effectiveFrom: new Date().toISOString(),
+            })
+            cargado.current.plazos = { cuenta: primary.merchantId, datos: state.settlement, tarjetas: TARJETAS.map(t => t.cardType) }
           }
         }
 
@@ -886,6 +886,7 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
         const allOverrides = Object.values(state.venueOverrides)
 
         for (const override of allOverrides) {
+          guardando = `la tarifa de ${override.venueName}`
           if (!override.enabled) {
             // Toggle OFF: if venue had an existing override, deactivate it (return to inheritance)
             if (override.existingPricingId) {
@@ -902,8 +903,7 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
 
           // D18: sin cambios contra lo cargado no se toca (antes se reescribía, o se desactivaba si igualaba a la de la organización).
           const antes = cargado.current.sucursales[override.venueId]
-          const clave = `sucursal:${override.venueId}`
-          if (!incierto.has(clave) && antes && override.existingPricingId === antes.id && mismaTarifa(override.pricing, antes.pricing)) continue
+          if (antes && override.existingPricingId === antes.id && mismaTarifa(override.pricing, antes.pricing)) continue
 
           // Codex r3 H1: sólo se compara con una tarifa de organización que EXISTE (la cargada o la que se acaba de guardar);
           // la de default del formulario no es respaldo de nadie.
@@ -911,7 +911,6 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
           const vP = override.pricing
           // D18 (Codex r1 #3): el IVA también cuenta; 2.5 % «más IVA» no es la misma tarifa que 2.5 % final.
           const isIdentical = mismaTarifa(vP, orgP)
-          incierto.add(clave)
 
           if (isIdentical && override.existingPricingId) {
             // Same as org — deactivate existing override (cleanup)
@@ -953,7 +952,6 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
               cargado.current.sucursales[override.venueId] = { pricing: vP, id: created.id }
             }
           }
-          incierto.delete(clave)
         }
       }
 
@@ -975,14 +973,7 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
         })
       }
 
-      // Invalidate queries
-      queryClient.invalidateQueries({ queryKey: ['payment-setup-summary'] })
-      queryClient.invalidateQueries({ queryKey: ['venue-payment-config'] })
-      queryClient.invalidateQueries({ queryKey: ['merchant-accounts'] })
-      queryClient.invalidateQueries({ queryKey: ['settlement-configs'] })
-      queryClient.invalidateQueries({ queryKey: ['superadmin-organizations'] })
-      queryClient.invalidateQueries({ queryKey: ['org-payment-config'] })
-      queryClient.invalidateQueries({ queryKey: ['cost-structures'] })
+      invalidarLasDemas()
     } catch (error: unknown) {
       if (isPositionConfirmCancel(error)) return
       console.error('Save error:', error)
@@ -997,10 +988,16 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
       }
       toast({
         variant: 'destructive',
+        duration: 20_000,
         title: 'Error al guardar',
-        description: [serverMessage(error, 'Error desconocido'), ...sinAsignar.map(f => f.texto)].join('. '),
-        ...(sinAsignar.length > 0 ? { duration: 20_000 } : {}),
+        description: [
+          `Falló ${guardando}: ${serverMessage(error, 'el servidor no confirmó si se guardó')}`,
+          ...sinAsignar.map(f => f.texto),
+          'Volvemos a leer lo que sí quedó guardado: revísalo y captura otra vez lo que falte.',
+        ].join('. '),
       })
+      releerTodo()
+      invalidarLasDemas()
     } finally {
       setSaving(false)
     }

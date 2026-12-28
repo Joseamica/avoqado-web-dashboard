@@ -394,16 +394,20 @@ describe('PaymentSetupWizard · sucursales y guardados que fallan', () => {
     red.pierdeRespuesta = null
   })
 
-  it('si un «Guardar» falla a media escritura, el siguiente no se fía de la foto y vuelve a mandar lo editado (Codex r9 #2)', async () => {
+  it('si un «Guardar» falla a media escritura, se vuelve a leer: regresar la tarifa a la de antes SÍ se manda (Codex r9 #2)', async () => {
     red.resumen = configurada()
     await abrir()
     await ir('Pricing')
     fireEvent.click(screen.getByRole('button', { name: 'subir crédito' })) // 2.5 → 2.6
     red.pierdeRespuesta = 'setOrganizationPricing' // el servidor la guarda, pero la respuesta no llega
+    red.resumen = { ...configurada(), pricingStructures: [tarifa('org-nueva', { creditRate: '0.026' })] }
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /Guardar/ }))
     })
     await waitFor(() => expect(red.avisos.map(a => a.title)).toContain('Error al guardar'))
+    await screen.findByRole('button', { name: 'principal acc-1' })
+    await waitFor(() => expect(screen.getByRole('button', { name: /Guardar/ })).not.toBeDisabled())
+    await ir('Pricing')
     fireEvent.click(screen.getByRole('button', { name: 'bajar crédito' })) // la persona la regresa a lo que se cargó (2.5)
     await guardar()
     const org = tarifasEscritas().filter(([n]) => n === 'setOrganizationPricing')

@@ -37,7 +37,7 @@ export const mismoPlazo = (a: Plazo, b: Plazo) =>
   a.cutoffTimezone === b.cutoffTimezone
 
 /** El plazo que rige hoy de cada tarjeta que tiene uno. */
-export const plazosDelServidor = (filas: SettlementConfiguration[]): Plazo[] =>
+const plazosDelServidor = (filas: SettlementConfiguration[]): Plazo[] =>
   TARJETAS.flatMap(({ cardType }) => {
     const p = vigente(filas.filter(f => f.cardType === cardType))
     if (!p) return []

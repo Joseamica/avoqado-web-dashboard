@@ -29,6 +29,8 @@ const red = vi.hoisted(() => ({
   terminalesConError: {} as Record<string, string[]>,
   /** Nombre de la escritura que falla la próxima vez. */
   falla: null as string | null,
+  /** El resumen de la organización no se puede leer. */
+  sinRed: false,
   avisos: [] as Array<{ title?: string; description?: string; variant?: string }>,
 }))
 
@@ -53,6 +55,7 @@ vi.mock('@/services/paymentProvider.service', () => {
     paymentProviderAPI: {
       getPaymentSetupSummary: async () => {
         await red.esperaResumen
+        if (red.sinRed) throw new Error('Network Error')
         return red.resumen
       },
       getMerchantAccountsList: async () => 
@@ -94,6 +97,10 @@ vi.mock('@/services/settlementConfiguration.service', () => ({
   },
   bulkCreateSettlementConfigurations: async (d: any) => {
     red.llamadas.push(['bulkCreateSettlementConfigurations', d])
+    if (red.falla === 'bulkCreateSettlementConfigurations') {
+      red.falla = null
+      throw new Error('Network Error')
+    }
     return []
   },
 }))
@@ -196,6 +203,11 @@ async function guardar() {
   await waitFor(() => expect(red.avisos.length).toBe(antes + 1))
   return red.avisos[red.avisos.length - 1]
 }
+/** Tras un error: regresó al primer paso con lo que el servidor tiene, y ya deja guardar. */
+const releido = async () => {
+  await screen.findByText('principal acc-1')
+  await waitFor(() => expect(screen.getByRole('button', { name: /Guardar/ })).not.toBeDisabled())
+}
 const hechas = (nombre: string) => red.llamadas.filter(([n]) => n === nombre)
 /** La tarjeta de costos de una cuenta y su primer campo (débito). */
 const debitoDe = async (nombre: string) => {
@@ -211,6 +223,7 @@ beforeEach(() => {
   red.terminalesConError = {}
   red.falla = null
   red.pierde = null
+  red.sinRed = false
   red.espera = red.esperaResumen = red.esperaPlazos = null
   red.proveedor = {}
   red.costoIlegible.clear()
@@ -298,7 +311,7 @@ describe('Wizard de Pagos · terminales', () => {
     expect(description).not.toContain('S-1')
   })
 
-  it('H4: lo que sí se asignó en un guardado que falló se puede quitar en el siguiente', async () => {
+  it('H4: lo que sí se asignó en un guardado que falló se ve y se puede quitar en el siguiente', async () => {
     red.resumen.terminals = [{ ...T1, assignedMerchantIds: ['acc-1'] }]
     await abrir()
     await ir('Terminales')
@@ -307,8 +320,11 @@ describe('Wizard de Pagos · terminales', () => {
     await ir('Costos')
     fireEvent.change(await debitoDe('Cuenta 1'), { target: { value: '1.7' } })
     red.falla = 'updateProviderCostStructure'
+    red.resumen = { ...red.resumen, terminals: [{ ...T1, assignedMerchantIds: ['acc-1', 'acc-2'] }] } // la terminal sí quedó
     expect((await guardar()).title).toBe('Error al guardar')
+    await releido()
     await ir('Terminales')
+    expect(enCuenta2()).toBeChecked()
     fireEvent.click(enCuenta2())
     await guardar()
     expect(hechas('removeMerchantFromTerminal')).toEqual([['removeMerchantFromTerminal', 'acc-2', 'term-1']])
@@ -353,6 +369,7 @@ describe('Wizard de Pagos · costos de las tres cuentas', () => {
     await debitoDe('Cuenta 3')
     red.falla = 'updateProviderCostStructure'
     expect((await guardar()).title).toBe('Error al guardar')
+    await releido()
     expect((await guardar()).title).toBe('Configuración guardada')
     expect(hechas('createProviderCostStructure')).toEqual([])
   })
@@ -396,26 +413,68 @@ describe('Wizard de Pagos · costos de las tres cuentas', () => {
     expect(hechas('updateProviderCostStructure')).toEqual([])
   })
 
-  it('H8: si se pierde la respuesta del alta, reintentar no crea otra', async () => {
+  it('H8: si se pierde la respuesta del alta, al releer se ve el costo que sí quedó y otro «Guardar» no crea otro', async () => {
     await abrir()
     await ir('Costos')
     fireEvent.change(await debitoDe('Cuenta 3'), { target: { value: '2.1' } })
     red.pierde = 'createProviderCostStructure'
-    expect((await guardar()).title).toBe('Error al guardar')
+    const aviso = await guardar()
+    expect(aviso.title).toBe('Error al guardar')
+    expect(aviso.description).toContain('el costo de Cuenta 3')
+    await releido()
+    await ir('Costos')
+    await waitFor(async () => expect((await debitoDe('Cuenta 3')).value).toBe('2.1'))
     expect((await guardar()).title).toBe('Configuración guardada')
     expect(hechas('createProviderCostStructure')).toHaveLength(1)
     expect(red.costos['acc-3']).toHaveLength(1)
   })
 
-  it('H9: el reintento no reescribe el costo de una cuenta que nadie editó', async () => {
+  it('H9: tras un error, lo que no quedó ya no está en pantalla ni se manda; al capturarlo otra vez sólo se escribe eso', async () => {
     await abrir()
     await ir('Costos')
     fireEvent.change(await debitoDe('Cuenta 3'), { target: { value: '2.1' } })
     red.falla = 'createProviderCostStructure'
     await guardar()
+    await releido()
+    expect((await guardar()).title).toBe('Configuración guardada')
+    expect(hechas('createProviderCostStructure')).toHaveLength(1)
+    await ir('Costos')
+    expect((await debitoDe('Cuenta 3')).value).toBe('')
+    fireEvent.change(await debitoDe('Cuenta 3'), { target: { value: '2.1' } })
     await guardar()
     expect(hechas('updateProviderCostStructure')).toEqual([])
     expect(hechas('createProviderCostStructure')).toHaveLength(2)
+  })
+
+  it('tras un error enseña lo que otra persona cambió mientras tanto, y guardar no se lo pisa', async () => {
+    await abrir()
+    await ir('Costos')
+    fireEvent.change(await debitoDe('Cuenta 1'), { target: { value: '1.7' } })
+    red.falla = 'updateProviderCostStructure'
+    const deOtra = [costo('cs-1', 1.4)]
+    red.costos['acc-1'] = deOtra
+    red.resumen = organizacion()
+    red.resumen.config.primaryAccount.costStructures = deOtra
+    await guardar()
+    await releido()
+    await ir('Costos')
+    expect((await debitoDe('Cuenta 1')).value).toBe('1.4')
+    await guardar()
+    expect(hechas('updateProviderCostStructure')).toHaveLength(1) // sólo el intento que falló
+  })
+
+  it('si tras el error tampoco se puede leer, no deja guardar encima; «Reintentar» la trae', async () => {
+    await abrir()
+    await ir('Costos')
+    fireEvent.change(await debitoDe('Cuenta 1'), { target: { value: '1.7' } })
+    red.falla = 'updateProviderCostStructure'
+    red.sinRed = true
+    await guardar()
+    await screen.findByText(/No pudimos leer la configuración/)
+    expect(screen.getByRole('button', { name: /Guardar/ })).toBeDisabled()
+    red.sinRed = false
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
+    await releido()
   })
 
   it('H10: mientras guarda no se puede editar (antes el cambio desaparecía)', async () => {
@@ -524,6 +583,22 @@ describe('Wizard de Pagos · plazos por tarjeta', () => {
     expect(screen.queryAllByRole('spinbutton')).toHaveLength(0)
     await guardar()
     expect(hechas('bulkCreateSettlementConfigurations')).toEqual([])
+  })
+
+  it('H12b: si los plazos fallan a medias, enseña los que quedaron y sólo se manda lo que se captura otra vez', async () => {
+    await abrir()
+    await ir('Liquidación')
+    fireEvent.change(diasDe('Débito'), { target: { value: '2' } })
+    fireEvent.change(diasDe('Crédito'), { target: { value: '4' } })
+    red.falla = 'bulkCreateSettlementConfigurations'
+    red.plazos['acc-1'] = [plazo('DEBIT', 2), ...PLAZOS.filter(p => p.cardType !== 'DEBIT')] // sólo entró débito
+    expect((await guardar()).description).toContain('los plazos')
+    await releido()
+    await ir('Liquidación')
+    expect([diasDe('Débito').value, diasDe('Crédito').value]).toEqual(['2', '1'])
+    fireEvent.change(diasDe('Crédito'), { target: { value: '4' } })
+    await guardar()
+    expect(hechas('bulkCreateSettlementConfigurations')[1][1].configs.map((c: any) => c.cardType)).toEqual(['CREDIT'])
   })
 
   it('H12: editar débito no pisa el plazo programado de AMEX', async () => {
