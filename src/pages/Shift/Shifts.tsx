@@ -98,8 +98,9 @@ export default function Shifts() {
     placeholderData: (previous: any, previousQuery) =>
       previousQuery?.queryKey[1] === venueId && previous?.data?.length ? previous : undefined,
   })
-  const searching = listQuery.isPlaceholderData || searchTerm.trim() !== search
   const { data, isLoading } = listQuery
+  // También una búsqueda repetida que antes salió vacía, mientras se vuelve a leer.
+  const searching = listQuery.isPlaceholderData || searchTerm.trim() !== search || (!!search && listQuery.isFetching && !data?.data?.length)
 
   // Real-time shift updates via Socket.IO
   // El aviso no trae importes: el recuadro dice sólo quién, y sale al instante a quien tiene abierta esta pantalla (que ya
@@ -610,7 +611,7 @@ export default function Shifts() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-          <CashDrawerSection />
+      <CashDrawerSection />
     </div>
   )
 }

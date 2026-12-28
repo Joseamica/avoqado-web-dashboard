@@ -175,4 +175,17 @@ describe('Cortes de caja: el buscador busca en todos', () => {
     await screen.findByText('lupi-045')
     expect(pedidos().filter(p => p.search)).toEqual([{ page: 1, pageSize: 20, search: 'lupita' }])
   })
+
+  it('una búsqueda repetida que antes salió vacía no dice «sin resultados» mientras se vuelve a leer', async () => {
+    pintar()
+    await screen.findByText('beto-001')
+    fireEvent.change(buscador(), { target: { value: 'nadie' } })
+    await screen.findByText(/no_results|noResults/)
+    fireEvent.change(buscador(), { target: { value: '' } })
+    await screen.findByText('beto-001')
+    m.get.mockImplementation(() => new Promise(() => {}))
+    fireEvent.change(buscador(), { target: { value: 'nadie' } })
+    await waitFor(() => expect(pedidos().filter(p => p.search === 'nadie')).toHaveLength(2))
+    expect(screen.queryByText(/no_results|noResults/)).toBeNull()
+  })
 })
