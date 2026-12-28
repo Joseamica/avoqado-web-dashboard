@@ -629,39 +629,34 @@ function RemoteCommandPanelContent({
       <TooltipProvider key={command}>
         <Tooltip>
           <TooltipTrigger asChild>
-            {/* Un botón apagado no recibe el cursor ni el foco: sin este marco, su globo nunca saldría. */}
-            <span className="inline-flex" tabIndex={disabled ? 0 : undefined}>
-              <Button
-                variant={getButtonVariant(command)}
-                size="sm"
-                disabled={disabled}
-                onClick={() => executeCommand(command)}
-                className="flex items-center gap-2"
-              >
-                {isAwaiting || isPending ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  getIcon(def.icon)
-                )}
-                <span>
-                  {isAwaiting
-                    ? command === TpvCommandType.RESTART
-                      ? t('commands.restarting')
-                      : command === TpvCommandType.SYNC_DATA
-                        ? t('commands.syncing')
-                        : t(`commands.types.${command}`)
-                    : t(`commands.types.${command}`)}
-                </span>
-              </Button>
-            </span>
+            <Button
+              variant={getButtonVariant(command)}
+              size="sm"
+              disabled={disabled}
+              onClick={() => executeCommand(command)}
+              className="flex items-center gap-2"
+            >
+              {isAwaiting || isPending ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                getIcon(def.icon)
+              )}
+              <span>
+                {isAwaiting
+                  ? command === TpvCommandType.RESTART
+                    ? t('commands.restarting')
+                    : command === TpvCommandType.SYNC_DATA
+                      ? t('commands.syncing')
+                      : t(`commands.types.${command}`)
+                  : t(`commands.types.${command}`)}
+              </span>
+            </Button>
           </TooltipTrigger>
           <TooltipContent>
             <p>
               {isAwaiting
                 ? t('commands.awaitingHeartbeat')
-                : def.requiresOnline && actionBlock
-                  ? t(LIVE_ACTION_BLOCK_TEXT[actionBlock])
-                  : t(`commands.descriptions.${command}`)}
+                : t(`commands.descriptions.${command}`)}
             </p>
           </TooltipContent>
         </Tooltip>
@@ -691,6 +686,8 @@ function RemoteCommandPanelContent({
                 {t('commands.remoteCommands')}
               </CardTitle>
               <CardDescription>{t('commands.remoteCommandsDesc')}</CardDescription>
+              {/* Renglón y no globo: también se lee en una tablet, con el teclado y con un lector de pantalla (hz:4c6cc82a:D7). */}
+              {actionBlock === 'inactive' && <p className="mt-1 text-sm text-foreground">{t(LIVE_ACTION_BLOCK_TEXT.inactive)}</p>}
             </div>
             <div className="flex items-center gap-2">
               {actionBlock === 'offline' ? (

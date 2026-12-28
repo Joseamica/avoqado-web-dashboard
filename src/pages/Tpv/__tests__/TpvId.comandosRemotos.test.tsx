@@ -93,8 +93,6 @@ async function abrirPanel(role: string, aparato: object, haceMinutos: number) {
   )
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      {/* Sin la hoja de estilos, jsdom dejaría pasar el cursor por un botón apagado; en el navegador no pasa (`ui/button.tsx`). */}
-      <style>{'.disabled\\:pointer-events-none:disabled { pointer-events: none }'}</style>
       <MemoryRouter initialEntries={['/venues/test-venue/devices/device-1']}>
         <Routes>
           <Route path="/venues/:slug/devices/:tpvId" element={<TpvId />} />
@@ -106,17 +104,6 @@ async function abrirPanel(role: string, aparato: object, haceMinutos: number) {
   return within((await screen.findByRole('button', { name: 'Forzar Actualización' })).closest<HTMLElement>('[data-state=active]')!)
 }
 
-/** El globo que sale al poner el cursor encima, como en el navegador: lo que está apagado deja pasar el cursor a lo que tiene atrás. */
-async function globoDe(control: HTMLElement) {
-  let blanco = control
-  while (getComputedStyle(blanco).pointerEvents === 'none') blanco = blanco.parentElement!
-  await userEvent.hover(blanco)
-  const texto = (await screen.findByRole('tooltip', undefined, { timeout: 2_000 })).textContent
-  await userEvent.unhover(blanco)
-  await userEvent.keyboard('{Escape}')
-  return texto
-}
-
 const boton = (name: string | RegExp) => screen.getByRole('button', { name })
 
 describe('«Comandos Remotos» separa «no conecta» de «está inactiva» (hz:4c6cc82a:D7)', () => {
@@ -125,20 +112,18 @@ describe('«Comandos Remotos» separa «no conecta» de «está inactiva» (hz:4
   })
 
   it.each(['OWNER', 'SUPERADMIN'])(
-    '🔴 %s · inactiva y conectada: nada dice que no conecta, y cada control apagado dice por qué',
+    '🔴 %s · inactiva y conectada: nada dice que no conecta, y un renglón a la vista dice qué hacer',
     async role => {
       const panel = await abrirPanel(role, INACTIVA, 0)
 
       expect(panel.getByText('Inactiva')).toBeInTheDocument()
       expect(panel.queryByText('Sin conexión')).not.toBeInTheDocument()
       expect(panel.queryByText(APAGADA)).not.toBeInTheDocument()
+      expect(panel.getByText(ESCRIBE)).toBeVisible()
 
       const apagados = [...panel.getAllByRole('switch'), boton('Forzar Actualización'), boton('Solicitar Actualización')]
       expect(apagados).toHaveLength(4)
-      for (const control of apagados) {
-        expect(control).toBeDisabled()
-        expect(await globoDe(control)).toBe(ESCRIBE)
-      }
+      apagados.forEach(control => expect(control).toBeDisabled())
     },
   )
 
@@ -154,7 +139,7 @@ describe('«Comandos Remotos» separa «no conecta» de «está inactiva» (hz:4
     expect(panel.queryByText(ENCIENDELA)).not.toBeInTheDocument()
     expect(panel.queryByText(APAGADA)).not.toBeInTheDocument()
     expect(panel.getByText('Falta activar')).toBeInTheDocument()
-    expect(await globoDe(boton('Forzar Actualización'))).toBe('Falta activar')
+    expect(boton('Forzar Actualización')).toBeDisabled()
   })
 
   it('DUEÑO · por activar y conectada: «Falta activar», y no se le ofrece lo de SUPERADMIN', async () => {
@@ -173,22 +158,22 @@ describe('«Comandos Remotos» separa «no conecta» de «está inactiva» (hz:4
   })
 
   it.each([
-    ['activa', ACTIVA, 'Sin conexión', 'Necesita estar en línea'],
-    ['inactiva', INACTIVA, 'Inactiva', ESCRIBE],
+    ['activa', ACTIVA, 'Sin conexión', 0],
+    ['inactiva', INACTIVA, 'Inactiva', 1],
   ])(
     '🔴 SUPERADMIN · %s y de verdad sin conexión: «Instalar Versión» sí dice que está offline',
-    async (_caso, aparato, etiqueta, razon) => {
+    async (_caso, aparato, etiqueta, renglones) => {
       const panel = await abrirPanel('SUPERADMIN', aparato, 60)
       expect(boton(/Instalar Versión/)).toHaveTextContent(APAGADA)
       expect(panel.getByText(etiqueta)).toBeInTheDocument()
-      expect(await globoDe(boton('Forzar Actualización'))).toBe(razon)
+      expect(panel.queryAllByText(ESCRIBE)).toHaveLength(renglones)
     },
   )
 
-  it('DUEÑO · activa y conectada: todo encendido y cada botón explica qué hace', async () => {
+  it('DUEÑO · activa y conectada: todo encendido y sin el renglón', async () => {
     const panel = await abrirPanel('OWNER', ACTIVA, 0)
     panel.getAllByRole('switch').forEach(control => expect(control).toBeEnabled())
     expect(boton('Forzar Actualización')).toBeEnabled()
-    expect(await globoDe(boton('Forzar Actualización'))).toBe(i18n.t('tpv:commands.descriptions.FORCE_UPDATE'))
+    expect(panel.queryByText(ESCRIBE)).not.toBeInTheDocument()
   })
 })
