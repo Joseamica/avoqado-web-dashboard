@@ -1,7 +1,14 @@
-import { useTranslation } from 'react-i18next'
-import { useLocation } from 'react-router-dom'
-import { useToast } from '@/hooks/use-toast'
-import { Toast, ToastClose, ToastDescription, ToastProvider, ToastTitle, ToastViewport } from '@/components/ui/toast'
+import { useTranslation } from "react-i18next"
+import { useLocation } from "react-router-dom"
+import { useToast } from "@/hooks/use-toast"
+import {
+  Toast,
+  ToastClose,
+  ToastDescription,
+  ToastProvider,
+  ToastTitle,
+  ToastViewport,
+} from "@/components/ui/toast"
 
 export function Toaster() {
   const { toasts } = useToast()
@@ -20,7 +27,7 @@ export function Toaster() {
               {title && <ToastTitle>{title}</ToastTitle>}
               {description && (
                 // Muchas pantallas enseñan `error.message`; sin respuesta, axios lo trae en inglés.
-                <ToastDescription>{description === 'Network Error' ? t('errors.checkConnection') : description}</ToastDescription>
+                <ToastDescription>{description === "Network Error" ? t("errors.checkConnection") : description}</ToastDescription>
               )}
             </div>
             {action}
@@ -28,7 +35,12 @@ export function Toaster() {
           </Toast>
         )
       })}
-      <ToastViewport className={isOnboarding ? 'sm:top-0 sm:bottom-auto' : undefined} />
+      <ToastViewport
+        className={isOnboarding
+          ? "sm:top-0 sm:bottom-auto"
+          : undefined
+        }
+      />
     </ToastProvider>
   )
 }

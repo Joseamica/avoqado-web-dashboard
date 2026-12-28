@@ -213,8 +213,11 @@ api.interceptors.response.use(
     const deFondo = config?.deFondo === true
 
     // Network error = server unreachable (not 4xx/5xx which means server IS reachable)
-    const isNetworkError =
-      !error.response && (error.message === 'Network Error' || error.code === 'ERR_NETWORK' || error.code === 'ECONNREFUSED')
+    const isNetworkError = !error.response && (
+      error.message === 'Network Error' ||
+      error.code === 'ERR_NETWORK' ||
+      error.code === 'ECONNREFUSED'
+    )
 
     if (isNetworkError && !deFondo) {
       // Mark server as unreachable
