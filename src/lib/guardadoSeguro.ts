@@ -53,8 +53,8 @@ const PLAZO_DE_LA_PREGUNTA_MS = 8_000
 /** El SERVIDOR olvida los números a las 24 h. */
 const VIGENCIA_MS = 23 * 3_600_000
 const ANOTADOS = 'guardados-pendientes'
-/** Lo que se captura con un clic y no avisa con `input`. */
-const ELEGIR = '[role=switch],[role=checkbox],[role=radio],[role=option]'
+/** Lo que se captura con un clic (interruptores, casillas, listas, el día en un calendario) y no avisa con `input`. */
+const ELEGIR = '[role=switch],[role=checkbox],[role=radio],[role=option],[role=gridcell]'
 
 type Mando = 'primero' | 'otra-vez' | 'pregunta'
 type Veredicto = { tipo: 'hecho'; respuesta: AxiosResponse } | { tipo: 'cerrado' | 'sin-saber' | 'ajeno' | 'version-anterior' }
@@ -355,12 +355,13 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
   }
 
   window.addEventListener('online', () => pendientes.forEach(p => p.despertar()))
-  // Lo oculto es de Radix, que repite ahí lo que cambia la pantalla sola.
-  const captura = ({ target }: Event) => {
-    if (target instanceof Element && !target.closest('[aria-hidden=true]')) ultimaCaptura = Date.now()
+  const captura = (e: Event) => {
+    if (!(e.target instanceof Element) || e.target.closest('[aria-hidden=true]')) return // lo oculto es de Radix: repite lo que la pantalla cambia sola
+    if (e instanceof KeyboardEvent && e.key !== 'Enter' && e.key !== ' ') return
+    if (e.type === 'input' || e.target.closest(ELEGIR)) ultimaCaptura = Date.now()
   }
-  document.addEventListener('input', captura, true)
-  document.addEventListener('click', e => e.target instanceof Element && e.target.closest(ELEGIR) && captura(e), true)
+  // Una lista de Radix se quita al soltar el ratón o con Enter: ahí nunca llega el `click`.
+  for (const que of ['input', 'click', 'pointerup', 'keydown']) document.addEventListener(que, captura, true)
 
   // Lo que quedó a medias al recargar: se averigua en cuanto se sabe quién es.
   for (const datos of leerAnotados()) {

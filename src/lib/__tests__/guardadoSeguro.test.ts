@@ -276,22 +276,36 @@ describe('ya escribió otra cosa mientras se averiguaba', () => {
   let el: HTMLElement
   beforeEach(() => {
     el = document.body.appendChild(document.createElement('div'))
-    el.innerHTML = '<input /><button role="switch"></button><button id="otro"></button><input type="checkbox" aria-hidden="true" />'
+    el.innerHTML =
+      '<input /><button role="switch"></button><div role="option">Otra</div><button id="otro"></button><input type="checkbox" aria-hidden="true" />'
   })
   afterEach(() => el.remove())
 
-  it.each(['escribe', 'mueve un interruptor'])('%s: su pantalla no recibe el «ya quedó»; se dice aparte', async que => {
-    servidor.guion = ['pierde-la-respuesta']
-    const g = crear()
-    await pasan(0.05)
-    if (que === 'escribe') await user.type(el.querySelector('input')!, '20')
-    else await user.click(el.querySelector('[role=switch]')!)
-    await pasan(5)
-    expect(g.error.response).toMatchObject({ status: 503, data: { code: 'GUARDADO_SI_LLEGO' } })
-    expect(guardadoSinConfirmar(g.error)).toBe(true) // no es un «no»: la que distingue relee en vez de decir que falló
-    expect(sabidos).toMatchObject([{ tipo: 'hecho', bien: true, escribio: true }])
-    expect(servidor.hechas).toHaveLength(1)
-  })
+  it.each(['escribe', 'mueve un interruptor', 'elige de una lista', 'elige de una lista con el teclado'])(
+    '%s: su pantalla no recibe el «ya quedó»; se dice aparte',
+    async que => {
+      servidor.guion = ['pierde-la-respuesta']
+      const g = crear()
+      await pasan(0.05)
+      if (que === 'escribe') await user.type(el.querySelector('input')!, '20')
+      else if (que === 'mueve un interruptor') await user.click(el.querySelector('[role=switch]')!)
+      else {
+        // Medido en Chromium: la lista de Radix se quita al soltar el ratón (o con Enter) y nunca llega el `click`.
+        const opcion = el.querySelector<HTMLElement>('[role=option]')!
+        for (const e of ['pointerup', 'keydown']) opcion.addEventListener(e, () => opcion.remove())
+        opcion.tabIndex = 0
+        if (que.endsWith('teclado')) {
+          opcion.focus()
+          await user.keyboard('{Enter}')
+        } else await user.click(opcion)
+      }
+      await pasan(5)
+      expect(g.error.response).toMatchObject({ status: 503, data: { code: 'GUARDADO_SI_LLEGO' } })
+      expect(guardadoSinConfirmar(g.error)).toBe(true) // no es un «no»: la que distingue relee en vez de decir que falló
+      expect(sabidos).toMatchObject([{ tipo: 'hecho', bien: true, escribio: true }])
+      expect(servidor.hechas).toHaveLength(1)
+    },
+  )
 
   it('sólo tocó otro botón, o la pantalla movió sola un interruptor: recibe su resultado', async () => {
     servidor.guion = ['pierde-la-respuesta']
