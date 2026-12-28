@@ -120,6 +120,7 @@ function renderWithClient(ui: ReactNode) {
 const remoteDefaults: Omit<ComponentProps<typeof RemoteCommandPanel>, 'supportedRemoteCommands'> = {
   terminalId: 'device-1',
   terminalName: 'Caja',
+  isOnline: true,
   actionBlock: null,
   isLocked: false,
   isInMaintenance: false,

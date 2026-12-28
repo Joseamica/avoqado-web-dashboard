@@ -373,7 +373,10 @@ export const LIVE_ACTION_BLOCK_TEXT = {
   offline: 'list.menu.needsOnline',
 } as const satisfies Record<LiveActionBlock, string>
 
-/** `null` = se puede. Sin activar tampoco se puede, aunque esté conectada: decir «Necesita estar en línea» sería falso. */
+/**
+ * `null` = se puede. La ficha nunca ha mandado estas acciones a una terminal sin activar, aunque esté conectada: su razón es «Falta activar»,
+ * porque «Necesita estar en línea» sería falso. No dice qué acepta el SERVIDOR: eso lo mira quien pregunta (`DeviceRowMenu`).
+ */
 export function getLiveActionBlock(
   device: Pick<DeviceListInput, 'type' | 'status' | 'activatedAt'>,
   connected: boolean,

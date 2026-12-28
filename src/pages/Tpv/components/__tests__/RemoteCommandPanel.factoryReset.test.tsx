@@ -56,6 +56,7 @@ vi.mock('react-i18next', () => ({
 const base: Omit<ComponentProps<typeof RemoteCommandPanel>, 'supportedRemoteCommands'> = {
   terminalId: 'device-1',
   terminalName: 'Caja',
+  isOnline: true,
   actionBlock: null,
   isLocked: false,
   isInMaintenance: false,
@@ -183,7 +184,7 @@ describe('RemoteCommandPanel · dice el mismo estado que la etiqueta de la ficha
     ['offline', 'status.offline'],
   ] as const)('🔴 %s: un solo estado, y Bloquear y Mantenimiento apagados', (actionBlock, etiqueta) => {
     permisos = new Set(['tpv:read', 'tpv:command:lock', 'tpv:command:maintenance'])
-    renderPanel({ actionBlock, supportedRemoteCommands: Object.values(TpvCommandType) })
+    renderPanel({ isOnline: actionBlock !== 'offline', actionBlock, supportedRemoteCommands: Object.values(TpvCommandType) })
 
     const estados = ['list.status.inactive', 'list.status.pendingActivation', 'status.offline']
     expect(estados.filter(texto => screen.queryByText(texto))).toEqual([etiqueta])

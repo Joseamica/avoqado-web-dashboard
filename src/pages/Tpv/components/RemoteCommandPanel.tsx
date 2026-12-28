@@ -101,7 +101,9 @@ const HEARTBEAT_TIMEOUT = 60_000 // 60 seconds
 interface RemoteCommandPanelProps {
   terminalId: string
   terminalName?: string
-  /** Por qué no puede contestar al momento; `null` = sí puede. Lo decide la ficha, con la misma regla que su etiqueta. */
+  /** Si conecta, y nada más: una inactiva o sin activar puede estar conectada. */
+  isOnline: boolean
+  /** Por qué está apagado lo que se contesta al momento; `null` = nada. Lo decide la ficha, con la misma regla que su etiqueta. */
   actionBlock: LiveActionBlock | null
   isLocked?: boolean
   isInMaintenance?: boolean
@@ -141,6 +143,7 @@ export function RemoteCommandPanel(props: RemoteCommandPanelProps) {
 function RemoteCommandPanelContent({
   terminalId,
   terminalName,
+  isOnline,
   actionBlock,
   isLocked = false,
   isInMaintenance = false,
@@ -152,7 +155,6 @@ function RemoteCommandPanelContent({
   supportedRemoteCommands,
 }: RemoteCommandPanelProps) {
   const { t } = useTranslation(['tpv', 'common'])
-  const isOnline = !actionBlock
   const { toast } = useToast()
   // Borrar de fábrica lo decide el PERMISO del venue (el mismo que exige el servidor), no el nombre del rol:
   // un negocio puede quitárselo al dueño o dárselo a un ADMIN.
@@ -452,7 +454,7 @@ function RemoteCommandPanelContent({
     const def = COMMAND_DEFINITIONS[command]
 
     // Check if terminal is online for commands that require it
-    if (def.requiresOnline && !isOnline) {
+    if (def.requiresOnline && actionBlock) {
       toast({
         title: t('commands.offlineError'),
         description: t('commands.offlineErrorDesc'),
@@ -538,7 +540,7 @@ function RemoteCommandPanelContent({
     if (awaitingHeartbeat.has(command)) return true
 
     // Offline check
-    if (def.requiresOnline && !isOnline) return true
+    if (def.requiresOnline && actionBlock) return true
 
     // State-based disabling
     switch (command) {
@@ -627,34 +629,39 @@ function RemoteCommandPanelContent({
       <TooltipProvider key={command}>
         <Tooltip>
           <TooltipTrigger asChild>
-            <Button
-              variant={getButtonVariant(command)}
-              size="sm"
-              disabled={disabled}
-              onClick={() => executeCommand(command)}
-              className="flex items-center gap-2"
-            >
-              {isAwaiting || isPending ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                getIcon(def.icon)
-              )}
-              <span>
-                {isAwaiting
-                  ? command === TpvCommandType.RESTART
-                    ? t('commands.restarting')
-                    : command === TpvCommandType.SYNC_DATA
-                      ? t('commands.syncing')
-                      : t(`commands.types.${command}`)
-                  : t(`commands.types.${command}`)}
-              </span>
-            </Button>
+            {/* Un botón apagado no recibe el cursor ni el foco: sin este marco, su globo nunca saldría. */}
+            <span className="inline-flex" tabIndex={disabled ? 0 : undefined}>
+              <Button
+                variant={getButtonVariant(command)}
+                size="sm"
+                disabled={disabled}
+                onClick={() => executeCommand(command)}
+                className="flex items-center gap-2"
+              >
+                {isAwaiting || isPending ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  getIcon(def.icon)
+                )}
+                <span>
+                  {isAwaiting
+                    ? command === TpvCommandType.RESTART
+                      ? t('commands.restarting')
+                      : command === TpvCommandType.SYNC_DATA
+                        ? t('commands.syncing')
+                        : t(`commands.types.${command}`)
+                    : t(`commands.types.${command}`)}
+                </span>
+              </Button>
+            </span>
           </TooltipTrigger>
           <TooltipContent>
             <p>
               {isAwaiting
                 ? t('commands.awaitingHeartbeat')
-                : t(`commands.descriptions.${command}`)}
+                : def.requiresOnline && actionBlock
+                  ? t(LIVE_ACTION_BLOCK_TEXT[actionBlock])
+                  : t(`commands.descriptions.${command}`)}
             </p>
           </TooltipContent>
         </Tooltip>
@@ -751,7 +758,7 @@ function RemoteCommandPanelContent({
                           <Switch
                             checked={isLocked}
                             onCheckedChange={handleLockToggle}
-                            disabled={!isOnline || commandMutation.isPending || isLockProcessing}
+                            disabled={!!actionBlock || commandMutation.isPending || isLockProcessing}
                             className="data-[state=checked]:bg-red-500"
                           />
                         </div>
@@ -797,7 +804,7 @@ function RemoteCommandPanelContent({
                           <Switch
                             checked={isInMaintenance}
                             onCheckedChange={handleMaintenanceToggle}
-                            disabled={(!isOnline && !isInMaintenance) || commandMutation.isPending || isMaintenanceProcessing}
+                            disabled={(!!actionBlock && !isInMaintenance) || commandMutation.isPending || isMaintenanceProcessing}
                             className="data-[state=checked]:bg-orange-500"
                           />
                         </div>

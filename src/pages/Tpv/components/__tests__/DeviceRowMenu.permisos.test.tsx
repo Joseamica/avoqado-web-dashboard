@@ -124,4 +124,20 @@ describe('menú «⋯» de la lista de aparatos: cada opción pide su casilla', 
     expect(screen.getByText('list.menu.needsOnline')).toBeInTheDocument()
     expect(screen.queryByText('list.menu.inactive')).not.toBeInTheDocument()
   })
+
+  it.each([
+    ['por activar y conectada: el SERVIDOR lo acepta', { status: 'PENDING_ACTIVATION' }, null],
+    ['por activar y sin conexión', { status: 'PENDING_ACTIVATION', lastHeartbeat: '2026-01-01T00:00:00.000Z' }, 'list.menu.needsOnline'],
+    ['`INACTIVE` sin activar: el SERVIDOR lo rechaza', { status: 'INACTIVE' }, 'list.status.pendingActivation'],
+  ])('🔴 Mantenimiento · %s (hz:4c6cc82a:D7)', async (_caso, cambios, razon) => {
+    await abrirMenu(['tpv:read', 'tpv:command:maintenance'], { activatedAt: null, ...cambios })
+    const opcion = screen.getByRole('menuitem', { name: /list\.menu\.maintenance/ })
+    if (razon) {
+      expect(opcion).toHaveAttribute('aria-disabled', 'true')
+      expect(opcion).toHaveTextContent(razon)
+    } else {
+      expect(opcion).not.toHaveAttribute('aria-disabled')
+      expect(opcion.textContent).toBe('list.menu.maintenance')
+    }
+  })
 })

@@ -1728,6 +1728,7 @@ function TpvIdContent() {
                     key={`${venueId}:${tpvId}`}
                     terminalId={tpvId!}
                     terminalName={tpv?.name || t('detail.terminal')}
+                    isOnline={terminalOnline}
                     actionBlock={actionBlock}
                     isLocked={tpv?.isLocked ?? false}
                     isInMaintenance={isInMaintenance}

@@ -55,7 +55,9 @@ export function DeviceRowMenu({
 
   const policy = getDeviceActionPolicy(device)
   const online = isTerminalOnline(device.lastHeartbeat)
-  const actionBlock = getLiveActionBlock(device, online)
+  const block = getLiveActionBlock(device, online)
+  // Que falte activar no impide el mantenimiento: el SERVIDOR sólo se lo niega a una `INACTIVE` (hz:4c6cc82a:D7).
+  const actionBlock = block === 'pendingActivation' && device.status !== 'INACTIVE' ? null : block
   const inMaintenance = device.status === 'MAINTENANCE'
 
   const canActivate = canOfferActivation(device) && can('tpv:update')
