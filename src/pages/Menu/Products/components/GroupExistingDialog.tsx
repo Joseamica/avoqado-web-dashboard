@@ -29,6 +29,7 @@ import { useErrorDeEscritura } from '@/features/product-variants/useErrorDeEscri
 import { usePrintStations } from '@/hooks/use-print-stations'
 import { useToast } from '@/hooks/use-toast'
 import { falloDeCarga } from '@/lib/falloDeCarga'
+import { conTope } from '@/lib/lecturaVieja'
 import { includesNormalized } from '@/lib/utils'
 import { getMenuCategories, getModifierGroups } from '@/services/menu.service'
 import { applyGroupExisting, applyShopifyProposal, previewGroupExisting, previewShopifyProposal } from '@/services/productGroups.service'
@@ -151,8 +152,8 @@ function DialogoAbierto({ onClose, venueId, inicial, avisos, onDone }: Props) {
 
   const aplicar = useMutation({
     mutationFn: (v: Vista) => applyGroupExisting(venueId, v.body, v.preview.fingerprint),
-    onSuccess: (r, v) => {
-      void invalidar(venueId)
+    onSuccess: async (r, v) => {
+      await conTope(invalidar(venueId)) // si no, la sugerencia que se acaba de usar seguía ahí para usarla otra vez (hz:fefe1a4f:D4)
       toast({ title: t('agrupar.listo', { count: r.productIds.length, name: v.body.name }) })
       onDone(r.groupId)
     },
@@ -542,8 +543,8 @@ function DialogoShopify({ onClose, venueId, inicial, shopify, onDone }: Props & 
   const aplicar = useMutation({
     mutationFn: (v: { choices: ShopifyChoices; fingerprint: string }) =>
       applyShopifyProposal(venueId, shopify.shopifyProductId, v.choices, v.fingerprint),
-    onSuccess: r => {
-      void invalidar(venueId)
+    onSuccess: async r => {
+      await conTope(invalidar(venueId))
       toast({ title: t('agrupar.listo', { count: r.productIds.length, name: vista.data?.parent.name ?? inicial.name }) })
       onDone(r.groupId)
     },

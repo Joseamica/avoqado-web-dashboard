@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Info, Loader2 } from 'lucide-react'
+import { Actualizando, AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
@@ -12,6 +13,7 @@ import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import { useAssignPosition, usePositions } from '@/hooks/useRh'
 import { AvisoSinConexion } from '@/pages/StaffPay/components/AvisoSinConexion'
+import type { EstadoDeCarga } from '@/lib/falloDeCarga'
 import { textoDelServidor } from '@/utils/apiError'
 import type { Puesto, WorkRelation } from '@/types/rh'
 
@@ -26,17 +28,20 @@ export function CampoPuesto({
   onChange,
   puestos,
   total,
+  lectura,
 }: {
   value: string
   onChange: (id: string) => void
   puestos: Array<{ id: string; name: string }>
   total: number
+  /** El catálogo: recién editado un puesto, no se elige hasta que se relee (elegir copia si checa entrada y salida) (hz:fefe1a4f:D4). */
+  lectura: EstadoDeCarga
 }) {
   const { t } = useTranslation('rh')
   return (
     <div className="space-y-2">
       <Label htmlFor="rh-asignar-puesto">{t('people.position')}</Label>
-      <Select name="positionId" value={value} onValueChange={onChange}>
+      <Select name="positionId" value={value} onValueChange={onChange} disabled={lectura.vieja}>
         <SelectTrigger id="rh-asignar-puesto" className="h-12 text-base" data-tour="rh-assign-position">
           <SelectValue />
         </SelectTrigger>
@@ -49,6 +54,8 @@ export function CampoPuesto({
         </SelectContent>
       </Select>
       {total > puestos.length && <p className="text-sm text-muted-foreground">{t('positions.shown', { shown: puestos.length, total })}</p>}
+      <Actualizando query={lectura} />
+      {lectura.vieja && <AvisoDeCarga query={lectura} hayDatos />}
     </div>
   )
 }
@@ -247,7 +254,7 @@ export function AsignarPuestoDialog({ open, staffId, hoy, onClose, onAsignado }:
           ) : lista.length === 0 ? (
             <p className="text-sm text-muted-foreground">{t('profile.noPositions')}</p>
           ) : (
-            <CampoPuesto value={positionId} onChange={elegirPuesto} puestos={lista} total={puestos.data.total} />
+            <CampoPuesto value={positionId} onChange={elegirPuesto} puestos={lista} total={puestos.data.total} lectura={puestos} />
           )}
           <CampoRelacion value={relacion} onChange={setRelacion} />
           <CampoFecha value={fecha} onChange={setFecha} hoy={hoy} />

@@ -1,4 +1,4 @@
-import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { Actualizando, AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { marcarViejas } from '@/lib/lecturaVieja'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -200,6 +200,9 @@ export function PricingPolicyDialog({ open, onOpenChange, product }: PricingPoli
             <DialogDescription>{product.name}</DialogDescription>
           </DialogHeader>
           {falloDeCarga(policyQuery) ? <AvisoDeCarga query={policyQuery} hayDatos={false} /> : <Skeleton className="h-64 w-full" />}
+          <Actualizando
+            query={{ ...policyQuery, vieja: true, refetch: () => queryClient.resetQueries({ queryKey: ['pricing-policy', venueId, product.id] }) }}
+          />
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               {t('cancel')}

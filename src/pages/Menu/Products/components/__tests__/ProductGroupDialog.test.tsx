@@ -184,6 +184,15 @@ describe('ProductGroupDialog', () => {
     expect(avisos.toast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive', title: 'variantesTabla.algunasFallaron' }))
   })
 
+  it('🔴 si la relectura tarda, el motivo del renglón que falló se ve de una vez (hz:fefe1a4f:D4, Codex código r9 #5)', async () => {
+    grupos.getProductGroup.mockResolvedValueOnce(familia).mockReturnValue(new Promise(() => {}))
+    menu.updateProduct.mockRejectedValueOnce({ response: { status: 400, data: { message: 'El SKU ya existe.' } } })
+    pintar()
+    fireEvent.change(await screen.findByLabelText('variantesTabla.precio'), { target: { value: '249' } })
+    fireEvent.click(screen.getByRole('button', { name: 'variantesTabla.guardar' }))
+    expect(await screen.findByText('El SKU ya existe.')).toBeInTheDocument()
+  })
+
   it('un error del catálogo maestro no felicita ni marca el renglón (su aviso ya salió)', async () => {
     maestro.atrapa = true
     menu.updateProduct.mockRejectedValue({ response: { status: 409, data: { code: 'MASTER_CATALOG_LOCKED' } } })

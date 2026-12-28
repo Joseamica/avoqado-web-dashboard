@@ -79,6 +79,25 @@ describe('Actualizando', () => {
     }
   })
 
+  // Codex código r9 #3: una conexión que se queda abierta sin contestar ni falla ni se pausa; la edición quedaba apagada sin salida.
+  it('🔴 a los 15 s sin respuesta ofrece «Reintentar», y vuelve a contar', () => {
+    vi.useFakeTimers()
+    try {
+      const refetch = vi.fn()
+      render(<Actualizando query={consulta({ ...alDia, isFetching: true, vieja: true, refetch })} />)
+      act(() => void vi.advanceTimersByTime(14_000))
+      expect(screen.queryByRole('button', { name: 'retry' })).toBeNull()
+      act(() => void vi.advanceTimersByTime(1_500))
+      fireEvent.click(screen.getByRole('button', { name: 'retry' }))
+      expect(refetch).toHaveBeenCalledTimes(1)
+      expect(screen.queryByRole('button', { name: 'retry' })).toBeNull()
+      act(() => void vi.advanceTimersByTime(15_500))
+      expect(screen.getByRole('button', { name: 'retry' })).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('una relectura normal, sin que nada se haya guardado, no dice nada', () => {
     vi.useFakeTimers()
     try {

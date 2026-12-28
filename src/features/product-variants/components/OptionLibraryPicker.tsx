@@ -59,9 +59,9 @@ export function OptionLibraryPicker({ venueId, onPick, disabled }: { venueId: st
                 </li>
               )}
             </ul>
-            {q.isError && (
+            {(q.isError || q.isPaused) && (
               <div className="space-y-2 p-3 text-sm">
-                <p className="text-destructive">{t('biblioteca.picker.errorMas')}</p>
+                <p className="text-destructive">{t(q.vieja ? 'biblioteca.picker.error' : 'biblioteca.picker.errorMas')}</p>
                 <Button type="button" size="sm" variant="outline" disabled={q.isFetching} onClick={() => (q.isFetchNextPageError ? q.fetchNextPage() : q.refetch())}>
                   {t('biblioteca.picker.reintentar')}
                 </Button>

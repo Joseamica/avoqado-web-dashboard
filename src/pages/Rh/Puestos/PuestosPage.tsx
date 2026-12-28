@@ -217,7 +217,8 @@ export default function PuestosPage() {
         </div>
       )}
 
-      {puedeEditar && <SugeridosChips sugeridos={sugeridos.data?.data ?? []} disabled={sugeridos.vieja && sugeridos.isFetching} onElegir={s => abrir({ name: s.name, suggestedRole: s.suggestedRole })} />}
+      {/* Si no se pudieron releer no se ofrecen: podría estar el que se acaba de crear. */}
+      {puedeEditar && <SugeridosChips sugeridos={(sugeridos.vieja && !sugeridos.isFetching ? undefined : sugeridos.data?.data) ?? []} disabled={sugeridos.vieja} onElegir={s => abrir({ name: s.name, suggestedRole: s.suggestedRole })} />}
 
       {!primera.data && !primera.isError ? (
         // Cargando (o sin red / consulta apagada, que aún no es un fallo): esqueleto, nunca «no se pudo cargar».

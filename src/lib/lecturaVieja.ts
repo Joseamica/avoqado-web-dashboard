@@ -17,15 +17,16 @@ export function marcarViejas(qc: QueryClient, ...cuales: Pick<InvalidateQueryFil
 }
 
 /**
- * Agrega `vieja` a una consulta: desde que algo la marcó hasta que llega una lectura BUENA (si falla o no hay red, sigue vieja; una relectura normal de fondo
- * no la marca). También lo es la página anterior mientras llega la que se pidió. Lo que copia estos datos para empezar otra captura se apaga mientras
- * tanto: con lo viejo, el segundo guardado deshacía el primero (hz:fefe1a4f:D4). La pantalla pone además su aviso de carga, o quedaría apagado sin decir por qué.
+ * Agrega `vieja` a una consulta: desde que algo la marcó hasta que llega una lectura BUENA (si falla o no hay red, sigue vieja). Una relectura normal de
+ * fondo no la marca, salvo que falle (TanStack la da por vieja); que falle «Cargar más» no: lo que ya se veía no cambió. También lo es la página anterior
+ * mientras llega la que se pidió. Lo que copia estos datos para empezar otra captura se apaga mientras tanto: con lo viejo, el segundo guardado deshacía
+ * el primero (hz:fefe1a4f:D4). La pantalla pone además su aviso de carga, o quedaría apagado sin decir por qué.
  */
-export function useConVieja<T extends { isPlaceholderData: boolean }>(query: T, queryKey: QueryKey): T & { vieja: boolean } {
+export function useConVieja<T extends { isPlaceholderData: boolean; isFetchNextPageError?: boolean }>(query: T, queryKey: QueryKey): T & { vieja: boolean } {
   const qc = useQueryClient()
   const marcada = useSyncExternalStore(
     useCallback(avisar => qc.getQueryCache().subscribe(notifyManager.batchCalls(avisar)), [qc]),
     () => !!qc.getQueryState(queryKey)?.isInvalidated,
   )
-  return { ...query, vieja: marcada || query.isPlaceholderData }
+  return { ...query, vieja: (marcada && !query.isFetchNextPageError) || query.isPlaceholderData }
 }

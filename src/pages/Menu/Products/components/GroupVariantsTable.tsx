@@ -102,9 +102,9 @@ export function GroupVariantsTable({
     },
     onSuccess: async ({ nuevasFallas, guardadas, detenido }) => {
       setMandando(false)
+      setFallas(nuevasFallas)
       // Primero el detalle nuevo y DESPUÉS se sueltan los renglones guardados: así adoptan lo guardado sin parpadear al valor viejo.
       await invalidar(venueId)
-      setFallas(nuevasFallas)
       setTocadas(prev => {
         const siguen = { ...prev }
         for (const id of guardadas) delete siguen[id]
