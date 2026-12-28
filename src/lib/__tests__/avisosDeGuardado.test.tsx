@@ -16,7 +16,7 @@ vi.unmock('react-i18next')
 const m = vi.hoisted(() => ({
   tarda: false,
   cambia: () => undefined as void,
-  falla: (_mensaje: string, _motivo?: string) => undefined as void,
+  falla: (_mensaje: string) => undefined as void,
   sabe: (_d: Desenlace) => undefined as void,
   intenta: (_lugar: string) => undefined as void,
 }))
@@ -204,15 +204,6 @@ describe('lo que está en pantalla se pone al día', () => {
     otraVez.subscribe(() => undefined)
     await pasan(2000)
     expect(otraVez.getCurrentResult().data).toEqual(['Nuevo'])
-  })
-
-  it('la pantalla dijo «no sabemos si se guardó. Revísalo»: lo que ve para revisarlo es lo de ahora', async () => {
-    const o = lista()
-    await pasan(2000)
-    guardado.push('Nuevo')
-    m.falla('No sabemos si se guardó.', 'SIN_SABER')
-    await pasan(5000)
-    expect(o.getCurrentResult().data).toEqual(['Nuevo'])
   })
 
   it.each(['hecho', 'sin-saber'] as const)('%s: tres que llegan juntos, una sola lectura', async tipo => {

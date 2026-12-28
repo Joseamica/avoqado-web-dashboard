@@ -27,8 +27,7 @@ export function avisarDeGuardados(qc: QueryClient) {
     if (guardados.estado().tarda) tarda ??= toast({ title: i18n.t('guardado.tarda'), duration: Infinity })
     else if (tarda) tarda = void tarda.dismiss()
   })
-  guardados.alFallar((mensaje, motivo) => {
-    if (motivo === 'SIN_SABER') ponerAlDia(qc) // «Revísalo»: con lo de ahora
+  guardados.alFallar(mensaje => {
     setTimeout(() => {
       if (!document.body.textContent?.includes(mensaje)) toast({ title: mensaje, variant: 'destructive' })
     }, YA_LO_DIJO_MS)

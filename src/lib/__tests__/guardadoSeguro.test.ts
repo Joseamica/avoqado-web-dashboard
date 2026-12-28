@@ -234,6 +234,8 @@ describe('se pierde la respuesta', () => {
     servidor.anterior = true
     await pasan(5)
     expect(g.error.response).toMatchObject({ status: 503, data: { code: 'GUARDADO_SIN_SABER' } })
+    // Lo que dice la pantalla dura 5 s y su botón queda listo: el aviso que se queda también sale (caso 43 del recorrido).
+    expect(sabidos).toMatchObject([{ tipo: 'sin-saber' }])
     expect(servidor.hechas).toHaveLength(1)
   })
 })

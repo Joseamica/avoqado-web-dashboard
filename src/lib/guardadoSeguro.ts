@@ -103,7 +103,7 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
   const pendientes = new Set<Pendiente>()
   const alCambiar = new Set<() => void>()
   const interesados = new Set<(d: Desenlace) => void>()
-  const alFallar = new Set<(mensaje: string, motivo: Motivo) => void>()
+  const alFallar = new Set<(mensaje: string) => void>()
   const alIntentar = new Set<(lugar: string) => void>()
   /** ¿El SERVIDOR sabe de números? Lo dice en cada respuesta de `/dashboard`. */
   let avisa = false
@@ -119,7 +119,7 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
 
   function falla(motivo: Motivo, config: InternalAxiosRequestConfig): AxiosError {
     const message = i18n.t(`guardado.${motivo}`)
-    alFallar.forEach(fn => fn(message, motivo))
+    alFallar.forEach(fn => fn(message))
     const data = { code: `GUARDADO_${motivo}`, message }
     // «No se guardó» o «esto no se mandó» es un no; con las otras dos no se sabe, y muchas pantallas lo distinguen por el 5xx.
     const status = motivo === 'POR_CONFIRMAR' || motivo === 'SIN_SABER' ? 503 : 424
@@ -297,6 +297,7 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
           avisa = false
           return ok(mandar(config))
         }
+        if (v.tipo === 'sin-saber') contar(p, v) // lo que dice la pantalla dura 5 s, y repetirlo sin revisar lo puede dejar dos veces
         if (v.tipo !== 'hecho') return mal(falla(v.tipo === 'cerrado' ? 'NO_LLEGO' : 'SIN_SABER', config))
         entregar(v.respuesta, config, ok, mal)
       }, mal)
@@ -354,7 +355,7 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
       return () => void alCambiar.delete(fn)
     },
     /** Lo que se le contestó a una pantalla cuyo guardado se perdió. */
-    alFallar: (fn: (mensaje: string, motivo: Motivo) => void) => {
+    alFallar: (fn: (mensaje: string) => void) => {
       alFallar.add(fn)
       return () => void alFallar.delete(fn)
     },
@@ -363,7 +364,7 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
       alIntentar.add(fn)
       return () => void alIntentar.delete(fn)
     },
-    /** En qué quedó lo que la pantalla ya había soltado. */
+    /** En qué quedó lo que la pantalla ya había soltado, o que no se sabe. */
     alSaberse: (fn: (d: Desenlace) => void) => {
       interesados.add(fn)
       return () => void interesados.delete(fn)
