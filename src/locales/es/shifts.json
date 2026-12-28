@@ -203,14 +203,16 @@
   },
   "drawer": {
     "noSale": {
+      "arrivalOnly": "Hora en que llegó el registro",
+      "arrivedLate": "Llegó el {{time}}",
       "title": "Cajón abierto sin venta",
       "subtitle": "Cada vez que alguien tocó «Abrir cajón» en tu punto de venta sin cobrar nada. No cuenta cuando el cajón se abre solo al cobrar en efectivo ni con la llave.",
-      "empty": "Nadie ha abierto el cajón sin una venta.",
+      "empty": "Aún no hay registros de cajón abierto sin una venta. Los de una caja sin internet llegan cuando se reconecta.",
       "total_one": "{{count}} vez en total",
       "total_other": "{{count}} veces en total",
       "col": {
         "time": "Hora",
-        "by": "Quién lo abrió",
+        "by": "Quién tocó «Abrir cajón»",
         "authorizedBy": "Lo autorizó",
         "result": "Resultado"
       },
@@ -218,7 +220,7 @@
       "result": {
         "SENT": "Orden enviada al cajón",
         "FAILED": "La impresora no respondió",
-        "UNKNOWN": "Sin confirmar: la app se cerró"
+        "UNKNOWN": "Sin confirmar"
       },
       "previous": "Página anterior",
       "next": "Página siguiente"

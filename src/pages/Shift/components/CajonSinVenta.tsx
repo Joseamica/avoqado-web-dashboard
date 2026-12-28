@@ -15,6 +15,9 @@ import { useVenueDateTime } from '@/utils/datetime'
 interface Apertura {
   id: string
   openedAt: string
+  /** `true`: el reloj del aparato no era creíble; `openedAt` es cuando llegó. */
+  openedAtIsArrival: boolean
+  receivedAt: string
   staffName: string
   authorizedByName: string | null
   uploadedByName: string | null
@@ -28,6 +31,8 @@ interface Aperturas {
 }
 
 const POR_PAGINA = 10
+/** Con internet llega al momento; más de esto es que el aparato estaba sin conexión. */
+const TARDO_MS = 5 * 60_000
 
 /**
  * «Cajón abierto sin venta»: cada vez que alguien tocó «Abrir cajón» en el POS. No mueve dinero ni entra en el corte. Lo ve quien ve el
@@ -58,6 +63,8 @@ export function CajonSinVenta() {
 
   const { opens = [], pagination } = lista.data ?? {}
   const totalPages = pagination?.totalPages ?? 1
+  // La página que de verdad se ve: mientras baja la siguiente siguen a la vista los renglones de la anterior.
+  const enPantalla = pagination?.page ?? page
 
   return (
     <Card className="mt-6 border-input" data-tour="cash-drawer-no-sale">
@@ -71,7 +78,7 @@ export function CajonSinVenta() {
           <p className="p-4 text-sm text-muted-foreground">{t('drawer.loading')}</p>
         ) : lista.data === undefined ? (
           <div className="p-4">
-            <AvisoDeCarga query={lista} hayDatos={false} />
+            <AvisoDeCarga query={lista} hayDatos={false} volverAlInicio={page > 1 ? () => setPage(1) : undefined} />
           </div>
         ) : pagination?.total === 0 ? (
           <p className="p-4 text-sm text-muted-foreground">{t('drawer.noSale.empty')}</p>
@@ -94,7 +101,16 @@ export function CajonSinVenta() {
                 <tbody>
                   {opens.map(o => (
                     <tr key={o.id} className="border-t border-border">
-                      <td className="px-4 py-2 whitespace-nowrap">{formatDateTime(o.openedAt)}</td>
+                      <td className="px-4 py-2 whitespace-nowrap">
+                        {formatDateTime(o.openedAt)}
+                        {(o.openedAtIsArrival || Date.parse(o.receivedAt) - Date.parse(o.openedAt) > TARDO_MS) && (
+                          <span className="block text-xs text-muted-foreground">
+                            {o.openedAtIsArrival
+                              ? t('drawer.noSale.arrivalOnly')
+                              : t('drawer.noSale.arrivedLate', { time: formatDateTime(o.receivedAt) })}
+                          </span>
+                        )}
+                      </td>
                       <td className="px-4 py-2">
                         {o.staffName}
                         {o.uploadedByName && (
@@ -115,12 +131,12 @@ export function CajonSinVenta() {
         )}
         {totalPages > 1 && (
           <div className="flex items-center justify-end gap-2 border-t border-border p-3 text-sm">
-            <span className="text-muted-foreground">{t('drawer.page', { page, total: totalPages })}</span>
+            <span className="text-muted-foreground">{t('drawer.page', { page: enPantalla, total: totalPages })}</span>
             <Button
               size="sm"
               variant="outline"
               aria-label={t('drawer.noSale.previous')}
-              disabled={page <= 1}
+              disabled={lista.isPlaceholderData || page <= 1}
               onClick={() => setPage(p => p - 1)}
             >
               ‹
@@ -129,7 +145,7 @@ export function CajonSinVenta() {
               size="sm"
               variant="outline"
               aria-label={t('drawer.noSale.next')}
-              disabled={page >= totalPages}
+              disabled={lista.isPlaceholderData || page >= totalPages}
               onClick={() => setPage(p => p + 1)}
             >
               ›

@@ -203,14 +203,16 @@
   },
   "drawer": {
     "noSale": {
+      "arrivalOnly": "Time the record arrived",
+      "arrivedLate": "Arrived {{time}}",
       "title": "Drawer opened without a sale",
       "subtitle": "Every time someone tapped «Open drawer» on your point of sale without charging anything. It does not count when the drawer opens by itself for a cash payment, or with the key.",
-      "empty": "Nobody has opened the drawer without a sale.",
+      "empty": "No records of the drawer being opened without a sale yet. Records from a register without internet arrive when it reconnects.",
       "total_one": "{{count}} time in total",
       "total_other": "{{count}} times in total",
       "col": {
         "time": "Time",
-        "by": "Opened by",
+        "by": "Who tapped «Open drawer»",
         "authorizedBy": "Authorized by",
         "result": "Result"
       },
@@ -218,7 +220,7 @@
       "result": {
         "SENT": "Order sent to the drawer",
         "FAILED": "The printer did not respond",
-        "UNKNOWN": "Unconfirmed: the app closed"
+        "UNKNOWN": "Unconfirmed"
       },
       "previous": "Previous page",
       "next": "Next page"

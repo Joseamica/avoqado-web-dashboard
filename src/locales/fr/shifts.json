@@ -174,14 +174,16 @@
   },
   "drawer": {
     "noSale": {
+      "arrivalOnly": "Heure d’arrivée de l’enregistrement",
+      "arrivedLate": "Arrivé le {{time}}",
       "title": "Tiroir ouvert sans vente",
       "subtitle": "Chaque fois que quelqu’un a touché « Ouvrir le tiroir » sur votre point de vente sans rien encaisser. Ne compte pas l’ouverture automatique lors d’un paiement en espèces ni avec la clé.",
-      "empty": "Personne n’a ouvert le tiroir sans vente.",
+      "empty": "Aucune ouverture du tiroir sans vente enregistrée pour l’instant. Celles d’une caisse sans internet arrivent à la reconnexion.",
       "total_one": "{{count}} fois au total",
       "total_other": "{{count}} fois au total",
       "col": {
         "time": "Heure",
-        "by": "Ouvert par",
+        "by": "Qui a touché « Ouvrir le tiroir »",
         "authorizedBy": "Autorisé par",
         "result": "Résultat"
       },
@@ -189,7 +191,7 @@
       "result": {
         "SENT": "Ordre envoyé au tiroir",
         "FAILED": "L’imprimante n’a pas répondu",
-        "UNKNOWN": "Non confirmé : l’application s’est fermée"
+        "UNKNOWN": "Non confirmé"
       },
       "previous": "Page précédente",
       "next": "Page suivante"
