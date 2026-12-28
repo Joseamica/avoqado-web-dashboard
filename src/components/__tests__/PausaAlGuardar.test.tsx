@@ -100,15 +100,15 @@ describe('la página en pausa', () => {
     document.removeEventListener('keydown', atajo)
   })
 
-  it('si se resuelve en un momento no se ve nada; a los 2 s dice qué pasa y cómo salir', () => {
+  it('si se resuelve en un momento no se ve nada; a los 2 s dice qué pasa, y no invita a recargar', () => {
     render(<Pantalla />)
     poner(true)
     act(() => void vi.advanceTimersByTime(1900))
     expect(screen.queryByText('guardado.pausa')).toBeNull()
     act(() => void vi.advanceTimersByTime(200))
-    for (const texto of ['pausa', 'pausaPorque', 'pausaSalida', 'pausaRecargar'])
-      expect(screen.getByText(`guardado.${texto}`)).toBeVisible()
-    // Quien estaba escribiendo no recarga con un espacio o un Enter.
+    for (const texto of ['pausa', 'pausaPorque']) expect(screen.getByText(`guardado.${texto}`)).toBeVisible()
+    // Recargar cortaría a la mitad lo que manda varias peticiones y borraría lo escrito en las demás ventanas.
+    expect(pausa()!.querySelector('button')).toBeNull()
     expect(document.activeElement).toBe(pausa())
     poner(false)
     poner(true)

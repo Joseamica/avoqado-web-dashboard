@@ -269,8 +269,6 @@
     "tarda": "This is taking longer than usual. We're still on it.",
     "pausa": "Saving your change…",
     "pausaPorque": "The connection dropped. As soon as it is back we will finish saving it, or tell you if it could not be saved.",
-    "pausaSalida": "If you'd rather not wait, reload the page: when it is back we will tell you how it turned out.",
-    "pausaRecargar": "Reload the page",
     "pendiente": "There's a change to confirm. We'll tell you whether it was saved as soon as you're back online.",
     "porConfirmar_one": "We couldn't confirm whether your change was saved ({{hora}})",
     "porConfirmar_other": "We couldn't confirm whether {{count}} changes were saved ({{hora}})",
