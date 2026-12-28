@@ -89,6 +89,40 @@ describe('Mi perfil: PIN', () => {
     await waitFor(() => expect(patch).toHaveBeenCalled())
     expect(patch.mock.calls[0][1].pin).toBe('1234567890')
   })
+
+  // hz:4c6cc82a:D9: «Cancelar» regresaba al PIN con que se abrió la pantalla, y el siguiente «Guardar» lo volvía a mandar (o lo borraba).
+  it.each([
+    ['tenía PIN', '4444'],
+    ['no tenía PIN', ''],
+  ])('%s: tras guardar otro, «Cancelar» recupera el guardado y cambiar el teléfono no lo toca', async (_caso, deAntes) => {
+    sesion.sucursal = { pin: deAntes }
+    patch.mockImplementation(async (_url: string, cuerpo: any) => {
+      if ('pin' in cuerpo) sesion.sucursal = { pin: cuerpo.pin }
+      return { data: {} }
+    })
+    montar()
+    const pin = document.querySelector<HTMLInputElement>('input[name="pin"]')!
+    const guardar = () => userEvent.click(screen.getByRole('button', { name: 'common:save' }))
+    await userEvent.clear(pin)
+    await userEvent.type(pin, '5555')
+    await guardar()
+    await waitFor(() => expect(patch).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'common:cancel' })).toBeEnabled())
+
+    await userEvent.clear(pin)
+    await userEvent.type(pin, '6666')
+    await userEvent.click(screen.getByRole('button', { name: 'common:cancel' }))
+    expect(pin.value).toBe('5555')
+
+    const tel = screen.getByDisplayValue('5511111111')
+    await userEvent.clear(tel)
+    await userEvent.type(tel, '5522222222')
+    await guardar()
+    await waitFor(() => expect(patch).toHaveBeenCalledTimes(2))
+    expect(patch.mock.calls[1][1]).toMatchObject({ phone: '5522222222' })
+    expect('pin' in patch.mock.calls[1][1]).toBe(false)
+    sesion.sucursal = {}
+  })
 })
 
 describe('Mi perfil: el puesto (hz:99e19f75:D11)', () => {

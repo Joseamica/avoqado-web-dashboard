@@ -77,7 +77,9 @@ export default function ProfileSettings() {
       const response = await api.patch(`/api/v1/dashboard/${venueId}/account`, payload)
       return response.data
     },
-    onSuccess: (data: { emailChangePending?: string | null }) => {
+    onSuccess: (data: { emailChangePending?: string | null }, guardado) => {
+      // «Cancelar» regresa a lo último guardado, no a lo que había al abrir (hz:4c6cc82a:D9). El correo cambia hasta abrir su enlace.
+      profileForm.reset({ ...guardado, email: data?.emailChangePending ? user?.email || '' : guardado.email }, { keepValues: true })
       if (data?.emailChangePending) {
         // El correo NO cambió todavía: cambia al abrir el enlace que le llegó al correo nuevo.
         toast({
