@@ -333,12 +333,18 @@ export function getPermissionPlatform(permission: string): 'dashboard' | 'tpv' |
 }
 
 /**
- * Categorías de un módulo (VenueModule), no de un plan: sólo las ve la tienda que lo tiene.
- * «Verificación de ventas» es de PlayTelecom (founder, 2-nov): a nadie más le sirve.
+ * Categorías de un módulo (VenueModule), no de un plan: sólo las ve la tienda que lo tiene (founder, 2-nov y 26-dic).
+ * A las demás no les sirven y confunden: un dueño marcó «Retirar efectivo» de CASH_OUT creyendo que era sacar dinero de la caja,
+ * que es `cash-drawer:pay-out` (hz:99e19f75:D27). El módulo es el que prende la función en el SERVIDOR, así ninguna queda viva sin casilla.
+ * «Inventario serializado» NO va aquí: también se vende por plan.
  * Esconder una categoría no toca lo seleccionado: lo que el rol o el conjunto ya tiene se guarda igual.
  */
 const CATEGORY_REQUIRED_MODULE: Partial<Record<keyof typeof PERMISSION_CATEGORIES, string>> = {
   SALE_VERIFICATIONS: 'SERIALIZED_INVENTORY',
+  CASH_OUT: 'SERIALIZED_INVENTORY',
+  MANUAL_SALES: 'SERIALIZED_INVENTORY',
+  INVENTORY_ORG: 'SERIALIZED_INVENTORY',
+  GOALS: 'WHITE_LABEL_DASHBOARD',
 }
 
 export function filterCategoriesByModules(

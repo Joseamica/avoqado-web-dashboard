@@ -41,11 +41,11 @@ const conjunto: PermissionSet = {
   _count: { staffVenues: 0 },
 }
 
-function renderEditor() {
+function renderEditor(permissionSet: PermissionSet = conjunto) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   return render(
     <QueryClientProvider client={qc}>
-      <PermissionSetEditorModal open onClose={() => {}} permissionSet={conjunto} venueId="v-1" />
+      <PermissionSetEditorModal open onClose={() => {}} permissionSet={permissionSet} venueId="v-1" />
     </QueryClientProvider>,
   )
 }
@@ -77,5 +77,29 @@ describe('Conjuntos de permisos — «Verificación de ventas»', () => {
     h.modules = new Set(['SERIALIZED_INVENTORY'])
     renderEditor()
     expect(await screen.findByText('Verificación de ventas', {}, ESPERA)).toBeInTheDocument()
+  })
+})
+
+// hz:99e19f75:D27: lo mismo para las demás casillas que se prenden por módulo.
+describe('Conjuntos de permisos — casillas de una función que se prende por módulo', () => {
+  const NOMBRES = ['Retiros de comisiones', 'Metas del negocio', 'Ventas manuales', 'Inventario a nivel negocio']
+
+  it('sin módulos no salen, y guardar conserva lo que el conjunto ya tenía', async () => {
+    renderEditor({ ...conjunto, permissions: ['home:read', 'cash-out:withdraw', 'goals:org-manage', 'inventory:org-manage'] })
+    await screen.findAllByRole('checkbox', {}, ESPERA)
+    for (const nombre of [...NOMBRES, 'Retiros de efectivo']) expect(screen.queryByText(nombre)).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
+    await waitFor(() => expect(h.update).toHaveBeenCalled(), ESPERA)
+    expect(h.update.mock.calls[0][2].permissions).toEqual(
+      expect.arrayContaining(['cash-out:withdraw', 'goals:org-manage', 'inventory:org-manage']),
+    )
+  })
+
+  it('con los módulos salen todas', async () => {
+    h.modules = new Set(['SERIALIZED_INVENTORY', 'WHITE_LABEL_DASHBOARD'])
+    renderEditor()
+    await screen.findAllByRole('checkbox', {}, ESPERA)
+    for (const nombre of NOMBRES) expect(screen.getAllByText(nombre).length).toBeGreaterThan(0)
   })
 })

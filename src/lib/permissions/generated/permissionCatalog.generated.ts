@@ -21,7 +21,7 @@
  * nadie, ni siquiera armando un rol personalizado. Una copia a mano no se queda
  * desactualizada con ruido, se queda desactualizada en silencio.
  *
- * 75 categorías · 240 permisos · derivado de avoqado-server · huella 18a0339c101de8f6.
+ * 76 categorías · 240 permisos · derivado de avoqado-server · huella 18a0339c101de8f6.
  */
 
 export const PERMISSION_CATEGORIES = {
@@ -46,7 +46,7 @@ export const PERMISSION_CATEGORIES = {
     permissions: ['accounting:read', 'accounting:reconcile', 'accounting:manage'],
   },
   CASH_OUT: {
-    label: 'Retiros de efectivo',
+    label: 'Retiros de comisiones',
     permissions: ['cash-out:read', 'cash-out:view_own', 'cash-out:withdraw', 'cash-out:manage', 'cash-out:report'],
   },
   ACTIVITY: {
@@ -168,9 +168,12 @@ export const PERMISSION_CATEGORIES = {
       'inventory:delete',
       'inventory:adjust',
       'inventory:log-waste',
-      'inventory:org-manage',
       'inventory:pos-section',
     ],
+  },
+  INVENTORY_ORG: {
+    label: 'Organization-level Inventory',
+    permissions: ['inventory:org-manage'],
   },
   INVENTORY_TRANSFERS: {
     label: 'Inter-venue Transfers',
@@ -455,6 +458,7 @@ export const SUPER_CATEGORY_KEYS = {
     'CASH_MACHINE',
     'TPV',
     'INVENTORY',
+    'INVENTORY_ORG',
     'INVENTORY_TRANSFERS',
     'PRINTERS',
     'RECEIPT_LAYOUT',
