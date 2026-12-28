@@ -22,6 +22,7 @@ export interface PendingInvitation {
 }
 
 export interface AuthResponse {
+  user?: { organizationId?: string | null }
   message: string
   staff: {
     id: string
@@ -59,6 +60,41 @@ export interface AuthStatusResponse {
 export const login = async (credentials: { email: string; password: string; venueId?: string; purpose?: 'support-whatsapp' }) => {
   const response = await api.post('/api/v1/dashboard/auth/login', credentials)
   return response.data
+}
+
+export type EmailCodeIntent = 'signup' | 'login'
+
+export interface EmailCodeSignIn {
+  success: boolean
+  businessCreated: boolean
+  recoveredSignup?: boolean
+  user?: { organizationId?: string | null }
+  pendingInvitations?: PendingInvitation[]
+}
+
+export const requestEmailCode = async (email: string, intent: EmailCodeIntent, resendOf?: string): Promise<{ challengeId: string; reused?: boolean }> => {
+  const response = await api.post<{ challengeId: string }>('/api/v1/dashboard/auth/email-code/request', { email, intent, resendOf }, { timeout: 15000, conCredencial: true })
+  return response.data
+}
+
+export const verifyEmailCode = async (data: { email: string; challengeId: string; signupReceipt?: string; code: string; signup?: GoogleSignupIntent }): Promise<EmailCodeSignIn> => {
+  const response = await api.post<EmailCodeSignIn>('/api/v1/dashboard/auth/email-code/verify', data, { timeout: 15000, conCredencial: true })
+  return response.data
+}
+
+export function emailCodeErrorKey(error: unknown): string {
+  const response = (error as { response?: { status?: number; data?: { code?: string } } })?.response
+  switch (response?.data?.code) {
+    case 'TERMS_REQUIRED': return 'emailCode.termsChanged'
+    case 'INVALID_CODE': return 'emailCode.invalid'
+    case 'OTP_SEND_FAILED': return 'emailCode.sendError'
+    case 'USE_PASSWORD': return 'emailCode.usePassword'
+    case 'USE_SIGN_IN': return 'emailCode.useSignIn'
+    case 'SIGN_UP_FIRST': return 'emailCode.signUpFirst'
+    case 'DEMASIADOS_INTENTOS': return 'emailCode.tooManyAttempts'
+    case 'DEMASIADOS_ENVIOS': return 'emailCode.tooManySends'
+    default: return !response ? 'emailCode.connectionError' : response.status === 429 ? 'emailCode.rateLimit' : 'emailCode.error'
+  }
 }
 
 /**
