@@ -35,6 +35,7 @@ import { cn } from '@/lib/utils'
 import * as notificationService from '@/services/notification.service'
 import { NotificationChannel, NotificationPreference, NotificationPriority, NotificationType } from '@/services/notification.service'
 import { canShowNotifications, requestNotificationPermission } from '@/utils/notification.utils'
+import { motivoParaAviso } from '@/utils/apiError'
 
 const iconMap: Record<string, React.ComponentType<{ className?: string }>> = {
   BarChart3,
@@ -104,7 +105,7 @@ export default function NotificationPreferences5() {
     },
     onError: (error: any, _enabled, ctx) => {
       queryClient.setQueryData(announcementKey, ctx?.previous)
-      toast({ title: t('error'), description: error?.message || t('failedToUpdate'), variant: 'destructive' })
+      toast({ title: t('error'), description: motivoParaAviso(error, t('failedToUpdate')), variant: 'destructive' })
     },
     // Tras guardar (bien o mal) se vuelve a leer lo que de verdad quedó en el servidor.
     onSettled: () => {
@@ -183,7 +184,7 @@ export default function NotificationPreferences5() {
       try {
         await notificationService.updatePreferences(payload, venueId)
       } catch (error: any) {
-        toast({ title: t('error'), description: error.message || t('failedToUpdate'), variant: 'destructive' })
+        toast({ title: t('error'), description: motivoParaAviso(error, t('failedToUpdate')), variant: 'destructive' })
       } finally {
         inFlightCount.current--
         removePending(pendingKey)
@@ -244,7 +245,7 @@ export default function NotificationPreferences5() {
       await notificationService.updateManyPreferences(changes, venueId)
       toast({ title: t('saved'), description: t('preferencesSaved') })
     } catch (error: any) {
-      toast({ title: t('error'), description: error.message || t('failedToUpdate'), variant: 'destructive' })
+      toast({ title: t('error'), description: motivoParaAviso(error, t('failedToUpdate')), variant: 'destructive' })
     } finally {
       setMasterPending(false)
       // Refetch the server truth: confirms the change on success, or reverts the
