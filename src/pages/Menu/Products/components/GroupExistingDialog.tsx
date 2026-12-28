@@ -24,7 +24,7 @@ import { MAX_OPCIONES, MAX_TEXTO_OPCION } from '@/features/product-variants/comb
 import { codigoDelError } from '@/features/product-variants/errors'
 import { useMensajeDeVariantes } from '@/features/product-variants/useMensajeDeVariantes'
 import { cuerpoDeAgrupar, partirEnOpciones, type EstadoAgrupar } from '@/features/product-variants/groupExisting'
-import { useInvalidarCatalogo, useYaAgrupados } from '@/features/product-variants/hooks'
+import { useInvalidarCatalogo } from '@/features/product-variants/hooks'
 import { useErrorDeEscritura } from '@/features/product-variants/useErrorDeEscritura'
 import { usePrintStations } from '@/hooks/use-print-stations'
 import { useToast } from '@/hooks/use-toast'
@@ -117,7 +117,6 @@ function DialogoAbierto({ onClose, venueId, inicial, avisos, onDone }: Props) {
   const { t } = useTranslation('variants')
   const { toast } = useToast()
   const invalidar = useInvalidarCatalogo()
-  const yaAgrupados = useYaAgrupados()
   const alFallar = useErrorDeEscritura(venueId)
   const [inicio] = useState(() => partirEnOpciones(inicial))
   const [estado, setEstado] = useState(inicio)
@@ -153,7 +152,7 @@ function DialogoAbierto({ onClose, venueId, inicial, avisos, onDone }: Props) {
   const aplicar = useMutation({
     mutationFn: (v: Vista) => applyGroupExisting(venueId, v.body, v.preview.fingerprint),
     onSuccess: (r, v) => {
-      yaAgrupados(venueId, r, v.body.name)
+      void invalidar(venueId) // no se espera: lo de atrás se apaga hasta que se relee (hz:fefe1a4f:D4)
       toast({ title: t('agrupar.listo', { count: r.productIds.length, name: v.body.name }) })
       onDone(r.groupId)
     },
@@ -515,7 +514,6 @@ function DialogoShopify({ onClose, venueId, inicial, shopify, onDone }: Props & 
   const mensaje = useMensajeDeVariantes()
   const { toast } = useToast()
   const invalidar = useInvalidarCatalogo()
-  const yaAgrupados = useYaAgrupados()
   const alFallar = useErrorDeEscritura(venueId)
   const crear = shopify.mode === 'CREATE'
   const [categoryId, setCategoryId] = useState<string | undefined>()
@@ -545,7 +543,7 @@ function DialogoShopify({ onClose, venueId, inicial, shopify, onDone }: Props & 
     mutationFn: (v: { choices: ShopifyChoices; fingerprint: string }) =>
       applyShopifyProposal(venueId, shopify.shopifyProductId, v.choices, v.fingerprint),
     onSuccess: r => {
-      yaAgrupados(venueId, r, vista.data?.parent.name ?? inicial.name)
+      void invalidar(venueId)
       toast({ title: t('agrupar.listo', { count: r.productIds.length, name: vista.data?.parent.name ?? inicial.name }) })
       onDone(r.groupId)
     },

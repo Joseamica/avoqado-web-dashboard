@@ -393,15 +393,13 @@ describe('la lista de puestos de antes de guardar', () => {
   })
 
   // Codex código r10 #2 y #6.
-  it('🔴 lo que no contesta es otra página o los sugeridos: también dice «Actualizando…» y a los 15 s «Reintentar»', () => {
+  it('🔴 lo que todavía no llega es otra página o los sugeridos: también dice «Actualizando…»', () => {
     vi.useFakeTimers()
     try {
-      const refetch = vi.fn()
-      m.porActualizar.mockReturnValue({ vieja: true, isFetching: true, isError: false, isPaused: false, error: null, refetch })
+      m.porActualizar.mockReturnValue({ vieja: true, isFetching: true, isError: false, isPaused: false, error: null, refetch: vi.fn() })
       render(<PuestosPage />)
-      act(() => void vi.advanceTimersByTime(15_500))
-      fireEvent.click(screen.getByRole('button', { name: 'retry' }))
-      expect(refetch).toHaveBeenCalledTimes(1)
+      act(() => void vi.advanceTimersByTime(1_000))
+      expect(screen.getByRole('status')).toHaveTextContent('updating')
     } finally {
       vi.useRealTimers()
     }

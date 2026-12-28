@@ -5,6 +5,7 @@
  * (también la biblioteca); reducir (archivar, deshacer, separar) no lo lleva. El server envuelve el éxito en { success, data }.
  */
 import api from '@/api'
+import type { ConfigDeLectura } from '@/lib/reintentoSinPermiso'
 import type {
   AddVariantsBody,
   ArchivedVariant,
@@ -50,8 +51,8 @@ export const getProductGroup = async (venueId: string, groupId: string) =>
 export const getArchivedVariants = async (venueId: string, groupId: string, p: PageParams) =>
   data<Paged<ArchivedVariant>>(await api.get(`${groups(venueId)}/${groupId}/archived`, { params: p }))
 
-export const getGroupSuggestions = async (venueId: string, p: PageParams) =>
-  data<Paged<GroupSuggestion>>(await api.get(`${groups(venueId)}/suggestions`, { params: p }))
+export const getGroupSuggestions = async (venueId: string, p: PageParams, config?: ConfigDeLectura) =>
+  data<Paged<GroupSuggestion>>(await api.get(`${groups(venueId)}/suggestions`, { params: p, ...config }))
 
 export const previewGroupExisting = async (venueId: string, body: GroupExistingBody) =>
   data<GroupExistingPreview>(await api.post(`${groups(venueId)}/group-existing/preview`, body))
@@ -68,8 +69,8 @@ export const shopifyFileProposals = async (venueId: string, csv: string) =>
 const propuestas = (venueId: string) => `${groups(venueId)}/shopify-proposals`
 const propuesta = (venueId: string, shopifyProductId: string) => `${propuestas(venueId)}/${encodeURIComponent(shopifyProductId)}`
 
-export const listShopifyProposals = async (venueId: string, q: { cursor?: string; limit: number }) =>
-  data<CursorPage<ShopifyProposal>>(await api.get(propuestas(venueId), { params: { cursor: q.cursor, limit: q.limit } }))
+export const listShopifyProposals = async (venueId: string, q: { cursor?: string; limit: number }, config?: ConfigDeLectura) =>
+  data<CursorPage<ShopifyProposal>>(await api.get(propuestas(venueId), { params: { cursor: q.cursor, limit: q.limit }, ...config }))
 
 export const previewShopifyProposal = async (venueId: string, shopifyProductId: string, choices: ShopifyChoices) =>
   data<ShopifyProposalPreview>(await api.post(`${propuesta(venueId, shopifyProductId)}/preview`, choices))
@@ -120,8 +121,8 @@ export const renameOptionValue = async (venueId: string, groupId: string, option
 export const setVariantImage = async (venueId: string, groupId: string, productId: string, imageUrl: string | null) =>
   data<ProductGroupWriteResult>(await api.put(`${groups(venueId)}/${groupId}/variants/${productId}/image`, { imageUrl }))
 
-export const listOptionLibrary = async (venueId: string, p: PageParams) =>
-  data<Paged<OptionLibraryListItem>>(await api.get(library(venueId), { params: p }))
+export const listOptionLibrary = async (venueId: string, p: PageParams, config?: ConfigDeLectura) =>
+  data<Paged<OptionLibraryListItem>>(await api.get(library(venueId), { params: p, ...config }))
 
 export const createLibraryOption = async (venueId: string, body: OptionLibraryBody) =>
   data<OptionLibraryItem>(await api.post(library(venueId), body))

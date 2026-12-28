@@ -52,6 +52,21 @@ describe('leerConPlazoTotal (Codex r17 #7: 30 s en total, no por intento)', () =
     await expect(leerConPlazoTotal(async () => 'ok')()).resolves.toBe('ok')
   })
 
+  // hz:fefe1a4f:D4: un «el recibo cambió» (409) contesta lo mismo las veces que se pida; repetirlo sólo retrasa el aviso.
+  it('🔴 no reintenta lo que el SERVIDOR ya contestó con un 4xx; un 408 o un 429 sí', async () => {
+    for (const status of [400, 404, 409, 422]) {
+      const leer = vi.fn(async () => {
+        throw { response: { status } }
+      })
+      await expect(leerConPlazoTotal(leer)()).rejects.toEqual({ response: { status } })
+      expect(leer).toHaveBeenCalledTimes(1)
+    }
+    for (const status of [408, 429]) {
+      const leer = vi.fn().mockRejectedValueOnce({ response: { status } }).mockResolvedValue('ok')
+      await expect(leerConPlazoTotal(leer)()).resolves.toBe('ok')
+    }
+  })
+
   it('🔴 cada intento apaga el reintento de red de api.ts (`_retry`): un corte a los 29 s no se repite con otros 30 s (Codex r18 #8)', async () => {
     let reloj = 0
     const configs: { timeout: number; _retry?: boolean }[] = []

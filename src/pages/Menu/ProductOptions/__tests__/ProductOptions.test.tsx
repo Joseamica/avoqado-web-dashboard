@@ -106,10 +106,10 @@ describe('ProductOptions — la biblioteca de opciones', () => {
     expect(screen.getByText('S, M')).toBeInTheDocument()
     expect(screen.getByText('Color')).toBeInTheDocument()
     expect(screen.getByText('biblioteca.total:3')).toBeInTheDocument()
-    expect(svc.listOptionLibrary).toHaveBeenCalledWith('v1', { page: 1, pageSize: 25 })
+    expect(svc.listOptionLibrary).toHaveBeenCalledWith('v1', { page: 1, pageSize: 25 }, expect.anything())
     fireEvent.click(screen.getByRole('button', { name: 'biblioteca.cargarMas:1' }))
     expect(await screen.findByText('Tamaño')).toBeInTheDocument()
-    expect(svc.listOptionLibrary).toHaveBeenCalledWith('v1', { page: 2, pageSize: 25 })
+    expect(svc.listOptionLibrary).toHaveBeenCalledWith('v1', { page: 2, pageSize: 25 }, expect.anything())
     expect(screen.queryByRole('button', { name: /biblioteca.cargarMas/ })).not.toBeInTheDocument()
   })
 

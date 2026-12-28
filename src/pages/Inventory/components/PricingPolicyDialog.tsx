@@ -1,6 +1,7 @@
-import { Actualizando, AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { marcarViejas } from '@/lib/lecturaVieja'
+import { leerConPlazoTotal } from '@/lib/reintentoSinPermiso'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -74,10 +75,10 @@ export function PricingPolicyDialog({ open, onOpenChange, product }: PricingPoli
   // Fetch existing pricing policy
   const policyQuery = useQuery({
     queryKey: ['pricing-policy', venueId, product?.id],
-    queryFn: async () => {
+    queryFn: leerConPlazoTotal(async config => {
       if (!product) return null
       try {
-        const response = await pricingApi.getPolicy(venueId, product.id)
+        const response = await pricingApi.getPolicy(venueId, product.id, config)
         return response.data.data as PricingPolicy
       } catch (error: any) {
         if (error.response?.status === 404) {
@@ -85,7 +86,8 @@ export function PricingPolicyDialog({ open, onOpenChange, product }: PricingPoli
         }
         throw error
       }
-    },
+    }),
+    retry: false, // los reintentos y el tope de 30 s son de `leerConPlazoTotal`
     enabled: !!venueId && !!product && open,
   })
   const existingPolicy = policyQuery.data
@@ -200,9 +202,6 @@ export function PricingPolicyDialog({ open, onOpenChange, product }: PricingPoli
             <DialogDescription>{product.name}</DialogDescription>
           </DialogHeader>
           {falloDeCarga(policyQuery) ? <AvisoDeCarga query={policyQuery} hayDatos={false} /> : <Skeleton className="h-64 w-full" />}
-          <Actualizando
-            query={{ ...policyQuery, vieja: true, refetch: () => queryClient.resetQueries({ queryKey: ['pricing-policy', venueId, product.id] }) }}
-          />
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               {t('cancel')}

@@ -1,4 +1,5 @@
 import api from '@/api'
+import type { ConfigDeLectura } from '@/lib/reintentoSinPermiso'
 import { StaffRole } from '@/types'
 import type { Asignacion } from '@/types/rh'
 
@@ -165,8 +166,8 @@ export const teamService = {
   },
 
   // Get specific team member details
-  async getTeamMember(venueId: string, teamMemberId: string): Promise<TeamMemberDetails> {
-    const response = await api.get(`/api/v1/dashboard/venues/${venueId}/team/${teamMemberId}`)
+  async getTeamMember(venueId: string, teamMemberId: string, config?: ConfigDeLectura): Promise<TeamMemberDetails> {
+    const response = await api.get(`/api/v1/dashboard/venues/${venueId}/team/${teamMemberId}`, config)
     return response.data
   },
 
