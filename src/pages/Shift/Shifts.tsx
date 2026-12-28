@@ -94,9 +94,11 @@ export default function Shifts() {
       })
       return response.data
     },
-    // Mientras llega la búsqueda sigue lo que había, pero nunca los cortes de otra sucursal.
-    placeholderData: (previous: any, previousQuery) => (previousQuery?.queryKey[1] === venueId ? previous : undefined),
+    // Mientras llega la búsqueda sigue lo que había, pero nunca los cortes de otra sucursal ni un «sin resultados» de lo que se buscó antes.
+    placeholderData: (previous: any, previousQuery) =>
+      previousQuery?.queryKey[1] === venueId && previous?.data?.length ? previous : undefined,
   })
+  const searching = listQuery.isPlaceholderData || searchTerm.trim() !== search
   const { data, isLoading } = listQuery
 
   // Real-time shift updates via Socket.IO
@@ -499,14 +501,14 @@ export default function Shifts() {
         {/* TODO: Add create waiter CTA if needed */}
       </div>
 
-      <div aria-busy={listQuery.isPlaceholderData} className="aria-busy:[&_table]:opacity-50">
+      <div aria-busy={searching} className="aria-busy:[&_table]:opacity-50">
         <DataTable
           query={listQuery}
           data={data?.data || []}
           rowCount={totalShifts}
           // enableColumnResizing={true}
           columns={columns}
-          isLoading={isLoading}
+          isLoading={isLoading || (searching && !data?.data?.length)}
           enableSearch={true}
           searchPlaceholder={t('searchPlaceholder')}
           searchValue={searchTerm}
@@ -516,7 +518,8 @@ export default function Shifts() {
             state: { from: location.pathname },
           })}
           pagination={pagination}
-          setPagination={setPagination}
+          // Con la búsqueda en camino, «Siguiente» sería de la lista anterior: pediría una página que la nueva puede no tener.
+          setPagination={searching ? () => {} : setPagination}
         />
       </div>
 

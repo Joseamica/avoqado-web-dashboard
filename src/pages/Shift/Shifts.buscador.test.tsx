@@ -98,7 +98,7 @@ describe('Cortes de caja: el buscador busca en todos', () => {
     await screen.findByText('beto-021')
     fireEvent.change(buscador(), { target: { value: 'Lupita' } })
     expect(await screen.findByText('lupi-045')).toBeInTheDocument()
-    expect(pedidos().at(-1)).toEqual({ page: 1, pageSize: 20, search: 'Lupita' })
+    expect(pedidos()[pedidos().length - 1]).toEqual({ page: 1, pageSize: 20, search: 'Lupita' })
     fireEvent.change(buscador(), { target: { value: '' } })
     expect(await screen.findByText('beto-001')).toBeInTheDocument()
   })
@@ -112,7 +112,7 @@ describe('Cortes de caja: el buscador busca en todos', () => {
       return servidor(u, c)
     })
     fireEvent.change(buscador(), { target: { value: 'nadie' } })
-    await waitFor(() => expect(pedidos().at(-1)?.search).toBe('nadie'))
+    await waitFor(() => expect(pedidos()[pedidos().length - 1]?.search).toBe('nadie'))
     expect(screen.getByText('beto-001').closest('[aria-busy="true"]')).not.toBeNull()
     expect(screen.queryByText(/no_results|noResults/)).toBeNull()
     contesta()
@@ -128,7 +128,7 @@ describe('Cortes de caja: el buscador busca en todos', () => {
     const antes = pedidos().length
     m.socket.onShiftClosed({ staffName: 'Lupita' })
     await waitFor(() => expect(pedidos().length).toBe(antes + 1))
-    expect(pedidos().at(-1)?.search).toBe('lupita')
+    expect(pedidos()[pedidos().length - 1]?.search).toBe('lupita')
     expect(screen.getByText('lupi-045')).toBeInTheDocument()
   })
 
@@ -150,7 +150,29 @@ describe('Cortes de caja: el buscador busca en todos', () => {
     m.get.mockImplementation(() => new Promise(() => {}))
     m.sucursal = 'v2'
     otraVez()
-    await waitFor(() => expect(m.get.mock.calls.at(-1)?.[0]).toContain('/v2/'))
+    await waitFor(() => expect(m.get.mock.lastCall?.[0]).toContain('/v2/'))
     expect(screen.queryByText('beto-001')).toBeNull()
+  })
+
+  it('después de una búsqueda sin resultados, la siguiente no dice «sin resultados» mientras llega', async () => {
+    pintar()
+    await screen.findByText('beto-001')
+    fireEvent.change(buscador(), { target: { value: 'nadie' } })
+    await screen.findByText(/no_results|noResults/)
+    m.get.mockImplementation(() => new Promise(() => {}))
+    fireEvent.change(buscador(), { target: { value: 'lupita' } })
+    expect(screen.queryByText(/no_results|noResults/)).toBeNull()
+    await waitFor(() => expect(pedidos()[pedidos().length - 1]?.search).toBe('lupita'))
+    expect(screen.queryByText(/no_results|noResults/)).toBeNull()
+    expect(buscador()).toBeInTheDocument()
+  })
+
+  it('con la búsqueda en camino, «Siguiente» no pide una página de la lista anterior', async () => {
+    pintar()
+    await screen.findByText('beto-001')
+    fireEvent.change(buscador(), { target: { value: 'lupita' } })
+    fireEvent.click(screen.getByRole('button', { name: /next|siguiente/i }))
+    await screen.findByText('lupi-045')
+    expect(pedidos().filter(p => p.search)).toEqual([{ page: 1, pageSize: 20, search: 'lupita' }])
   })
 })
