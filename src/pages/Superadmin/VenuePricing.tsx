@@ -26,7 +26,7 @@ const VenuePricing: React.FC = () => {
   const [selectedVenue, setSelectedVenue] = useState<Venue | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [selectedAccountType, setSelectedAccountType] = useState<Posicion>('PRIMARY')
-  const [editingStructure, setEditingStructure] = useState<VenuePricingStructure | null>(null)
+  const [editingStructure, setEditingStructure] = useState<string | null>(null)
 
   // Fetch all venues
   const venuesQuery = useQuery({
@@ -51,14 +51,13 @@ const VenuePricing: React.FC = () => {
     return venues.filter(venue => includesNormalized(venue.name ?? '', searchQuery) || includesNormalized(venue.slug ?? '', searchQuery))
   }, [venues, searchQuery])
 
-  // Por negocio y cuenta: la que rige hoy, las programadas (de la próxima a la última) y todas, para el formulario (hz:a2645786:D3 y D4).
+  // Por negocio y cuenta: la que rige hoy y las programadas, de la próxima a la última (hz:a2645786:D3 y D4).
   const structuresByVenue = useMemo(() => {
     const grupo = (p: VenuePricingStructure) => `${p.venueId}|${p.accountType}`
     const estados = estadosDeVersiones(pricingStructures, grupo, dataUpdatedAt)
-    const grupos = new Map<string, { rige?: VenuePricingStructure; programadas: VenuePricingStructure[]; todas: VenuePricingStructure[] }>()
+    const grupos = new Map<string, { rige?: VenuePricingStructure; programadas: VenuePricingStructure[] }>()
     for (const p of pricingStructures) {
-      const suyo = grupos.get(grupo(p)) ?? { programadas: [], todas: [] }
-      suyo.todas.push(p)
+      const suyo = grupos.get(grupo(p)) ?? { programadas: [] }
       if (estados.get(p.id) === 'rige') suyo.rige = p
       if (estados.get(p.id) === 'programada') suyo.programadas.unshift(p)
       grupos.set(grupo(p), suyo)
@@ -66,8 +65,8 @@ const VenuePricing: React.FC = () => {
     return grupos
   }, [pricingStructures, dataUpdatedAt])
 
-  /** `editar` en `null` = programar otra (o la primera). */
-  const abrir = (venue: Venue, accountType: Posicion, editar: VenuePricingStructure | null) => {
+  /** `editar`: `'hoy'`, el id de una programada o `null` = programar otra (o la primera). */
+  const abrir = (venue: Venue, accountType: Posicion, editar: string | null) => {
     setSelectedVenue(venue)
     setSelectedAccountType(accountType)
     setEditingStructure(editar)
@@ -92,10 +91,8 @@ const VenuePricing: React.FC = () => {
     const boton = (
       <button
         onClick={nada ? () => abrir(venue, type, null) : undefined}
-        // Si la última lectura falló, la lista puede no traer lo que se acaba de guardar: se programaría encima sin verlo.
-        disabled={estructurasQuery.isError}
         className={cn(
-          'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border transition-all cursor-pointer disabled:pointer-events-none disabled:opacity-50',
+          'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border transition-all cursor-pointer',
           structure
             ? [config.bg, config.color, 'border-current/20 hover:scale-105']
             : 'bg-muted/50 border-dashed border-border hover:bg-muted text-muted-foreground',
@@ -140,9 +137,9 @@ const VenuePricing: React.FC = () => {
           </Tooltip>
         </TooltipProvider>
         <DropdownMenuContent align="end">
-          {structure && <DropdownMenuItem onSelect={() => abrir(venue, type, structure)}>Editar la de hoy</DropdownMenuItem>}
+          {structure && <DropdownMenuItem onSelect={() => abrir(venue, type, 'hoy')}>Editar la de hoy</DropdownMenuItem>}
           {programadas.map(p => (
-            <DropdownMenuItem key={p.id} onSelect={() => abrir(venue, type, p)}>
+            <DropdownMenuItem key={p.id} onSelect={() => abrir(venue, type, p.id)}>
               Editar la del {fechaDeVigencia(p.effectiveFrom)}
             </DropdownMenuItem>
           ))}
@@ -261,7 +258,6 @@ const VenuePricing: React.FC = () => {
           venueId={selectedVenue.id}
           venueName={selectedVenue.name}
           accountType={selectedAccountType}
-          versiones={structuresByVenue.get(`${selectedVenue.id}|${selectedAccountType}`)?.todas ?? []}
           editar={editingStructure}
         />
       )}

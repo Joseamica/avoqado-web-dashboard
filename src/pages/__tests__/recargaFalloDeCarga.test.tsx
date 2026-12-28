@@ -8,7 +8,7 @@
  * La pantalla y TanStack son de verdad: sólo se finge la red (`@/api`) y quién mira. Hallazgos: docs/audit/2026-11-03-d4-numeros-y-tablas/codex-r5.md.
  */
 import { onlineManager, QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
-import { act, cleanup, configure, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ReactElement, ReactNode } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -647,33 +647,24 @@ describe('Configuración de cobros: el margen y la tarifa', () => {
     expect(seVe('0.00%')).toBe(false)
   })
 
-  it('programadas caídas: avisa y no deja editar, porque ese día podría estar ocupado', async () => {
+  // El formulario lee lo suyo (hz:a2645786:D4): que se caiga la lista de la pantalla no obliga a apagar los botones.
+  it('programadas caídas: avisa; el formulario tampoco las puede leer, lo dice y no deja guardar a ciegas', async () => {
     red.caida = /venue-pricing\/structures/
     pintar(<VenuePaymentConfig />, { rutas, params: { slug: 'mi-negocio' } })
     await screen.findByText(CON_DATOS)
     await sinConsultasEnCamino()
-    for (const accion of ['edit', 'scheduleAnother'])
-      expect(screen.getByRole('button', { name: `venuePaymentConfig.${accion}` })).toBeDisabled()
     expect(seVe('1.00%')).toBe(true)
-  })
-
-  it('programadas leídas que ya no se pudieron volver a leer: tampoco deja editar sobre la lista de antes', async () => {
-    const lista = { data: [{ ...precio, id: 'p1', venueId: 'v1' }, { ...precio, id: 'p2', venueId: 'v1', effectiveFrom: '2999-02-01T06:00:00.000Z' }] }
-    pintar(<VenuePaymentConfig />, { rutas: [[/venue-pricing\/structures/, lista], ...rutas], params: { slug: 'mi-negocio' } })
-    const botones = () => ['edit', 'scheduleAnother', 'editScheduled'].map(a => screen.getByRole('button', { name: `venuePaymentConfig.${a}` }))
-    await waitFor(() => botones().forEach(b => expect(b).toBeEnabled()))
-    red.caida = /venue-pricing\/structures/
-    await act(async () => {
-      await client.invalidateQueries({ queryKey: ['venue-pricing-structures'] })
-    })
-    await screen.findByText(CON_DATOS)
-    botones().forEach(b => expect(b).toBeDisabled())
+    fireEvent.click(screen.getByRole('button', { name: 'venuePaymentConfig.edit' }))
+    const dialogo = within(await screen.findByRole('dialog'))
+    await dialogo.findByText(SIN_DATOS)
+    dialogo.getByRole('button', { name: 'retry' })
+    expect(document.querySelector('form')).toBeNull()
   })
 
   it('la casilla del IVA enseña el de la tarifa y se guarda con ella', async () => {
     const enviado = vi.spyOn(api, 'put')
     const conIva = { data: [{ ...precio, id: 'p1', venueId: 'v1', includesTax: false }] }
-    pintar(<VenuePaymentConfig />, { rutas: [[PRECIOS, conIva], ...rutas], params: { slug: 'mi-negocio' } })
+    pintar(<VenuePaymentConfig />, { rutas: [[PRECIOS, conIva], [/venue-pricing\/structures/, conIva], ...rutas], params: { slug: 'mi-negocio' } })
     const editar = await screen.findByRole('button', { name: 'venuePaymentConfig.edit' })
     await waitFor(() => expect(editar).toBeEnabled())
     fireEvent.click(editar)

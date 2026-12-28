@@ -2,7 +2,7 @@
  * Un costo, un plazo o una tarifa PROGRAMADA para otro día no se enseña ni se edita como la de hoy (hz:a2645786:D4 y D3).
  * Las pantallas, los diálogos y TanStack son de verdad; sólo se finge el servicio.
  */
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useState, type ReactElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -24,7 +24,7 @@ const red = vi.hoisted(() => ({
   rechazo: null as string | null,
   /** Lo que tarda el SERVIDOR en contestar un guardado. */
   espera: null as Promise<unknown> | null,
-  /** Lecturas que se caen. `lista` es sólo la de la pantalla; la comprobación antes de crear (con `venueId`) sí contesta. */
+  /** Lecturas que se caen. `lista` es sólo la de la pantalla; la del formulario (con `venueId`) sí contesta. */
   caidas: [] as Array<'tarifas' | 'lista' | 'costo'>,
   /** El costo que hoy cobra el procesador de la cuenta primaria. */
   costoDeHoy: 0.02,
@@ -119,7 +119,8 @@ const tarifa = (id: string, creditRate: number, effectiveFrom: string, effective
 })
 let cliente: QueryClient
 const pintar = (ui: ReactElement) => {
-  cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  // Los guardados, como en la app (`queryClient.ts`): sin internet fallan, no se quedan en pausa.
+  cliente = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { networkMode: 'always' } } })
   return render(<QueryClientProvider client={cliente}>{ui}</QueryClientProvider>)
 }
 /** Lo que pasa al volver a la pestaña: se lee otra vez. */
@@ -146,7 +147,10 @@ beforeEach(() => {
   red.caidas = []
   red.costoDeHoy = 0.02
 })
-afterEach(() => void vi.useRealTimers())
+afterEach(() => {
+  vi.useRealTimers()
+  onlineManager.setOnline(true)
+})
 
 describe('estadosDeVersiones', () => {
   it('una por grupo rige; la apagada y la que termina antes de empezar no se anuncian', () => {
@@ -346,7 +350,9 @@ describe('Plazos de una cuenta (panel)', () => {
       await waitFor(() => expect(tarjeta).toHaveTextContent(resumen))
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     }
-    expect(red.llamadas.map(l => l[1])).toEqual(['CREDIT', 'AMEX', 'INTERNATIONAL', 'CREDIT', 'AMEX', 'INTERNATIONAL'])
+    // El resumen sale de lo que se mandó: cada plazo con sus días.
+    const enviado = (credito: number) => [['CREDIT', credito], ['AMEX', 2], ['INTERNATIONAL', 2]]
+    expect(red.llamadas.map(l => [l[1], l[2].settlementDays])).toEqual([...enviado(5), ...enviado(6)])
   })
 })
 
@@ -509,7 +515,7 @@ describe('Tarifas por Venue', () => {
     red.tarifas = red.tarifas.map(f => (f.id === 'hoy' ? { ...f, creditRate: 0.035, includesTax: false } : f))
     red.caidas = ['lista']
     fireEvent.click(botonGuardar())
-    await waitFor(() => expect(red.avisos.map(a => a.description)).toEqual([T('todayChangedMeanwhile')]))
+    await waitFor(() => expect(red.avisos.map(a => a.description)).toEqual([T('changedMeanwhile')]))
     expect(red.llamadas).toEqual([])
     await waitFor(() => expect(campo('creditRate').value).toBe('3.50'))
     expect([campo('effectiveFrom').value, campo('debitRate').value]).toEqual(['2999-03-01', '4'])
@@ -527,17 +533,107 @@ describe('Tarifas por Venue', () => {
     expect(red.llamadas).toEqual([])
   })
 
-  it('si se guardó y no se pudo volver a leer, no deja abrir otra sobre la lista de antes; al leer bien, sí', async () => {
+  it('sin internet no se queda en «Guardando…»: lo dice y conserva lo tecleado', async () => {
     await elegir('Editar la de hoy')
     escribir('creditRate', '3.5')
     red.caidas = ['tarifas']
+    onlineManager.setOnline(false)
+    fireEvent.click(botonGuardar())
+    await waitFor(() => expect(red.avisos.map(a => a.description)).toEqual([T('pricingSaveError')]))
+    expect(botonGuardar()).toBeEnabled()
+    expect(campo('creditRate').value).toBe('3.5')
+  })
+
+  it('una vez que se ocupó el día, si esa tarifa vuelve a cambiar tampoco se corrige a ciegas', async () => {
+    await elegir('Programar otra')
+    escribir('effectiveFrom', '2999-03-01')
+    red.tarifas = [tarifa('de otra persona', 0.07, '2999-03-01T06:00:00.000Z'), ...red.tarifas]
+    fireEvent.click(botonGuardar())
+    await waitFor(() => expect(campo('creditRate').value).toBe('7.00'))
+    red.tarifas = red.tarifas.map(f => (f.id === 'de otra persona' ? { ...f, creditRate: 0.09 } : f))
+    escribir('amexRate', '4')
+    fireEvent.click(botonGuardar())
+    await waitFor(() => expect(red.avisos.map(a => a.description)).toEqual([T('dayTakenMeanwhile'), T('changedMeanwhile')]))
+    expect(red.llamadas).toEqual([])
+    await waitFor(() => expect(campo('creditRate').value).toBe('9.00'))
+    expect(campo('amexRate').value).toBe('4')
+    expect(await guardar()).toEqual(['editarTarifa', 'de otra persona', { amexRate: 0.04 }])
+  })
+
+  it('«Editar la de hoy» abre la que rige aunque la lista de la pantalla sea la de antes', async () => {
+    pintar(<VenuePricing />)
+    await screen.findByText(/Primaria · cambia el 1 feb 2999/)
+    red.tarifas = [red.tarifas[0], tarifa('nueva de hoy', 0.035, '2020-06-01T06:00:00.000Z'), ...red.tarifas.slice(1)]
+    await abrirMenu('Editar la de hoy')
+    expect(campo('creditRate').value).toBe('3.50')
+    // Y si se reemplaza con el formulario abierto, no corrige la que ya no rige.
+    red.tarifas = [red.tarifas[0], tarifa('otra de hoy', 0.045, '2020-07-01T06:00:00.000Z'), ...red.tarifas.slice(1)]
+    escribir('debitRate', '4')
+    fireEvent.click(botonGuardar())
+    await waitFor(() => expect(red.avisos.map(a => a.description)).toEqual([T('changedMeanwhile')]))
+    expect(red.llamadas).toEqual([])
+    await waitFor(() => expect(campo('creditRate').value).toBe('4.50'))
+    expect(campo('debitRate').value).toBe('4')
+    expect(await guardar()).toEqual(['editarTarifa', 'otra de hoy', { debitRate: 0.04 }])
+  })
+
+  it('si la programada empieza con el formulario abierto, no se copia una que no se ve', async () => {
+    red.tarifas = [tarifa('programada', 0.09, PROGRAMADA), tarifa('hoy', 0.03, HOY)]
+    await elegir('Programar otra')
+    escribir('effectiveFrom', '2999-03-01')
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse(PROGRAMADA) + 1 })
+    fireEvent.click(botonGuardar())
+    await waitFor(() => expect(red.avisos.map(a => a.description)).toEqual([T('changedMeanwhile')]))
+    expect(red.llamadas).toEqual([])
+    expect(campo('creditRate').value).toBe('9.00')
+  })
+
+  it('un cambio que no toca lo que se va a guardar no lo detiene; lo que no se ve se copia de lo más nuevo', async () => {
+    await elegir('Programar otra')
+    escribir('effectiveFrom', '2999-03-01')
+    escribir('creditRate', '4')
+    red.tarifas = red.tarifas.map(f => (f.id === 'hoy' ? { ...f, creditRate: 0.035, minimumMonthlyVolume: '500.00' } : f))
+    expect(await guardar()).toEqual(['crearTarifa', expect.objectContaining({ creditRate: 0.04, minimumMonthlyVolume: '500.00' })])
+    expect(red.avisos.map(a => a.description)).not.toContain(T('changedMeanwhile'))
+  })
+
+  it.each(['includesTax', 'taxRate', 'contractReference', 'monthlyServiceFee'])('si de la de hoy sólo cambió %s, también se detiene', async dato => {
+    await elegir('Programar otra')
+    escribir('effectiveFrom', '2999-03-01')
+    red.tarifas = red.tarifas.map(f => (f.id === 'hoy' ? { ...f, [dato]: { includesTax: false, contractReference: 'C-2' }[dato] ?? '0.08' } : f))
+    fireEvent.click(botonGuardar())
+    await waitFor(() => expect(red.avisos.map(a => a.description)).toEqual([T('changedMeanwhile')]))
+    expect(red.llamadas).toEqual([])
+  })
+
+  it('si la elegida ya no está, lo dice y no deja guardar', async () => {
+    pintar(<VenuePricing />)
+    await screen.findByText(/Primaria · cambia el 1 feb 2999/)
+    red.tarifas = [red.tarifas[1]]
+    fireEvent.keyDown(screen.getByText(/Primaria · cambia/).closest('button')!, { key: 'Enter' })
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Editar la del 1 feb 2999' }))
+    await screen.findByText(T('pricingGone'))
+    expect(document.querySelector('form')).toBeNull()
+  })
+
+  it('si se guardó y la lista no se pudo volver a leer, el formulario enseña lo guardado; si él tampoco puede leer, lo dice', async () => {
+    await elegir('Editar la de hoy')
+    escribir('creditRate', '3.5')
+    red.caidas = ['lista']
     await guardar()
     await waitFor(() => expect(document.querySelector('form')).toBeNull())
-    const boton = screen.getByText(/Primaria · cambia el 1 feb 2999/).closest('button')!
-    expect(boton).toBeDisabled()
+    await abrirMenu('Editar la de hoy')
+    expect(campo('creditRate').value).toBe('3.50')
+    fireEvent.click(screen.getByRole('button', { name: 'common:cancel' }))
+    red.caidas = ['tarifas']
+    fireEvent.keyDown(screen.getByText(/Primaria · cambia/).closest('button')!, { key: 'Enter' })
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Programar otra' }))
+    const dialogo = await screen.findByRole('dialog')
+    const reintentar = await within(dialogo).findByRole('button', { name: 'retry' })
+    expect(document.querySelector('form')).toBeNull()
     red.caidas = []
-    await releer()
-    await waitFor(() => expect(boton).toBeEnabled())
+    fireEvent.click(reintentar)
+    await screen.findByLabelText(new RegExp(T('creditRate')))
   })
 
   it('al empezar la programada, volver a la pestaña ya la enseña como la de hoy aunque lleguen las mismas filas', async () => {
@@ -557,6 +653,7 @@ describe('Tarifas por Venue', () => {
     fireEvent.click(screen.getByRole('button', { name: 'common:cancel' }))
     red.caidas = ['costo']
     await abrirMenu('Editar la de hoy')
+    await act(async () => {})
     expect(screen.queryByText(T('marginOverCost'))).toBeNull()
   })
 

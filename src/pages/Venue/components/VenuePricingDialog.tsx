@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import React, { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -24,8 +25,8 @@ type Tecleado = Partial<Record<Campo, string>> & { includesTax?: boolean }
 const esTasa = (campo: string): campo is Tasa => (TASAS as readonly string[]).includes(campo)
 const esTexto = (campo: string) => (TEXTOS as readonly string[]).includes(campo)
 
-/** Lo que una tarifa nueva se lleva de la que copia, también lo que el formulario no enseña: omitido en un alta se guardaría vacío. */
-const copiaDe = ({
+/** Lo que el formulario enseña de una tarifa (de `taxRate` sale «con IVA»). */
+const aLaVista = ({
   debitRate,
   creditRate,
   amexRate,
@@ -34,8 +35,6 @@ const copiaDe = ({
   taxRate,
   fixedFeePerTransaction,
   monthlyServiceFee,
-  minimumMonthlyVolume,
-  volumePenalty,
   contractReference,
   notes,
 }: VenuePricingStructure) => ({
@@ -47,14 +46,16 @@ const copiaDe = ({
   taxRate,
   fixedFeePerTransaction,
   monthlyServiceFee,
-  minimumMonthlyVolume,
-  volumePenalty,
   contractReference,
   notes,
 })
 
-/** Para saber si la de hoy cambió en algo que la nueva se llevaría. */
-const loQueCopia = (tarifa?: VenuePricingStructure) => JSON.stringify(tarifa && copiaDe(tarifa))
+/** Lo que una tarifa nueva se lleva de la de hoy: también lo que no se enseña, porque omitido en un alta se guardaría vacío. */
+const copiaDe = (tarifa: VenuePricingStructure) => ({
+  ...aLaVista(tarifa),
+  minimumMonthlyVolume: tarifa.minimumMonthlyVolume,
+  volumePenalty: tarifa.volumePenalty,
+})
 
 interface Props {
   open: boolean
@@ -62,10 +63,8 @@ interface Props {
   venueId: string
   venueName?: string
   accountType: VenuePricingStructure['accountType']
-  /** Las activas de esa cuenta, también las programadas (`includeScheduled`). */
-  versiones: VenuePricingStructure[]
-  /** «Editar»: corrige ésta. `null`, «Programar otra»: se elige el día y se parte de la de hoy. */
-  editar: VenuePricingStructure | null
+  /** «Editar»: `'hoy'` corrige la que rija al abrirlo, y un id, esa programada. `null`, «Programar otra»: se elige el día y se parte de la de hoy. */
+  editar: string | null
 }
 
 /** El único formulario de tarifas del negocio. La persona dice qué quiere hacer, no se deduce de la fecha (founder, 28-dic-2026: hz:a2645786:D4). */
@@ -82,7 +81,6 @@ const Formulario: React.FC<Omit<Props, 'open' | 'onOpenChange'> & { cerrar: () =
   venueId,
   venueName,
   accountType,
-  versiones: deLaPantalla,
   editar,
   cerrar,
 }) => {
@@ -91,29 +89,39 @@ const Formulario: React.FC<Omit<Props, 'open' | 'onOpenChange'> & { cerrar: () =
   const queryClient = useQueryClient()
   const fechaDeVigencia = useFechaDeVigencia()
 
-  // Si al ir a crear resultó que algo cambió, el formulario sigue con lo que contestó esa lectura: la de la pantalla puede no llegar.
-  const [recienLeidas, setRecienLeidas] = useState<VenuePricingStructure[]>()
-  const versiones = recienLeidas ?? deLaPantalla
-  const laDeHoy = (lista: VenuePricingStructure[]) => {
-    const suyos = estadosDeVersiones(lista, () => accountType)
-    return lista.find(v => suyos.get(v.id) === 'rige')
+  // La única lista que cuenta es ésta: se lee al abrir y otra vez al guardar. La de la pantalla puede llegar tarde o no llegar.
+  const lectura = {
+    queryKey: ['venue-pricing-structures', venueId, 'formulario', accountType],
+    queryFn: () => paymentProviderAPI.getVenuePricingStructures({ venueId, accountType, active: true, includeScheduled: true }),
+    gcTime: 0,
+    // Sin internet falla y se dice; en pausa se quedaría en «Guardando…».
+    networkMode: 'always' as const,
   }
-  const estados = estadosDeVersiones(versiones, () => accountType)
-  const deHoy = laDeHoy(versiones)
+  // Sin releer al volver a la pestaña: los números no cambian solos a media captura, se comprueban al guardar.
+  const versionesQuery = useQuery({ ...lectura, retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false })
+  const versiones = versionesQuery.data ?? []
   const hoy = fechaDeVigenciaOHoy('')
-  const [dia, setDia] = useState(deHoy ? '' : hoy)
+  const [diaElegido, setDia] = useState<string>()
+  const estadosDe = (lista: VenuePricingStructure[]) => estadosDeVersiones(lista, () => accountType)
+  const laDeHoy = (lista: VenuePricingStructure[]) => {
+    const estados = estadosDe(lista)
+    return lista.find(v => estados.get(v.id) === 'rige')
+  }
+  const deHoy = laDeHoy(versiones)
+  const dia = diaElegido ?? (deHoy ? '' : hoy)
 
   // La que se corrige: la elegida o, al programar, la que ya empieza ese día. Sin ninguna, se crea.
-  const laDelDia = (lista: VenuePricingStructure[]) => {
-    const suyos = estadosDeVersiones(lista, () => accountType)
-    return lista.find(v => suyos.get(v.id) !== 'anterior' && diaDeVigencia(v.effectiveFrom) === dia)
+  const laQueSeCorrige = (lista: VenuePricingStructure[]) => {
+    if (editar === 'hoy') return laDeHoy(lista)
+    const estados = estadosDe(lista)
+    return lista.find(v => estados.get(v.id) !== 'anterior' && (editar ? v.id === editar : diaDeVigencia(v.effectiveFrom) === dia))
   }
-  const tarifa = editar ? (versiones.find(v => v.id === editar.id) ?? editar) : laDelDia(versiones)
+  const tarifa = laQueSeCorrige(versiones)
   const origen = tarifa ?? deHoy
 
   // Lo tecleado se guarda por tarifa: pasar por un día ocupado mientras se escribe la fecha no pisa lo de la nueva, ni al revés.
   const [porTarifa, setPorTarifa] = useState<Record<string, Tecleado>>({})
-  const clave = tarifa?.id ?? 'nueva'
+  const clave = editar ?? tarifa?.id ?? 'nueva'
   const tecleado = porTarifa[clave] ?? {}
   const teclear = (cambio: Tecleado) => setPorTarifa(antes => ({ ...antes, [clave]: { ...antes[clave], ...cambio } }))
 
@@ -127,7 +135,6 @@ const Formulario: React.FC<Omit<Props, 'open' | 'onOpenChange'> & { cerrar: () =
   // `null` = la tarifa no lo tenía definido: se conserva así hasta que alguien toque la casilla.
   const incluyeIva = tecleado.includesTax ?? (origen ? origen.includesTax : true)
 
-  const releer = () => queryClient.invalidateQueries({ queryKey: ['venue-pricing-structures'] })
   const guardar = useMutation({
     mutationFn: async () => {
       // Sólo lo que se tocó: lo demás queda como esté en la base. Un dato vaciado viaja como `null`, que sí lo borra.
@@ -137,18 +144,18 @@ const Formulario: React.FC<Omit<Props, 'open' | 'onOpenChange'> & { cerrar: () =
           return [campo, valor === '' ? null : Number(valor) / (esTasa(campo) ? 100 : 1)]
         }),
       )
-      if (tarifa) return paymentProviderAPI.updateVenuePricingStructure(tarifa.id, cambios)
-      // Un alta en un día ocupado reemplaza la que hay, y una nueva copia la de hoy: se vuelve a mirar justo antes, porque la lista
-      // pudo quedarse vieja. Si algo cambió no se guarda: se enseña y la persona decide.
-      const alDia = await paymentProviderAPI.getVenuePricingStructures({ venueId, accountType, active: true, includeScheduled: true })
-      const ocupado = laDelDia(alDia)
-      if (ocupado || loQueCopia(laDeHoy(alDia)) !== loQueCopia(deHoy)) {
-        setRecienLeidas(alDia)
-        releer()
-        throw new Error(t(`venuePaymentConfig.${ocupado ? 'dayTakenMeanwhile' : 'todayChangedMeanwhile'}`))
+      // Se vuelve a leer justo antes. Si lo que quedaría guardado ya no es lo que se ve, no se guarda: se enseña y la persona decide.
+      const quedaria = (suya?: VenuePricingStructure, parteDe?: VenuePricingStructure) =>
+        JSON.stringify([suya?.id, suya?.effectiveFrom, { ...(parteDe && aLaVista(parteDe)), ...cambios }])
+      const alDia = await queryClient.fetchQuery(lectura)
+      const [suya, copiada] = [laQueSeCorrige(alDia), laDeHoy(alDia)]
+      if (quedaria(suya, suya ?? copiada) !== quedaria(tarifa, origen)) {
+        setDia(dia)
+        throw new Error(t(`venuePaymentConfig.${!tarifa && suya ? 'dayTakenMeanwhile' : 'changedMeanwhile'}`))
       }
+      if (tarifa) return paymentProviderAPI.updateVenuePricingStructure(tarifa.id, cambios)
       return paymentProviderAPI.createVenuePricingStructure({
-        ...(deHoy ? copiaDe(deHoy) : { includesTax: true }),
+        ...(copiada ? copiaDe(copiada) : { includesTax: true }),
         ...cambios,
         venueId,
         accountType,
@@ -157,7 +164,7 @@ const Formulario: React.FC<Omit<Props, 'open' | 'onOpenChange'> & { cerrar: () =
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['payment-readiness', venueId] })
-      releer()
+      queryClient.invalidateQueries({ queryKey: ['venue-pricing-structures'] })
       toast({ title: t('common:success'), description: t('venuePaymentConfig.pricingSaved') })
     },
     onError: error => {
@@ -189,7 +196,7 @@ const Formulario: React.FC<Omit<Props, 'open' | 'onOpenChange'> & { cerrar: () =
 
   const completa = TASAS.every(tasa => enPantalla(tasa) !== '') && (tarifa ? Object.keys(tecleado).length > 0 : dia !== '')
   const cuenta = { PRIMARY: 'primaryAccount', SECONDARY: 'secondaryAccount', TERTIARY: 'tertiaryAccount' }[accountType]
-  const accion = editar ? 'editPricing' : deHoy ? 'schedulePricing' : 'createPricing'
+  const accion = editar ? 'editPricing' : versionesQuery.data && !deHoy ? 'createPricing' : 'schedulePricing'
 
   const campo = (id: Campo, props: React.ComponentProps<typeof Input>, signo?: '%' | '$', ayuda?: React.ReactNode) => (
     <div className="space-y-2">
@@ -225,15 +232,37 @@ const Formulario: React.FC<Omit<Props, 'open' | 'onOpenChange'> & { cerrar: () =
     )
   }
 
+  const encabezado = (
+    <DialogHeader>
+      <DialogTitle>
+        {t(`venuePaymentConfig.${accion}`)} · {venueName && `${venueName} · `}
+        {t(`venuePaymentConfig.${cuenta}`)}
+      </DialogTitle>
+      <DialogDescription>{t('venuePaymentConfig.pricingDescription')}</DialogDescription>
+    </DialogHeader>
+  )
+  if (!versionesQuery.data || (editar && !tarifa))
+    return (
+      <>
+        {encabezado}
+        {versionesQuery.isError && !versionesQuery.data ? (
+          <AvisoDeCarga query={versionesQuery} hayDatos={false} />
+        ) : (
+          <p role="status" className="py-8 text-center text-sm text-muted-foreground">
+            {t(versionesQuery.data ? 'venuePaymentConfig.pricingGone' : 'common:loading')}
+          </p>
+        )}
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={cerrar}>
+            {t('common:close')}
+          </Button>
+        </DialogFooter>
+      </>
+    )
+
   return (
     <>
-      <DialogHeader>
-        <DialogTitle>
-          {t(`venuePaymentConfig.${accion}`)} · {venueName && `${venueName} · `}
-          {t(`venuePaymentConfig.${cuenta}`)}
-        </DialogTitle>
-        <DialogDescription>{t('venuePaymentConfig.pricingDescription')}</DialogDescription>
-      </DialogHeader>
+      {encabezado}
 
       <form
         onSubmit={e => {
@@ -244,11 +273,11 @@ const Formulario: React.FC<Omit<Props, 'open' | 'onOpenChange'> & { cerrar: () =
       >
         {/* Apagado mientras guarda: lo que se tecleara entonces se perdería al cerrarse. */}
         <fieldset disabled={guardar.isPending} className="min-w-0 space-y-6 py-4">
-          {editar ? (
+          {editar && tarifa ? (
             <div className="space-y-1">
               <p className="text-sm font-medium">
-                {t(`venuePaymentConfig.${estados.get(editar.id) === 'programada' ? 'startsOn' : 'inEffectSince'}`, {
-                  fecha: fechaDeVigencia(editar.effectiveFrom),
+                {t(`venuePaymentConfig.${tarifa === deHoy ? 'inEffectSince' : 'startsOn'}`, {
+                  fecha: fechaDeVigencia(tarifa.effectiveFrom),
                 })}
               </p>
               <p className="text-xs text-muted-foreground">{t('venuePaymentConfig.dateIsFixed')}</p>
@@ -258,7 +287,7 @@ const Formulario: React.FC<Omit<Props, 'open' | 'onOpenChange'> & { cerrar: () =
               <Label htmlFor="effectiveFrom">
                 {t('venuePaymentConfig.effectiveFrom')} <span className="text-destructive">*</span>
               </Label>
-              <Input id="effectiveFrom" type="date" min={hoy} value={dia} onChange={e => setDia(e.target.value)} required data-autofocus />
+              <Input id="effectiveFrom" type="date" min={hoy} value={dia} onChange={e => setDia(e.target.value)} required autoFocus />
               {tarifa ? (
                 <p role="status" className="text-sm font-medium text-amber-700 dark:text-amber-300">
                   {t('venuePaymentConfig.dayTaken')}
@@ -275,7 +304,9 @@ const Formulario: React.FC<Omit<Props, 'open' | 'onOpenChange'> & { cerrar: () =
             <h3 className="text-sm font-medium">{t('venuePaymentConfig.percentageRates')}</h3>
             <div className="grid grid-cols-2 gap-4">
               {TASAS.map(tasa => (
-                <React.Fragment key={tasa}>{campo(tasa, { max: '100', required: true }, '%', margen(tasa))}</React.Fragment>
+                <React.Fragment key={tasa}>
+                  {campo(tasa, { max: '100', required: true, autoFocus: !!editar && tasa === 'debitRate' }, '%', margen(tasa))}
+                </React.Fragment>
               ))}
             </div>
           </div>

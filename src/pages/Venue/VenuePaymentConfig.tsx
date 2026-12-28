@@ -454,7 +454,7 @@ const VenuePaymentConfig: React.FC = () => {
   const [configDialogOpen, setConfigDialogOpen] = useState(false)
   const [wizardOpen, setWizardOpen] = useState(false)
   const [pricingDialogOpen, setPricingDialogOpen] = useState(false)
-  const [selectedPricing, setSelectedPricing] = useState<VenuePricingStructure | null>(null)
+  const [selectedPricing, setSelectedPricing] = useState<string | null>(null)
   const [advancedOpen, setAdvancedOpen] = useState(false)
 
   const venue = getVenueBySlug(slug!)
@@ -497,9 +497,6 @@ const VenuePaymentConfig: React.FC = () => {
   const estados = estadosDeVersiones(versiones, () => 'PRIMARY')
   // De la próxima a la última.
   const programadas = versiones.filter(v => estados.get(v.id) === 'programada').reverse()
-
-  // Sin las programadas, o si la última lectura falló, no se sabe si el día elegido ya tiene una.
-  const versionesSinLeer = isSuperadmin && (versionesQuery.data === undefined || versionesQuery.isError)
 
   // Sin estas dos lecturas no se sabe si ya hay tarifa: «Configurar Tarifas» reemplazaría la vigente.
   const tarifasSinLeer = costQuery.data === undefined || pricingQuery.data === undefined
@@ -604,8 +601,8 @@ const VenuePaymentConfig: React.FC = () => {
     }
   }
 
-  /** `null` = programar otra (o la primera). */
-  const abrirTarifas = (editar: VenuePricingStructure | null) => {
+  /** `'hoy'`, el id de una programada o `null` = programar otra (o la primera). */
+  const abrirTarifas = (editar: string | null) => {
     setSelectedPricing(editar)
     setPricingDialogOpen(true)
   }
@@ -858,13 +855,7 @@ const VenuePaymentConfig: React.FC = () => {
                     {t(`venuePaymentConfig.${primaryPricing || tarifasSinLeer ? 'scheduledFrom' : 'startsOn'}`, {
                       fecha: fechaDeVigencia(programada.effectiveFrom),
                     })}{' '}
-                    <Button
-                      variant="link"
-                      size="sm"
-                      className="h-auto p-0 underline"
-                      disabled={versionesSinLeer}
-                      onClick={() => abrirTarifas(programada)}
-                    >
+                    <Button variant="link" size="sm" className="h-auto p-0 underline" onClick={() => abrirTarifas(programada.id)}>
                       {t('venuePaymentConfig.editScheduled')}
                     </Button>
                   </p>
@@ -873,10 +864,10 @@ const VenuePaymentConfig: React.FC = () => {
             </div>
             {primaryPricing && (
               <div className="flex gap-2">
-                <Button variant="outline" size="sm" disabled={versionesSinLeer} onClick={() => abrirTarifas(primaryPricing)}>
+                <Button variant="outline" size="sm" onClick={() => abrirTarifas('hoy')}>
                   {t('venuePaymentConfig.edit')}
                 </Button>
-                <Button variant="outline" size="sm" disabled={versionesSinLeer} onClick={() => abrirTarifas(null)}>
+                <Button variant="outline" size="sm" onClick={() => abrirTarifas(null)}>
                   {t('venuePaymentConfig.scheduleAnother')}
                 </Button>
               </div>
@@ -910,7 +901,7 @@ const VenuePaymentConfig: React.FC = () => {
               <p className="text-sm text-muted-foreground mt-1 max-w-sm">
                 Define las tarifas que cobrarás a este venue para calcular tus márgenes
               </p>
-              <Button onClick={() => abrirTarifas(null)} disabled={versionesSinLeer} className="mt-4" size="sm">
+              <Button onClick={() => abrirTarifas(null)} className="mt-4" size="sm">
                 <Plus className="w-4 h-4 mr-1" />
                 Configurar Tarifas
               </Button>
@@ -1042,7 +1033,6 @@ const VenuePaymentConfig: React.FC = () => {
           onOpenChange={setPricingDialogOpen}
           venueId={venue!.id}
           accountType="PRIMARY"
-          versiones={versiones}
           editar={selectedPricing}
         />
         {positionConfirmDialog}
