@@ -37,6 +37,9 @@ const red = vi.hoisted(() => ({
   sinCuentas: false,
   /** El candado de posiciones pide confirmar la próxima vez. */
   pideConfirmar: false,
+  /** Las posiciones que manda el candado (si no, la terciaria que se vacía) y lo que se le reenvía ya confirmado. */
+  posiciones: null as any[] | null,
+  confirmado: [] as any[],
   /** El resumen de la organización no se puede leer. */
   sinRed: false,
   avisos: [] as Array<{ title?: string; description?: string; variant?: string }>,
@@ -95,7 +98,8 @@ vi.mock('@/services/paymentProvider.service', () => {
   }
 })
 vi.mock('@/services/superadmin-organizations.service', () => ({
-  setOrganizationPaymentConfig: async () => {
+  setOrganizationPaymentConfig: async (_org: string, d: any) => {
+    red.confirmado.push(d.positionConfirmations)
     if (red.pideConfirmar) {
       red.pideConfirmar = false
       throw pideConfirmar()
@@ -106,7 +110,7 @@ vi.mock('@/services/superadmin-organizations.service', () => ({
     red.llamadas.push(['setOrganizationPricing', ...a])
     return { success: true }
   },
-  getOrganizationById: async () => ({ venues: [] }),
+  getOrganizationById: async () => ({ venues: red.resumen.venues }),
 }))
 vi.mock('@/services/settlementConfiguration.service', () => ({
   getSettlementConfigurations: async ({ merchantAccountId }: any) => {
@@ -168,7 +172,7 @@ const pideConfirmar = () =>
     data: {
       code: 'CONFIRMAR_POSICION',
       details: {
-        positions: [
+        positions: red.posiciones ?? [
           {
             slot: 'TERTIARY',
             label: 'Terciaria',
@@ -283,6 +287,8 @@ beforeEach(() => {
   red.sinRed = red.sinCuentas = false
   red.cerrado = 0
   red.pideConfirmar = false
+  red.posiciones = null
+  red.confirmado.length = 0
   red.alEscribir = {}
   red.espera = red.esperaResumen = red.esperaPlazos = null
   red.proveedor = {}
@@ -904,6 +910,105 @@ it('r4 #5: «Resumen» enseña la tarifa que va a crear aunque la cuenta no teng
   expect(debito()).toBe('Débito—2.20%—') // r5 #3: no «0.00%» con un margen inventado
   await guardar()
   expect(hechas('setOrganizationPricing')[0][2]).toMatchObject({ debitRate: expect.closeTo(0.022, 10) })
+})
+
+// hz:a2645786:D5: el candado contesta con la tarifa de HOY, y la capturada se escribe después: se confirmaba 2.20 % y quedaba 3.70 %.
+describe('Wizard de Pagos · la tarifa que se confirma es la que va a quedar', () => {
+  const posicion = (slot: string, debitRate: number | null, extra: Record<string, unknown> = {}) => ({
+    slot,
+    label: slot === 'PRIMARY' ? 'Principal' : 'Secundaria',
+    accountChanges: true,
+    currentAccount: { id: 'acc-1', name: 'Cuenta 1', providerCode: 'BLUMON' },
+    nextAccount: { id: 'acc-2', name: 'Cuenta 2', providerCode: 'BLUMON' },
+    pricing: debitRate && {
+      id: `org-${slot}`,
+      source: 'organization',
+      effectiveFrom: '2026-01-01T18:00:00.000Z',
+      debitRate,
+      creditRate: 0.018,
+      amexRate: 0.03,
+      internationalRate: 0.03,
+      includesTax: false,
+      taxRate: 0.16,
+      fixedFeePerTransaction: null,
+      monthlyServiceFee: null,
+    },
+    pricingFingerprint: `huella-${slot}`,
+    venuesWithOwnRate: { total: 0, sample: [] },
+    inheritingTerminals: { total: 0, byBrand: {}, losingAccount: 0 },
+    needs: { previousAccountId: true, nextAccountId: false, rate: true, inheritingTerminals: false },
+    problems: ['FALTA_TARIFA'],
+    ...extra,
+  })
+  const capturaDebito = async (valor: string) => {
+    await ir('Pricing')
+    fireEvent.change(screen.getAllByRole('spinbutton')[0], { target: { value: valor } })
+  }
+  /** Toca «Guardar» y devuelve el diálogo que pide confirmar. */
+  const pregunta = async (...posiciones: unknown[]) => {
+    red.pideConfirmar = true
+    red.posiciones = posiciones
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Guardar/ }))
+    })
+    return (await screen.findByText('Confirma el cambio de cuenta')).closest('[role=dialog]') as HTMLElement
+  }
+  const confirma = async () => {
+    fireEvent.click(screen.getByRole('checkbox', { name: 'La tarifa es la correcta' }))
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('position-confirm-ok'))
+    })
+    await waitFor(() => expect(red.avisos.map(a => a.title)).toEqual(['Configuración guardada']))
+  }
+
+  it('si se cambió en el mismo guardado, enseña la capturada (con su IVA), sólo en la principal, y confirma la misma huella', async () => {
+    await abrir()
+    await capturaDebito('3.7')
+    fireEvent.click(screen.getByRole('checkbox')) // de «más IVA» a IVA incluido
+    const dialogo = await pregunta(posicion('PRIMARY', 0.022), posicion('SECONDARY', 0.024))
+    expect(dialogo).toHaveTextContent('Débito 3.70 % · Crédito 1.80 % · Amex 3.00 % · Internacional 3.00 % · IVA incluido')
+    expect(dialogo).not.toHaveTextContent('2.20 %')
+    // El asistente no escribe la tarifa de la secundaria: sigue la del servidor.
+    expect(dialogo).toHaveTextContent('Débito 2.40 % · Crédito 1.80 % · Amex 3.00 % · Internacional 3.00 % · más IVA')
+    const hoy = new Date().toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' })
+    expect(dialogo).toHaveTextContent(`Tarifa que quedaría (de la organización, desde ${hoy})`)
+    await confirma()
+    expect(red.confirmado[1].PRIMARY).toEqual({ previousAccountId: 'acc-1', rate: { mode: 'KEEP', fingerprint: 'huella-PRIMARY' } })
+    expect(hechas('setOrganizationPricing')).toEqual([
+      ['setOrganizationPricing', 'org-1', expect.objectContaining({ debitRate: expect.closeTo(0.037, 10), includesTax: true })],
+    ])
+  })
+
+  it('si no se cambió, enseña la que manda el servidor y no escribe ninguna', async () => {
+    await abrir()
+    await ir('Pricing')
+    const dialogo = await pregunta(posicion('PRIMARY', 0.022))
+    expect(dialogo).toHaveTextContent('Débito 2.20 %')
+    expect(dialogo).toHaveTextContent('desde 1 ene 2026')
+    await confirma()
+    expect(hechas('setOrganizationPricing')).toEqual([])
+  })
+
+  it('si la organización no tenía tarifa y se va a crear, la enseña en vez de «no tiene tarifa»', async () => {
+    red.resumen.pricingStructures = []
+    await abrir()
+    await capturaDebito('3.7')
+    const dialogo = await pregunta(posicion('PRIMARY', null))
+    expect(dialogo).toHaveTextContent('Débito 3.70 %')
+    expect(dialogo).not.toHaveTextContent('no tiene tarifa')
+  })
+
+  it('si sólo cambió la de una sucursal, la de la organización sigue siendo la del servidor', async () => {
+    red.resumen.venues = [{ id: 'v-1', name: 'Sucursal Uno', slug: 'uno' }]
+    red.resumen.venuePricingStructures = [{ ...costo('propia', 2.9), accountType: 'PRIMARY', venueId: 'v-1' }]
+    await abrir()
+    await ir('Sucursales')
+    fireEvent.change((await screen.findAllByRole('spinbutton'))[0], { target: { value: '3.7' } })
+    const dialogo = await pregunta(posicion('PRIMARY', 0.022, { venuesWithOwnRate: { total: 1, sample: [{ venueId: 'v-1', venueName: 'Sucursal Uno' }] } }))
+    expect(dialogo).toHaveTextContent('Débito 2.20 %')
+    expect(dialogo).not.toHaveTextContent('3.70 %')
+    expect(dialogo).toHaveTextContent('tienen su propia tarifa en esta posición y la conservan: Sucursal Uno')
+  })
 })
 
 // Codex r2: «Guardar» espera a que todo esté leído, y mientras guarda no se mueve nada.

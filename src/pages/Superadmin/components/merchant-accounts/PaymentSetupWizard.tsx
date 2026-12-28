@@ -692,6 +692,25 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
           ? plazosAhora.filter((p, i) => !mismoPlazo(p, plazosPorTarjeta(plazosAntes.datos)[i]))
           : []
 
+        // 4 (abajo). La tarifa de la organización: sólo si cambió contra la vigente cargada; si no había, sólo si la persona vio
+        // el paso (D18: antes se cerraba y se volvía a crear idéntica en cada «Guardar», o nacía la de default sin que nadie la viera).
+        // Se decide aquí porque el diálogo del paso 1 enseña ésta, no la que está por reemplazarse (hz:a2645786:D5).
+        const pricingData = state.pricing.PRIMARY
+        const tarifaAntes = leido.tarifaOrg
+        const escribeTarifa = pricingData && (tarifaAntes ? !mismaTarifa(pricingData, tarifaAntes) : vio('pricing'))
+        const tarifaNueva = escribeTarifa && {
+          debitRate: pricingData.debitRate / 100,
+          creditRate: pricingData.creditRate / 100,
+          amexRate: pricingData.amexRate / 100,
+          internationalRate: pricingData.internationalRate / 100,
+          // Propaga el flag de IVA: VenuePricingStep lo setea al togglear
+          // el checkbox "+ IVA". null/undefined → backend lo persiste como
+          // null (legacy) y no aplica tax al calcular fees.
+          includesTax: pricingData.includesTax ?? null,
+          fixedFeePerTransaction: pricingData.fixedFeePerTransaction,
+          monthlyServiceFee: pricingData.monthlyServiceFee,
+        }
+
         // Si otra persona (u otra ventana) cambió algo desde que se leyó, no se escribe nada: el formulario manda registros
         // completos y le regresaría lo suyo (Codex r4 #2 y #3).
         const nadieLoCambio = async () => {
@@ -729,6 +748,10 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
           },
           // The accounts this screen shows are the org config it loaded.
           seenAtFill.current,
+          // Sólo la principal: es la única tarifa de organización que escribe el asistente.
+          tarifaNueva
+            ? { newRates: { PRIMARY: { ...tarifaNueva, source: 'organization', effectiveFrom: new Date().toISOString() } } }
+            : undefined,
         )
 
         // 2. Batch assign terminals for ALL configured merchants + reconcile orphans
@@ -822,26 +845,13 @@ export const PaymentSetupWizard: React.FC<PaymentSetupWizardProps> = ({ open, on
           }
         }
 
-        // 4. Create org-level pricing structure — sólo si cambió contra la vigente cargada; si no había, sólo si la persona vio
-        // el paso (D18: antes se cerraba y se volvía a crear idéntica en cada «Guardar», o nacía la de default sin que nadie la viera).
-        const pricingData = state.pricing.PRIMARY
-        const tarifaAntes = leido.tarifaOrg
-        const escribeTarifa = pricingData && (tarifaAntes ? !mismaTarifa(pricingData, tarifaAntes) : vio('pricing'))
-        if (escribeTarifa) {
+        // 4. Create org-level pricing structure (la que se decidió arriba y enseñó el diálogo).
+        if (tarifaNueva) {
           guardando = 'la tarifa de la organización'
           await setOrganizationPricing(context.organizationId, {
             accountType: 'PRIMARY',
-            debitRate: pricingData.debitRate / 100,
-            creditRate: pricingData.creditRate / 100,
-            amexRate: pricingData.amexRate / 100,
-            internationalRate: pricingData.internationalRate / 100,
-            // Propaga el flag de IVA: VenuePricingStep lo setea al togglear
-            // el checkbox "+ IVA". null/undefined → backend lo persiste como
-            // null (legacy) y no aplica tax al calcular fees.
-            includesTax: pricingData.includesTax ?? null,
-            ...(pricingData.taxRate !== undefined ? { taxRate: pricingData.taxRate } : {}),
-            fixedFeePerTransaction: pricingData.fixedFeePerTransaction,
-            monthlyServiceFee: pricingData.monthlyServiceFee,
+            ...tarifaNueva,
+            ...(pricingData?.taxRate !== undefined ? { taxRate: pricingData.taxRate } : {}),
             effectiveFrom: new Date().toISOString(),
             // Por si este formulario se quedó viejo: si en el servidor ya está igual, no la cierra para crear otra idéntica.
             skipIfUnchanged: true,
