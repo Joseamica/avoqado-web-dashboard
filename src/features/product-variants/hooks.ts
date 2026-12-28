@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query'
 import { useCallback } from 'react'
+import { useConVieja } from '@/lib/lecturaVieja'
 import * as svc from '@/services/productGroups.service'
 import type { Paged } from '@/types/productGroup'
 import { productGroupKeys } from './queryKeys'
@@ -72,14 +73,18 @@ export function useShopifyProposals(venueId: string | null | undefined, enabled:
 }
 
 export function useOptionLibrary(venueId: string | null | undefined, enabled: boolean) {
-  return useInfiniteQuery({
-    queryKey: productGroupKeys.optionLibrary(venueId ?? ''),
-    queryFn: ({ pageParam }) => svc.listOptionLibrary(venueId!, { page: pageParam, pageSize: 25 }),
-    initialPageParam: 1,
-    getNextPageParam: siguiente,
-    enabled: !!venueId && enabled,
-    ...CONSULTA,
-  })
+  const queryKey = productGroupKeys.optionLibrary(venueId ?? '')
+  return useConVieja(
+    useInfiniteQuery({
+      queryKey,
+      queryFn: ({ pageParam }) => svc.listOptionLibrary(venueId!, { page: pageParam, pageSize: 25 }),
+      initialPageParam: 1,
+      getNextPageParam: siguiente,
+      enabled: !!venueId && enabled,
+      ...CONSULTA,
+    }),
+    queryKey,
+  )
 }
 
 /**

@@ -1,8 +1,8 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCurrentVenue } from './use-current-venue'
 import { conCancelarEnPausa } from './staffPayPausa'
+import { marcarViejas, useConVieja } from '@/lib/lecturaVieja'
 import { rhService } from '@/services/rh.service'
-import { olvidarLoViejo, releerSinQuitar } from '@/lib/releer'
 
 export const rhKeys = {
   all: (venueId?: string | null) => ['rh', venueId] as const,
@@ -21,11 +21,13 @@ const pesado = { staleTime: 30_000, retry: 1, refetchOnWindowFocus: false } as c
 
 export function usePositions(o: { includeArchived?: boolean; limit?: number; offset?: number } = {}, enabled = true) {
   const { venueId } = useCurrentVenue()
-  return useQuery({ queryKey: rhKeys.positions(venueId, o), queryFn: () => rhService.positions(venueId!, o), enabled: !!venueId && enabled, ...pesado })
+  const queryKey = rhKeys.positions(venueId, o)
+  return useConVieja(useQuery({ queryKey, queryFn: () => rhService.positions(venueId!, o), enabled: !!venueId && enabled, ...pesado }), queryKey)
 }
 export function usePositionSuggestions(enabled = true) {
   const { venueId } = useCurrentVenue()
-  return useQuery({ queryKey: rhKeys.suggestions(venueId), queryFn: () => rhService.suggestions(venueId!), enabled: !!venueId && enabled, ...pesado })
+  const queryKey = rhKeys.suggestions(venueId)
+  return useConVieja(useQuery({ queryKey, queryFn: () => rhService.suggestions(venueId!), enabled: !!venueId && enabled, ...pesado }), queryKey)
 }
 export function useStaffAssignments(staffId?: string, page = 0) {
   const { venueId } = useCurrentVenue()
@@ -39,24 +41,12 @@ export function usePayOverview(staffId?: string, enabled = true) {
 /**
  * Un puesto nuevo, editado o archivado, o una asignación, cambia lo que leen las pantallas de RH (`['rh', sede]`), la lista
  * del equipo (`['team-members', sede, …]`, que trae `currentAssignments`) y la ficha (`['team-member', sede, miembro]`,
- * TeamId.tsx): se refrescan las tres y sólo de ESTA sede.
+ * TeamId.tsx): se refrescan las tres y sólo de ESTA sede. No se espera: la ventana se cierra y lo de atrás queda `vieja` hasta que llega.
  */
-const lecturasDeRh = (venueId: string | null) => [{ queryKey: rhKeys.all(venueId) }, { queryKey: ['team-members', venueId] }, { queryKey: ['team-member', venueId] }]
-/** Si tarda, se quita lo de RH; la ficha de la persona no: sostiene la página, y quitarla la desmonta entera. */
-async function releerRh(qc: QueryClient, venueId: string | null) {
-  await releerSinQuitar(qc, ...lecturasDeRh(venueId))
-  olvidarLoViejo(qc, { queryKey: rhKeys.all(venueId) })
-}
 function useInvalidarRh() {
   const qc = useQueryClient()
   const { venueId } = useCurrentVenue()
-  return () => releerRh(qc, venueId)
-}
-/** Asignar, cambiar y terminar: al fallar también se relee, pero sin quitar lo de atrás (el diálogo sigue abierto con lo escrito). */
-function useReleerAlTerminar() {
-  const qc = useQueryClient()
-  const { venueId } = useCurrentVenue()
-  return (_datos: unknown, error: unknown) => (error ? releerSinQuitar(qc, ...lecturasDeRh(venueId)) : releerRh(qc, venueId))
+  return () => marcarViejas(qc, { queryKey: rhKeys.all(venueId) }, { queryKey: ['team-members', venueId] }, { queryKey: ['team-member', venueId] })
 }
 /**
  * Activar, desactivar o dar de baja a una persona cambia cuántas personas vigentes tiene cada puesto (los chips de Personas y
@@ -83,26 +73,26 @@ export function useUpdatePosition() {
   return conCancelarEnPausa(mutacion, qc, mutationKey)
 }
 export function useArchivePosition() {
-  const { venueId } = useCurrentVenue(); const qc = useQueryClient()
+  const { venueId } = useCurrentVenue(); const qc = useQueryClient(); const inv = useInvalidarRh()
   const mutationKey = [...rhKeys.all(venueId), 'archive-position']
-  const mutacion = useMutation({ mutationKey, mutationFn: (id: string) => rhService.archivePosition(venueId!, id), onSuccess: () => releerSinQuitar(qc, ...lecturasDeRh(venueId)) })
+  const mutacion = useMutation({ mutationKey, mutationFn: (id: string) => rhService.archivePosition(venueId!, id), onSuccess: inv })
   return conCancelarEnPausa(mutacion, qc, mutationKey)
 }
 export function useAssignPosition() {
-  const { venueId } = useCurrentVenue(); const qc = useQueryClient(); const alTerminar = useReleerAlTerminar()
+  const { venueId } = useCurrentVenue(); const qc = useQueryClient(); const inv = useInvalidarRh()
   const mutationKey = [...rhKeys.all(venueId), 'assign']
-  const mutacion = useMutation({ mutationKey, mutationFn: (v: { staffId: string; body: Parameters<typeof rhService.assign>[2] }) => rhService.assign(venueId!, v.staffId, v.body), onSettled: alTerminar })
+  const mutacion = useMutation({ mutationKey, mutationFn: (v: { staffId: string; body: Parameters<typeof rhService.assign>[2] }) => rhService.assign(venueId!, v.staffId, v.body), onSettled: inv })
   return conCancelarEnPausa(mutacion, qc, mutationKey)
 }
 export function useChangeAssignment() {
-  const { venueId } = useCurrentVenue(); const qc = useQueryClient(); const alTerminar = useReleerAlTerminar()
+  const { venueId } = useCurrentVenue(); const qc = useQueryClient(); const inv = useInvalidarRh()
   const mutationKey = [...rhKeys.all(venueId), 'change']
-  const mutacion = useMutation({ mutationKey, mutationFn: (v: { assignmentId: string; body: Parameters<typeof rhService.change>[2] }) => rhService.change(venueId!, v.assignmentId, v.body), onSettled: alTerminar })
+  const mutacion = useMutation({ mutationKey, mutationFn: (v: { assignmentId: string; body: Parameters<typeof rhService.change>[2] }) => rhService.change(venueId!, v.assignmentId, v.body), onSettled: inv })
   return conCancelarEnPausa(mutacion, qc, mutationKey)
 }
 export function useEndAssignment() {
-  const { venueId } = useCurrentVenue(); const qc = useQueryClient(); const alTerminar = useReleerAlTerminar()
+  const { venueId } = useCurrentVenue(); const qc = useQueryClient(); const inv = useInvalidarRh()
   const mutationKey = [...rhKeys.all(venueId), 'end']
-  const mutacion = useMutation({ mutationKey, mutationFn: (v: { assignmentId: string; fecha?: string }) => rhService.end(venueId!, v.assignmentId, v.fecha), onSettled: alTerminar })
+  const mutacion = useMutation({ mutationKey, mutationFn: (v: { assignmentId: string; fecha?: string }) => rhService.end(venueId!, v.assignmentId, v.fecha), onSettled: inv })
   return conCancelarEnPausa(mutacion, qc, mutationKey)
 }

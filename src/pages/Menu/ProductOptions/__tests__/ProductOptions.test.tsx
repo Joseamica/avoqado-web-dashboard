@@ -194,20 +194,29 @@ describe('ProductOptions — la biblioteca de opciones', () => {
     expect(screen.queryByRole('button', { name: 'biblioteca.nueva' })).not.toBeInTheDocument()
   })
 
-  // hz:fefe1a4f:D4 (Codex r7 #8): se cerraba antes de releer; reabrirla con la lista vieja y guardar borraba la talla recién agregada (el PUT reemplaza todas).
-  it('🔴 al guardar, la ventana espera a que la lista ya traiga lo guardado', async () => {
+  // hz:fefe1a4f:D4 (Codex r7 #8): reabrirla con la lista de antes y guardar borraba la talla recién agregada (el PUT reemplaza todas).
+  it('🔴 al guardar la ventana se cierra, y la opción de antes no se puede abrir hasta que llega la nueva', async () => {
     let soltar: (v: unknown) => void = () => undefined
     pintar()
     fireEvent.click(await screen.findByText('Talla'))
-    const nombre = await screen.findByLabelText('biblioteca.nombre')
-    fireEvent.change(nombre, { target: { value: 'Tallas' } })
+    fireEvent.change(await screen.findByLabelText('biblioteca.nombre'), { target: { value: 'Tallas' } })
     svc.listOptionLibrary.mockReturnValue(new Promise(r => (soltar = r)))
     fireEvent.click(screen.getByText('biblioteca.guardar'))
-    await waitFor(() => expect(svc.listOptionLibrary).toHaveBeenCalledTimes(2))
-    expect(screen.getByLabelText('biblioteca.nombre')).toBeInTheDocument()
-    soltar(pagina([opcion('o1', 'Tallas', ['S', 'M'])]))
     await waitFor(() => expect(screen.queryByLabelText('biblioteca.nombre')).not.toBeInTheDocument())
-    expect(await screen.findByText('Tallas')).toBeInTheDocument()
+    expect(svc.listOptionLibrary).toHaveBeenCalledTimes(2)
+    expect(screen.getByText('Talla').closest('button')).toBeDisabled()
+    soltar(pagina([opcion('o1', 'Tallas', ['S', 'M'])]))
+    expect((await screen.findByText('Tallas')).closest('button')).toBeEnabled()
+  })
+
+  it('🔴 con la lista de antes tampoco se piden más páginas: la primera seguiría siendo la vieja y ya no se sabría', async () => {
+    svc.listOptionLibrary.mockResolvedValue(pagina([opcion('o1', 'Talla', ['S'])], 40))
+    pintar()
+    fireEvent.click(await screen.findByText('Talla'))
+    svc.listOptionLibrary.mockReturnValue(new Promise(() => undefined))
+    fireEvent.click(await screen.findByText('biblioteca.guardar'))
+    await waitFor(() => expect(screen.queryByLabelText('biblioteca.nombre')).not.toBeInTheDocument())
+    expect(screen.getByRole('button', { name: /^biblioteca\.cargarMas/ })).toBeDisabled()
   })
 
   it('un error al guardar se avisa en español y la lista se vuelve a leer (el primer intento pudo aplicarse)', async () => {

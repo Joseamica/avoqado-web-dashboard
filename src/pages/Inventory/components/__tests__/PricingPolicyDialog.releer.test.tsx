@@ -1,7 +1,7 @@
 // hz:fefe1a4f:D4 (Codex r7 #3): si la política guardada tardaba en releerse, la ventana reabría con la de antes y la nueva llegaba encima de lo que el dueño
 // estaba escribiendo. Y la tabla de atrás nunca se releía: se pedía con una llave que nadie lee.
 import { useState } from 'react'
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { PricingPolicyDialog } from '../PricingPolicyDialog'
@@ -27,38 +27,61 @@ function Pantalla() {
     </>
   )
 }
+const pintar = () => {
+  const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={cliente}>
+      <Pantalla />
+    </QueryClientProvider>,
+  )
+  return cliente
+}
+const guardar = () => fireEvent.click(screen.getByRole('button', { name: 'save' }))
 beforeEach(() => vi.clearAllMocks())
 
 describe('guardar la política de precio con la relectura lenta', () => {
-  it('🔴 a los 10 s cierra; al reabrir espera la nueva en vez de enseñar la de antes, y la tabla también se relee', async () => {
+  it('🔴 cierra al guardar; al reabrir espera la nueva en vez de enseñar la de antes, y la tabla también se relee', async () => {
     let llega: (v: unknown) => void = () => undefined
-    m.leer.mockResolvedValueOnce(politica(40)).mockReturnValueOnce(new Promise(() => undefined)).mockReturnValue(new Promise(r => (llega = r)))
+    m.leer.mockResolvedValueOnce(politica(40)).mockReturnValue(new Promise(r => (llega = r)))
     m.tabla.mockResolvedValueOnce('vieja').mockResolvedValue('nueva')
     m.guardar.mockResolvedValue({ data: {} })
-    render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <Pantalla />
-      </QueryClientProvider>,
-    )
+    pintar()
     expect(await screen.findByDisplayValue('40')).toBeInTheDocument()
-    vi.useFakeTimers()
-    try {
-      fireEvent.click(screen.getByRole('button', { name: 'save' }))
-      await act(() => vi.advanceTimersByTimeAsync(9_000))
-      expect(screen.getByRole('dialog')).toBeInTheDocument()
-      expect(screen.getByText('tabla nueva')).toBeInTheDocument()
-      await act(() => vi.advanceTimersByTimeAsync(1_500))
-      expect(screen.queryByRole('dialog')).toBeNull()
-      fireEvent.click(screen.getByText('otra vez'))
-      await act(() => vi.advanceTimersByTimeAsync(100))
-      expect(screen.getByRole('dialog')).toBeInTheDocument()
-      expect(screen.queryByDisplayValue('40')).toBeNull()
-      expect(screen.queryByRole('button', { name: 'save' })).toBeNull()
-      await act(async () => llega(politica(45)))
-      await act(() => vi.advanceTimersByTimeAsync(100))
-      expect(screen.getByDisplayValue('45')).toBeInTheDocument()
-    } finally {
-      vi.useRealTimers()
-    }
+    guardar()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(await screen.findByText('tabla nueva')).toBeInTheDocument()
+    fireEvent.click(screen.getByText('otra vez'))
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(screen.queryByDisplayValue('40')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'save' })).toBeNull()
+    await act(async () => llega(politica(45)))
+    expect(await screen.findByDisplayValue('45')).toBeInTheDocument()
+  })
+
+  it('🔴 lo que ya se está escribiendo no se pisa si llega otra lectura', async () => {
+    m.leer.mockResolvedValueOnce(politica(40)).mockResolvedValue(politica(45))
+    m.tabla.mockResolvedValue('nueva')
+    const cliente = pintar()
+    fireEvent.change(await screen.findByDisplayValue('40'), { target: { value: '99' } })
+    await act(async () => cliente.invalidateQueries({ queryKey: ['pricing-policy', 'v1'] }))
+    expect(m.leer).toHaveBeenCalledTimes(2)
+    expect(screen.getByDisplayValue('99')).toBeInTheDocument()
+  })
+
+  it('🔴 si al reabrir no se puede leer, no enseña la de antes: lo dice y ofrece reintentar', async () => {
+    m.leer.mockResolvedValueOnce(politica(40)).mockRejectedValue(new Error('Network Error'))
+    m.tabla.mockResolvedValue('nueva')
+    m.guardar.mockResolvedValue({ data: {} })
+    pintar()
+    await screen.findByDisplayValue('40')
+    guardar()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    fireEvent.click(screen.getByText('otra vez'))
+    const reintentar = await screen.findByRole('button', { name: 'retry' })
+    expect(screen.queryByDisplayValue('40')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'save' })).toBeNull()
+    m.leer.mockResolvedValue(politica(45))
+    fireEvent.click(reintentar)
+    expect(await screen.findByDisplayValue('45')).toBeInTheDocument()
   })
 })

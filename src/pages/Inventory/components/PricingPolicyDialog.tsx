@@ -1,6 +1,6 @@
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { falloDeCarga } from '@/lib/falloDeCarga'
-import { releer } from '@/lib/releer'
+import { marcarViejas } from '@/lib/lecturaVieja'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -15,7 +15,7 @@ import { pricingApi, type CreatePricingPolicyDto, type PricingPolicy, type Updat
 import { Currency } from '@/utils/currency'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertCircle, Loader2, TrendingDown, TrendingUp } from 'lucide-react'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 
@@ -115,9 +115,18 @@ export function PricingPolicyDialog({ open, onOpenChange, product }: PricingPoli
     retry: false, // Don't retry on failure since we handle expected errors
   })
 
-  // Reset form when dialog opens or existing policy changes
+  // El formulario se llena UNA vez por apertura, con una lectura al día (hz:fefe1a4f:D4): con la de antes de guardar, la nueva llegaba encima de lo que
+  // se estaba escribiendo.
+  const [llenoCon, setLlenoCon] = useState<string | null>(null)
+  const [estabaAbierta, setEstabaAbierta] = useState(open)
+  if (open !== estabaAbierta) {
+    setEstabaAbierta(open)
+    if (open) setLlenoCon(null)
+  }
+  const alDia = policyQuery.isSuccess && policyQuery.fetchStatus === 'idle'
   useEffect(() => {
-    if (open && product) {
+    if (open && product && alDia && llenoCon !== product.id) {
+      setLlenoCon(product.id)
       if (existingPolicy) {
         reset({
           pricingStrategy: existingPolicy.pricingStrategy,
@@ -134,7 +143,7 @@ export function PricingPolicyDialog({ open, onOpenChange, product }: PricingPoli
         })
       }
     }
-  }, [open, product, existingPolicy, reset])
+  }, [open, product, existingPolicy, reset, alDia, llenoCon])
 
   // Create/Update mutation
   const saveMutation = useMutation({
@@ -158,9 +167,8 @@ export function PricingPolicyDialog({ open, onOpenChange, product }: PricingPoli
         return pricingApi.createPolicy(venueId, product.id, payload as CreatePricingPolicyDto)
       }
     },
-    onSuccess: async () => {
-      // Se espera antes de cerrar: al reabrirla con la política vieja, la nueva llegaría encima de lo que se está escribiendo (hz:fefe1a4f:D4).
-      await releer(queryClient, { queryKey: ['products-with-recipes', venueId] }, { queryKey: ['pricing-policy', venueId, product?.id] })
+    onSuccess: () => {
+      marcarViejas(queryClient, { queryKey: ['products-with-recipes', venueId] }, { queryKey: ['pricing-policy', venueId, product?.id] })
       toast({
         title: existingPolicy ? t('pricing.messages.policyUpdated') : t('pricing.messages.policyCreated'),
         variant: 'default',
@@ -182,8 +190,8 @@ export function PricingPolicyDialog({ open, onOpenChange, product }: PricingPoli
 
   if (!product) return null
 
-  // `null` es «no tiene política» (404); `undefined`, que no se ha leído: guardar crearía una encima de la que ya tenga.
-  if (existingPolicy === undefined) {
+  // `null` es «no tiene política» (404). Sin leerla, guardar crearía una encima de la que ya tenga.
+  if (llenoCon !== product.id) {
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">

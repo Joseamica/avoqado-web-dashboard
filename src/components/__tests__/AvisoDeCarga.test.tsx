@@ -1,5 +1,5 @@
 /** El aviso común de lista que no cargó: qué dice y qué salidas ofrece. */
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
 const estables = vi.hoisted(() => {
@@ -8,7 +8,7 @@ const estables = vi.hoisted(() => {
 })
 vi.mock('react-i18next', () => ({ useTranslation: () => estables.i18n }))
 
-import { AvisoDeCarga } from '../AvisoDeCarga'
+import { Actualizando, AvisoDeCarga } from '../AvisoDeCarga'
 import type { EstadoDeCarga } from '@/lib/falloDeCarga'
 
 const consulta = (extra: Partial<EstadoDeCarga> = {}): EstadoDeCarga => ({
@@ -55,5 +55,38 @@ describe('AvisoDeCarga', () => {
     rerender(<AvisoDeCarga query={consulta()} hayDatos={false} volverAlInicio={volver} />)
     fireEvent.click(screen.getByRole('button', { name: 'loadFailure.backToFirstPage' }))
     expect(volver).toHaveBeenCalledTimes(1)
+  })
+})
+
+// hz:fefe1a4f:D4: tras guardar, lo de atrás queda a la vista con sus botones apagados hasta que se relee: si tarda, se dice por qué.
+describe('Actualizando', () => {
+  const alDia = { isError: false, isFetching: false, error: null }
+  it('🔴 si lo viejo tarda en releerse lo dice; una relectura rápida no parpadea', () => {
+    vi.useFakeTimers()
+    try {
+      const { rerender } = render(<Actualizando query={consulta({ ...alDia, isFetching: true, vieja: true })} />)
+      act(() => void vi.advanceTimersByTime(500))
+      expect(screen.queryByRole('status')).toBeNull()
+      act(() => void vi.advanceTimersByTime(500))
+      expect(screen.getByRole('status')).toHaveTextContent('updating')
+      rerender(<Actualizando query={consulta(alDia)} />)
+      expect(screen.queryByRole('status')).toBeNull()
+      // La siguiente vuelve a esperar antes de decirlo.
+      rerender(<Actualizando query={consulta({ ...alDia, isFetching: true, vieja: true })} />)
+      expect(screen.queryByRole('status')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('una relectura normal, sin que nada se haya guardado, no dice nada', () => {
+    vi.useFakeTimers()
+    try {
+      render(<Actualizando query={consulta({ ...alDia, isFetching: true, vieja: false })} />)
+      act(() => void vi.advanceTimersByTime(5_000))
+      expect(screen.queryByRole('status')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

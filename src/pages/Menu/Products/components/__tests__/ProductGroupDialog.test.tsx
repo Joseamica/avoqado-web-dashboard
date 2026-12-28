@@ -228,6 +228,23 @@ describe('ProductGroupDialog', () => {
     expect(screen.getByLabelText('variantesTabla.activa')).toBeDisabled()
   })
 
+  it('🔴 mientras se mandan los precios la ventana no se cierra: descartar a la mitad dejaba salir los que faltaban (hz:fefe1a4f:D4)', async () => {
+    let contestar: (v: unknown) => void = () => undefined
+    menu.updateProduct.mockReturnValue(new Promise(listo => (contestar = listo)))
+    const onClose = vi.fn()
+    pintar('g1', onClose)
+    fireEvent.change(await screen.findByLabelText('variantesTabla.precio'), { target: { value: '249' } })
+    fireEvent.click(screen.getByRole('button', { name: 'variantesTabla.guardar' }))
+    await waitFor(() => expect(screen.getByTestId('cerrar-familia')).toBeDisabled())
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    expect(screen.queryByText('agrupar.descartar.titulo')).not.toBeInTheDocument()
+
+    // Ya guardó: aunque la relectura tarde, se puede cerrar.
+    grupos.getProductGroup.mockReturnValue(new Promise(() => {}))
+    contestar({})
+    await waitFor(() => expect(screen.getByTestId('cerrar-familia')).toBeEnabled())
+  })
+
   it('🔴 Codex N1 en la tabla: tocar sólo el SKU de un renglón no revierte el precio que otra persona cambió', async () => {
     const { qc } = pintar()
     fireEvent.change(await screen.findByLabelText('variantesTabla.sku'), { target: { value: 'PL-S-1' } })

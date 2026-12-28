@@ -2,7 +2,9 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Actualizando, BotonReintentar } from '@/components/AvisoDeCarga'
 import { useAccess } from '@/hooks/use-access'
+import { falloDeCarga } from '@/lib/falloDeCarga'
 import { cn } from '@/lib/utils'
 import { useStaffPayAccess, useStaffPayAssignments, useStaffPayLevels } from '@/hooks/useStaffPay'
 import { AsignarNivelModal } from '@/pages/StaffPay/components/AsignarNivelModal'
@@ -31,6 +33,11 @@ export function NivelDePagoSection({ staffId, staffName, className }: Props) {
 
   if (!on) return null
 
+  // Sin leer no se afirma «sin nivel»; y si falla al releer, lo que ya se sabía sigue a la vista, sin poder cambiarse (hz:fefe1a4f:D4).
+  const lecturas = [qNiveles, qAsignaciones]
+  const sinLeer = lecturas.some(q => q.data === undefined)
+  const caidas = lecturas.filter(q => falloDeCarga(q))
+  const vieja = lecturas.some(q => q.vieja)
   const niveles = qNiveles.data ?? []
   const actual = (qAsignaciones.data ?? []).find(a => a.staffId === staffId)
   const activos = niveles.filter(n => !n.archivedAt)
@@ -53,16 +60,18 @@ export function NivelDePagoSection({ staffId, staffName, className }: Props) {
   return (
     <section className={cn('rounded-lg border border-input p-4 space-y-3', className)} data-tour="member-pay-level">
       <h3 className="font-semibold">{t('member.title')}</h3>
-      {qNiveles.isLoading || qAsignaciones.isLoading ? (
-        <Skeleton className="h-10 w-48" />
-      ) : qNiveles.isError || qAsignaciones.isError ? (
-        <p className="text-sm text-muted-foreground" role="alert">
-          {t('member.loadError')}
-        </p>
+      {caidas.length > 0 && (
+        <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground" role="alert">
+          <span>{t('member.loadError')}</span>
+          <BotonReintentar query={{ ...caidas[0], refetch: () => caidas.forEach(q => void q.refetch()) }} />
+        </div>
+      )}
+      {sinLeer ? (
+        caidas.length === 0 && <Skeleton className="h-10 w-48" />
       ) : (
         <div className="flex flex-wrap items-center gap-3">
           {aqui ? (
-            <Select value={actual?.payLevelId ?? ''} onValueChange={elegir} disabled={activos.length === 0 || falta}>
+            <Select value={actual?.payLevelId ?? ''} onValueChange={elegir} disabled={activos.length === 0 || falta || vieja}>
               <SelectTrigger className="w-56 cursor-pointer" aria-label={t('member.title')}>
                 <SelectValue placeholder={t('who.noLevel')} />
               </SelectTrigger>
@@ -82,6 +91,7 @@ export function NivelDePagoSection({ staffId, staffName, className }: Props) {
               {t('who.since')} {formatCalendarDate(actual.effectiveFrom.slice(0, 10))}
             </span>
           )}
+          <Actualizando query={qAsignaciones} className="text-xs" />
           {puedeCambiar && activos.length === 0 && <p className="text-sm text-muted-foreground w-full">{t('who.needLevels')}</p>}
           {falta && <p className="text-xs text-muted-foreground w-full">{t('orgConfigPermission')}</p>}
         </div>

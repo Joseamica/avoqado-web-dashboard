@@ -9,8 +9,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useAccess } from '@/hooks/use-access'
 import { useToast } from '@/hooks/use-toast'
-import { useClosePeriod, useClosePreview, useOlvidarPagoViejo, useStaffPaySedes } from '@/hooks/useStaffPay'
-import { conTope } from '@/lib/releer'
+import { useClosePeriod, useClosePreview, useMarcarPagoViejo, useStaffPaySedes } from '@/hooks/useStaffPay'
+import { conTope } from '@/lib/lecturaVieja'
 import { cn } from '@/lib/utils'
 import { useVenueDateTime } from '@/utils/datetime'
 import type { Bloqueo, ResultadoCierreDto, SedeEnPagoAlPersonalDto } from '@/types/staffPay'
@@ -51,7 +51,7 @@ export function CerrarPeriodoModal({ open, fecha, etiqueta, onOpenChange, onCerr
   // `vistaEnPausa`: sin red la vista previa espera a la red (TanStack la deja EN PAUSA, sin datos ni error) y se calcula sola al volver.
   const { data: p, isLoading, isError, error, isFetching, isPaused: vistaEnPausa, refetch } = useClosePreview(open ? fecha : null)
   const cerrar = useClosePeriod()
-  const olvidarLoViejo = useOlvidarPagoViejo()
+  const marcarLoViejo = useMarcarPagoViejo()
   const [entiendo, setEntiendo] = useState(false)
   const [enviando, setEnviando] = useState(false)
   // Candado síncrono (full-testing C6): el estado no alcanza a cerrarse entre dos clics seguidos.
@@ -81,6 +81,8 @@ export function CerrarPeriodoModal({ open, fecha, etiqueta, onOpenChange, onCerr
     // Releer (sola, o con «Reintentar» al volver la red) dijo que sí se cerró: se dice y el modal se va.
     if (!incierto || !yaCerro || avisado.current) return
     avisado.current = true
+    // Al fallar el envío, el periodo de atrás se releyó y pudo salir abierto: se marca otra vez para que nadie empiece ahí un ajuste.
+    marcarLoViejo()
     toast({ title: t('close.uncertainClosed') })
     onOpenChange(false)
   }, [incierto, yaCerro]) // eslint-disable-line react-hooks/exhaustive-deps -- una vez, cuando la relectura lo confirma
@@ -171,8 +173,8 @@ export function CerrarPeriodoModal({ open, fecha, etiqueta, onOpenChange, onCerr
           cerrar.cancelarEnPausa()
           enVuelo.current = false
         }
-        // Salir con la duda: atrás no se queda el periodo como si siguiera abierto; un ajuste empezado ahí se perdería al saberse que se cerró.
-        if (incierto) olvidarLoViejo()
+        // Salir con la duda: un ajuste empezado atrás, sobre un periodo que quizá ya se cerró, se perdería al saberse.
+        if (incierto) marcarLoViejo()
         onOpenChange(false)
       }}
       // En el celular el título corto: el periodo ya lo dicen el botón de abajo y el rango de la tarjeta.

@@ -57,8 +57,8 @@ function diferida<T>() {
 }
 /** La pantalla de atrás: el reporte del periodo, que se relee junto con el cierre. */
 function DeAtras() {
-  const { data } = useStaffPayReport({ offset: 0, limit: 50 })
-  return <p>{data as unknown as string}</p>
+  const { data, vieja } = useStaffPayReport({ offset: 0, limit: 50 })
+  return <p>{`${data as unknown as string}${vieja ? ' (de antes)' : ''}`}</p>
 }
 const abrir = (onOpenChange: (o: boolean) => void = vi.fn()) =>
   render(
@@ -118,7 +118,7 @@ describe('cerrar el periodo con la respuesta perdida (C4)', () => {
   })
 
   // Codex r7 #2 y #4: la lectura que ve el periodo abierto no prueba que el cierre haya terminado, y al salir con la duda se podía empezar un ajuste ahí.
-  it('🔴 la lectura que llega después del tope no cambia lo dicho, y salir con la duda quita de la pantalla el periodo viejo', async () => {
+  it('🔴 la lectura que llega después del tope no cambia lo dicho, y salir con la duda deja marcado el periodo viejo', async () => {
     const relectura = diferida<typeof OK>()
     m.preview.mockResolvedValueOnce(OK).mockReturnValueOnce(relectura.promesa).mockReturnValue(new Promise(() => undefined))
     m.report.mockResolvedValueOnce('periodo abierto').mockReturnValue(new Promise(() => undefined))
@@ -133,13 +133,30 @@ describe('cerrar el periodo con la respuesta perdida (C4)', () => {
       expect(screen.getByText('close.uncertainOffline')).toBeInTheDocument()
       await act(async () => relectura.soltar(OK))
       expect(screen.queryByText('close.uncertainNotClosed')).toBeNull()
-      expect(screen.getByText('periodo abierto')).toBeInTheDocument()
       fireEvent.click(screen.getByRole('button', { name: 'cerrar-modal' }))
       await act(() => vi.advanceTimersByTimeAsync(10))
-      expect(screen.queryByText('periodo abierto')).toBeNull()
+      expect(screen.getByText('periodo abierto (de antes)')).toBeInTheDocument()
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  // Codex r8 #3: al fallar el envío, el periodo de atrás se releyó y salió «abierto»; si el cierre terminó después, sólo esta ventana lo sabe.
+  it('🔴 al confirmar que sí se cerró, el periodo de atrás queda marcado como viejo hasta que llega el cerrado', async () => {
+    const relectura = diferida<typeof YA_CERRADO>()
+    const reporte = diferida<string>()
+    m.preview.mockResolvedValueOnce(OK).mockReturnValueOnce(relectura.promesa)
+    m.report.mockResolvedValueOnce('abierto').mockResolvedValueOnce('abierto').mockReturnValue(reporte.promesa)
+    m.close.mockRejectedValue(sinRed())
+    abrir()
+    await waitFor(() => expect(cerrar()).toBeEnabled())
+    fireEvent.click(cerrar())
+    await waitFor(() => expect(m.report).toHaveBeenCalledTimes(2))
+    expect(await screen.findByText('abierto')).toBeInTheDocument()
+    await act(async () => relectura.soltar(YA_CERRADO))
+    expect(await screen.findByText('abierto (de antes)')).toBeInTheDocument()
+    await act(async () => reporte.soltar('cerrado'))
+    expect(await screen.findByText('cerrado')).toBeInTheDocument()
   })
 
   it('🔴 si al releer NO se cerró, lo dice y deja volver a intentar con la huella nueva', async () => {

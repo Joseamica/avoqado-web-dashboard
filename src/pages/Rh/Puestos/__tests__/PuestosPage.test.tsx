@@ -362,3 +362,28 @@ describe('PuestosPage', () => {
     expect(await screen.findByText('El nombre es obligatorio')).toBeInTheDocument()
   })
 })
+
+// hz:fefe1a4f:D4: «Editar» copia el puesto de la lista; con la de antes, guardar deshacía lo recién guardado.
+describe('la lista de puestos de antes de guardar', () => {
+  it('🔴 se ve, pero no se edita, archiva ni toma un sugerido hasta que llega la nueva', () => {
+    m.positions.mockReturnValue({ ...pagina([puesto()]), vieja: true, isFetching: true })
+    m.sugeridos.mockReturnValue({ data: { data: [{ name: 'Recepcionista', suggestedRole: 'CASHIER' }] }, vieja: true, isFetching: true })
+    const { rerender } = render(<PuestosPage />)
+    const botones = () => [/^positions\.editAria/, /^positions\.archiveAria/, /^positions\.add:/].map(name => screen.getByRole('button', { name }))
+    for (const b of botones()) expect(b).toBeDisabled()
+    expect(screen.getByText('Mesero')).toBeInTheDocument()
+    m.positions.mockReturnValue(pagina([puesto()]))
+    m.sugeridos.mockReturnValue({ data: { data: [{ name: 'Recepcionista', suggestedRole: 'CASHIER' }] } })
+    rerender(<PuestosPage />)
+    for (const b of botones()) expect(b).toBeEnabled()
+  })
+  it('🔴 si no se pudo releer, los puestos siguen a la vista con el aviso y «Reintentar»', () => {
+    const refetch = vi.fn()
+    m.positions.mockReturnValue({ ...pagina([puesto()]), vieja: true, isError: true, refetch })
+    render(<PuestosPage />)
+    expect(screen.getByText('Mesero')).toBeInTheDocument()
+    expect(screen.getByText('positions.loadError')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'positions.retry' }))
+    expect(refetch).toHaveBeenCalledTimes(1)
+  })
+})

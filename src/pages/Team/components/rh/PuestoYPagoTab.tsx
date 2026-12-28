@@ -10,6 +10,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { Actualizando } from '@/components/AvisoDeCarga'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -23,6 +24,7 @@ import { AvisoSinConexion } from '@/pages/StaffPay/components/AvisoSinConexion'
 import { hoyEnSede } from '@/pages/StaffPay/hoyEnSede'
 import { textoDelServidor } from '@/utils/apiError'
 import { useVenueDateTime } from '@/utils/datetime'
+import type { EstadoDeCarga } from '@/lib/falloDeCarga'
 import type { Asignacion, Puesto } from '@/types/rh'
 import { AsignarPuestoDialog, AvisoIndependiente, CampoFecha, ErrorConReintento } from './AsignarPuestoDialog'
 import { CambiarAsignacionDialog } from './CambiarAsignacionDialog'
@@ -73,6 +75,8 @@ interface Props {
    * Se refrescan con la ficha (`['team-member', sede]`) tras asignar, cambiar o terminar.
    */
   vigentes: Asignacion[]
+  /** La lectura de la ficha: con la de antes de guardar no se asigna, cambia ni termina nada (la ventana copia el puesto que se ve; hz:fefe1a4f:D4). */
+  lectura: EstadoDeCarga
   /** Nombre de la sede: la ficha es de una sede y sus puestos también. */
   sede: string
   rolActual: string
@@ -83,7 +87,7 @@ interface Props {
 }
 
 /** Pestaña «Puesto y pago» (spec RH §6). Sólo se monta fuera de marca blanca: ahí todo /rh responde 403. */
-export function PuestoYPagoTab({ staffId, vigentes, sede, rolActual, onCambiarRol, children }: Props) {
+export function PuestoYPagoTab({ staffId, vigentes, lectura, sede, rolActual, onCambiarRol, children }: Props) {
   const { t } = useTranslation('rh')
   const { toast } = useToast()
   const { venueTimezone, formatCalendarDate } = useVenueDateTime()
@@ -150,9 +154,12 @@ export function PuestoYPagoTab({ staffId, vigentes, sede, rolActual, onCambiarRo
       {/* ─── Puestos vigentes ─── */}
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-base font-semibold">{t('profile.current')}</h2>
+          <div className="flex flex-wrap items-center gap-x-3">
+            <h2 className="text-base font-semibold">{t('profile.current')}</h2>
+            <Actualizando query={lectura} />
+          </div>
           <PermissionGate permission="teams:update">
-            <Button className="h-11 cursor-pointer" onClick={() => setAsignando(++clave.current)} data-tour="rh-profile-assign-btn">
+            <Button className="h-11 cursor-pointer" disabled={lectura.vieja} onClick={() => setAsignando(++clave.current)} data-tour="rh-profile-assign-btn">
               <Plus className="h-4 w-4" />
               {t('profile.assign')}
             </Button>
@@ -204,6 +211,7 @@ export function PuestoYPagoTab({ staffId, vigentes, sede, rolActual, onCambiarRo
                         variant="outline"
                         className="h-11 cursor-pointer"
                         aria-label={t('profile.changeAria', { name: a.positionName })}
+                        disabled={lectura.vieja}
                         onClick={() => setCambiando({ clave: ++clave.current, asignacion: a })}
                       >
                         {t('profile.change')}
@@ -212,6 +220,7 @@ export function PuestoYPagoTab({ staffId, vigentes, sede, rolActual, onCambiarRo
                         variant="outline"
                         className="h-11 cursor-pointer"
                         aria-label={t('profile.endAria', { name: a.positionName })}
+                        disabled={lectura.vieja}
                         onClick={() => abrirTerminar(a)}
                       >
                         {t('profile.end')}

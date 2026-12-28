@@ -27,7 +27,7 @@ vi.mock('../useNombreSede', () => ({ useNombreSede: () => (id: string) => (id ==
 vi.mock('@/hooks/useStaffPay', () => ({
   useClosePreview: () => m.preview(),
   useClosePeriod: () => ({ mutateAsync: m.close, isPending: false }),
-  useOlvidarPagoViejo: () => () => undefined,
+  useMarcarPagoViejo: () => () => undefined,
   useStaffPaySedes: (enabled?: boolean) => m.sedes(enabled),
 }))
 // El diálogo de E3c tiene sus propias pruebas: aquí sólo importa con qué sede y en qué modo se abre.
