@@ -17,6 +17,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useDebounce } from '@/hooks/useDebounce'
 import { useToast } from '@/hooks/use-toast'
+import { sinRespuestaClara } from '@/lib/sinRespuestaClara'
 import { getOrganizationVenues } from '@/services/organization.service'
 import {
   assignOrgTerminalMerchants,
@@ -396,11 +397,20 @@ export default function OrganizationTerminals() {
 
   const remoteActivationMutation = useMutation({
     mutationFn: (terminalId: string) => sendOrgTerminalRemoteActivation(orgId!, terminalId),
-    onSuccess: () => {
+    // También si falló: pudo quedar activada y perderse la respuesta (hz:4c6cc82a:D13).
+    onSettled: () => {
       invalidateTerminals()
-      toast({ title: t('terminals.toast.remoteActivationSent') })
+      queryClient.invalidateQueries({ queryKey: ['org-terminal', orgId] }) // el cajón, si no viene en esta página de la lista
     },
-    onError: avisaElRechazo,
+    onSuccess: data => toast({ title: t('terminals.toast.remoteActivationSent'), description: data?.message, duration: 15_000 }),
+    onError: err =>
+      sinRespuestaClara(err)
+        ? toast({
+            title: t('terminals.toast.remoteActivationUnknown'),
+            description: t('terminals.toast.remoteActivationUnknownDesc'),
+            duration: 15_000,
+          })
+        : avisaElRechazo(err),
   })
 
   const commandMutation = useMutation({
@@ -694,6 +704,7 @@ export default function OrganizationTerminals() {
             }
             onGenerateActivationCode={terminal => activationCodeMutation.mutate(terminal.id)}
             onRemoteActivate={terminal => remoteActivationMutation.mutate(terminal.id)}
+            isRemoteActivateBusy={remoteActivationMutation.isPending}
             // La condición va DENTRO: una terminal dada de alta a mano que nunca se conectó no
             // tiene `deviceUid` ni sesiones que cerrar, y ahí el botón avisa en vez de fallar.
             onRevokeSessions={t2 => {

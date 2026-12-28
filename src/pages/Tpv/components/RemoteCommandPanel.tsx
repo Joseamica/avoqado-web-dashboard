@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { isAxiosError } from 'axios'
 import {
   AlertTriangle,
   Archive,
@@ -48,6 +49,7 @@ import { PermissionGate } from '@/components/PermissionGate'
 import { LIVE_ACTION_BLOCK_TEXT, type LiveActionBlock } from '../deviceListPresentation'
 import { PERMISOS_DEL_PANEL_DE_COMANDOS } from './permisosDelPanelDeComandos'
 import { useAccess } from '@/hooks/use-access'
+import { sinRespuestaClara } from '@/lib/sinRespuestaClara'
 import { sendTpvCommand } from '@/services/tpv.service'
 import { terminalAPI, AppUpdate } from '@/services/superadmin-terminals.service'
 import {
@@ -268,16 +270,19 @@ function RemoteCommandPanelContent({
       }
       return terminalAPI.sendRemoteActivation(targetTerminalId)
     },
-    onSuccess: (_, variables) => {
-      toast({
-        title: t('commands.remoteActivateSent'),
-        description: t('commands.remoteActivateSentDesc'),
-      })
-      // Invalidate TPV data to refresh activation status
+    // También si falló: pudo quedar activada y perderse la respuesta (hz:4c6cc82a:D13).
+    onSettled: (_data, _error, variables) => {
       queryClient.invalidateQueries({ queryKey: ['tpv', variables.venueId, variables.terminalId] })
       queryClient.invalidateQueries({ queryKey: ['superadmin-terminal', variables.terminalId] })
     },
+    onSuccess: data => {
+      toast({ title: t('commands.remoteActivateSent'), description: data.message, duration: 15_000 })
+    },
     onError: (error: Error & { response?: { data?: { message?: string } } }) => {
+      if (isAxiosError(error) && sinRespuestaClara(error)) {
+        toast({ title: t('commands.remoteActivateUnknown'), description: t('commands.remoteActivateUnknownDesc'), duration: 15_000 })
+        return
+      }
       toast({
         title: t('commands.error'),
         description: error.response?.data?.message || error.message,
@@ -821,13 +826,10 @@ function RemoteCommandPanelContent({
                     <TooltipTrigger asChild>
                       <Button
                         variant="outline"
-                        className={`w-full justify-start p-3 h-auto ${
-                          isOnline
-                            ? 'border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-700 dark:border-amber-700 dark:bg-amber-900/20 dark:hover:bg-amber-900/30 dark:text-amber-400'
-                            : 'border-border bg-muted/50 text-muted-foreground'
-                        }`}
+                        className="w-full justify-start p-3 h-auto border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-700 dark:border-amber-700 dark:bg-amber-900/20 dark:hover:bg-amber-900/30 dark:text-amber-400"
                         onClick={() => setRemoteActivateDialog({ open: true })}
-                        disabled={!isOnline || remoteActivateMutation.isPending}
+                        // Aunque no conecte: una que nunca se ha activado no late (hz:4c6cc82a:D13).
+                        disabled={remoteActivateMutation.isPending}
                       >
                         <div className="flex items-center space-x-3 w-full">
                           {remoteActivateMutation.isPending ? (
@@ -839,15 +841,13 @@ function RemoteCommandPanelContent({
                             <p className="text-sm font-medium">
                               {remoteActivateMutation.isPending ? t('commands.sending') : t('commands.remoteActivate')}
                             </p>
-                            <p className="text-xs opacity-80">
-                              {isOnline ? t('commands.remoteActivateDesc') : t('commands.remoteActivateRequiresOnline')}
-                            </p>
+                            <p className="text-xs opacity-80">{t('commands.remoteActivateDesc')}</p>
                           </div>
                         </div>
                       </Button>
                     </TooltipTrigger>
                     <TooltipContent>
-                      <p>{isOnline ? t('commands.remoteActivateTooltip') : t('commands.remoteActivateRequiresOnline')}</p>
+                      <p>{t('commands.remoteActivateTooltip')}</p>
                     </TooltipContent>
                   </Tooltip>
                 </TooltipProvider>

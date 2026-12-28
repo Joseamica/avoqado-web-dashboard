@@ -5,17 +5,23 @@
  * apagado un botón son dos cosas distintas, y una terminal inactiva o sin activar puede estar conectada.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { AxiosError, type AxiosResponse } from 'axios'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import i18n from '@/i18n'
 import TpvId from '../TpvId'
 
-const { apiGet, sesion } = vi.hoisted(() => ({ apiGet: vi.fn(), sesion: { role: 'OWNER' } }))
+const { apiGet, apiPost, avisos, sesion } = vi.hoisted(() => ({
+  apiGet: vi.fn(),
+  apiPost: vi.fn(),
+  avisos: [] as { title?: string; description?: string; variant?: string }[],
+  sesion: { role: 'OWNER' },
+}))
 
-vi.mock('@/api', () => ({ default: { get: apiGet, post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() } }))
+vi.mock('@/api', () => ({ default: { get: apiGet, post: apiPost, put: vi.fn(), patch: vi.fn(), delete: vi.fn() } }))
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: { role: sesion.role } }) }))
 vi.mock('@/context/BreadcrumbContext', () => ({
   useBreadcrumb: () => ({ setCustomSegment: () => undefined, clearCustomSegment: () => undefined }),
@@ -32,6 +38,7 @@ vi.mock('@/hooks/use-current-venue', () => ({
     fullBasePath: '/venues/test-venue',
   }),
 }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: (aviso: object) => avisos.push(aviso) }) }))
 vi.mock('../components/CommandHistoryTable', () => ({ CommandHistoryTable: () => <div /> }))
 vi.mock('../components/DisplayModeRequestControl', () => ({
   DisplayModeRequestControl: () => <div />,
@@ -104,10 +111,14 @@ async function abrirPanel(role: string, aparato: object, haceMinutos: number) {
   return within((await screen.findByRole('button', { name: 'Forzar Actualización' })).closest<HTMLElement>('[data-state=active]')!)
 }
 
+const fallo = (status: number, data: object) =>
+  new AxiosError(`Request failed with status code ${status}`, undefined, undefined, undefined, { status, data } as AxiosResponse)
+
 const boton = (name: string | RegExp) => screen.getByRole('button', { name })
 
 describe('«Comandos Remotos» separa «no conecta» de «está inactiva» (hz:4c6cc82a:D7)', () => {
   beforeEach(async () => {
+    avisos.length = 0
     await i18n.changeLanguage('es')
   })
 
@@ -149,12 +160,54 @@ describe('«Comandos Remotos» separa «no conecta» de «está inactiva» (hz:4
     expect(screen.queryByRole('button', { name: /Activar Remotamente|Instalar Versión/ })).not.toBeInTheDocument()
   })
 
-  it('SUPERADMIN · por activar y sin conexión: «Activar Remotamente» apagado y dice que la enciendan', async () => {
-    const panel = await abrirPanel('SUPERADMIN', POR_ACTIVAR, 60)
-    expect(boton(/Activar Remotamente/)).toBeDisabled()
-    expect(boton(/Activar Remotamente/)).toHaveTextContent(ENCIENDELA)
+  // Una que nunca se ha activado no late: pedir que conecte dejaba el botón apagado justo en las que lo necesitan (hz:4c6cc82a:D13).
+  it.each([
+    ['nunca se ha encendido', { ...POR_ACTIVAR, lastHeartbeat: null }],
+    ['registrada a mano', { status: 'INACTIVE', activatedAt: null }],
+  ])('🔴 SUPERADMIN · por activar y sin conexión (%s): «Activar Remotamente» se puede tocar', async (_caso, aparato) => {
+    const panel = await abrirPanel('SUPERADMIN', aparato, 60)
+    expect(boton(/Activar Remotamente/)).toBeEnabled()
+    expect(boton(/Activar Remotamente/)).not.toHaveTextContent(ENCIENDELA)
+    expect(boton('Forzar Actualización')).toBeDisabled()
     expect(boton(/Instalar Versión/)).toHaveTextContent(APAGADA)
     expect(panel.getByText('Sin conexión')).toBeInTheDocument()
+  })
+
+  describe('🔴 «Activar Remotamente» dice lo que de verdad pasó (hz:4c6cc82a:D13)', () => {
+    const activar = async () => {
+      await abrirPanel('SUPERADMIN', POR_ACTIVAR, 60)
+      apiGet.mockClear()
+      await userEvent.click(boton(/Activar Remotamente/))
+      expect(screen.getByRole('alertdialog')).not.toHaveTextContent(ENCIENDELA)
+      await userEvent.click(boton('Activar Ahora'))
+      await waitFor(() => expect(avisos).toHaveLength(1))
+    }
+    const releida = () => apiGet.mock.calls.some(([ruta]) => ruta.includes('/tpv/device-1'))
+
+    it('contestó: su mensaje, tal cual', async () => {
+      apiPost.mockResolvedValue({ data: { data: { message: 'Terminal activada. En cuanto se encienda con internet, pide el PIN.' } } })
+      await activar()
+      expect(avisos[0]).toMatchObject({ description: 'Terminal activada. En cuanto se encienda con internet, pide el PIN.' })
+      expect(releida()).toBe(true)
+    })
+
+    it.each([
+      ['sin respuesta', new AxiosError('Network Error')],
+      ['con un 500', fallo(500, { message: 'Internal Server Error' })],
+    ])('%s: no se sabe si quedó, y la ficha se vuelve a leer', async (_caso, error) => {
+      apiPost.mockRejectedValue(error)
+      await activar()
+      expect(avisos[0].title).toBe('No sabemos si quedó activada')
+      expect(avisos[0].description).toMatch(/no se activa dos veces/)
+      expect(releida()).toBe(true)
+    })
+
+    it('la rechazó: su motivo, y la ficha se vuelve a leer', async () => {
+      apiPost.mockRejectedValue(fallo(400, { message: 'Esta terminal ya está activada.' }))
+      await activar()
+      expect(avisos[0]).toMatchObject({ description: 'Esta terminal ya está activada.', variant: 'destructive' })
+      expect(releida()).toBe(true)
+    })
   })
 
   it.each([

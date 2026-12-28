@@ -727,7 +727,9 @@
       "deleted": "Terminal eliminada exitosamente",
       "alreadyGone": "Esa terminal ya no está en la lista",
       "activationCodeGenerated": "Código de activación generado",
-      "remoteActivationSent": "Comando de activación remota enviado",
+      "remoteActivationSent": "Activación remota",
+      "remoteActivationUnknown": "No sabemos si quedó activada",
+      "remoteActivationUnknownDesc": "No hubo respuesta clara del servidor. Si el botón para activarla ya no sale, sí quedó. Si sigue ahí, tócalo otra vez: no se activa dos veces.",
       "merchantsAssigned": "Comercios asignados exitosamente",
       "command": {
         "LOCK": "Comando de bloqueo enviado",

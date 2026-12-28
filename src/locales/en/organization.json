@@ -727,7 +727,9 @@
       "deleted": "Terminal deleted successfully",
       "alreadyGone": "That terminal is no longer in the list",
       "activationCodeGenerated": "Activation code generated",
-      "remoteActivationSent": "Remote activation command sent",
+      "remoteActivationSent": "Remote activation",
+      "remoteActivationUnknown": "We don't know if it was activated",
+      "remoteActivationUnknownDesc": "The server didn't give a clear answer. If the button to activate it is gone, it worked. If it's still there, tap it again: it won't be activated twice.",
       "merchantsAssigned": "Merchants assigned successfully",
       "command": {
         "LOCK": "Lock command sent",

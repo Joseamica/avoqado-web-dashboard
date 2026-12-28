@@ -63,6 +63,7 @@ interface OrgTerminalDrawerProps {
   /** Open the standalone "give a person access" dialog for this terminal's venue (OWNER only). */
   onGrantAccess?: (terminal: OrgTerminal) => void
   isLockUnlockBusy?: boolean
+  isRemoteActivateBusy?: boolean
 }
 
 export function OrgTerminalDrawer({
@@ -81,6 +82,7 @@ export function OrgTerminalDrawer({
   onMigrate,
   onGrantAccess,
   isLockUnlockBusy,
+  isRemoteActivateBusy,
 }: OrgTerminalDrawerProps) {
   const { t, i18n } = useTranslation('organization')
   const { formatDateTime } = useVenueDateTime()
@@ -239,7 +241,13 @@ export function OrgTerminalDrawer({
               </Button>
             ) : null}
             {canOfferActivation(terminal) && supportsCommand(TpvCommandType.REMOTE_ACTIVATE) && onRemoteActivate && (
-              <Button variant="outline" size="sm" className="h-8 gap-1.5" onClick={() => onRemoteActivate(terminal)}>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 gap-1.5"
+                disabled={isRemoteActivateBusy}
+                onClick={() => onRemoteActivate(terminal)}
+              >
                 <Zap className="h-3.5 w-3.5" />
                 {t('terminals.actions.remoteActivate', { defaultValue: 'Activar' })}
               </Button>
