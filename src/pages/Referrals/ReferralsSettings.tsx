@@ -37,6 +37,7 @@ import RecentReferralsTable from './components/RecentReferralsTable'
 import TierRewardSummary from './components/TierRewardSummary'
 import TierRewardEditor from './components/TierRewardEditor'
 import ProgramBasicsEditor from './components/ProgramBasicsEditor'
+import ReferralMessages from './components/ReferralMessages'
 import type { TierRewardInput } from '@/types/referrals'
 
 // ─── Defaults de la PRIMERA activación (Mindform PDF reference values) ───────
@@ -527,6 +528,8 @@ export default function ReferralsSettings() {
                 </div>
               </div>
             </GlassCard>
+
+            <ReferralMessages venueId={venueId!} config={config} />
           </div>
 
           {/* RIGHT: summary metrics */}
