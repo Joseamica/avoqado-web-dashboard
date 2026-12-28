@@ -156,7 +156,7 @@ export function ChangeCategoryDialog({ open, onOpenChange, orgId, venueId, prese
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="max-w-2xl sm:max-h-none sm:overflow-visible">
         <DialogHeader>
           <DialogTitle>Cambiar Categoría</DialogTitle>
           <DialogDescription>
