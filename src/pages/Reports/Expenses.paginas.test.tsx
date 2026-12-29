@@ -2,7 +2,7 @@
  * Con más de 200 gastos en el mes se llega a todos, y las tarjetas suman todos (hz:5c5a6715:D5). Antes se veían 200 y se sumaban 200, sin decirlo.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, expect, it, vi } from 'vitest'
@@ -156,4 +156,11 @@ it('un «bajar» que llega justo al empezar la relectura no la cancela', async (
   alBajar() // la pantalla todavía no se entera de que se está releyendo
   expect(await screen.findByText('Proveedor a2')).toBeInTheDocument()
   expect(screen.queryByText('Proveedor a')).not.toBeInTheDocument()
+})
+
+it('🔴 si se guardó un gasto y la lista todavía es la de antes, dice «Actualizando…»', async () => {
+  vi.mocked(api.get).mockResolvedValueOnce(pagina(['a'], null)).mockReturnValue(new Promise(() => {}))
+  await abrir()
+  act(() => void cliente.invalidateQueries({ queryKey: ['expenses'] }))
+  expect(await screen.findByText('updating', {}, { timeout: 2000 })).toBeInTheDocument()
 })

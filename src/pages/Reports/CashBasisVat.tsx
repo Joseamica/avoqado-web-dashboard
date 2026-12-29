@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
-import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { Actualizando, AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { AccountingErrorState } from '@/components/accounting/AccountingErrorState'
 import { mensajeDelMes } from '@/components/accounting/errorDelReporte'
 import { AvisoIvaPorTasa, IvaPorTasa } from '@/components/accounting/IvaPorTasa'
@@ -18,8 +18,9 @@ import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { useIvaCashflow } from '@/hooks/useIvaCashflow'
 import { useDiot } from '@/hooks/useExpenses'
-import type { IvaCashflowResponse } from '@/services/fiscal/ivaFlujo.service'
-import type { DiotResponse, DiotRow } from '@/services/fiscal/expense.service'
+import { useLecturasViejas } from '@/lib/lecturaVieja'
+import { ivaCashflowKeys, type IvaCashflowResponse } from '@/services/fiscal/ivaFlujo.service'
+import { expenseKeys, type DiotResponse, type DiotRow } from '@/services/fiscal/expense.service'
 import { mesFiscal } from '@/lib/diasDeNegocio'
 import { Currency } from '@/utils/currency'
 
@@ -88,6 +89,9 @@ function CashBasisVatInner() {
 
   const query = useIvaCashflow(period, { enabled: hasAccess })
   const diotQuery = useDiot(period, { enabled: hasAccess })
+  // Tras guardar un gasto o una retención, lo que se ve es de antes hasta que llega lo nuevo: se dice.
+  const ivaVieja = useLecturasViejas(ivaCashflowKeys.all)
+  const diotVieja = useLecturasViejas(expenseKeys.all)
   const data = hasAccess ? query.data : SAMPLE
   const diot = hasAccess ? diotQuery.data : SAMPLE_DIOT
   const needsFiscalSetup = hasAccess && query.data?.needsFiscalSetup
@@ -110,6 +114,7 @@ function CashBasisVatInner() {
         </div>
       </header>
 
+      <Actualizando query={ivaVieja.vieja ? ivaVieja : diotVieja} />
       {query.data !== undefined && <AvisoDeCarga query={query} hayDatos />}
       {query.data === undefined && hasAccess && !falloDeCarga(query) ? (
         <Skeleton className="h-80 rounded-2xl" />

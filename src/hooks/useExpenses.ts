@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
 import { useCurrentVenue } from '@/hooks/use-current-venue'
@@ -19,16 +19,15 @@ import {
 import { ivaCashflowKeys } from '@/services/fiscal/ivaFlujo.service'
 
 /**
- * Vuelve a pedir estos reportes. Primero se cancela lo que venía en camino, que traería lo de antes y quedaría como bueno. Va en
- * `onSettled`, también si falla: otra persona pudo guardarlo, o se perdió la respuesta (hz:5c5a6715:D1).
+ * Un gasto cambió: se vuelven a pedir la lista, la DIOT y el IVA del mes, siempre juntos. Primero se cancela lo que venía en camino,
+ * que traería lo de antes y quedaría como bueno. Va en `onSettled`, también si falla: otra persona pudo registrarlo o pagarlo, o se
+ * perdió la respuesta (hz:5c5a6715:D1).
  */
-export async function volverAPedir(queryClient: QueryClient, llaves: readonly QueryKey[]) {
+async function refrescarGastos(queryClient: QueryClient) {
+  const llaves = [expenseKeys.all, ivaCashflowKeys.all]
   await Promise.all(llaves.map(queryKey => queryClient.cancelQueries({ queryKey })))
   llaves.forEach(queryKey => queryClient.invalidateQueries({ queryKey }))
 }
-
-/** Un gasto cambió: la lista, la DIOT y el IVA del mes, siempre juntos. */
-const refrescarGastos = (queryClient: QueryClient) => volverAPedir(queryClient, [expenseKeys.all, ivaCashflowKeys.all])
 
 /** Buzón de gastos del venue activo, por páginas. `enabled:false` desde el teaser (paywall). */
 export function useExpenses(filters: { period?: string; paymentStatus?: ExpensePaymentStatus; proveedorRfc?: string } = {}, options?: { enabled?: boolean }) {

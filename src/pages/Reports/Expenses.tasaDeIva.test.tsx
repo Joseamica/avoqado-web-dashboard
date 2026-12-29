@@ -318,6 +318,16 @@ describe('Registrar gasto · a qué tasa se compró', () => {
     expect(guardar()).toBeEnabled()
   })
 
+  it.each([
+    ['16 %', '1500.034', 240.01],
+    ['8 % (frontera)', '1000.064', 80.01],
+  ])('🔴 …igual con una sola tasa: %s', async (tasa, subtotal, iva) => {
+    const user = await abrir(subtotal)
+    if (tasa !== '16 %') await elegir(user, 'Tasa de IVA', tasa)
+    expect(campo('IVA')).toHaveValue(iva)
+    expect(guardar()).toBeEnabled()
+  })
+
   it('🔴 una base con tres decimales se redondea como en el XML', async () => {
     const user = await abrir('1993.48')
     await elegir(user, 'Tasa de IVA', 'Varias tasas')

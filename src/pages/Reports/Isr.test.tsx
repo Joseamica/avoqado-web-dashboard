@@ -1,10 +1,11 @@
+import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import i18next from 'i18next'
 import { MemoryRouter } from 'react-router-dom'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useIsrProvisional } from '@/hooks/useIsr'
-import type { IsrProvisionalResponse } from '@/services/fiscal/isr.service'
+import { isrKeys, type IsrProvisionalResponse } from '@/services/fiscal/isr.service'
 import Isr from './Isr'
 import en from '@/locales/en/reports.json'
 import es from '@/locales/es/reports.json'
@@ -72,11 +73,13 @@ vi.mock('@/hooks/useFiscalLoss', () => ({
 }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => {} }) }))
 
+const cliente = new QueryClient()
 const pantalla = () =>
   render(
     <MemoryRouter>
       <Isr />
     </MemoryRouter>,
+    { wrapper: ({ children }) => <QueryClientProvider client={cliente}>{children}</QueryClientProvider> },
   )
 
 describe('Isr · los dos errores del reporte (fallo 2 de la ronda 7; Codex r6 R6-2)', () => {
@@ -484,5 +487,17 @@ describe('Isr · sociedad en régimen general (D18b)', () => {
     expect(screen.getByText('isr.deduccionesAcum')).toBeInTheDocument()
     expect(screen.queryByText('isr.costoVentasAcum')).not.toBeInTheDocument()
     expect(screen.queryByText('isr.costoVentasHint')).not.toBeInTheDocument()
+  })
+
+  it('🔴 si se guardó una retención y el ISR todavía es el de antes, dice «Actualizando…»', async () => {
+    conRespuesta({ isError: false, error: null, data: SOCIEDAD })
+    const queryKey = isrKeys.byPeriod('v1', '2026-12', 'RESICO')
+    cliente.setQueryData(queryKey, {})
+    const soltar = new QueryObserver(cliente, { queryKey, queryFn: () => new Promise(() => {}), staleTime: Infinity }).subscribe(() => {})
+    pantalla()
+    expect(screen.queryByText('updating')).not.toBeInTheDocument()
+    act(() => void cliente.invalidateQueries({ queryKey }))
+    expect(await screen.findByText('updating', {}, { timeout: 2000 })).toBeInTheDocument()
+    soltar()
   })
 })

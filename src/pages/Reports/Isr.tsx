@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { AlertTriangle, HandCoins, Info, Landmark, Percent, Receipt, TrendingDown } from 'lucide-react'
 
-import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { Actualizando, AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -20,7 +20,8 @@ import { avisoDeTarjetasDelIsr } from './avisoTarjetasIsr'
 import { useSalesRetention, useSetSalesRetention } from '@/hooks/useSalesRetention'
 import { useFiscalLoss, useSetFiscalLoss } from '@/hooks/useFiscalLoss'
 import { useToast } from '@/hooks/use-toast'
-import { codigoSinNumero, periodoSinCoeficiente, type IsrProvisionalResponse, type IsrRegime } from '@/services/fiscal/isr.service'
+import { useLecturasViejas } from '@/lib/lecturaVieja'
+import { codigoSinNumero, isrKeys, periodoSinCoeficiente, type IsrProvisionalResponse, type IsrRegime } from '@/services/fiscal/isr.service'
 import { mesFiscal } from '@/lib/diasDeNegocio'
 import { Currency } from '@/utils/currency'
 import { cn } from '@/lib/utils'
@@ -67,8 +68,8 @@ export function RetencionCard({ period, enabled, sociedad }: { period: string; e
   const [isr, setIsr] = useState<number | undefined>(undefined)
   const [iva, setIva] = useState<number | undefined>(undefined)
   const [note, setNote] = useState('')
-  // Sin la lectura, lo que se guarde serían ceros encima de lo real: el SERVIDOR reemplaza.
-  const lecturaLista = query.data !== undefined
+  // Sin la lectura, o con una de antes del último guardado, lo que se guarde borraría lo real: el SERVIDOR reemplaza los dos importes.
+  const lecturaLista = query.data !== undefined && !query.vieja
 
   // Hidrata desde el servidor al llegar el dato / cambiar de periodo.
   useEffect(() => {
@@ -101,7 +102,8 @@ export function RetencionCard({ period, enabled, sociedad }: { period: string; e
           <h2 className="text-sm font-semibold text-foreground">{t('isr.retencion.title')}</h2>
         </div>
         <p className="text-xs text-muted-foreground">{t(sociedad ? 'isr.retencion.descriptionSociedad' : 'isr.retencion.description')}</p>
-        <AvisoDeCarga query={query} hayDatos={lecturaLista} />
+        <Actualizando query={query} />
+        <AvisoDeCarga query={query} hayDatos={query.data !== undefined} />
 
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1">
@@ -388,6 +390,7 @@ function IsrInner() {
   const [regime, setRegime] = useState<IsrRegime>('RESICO')
 
   const query = useIsrProvisional(period, regime, { enabled: hasAccess })
+  const isrViejo = useLecturasViejas(isrKeys.all)
   const data = hasAccess ? query.data : SAMPLE
   const avisoTarjetas = data ? avisoDeTarjetasDelIsr(data, t) : undefined
   const needsFiscalSetup = hasAccess && query.data?.needsFiscalSetup
@@ -433,6 +436,7 @@ function IsrInner() {
         ))}
       </div>
 
+      <Actualizando query={isrViejo} />
       {query.data !== undefined && !sinNumero && <AvisoDeCarga query={query} hayDatos />}
 
       {sinNumero ? (

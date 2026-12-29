@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { useCurrentVenue } from '@/hooks/use-current-venue'
-import { volverAPedir } from '@/hooks/useExpenses'
+import { marcarViejas, useConVieja } from '@/lib/lecturaVieja'
+import { leerConPlazoTotal } from '@/lib/reintentoSinPermiso'
 import {
   getSalesRetention,
   salesRetentionKeys,
@@ -17,12 +18,15 @@ export function useSalesRetention(period: string, options?: { enabled?: boolean 
   const { venueId } = useCurrentVenue()
   const enabled = options?.enabled ?? true
 
-  return useQuery<SalesRetentionResponse>({
-    queryKey: salesRetentionKeys.byPeriod(venueId, period),
-    queryFn: () => getSalesRetention(venueId!, period),
+  const queryKey = salesRetentionKeys.byPeriod(venueId, period)
+  const query = useQuery<SalesRetentionResponse>({
+    queryKey,
+    queryFn: leerConPlazoTotal(c => getSalesRetention(venueId!, period, c)),
     enabled: !!venueId && enabled,
     staleTime: 30 * 1000,
+    retry: false, // los reintentos y el tope de 30 s son de `leerConPlazoTotal`
   })
+  return useConVieja(query, queryKey)
 }
 
 /** Alta/actualización de la retención del periodo. Vuelve a pedir ISR e IVA en flujo (ambos la restan). */
@@ -32,6 +36,7 @@ export function useSetSalesRetention() {
 
   return useMutation({
     mutationFn: (input: SetSalesRetentionInput) => setSalesRetention(venueId!, input),
-    onSettled: () => void volverAPedir(qc, [salesRetentionKeys.all, isrKeys.all, ivaCashflowKeys.all]),
+    // También si falla: se pudo perder sólo la respuesta.
+    onSettled: () => marcarViejas(qc, { queryKey: salesRetentionKeys.all }, { queryKey: isrKeys.all }, { queryKey: ivaCashflowKeys.all }),
   })
 }

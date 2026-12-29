@@ -6,6 +6,7 @@
  *   PUT /api/v1/dashboard/venues/:venueId/accounting/sales-retention   (accounting:manage)
  */
 import api from '@/api'
+import type { ConfigDeLectura } from '@/lib/reintentoSinPermiso'
 
 export interface SalesRetentionResponse {
   needsFiscalSetup: boolean
@@ -26,9 +27,10 @@ export interface SetSalesRetentionInput {
   note?: string | null
 }
 
-export async function getSalesRetention(venueId: string, period: string): Promise<SalesRetentionResponse> {
+export async function getSalesRetention(venueId: string, period: string, config?: ConfigDeLectura): Promise<SalesRetentionResponse> {
   const res = await api.get<SalesRetentionResponse>(`/api/v1/dashboard/venues/${venueId}/accounting/sales-retention`, {
     params: { period },
+    ...config,
   })
   return res.data
 }

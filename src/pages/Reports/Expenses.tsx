@@ -1,4 +1,4 @@
-import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { Actualizando, AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { falloDeCarga, reintentarCarga } from '@/lib/falloDeCarga'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -22,7 +22,8 @@ import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
 import { useExpenses, useCreateExpense, useGenerateExpensePolicies, useImportExpenseXml, useMarkExpensePaid } from '@/hooks/useExpenses'
-import { porQueNoEsDeducible, type ExpenseCategoria, type ExpenseDTO, type ExpenseMetodoPago } from '@/services/fiscal/expense.service'
+import { useLecturasViejas } from '@/lib/lecturaVieja'
+import { expenseKeys, porQueNoEsDeducible, type ExpenseCategoria, type ExpenseDTO, type ExpenseMetodoPago } from '@/services/fiscal/expense.service'
 import { hoyFiscal, mesFiscal } from '@/lib/diasDeNegocio'
 import { Currency } from '@/utils/currency'
 import { cn } from '@/lib/utils'
@@ -102,6 +103,7 @@ function ExpensesInner() {
   const [modalOpen, setModalOpen] = useState(false)
 
   const query = useExpenses({ period }, { enabled: hasAccess })
+  const listaVieja = useLecturasViejas(expenseKeys.all)
   const generateMutation = useGenerateExpensePolicies()
   const markPaidMutation = useMarkExpensePaid()
   const importMutation = useImportExpenseXml()
@@ -162,6 +164,7 @@ function ExpensesInner() {
         </div>
       </header>
 
+      <Actualizando query={listaVieja} />
       {!sinLeer && <AvisoDeCarga query={query} hayDatos />}
 
       {/* Resumen */}
@@ -379,12 +382,12 @@ function NewExpenseModal({ onClose }: { onClose: () => void }) {
   const sinIva = tasa === '0' || tasa === 'exento' || tasa === 'noCausa'
   // En gasolina una parte del IEPS no causa IVA: la base no es toda la compra y viene en la factura.
   const gasolina = categoria === 'COMBUSTIBLE' && (tasa === '16' || tasa === '8')
-  const escrito = (parte: Parte) => {
-    if (tasa === 'varias') return partes[parte]
-    if (tasa !== parte) return ''
-    return gasolina ? baseGasolina : String(comprado / 100)
+  const base = (parte: Parte) => {
+    if (tasa === 'varias') return peso(partes[parte])
+    if (gasolina && parte === 'noCausa') return Math.max(0, comprado - peso(baseGasolina))
+    if (tasa !== parte) return 0
+    return gasolina ? peso(baseGasolina) : comprado
   }
-  const base = (parte: Parte) => (gasolina && parte === 'noCausa' ? Math.max(0, comprado - peso(baseGasolina)) : peso(escrito(parte)))
   const porRepartir = comprado - PARTES.reduce((suma, parte) => suma + base(parte), 0)
   const malRepartido = Math.abs(porRepartir) >= UN_PESO
 
@@ -397,7 +400,12 @@ function NewExpenseModal({ onClose }: { onClose: () => void }) {
   // Lo que ya copió sigue a la vista aunque luego corrija sus compras; lo que no se ve no cuenta.
   const diceIva8 = tasa === 'varias' && (lasDosTasas || !!iva8Escrito)
   // Sale de lo que escribió: con más de dos decimales, la compra ya redondeada puede dar otro centavo.
-  const sugiere = (parte: '16' | '8') => Math.round((parseFloat(escrito(parte)) || 0) * Number(parte))
+  const num = (s: string) => parseFloat(s) || 0
+  const sugiere = (parte: '16' | '8') => {
+    if (tasa === 'varias') return Math.round(num(partes[parte]) * Number(parte))
+    if (tasa !== parte) return 0
+    return Math.round((gasolina ? num(baseGasolina) : Math.max(0, num(subtotal) - num(descuento) + num(ieps))) * Number(parte))
+  }
   const ivaSugerido = sugiere('16') + (diceIva8 && iva8Escrito ? peso(iva8Escrito) : sugiere('8'))
   const iva = sinIva ? '0.00' : (ivaEscrito ?? (ivaSugerido ? (ivaSugerido / 100).toFixed(2) : ''))
   const iva8 = diceIva8 ? peso(iva8Escrito) : base('8') > 0 ? peso(iva) : 0
