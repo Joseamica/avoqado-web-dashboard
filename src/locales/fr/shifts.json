@@ -173,6 +173,23 @@
     "shiftClosed": "Shift Ferme"
   },
   "drawer": {
+    "noSale": {
+      "arrivalOnly": "Heure d’arrivée de l’enregistrement",
+      "arrivedLate": "Arrivé le {{time}}",
+      "title": "« Ouvrir le tiroir » sans vente",
+      "subtitle": "Chaque fois que quelqu’un l’a touché sur votre point de vente sans rien encaisser. Cela ne dit pas si le tiroir s’est ouvert : deux appuis de suite peuvent venir d’une imprimante qui n’a pas répondu. Ne compte pas l’ouverture automatique lors d’un paiement en espèces ni celle avec la clé.",
+      "empty": "Aucun enregistrement pour l’instant. Ceux d’une caisse sans internet arrivent à la reconnexion.",
+      "total_one": "{{count}} fois au total",
+      "total_other": "{{count}} fois au total",
+      "col": {
+        "time": "Heure",
+        "by": "Qui a touché « Ouvrir le tiroir »",
+        "authorizedBy": "Autorisé par"
+      },
+      "uploadedBy": "Enregistré plus tard, avec la session de {{name}}",
+      "previous": "Page précédente",
+      "next": "Page suivante"
+    },
     "title": "Caisse physique",
     "subtitle": "Le tiroir que votre POS et votre terminal ouvrent et ferment : fonds de caisse, ventes en espèces, entrées, sorties et comptage à la clôture. Les services ci-dessus sont les ventes par service ; ici, c’est l’argent physique.",
     "now": "La caisse maintenant",
