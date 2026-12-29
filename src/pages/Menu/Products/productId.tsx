@@ -182,6 +182,7 @@ export default function ProductId() {
   const recipeData = recipeQuery.data
 
   const from = (location.state as any)?.from || '/'
+  const listasGuardadas = useRef<{ allergens?: string[]; tags?: string[] }>({})
 
   const saveProduct = useMutation({
     mutationFn: async (formValues: any) => {
@@ -214,15 +215,11 @@ export default function ProductId() {
         // Marca (hz:5fad4f26:D18): sólo si cambió; quien no usa marcas manda lo mismo que antes. `null` = quitarla.
         ...(limpiarMarca(formValues.brand) !== (data?.brand ?? null) ? { brand: limpiarMarca(formValues.brand) } : {}),
       }
-      // Alérgenos y etiquetas (hz:2cf27d4c:D1): sólo la lista que cambió. Lo que agregó y quitó ESTA persona se aplica sobre la lista de
-      // ahora: con la de cuando abrió la ficha, borraba el alérgeno que otra persona agregó mientras tanto.
-      const listas = (['allergens', 'tags'] as const).filter(l => JSON.stringify(formValues[l] ?? []) !== JSON.stringify(data?.[l] ?? []))
-      const ahora = listas.length ? await getProduct(venueId!, productId!) : null
-      for (const l of listas) {
-        const [alAbrir, elegidos, actuales]: string[][] = [data?.[l] ?? [], formValues[l] ?? [], ahora?.[l] ?? []]
-        const siguen = actuales.filter(v => elegidos.includes(v) || !alAbrir.includes(v))
-        payload[l] = [...siguen, ...elegidos.filter(v => !alAbrir.includes(v) && !siguen.includes(v))]
-      }
+      // Alérgenos y etiquetas (hz:2cf27d4c:D1): sólo la lista que cambió, completa; vacía = se quitan todos. Se compara con lo último
+      // que esta ficha guardó o leyó: con `data`, reponer uno recién quitado no se mandaba si la recarga aún no llegaba.
+      for (const lista of ['allergens', 'tags'] as const)
+        if (JSON.stringify(formValues[lista] ?? []) !== JSON.stringify(listasGuardadas.current[lista] ?? []))
+          payload[lista] = formValues[lista]
 
       // El costo por cantidad viaja si cambió. hz:7dc9092c:D19: al cambiar la forma de venta se pide de nuevo (pieza ↔ kilo), y
       // hz:fadcb147:D29: entonces viaja SIEMPRE, aunque sea el mismo número (sin él, el SERVIDOR vacía el costo viejo).
@@ -245,6 +242,7 @@ export default function ProductId() {
       return await updateProduct(venueId!, productId!, esVariante ? sinCamposDelPadre(payload) : payload)
     },
     onSuccess: async (_data, formValues: any) => {
+      listasGuardadas.current = formValues
       toast({
         title: t('products.detail.toasts.saved'),
         description: t('products.detail.toasts.savedDesc'),
@@ -457,6 +455,7 @@ export default function ProductId() {
       return
     }
     fichaAdoptada.current = data
+    listasGuardadas.current = data
 
     const categoryId = data.categoryId ?? data.category?.id ?? ''
 

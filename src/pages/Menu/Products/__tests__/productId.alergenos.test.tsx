@@ -170,16 +170,19 @@ describe('ficha de producto: alérgenos y etiquetas', () => {
     expect(payload).not.toHaveProperty('tags')
   })
 
-  it('🔴 si otra persona agregó uno mientras la ficha estaba abierta, no se lo quita: sólo cambia lo que tocó', async () => {
-    svc.getProduct.mockResolvedValue(producto({ allergens: ['leche', 'soya'], tags: ['popular'] }))
+  it('🔴 quitar uno, guardar y volver a ponerlo antes de que recargue la ficha: el segundo guardado sí lo manda', async () => {
+    svc.getProduct.mockResolvedValueOnce(producto({ allergens: ['leche'], tags: ['popular'] }))
     renderFicha()
     await screen.findByText('leche')
-    svc.getProduct.mockResolvedValue(producto({ allergens: ['leche', 'soya', 'huevo'], tags: ['popular', 'nuevo'] }))
-    await userEvent.click(screen.getByRole('button', { name: 'products.listas.quitar:soya' }))
-    await userEvent.type(await campo('allergens'), 'nuez{Enter}')
-    const payload = await guardado()
-    expect(payload.allergens).toEqual(['leche', 'huevo', 'nuez'])
-    expect(payload).not.toHaveProperty('tags')
+    svc.getProduct.mockReturnValue(new Promise(() => undefined)) // la recarga tras guardar no llega
+    await userEvent.click(screen.getByRole('button', { name: 'products.listas.quitar:leche' }))
+    expect((await guardado()).allergens).toEqual([])
+    svc.updateProduct.mockClear()
+    await userEvent.type(await campo('allergens'), 'leche{Enter}')
+    await userEvent.type(screen.getByDisplayValue('250'), '0')
+    const segundo = await guardado()
+    expect(segundo.allergens).toEqual(['leche'])
+    expect(segundo).not.toHaveProperty('tags')
   })
 
   it('🔴 lo escrito no se borra cuando llegan los modificadores, que llenaban la ficha otra vez', async () => {

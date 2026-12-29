@@ -491,6 +491,10 @@ const lista = (celda = ''): string[] | undefined => {
   return valores.length ? valores : undefined
 }
 
+/** «|» y «>» separan los modificadores en el archivo: dentro de un nombre viajan como en una dirección web («Salsa roja %7C verde»). */
+const enElArchivo = (nombre: string) => nombre.replace(/%(?=25|3E|7C)|[|>]/g, c => encodeURIComponent(c))
+const delArchivo = (nombre: string) => nombre.replace(/%(25|3E|7C)/g, c => decodeURIComponent(c))
+
 /** Los modificadores de un grupo: «Size>Small:0.00>Medium:2.00» (el primero es el nombre del grupo). El precio va tras los ÚLTIMOS dos puntos: «Extra: 2:15.00». */
 const modificadoresDelGrupo = (grupo: string) =>
   grupo
@@ -498,7 +502,9 @@ const modificadoresDelGrupo = (grupo: string) =>
     .slice(1)
     .map(mod => {
       const corte = mod.lastIndexOf(':')
-      return corte < 0 ? { nombre: mod.trim(), precio: '' } : { nombre: mod.slice(0, corte).trim(), precio: mod.slice(corte + 1).trim() }
+      return corte < 0
+        ? { nombre: delArchivo(mod.trim()), precio: '' }
+        : { nombre: delArchivo(mod.slice(0, corte).trim()), precio: mod.slice(corte + 1).trim() }
     })
 
 /**
@@ -523,7 +529,7 @@ function parseModifierGroups(modifierGroupsStr: string, modifiersStr: string): P
     }))
 
     return {
-      name: name.trim(),
+      name: delArchivo(name.trim()),
       required: requiredStr === 'required',
       allowMultiple: allowMultipleStr === 'true',
       minSelections: parseInt(minStr) || 0,
@@ -706,7 +712,7 @@ export async function exportCurrentMenu(
             .map((pmg: any) => {
               const group = modifierGroups.find(mg => mg.id === pmg.groupId)
               if (!group) return ''
-              return `${group.name}:${group.required ? 'required' : 'optional'}:${group.allowMultiple}:${group.minSelections}:${group.maxSelections || ''}`
+              return `${enElArchivo(group.name)}:${group.required ? 'required' : 'optional'}:${group.allowMultiple}:${group.minSelections}:${group.maxSelections || ''}`
             })
             .filter(Boolean)
             .join('|')
@@ -716,8 +722,10 @@ export async function exportCurrentMenu(
             .map((pmg: any) => {
               const group = modifierGroups.find(mg => mg.id === pmg.groupId)
               if (!group) return ''
-              const modifiersForGroup = group.modifiers.map((mod: any) => `${mod.name}:${Number(mod.price).toFixed(2)}`).join('>')
-              return `${group.name}>${modifiersForGroup}`
+              const modifiersForGroup = group.modifiers
+                .map((mod: any) => `${enElArchivo(mod.name)}:${Number(mod.price).toFixed(2)}`)
+                .join('>')
+              return `${enElArchivo(group.name)}>${modifiersForGroup}`
             })
             .filter(Boolean)
             .join('|')

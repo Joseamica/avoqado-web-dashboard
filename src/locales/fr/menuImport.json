@@ -8,7 +8,7 @@
     "basicButton": "Exporter Basique",
     "advancedButton": "Exporter Avancé",
     "basicDesc": "Format basique exporté",
-    "advancedDesc": "Format avancé avec tous les détails exporté",
+    "advancedDesc": "Format avancé exporté",
     "success": "Menu exporté avec succès!",
     "error": "Échec de l'exportation du menu",
     "noData": "Aucune donnée de menu à exporter",
@@ -39,8 +39,8 @@
     "merge": "Ajouter / Mettre à Jour",
     "mergeDesc": "Désactivé : ajoute les nouveaux produits et met à jour ceux que vous avez déjà, par SKU. Ceux qui ne sont pas dans votre fichier restent.",
     "replace": "Tout Remplacer",
-    "replaceDesc": "Activé : retire aussi de votre menu les produits absents de votre fichier. Cela ne peut pas être annulé.",
-    "warning": "⚠️ Les produits absents de votre fichier seront retirés de votre menu, et chaque appareil affichera de nouveau tout"
+    "replaceDesc": "Activé : retire aussi les produits et modificateurs absents de votre fichier, et supprime vos menus avec leurs horaires. Cela ne peut pas être annulé.",
+    "warning": "⚠️ Les produits et modificateurs absents de votre fichier seront retirés. Vos menus et leurs horaires seront supprimés, il ne restera qu'un seul menu avec tout, et chaque appareil affichera de nouveau tout"
   },
   "preview": {
     "title": "Aperçu",

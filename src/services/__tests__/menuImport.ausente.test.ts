@@ -168,7 +168,7 @@ describe('las columnas que no se importan se dicen todas', () => {
 describe('exportar y volver a subir los modificadores', () => {
   afterEach(() => vi.unstubAllGlobals())
 
-  it('🔴 un nombre con dos puntos conserva su nombre y su precio', () => {
+  it('🔴 un nombre con dos puntos, «|», «>» o «%» conserva su nombre y su precio', () => {
     const partes: string[] = []
     vi.stubGlobal(
       'Blob',
@@ -189,6 +189,10 @@ describe('exportar y volver a subir los modificadores', () => {
       modifiers: [
         { name: 'Extra: 2', price: 15 },
         { name: 'Salsa: roja', price: 0 },
+        { name: 'Salsa roja | verde', price: 15 },
+        { name: 'Porción > 200 g', price: 15 },
+        { name: 'Leche 2%', price: 5 },
+        { name: 'Raro %7C', price: 5 },
       ],
     }
     const producto = { id: 'p1', name: 'Latte', sku: 'LAT', price: 60, categoryId: 'c1', modifierGroups: [{ groupId: 'g1' }] }
@@ -209,6 +213,10 @@ describe('exportar y volver a subir los modificadores', () => {
         modifiers: [
           { name: 'Extra: 2', price: 15 },
           { name: 'Salsa: roja', price: 0 },
+          { name: 'Salsa roja | verde', price: 15 },
+          { name: 'Porción > 200 g', price: 15 },
+          { name: 'Leche 2%', price: 5 },
+          { name: 'Raro %7C', price: 5 },
         ],
       },
     ])
