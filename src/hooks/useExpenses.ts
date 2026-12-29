@@ -21,7 +21,8 @@ import { ivaCashflowKeys } from '@/services/fiscal/ivaFlujo.service'
 
 /**
  * Un gasto cambió: se vuelven a pedir la lista, la DIOT y el IVA del mes, siempre juntos. Primero se cancela lo que venía en camino,
- * que traería lo de antes y quedaría como bueno (hz:5c5a6715:D1, Codex r1).
+ * que traería lo de antes y quedaría como bueno. Va en `onSettled`, también si falla: otra persona pudo registrarlo o pagarlo, o se
+ * perdió la respuesta (hz:5c5a6715:D1).
  */
 async function refrescarGastos(queryClient: QueryClient) {
   const llaves = [expenseKeys.all, ivaCashflowKeys.all]
@@ -51,8 +52,8 @@ export function useCreateExpense() {
 
   return useMutation({
     mutationFn: (expense: NewExpense) => createExpense(venueId!, expense),
+    onSettled: () => void refrescarGastos(queryClient),
     onSuccess: created => {
-      void refrescarGastos(queryClient)
       toast({ title: t('expenses.toast.created') })
       // Sugerencia por monto (decisión: "sugerir, confirmar a mano"): parece inversión → invitar a Activos fijos.
       if (created.fixedAssetSuggestion) {
@@ -74,8 +75,8 @@ export function useImportExpenseXml() {
 
   return useMutation({
     mutationFn: (xml: string) => importExpenseXml(venueId!, xml),
+    onSettled: () => void refrescarGastos(queryClient),
     onSuccess: gasto => {
-      void refrescarGastos(queryClient)
       const porQue = porQueNoEsDeducible(gasto.formaPago ?? '', gasto.categoria, gasto.totalCents)
       const aviso =
         gasto.paymentStatus === 'PAID' ? porQue && `expenses.formaPago.${porQue}` : gasto.metodoPago === 'PUE' && 'expenses.toast.importedUnpaid'
@@ -132,13 +133,12 @@ export function useMarkExpensePaid() {
       if (!r.marked && !r.alreadyPaid) throw new Error(r.missingMappings.length > 0 ? t('expenses.toast.generateMapping') : '')
       return r
     },
+    onSettled: () => void refrescarGastos(queryClient),
     onSuccess: r => {
-      void refrescarGastos(queryClient)
       queryClient.invalidateQueries({ queryKey: ['journal'] })
       toast({ title: t(r.marked ? 'expenses.toast.markedPaid' : 'expenses.toast.alreadyPaid') })
     },
     onError: (err: any) => {
-      void refrescarGastos(queryClient) // pudo cambiarlo otra persona
       toast({ title: t('expenses.toast.markPaidError'), description: err?.response?.data?.message ?? err?.message ?? '', variant: 'destructive' })
     },
   })

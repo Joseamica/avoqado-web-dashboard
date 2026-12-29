@@ -39,11 +39,15 @@ it.each([
   await waitFor(() => expect(vencidas(cliente)).toEqual([true, true]))
 })
 
-it('si otra persona pagó el mismo gasto (409), se vuelven a pedir las dos, no sólo la DIOT', async () => {
-  vi.mocked(markExpensePaid).mockRejectedValue(new Error('GASTO_CAMBIO'))
+it.each([
+  ['registrar', useCreateExpense, createExpense, 'DUPLICADO'],
+  ['importar', useImportExpenseXml, importExpenseXml, 'DUPLICADO'],
+  ['marcar pagado', useMarkExpensePaid, markExpensePaid, 'GASTO_CAMBIO'],
+])('si %s falla también se vuelven a pedir: otra persona pudo registrarlo, o se perdió la respuesta', async (_accion, hook, servicio, error) => {
+  vi.mocked(servicio).mockRejectedValue(new Error(error))
   const cliente = new QueryClient()
   ;[DIOT, IVA].forEach(k => cliente.setQueryData(k, {}))
-  const result = montar(useMarkExpensePaid, cliente)
+  const result = montar(hook, cliente)
   await act(async () => void (await result.current.mutateAsync({}).catch(() => undefined)))
   await waitFor(() => expect(vencidas(cliente)).toEqual([true, true]))
 })
