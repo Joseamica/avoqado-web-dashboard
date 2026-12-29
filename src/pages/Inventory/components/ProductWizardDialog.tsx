@@ -34,6 +34,8 @@ import {
   type InventoryMethod,
   type ProductType,
   type RecipeLine,
+  type EditProductWithInventoryDto,
+  type RecetaVista,
 } from '@/services/inventory.service'
 import { getMenuCategories, getModifierGroups, IVA_QUERY_KEY, type BloqueoIva } from '@/services/menu.service'
 import {
