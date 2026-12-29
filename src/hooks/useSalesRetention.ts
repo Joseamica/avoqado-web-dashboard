@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { marcarViejas, useConVieja } from '@/lib/lecturaVieja'
@@ -33,8 +33,10 @@ export function useSalesRetention(period: string, options?: { enabled?: boolean 
 export function useSetSalesRetention() {
   const { venueId } = useCurrentVenue()
   const qc = useQueryClient()
+  const mutationKey = ['guardarRetencion', venueId]
 
-  return useMutation({
+  const mutation = useMutation({
+    mutationKey,
     mutationFn: (input: SetSalesRetentionInput) => setSalesRetention(venueId!, input),
     // También si falla: se pudo perder sólo la respuesta.
     onSettled: (guardada, _error, { period }) => {
@@ -43,4 +45,6 @@ export function useSetSalesRetention() {
       if (guardada) qc.setQueryData(salesRetentionKeys.byPeriod(venueId, period), guardada)
     },
   })
+  // Cuenta también el guardado de la tarjeta de la que salió: al regresar es otra, y editaría sobre lo de antes.
+  return { ...mutation, isPending: useIsMutating({ mutationKey }) > 0 }
 }

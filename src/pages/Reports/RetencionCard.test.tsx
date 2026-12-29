@@ -22,8 +22,9 @@ const contestan: ((d: unknown) => void)[] = []
 const lectura = (iva: number) => ({ isrRetenidoCents: 0, ivaRetenidoCents: iva, note: null, hasEntry: iva > 0 })
 
 /** Captura $80 de IVA retenido, sale de la pantalla y regresa; la lectura nueva no ha llegado. */
-async function guardaSaleYRegresa() {
+async function guardaSaleYRegresa(lecturas = 2) {
   contestan.length = 0
+  vi.mocked(getSalesRetention).mockClear()
   vi.mocked(getSalesRetention).mockImplementation(() => new Promise(r => contestan.push(r as never)))
   const cliente = new QueryClient()
   const abrir = () =>
@@ -36,7 +37,8 @@ async function guardaSaleYRegresa() {
   await act(async () => contestan[0](lectura(0)))
   fireEvent.change(campo('ivaLabel'), { target: { value: '80' } })
   fireEvent.click(guardar())
-  await waitFor(() => expect(getSalesRetention).toHaveBeenCalledTimes(2))
+  await waitFor(() => expect(getSalesRetention).toHaveBeenCalledTimes(lecturas))
+  await waitFor(() => expect(setSalesRetention).toHaveBeenCalled())
   pantalla.unmount()
   abrir()
 }
@@ -63,6 +65,17 @@ it('🔴 si se perdió la respuesta al guardar, no se edita sobre lo de antes: e
   expect(guardar()).toBeDisabled()
   expect(screen.queryByText('isr.retencion.notCaptured')).not.toBeInTheDocument()
   await act(async () => contestan[contestan.length - 1](lectura(80_00)))
+  await waitFor(() => expect(campo('ivaLabel')).toHaveValue(80))
+  await guardaSoloElIsr()
+})
+
+it('🔴 si sale y regresa mientras todavía se guarda, la tarjeta espera a que termine y enseña lo guardado', async () => {
+  let termina = (_: unknown) => {}
+  vi.mocked(setSalesRetention).mockImplementation(() => new Promise(r => (termina = r)) as never)
+  await guardaSaleYRegresa(1)
+  expect(campo('isrLabel')).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'isr.retencion.saving' })).toBeDisabled()
+  await act(async () => termina(lectura(80_00)))
   await waitFor(() => expect(campo('ivaLabel')).toHaveValue(80))
   await guardaSoloElIsr()
 })
