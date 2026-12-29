@@ -20,6 +20,7 @@ import { getModifierGroups } from '@/services/menu.service'
 import { Loader2, Search, RefreshCw, Plus, Package, ChevronDown, X, ArrowUpDown, ArrowUp, ArrowDown } from 'lucide-react'
 import { Currency } from '@/utils/currency'
 import { ScrollArea } from '@/components/ui/scroll-area'
+import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { QuickCreateRawMaterialSheet } from './QuickCreateRawMaterialSheet'
 import { FilterPill } from '@/components/filters/FilterPill'
@@ -113,6 +114,7 @@ export function AddIngredientDialog({ open, onOpenChange, product, mode, onAddTe
   const [selectedRawMaterial, setSelectedRawMaterial] = useState<RawMaterial | null>(null)
   const [quickCreateOpen, setQuickCreateOpen] = useState(false)
   const [advancedOpen, setAdvancedOpen] = useState(false)
+  const [faltaGrupo, setFaltaGrupo] = useState(false)
   const [categoryFilter, setCategoryFilter] = useState<string[]>([])
   const [sortBy, setSortBy] = useState<'name-asc' | 'name-desc' | 'price-asc' | 'price-desc'>('name-asc')
 
@@ -199,7 +201,7 @@ export function AddIngredientDialog({ open, onOpenChange, product, mode, onAddTe
   }, [categoryFilter, t])
 
   // Fetch modifier groups for variable ingredient linking
-  const { data: modifierGroups, isLoading: modifierGroupsLoading } = useQuery({
+  const gruposQuery = useQuery({
     queryKey: ['modifier-groups', venueId],
     queryFn: async () => {
       const response = await getModifierGroups(venueId)
@@ -207,6 +209,8 @@ export function AddIngredientDialog({ open, onOpenChange, product, mode, onAddTe
     },
     enabled: !!venueId && open && isVariable,
   })
+
+  const { data: modifierGroups, isLoading: modifierGroupsLoading } = gruposQuery
 
   const substitutionModifierGroups =
     modifierGroups?.filter(group => group.modifiers?.some(m => m.inventoryMode === 'SUBSTITUTION' && m.rawMaterialId)) || []
@@ -226,6 +230,7 @@ export function AddIngredientDialog({ open, onOpenChange, product, mode, onAddTe
       setSelectedRawMaterial(null)
       setSearchTerm('')
       setAdvancedOpen(false)
+      setFaltaGrupo(false)
       setCategoryFilter([])
       setSortBy('name-asc')
     }
@@ -282,6 +287,12 @@ export function AddIngredientDialog({ open, onOpenChange, product, mode, onAddTe
         title: t('recipes.messages.selectIngredientFirst'),
         variant: 'destructive',
       })
+      return
+    }
+
+    if (data.isVariable && !data.linkedModifierGroupId) {
+      setAdvancedOpen(true)
+      setFaltaGrupo(true)
       return
     }
 
@@ -606,17 +617,35 @@ export function AddIngredientDialog({ open, onOpenChange, product, mode, onAddTe
                           {t('recipes.ingredients.variableIngredientDesc', 'Permite a los clientes sustituir este ingrediente')}
                         </p>
                       </div>
-                      <Switch id="isVariable" checked={isVariable} onCheckedChange={checked => setValue('isVariable', checked)} />
+                      <Switch
+                        id="isVariable"
+                        aria-label={t('recipes.ingredients.variableIngredient')}
+                        checked={isVariable}
+                        onCheckedChange={checked => {
+                          setValue('isVariable', checked)
+                          setFaltaGrupo(false)
+                        }}
+                      />
                     </div>
 
                     {isVariable && (
                       <div className="space-y-2">
-                        <Label className="text-xs">{t('recipes.ingredients.linkedModifierGroup', 'Grupo de Modificadores')}</Label>
+                        <Label htmlFor="linkedModifierGroup" className="text-xs">
+                          {t('recipes.ingredients.linkedModifierGroup', 'Grupo de Modificadores')} *
+                        </Label>
                         <Select
                           value={linkedModifierGroupId || ''}
-                          onValueChange={value => setValue('linkedModifierGroupId', value || null)}
+                          onValueChange={value => {
+                            setValue('linkedModifierGroupId', value || null)
+                            setFaltaGrupo(false)
+                          }}
                         >
-                          <SelectTrigger className="h-9">
+                          <SelectTrigger
+                            id="linkedModifierGroup"
+                            className="h-9"
+                            aria-invalid={faltaGrupo}
+                            aria-describedby={faltaGrupo ? 'linkedModifierGroup-error' : undefined}
+                          >
                             <SelectValue placeholder={t('recipes.ingredients.selectModifierGroup', 'Seleccionar grupo...')} />
                           </SelectTrigger>
                           <SelectContent>
@@ -630,13 +659,19 @@ export function AddIngredientDialog({ open, onOpenChange, product, mode, onAddTe
                                   {group.name}
                                 </SelectItem>
                               ))
-                            ) : (
+                            ) : modifierGroups === undefined ? null : (
                               <div className="px-2 py-4 text-xs text-muted-foreground text-center">
                                 {t('recipes.ingredients.noSubstitutionGroups', 'No hay grupos con modificadores de sustitución')}
                               </div>
                             )}
                           </SelectContent>
                         </Select>
+                        {faltaGrupo && (
+                          <p id="linkedModifierGroup-error" role="alert" className="text-xs text-destructive">
+                            {t('recipes.ingredients.linkedModifierGroupRequired')}
+                          </p>
+                        )}
+                        <AvisoDeCarga query={gruposQuery} hayDatos={modifierGroups !== undefined} />
                       </div>
                     )}
                   </CollapsibleContent>

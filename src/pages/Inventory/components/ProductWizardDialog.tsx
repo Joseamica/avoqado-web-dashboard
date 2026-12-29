@@ -35,6 +35,7 @@ import {
   productInventoryApi,
   type InventoryMethod,
   type ProductType,
+  type RecipeLine,
 } from '@/services/inventory.service'
 import { getMenuCategories, getModifierGroups, IVA_QUERY_KEY, type BloqueoIva } from '@/services/menu.service'
 import {
@@ -69,12 +70,14 @@ import {
   Receipt,
   Crown,
   Layers,
+  RefreshCw,
 } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { TapTooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { Currency } from '@/utils/currency'
 import Cropper from 'react-easy-crop'
 import { AddIngredientDialog } from './AddIngredientDialog'
+import { InsigniaVariable } from './InsigniaVariable'
 import { SimpleConfirmDialog } from './SimpleConfirmDialog'
 import { ProductOptionalSection } from './ProductOptionalSection'
 import { usePrintStations } from '@/hooks/use-print-stations'
@@ -192,6 +195,9 @@ interface Step3RecipeFormData {
     unit: string
     isOptional: boolean // Always boolean, not optional
     substituteNotes?: string
+    isVariable?: boolean
+    linkedModifierGroupId?: string | null
+    linkedModifierGroupName?: string
   }>
 }
 
@@ -211,6 +217,20 @@ interface InventoryConfiguration {
   habiaReceta?: boolean // la que se enseñó al abrir: si ya no está, otra persona la quitó y no se vuelve a crear
   cambiosDeReceta?: Partial<RecetaComoViaja>
 }
+
+// Los ingredientes de la receta guardada, como los usa el formulario.
+const ingredientesLeidos = (lines: RecipeLine[]): Step3RecipeFormData['ingredients'] =>
+  lines.map(line => ({
+    rawMaterialId: line.rawMaterialId,
+    rawMaterialName: line.rawMaterial?.name,
+    quantity: Number(line.quantity),
+    unit: line.unit,
+    isOptional: line.isOptional || false,
+    substituteNotes: line.substituteNotes,
+    isVariable: line.isVariable,
+    linkedModifierGroupId: line.linkedModifierGroupId,
+    linkedModifierGroupName: line.linkedModifierGroup?.name,
+  }))
 
 // La receta como viaja al actualizarla: un dato vacío es `null`, que lo quita.
 const recetaComoViaja = ({ portionYield, prepTime = null, cookTime = null, notes = null, ingredients }: Step3RecipeFormData) => ({
@@ -1099,16 +1119,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
           step3RecipeForm.setValue('cookTime', existingRecipeData.cookTime)
           step3RecipeForm.setValue('notes', existingRecipeData.notes || '')
 
-          const ingredients = existingRecipeData.lines.map((line: any) => ({
-            rawMaterialId: line.rawMaterialId,
-            rawMaterialName: line.rawMaterial?.name,
-            quantity: Number(line.quantity),
-            unit: line.unit,
-            isOptional: line.isOptional || false,
-            substituteNotes: line.substituteNotes,
-          }))
-
-          step3RecipeForm.setValue('ingredients', ingredients)
+          step3RecipeForm.setValue('ingredients', ingredientesLeidos(existingRecipeData.lines))
           recetaLeida.current = recetaComoViaja(cleanRecipeDataForBackend(step3RecipeForm.getValues()))
         }
       } else {
@@ -1137,16 +1148,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
         step3RecipeForm.setValue('cookTime', existingRecipeData.cookTime)
         step3RecipeForm.setValue('notes', existingRecipeData.notes || '')
 
-        const ingredients = existingRecipeData.lines.map((line: any) => ({
-          rawMaterialId: line.rawMaterialId,
-          rawMaterialName: line.rawMaterial?.name,
-          quantity: Number(line.quantity),
-          unit: line.unit,
-          isOptional: line.isOptional || false,
-          substituteNotes: line.substituteNotes,
-        }))
-
-        step3RecipeForm.setValue('ingredients', ingredients)
+        step3RecipeForm.setValue('ingredients', ingredientesLeidos(existingRecipeData.lines))
         recetaLeida.current = recetaComoViaja(cleanRecipeDataForBackend(step3RecipeForm.getValues()))
       }
     }
@@ -1191,6 +1193,9 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
         unit: ingredient.unit,
         isOptional: ingredient.isOptional ?? false,
         ...(ingredient.substituteNotes && { substituteNotes: ingredient.substituteNotes }),
+        // Siempre viaja, también apagado: sin él, el SERVIDOR conserva lo que ese ingrediente tenía.
+        isVariable: ingredient.isVariable ?? false,
+        linkedModifierGroupId: ingredient.linkedModifierGroupId ?? null,
       }))
 
     const cleanedData: any = {
@@ -2720,18 +2725,25 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                                               className="flex items-center gap-3 p-3 rounded-lg border border-border bg-card hover:bg-accent/50 transition-colors"
                                             >
                                               <div className="flex items-center justify-center w-10 h-10 rounded-lg bg-primary/10 border border-border">
-                                                <Package className="h-5 w-5 text-primary" />
+                                                {ingredient.isVariable ? (
+                                                  <RefreshCw className="h-5 w-5 text-amber-500" />
+                                                ) : (
+                                                  <Package className="h-5 w-5 text-primary" />
+                                                )}
                                               </div>
 
                                               <div className="flex-1">
-                                                <p className="text-sm font-medium text-foreground">
-                                                  {ingredientName}
-                                                  {ingredient.isOptional && (
-                                                    <span className="ml-2 text-xs text-muted-foreground">
-                                                      ({t('recipes.ingredients.optional')})
-                                                    </span>
-                                                  )}
-                                                </p>
+                                                <div className="flex flex-wrap items-center gap-x-2">
+                                                  <p className="text-sm font-medium text-foreground">
+                                                    {ingredientName}
+                                                    {ingredient.isOptional && (
+                                                      <span className="ml-2 text-xs text-muted-foreground">
+                                                        ({t('recipes.ingredients.optional')})
+                                                      </span>
+                                                    )}
+                                                  </p>
+                                                  {ingredient.isVariable && <InsigniaVariable grupo={ingredient.linkedModifierGroupName} />}
+                                                </div>
                                                 <p className="text-xs text-muted-foreground">
                                                   {Number(ingredient.quantity).toFixed(2)} {getShortLabel(ingredient.unit)}
                                                   {rawMaterial && (
@@ -2756,6 +2768,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                                                 type="button"
                                                 variant="ghost"
                                                 size="sm"
+                                                aria-label={tCommon('delete')}
                                                 onClick={() => {
                                                   const current = step3RecipeForm.getValues('ingredients')
                                                   step3RecipeForm.setValue(

@@ -419,6 +419,7 @@
       "variableIngredient": "Variable Ingredient",
       "variableIngredientDesc": "Allow customers to substitute this ingredient via modifier selection",
       "linkedModifierGroup": "Linked Modifier Group",
+      "linkedModifierGroupRequired": "Choose the modifier group that can replace it, or turn off “Variable Ingredient”.",
       "linkedModifierGroupDesc": "When a customer selects a modifier from this group, it will replace this ingredient",
       "selectModifierGroup": "Select a modifier group...",
       "noSubstitutionGroups": "No modifier groups with substitution modifiers found. Create modifiers with SUBSTITUTION inventory mode first.",

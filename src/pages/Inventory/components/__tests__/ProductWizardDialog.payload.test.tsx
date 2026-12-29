@@ -155,13 +155,24 @@ async function enableInventory() {
   await openOptional('inventory')
   await waitFor(() => expect(screen.getByRole('radio', { name: /wizard\.step2\.quantityTracking/ })).toBeChecked())
 }
-async function addIngredient(name: string, quantity: string, optional = false) {
+async function addIngredient(name: string, quantity: string, optional = false, variable?: string) {
   await userEvent.click(document.querySelector('[data-tour="product-wizard-add-ingredient"]') as HTMLElement)
   await userEvent.click(await screen.findByRole('button', { name: new RegExp(name) }))
   change(screen.getByLabelText(/^recipes\.ingredients\.quantity/), quantity)
   if (optional) {
     await userEvent.click(screen.getByRole('checkbox', { name: 'recipes.ingredients.optional' }))
     change(screen.getByLabelText('recipes.ingredients.substituteNotes'), 'Puede ser vegetal')
+  }
+  if (variable !== undefined) {
+    await userEvent.click(screen.getByRole('button', { name: /variableIngredient/ }))
+    await userEvent.click(screen.getByRole('switch', { name: /variableIngredient/ }))
+    if (variable) {
+      // jsdom no trae lo que Radix usa del puntero: se abre con el teclado.
+      Element.prototype.scrollIntoView ??= () => undefined
+      screen.getByRole('combobox', { name: /linkedModifierGroup/ }).focus()
+      await userEvent.keyboard('{Enter}')
+      await userEvent.click(await screen.findByRole('option', { name: variable }))
+    }
   }
   await userEvent.click(screen.getByRole('button', { name: 'save' }))
   await waitFor(() => expect(screen.queryByLabelText(/^recipes\.ingredients\.quantity/)).not.toBeInTheDocument())
@@ -298,12 +309,16 @@ describe('ProductWizardDialog: observed request contracts before the visual move
               "ingredients": [
                 {
                   "isOptional": false,
+                  "isVariable": false,
+                  "linkedModifierGroupId": null,
                   "quantity": 0.04,
                   "rawMaterialId": "rm1",
                   "unit": "KILOGRAM",
                 },
                 {
                   "isOptional": true,
+                  "isVariable": false,
+                  "linkedModifierGroupId": null,
                   "quantity": 0.3,
                   "rawMaterialId": "rm2",
                   "substituteNotes": "Puede ser vegetal",
@@ -796,6 +811,77 @@ describe('ProductWizardDialog: observed request contracts before the visual move
       ]
     `)
     expect(inventory.productWizardApi.configureRecipe).not.toHaveBeenCalled()
+  })
+
+  // hz:e8fc64b1:D5: el interruptor se veía prendido y al guardar se perdía sin avisar.
+  const tipoDeLeche = { id: 'm2', name: 'Tipo de leche', modifiers: [{ id: 'x1', name: 'Almendra', inventoryMode: 'SUBSTITUTION', rawMaterialId: 'rm3' }] }
+  const lecheVariable = {
+    rawMaterialId: 'rm2',
+    rawMaterial: { name: 'Leche' },
+    quantity: '0.3',
+    unit: 'LITER',
+    isOptional: false,
+    isVariable: true,
+    linkedModifierGroupId: 'm2',
+    linkedModifierGroup: { id: 'm2', name: 'Tipo de leche' },
+  }
+  const conLecheVariable = {
+    data: {
+      data: {
+        portionYield: 1,
+        lines: [lecheVariable, { rawMaterialId: 'rm1', rawMaterial: { name: 'Café molido' }, quantity: '0.04', unit: 'KILOGRAM', isOptional: false }],
+      },
+    },
+  }
+  const lecheComoViaja = expect.objectContaining({ rawMaterialId: 'rm2', isVariable: true, linkedModifierGroupId: 'm2' })
+  const abrirReceta = async () => {
+    inventory.productWizardApi.getWizardProgress.mockResolvedValue({ data: { data: { inventoryMethod: 'RECIPE', details: {} } } })
+    inventory.recipesApi.get.mockResolvedValue(conLecheVariable)
+    mount({ mode: 'edit', productType: 'FOOD_AND_BEV' })
+    await screen.findAllByText('Leche', { selector: 'p' })
+  }
+
+  it('🔴 «Ingrediente Variable» viaja con su grupo al dar de alta, y se ve en la lista (D5)', async () => {
+    menu.getModifierGroups.mockResolvedValue([tipoDeLeche])
+    mount({ productType: 'FOOD_AND_BEV' })
+    await fillProduct('Café con leche', '45')
+    await enableInventory()
+    await userEvent.click(screen.getByRole('radio', { name: /wizard\.step2\.recipeBased/ }))
+    await addIngredient('Leche', '0.3', false, 'Tipo de leche')
+    expect(screen.getByText('recipes.ingredients.variableIngredient')).toBeInTheDocument()
+    const [[, body]] = await saveCreate()
+    expect(body.recipe.ingredients).toEqual([lecheComoViaja])
+  })
+
+  it('🔴 quitar otro ingrediente no le quita lo variable al que ya lo tenía (D5)', async () => {
+    await abrirReceta()
+    expect(screen.getByText('recipes.ingredients.variableIngredient')).toBeInTheDocument()
+    await userEvent.click(screen.getAllByRole('button', { name: 'delete' })[1])
+    await userEvent.click(screen.getByRole('button', { name: 'save' }))
+    await waitFor(() => expect(inventory.recipesApi.update).toHaveBeenCalledTimes(1))
+    expect(inventory.recipesApi.update.mock.calls[0][2]).toEqual({ lines: [lecheComoViaja] })
+  })
+
+  it('volver a agregar como fijo uno que era variable lo dice, para que no se quede como estaba (D5)', async () => {
+    await abrirReceta()
+    await userEvent.click(screen.getAllByRole('button', { name: 'delete' })[0])
+    await addIngredient('Leche', '0.3')
+    await userEvent.click(screen.getByRole('button', { name: 'save' }))
+    await waitFor(() => expect(inventory.recipesApi.update).toHaveBeenCalledTimes(1))
+    expect(inventory.recipesApi.update.mock.calls[0][2].lines[1]).toMatchObject({ rawMaterialId: 'rm2', isVariable: false, linkedModifierGroupId: null })
+  })
+
+  it('prenderlo sin elegir grupo no lo agrega y dice qué falta junto al campo (D5)', async () => {
+    menu.getModifierGroups.mockResolvedValue([tipoDeLeche])
+    mount({ productType: 'FOOD_AND_BEV' })
+    await fillProduct('Café con leche', '45')
+    await enableInventory()
+    await userEvent.click(screen.getByRole('radio', { name: /wizard\.step2\.recipeBased/ }))
+    await addIngredient('Leche', '0.3', false, '').catch(() => undefined) // la ventana no se cierra
+    expect(screen.getByText('recipes.ingredients.linkedModifierGroupRequired')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('switch', { name: /variableIngredient/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'save' }))
+    await waitFor(() => expect(screen.queryByLabelText(/^recipes\.ingredients\.quantity/)).not.toBeInTheDocument())
   })
 
   it('creates the existing family contract instead of a standalone product', async () => {

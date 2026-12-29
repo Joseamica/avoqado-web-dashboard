@@ -419,6 +419,7 @@
       "variableIngredient": "Ingrediente Variable",
       "variableIngredientDesc": "Permite a los clientes sustituir este ingrediente mediante la selección de modificadores",
       "linkedModifierGroup": "Grupo de Modificadores Vinculado",
+      "linkedModifierGroupRequired": "Elige el grupo de modificadores que puede sustituirlo, o apaga «Ingrediente Variable».",
       "linkedModifierGroupDesc": "Cuando un cliente selecciona un modificador de este grupo, reemplazará este ingrediente",
       "selectModifierGroup": "Seleccionar un grupo de modificadores...",
       "noSubstitutionGroups": "No se encontraron grupos de modificadores con modificadores de sustitución. Primero crea modificadores con el modo de inventario SUSTITUCIÓN.",

@@ -16,10 +16,11 @@ import { recipesApi, rawMaterialsApi, type Recipe, type CreateRecipeDto } from '
 import { Loader2, Plus, Trash2, Package, Info, RefreshCw, Pencil, Check, X } from 'lucide-react'
 import { Currency } from '@/utils/currency'
 import { AddIngredientDialog } from './AddIngredientDialog'
+import { InsigniaVariable } from './InsigniaVariable'
 import { recipeCostBreakdown, recipeLineBatchCost } from '../recipeCost'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { TapTooltip, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { TapTooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { costoDelRenglon, enUnidadDelInsumo } from '../recipeUnits'
 
@@ -507,29 +508,7 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
                                         <span className="ml-2 text-xs text-muted-foreground">({t('recipes.ingredients.optional')})</span>
                                       )}
                                     </p>
-                                    {line.isVariable && (
-                                      <TooltipProvider delayDuration={200}>
-                                        <Tooltip>
-                                          <TooltipTrigger asChild>
-                                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400">
-                                              <RefreshCw className="h-3 w-3" />
-                                              {t('recipes.ingredients.variableIngredient')}
-                                            </span>
-                                          </TooltipTrigger>
-                                          <TooltipContent side="top">
-                                            <p className="text-xs">
-                                              {t('recipes.ingredients.variableIngredientDesc')}
-                                              {line.linkedModifierGroupName && (
-                                                <>
-                                                  <br />
-                                                  <strong>{t('recipes.ingredients.linkedModifierGroup')}:</strong> {line.linkedModifierGroupName}
-                                                </>
-                                              )}
-                                            </p>
-                                          </TooltipContent>
-                                        </Tooltip>
-                                      </TooltipProvider>
-                                    )}
+                                    {line.isVariable && <InsigniaVariable grupo={line.linkedModifierGroupName} />}
                                   </div>
                                   <p className="text-xs text-muted-foreground">
                                     {Number(line.quantity).toFixed(2)} {line.unit}
@@ -584,29 +563,7 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
                                         <span className="ml-2 text-xs text-muted-foreground">({t('recipes.ingredients.optional')})</span>
                                       )}
                                     </p>
-                                    {line.isVariable && (
-                                      <TooltipProvider delayDuration={200}>
-                                        <Tooltip>
-                                          <TooltipTrigger asChild>
-                                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400">
-                                              <RefreshCw className="h-3 w-3" />
-                                              {t('recipes.ingredients.variableIngredient')}
-                                            </span>
-                                          </TooltipTrigger>
-                                          <TooltipContent side="top">
-                                            <p className="text-xs">
-                                              {t('recipes.ingredients.variableIngredientDesc')}
-                                              {line.linkedModifierGroup && (
-                                                <>
-                                                  <br />
-                                                  <strong>{t('recipes.ingredients.linkedModifierGroup')}:</strong> {line.linkedModifierGroup.name}
-                                                </>
-                                              )}
-                                            </p>
-                                          </TooltipContent>
-                                        </Tooltip>
-                                      </TooltipProvider>
-                                    )}
+                                    {line.isVariable && <InsigniaVariable grupo={line.linkedModifierGroup?.name} />}
                                   </div>
                                   {isEditing ? (
                                     <div className="flex items-center gap-2 mt-1">
