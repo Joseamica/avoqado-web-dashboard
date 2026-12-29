@@ -1,25 +1,23 @@
 import { useTranslation } from 'react-i18next'
 import { cn } from '@/lib/utils'
+import type { RenglonDeLista } from '@/types/workOrder'
 import { useDias } from '../useDias'
 
-/** Para cuándo es, y si es hoy o ya se pasó. `pendiente`: todavía se tiene que entregar; lo cotizado, lo listo o lo cancelado no va tarde. */
+/** Para cuándo es, y si es hoy o ya va tarde: eso lo dice el SERVIDOR. */
 export function EntregaDelEncargo({
   de,
-  pendiente,
   className,
 }: {
-  de: { promisedOn: string | null; promisedTime: string | null }
-  pendiente: boolean
+  de: Pick<RenglonDeLista, 'promisedOn' | 'promisedTime' | 'when'>
   className?: string
 }) {
   const { t } = useTranslation('workOrders')
-  const { hoy, entrega } = useDias()
-  const cuando = !pendiente || !de.promisedOn || de.promisedOn > hoy ? null : de.promisedOn === hoy ? 'today' : 'late'
+  const { entrega } = useDias()
   return (
-    <p className={cn('text-sm', cuando === 'late' && 'text-destructive', className)}>
+    <p className={cn('text-sm', de.when === 'late' && 'text-destructive', className)}>
       <span className="md:sr-only">{t('list.columns.delivery')}: </span>
       {entrega(de)}
-      {cuando && <span className="font-medium"> · {t(`list.when.${cuando}`)}</span>}
+      {de.when && <span className="font-medium"> · {t(`list.when.${de.when}`)}</span>}
     </p>
   )
 }

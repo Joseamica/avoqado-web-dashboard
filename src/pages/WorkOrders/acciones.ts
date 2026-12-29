@@ -4,7 +4,7 @@
  * Un encargo tiene hasta tres versiones: la aprobada (`agreed`), la mandada que falta aprobar (`pending`) y el borrador (`draft`). Lo que se manda o se
  * aprueba es siempre lo más nuevo; lo que se quita es todo lo que falta aprobar.
  */
-import type { FichaVista } from '@/types/workOrder'
+import type { CotizacionVista, FichaVista } from '@/types/workOrder'
 
 /** El mensaje que acompaña a la liga: una cotización por aprobar, el encargo ya aprobado o el aviso de que está listo. */
 export type Mensaje = 'quote' | 'order' | 'ready'
@@ -55,8 +55,16 @@ export function accionesDe(ficha: FichaVista, puede: (permiso: string) => boolea
   return acciones
 }
 
+/** Lo que hace falta para saber en qué va: la lista lo arma con su renglón, sin tener la ficha. */
+type ParaSuEstado = Pick<FichaVista, 'status'> & {
+  agreed: object | null
+  pending: Pick<CotizacionVista, 'expired'> | null
+  draft: object | null
+  items: Pick<FichaVista['items'][number], 'ready'>[]
+}
+
 /** En qué va, para la persona: su llave en `detail.status`. */
-export function estadoDe({ status, agreed, pending, draft, items }: FichaVista) {
+export function estadoDe({ status, agreed, pending, draft, items }: ParaSuEstado) {
   if (status === 'CANCELLED') return 'cancelled'
   if (status === 'DELIVERED') return 'delivered'
   if (agreed) {

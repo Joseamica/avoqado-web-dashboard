@@ -34,7 +34,7 @@ export const workOrderKeys = {
 export const WORK_ORDERS_PAGE_SIZE = 20
 /** Pasos del historial por página. */
 const PASOS = 50
-const LISTAS = { staleTime: 30_000, retry: 1, refetchOnWindowFocus: false } as const
+const LISTAS = { staleTime: 30_000, retry: false, refetchOnWindowFocus: false } as const
 
 /** Sin `work-orders:read` no sale ni una petición. Con los permisos en camino la lectura cuenta como cargando: apagada parecería vacía. */
 function useLectura(venueId: string | undefined) {
@@ -46,14 +46,17 @@ function useLectura(venueId: string | undefined) {
   }
 }
 
+/** De aquí parten las pantallas de Encargos: sin plazo, con el SERVIDOR colgado se quedarían en «Cargando…» para siempre. */
+const PLAZO = 30_000
+
 export function useWorkOrderSettings(venueId: string | undefined) {
   const { enabled, cargando } = useLectura(venueId)
   return cargando(
     useQuery({
       queryKey: workOrderKeys.settings(venueId),
-      queryFn: () => getWorkOrderSettings(venueId!),
+      queryFn: () => getWorkOrderSettings(venueId!, { timeout: PLAZO }),
       enabled,
-      retry: 1,
+      retry: (veces, error) => veces < 1 && (error as { code?: string }).code !== 'ECONNABORTED',
       refetchOnWindowFocus: false,
     }),
   )
@@ -68,7 +71,7 @@ export function useEncargosEnElMenu(venueId: string | undefined): { ofrecidos: b
   const { enabled } = useLectura(venueId)
   const { data } = useQuery({
     queryKey: workOrderKeys.settings(venueId),
-    queryFn: () => getWorkOrderSettings(venueId!, { deFondo: true }),
+    queryFn: () => getWorkOrderSettings(venueId!, { deFondo: true, timeout: PLAZO }),
     enabled,
     staleTime: 5 * 60_000,
     retry: false,
@@ -78,14 +81,19 @@ export function useEncargosEnElMenu(venueId: string | undefined): { ofrecidos: b
   return { ofrecidos: true, enElMenu: data.enabled === true || data.hasLive === true }
 }
 
-/** La búsqueda y los filtros van en la llave: `keepPreviousData` para que teclear no desmonte la lista. */
+/**
+ * La búsqueda y los filtros van en la llave: `keepPreviousData` para que teclear no desmonte la lista.
+ * Ésta, el tablero y sus columnas se rinden a los 30 s si el SERVIDOR no contesta, y dejan reintentar.
+ */
 export function useWorkOrderList(venueId: string | undefined, filtros: FiltrosDeEncargos) {
   const { enabled, cargando } = useLectura(venueId)
   return cargando(
     useInfiniteQuery({
       queryKey: workOrderKeys.list(venueId, filtros),
       queryFn: ({ pageParam, signal }) =>
-        listWorkOrders(venueId!, { ...filtros, page: pageParam, pageSize: WORK_ORDERS_PAGE_SIZE }, signal),
+        leerConPlazoTotal(config => listWorkOrders(venueId!, { ...filtros, page: pageParam, pageSize: WORK_ORDERS_PAGE_SIZE }, config))({
+          signal,
+        }),
       initialPageParam: 1,
       getNextPageParam: ultima => (ultima.page * ultima.pageSize < ultima.total ? ultima.page + 1 : undefined),
       enabled,
@@ -97,7 +105,14 @@ export function useWorkOrderList(venueId: string | undefined, filtros: FiltrosDe
 
 export function useWorkOrderBoard(venueId: string | undefined) {
   const { enabled, cargando } = useLectura(venueId)
-  return cargando(useQuery({ queryKey: workOrderKeys.board(venueId), queryFn: () => getWorkOrderBoard(venueId!), enabled, ...LISTAS }))
+  return cargando(
+    useQuery({
+      queryKey: workOrderKeys.board(venueId),
+      queryFn: leerConPlazoTotal(config => getWorkOrderBoard(venueId!, config)),
+      enabled,
+      ...LISTAS,
+    }),
+  )
 }
 
 /** De la segunda página en adelante: la primera ya viene en el tablero. `pedida`: alguien tocó «Cargar más» en esta columna. */
@@ -105,7 +120,10 @@ export function useWorkOrderColumn(venueId: string | undefined, key: string, ped
   const { enabled } = useLectura(venueId)
   return useInfiniteQuery({
     queryKey: workOrderKeys.column(venueId, key),
-    queryFn: ({ pageParam }) => getWorkOrderColumn(venueId!, key, { page: pageParam, pageSize: WORK_ORDERS_PAGE_SIZE }),
+    queryFn: ({ pageParam, signal }) =>
+      leerConPlazoTotal(config => getWorkOrderColumn(venueId!, key, { page: pageParam, pageSize: WORK_ORDERS_PAGE_SIZE }, config))({
+        signal,
+      }),
     initialPageParam: 2,
     getNextPageParam: ultima => (ultima.page * ultima.pageSize < ultima.total ? ultima.page + 1 : undefined),
     enabled: enabled && pedida,
@@ -137,6 +155,7 @@ export function useWorkOrderHistory(venueId: string | undefined, id: string | un
       getNextPageParam: (ultima, _paginas, pagina) => (pagina * PASOS < ultima.total ? pagina + 1 : undefined),
       enabled: enabled && !!id,
       ...LISTAS,
+      retry: 1,
     }),
   )
 }

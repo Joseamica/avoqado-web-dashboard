@@ -26,7 +26,7 @@ function pintar(mas: Partial<ComponentProps<typeof MoverA>> = {}) {
   const { rerender } = render(vista(mas))
   return Object.assign(onElegir, { con: (props: typeof mas) => rerender(vista(props)) })
 }
-const boton = () => screen.getByRole('button', { name: 'Mover a: Mesa' })
+const boton = (name = 'Mover a: Mesa') => screen.getByRole('button', { name })
 async function opciones() {
   fireEvent.keyDown(boton(), { key: 'Enter' })
   return (await screen.findAllByRole('menuitem')).map(o => o.textContent)
@@ -74,10 +74,10 @@ describe('«Mover a»', () => {
     expect(onElegir.mock.calls).toEqual([['s2', 'En taller']])
   })
 
-  it('ocupado: no abre y dice que se está moviendo', () => {
+  it('ocupado: no abre y dice que se está moviendo, también a un lector de pantalla', () => {
     pintar({ ocupado: 'Moviendo…' })
-    expect(boton()).toBeDisabled()
-    expect(boton()).toHaveTextContent('Moviendo…')
+    expect(boton('Moviendo…')).toBeDisabled()
+    expect(boton('Moviendo…')).toHaveTextContent('Moviendo…')
   })
 
   it('al terminar, quien va con el teclado sigue en el botón; si ya se fue a otra parte, no se le quita el foco', async () => {
@@ -86,7 +86,7 @@ describe('«Mover a»', () => {
       await opciones()
       fireEvent.keyDown(screen.getByRole('menuitem', { name: 'En taller' }), { key: 'Enter' })
       vista.con({ ocupado: 'Moviendo…' })
-      act(() => boton().blur()) // lo que hace el navegador con un botón que se apaga
+      act(() => boton('Moviendo…').blur()) // lo que hace el navegador con un botón que se apaga
       expect(document.body).toHaveFocus()
     }
     await moverla()
@@ -97,6 +97,18 @@ describe('«Mover a»', () => {
     act(() => screen.getByLabelText('Otra cosa').focus())
     vista.con({})
     expect(screen.getByLabelText('Otra cosa')).toHaveFocus()
+  })
+
+  it('si al terminar sigue apagado porque se relee, le regresa el foco en cuanto se prende', async () => {
+    const vista = pintar()
+    await opciones()
+    fireEvent.keyDown(screen.getByRole('menuitem', { name: 'En taller' }), { key: 'Enter' })
+    vista.con({ ocupado: 'Moviendo…', apagado: true })
+    act(() => boton('Moviendo…').blur())
+    vista.con({ apagado: true })
+    expect(document.body).toHaveFocus()
+    vista.con({})
+    expect(boton()).toHaveFocus()
   })
 
   it('apagado por otra cosa: no abre, y no dice que se mueve', () => {

@@ -169,6 +169,8 @@ export interface RenglonDeLista {
   promisedTime: string | null
   total: number
   changePending: boolean
+  /** Se entrega hoy, o ya pasó su día y falta algo por terminar. Lo dice el SERVIDOR: aquí no se calcula. */
+  when: 'today' | 'late' | null
   createdAt: string
 }
 export type VistaDeLista = 'active' | 'today' | 'tomorrow' | 'overdue' | 'quoted' | 'cancelled' | 'all'
@@ -191,6 +193,8 @@ export interface TarjetaDelTablero {
   promisedOn: string | null
   promisedTime: string | null
   changePending: boolean
+  /** Como en la lista, pero de ESTA pieza: la que ya está en «Listo» no va tarde. */
+  when: 'today' | 'late' | null
 }
 /** `key`: 'quoted' | el id de la etapa | 'archived' | 'ready'. */
 export interface ColumnaDelTablero {

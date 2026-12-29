@@ -41,6 +41,7 @@ const encargo = (n: number, mas: Partial<RenglonDeLista> = {}): RenglonDeLista =
   promisedTime: null,
   total: 1000 + n,
   changePending: false,
+  when: null,
   createdAt: '2027-01-07T18:00:00.000Z',
   ...mas,
 })
@@ -59,7 +60,18 @@ const contestar = async (_v: string, { view, q, page, pageSize }: Peticion): Pro
 }
 const pedidas = () => srv.listWorkOrders.mock.calls.map(([, p]) => p as Peticion)
 const ultimaPedida = () => pedidas().pop()
-const SIN_RED = new Error('Network Error')
+/** No contestó en su plazo: así llega de axios, y `leerConPlazoTotal` no lo repite. */
+const SIN_RED = Object.assign(new Error('timeout'), { code: 'ECONNABORTED' })
+/** El SERVIDOR colgado: recibe la petición y nunca contesta. Sólo termina si quien pregunta le puso plazo. */
+const colgado = (_v: string, _p: Peticion, config?: { timeout?: number }) =>
+  new Promise<never>((_, no) => {
+    if (config?.timeout) setTimeout(() => no(SIN_RED), config.timeout)
+  })
+/** El reloj se detiene y sólo lo mueve `pasan`, a pasos: React no pinta hasta que cada uno termina. */
+const reloj = () => vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: Date.now() })
+async function pasan(ms: number) {
+  for (let i = 0; i < ms; i += 250) await act(() => vi.advanceTimersByTimeAsync(250))
+}
 function aplazada<T>() {
   let listo!: (v: T) => void
   let fallar!: (e: unknown) => void
@@ -116,38 +128,35 @@ afterEach(() => {
 describe('Lista · lo que se lee', () => {
   it('cada renglón: folio, cliente, lo que es, entrega, estado y total; y abre su ficha', async () => {
     encargos = [
-      encargo(9, { promisedOn: '2027-01-08', promisedTime: '17:30' }),
-      encargo(8, { promisedOn: '2027-01-10', pieces: 3, ready: 1 }),
+      encargo(9, { promisedOn: '2027-01-08', promisedTime: '17:30', pieces: 2, ready: 1, when: 'late' }),
+      encargo(8, { promisedOn: '2027-01-10', pieces: 3, ready: 1, when: 'today' }),
       encargo(7, { pieces: 2, ready: 2, changePending: true }),
       encargo(6, { status: 'QUOTED', promisedOn: null }),
-      encargo(5, { pieces: 2, ready: 2 }),
+      encargo(5, { promisedOn: '2027-01-10', pieces: 2, ready: 2, when: 'today' }),
     ]
     const { router } = pintar()
     const [tarde, hoy, conCambio, cotizado, listo] = await screen.findAllByRole('listitem')
-    expect(tarde).toHaveTextContent(/E-0009.*Cliente 9.*Mesa 9.*8 ene, 5:30.*Atrasado.*Aprobado/)
+    expect(tarde).toHaveTextContent(/E-0009.*Cliente 9.*Mesa 9 y 1 más.*8 ene, 5:30.*Atrasado.*Aprobado.*1 de 2 en «Listo»/)
     expect(tarde).toHaveTextContent('$1,009.00')
     expect(hoy).toHaveTextContent(/Mesa 8 y 2 más.*10 ene.*Hoy.*Aprobado.*1 de 3 en «Listo»/)
     expect(conCambio).toHaveTextContent(/Aprobado, con un cambio pendiente/) // la misma palabra que en su ficha
-    expect(listo).toHaveTextContent(/Listo/)
-    expect(listo).not.toHaveTextContent(/Atrasado|Hoy/)
+    expect(listo).toHaveTextContent(/10 ene.*Hoy.*Listo/) // se entrega hoy, aunque ya esté listo
     expect(cotizado).toHaveTextContent(/sin fecha.*Cotizado/)
     fireEvent.click(within(tarde).getByRole('link', { name: 'E-0009' }))
     expect(router.state.location.pathname).toBe('/venues/demo/work-orders/e9')
   })
 
-  it('un cancelado o un cotizado con fecha pasada no sale como atrasado', async () => {
-    encargos = [encargo(2, { status: 'QUOTED', promisedOn: '2027-01-02' }), encargo(1, { status: 'CANCELLED', promisedOn: '2027-01-02' })]
-    pintar('/encargos?view=all')
-    expect(await screen.findAllByRole('listitem')).toHaveLength(2)
-    expect(screen.queryByText(/Atrasado$/)).not.toBeInTheDocument()
-    expect(screen.getByText('Cancelado')).toBeInTheDocument()
-  })
-
-  it('«hoy» es el de la sucursal, no el del navegador', async () => {
-    vi.setSystemTime(new Date('2027-01-11T04:00:00Z')) // allá ya es el 11; en la sucursal siguen en el 10
-    encargos = [encargo(1, { promisedOn: '2027-01-10' })]
+  it('«Hoy» y «Atrasado» los dice el SERVIDOR: el reloj de esta computadora no cuenta', async () => {
+    encargos = [
+      encargo(3, { promisedOn: '2027-03-01', when: 'late' }),
+      encargo(2, { promisedOn: '2027-01-02' }),
+      encargo(1, { promisedOn: '2027-01-10' }),
+    ]
     pintar()
-    expect(await screen.findByRole('listitem')).toHaveTextContent('Hoy')
+    const [tarde, pasado, deHoy] = await screen.findAllByRole('listitem')
+    expect(tarde).toHaveTextContent('Atrasado')
+    expect(pasado).not.toHaveTextContent(/Atrasado|Hoy/)
+    expect(deHoy).not.toHaveTextContent(/Atrasado|Hoy/)
   })
 
   it('«Hoy», «Mañana» y «Atrasados» enseñan lo que contó el SERVIDOR, aunque la lista esté filtrada', async () => {
@@ -255,7 +264,7 @@ describe('Lista · filtros', () => {
     const lenta = aplazada<void>()
     srv.listWorkOrders.mockImplementation(async (v, p) => (await lenta.promesa, contestar(v, p)))
     escribir('zzz')
-    expect(await screen.findByText('Actualizando…')).toBeInTheDocument()
+    expect(await screen.findByText('Actualizando…', undefined, { timeout: 3_000 })).toBeInTheDocument()
     expect(screen.getAllByRole('listitem')).toHaveLength(3)
     expect(screen.queryByText(/Mostrando|No encontramos/)).not.toBeInTheDocument()
     lenta.listo()
@@ -323,13 +332,85 @@ describe('Lista · páginas', () => {
     encargos = Array.from({ length: 25 }, (_, i) => encargo(25 - i))
     pintar()
     const mas = await screen.findByRole('button', { name: 'Cargar más' })
-    srv.listWorkOrders.mockRejectedValueOnce(SIN_RED).mockRejectedValueOnce(SIN_RED)
+    srv.listWorkOrders.mockRejectedValueOnce(SIN_RED)
     fireEvent.click(mas)
     expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos actualizar esta lista')
     expect(screen.getAllByRole('listitem')).toHaveLength(20)
     fireEvent.click(boton('Reintentar'))
     await screen.findByText('Mostrando 25 de 25')
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+})
+
+describe('Lista · con el SERVIDOR colgado', () => {
+  it('al abrir: a los 30 s dice que no se pudo y deja reintentar', async () => {
+    reloj()
+    srv.listWorkOrders.mockImplementation(colgado)
+    pintar()
+    await pasan(29_000)
+    expect(screen.getByRole('status', { name: 'Cargando…' })).toBeInTheDocument()
+    expect(screen.queryByText('Actualizando…')).not.toBeInTheDocument()
+    await pasan(1_500)
+    expect(screen.getByRole('alert')).toHaveTextContent('No se pudo cargar')
+    srv.listWorkOrders.mockImplementation(contestar)
+    fireEvent.click(boton('Reintentar'))
+    await pasan(100)
+    expect(renglones()).toHaveLength(3)
+  })
+
+  it('al releer: dice que se está actualizando, y a los 30 s que no se pudo; lo que se veía se queda', async () => {
+    const { cliente } = pintar()
+    await screen.findAllByRole('listitem')
+    reloj()
+    srv.listWorkOrders.mockImplementation(colgado)
+    act(() => void cliente.invalidateQueries({ queryKey: workOrderKeys.all('v1') }))
+    await pasan(1_500)
+    expect(screen.getByText('Actualizando…')).toBeInTheDocument()
+    await pasan(29_500)
+    expect(screen.queryByText('Actualizando…')).not.toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('No pudimos actualizar')
+    expect(renglones()).toHaveLength(3)
+  })
+
+  it('al volver un rato después, también dice que se está actualizando', async () => {
+    const { router } = pintar()
+    await screen.findAllByRole('listitem')
+    await act(() => router.navigate('/venues/demo/work-orders/e1'))
+    reloj()
+    vi.setSystemTime(Date.now() + 60_000)
+    srv.listWorkOrders.mockImplementation(colgado)
+    await act(() => router.navigate(-1))
+    await pasan(1_500)
+    expect(renglones()).toHaveLength(3)
+    expect(screen.getByText('Actualizando…')).toBeInTheDocument()
+  })
+
+  it('de un filtro sin nada a otro: sólo dice que está cargando', async () => {
+    encargos = [encargo(1)]
+    pintar('/encargos?view=cancelled')
+    await screen.findByText('No hay encargos en «Cancelados»')
+    srv.listWorkOrders.mockImplementation(colgado)
+    reloj()
+    fireEvent.click(boton('Activos'))
+    await pasan(1_500)
+    expect(screen.getByRole('status', { name: 'Cargando…' })).toBeInTheDocument()
+    expect(screen.queryByText('Actualizando…')).not.toBeInTheDocument()
+  })
+
+  it('«Cargar más»: lo dice su botón y no «Actualizando…»; a los 30 s, que no se pudo', async () => {
+    encargos = Array.from({ length: 25 }, (_, i) => encargo(25 - i))
+    pintar()
+    const mas = await screen.findByRole('button', { name: 'Cargar más' })
+    reloj()
+    srv.listWorkOrders.mockImplementation(colgado)
+    fireEvent.click(mas)
+    await pasan(1_500)
+    expect(boton('Cargando…')).toBeDisabled()
+    expect(screen.queryByText('Actualizando…')).not.toBeInTheDocument()
+    await pasan(29_500)
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    expect(boton('Reintentar')).toBeInTheDocument()
+    expect(renglones()).toHaveLength(20)
   })
 })
 
@@ -357,6 +438,17 @@ describe('Lista · vacía, sin resultados y con error', () => {
     expect(screen.queryByText('Aún no tienes encargos')).not.toBeInTheDocument()
     fireEvent.click(boton('Ver todos'))
     expect(await screen.findByRole('listitem')).toHaveTextContent('Cancelado')
+  })
+
+  it('si se va el internet justo al preguntar si ha tenido alguno, no se queda cargando', async () => {
+    srv.listWorkOrders.mockImplementationOnce(async (v, p) => {
+      onlineManager.setOnline(false)
+      return { ...(await contestar(v, p)), items: [], total: 0 }
+    })
+    pintar('/encargos', { ajustes: { hasLive: false }, onCrear: vi.fn() })
+    expect(await screen.findByText('No hay encargos en «Activos»')).toBeInTheDocument()
+    expect(screen.queryByRole('status', { name: 'Cargando…' })).not.toBeInTheDocument()
+    expect(screen.queryByText('Aún no tienes encargos')).not.toBeInTheDocument()
   })
 
   it('un filtro sin nada dice cuál', async () => {
@@ -395,7 +487,7 @@ describe('Lista · vacía, sin resultados y con error', () => {
   it('si falla otro filtro no se queda lo del anterior, y se puede cambiar', async () => {
     pintar()
     await screen.findAllByRole('listitem')
-    srv.listWorkOrders.mockRejectedValueOnce(SIN_RED).mockRejectedValueOnce(SIN_RED)
+    srv.listWorkOrders.mockRejectedValueOnce(SIN_RED)
     fireEvent.click(boton('Cancelados'))
     expect(await screen.findByText('No se pudo cargar')).toBeInTheDocument()
     expect(screen.queryByRole('listitem')).not.toBeInTheDocument()

@@ -1084,8 +1084,8 @@ describe('Ficha · mover una pieza', () => {
       { id: 'i-banco', title: 'Banco', stageId: 'vieja', ready: false },
     ],
   }
-  const menu = (titulo: string) => boton(`Mover a: ${titulo}`)
   const renglon = (titulo: string) => region('Avance').getByText(titulo).closest('li')!
+  const menu = (titulo: string) => within(renglon(titulo)).getByRole('button', { name: /^(Mover a: |Moviendo…$)/ })
   async function opcionesDe(titulo: string) {
     fireEvent.keyDown(menu(titulo), { key: 'Enter' })
     return (await screen.findAllByRole('menuitem')).map(o => o.textContent)
@@ -1199,6 +1199,20 @@ describe('Ficha · mover una pieza', () => {
     expect(renglon('Mesa')).toHaveTextContent('Por empezar')
     await waitFor(() => expect(menu('Mesa')).toBeEnabled())
     expect(await opcionesDe('Mesa')).toEqual(['Listo'])
+  })
+
+  it('tras un rechazo, el foco espera a que se relea y regresa a su botón', async () => {
+    await abrir(TRES)
+    menu('Mesa').focus()
+    srv.moveWorkOrderItem.mockRejectedValueOnce(ETAPA_ARCHIVADA)
+    const lectura = aplazada<FichaVista>()
+    srv.getWorkOrder.mockReturnValueOnce(lectura.promesa)
+    await mover('Mesa', 'En taller')
+    await within(renglon('Mesa')).findByRole('alert')
+    expect(menu('Mesa')).toBeDisabled()
+    expect(menu('Mesa')).not.toHaveFocus()
+    await act(async () => lectura.contestar(TRES))
+    await waitFor(() => expect(menu('Mesa')).toHaveFocus())
   })
 
   it('un aviso anterior se quita al mover otra', async () => {

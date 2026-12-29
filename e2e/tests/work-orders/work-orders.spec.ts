@@ -75,6 +75,7 @@ function servidor() {
     promisedOn: f.promisedOn,
     promisedTime: f.promisedTime,
     changePending: false,
+    when: null,
   })
   const columna = (key: string, name: string | null): ColumnaDelTablero => {
     const cards =

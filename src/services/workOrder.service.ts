@@ -23,7 +23,7 @@ export interface FiltrosDeEncargos {
 type Pagina = { page: number; pageSize: number }
 
 /** Lo escondido se contesta aquí, con 200 y `{ available: false }`; las demás rutas dan 404. `deFondo` (ver `api.ts`): la que pide el menú. */
-export async function getWorkOrderSettings(venueId: string, opciones?: { deFondo: true }): Promise<RespuestaDeAjustes> {
+export async function getWorkOrderSettings(venueId: string, opciones?: { deFondo?: true; timeout: number }): Promise<RespuestaDeAjustes> {
   return (await api.get(`/api/v1/dashboard/venues/${venueId}/work-orders/settings`, opciones)).data
 }
 
@@ -31,22 +31,27 @@ export async function updateWorkOrderSettings(venueId: string, input: AjustesInp
   return (await api.put(`/api/v1/dashboard/venues/${venueId}/work-orders/settings`, input)).data
 }
 
-export async function listWorkOrders(venueId: string, filtros: FiltrosDeEncargos & Pagina, signal?: AbortSignal): Promise<ListaVista> {
+export async function listWorkOrders(venueId: string, filtros: FiltrosDeEncargos & Pagina, config?: ConfigDeLectura): Promise<ListaVista> {
   const { stageId, q, ...params } = filtros
   return (
     await api.get(`/api/v1/dashboard/venues/${venueId}/work-orders`, {
+      ...config,
       params: { ...params, stageId: stageId || undefined, q: q || undefined },
-      signal,
     })
   ).data
 }
 
-export async function getWorkOrderBoard(venueId: string): Promise<{ columns: ColumnaDelTablero[] }> {
-  return (await api.get(`/api/v1/dashboard/venues/${venueId}/work-orders/board`)).data
+export async function getWorkOrderBoard(venueId: string, config?: ConfigDeLectura): Promise<{ columns: ColumnaDelTablero[] }> {
+  return (await api.get(`/api/v1/dashboard/venues/${venueId}/work-orders/board`, config)).data
 }
 
-export async function getWorkOrderColumn(venueId: string, column: string, params: Pagina): Promise<PaginaDeColumna> {
-  return (await api.get(`/api/v1/dashboard/venues/${venueId}/work-orders/board/${column}`, { params })).data
+export async function getWorkOrderColumn(
+  venueId: string,
+  column: string,
+  params: Pagina,
+  config?: ConfigDeLectura,
+): Promise<PaginaDeColumna> {
+  return (await api.get(`/api/v1/dashboard/venues/${venueId}/work-orders/board/${column}`, { ...config, params })).data
 }
 
 export async function createWorkOrder(venueId: string, input: CrearInput): Promise<FichaVista> {

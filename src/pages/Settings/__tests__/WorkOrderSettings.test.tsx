@@ -190,11 +190,11 @@ describe('Configuración › Encargos', () => {
     api.get.mockRejectedValueOnce(new Error('Network Error'))
     const ir = pintar(<p>Ventas</p>)
     await waitFor(() => expect(cliente.getQueryState(workOrderKeys.settings('v1'))?.status).toBe('error'))
-    expect(api.get.mock.calls).toEqual([[URL, { deFondo: true }]])
+    expect(api.get.mock.calls).toEqual([[URL, { deFondo: true, timeout: 30_000 }]])
     api.get.mockResolvedValue({ data: con() })
     ir(<WorkOrderSettings />)
     await screen.findByLabelText('Etapa 1')
-    expect(api.get.mock.calls.slice(1)).toEqual([[URL, undefined]])
+    expect(api.get.mock.calls.slice(1)).toEqual([[URL, { timeout: 30_000 }]])
   })
 
   it('nunca configurada: explica qué es, trae las etapas de la plantilla y prenderla manda todo y la pone en el menú', async () => {

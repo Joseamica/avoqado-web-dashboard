@@ -25,12 +25,12 @@ export function MoverA({ pieza, etapas, onElegir, ocupado, apagado, id }: Props)
   const { t } = useTranslation('workOrders')
   const boton = useRef<HTMLButtonElement>(null)
   const elegida = useRef(false)
-  // Apagado pierde el foco: al terminar se le regresa a quien iba con el teclado, si no se fue a otra parte.
+  // Apagado pierde el foco: en cuanto se vuelve a prender se le regresa a quien iba con el teclado, si no se fue a otra parte.
   useEffect(() => {
-    if (ocupado || !elegida.current) return
+    if (ocupado || apagado || !elegida.current) return
     elegida.current = false
     if (document.activeElement === document.body) boton.current?.focus({ preventScroll: true })
-  }, [ocupado])
+  }, [ocupado, apagado])
   const actual = pieza.ready ? 'ready' : pieza.stageId
   const destinos = [...etapas, { id: 'ready', name: t('list.board.ready') }].filter(e => e.id !== actual)
   if (destinos.length === 0) return null
@@ -44,7 +44,7 @@ export function MoverA({ pieza, etapas, onElegir, ocupado, apagado, id }: Props)
           variant="outline"
           size="sm"
           disabled={!!ocupado || apagado}
-          aria-label={t('list.board.moveName', { piece: pieza.title })}
+          aria-label={ocupado || t('list.board.moveName', { piece: pieza.title })}
           data-tour="work-order-move"
         >
           {ocupado ? (

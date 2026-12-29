@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigationType } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
-import { AvisoDeCarga, BotonReintentar } from '@/components/AvisoDeCarga'
+import { Actualizando, AvisoDeCarga, BotonReintentar } from '@/components/AvisoDeCarga'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -11,11 +11,12 @@ import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
 import { useWorkOrderAction, useWorkOrderBoard, useWorkOrderColumn, workOrderKeys } from '@/hooks/use-work-orders'
 import { falloDeCarga } from '@/lib/falloDeCarga'
-import { conTope, marcarViejas, useConVieja, useLecturasViejas } from '@/lib/lecturaVieja'
+import { marcarViejas, useConVieja, useLecturasViejas } from '@/lib/lecturaVieja'
 import { motivoDelError } from '@/lib/motivoDelError'
+import { leerConPlazoTotal } from '@/lib/reintentoSinPermiso'
 import { cambioLaCuenta, sinRespuestaClara } from '@/lib/sinRespuestaClara'
 import { cn } from '@/lib/utils'
-import { moveWorkOrderItem } from '@/services/workOrder.service'
+import { getWorkOrder, moveWorkOrderItem } from '@/services/workOrder.service'
 import type { AjustesVista, ColumnaDelTablero, TarjetaDelTablero } from '@/types/workOrder'
 import { EntregaDelEncargo } from '../components/EntregaDelEncargo'
 import { Cargando, NoCargo, SinEncargos } from '../components/SinEncargos'
@@ -37,6 +38,11 @@ const idDelMenu = (itemId: string) => `mover-${itemId}`
 /** La tarjeta que se abrió. Al volver con «atrás» recibe el foco, y con él se desplazan hasta ella el tablero y su columna. */
 let abierta: string | null = null
 const tiene = (cards: TarjetaDelTablero[], itemId: string | null) => cards.some(c => c.itemId === itemId)
+/** Como las ordena el SERVIDOR: por entrega, sin fecha al final; el mismo día, el folio más nuevo; y las de un encargo, siempre igual. */
+const enOrden = (a: TarjetaDelTablero, b: TarjetaDelTablero) =>
+  (a.promisedOn ?? '9999').localeCompare(b.promisedOn ?? '9999') ||
+  b.folio.localeCompare(a.folio, undefined, { numeric: true }) ||
+  (a.itemId ?? '').localeCompare(b.itemId ?? '')
 
 /**
  * Los encargos vivos por etapa. Columnas, orden y totales son del SERVIDOR; aquí sólo se adelanta lo que esta persona acaba de mover, encima de lo
@@ -48,9 +54,9 @@ export function Tablero({ venueId, ajustes, onCrear }: { venueId: string; ajuste
   const { toast } = useToast()
   const [params, cambiar] = useParametros()
   const query = useConVieja(useWorkOrderBoard(venueId), workOrderKeys.board(venueId))
-  const paginasViejas = useLecturasViejas([...workOrderKeys.all(venueId), 'column']).vieja
+  const paginas = useLecturasViejas([...workOrderKeys.all(venueId), 'column'])
   // El tablero y lo de «Cargar más» llegan por separado: a medio releer, una tarjeta saldría dos veces o ninguna. Se cambia todo junto, al final.
-  const releyendo = query.vieja || !!paginasViejas
+  const releyendo = query.vieja || !!paginas.vieja
   const datos = useQuieto(query.data, releyendo)
   const accion = useWorkOrderAction(venueId)
   const [movidas, setMovidas] = useState<Record<string, Movida>>({})
@@ -78,7 +84,8 @@ export function Tablero({ venueId, ajustes, onCrear }: { venueId: string; ajuste
   if (!datos) return falloDeCarga(query) ? <NoCargo query={query} /> : <Cargando />
 
   const nombreDe = (c: ColumnaDelTablero) => c.name ?? t(`list.board.${c.key as 'quoted' | 'archived' | 'ready'}`)
-  const pendientes = Object.values(movidas)
+  // Lo que ya se confirmó y ya se releyó viene en `datos`: contarlo otra vez haría brincar los totales.
+  const pendientes = Object.values(movidas).filter(m => releyendo || !m.confirmada)
   const totalDe = ({ key, total }: ColumnaDelTablero) =>
     pendientes.reduce((suma, { tarjeta, de, a }) => {
       // Manda dónde la dejó la última lectura: si ya la trae en su columna nueva, ese total ya la cuenta.
@@ -108,67 +115,82 @@ export function Tablero({ venueId, ajustes, onCrear }: { venueId: string; ajuste
       setMovidas(({ [itemId]: _, ...m }) => (antes ? { ...m, [itemId]: antes } : m))
       toast({ title, description, variant: 'destructive', duration: 10_000 })
     }
+    // Si entró otra persona en este navegador tampoco se sabe, y no se averigua: la lectura ya sería a su nombre.
+    const seAverigua = (error: unknown) => sinRespuestaClara(error) && !cambioLaCuenta(error)
     try {
-      await accion.mutateAsync(() => moveWorkOrderItem(venueId, tarjeta.workOrderId, itemId, a))
+      await accion.mutateAsync(async () => {
+        try {
+          return await moveWorkOrderItem(venueId, tarjeta.workOrderId, itemId, a)
+        } catch (error) {
+          if (!seAverigua(error)) throw error
+          // Dónde quedó lo dice su encargo; el tablero sólo trae las primeras de cada columna. Si ya está ahí, es como si hubiera contestado.
+          const ficha = await leerConPlazoTotal(config => getWorkOrder(venueId, tarjeta.workOrderId, config), 10_000)().catch(() => null)
+          if (ficha?.items.some(p => p.id === itemId && (p.ready ? 'ready' : p.stageId) === a)) return ficha
+          throw error
+        }
+      })
       quedo()
     } catch (error) {
-      if (sinRespuestaClara(error) && !cambioLaCuenta(error)) {
-        const leido = await conTope(query.refetch({ cancelRefetch: false }))
-        if (leido?.isSuccess && tiene(leido.data.columns.find(c => c.key === a)?.cards ?? [], itemId)) quedo()
-        else noQuedo(t('list.board.unknown', { piece: tarjeta.title }), t('list.board.check'))
-      } else {
-        const { status, data } = (error as { response?: { status?: number; data?: { code?: unknown } } }).response ?? {}
-        const viejo = status === 404 || data?.code === 'WORK_ORDER_STAGE_ARCHIVED'
-        noQuedo(
-          t('list.board.notMoved', { piece: tarjeta.title }),
-          [motivoDelError(error), viejo && t('list.board.changed')].filter(Boolean).join(' '),
-        )
-      }
+      if (seAverigua(error)) return noQuedo(t('list.board.unknown', { piece: tarjeta.title }), t('list.board.check'))
+      const { status, data } = (error as { response?: { status?: number; data?: { code?: unknown } } }).response ?? {}
+      const viejo = status === 404 || data?.code === 'WORK_ORDER_STAGE_ARCHIVED'
+      noQuedo(
+        t(`list.board.${cambioLaCuenta(error) ? 'unknown' : 'notMoved'}`, { piece: tarjeta.title }),
+        [motivoDelError(error), viejo && t('list.board.changed')].filter(Boolean).join(' '),
+      )
     }
   }
 
+  // Si sólo falta una columna, el tablero la espera: también se dice. A la altura de las pestañas: sobre el tablero taparía el total de una columna.
+  const actualizando = (
+    <Actualizando query={paginas.vieja ? paginas : { ...query, vieja: query.isRefetching }} flotante className="sm:-translate-y-full" />
+  )
   if (datos.columns.every(c => c.total === 0))
     return (
       <>
+        {actualizando}
         <AvisoDeCarga query={query} hayDatos />
         <SinEncargos venueId={venueId} texto={t('list.board.none')} sinDuda={ajustes.hasLive} onCrear={onCrear} />
       </>
     )
 
   return (
-    <div className="flex flex-col gap-4">
-      <AvisoDeCarga query={query} hayDatos />
-      <Select value={elegida.key} onValueChange={column => cambiar({ column })}>
-        <SelectTrigger aria-label={t('list.board.column')} className="h-11 md:hidden" data-tour="work-orders-board-column">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
+    <>
+      {actualizando}
+      <div className="flex flex-col gap-4">
+        <AvisoDeCarga query={query} hayDatos />
+        <Select value={elegida.key} onValueChange={column => cambiar({ column })}>
+          <SelectTrigger aria-label={t('list.board.column')} className="h-11 md:hidden" data-tour="work-orders-board-column">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {columnas.map(c => (
+              <SelectItem key={c.key} value={c.key}>
+                <span className="break-words">{nombreDe(c)}</span>
+                <span className="ml-2 tabular-nums text-muted-foreground">{totalDe(c)}</span>
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <div className="flex gap-4 md:overflow-x-auto md:pb-2" data-tour="work-orders-board">
           {columnas.map(c => (
-            <SelectItem key={c.key} value={c.key}>
-              <span className="break-words">{nombreDe(c)}</span>
-              <span className="ml-2 tabular-nums text-muted-foreground">{totalDe(c)}</span>
-            </SelectItem>
+            <Columna
+              key={c.key}
+              venueId={venueId}
+              columna={c}
+              nombre={nombreDe(c)}
+              total={totalDe(c)}
+              leido={query.dataUpdatedAt}
+              releyendo={releyendo}
+              movidas={pendientes}
+              etapas={etapas}
+              onMover={can('work-orders:manage') ? mover : undefined}
+              className={c.key === elegida.key ? undefined : 'max-md:hidden'}
+            />
           ))}
-        </SelectContent>
-      </Select>
-      <div className="flex gap-4 md:overflow-x-auto md:pb-2" data-tour="work-orders-board">
-        {columnas.map(c => (
-          <Columna
-            key={c.key}
-            venueId={venueId}
-            columna={c}
-            nombre={nombreDe(c)}
-            total={totalDe(c)}
-            leido={query.dataUpdatedAt}
-            releyendo={releyendo}
-            movidas={pendientes}
-            etapas={etapas}
-            onMover={can('work-orders:manage') ? mover : undefined}
-            className={c.key === elegida.key ? undefined : 'max-md:hidden'}
-          />
-        ))}
+        </div>
       </div>
-    </div>
+    </>
   )
 }
 
@@ -217,16 +239,20 @@ function Columna({
     if (tableroViejo) marcarViejas(qc, { queryKey: workOrderKeys.board(venueId) })
   }, [tableroViejo, qc, venueId])
 
-  const leidas = [...columna.cards, ...(paginas?.flatMap(p => p.cards) ?? [])]
-  let tarjetas = [...new Map(leidas.map(c => [c.itemId ?? c.workOrderId, c])).values()]
+  // Si una viene dos veces gana la primera: la del tablero.
+  const vistas = new Set<string>()
+  let tarjetas = [...columna.cards, ...(paginas?.flatMap(p => p.cards) ?? [])].filter(c => {
+    const id = c.itemId ?? c.workOrderId
+    return !vistas.has(id) && vistas.add(id)
+  })
   for (const { tarjeta, a } of movidas) {
     if (a !== columna.key) tarjetas = tarjetas.filter(c => c.itemId !== tarjeta.itemId)
     else if (!tiene(tarjetas, tarjeta.itemId)) {
-      // En su lugar por fecha, como la pone el SERVIDOR, para que no brinque al volver a leer.
-      const dia = (c: TarjetaDelTablero) => c.promisedOn ?? '9999'
-      const antesDe = tarjetas.findIndex(c => dia(c) > dia(tarjeta))
+      // Terminada deja de ir tarde. De regreso no se adivina: se queda como venía hasta que se relea.
+      const when = columna.key === 'ready' && tarjeta.when === 'late' ? null : tarjeta.when
+      const antesDe = tarjetas.findIndex(c => enOrden(c, tarjeta) > 0)
       const en = antesDe < 0 ? tarjetas.length : antesDe
-      tarjetas = [...tarjetas.slice(0, en), { ...tarjeta, stageName: null }, ...tarjetas.slice(en)]
+      tarjetas = [...tarjetas.slice(0, en), { ...tarjeta, stageName: null, when }, ...tarjetas.slice(en)]
     }
   }
 
@@ -339,7 +365,7 @@ function Tarjeta({
       )}
       {!cotizada && varias && <p className="text-muted-foreground">{t('list.board.rest', { n: c.pieces - 1 })}</p>}
       {c.changePending && <p className="text-muted-foreground">{t('list.changePending')}</p>}
-      <EntregaDelEncargo de={c} pendiente={!cotizada && columna !== 'ready'} />
+      <EntregaDelEncargo de={c} />
       {onMover && c.itemId && (
         <div className="relative z-10 mt-1 w-fit">
           <MoverA

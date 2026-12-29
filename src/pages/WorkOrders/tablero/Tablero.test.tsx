@@ -1,7 +1,7 @@
 // El tablero: lo que la persona ve y lo que se le pide al SERVIDOR. Un SERVIDOR chico guarda en qué columna va cada pieza, pagina y mueve como el de
 // verdad. Textos reales de es/.
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import i18next from 'i18next'
 import { I18nextProvider, initReactI18next } from 'react-i18next'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
@@ -9,12 +9,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import common from '@/locales/es/common.json'
 import workOrders from '@/locales/es/workOrders.json'
 import { workOrderKeys } from '@/hooks/use-work-orders'
-import type { AjustesVista, ColumnaDelTablero, TarjetaDelTablero } from '@/types/workOrder'
+import type { AjustesVista, ColumnaDelTablero, FichaVista, TarjetaDelTablero } from '@/types/workOrder'
 
 const srv = vi.hoisted(() => ({
   getWorkOrderBoard: vi.fn(),
   getWorkOrderColumn: vi.fn(),
   moveWorkOrderItem: vi.fn(),
+  getWorkOrder: vi.fn(),
   listWorkOrders: vi.fn(),
 }))
 const h = vi.hoisted(() => ({ sin: [] as string[] }))
@@ -47,8 +48,14 @@ const tarjetasDe = (key: string): TarjetaDelTablero[] =>
       promisedOn: '2027-02-14',
       promisedTime: null,
       changePending: false,
+      when: null,
       ...p,
     }))
+    .sort(
+      (a, b) =>
+        (a.promisedOn ?? '9999').localeCompare(b.promisedOn ?? '9999') ||
+        Number(b.folio.replace('E-', '')) - Number(a.folio.replace('E-', '')),
+    )
 const columna = (key: string, name: string | null): ColumnaDelTablero => {
   const suyas = tarjetasDe(key)
   return { key, name, total: suyas.length, cards: suyas.slice(0, CARGA) }
@@ -67,12 +74,33 @@ const pagina = async (_v: string, key: string, { page, pageSize }: { page: numbe
   page,
   pageSize,
 })
-const mover = async (_v: string, id: string, itemId: string, to: string) => {
+/** La ficha de un encargo: dónde está de verdad cada una de sus piezas. Una lista conserva la etapa en la que terminó. */
+const ficha = async (_v: string, id: string) =>
+  ({
+    id,
+    version: 7,
+    items: Object.entries(piezas)
+      .filter(([pieza, p]) => (p.workOrderId ?? `o-${pieza}`) === id)
+      .map(([pieza, { en }]) => ({ id: pieza, title: pieza, ready: en === 'ready', stageId: en === 'ready' ? 's2' : en })),
+  }) as FichaVista
+const mover = async (v: string, id: string, itemId: string, to: string) => {
   piezas = { ...piezas, [itemId]: { ...piezas[itemId], en: to } }
-  return { id, version: 7 }
+  return ficha(v, id)
 }
 const rechazo = (status: number, code: string | undefined, message: string) => ({ response: { status, data: { code, message } } })
-const SIN_RED = new Error('Network Error')
+/** No contestó en su plazo: así llega de axios, y `leerConPlazoTotal` no lo repite. */
+const SIN_RED = Object.assign(new Error('timeout'), { code: 'ECONNABORTED' })
+/** El SERVIDOR colgado: recibe la petición y nunca contesta. Sólo termina si quien pregunta le puso plazo. */
+const colgado = (...args: unknown[]) =>
+  new Promise<never>((_, no) => {
+    const plazo = (args[args.length - 1] as { timeout?: number } | undefined)?.timeout
+    if (plazo) setTimeout(() => no(SIN_RED), plazo)
+  })
+/** El reloj se detiene y sólo lo mueve `pasan`, a pasos: React no pinta hasta que cada uno termina. */
+const reloj = () => vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: Date.now() })
+async function pasan(ms: number) {
+  for (let i = 0; i < ms; i += 250) await act(() => vi.advanceTimersByTimeAsync(250))
+}
 function aplazada() {
   let listo!: () => void
   let fallar!: (e: unknown) => void
@@ -113,11 +141,18 @@ const col = (name: string) => screen.getByRole('region', { name })
 const tarjetas = (name: string) =>
   within(col(name))
     .queryAllByRole('listitem')
-    .map(li => within(li).getByRole('link').textContent!.replace('E-0142', ''))
+    .map(li =>
+      within(li)
+        .getByRole('link')
+        .textContent!.replace(/^E-\d+/, ''),
+    )
 /** El total que se lee en el encabezado de la columna. */
 const total = (name: string) => within(col(name)).getByRole('heading').parentElement!.textContent!.replace(name, '')
 const resumen = (...nombres: string[]) => nombres.map(n => `${n} ${total(n)}: ${tarjetas(n).join(', ')}`)
-const botonDe = (pieza: string) => screen.getByRole('button', { name: `Mover a: ${pieza}` })
+const botonDe = (pieza: string) =>
+  within(screen.getByRole('link', { name: new RegExp(`${pieza}$`) }).closest('li')!).getByRole('button', {
+    name: /^(Mover a: |Moviendo…$)/,
+  })
 async function opcionesDe(pieza: string) {
   fireEvent.keyDown(botonDe(pieza), { key: 'Enter' })
   return (await screen.findAllByRole('menuitem')).map(o => o.textContent)
@@ -141,9 +176,13 @@ beforeEach(() => {
   srv.getWorkOrderBoard.mockImplementation(tablero)
   srv.getWorkOrderColumn.mockImplementation(pagina)
   srv.moveWorkOrderItem.mockImplementation(mover)
+  srv.getWorkOrder.mockImplementation(ficha)
   srv.listWorkOrders.mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 20, counts: { today: 0, tomorrow: 0, overdue: 0 } })
 })
-afterEach(() => vi.useRealTimers())
+afterEach(() => {
+  onlineManager.setOnline(true)
+  vi.useRealTimers()
+})
 
 describe('Tablero · lo que se lee', () => {
   it('una columna por etapa, entre «Cotizado» y «Listo», con el total del SERVIDOR', async () => {
@@ -158,20 +197,38 @@ describe('Tablero · lo que se lee', () => {
 
   it('cada tarjeta: folio, pieza, cliente y entrega; y abre su ficha', async () => {
     piezas = {
-      Mesa: { en: 's1', promisedOn: '2027-01-08', promisedTime: '17:30', pieces: 3, changePending: true },
-      Lámpara: { en: 'ready', promisedOn: '2027-01-08' },
+      Mesa: { en: 's1', promisedOn: '2027-01-08', promisedTime: '17:30', pieces: 3, changePending: true, when: 'late' },
+      Lámpara: { en: 'ready', promisedOn: '2027-01-10', when: 'today' },
       Cotizada: { en: 'quoted', promisedOn: '2027-01-08', pieces: 3 },
     }
     const { router } = pintar()
     await abierto()
     const mesa = within(col('Por empezar')).getByRole('listitem')
     expect(mesa).toHaveTextContent(/E-0142Mesa.*Cliente de Mesa.*Con 2 más en el encargo.*Con un cambio pendiente.*8 ene, 5:30.*Atrasado/)
-    // Lo que ya está listo o todavía no se aprueba no va tarde.
-    expect(within(col('Listo')).getByRole('listitem')).not.toHaveTextContent('Atrasado')
+    expect(within(col('Listo')).getByRole('listitem')).toHaveTextContent(/10 ene.*Hoy/)
     expect(within(col('Cotizado')).getByRole('listitem')).toHaveTextContent(/Cotizada y 2 más/)
-    expect(within(col('Cotizado')).getByRole('listitem')).not.toHaveTextContent('Atrasado')
+    expect(within(col('Cotizado')).getByRole('listitem')).not.toHaveTextContent(/Atrasado|Hoy/)
     fireEvent.click(within(mesa).getByRole('link'))
     expect(router.state.location.pathname).toBe('/venues/demo/work-orders/o-Mesa')
+  })
+
+  it('«Hoy» y «Atrasado» los dice el SERVIDOR: el reloj de esta computadora no cuenta', async () => {
+    piezas = {
+      Mesa: { en: 's1', promisedOn: '2027-03-01', when: 'late' },
+      Silla: { en: 's1', promisedOn: '2027-01-02' },
+      Banco: { en: 's1', promisedOn: '2027-01-10' },
+    }
+    pintar()
+    await abierto()
+    const tarjeta = (pieza: string) => botonDe(pieza).closest('li')
+    expect(tarjeta('Mesa')).toHaveTextContent('Atrasado')
+    expect(
+      within(tarjeta('Mesa')!)
+        .getByText(/Atrasado/)
+        .closest('p'),
+    ).toHaveClass('text-destructive')
+    expect(tarjeta('Silla')).not.toHaveTextContent(/Atrasado|Hoy/)
+    expect(tarjeta('Banco')).not.toHaveTextContent(/Atrasado|Hoy/)
   })
 
   it('lo de etapas archivadas sale junto, cada una con el nombre de la suya, y no se puede mover ahí', async () => {
@@ -203,12 +260,11 @@ describe('Tablero · lo que se lee', () => {
     expect(await opcionesDe('Mesa')).toEqual(['Listo'])
   })
 
-  it('lo cotizado no se mueve, y sin permiso no se mueve nada', async () => {
-    const { cliente } = pintar()
+  it('lo aprobado se mueve; lo que sólo está cotizado, no', async () => {
+    pintar()
     await abierto()
-    expect(within(col('Cotizado')).queryByRole('button', { name: /Mover a/ })).not.toBeInTheDocument()
     expect(botonDe('Mesa')).toBeInTheDocument()
-    cliente.clear()
+    expect(within(col('Cotizado')).queryByRole('button', { name: /Mover a/ })).not.toBeInTheDocument()
   })
 
   it('sin `work-orders:manage` se ve, pero no hay «Mover a»', async () => {
@@ -256,6 +312,8 @@ describe('Tablero · mover', () => {
   it('se acomoda por su entrega, como la ordena el SERVIDOR', async () => {
     piezas = {
       Mesa: { en: 's1', promisedOn: '2027-01-20' },
+      Silla: { en: 's1', promisedOn: '2027-02-01' },
+      Banco: { en: 's1', promisedOn: null, folio: 'E-0001' },
       A: { en: 's2', promisedOn: '2027-01-15' },
       B: { en: 's2', promisedOn: '2027-01-25' },
       C: { en: 's2', promisedOn: null },
@@ -263,8 +321,47 @@ describe('Tablero · mover', () => {
     srv.moveWorkOrderItem.mockReturnValue(new Promise(() => undefined))
     pintar()
     await abierto()
+    for (const pieza of ['Mesa', 'Silla', 'Banco']) await moverA(pieza, 'En taller')
+    expect(tarjetas('En taller')).toEqual(['A', 'Mesa', 'B', 'Silla', 'C', 'Banco'])
+  })
+
+  it('el mismo día, primero el folio más nuevo; y las del mismo encargo, siempre en el mismo orden', async () => {
+    piezas = {
+      Mesa: { en: 's1', folio: 'E-9998' },
+      'B-pata': { en: 's1', folio: 'E-9998' },
+      Nueva: { en: 's2', folio: 'E-10000' },
+      Reciente: { en: 's2', folio: 'E-9999' },
+      'A-base': { en: 's2', folio: 'E-9998' },
+      'C-tapa': { en: 's2', folio: 'E-9998' },
+      Vieja: { en: 's2', folio: 'E-0142' },
+    }
+    srv.moveWorkOrderItem.mockReturnValue(new Promise(() => undefined))
+    pintar()
+    await abierto()
     await moverA('Mesa', 'En taller')
-    expect(tarjetas('En taller')).toEqual(['A', 'Mesa', 'B', 'C'])
+    await moverA('B-pata', 'En taller')
+    expect(tarjetas('En taller')).toEqual(['Nueva', 'Reciente', 'A-base', 'B-pata', 'C-tapa', 'Mesa', 'Vieja'])
+  })
+
+  it('al pasar a «Listo» deja de ir atrasada; lo de hoy sigue siendo de hoy, y al regresar se queda como venía', async () => {
+    piezas = {
+      Mesa: { en: 's1', when: 'late' },
+      Silla: { en: 's1', when: 'today' },
+      Banco: { en: 's1', when: 'late' },
+      Lámpara: { en: 'ready' },
+    }
+    srv.moveWorkOrderItem.mockReturnValue(new Promise(() => undefined))
+    pintar()
+    await abierto()
+    const tarjeta = (pieza: string) => botonDe(pieza).closest('li')
+    await moverA('Mesa', 'Listo')
+    expect(tarjeta('Mesa')).not.toHaveTextContent(/Atrasado|Hoy/)
+    await moverA('Silla', 'Listo')
+    expect(tarjeta('Silla')).toHaveTextContent('Hoy')
+    await moverA('Banco', 'En taller')
+    expect(tarjeta('Banco')).toHaveTextContent('Atrasado')
+    await moverA('Lámpara', 'En taller')
+    expect(tarjeta('Lámpara')).not.toHaveTextContent(/Atrasado|Hoy/)
   })
 
   it('dos toques son una petición, y otra pieza sí se puede mover mientras tanto', async () => {
@@ -370,31 +467,99 @@ describe('Tablero · mover', () => {
     expect(toast.mock.calls[0][0].description).toContain(error.response.data.message)
   })
 
-  it('sin respuesta no dice que falló: vuelve a leer y, si sí se movió, sigue como si nada', async () => {
-    srv.moveWorkOrderItem.mockImplementation(async (...a: Parameters<typeof mover>) => {
+  describe('sin respuesta', () => {
+    const sePierde = async (...a: Parameters<typeof mover>) => {
       await mover(...a)
       throw SIN_RED
-    })
-    pintar()
-    await abierto()
-    await moverA('Mesa', 'En taller')
-    await waitFor(() => expect(toast.mock.calls).toEqual([[{ title: '«Mesa» pasó a «En taller»' }]]))
-    await waitFor(() => expect(resumen('Por empezar', 'En taller')).toEqual(['Por empezar 1: Silla', 'En taller 2: Mesa, Banco']))
-  })
+    }
 
-  it('sin respuesta y no se ve movida: dice que no se sabe, nunca que falló', async () => {
-    srv.getWorkOrderBoard.mockImplementation(async () => (await new Promise(listo => setTimeout(listo, 5)), tablero()))
-    srv.moveWorkOrderItem.mockRejectedValue(SIN_RED)
-    pintar()
-    await abierto()
-    await moverA('Mesa', 'En taller')
-    await waitFor(() => expect(toast).toHaveBeenCalled())
-    expect(toast.mock.calls[0][0]).toMatchObject({
-      title: 'No sabemos si se movió «Mesa»',
-      description: 'Revisa en el tablero en qué etapa quedó antes de repetirlo.',
+    it.each([
+      ['En taller', 's2'],
+      ['Listo', 'ready'],
+    ])('sí pasó a «%s»: lo averigua en SU encargo y sigue como si nada', async (a, llave) => {
+      // Cae después de las 20 que trae el tablero: ahí no se vería.
+      for (let i = 0; i < 25; i++) piezas[`Q${i}`] = { en: llave, promisedOn: '2027-01-15' }
+      srv.moveWorkOrderItem.mockImplementation(sePierde)
+      pintar()
+      await abierto()
+      await moverA('Mesa', a)
+      await waitFor(() => expect(toast.mock.calls).toEqual([[{ title: `«Mesa» pasó a «${a}»` }]]))
+      expect(srv.getWorkOrder.mock.calls.map(c => c.slice(0, 2))).toEqual([['v1', 'o-Mesa']])
+      await waitFor(() => expect(srv.getWorkOrderBoard).toHaveBeenCalledTimes(2))
+      await reposo()
+      expect(tarjetas('Por empezar')).toEqual(['Silla'])
+      expect(total('Por empezar')).toBe('1')
     })
-    expect(resumen('Por empezar', 'En taller')).toEqual(['Por empezar 2: Mesa, Silla', 'En taller 1: Banco'])
-    expect(srv.getWorkOrderBoard).toHaveBeenCalledTimes(2)
+
+    it('mientras lo averigua sigue «Moviendo…», y el tablero se lee después: no antes de saber', async () => {
+      const lenta = aplazada()
+      srv.moveWorkOrderItem.mockRejectedValue(SIN_RED)
+      // El SERVIDOR la movió tarde: cuando ya se había perdido la respuesta.
+      srv.getWorkOrder.mockImplementation(async (v: string, id: string) => (await lenta.promesa, mover(v, id, 'Mesa', 's2')))
+      pintar()
+      await abierto()
+      await moverA('Mesa', 'En taller')
+      await reposo()
+      expect(botonDe('Mesa')).toHaveTextContent('Moviendo…')
+      expect(tarjetas('En taller')).toContain('Mesa')
+      expect(srv.getWorkOrderBoard).toHaveBeenCalledTimes(1)
+      lenta.listo()
+      await waitFor(() => expect(srv.getWorkOrderBoard).toHaveBeenCalledTimes(2))
+      await waitFor(() => expect(resumen('Por empezar', 'En taller')).toEqual(['Por empezar 1: Silla', 'En taller 2: Mesa, Banco']))
+    })
+
+    it.each([
+      ['sigue donde estaba', ficha],
+      ['tampoco se pudo leer', async () => Promise.reject(SIN_RED)],
+      ['ya no está en el encargo', async () => ({ id: 'o-Mesa', items: [] })],
+      [
+        'la que ya está ahí es otra pieza de su encargo',
+        async () => ({ id: 'o-Mesa', items: [{ id: 'Pata', ready: false, stageId: 's2' }] }),
+      ],
+      ['el encargo ya no se puede abrir', async () => Promise.reject(rechazo(404, 'WORK_ORDER_NOT_FOUND', 'No encontramos este encargo.'))],
+    ])('%s: dice que no se sabe, nunca que falló', async (_caso, leer) => {
+      srv.moveWorkOrderItem.mockRejectedValue(SIN_RED)
+      srv.getWorkOrder.mockImplementation(leer)
+      pintar()
+      await abierto()
+      await moverA('Mesa', 'En taller')
+      await waitFor(() => expect(toast).toHaveBeenCalled())
+      expect(toast.mock.calls).toEqual([
+        [
+          expect.objectContaining({
+            title: 'No sabemos si se movió «Mesa»',
+            description: 'Revisa en el tablero en qué etapa quedó antes de repetirlo.',
+          }),
+        ],
+      ])
+      expect(resumen('Por empezar', 'En taller')).toEqual(['Por empezar 2: Mesa, Silla', 'En taller 1: Banco'])
+      await waitFor(() => expect(srv.getWorkOrderBoard).toHaveBeenCalledTimes(2))
+    })
+
+    it('con el SERVIDOR colgado, a los 10 s de no poder averiguarlo lo dice', async () => {
+      srv.moveWorkOrderItem.mockRejectedValue(SIN_RED)
+      srv.getWorkOrder.mockImplementation(colgado)
+      pintar()
+      await abierto()
+      await opcionesDe('Mesa')
+      reloj()
+      fireEvent.click(screen.getByRole('menuitem', { name: 'En taller' }))
+      await pasan(9_000)
+      expect(toast).not.toHaveBeenCalled()
+      await pasan(1_500)
+      expect(toast.mock.calls[0][0].title).toBe('No sabemos si se movió «Mesa»')
+    })
+
+    it('entró otra persona en este navegador: tampoco se sabe, y no se averigua a su nombre', async () => {
+      const mensaje = 'Entró otra persona en este navegador. Revisa si se guardó antes de repetirlo.'
+      srv.moveWorkOrderItem.mockRejectedValue(rechazo(503, 'GUARDADO_OTRA_SESION', mensaje))
+      pintar()
+      await abierto()
+      await moverA('Mesa', 'En taller')
+      await waitFor(() => expect(toast).toHaveBeenCalled())
+      expect(toast.mock.calls[0][0]).toMatchObject({ title: 'No sabemos si se movió «Mesa»', description: mensaje })
+      expect(srv.getWorkOrder).not.toHaveBeenCalled()
+    })
   })
 
   it('se movió pero ya no se pudo volver a leer: se queda donde la puso y dice que puede estar viejo', async () => {
@@ -459,7 +624,7 @@ describe('Tablero · «Cargar más»', () => {
     vi.setSystemTime(Date.now() + 5_000)
     fireEvent.click(mas())
     await waitFor(() => expect(tarjetas('Por empezar').length).toBeGreaterThan(20))
-    expect(srv.getWorkOrderColumn.mock.calls[0]).toEqual(['v1', 's1', { page: 2, pageSize: 20 }])
+    expect(srv.getWorkOrderColumn.mock.calls[0].slice(0, 3)).toEqual(['v1', 's1', { page: 2, pageSize: 20 }])
     const vistas = tarjetas('Por empezar')
     expect(new Set(vistas).size).toBe(vistas.length)
     // El total que llegó ya no es el del tablero: se vuelve a leer y los dos dicen lo mismo.
@@ -481,6 +646,41 @@ describe('Tablero · «Cargar más»', () => {
     await waitFor(() => expect(botonDe('P30')).toBeEnabled())
     expect(total('Por empezar')).toBe('44')
     expect(tarjetas('Por empezar')).toHaveLength(40)
+  })
+
+  it('al terminar de releer, el total de donde salió no brinca ni un instante', async () => {
+    // Cae después de las 20 de «En taller»: el tablero ya no dice dónde quedó.
+    for (let i = 0; i < 25; i++) piezas[`Q${i}`] = { en: 's2', promisedOn: '2027-01-15' }
+    pintar()
+    await abierto()
+    fireEvent.click(mas())
+    await waitFor(() => expect(tarjetas('Por empezar')).toHaveLength(40))
+    const numero = (name: string) => within(col(name)).getByRole('heading').nextElementSibling!
+    const vistos: string[] = []
+    const espia = new MutationObserver(cambios => vistos.push(...cambios.map(c => c.oldValue!)))
+    for (const n of ['Por empezar', 'En taller'])
+      espia.observe(numero(n), { characterData: true, characterDataOldValue: true, subtree: true })
+    await moverA('P30', 'En taller')
+    await waitFor(() => expect(srv.getWorkOrderBoard).toHaveBeenCalledTimes(2))
+    await reposo()
+    expect([numero('Por empezar').textContent, numero('En taller').textContent]).toEqual(['44', '26'])
+    expect(vistos).toEqual(['45', '25']) // cada uno cambió una vez
+    espia.disconnect()
+  })
+
+  it('si una viene en el tablero y en «Cargar más», gana la del tablero', async () => {
+    pintar()
+    await abierto()
+    piezas = { Nueva: { en: 's1' }, ...piezas } // P19 se recorre a la segunda página
+    srv.getWorkOrderColumn.mockImplementation(async (...a: Parameters<typeof pagina>) => {
+      const leida = await pagina(...a)
+      return { ...leida, total: 45, cards: leida.cards.map(c => ({ ...c, customerName: 'De la segunda página' })) }
+    })
+    fireEvent.click(mas())
+    await waitFor(() => expect(tarjetas('Por empezar').length).toBeGreaterThan(20))
+    const de = (pieza: string) => screen.getByRole('link', { name: new RegExp(`${pieza}$`) }).closest('li')
+    expect(de('P20')).toHaveTextContent('De la segunda página')
+    expect(de('P19')).toHaveTextContent('Cliente de P19')
   })
 
   it('a medio releer no desaparece ninguna, llegue primero el tablero o lo de «Cargar más»', async () => {
@@ -516,7 +716,7 @@ describe('Tablero · «Cargar más»', () => {
   it('si falla lo dice en su columna y se puede repetir', async () => {
     pintar()
     await abierto()
-    srv.getWorkOrderColumn.mockRejectedValueOnce(SIN_RED).mockRejectedValueOnce(SIN_RED)
+    srv.getWorkOrderColumn.mockRejectedValueOnce(SIN_RED)
     fireEvent.click(mas())
     const aviso = await within(col('Por empezar')).findByText('No se pudo cargar')
     expect(aviso).toBeInTheDocument()
@@ -551,6 +751,75 @@ describe('Tablero · «Cargar más»', () => {
     fireEvent.click(enlace())
     await act(() => router.navigate('/encargos#tablero')) // por el menú: es una visita nueva
     expect(enlace()).not.toHaveFocus()
+  })
+})
+
+describe('Tablero · con el SERVIDOR colgado', () => {
+  it('al abrir: a los 30 s dice que no se pudo y deja reintentar', async () => {
+    reloj()
+    srv.getWorkOrderBoard.mockImplementation(colgado)
+    pintar()
+    await pasan(29_000)
+    expect(screen.getByRole('status', { name: 'Cargando…' })).toBeInTheDocument()
+    await pasan(1_500)
+    expect(screen.getByRole('alert')).toHaveTextContent('No se pudo cargar')
+    srv.getWorkOrderBoard.mockImplementation(tablero)
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
+    await pasan(100)
+    expect(col('Listo')).toBeInTheDocument()
+  })
+
+  it('al releer: dice que se está actualizando, y a los 30 s que no se pudo; lo que se veía se queda', async () => {
+    const { cliente } = pintar()
+    await abierto()
+    reloj()
+    srv.getWorkOrderBoard.mockImplementation(colgado)
+    act(() => void cliente.invalidateQueries({ queryKey: workOrderKeys.all('v1') }))
+    await pasan(1_500)
+    expect(screen.getByText('Actualizando…')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    await pasan(29_500)
+    expect(screen.queryByText('Actualizando…')).not.toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('No pudimos actualizar')
+    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument()
+    expect(tarjetas('Por empezar')).toEqual(['Mesa', 'Silla'])
+  })
+
+  it('también lo dice al releer solo porque ya pasó un rato, y sin nada en el tablero', async () => {
+    piezas = {}
+    const { router } = pintar(undefined, { hasLive: true })
+    await screen.findByText('No tienes encargos en curso')
+    await act(() => router.navigate('/venues/demo/work-orders/o-x'))
+    reloj()
+    vi.setSystemTime(Date.now() + 60_000)
+    srv.getWorkOrderBoard.mockImplementation(colgado)
+    await act(() => router.navigate(-1))
+    await pasan(1_500)
+    expect(screen.getByText('Actualizando…')).toBeInTheDocument()
+    expect(screen.getByText('No tienes encargos en curso')).toBeInTheDocument()
+  })
+
+  it('una sola columna: el tablero la espera, dice que se está actualizando y a los 30 s esa columna dice que no se pudo', async () => {
+    piezas = { ...Object.fromEntries(Array.from({ length: 25 }, (_, i) => [`P${i}`, { en: 's1' }])), Banco: { en: 's2' } }
+    const { cliente } = pintar()
+    await abierto()
+    fireEvent.click(within(col('Por empezar')).getByRole('button', { name: 'Cargar más' }))
+    await waitFor(() => expect(tarjetas('Por empezar')).toHaveLength(25))
+    reloj()
+    srv.getWorkOrderColumn.mockImplementation(colgado)
+    piezas.Banco = { en: 'ready' } // otra persona la terminó
+    act(() => void cliente.invalidateQueries({ queryKey: workOrderKeys.all('v1') }))
+    await pasan(1_500)
+    expect(srv.getWorkOrderBoard).toHaveBeenCalledTimes(2)
+    expect(tarjetas('En taller')).toEqual(['Banco'])
+    const aviso = screen.getByText('Actualizando…')
+    // Ya va en camino y se rinde sola: no ofrece cortarla.
+    expect(within(aviso.closest('[role=status]') as HTMLElement).queryByRole('button')).not.toBeInTheDocument()
+    await pasan(29_500)
+    expect(screen.queryByText('Actualizando…')).not.toBeInTheDocument()
+    expect(tarjetas('Listo')).toEqual(['Banco'])
+    expect(within(col('Por empezar')).getByRole('alert')).toHaveTextContent('No se pudo cargar')
+    expect(within(col('Por empezar')).getByRole('button', { name: 'Reintentar' })).toBeInTheDocument()
   })
 })
 

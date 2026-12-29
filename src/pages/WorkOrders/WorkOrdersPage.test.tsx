@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import i18next from 'i18next'
 import { I18nextProvider, initReactI18next } from 'react-i18next'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import common from '@/locales/es/common.json'
 import workOrders from '@/locales/es/workOrders.json'
 import type { AjustesVista, FichaVista, RenglonDeLista } from '@/types/workOrder'
@@ -51,6 +51,7 @@ const MESA: RenglonDeLista = {
   promisedTime: null,
   total: 1000,
   changePending: false,
+  when: null,
   createdAt: '2027-01-07T18:00:00.000Z',
 }
 
@@ -109,6 +110,8 @@ beforeEach(() => {
   })
 })
 
+afterEach(() => vi.useRealTimers())
+
 describe('Encargos · la página', () => {
   it.each([
     ['escondida', { available: false }],
@@ -129,6 +132,30 @@ describe('Encargos · la página', () => {
     expect(await screen.findByRole('status', { name: 'Cargando…' })).toBeInTheDocument()
     expect(screen.queryByText('Esta página no está disponible')).not.toBeInTheDocument()
     expect(srv.listWorkOrders).not.toHaveBeenCalled()
+  })
+
+  it('con el SERVIDOR colgado desde antes de abrirla: a los 30 s dice que no se pudo y deja reintentar', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    // A pasos: React no pinta hasta que cada uno termina.
+    const pasan = async (ms: number) => {
+      for (let i = 0; i < ms; i += 250) await act(() => vi.advanceTimersByTimeAsync(250))
+    }
+    srv.getWorkOrderSettings.mockImplementation(
+      (_v: string, opciones?: { timeout?: number }) =>
+        new Promise((_, no) => {
+          const vencio = Object.assign(new Error('timeout'), { code: 'ECONNABORTED' })
+          if (opciones?.timeout) setTimeout(() => no(vencio), opciones.timeout)
+        }),
+    )
+    pintar()
+    await pasan(29_000)
+    expect(screen.getByRole('status', { name: 'Cargando…' })).toBeInTheDocument()
+    await pasan(1_500)
+    expect(screen.getByRole('heading', { name: 'Esta página no está disponible' })).toBeInTheDocument()
+    srv.getWorkOrderSettings.mockResolvedValue({ available: true, ...AJUSTES })
+    fireEvent.click(boton('Reintentar'))
+    await pasan(500)
+    expect(screen.getByRole('link', { name: 'E-0142' })).toBeInTheDocument()
   })
 
   it('abre en la lista; la pestaña vive en la dirección y conserva la búsqueda y los filtros', async () => {

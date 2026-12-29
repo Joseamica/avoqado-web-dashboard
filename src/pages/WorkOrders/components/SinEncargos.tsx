@@ -3,7 +3,7 @@ import { Loader2, Plus } from 'lucide-react'
 import { BotonReintentar } from '@/components/AvisoDeCarga'
 import { Button } from '@/components/ui/button'
 import { useWorkOrderList } from '@/hooks/use-work-orders'
-import type { EstadoDeCarga } from '@/lib/falloDeCarga'
+import { falloDeCarga, type EstadoDeCarga } from '@/lib/falloDeCarga'
 import { esSinPermiso } from '@/lib/reintentoSinPermiso'
 
 const CAJA = 'flex flex-col items-center gap-3 rounded-2xl border border-dashed border-input px-4 py-16 text-center'
@@ -47,7 +47,7 @@ export function SinEncargos({
   const { t } = useTranslation('workOrders')
   const todos = useWorkOrderList(sinDuda ? undefined : venueId, { view: 'all' })
   const cuantos = todos.data?.pages[0].total
-  if (!sinDuda && cuantos === undefined && !todos.isError) return <Cargando />
+  if (!sinDuda && cuantos === undefined && !falloDeCarga(todos)) return <Cargando />
   if (cuantos === 0)
     return (
       <div className={CAJA}>

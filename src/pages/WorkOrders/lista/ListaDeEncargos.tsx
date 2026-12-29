@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
-import { Loader2, Search, X } from 'lucide-react'
-import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { Search, X } from 'lucide-react'
+import { Actualizando, AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { FilterPill } from '@/components/filters/FilterPill'
 import { SingleSelectFilterContent } from '@/components/filters/SingleSelectFilterContent'
 import { Badge } from '@/components/ui/badge'
@@ -12,7 +12,7 @@ import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useWorkOrderList } from '@/hooks/use-work-orders'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { cn } from '@/lib/utils'
-import type { AjustesVista, FichaVista, RenglonDeLista } from '@/types/workOrder'
+import type { AjustesVista, RenglonDeLista } from '@/types/workOrder'
 import { Currency } from '@/utils/currency'
 import { estadoDe } from '../acciones'
 import { EntregaDelEncargo } from '../components/EntregaDelEncargo'
@@ -37,6 +37,7 @@ export function ListaDeEncargos({ venueId, ajustes, onCrear }: { venueId: string
   const filas = useMemo(() => [...new Map(paginas?.flatMap(p => p.items).map(e => [e.id, e])).values()], [paginas])
   const etapa = ajustes.stages.find(e => e.id === stageId)
   const enOtroLado = view !== 'all' || !!stageId
+  const cargando = !ultima || (deAntes && filas.length === 0)
 
   return (
     <div className="flex flex-col gap-4">
@@ -72,84 +73,85 @@ export function ListaDeEncargos({ venueId, ajustes, onCrear }: { venueId: string
           </FilterPill>
         )}
         <Buscador q={q ?? ''} onBuscar={texto => cambiar({ q: texto })} etiqueta={t('list.search.label', { noun: ajustes.itemNoun })} />
-        {/* Junto a lo que se tocó: al pie de una lista larga no se ve. */}
-        {deAntes && filas.length > 0 && (
-          <span role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-            {t('common:updating')}
-          </span>
-        )}
       </div>
 
-      {ultima && !query.isFetchNextPageError && <AvisoDeCarga query={query} hayDatos />}
-      {!ultima || (deAntes && filas.length === 0) ? (
-        fallo ? (
-          <NoCargo query={query} />
-        ) : (
-          <Cargando />
-        )
-      ) : ultima.total === 0 ? (
-        <SinEncargos
-          venueId={venueId}
-          texto={
-            q
-              ? t('list.empty.search', { q })
-              : t('list.empty.filter', { where: [t(`list.views.${view}`), etapa?.name].filter(Boolean).join(' · ') })
-          }
-          sinDuda={ajustes.hasLive || !!q || !!stageId}
-          salida={
-            q && enOtroLado
-              ? { texto: t('list.empty.searchAll'), onClick: () => cambiar({ view: 'all', stageId: undefined }) }
-              : { texto: t('list.empty.seeAll'), onClick: () => cambiar({ view: 'all', stageId: undefined, q: undefined }) }
-          }
-          onCrear={onCrear}
-        />
-      ) : (
-        <>
-          <div className={cn('overflow-hidden rounded-2xl border border-input bg-card', deAntes && 'opacity-60')} aria-busy={deAntes}>
-            <div
-              aria-hidden="true"
-              className={cn('hidden gap-x-4 border-b border-border px-4 py-2 text-xs font-medium text-muted-foreground md:grid', REPARTO)}
-            >
-              {(['folio', 'customer', 'title', 'delivery', 'status'] as const).map(c => (
-                <span key={c}>{t(`list.columns.${c}`)}</span>
-              ))}
-              <span className="text-right">{t('list.columns.total')}</span>
-            </div>
-            <ul className="divide-y divide-border">
-              {filas.map(e => (
-                <Renglon key={e.id} encargo={e} />
-              ))}
-            </ul>
-          </div>
-          {query.isFetchNextPageError && <AvisoDeCarga query={query} hayDatos />}
-          {!deAntes && (
-            <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
-              <span role="status">{t('list.showing', { shown: filas.length, total: ultima.total })}</span>
-              {query.isFetchNextPageError ? null : query.hasNextPage ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={query.isFetching}
-                  // Sin esto, un segundo toque corta la que va en camino y pide otra.
-                  onClick={() => void query.fetchNextPage({ cancelRefetch: false })}
-                  data-tour="work-orders-more"
+      <div>
+        {!cargando && <Actualizando query={{ ...query, vieja: query.isRefetching }} flotante />}
+        <div className="flex flex-col gap-4">
+          {ultima && !query.isFetchNextPageError && <AvisoDeCarga query={query} hayDatos />}
+          {cargando ? (
+            fallo ? (
+              <NoCargo query={query} />
+            ) : (
+              <Cargando />
+            )
+          ) : ultima.total === 0 ? (
+            <SinEncargos
+              venueId={venueId}
+              texto={
+                q
+                  ? t('list.empty.search', { q })
+                  : t('list.empty.filter', { where: [t(`list.views.${view}`), etapa?.name].filter(Boolean).join(' · ') })
+              }
+              sinDuda={ajustes.hasLive || !!q || !!stageId}
+              salida={
+                q && enOtroLado
+                  ? { texto: t('list.empty.searchAll'), onClick: () => cambiar({ view: 'all', stageId: undefined }) }
+                  : { texto: t('list.empty.seeAll'), onClick: () => cambiar({ view: 'all', stageId: undefined, q: undefined }) }
+              }
+              onCrear={onCrear}
+            />
+          ) : (
+            <>
+              <div className={cn('overflow-hidden rounded-2xl border border-input bg-card', deAntes && 'opacity-60')} aria-busy={deAntes}>
+                <div
+                  aria-hidden="true"
+                  className={cn(
+                    'hidden gap-x-4 border-b border-border px-4 py-2 text-xs font-medium text-muted-foreground md:grid',
+                    REPARTO,
+                  )}
                 >
-                  {t(query.isFetchingNextPage ? 'list.loading' : 'list.more')}
-                </Button>
-              ) : (
-                // Ya no hay más páginas y faltan: se recorrieron mientras se leían. Volver a leer sí los trae.
-                filas.length < ultima.total && (
-                  <Button type="button" variant="outline" size="sm" disabled={query.isFetching} onClick={() => void query.refetch()}>
-                    {t('list.refresh')}
-                  </Button>
-                )
+                  {(['folio', 'customer', 'title', 'delivery', 'status'] as const).map(c => (
+                    <span key={c}>{t(`list.columns.${c}`)}</span>
+                  ))}
+                  <span className="text-right">{t('list.columns.total')}</span>
+                </div>
+                <ul className="divide-y divide-border">
+                  {filas.map(e => (
+                    <Renglon key={e.id} encargo={e} />
+                  ))}
+                </ul>
+              </div>
+              {query.isFetchNextPageError && <AvisoDeCarga query={query} hayDatos />}
+              {!deAntes && (
+                <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
+                  <span role="status">{t('list.showing', { shown: filas.length, total: ultima.total })}</span>
+                  {query.isFetchNextPageError ? null : query.hasNextPage ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={query.isFetching}
+                      // Sin esto, un segundo toque corta la que va en camino y pide otra.
+                      onClick={() => void query.fetchNextPage({ cancelRefetch: false })}
+                      data-tour="work-orders-more"
+                    >
+                      {t(query.isFetchingNextPage ? 'list.loading' : 'list.more')}
+                    </Button>
+                  ) : (
+                    // Ya no hay más páginas y faltan: se recorrieron mientras se leían. Volver a leer sí los trae.
+                    filas.length < ultima.total && (
+                      <Button type="button" variant="outline" size="sm" disabled={query.isFetching} onClick={() => void query.refetch()}>
+                        {t('list.refresh')}
+                      </Button>
+                    )
+                  )}
+                </div>
               )}
-            </div>
+            </>
           )}
-        </>
-      )}
+        </div>
+      </div>
     </div>
   )
 }
@@ -162,7 +164,7 @@ function Renglon({ encargo: e }: { encargo: RenglonDeLista }) {
   // La misma palabra que en su ficha. Un cotizado no: la lista no trae si ya se mandó o si venció.
   const estado =
     e.status !== 'QUOTED' &&
-    estadoDe({ status: e.status, agreed: {}, pending: null, draft: e.changePending ? {} : null, items: [{ ready: listo }] } as FichaVista)
+    estadoDe({ status: e.status, agreed: {}, pending: null, draft: e.changePending ? {} : null, items: [{ ready: listo }] })
   return (
     <li
       className={cn(
@@ -181,7 +183,7 @@ function Renglon({ encargo: e }: { encargo: RenglonDeLista }) {
       <span className="col-span-2 break-words text-muted-foreground md:col-span-1 md:text-foreground">
         {e.pieces > 1 ? t('list.andMore', { title: e.title, n: e.pieces - 1 }) : e.title}
       </span>
-      <EntregaDelEncargo de={e} pendiente={aprobado && !listo} className="col-span-2 md:col-span-1" />
+      <EntregaDelEncargo de={e} className="col-span-2 md:col-span-1" />
       <div className="col-span-2 flex flex-wrap items-center gap-x-2 gap-y-1 md:col-span-1">
         <Badge variant={estado === 'ready' ? 'default' : 'secondary'}>{t(estado ? `detail.status.${estado}` : 'list.board.quoted')}</Badge>
         {aprobado && !listo && e.ready > 0 && (
