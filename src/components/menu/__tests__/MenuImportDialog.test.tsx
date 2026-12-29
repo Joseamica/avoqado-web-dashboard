@@ -187,7 +187,7 @@ describe('MenuImportDialog — familias de punta a punta', () => {
   })
 
   it('«Asignar Columnas» dice cuáles columnas del archivo no se importan (hz:274c81db:D1)', async () => {
-    const fila = { name: 'Latte', sku: 'LAT', price: '65', category: 'Bebidas', shipping_cost: '99', Existencias: '12' }
+    const fila = { name: 'Latte', sku: 'LAT', price: '65', category: 'Bebidas', shipping_cost: '99', Existencias: '12', '': '' }
     importar.previewCSV.mockResolvedValue({ headers: Object.keys(fila), data: [fila] })
     render(
       <QueryClientProvider client={new QueryClient()}>

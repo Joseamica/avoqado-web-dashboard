@@ -170,6 +170,36 @@ describe('ficha de producto: alérgenos y etiquetas', () => {
     expect(payload).not.toHaveProperty('tags')
   })
 
+  it('🔴 si otra persona agregó uno mientras la ficha estaba abierta, no se lo quita: sólo cambia lo que tocó', async () => {
+    svc.getProduct.mockResolvedValue(producto({ allergens: ['leche', 'soya'], tags: ['popular'] }))
+    renderFicha()
+    await screen.findByText('leche')
+    svc.getProduct.mockResolvedValue(producto({ allergens: ['leche', 'soya', 'huevo'], tags: ['popular', 'nuevo'] }))
+    await userEvent.click(screen.getByRole('button', { name: 'products.listas.quitar:soya' }))
+    await userEvent.type(await campo('allergens'), 'nuez{Enter}')
+    const payload = await guardado()
+    expect(payload.allergens).toEqual(['leche', 'huevo', 'nuez'])
+    expect(payload).not.toHaveProperty('tags')
+  })
+
+  it('🔴 lo escrito no se borra cuando llegan los modificadores, que llenaban la ficha otra vez', async () => {
+    let llegan: (v: unknown[]) => void = () => undefined
+    svc.getModifierGroups.mockReturnValue(new Promise(r => (llegan = r)))
+    svc.getProduct.mockResolvedValue(
+      producto({
+        allergens: ['leche'],
+        tags: [],
+        modifierGroups: [{ groupId: 'g1', group: { id: 'g1', name: 'Leches' } }, { groupId: 'g2' }],
+      }),
+    )
+    renderFicha()
+    await userEvent.type(await campo('allergens'), 'nuez{Enter}')
+    await userEvent.type(screen.getByDisplayValue('250'), '0')
+    llegan([{ id: 'g1', name: 'Leches' }])
+    await new Promise(r => setTimeout(r, 50))
+    expect(await guardado()).toMatchObject({ allergens: ['leche', 'nuez'], price: 2500, modifierGroupIds: ['g1'] })
+  })
+
   it('una talla o color también los puede cambiar: son suyos, no del padre', async () => {
     svc.getProduct.mockResolvedValue(producto({ productGroupId: 'g1', allergens: [], tags: [] }))
     renderFicha()

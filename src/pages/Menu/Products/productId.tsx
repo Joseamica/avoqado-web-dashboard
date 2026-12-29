@@ -214,9 +214,15 @@ export default function ProductId() {
         // Marca (hz:5fad4f26:D18): sólo si cambió; quien no usa marcas manda lo mismo que antes. `null` = quitarla.
         ...(limpiarMarca(formValues.brand) !== (data?.brand ?? null) ? { brand: limpiarMarca(formValues.brand) } : {}),
       }
-      // Alérgenos y etiquetas (hz:2cf27d4c:D1): sólo la lista que cambió, completa; vacía = se quitan todos.
-      for (const lista of ['allergens', 'tags'] as const)
-        if (JSON.stringify(formValues[lista] ?? []) !== JSON.stringify(data?.[lista] ?? [])) payload[lista] = formValues[lista]
+      // Alérgenos y etiquetas (hz:2cf27d4c:D1): sólo la lista que cambió. Lo que agregó y quitó ESTA persona se aplica sobre la lista de
+      // ahora: con la de cuando abrió la ficha, borraba el alérgeno que otra persona agregó mientras tanto.
+      const listas = (['allergens', 'tags'] as const).filter(l => JSON.stringify(formValues[l] ?? []) !== JSON.stringify(data?.[l] ?? []))
+      const ahora = listas.length ? await getProduct(venueId!, productId!) : null
+      for (const l of listas) {
+        const [alAbrir, elegidos, actuales]: string[][] = [data?.[l] ?? [], formValues[l] ?? [], ahora?.[l] ?? []]
+        const siguen = actuales.filter(v => elegidos.includes(v) || !alAbrir.includes(v))
+        payload[l] = [...siguen, ...elegidos.filter(v => !alAbrir.includes(v) && !siguen.includes(v))]
+      }
 
       // El costo por cantidad viaja si cambió. hz:7dc9092c:D19: al cambiar la forma de venta se pide de nuevo (pieza ↔ kilo), y
       // hz:fadcb147:D29: entonces viaja SIEMPRE, aunque sea el mismo número (sin él, el SERVIDOR vacía el costo viejo).
@@ -408,6 +414,9 @@ export default function ProductId() {
     }
   }, [trackInventory, inventoryMethod, data, form])
 
+  // La ficha con la que ya se llenó el formulario
+  const fichaAdoptada = useRef<unknown>(null)
+
   // Sincronizar datos del producto con el formulario cuando carguen
   useEffect(() => {
     // Only proceed if we have both product data AND categories loaded
@@ -441,6 +450,13 @@ export default function ProductId() {
             return exists
           })
       : []
+
+    // La misma ficha: sólo llegaron los modificadores (o cambió una lista). Llenar todo otra vez borraba lo que la persona ya había escrito.
+    if (fichaAdoptada.current === data) {
+      if (!form.getFieldState('modifierGroups').isDirty) form.resetField('modifierGroups', { defaultValue: mappedModifierGroups as any })
+      return
+    }
+    fichaAdoptada.current = data
 
     const categoryId = data.categoryId ?? data.category?.id ?? ''
 

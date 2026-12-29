@@ -4,7 +4,7 @@
   "export": {
     "title": "Export Your Current Menu",
     "yourData": "Your Data",
-    "description": "Download your existing menu to edit and re-import later. All your products, categories, and settings will be exported.",
+    "description": "Download your products with their category to edit and upload again. Advanced also includes cost, tags, allergens and modifiers.",
     "basicButton": "Export Basic",
     "advancedButton": "Export Advanced",
     "basicDesc": "Basic format exported",
@@ -70,10 +70,10 @@
   "mode": {
     "title": "Import Mode",
     "merge": "Add / Update",
-    "mergeDesc": "Add new products and categories. Update existing products by SKU. Don't delete anything.",
+    "mergeDesc": "Off: adds new products and updates the ones you already have, by SKU. Those not in your file stay.",
     "replace": "Replace All",
-    "replaceDesc": "Delete all existing menu data and replace with CSV contents. This cannot be undone!",
-    "warning": "⚠️ Warning: Replace mode will permanently delete your current menu and what each device shows (they go back to showing everything)"
+    "replaceDesc": "On: it also removes from your menu the products that aren't in your file. This cannot be undone.",
+    "warning": "⚠️ Products that aren't in your file will be removed from your menu, and every device goes back to showing everything"
   },
   "preview": {
     "title": "Preview",

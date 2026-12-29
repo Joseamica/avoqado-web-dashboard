@@ -6,7 +6,7 @@ import Papa from 'papaparse'
 import { quitarEscapeCsv, textoSeguroCsv } from '@/utils/textoSeguroCsv'
 import { LEGACY_PRODUCT_TYPES, PRODUCT_TYPES_CANONICAL } from '@/lib/product-types'
 import type { ProductType } from '@/services/inventory.service'
-import { decimalesDe, normalizarNumero } from '@/utils/leerNumero'
+import { normalizarNumero } from '@/utils/leerNumero'
 
 /** Los tipos que guarda el server: los de hoy y los viejos. */
 type TipoDeProducto = ProductType | (typeof LEGACY_PRODUCT_TYPES)[number]
@@ -250,12 +250,12 @@ export function parseRawCSV(file: File, t: Traductor): Promise<{ data: any[]; fi
 
 /**
  * El dinero de una celda, o `null` si no se lee con seguridad; entonces el archivo se detiene y dice la fila. El archivo no adivina
- * (founder, 29-dic, hz:274c81db:D1): «12,000» puede ser 12 o doce mil. Tampoco lo que la base guardaría distinto: más de dos decimales o
+ * (founder, 29-dic, hz:274c81db:D1): «12,000» y «12.000» pueden ser 12 o doce mil. Tampoco lo que la base guardaría distinto: más de dos decimales o
  * más de 99,999,999.99.
  */
 const dineroDeLaCelda = (celda: string): number | null => {
   const t = normalizarNumero(celda)
-  return t === null || decimalesDe(t) > 2 || Number(t) > 99999999.99 ? null : Number(t)
+  return t === null || /\.\d{3}/.test(t) || Number(t) > 99999999.99 ? null : Number(t)
 }
 
 export const SYSTEM_FIELDS = [
@@ -339,6 +339,18 @@ export function adivinarMapeo(headers: string[]): Record<string, string> {
     }
   }
   return mapeo
+}
+
+/**
+ * Las columnas del archivo que no van a entrar, para decirlas en «Asignar Columnas»: las que nadie asignó, las opciones si no hay «Familia»
+ * (`familiaDe`) y los grupos de modificadores sin sus modificadores, o al revés.
+ */
+export function columnasSinImportar(headers: string[], mapeo: Record<string, string>): string[] {
+  const conModificadores = !!mapeo.modifier_groups && !!mapeo.modifiers
+  const entran = Object.entries(mapeo)
+    .filter(([campo]) => (campo.startsWith('option') ? !!mapeo.family : campo.startsWith('modifier') ? conModificadores : true))
+    .map(([, h]) => h)
+  return headers.filter(h => h && !entran.includes(h))
 }
 
 /**
@@ -479,14 +491,14 @@ const lista = (celda = ''): string[] | undefined => {
   return valores.length ? valores : undefined
 }
 
-/** Los modificadores de un grupo: «Size>Small:0.00>Medium:2.00» (el primero es el nombre del grupo). */
+/** Los modificadores de un grupo: «Size>Small:0.00>Medium:2.00» (el primero es el nombre del grupo). El precio va tras los ÚLTIMOS dos puntos: «Extra: 2:15.00». */
 const modificadoresDelGrupo = (grupo: string) =>
   grupo
     .split('>')
     .slice(1)
     .map(mod => {
-      const [nombre, precio = ''] = mod.split(':')
-      return { nombre: nombre.trim(), precio: precio.trim() }
+      const corte = mod.lastIndexOf(':')
+      return corte < 0 ? { nombre: mod.trim(), precio: '' } : { nombre: mod.slice(0, corte).trim(), precio: mod.slice(corte + 1).trim() }
     })
 
 /**
@@ -500,7 +512,10 @@ function parseModifierGroups(modifierGroupsStr: string, modifiersStr: string): P
   const modifiersByGroup = modifiersStr.split('|').map(m => m.trim())
 
   return groups.map((groupStr, index) => {
-    const [name, requiredStr, allowMultipleStr, minStr, maxStr] = groupStr.split(':')
+    // Los cuatro datos van al final: el nombre también puede traer dos puntos.
+    const partes = groupStr.split(':')
+    const name = partes.splice(0, Math.max(1, partes.length - 4)).join(':')
+    const [requiredStr, allowMultipleStr, minStr, maxStr] = partes
 
     const modifiers: ParsedModifier[] = modificadoresDelGrupo(modifiersByGroup[index] ?? '').map(({ nombre, precio }) => ({
       name: nombre,

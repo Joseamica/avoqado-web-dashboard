@@ -4,7 +4,7 @@
   "export": {
     "title": "Exportar Tu Menú Actual",
     "yourData": "Tus Datos",
-    "description": "Descarga tu menú existente para editarlo y re-importarlo después. Todos tus productos, categorías y configuraciones serán exportados.",
+    "description": "Descarga tus productos con su categoría para editarlos y volver a subirlos. El avanzado también trae costo, etiquetas, alérgenos y modificadores.",
     "basicButton": "Exportar Básico",
     "advancedButton": "Exportar Avanzado",
     "basicDesc": "Formato básico exportado",
@@ -74,10 +74,10 @@
   "mode": {
     "title": "Modo de Importación",
     "merge": "Agregar / Actualizar",
-    "mergeDesc": "Agrega nuevos productos y categorías. Actualiza productos existentes por SKU. No elimina nada.",
+    "mergeDesc": "Apagado: agrega los productos nuevos y actualiza los que ya tienes, por SKU. Los que no vengan en tu archivo se quedan.",
     "replace": "Reemplazar Todo",
-    "replaceDesc": "Elimina todos los datos del menú existente y reemplaza con el contenido del CSV. ¡Esto no se puede deshacer!",
-    "warning": "⚠️ Advertencia: El modo Reemplazar eliminará permanentemente tu menú actual y lo que muestra cada aparato (vuelven a mostrar todo)"
+    "replaceDesc": "Encendido: además, quita de tu menú los productos que no vengan en tu archivo. No se puede deshacer.",
+    "warning": "⚠️ Los productos que no vengan en tu archivo se van a quitar de tu menú, y cada aparato vuelve a mostrar todo"
   },
   "preview": {
     "title": "Vista Previa",

@@ -1,5 +1,14 @@
-import { describe, expect, it } from 'vitest'
-import { adivinarMapeo, parseRawCSV, remapData, traeExistencias, transformCSVData, validateCSV } from '../menuImport.service'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  adivinarMapeo,
+  columnasSinImportar,
+  exportCurrentMenu,
+  parseRawCSV,
+  remapData,
+  traeExistencias,
+  transformCSVData,
+  validateCSV,
+} from '../menuImport.service'
 
 /** Lo que hace la ventana con un archivo: adivina las columnas, las asigna y arma lo que se manda. */
 const importar = (fila: Record<string, string>) => transformCSVData(remapData([fila], adivinarMapeo(Object.keys(fila))))[0].products[0]
@@ -89,13 +98,13 @@ describe('precio y costo del archivo: se leen completos o se dice la fila', () =
     ['1,234,567', 1234567],
     ['$41.25', 41.25],
     ['41,25', 41.25],
-    ['12.500', 12.5],
+    ['12.50', 12.5],
   ])('«%s» es %d, nunca sólo sus primeras cifras', (celda, valor) => {
     expect(errores({ price: celda, cost: celda })).toEqual([])
     expect(importar({ ...base, price: celda, cost: celda })).toMatchObject({ price: valor, cost: valor })
   })
 
-  it.each(['41abc', '-12', 'abc', '1,500', '12,000', '12.345', '0.004', '100,000,000.00'])(
+  it.each(['41abc', '-12', 'abc', '12.500', '12.000', '0,500', '1234,000', '1,500', '12,000', '12.345', '0.004', '100,000,000.00'])(
     '«%s» detiene el archivo y dice cuál fila',
     celda => {
       expect(errores({ cost: celda })).toEqual(['validation.fila.costo'])
@@ -141,5 +150,67 @@ describe('la fila que se señala es la del archivo, aunque haya renglones vacío
   it('una fila con columnas de más o con comillas sin cerrar también', async () => {
     await expect(leer('name,sku,price,category\n\nCafé,ABC,12\n')).rejects.toThrow('validation.fila.columnas:3')
     await expect(leer('name,sku,price,category\n\n"Café,ABC,12,Bar\n')).rejects.toThrow('validation.fila.ilegible:3')
+  })
+})
+
+describe('las columnas que no se importan se dicen todas', () => {
+  it('opciones sin «Familia», y grupos de modificadores sin sus modificadores: asignadas, pero no entran', () => {
+    const headers = ['Item Name', 'SKU', 'Price', 'Category', 'Option Name 1', 'Option Value 1', 'modifier_groups', '']
+    expect(columnasSinImportar(headers, adivinarMapeo(headers))).toEqual(['Option Name 1', 'Option Value 1', 'modifier_groups'])
+  })
+
+  it('con «Familia» y con las dos de modificadores, sí entran', () => {
+    const headers = ['name', 'sku', 'price', 'category', 'Familia', 'Opción 1', 'Valor 1', 'modifier_groups', 'modifiers', 'stock']
+    expect(columnasSinImportar(headers, adivinarMapeo(headers))).toEqual(['stock'])
+  })
+})
+
+describe('exportar y volver a subir los modificadores', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('🔴 un nombre con dos puntos conserva su nombre y su precio', () => {
+    const partes: string[] = []
+    vi.stubGlobal(
+      'Blob',
+      class {
+        constructor(p: string[]) {
+          partes.push(...p)
+        }
+      },
+    )
+    vi.stubGlobal('URL', { createObjectURL: () => 'blob:x', revokeObjectURL: () => undefined })
+    const grupo = {
+      id: 'g1',
+      name: 'Extras: pan',
+      required: false,
+      allowMultiple: true,
+      minSelections: 0,
+      maxSelections: 3,
+      modifiers: [
+        { name: 'Extra: 2', price: 15 },
+        { name: 'Salsa: roja', price: 0 },
+      ],
+    }
+    const producto = { id: 'p1', name: 'Latte', sku: 'LAT', price: 60, categoryId: 'c1', modifierGroups: [{ groupId: 'g1' }] }
+    exportCurrentMenu('v1', [{ id: 'c1', name: 'Bebidas' }], [producto], [grupo], 'advanced')
+    const [encabezados, celdas] = partes
+      .join('')
+      .split('\n')
+      .map(l => l.split(','))
+    const fila = Object.fromEntries(encabezados.map((h, i) => [h, celdas[i]]))
+    expect(validateCSV([fila] as never, ((k: string) => k) as never).errors).toEqual([])
+    expect(importar(fila).modifierGroups).toEqual([
+      {
+        name: 'Extras: pan',
+        required: false,
+        allowMultiple: true,
+        minSelections: 0,
+        maxSelections: 3,
+        modifiers: [
+          { name: 'Extra: 2', price: 15 },
+          { name: 'Salsa: roja', price: 0 },
+        ],
+      },
+    ])
   })
 })

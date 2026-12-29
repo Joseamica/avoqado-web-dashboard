@@ -22,6 +22,7 @@ import {
   remapData,
   SYSTEM_FIELDS,
   adivinarMapeo,
+  columnasSinImportar,
   CONTADORES_DE_FAMILIA,
   tieneFamilias,
   resumenDeTipos,
@@ -405,7 +406,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
     }
   }, [venueId, parsedData, importMode, toast, t, onOpenChange, queryClient, handleMasterCatalogError])
 
-  const sinAsignar = rawHeaders.filter(h => h && !Object.values(columnMapping).includes(h))
+  const sinAsignar = columnasSinImportar(rawHeaders, columnMapping)
 
   // Calculate stats
   const totalProducts = parsedData.reduce((sum, cat) => sum + cat.products.length, 0)
@@ -612,7 +613,8 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
                             <SelectItem value="ignore" className="text-muted-foreground italic">
                               {t('mapping.ignore', 'Don\'t import')}
                             </SelectItem>
-                             {rawHeaders.map(header => (
+                             {/* Una columna sin nombre (la coma de más que deja Excel) no se puede elegir: con el valor vacío, la pantalla tronaba. */}
+                             {rawHeaders.filter(Boolean).map(header => (
                                <SelectItem key={header} value={header}>{header}</SelectItem>
                              ))}
                           </SelectContent>
