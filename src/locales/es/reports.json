@@ -211,6 +211,7 @@
     "emptyBody": "Genera el mapeo por defecto (verificado por giro) y luego ajústalo: cada movimiento queda asignado a su cuenta.",
     "error": "No se pudo cargar la configuración contable.",
     "unassigned": "Sin asignar",
+    "comoAsignar": "Entra a Contabilidad → Configuración contable y elige la cuenta donde diga «Sin asignar».",
     "defaultHint": "Sugerida: {{code}}",
     "groups": {
       "INGRESOS": "Ingresos",
@@ -218,6 +219,8 @@
       "CARTERA": "Cartera (clientes y proveedores)",
       "INVENTARIO": "Inventario",
       "COSTOS_GASTOS": "Costos y gastos",
+      "IMPUESTOS": "Impuestos",
+      "NOMINA": "Nómina",
       "RESULTADO": "Resultado y patrimonio"
     },
     "side": {
@@ -226,7 +229,6 @@
       "BOTH": "Ambos"
     },
     "disclosureEngine": "Este mapa es lo que el motor de pólizas usará para postear cada asiento automáticamente, sin que escojas cuenta cada vez.",
-    "disclosureTaxes": "El IVA y las retenciones se configuran aparte, en la sección de Impuestos (IVA · DIOT).",
     "toast": {
       "seeded": "Configuración por defecto generada",
       "seedError": "No se pudo generar la configuración",
@@ -359,13 +361,16 @@
     "title": "IVA en flujo de efectivo · DIOT",
     "subtitle": "El IVA que causaste por lo que cobraste este mes (por RFC, suma todas tus sucursales)",
     "preliminarBanner": "PRELIMINAR: ya descuenta tu IVA acreditable de gastos PAGADOS (Buzón de CFDIs) y, si lo capturaste, el IVA que te retuvieron tus clientes. No lo uses como pago final sin tu contador.",
-    "zeroBody": "Sin ventas cobradas este periodo. RECUERDA: aunque no tengas actividad, normalmente debes presentar tu declaración de IVA en ceros.",
+    "zeroBody": "Sin ventas, gastos pagados ni retenciones este periodo. RECUERDA: aunque no tengas actividad, normalmente debes presentar tu declaración de IVA en ceros.",
     "multiOrg": "Este RFC opera sucursales en más de un negocio de Avoqado; el cálculo incluye todas las sucursales de ese RFC (es por contribuyente). Las retenciones son sólo las que capturaste en este negocio.",
     "cardTitle": "IVA en flujo de efectivo",
     "ivaTrasladado": "IVA trasladado cobrado (causado del periodo)",
     "baseGravable": "Base gravable",
     "ivaAcreditable": "IVA acreditable pagado (gastos)",
     "ivaAcreditableHint": "IVA de tus CFDIs de proveedores PAGADOS este mes (cash-basis). Resta al IVA a cargo.",
+    "retenidoMesAnterior": "Incluye {{importe}} que retuviste a proveedores el mes pasado; cuenta si ya los pagaste al SAT, a más tardar el día 17 de este mes.",
+    "retenidoPorAcreditar": "Los {{importe}} que les retuviste este mes se restan el mes siguiente, cuando ya los hayas pagado al SAT.",
+    "diotRetenido": "Este total trae todo el IVA de tus facturas. En «IVA en flujo», lo que retuviste se resta un mes después; por eso pueden no ser iguales.",
     "sinCapturar": "Sin capturar",
     "retenciones": "Retenciones de IVA",
     "ivaAPagar": "IVA a pagar (preliminar)",
@@ -396,7 +401,7 @@
     "diotCompra": {"16": "{{importe}} al 16 %", "8": "{{importe}} al 8 %", "0": "{{importe}} al 0 %", "exento": "{{importe}} exento"},
     "diotSinTasa_one": "⚠ {{count}} comprobante no dice cuánto se compró a cada tasa. Si trae IVA, lo calculamos de ahí, al 16 % si tampoco dice la tasa; si no trae, su compra puede faltar aquí.",
     "diotSinTasa": "⚠ {{count}} comprobantes no dicen cuánto se compró a cada tasa. Si traen IVA, lo calculamos de ahí, al 16 % si tampoco dicen la tasa; si no traen, su compra puede faltar aquí.",
-    "diotMismatch": "⚠ El IVA de la DIOT no cuadra con el IVA-flujo; revisa el desglose por tasa."
+    "diotMismatch": "⚠ El IVA por tasa no suma todo el IVA de tus facturas; revisa el desglose por tasa."
   },
   "payLaterAging": {
     "title": "Cuentas por cobrar",
@@ -1471,7 +1476,7 @@
     },
     "markPaid": "Marcar pagado",
     "markPaidTitle": "Marcar gasto como pagado",
-    "markPaidBody": "Registra el pago a {{name}}. El IVA de un gasto deducible se acredita en el mes de la fecha de pago.",
+    "markPaidBody": "Registra el pago a {{name}}. El IVA de un gasto deducible se acredita en el mes de la fecha de pago; lo que le hayas retenido, en el siguiente.",
     "markPaidCancel": "Cancelar",
     "markPaidConfirm": "Confirmar pago",
     "importXml": "Importar XML",

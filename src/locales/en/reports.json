@@ -211,6 +211,7 @@
     "emptyBody": "Generate the default mapping (verified per industry), then adjust it: each movement gets assigned to its account.",
     "error": "Could not load the accounting setup.",
     "unassigned": "Unassigned",
+    "comoAsignar": "Go to Accounting → Accounting setup and choose an account wherever it says “Unassigned”.",
     "defaultHint": "Suggested: {{code}}",
     "groups": {
       "INGRESOS": "Income",
@@ -218,6 +219,8 @@
       "CARTERA": "Receivables & payables",
       "INVENTARIO": "Inventory",
       "COSTOS_GASTOS": "Costs & expenses",
+      "IMPUESTOS": "Taxes",
+      "NOMINA": "Payroll",
       "RESULTADO": "Result & equity"
     },
     "side": {
@@ -226,7 +229,6 @@
       "BOTH": "Both"
     },
     "disclosureEngine": "This map is what the journal engine will use to post each entry automatically, without you picking an account each time.",
-    "disclosureTaxes": "VAT and withholdings are configured separately, in the Taxes section (VAT · DIOT).",
     "toast": {
       "seeded": "Default setup generated",
       "seedError": "Could not generate the setup",
@@ -359,13 +361,16 @@
     "title": "Cash-basis VAT · DIOT",
     "subtitle": "The VAT you owe on what you collected this month (per RFC, sums all your venues)",
     "preliminarBanner": "PRELIMINARY: this already subtracts your creditable VAT from PAID expenses (CFDI inbox). It also subtracts the VAT your clients withheld from you, if you entered it. Do not use as a final payment without your accountant.",
-    "zeroBody": "No sales collected this period. REMEMBER: even with no activity, you usually still have to file a zero VAT return.",
+    "zeroBody": "No sales, paid expenses or withholdings this period. REMEMBER: even with no activity, you usually still have to file a zero VAT return.",
     "multiOrg": "This RFC operates venues across more than one Avoqado organization; the calculation sums them all (it's per taxpayer). Withholdings are only the ones entered in this business.",
     "cardTitle": "Cash-basis VAT",
     "ivaTrasladado": "Output VAT collected (accrued this period)",
     "baseGravable": "Taxable base",
     "ivaAcreditable": "Input VAT paid (expenses)",
     "ivaAcreditableHint": "VAT from your supplier CFDIs PAID this month (cash-basis). Reduces the VAT you owe.",
+    "retenidoMesAnterior": "Includes {{importe}} you withheld from suppliers last month; it counts if you already paid it to the SAT, by the 17th of this month at the latest.",
+    "retenidoPorAcreditar": "The {{importe}} you withheld from them this month is subtracted next month, once you have paid it to the SAT.",
+    "diotRetenido": "This total has all the VAT from your invoices. In “Cash-basis VAT”, what you withheld is subtracted one month later, so the two may differ.",
     "sinCapturar": "Not entered",
     "retenciones": "VAT withholdings",
     "ivaAPagar": "VAT to pay (preliminary)",
@@ -396,7 +401,7 @@
     "diotCompra": {"16": "{{importe}} at 16%", "8": "{{importe}} at 8%", "0": "{{importe}} at 0%", "exento": "{{importe}} exempt"},
     "diotSinTasa_one": "⚠ {{count}} invoice doesn't say how much was bought at each rate. If it has VAT, we work it out from that, at 16% if the rate is missing too; if not, some of its purchase may be missing here.",
     "diotSinTasa": "⚠ {{count}} invoices don't say how much was bought at each rate. If they have VAT, we work it out from that, at 16% if the rate is missing too; if not, some of their purchases may be missing here.",
-    "diotMismatch": "⚠ DIOT VAT does not match the cash-basis VAT; check the per-rate breakdown."
+    "diotMismatch": "⚠ The VAT by rate does not add up to all the VAT on your invoices; check the per-rate breakdown."
   },
   "payLaterAging": {
     "title": "Accounts Receivable",
@@ -1471,7 +1476,7 @@
     },
     "markPaid": "Mark paid",
     "markPaidTitle": "Mark expense as paid",
-    "markPaidBody": "Record the payment to {{name}}. A deductible expense's VAT is credited in the month of the payment date.",
+    "markPaidBody": "Record the payment to {{name}}. A deductible expense's VAT is credited in the month of the payment date; any part you withheld, the month after.",
     "markPaidCancel": "Cancel",
     "markPaidConfirm": "Confirm payment",
     "importXml": "Import XML",

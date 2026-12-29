@@ -19,7 +19,7 @@ import { useAccountMapping, useSeedAccountMapping, useSetAccountMapping } from '
 import { useChartOfAccounts } from '@/hooks/useChartOfAccounts'
 import type { MappingRow, MovementGroup } from '@/services/fiscal/accountMapping.service'
 
-const GROUP_ORDER: MovementGroup[] = ['INGRESOS', 'TESORERIA', 'CARTERA', 'INVENTARIO', 'COSTOS_GASTOS', 'RESULTADO']
+const GROUP_ORDER: MovementGroup[] = ['INGRESOS', 'TESORERIA', 'CARTERA', 'INVENTARIO', 'COSTOS_GASTOS', 'IMPUESTOS', 'NOMINA', 'RESULTADO']
 const NONE = '__none__'
 
 const SAMPLE_MAPPINGS: MappingRow[] = [
@@ -175,7 +175,6 @@ function AccountMappingInner() {
       <Card className="border-input">
         <CardContent className="py-3 space-y-1 text-xs text-muted-foreground">
           <p>{t('accountMapping.disclosureEngine')}</p>
-          <p>{t('accountMapping.disclosureTaxes')}</p>
         </CardContent>
       </Card>
     </div>
