@@ -308,9 +308,9 @@ export interface CreateRecipeDto {
 
 export interface UpdateRecipeDto {
   portionYield?: number
-  prepTime?: number
-  cookTime?: number
-  notes?: string
+  prepTime?: number | null // `null` lo quita
+  cookTime?: number | null
+  notes?: string | null
   lines?: Array<{
     rawMaterialId: string
     quantity: number
@@ -726,9 +726,10 @@ export interface ProductWizardStep2Data {
 }
 
 export interface ProductWizardStep3SimpleStockData {
-  initialStock?: number // sin existencias, el SERVIDOR deja el saldo como esté y sólo guarda mínimo y costo
-  reorderPoint: number
-  costPerUnit: number
+  // Lo que no viaja, el SERVIDOR lo deja como esté.
+  initialStock?: number
+  reorderPoint?: number
+  costPerUnit?: number
   expectedUpdatedAt?: string // versión del producto del paso anterior: si cambió en medio, 409 PRODUCT_CHANGED
 }
 

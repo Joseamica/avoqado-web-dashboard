@@ -91,8 +91,8 @@ export const fichaDe = (data: any): FichaDelProducto => ({
   reorderPoint: data.inventory?.minimumStock?.toString() || '10',
 })
 
-/** Vacío o en cero = sin costo. */
-export const costoDe = (escrito: string) => (Number(escrito) > 0 ? Number(escrito) : null)
+/** Vacío o en cero = sin costo. Un negativo viaja y lo rechaza el SERVIDOR: aquí borraría el que tenía sin decirlo. */
+export const costoDe = (escrito: string) => Number(escrito) || null
 export const porCantidad = ({ inventario }: FichaDelProducto) => inventario.trackInventory && inventario.inventoryMethod === 'QUANTITY'
 
 /** El dato tal como viaja. Así también se compara: «250» y «250.00» son el mismo precio. Vacío = `null` = borrar (hz:e8c8a280:D1). */
@@ -147,7 +147,7 @@ export function cambiosDeLaFicha(base: FichaDelProducto, enPantalla: FichaDelPro
     // El precio que esta persona vio al cambiarla también va, aunque sea el mismo número: es el de la pieza o el del kilo.
     cuerpo.price = comoViaja(enPantalla, 'price')
     Object.assign(guardado, { price: enPantalla.price, costPerUnit: enPantalla.costPerUnit })
-  } else if ('price' in cuerpo || 'cost' in cuerpo) {
+  } else if (['price', 'cost', 'unit'].some(c => c in cuerpo)) {
     cuerpo.expectedSoldByWeight = enPantalla.soldByWeight // si otro ya la cambió, el SERVIDOR no guarda $25 por pieza como $25 por kilo
   }
   return { cuerpo, guardado: guardado as Partial<FichaDelProducto> }

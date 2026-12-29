@@ -113,6 +113,7 @@ function Ficha() {
 
   // Lo último que el SERVIDOR enseñó o confirmó. Contra esto se decide qué cambió esta persona (hz:2cf27d4c:D3).
   const [base, setBase] = useState(FICHA_VACIA)
+  const [sinConfirmar, setSinConfirmar] = useState<string[]>([]) // lo de un guardado que no se supo si entró, hasta la siguiente lectura
   const form = useForm<FichaDelProducto>({ defaultValues: FICHA_VACIA })
 
   // IVA por producto (6b): los bloqueos del 409 y el guardado en espera del aviso de primer encendido
@@ -194,6 +195,7 @@ function Ficha() {
     },
     onSuccess: async (_data, { guardado, foto, venderEn: canales }) => {
       setBase(b => ({ ...b, ...guardado }))
+      setSinConfirmar([])
       toast({
         title: t('products.detail.toasts.saved'),
         description: t('products.detail.toasts.savedDesc'),
@@ -214,7 +216,8 @@ function Ficha() {
       // Si quedó, la casilla vuelve a seguir al canal (lo tocado ya está en la lectura nueva); si no, se conserva para reintentar.
       if (canales && (await venderEn.aplicar(productId!, { ...canales, alta: false }))) venderEn.reiniciar()
     },
-    onError: (error: any) => {
+    onError: (error: any, { guardado }) => {
+      if (esRespuestaDudosa(error)) setSinConfirmar(ya => [...ya, ...Object.keys(guardado)])
       if (handleMasterCatalogError(error)) return
       // Codex C4: otra sesión lo volvió variante con la ficha abierta. Al releer pasa a modo variante y lo escrito se queda (`mezclarLectura`).
       if (codigoDelError(error) === 'PRODUCT_FIELD_OWNED_BY_GROUP') void invalidarCatalogo(venueId!)
@@ -237,10 +240,7 @@ function Ficha() {
   })
 
   // Un guardado que no ha contestado o no se supo si entró: lo que llevaba sigue contando como de esta persona, aunque lo regrese al de antes.
-  const enDuda =
-    saveProduct.isPending || (saveProduct.isError && esRespuestaDudosa(saveProduct.error))
-      ? Object.keys(saveProduct.variables.guardado)
-      : []
+  const enDuda = [...sinConfirmar, ...(saveProduct.isPending ? Object.keys(saveProduct.variables.guardado) : [])]
   const enPantalla = form.watch()
   const { trackInventory, inventoryMethod } = enPantalla.inventario
   const cambios = cambiosDeLaFicha(sinGruposBorrados(base), sinGruposBorrados(enPantalla), enDuda)
@@ -343,7 +343,7 @@ function Ficha() {
     const mezcla = mezclarLectura(sinGruposBorrados(base), sinGruposBorrados(form.getValues()), leida, esVariante, enDuda)
     for (const campo of Object.keys(mezcla) as (keyof FichaDelProducto)[]) form.setValue(campo, mezcla[campo])
     setBase(leida)
-    if (saveProduct.isError) saveProduct.reset() // con lo recién leído ya no hay duda
+    setSinConfirmar([]) // con lo recién leído ya no hay duda
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dataUpdatedAt])
 
@@ -967,8 +967,7 @@ function Ficha() {
                           checked={field.value}
                           onCheckedChange={checked => {
                             field.onChange(checked)
-                            if (costoDe(base.costPerUnit) !== null)
-                              form.setValue('costPerUnit', checked === base.soldByWeight ? base.costPerUnit : '')
+                            form.setValue('costPerUnit', checked === base.soldByWeight ? base.costPerUnit : '')
                           }}
                         />
                       </FormControl>

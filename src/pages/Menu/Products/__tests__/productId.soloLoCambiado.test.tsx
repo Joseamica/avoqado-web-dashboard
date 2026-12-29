@@ -90,7 +90,12 @@ const producto = (over = {}) => ({
 
 function IrAlSegundo() {
   const ir = useNavigate()
-  return <button onClick={() => ir('/menumaker/products/p2')}>segundo</button>
+  return (
+    <>
+      <button onClick={() => ir('/menumaker/products/p2')}>segundo</button>
+      <button onClick={() => ir('/menumaker/products/p1#details')}>datos</button>
+    </>
+  )
 }
 
 function renderFicha(ruta = '/menumaker/products/p1') {
@@ -225,6 +230,22 @@ describe('la ficha guarda sólo lo que cambió esa persona (hz:2cf27d4c:D3)', ()
     await waitFor(() => expect(guardarBtn()).toBeDisabled()) // ya se sabe que entró: no hay nada pendiente
     await escribir(precio, '250')
     expect(await guardar(2)).toMatchObject({ price: 250 })
+  })
+
+  it('🔴 lo que quedó en duda sigue en duda aunque el siguiente intento se rechace claro (Codex r1 #5)', async () => {
+    renderFicha()
+    const precio = await screen.findByDisplayValue('250')
+    svc.getProduct.mockReturnValue(new Promise(() => undefined)) // la relectura no llega
+    svc.updateProduct
+      .mockRejectedValueOnce(new Error('sin respuesta')) // el 2,500 sí había entrado
+      .mockRejectedValueOnce(Object.assign(new Error('x'), { response: { status: 400, data: { message: 'No' } } }))
+    await escribir(precio, '2500')
+    await guardar(1)
+    await escribir(precio, '250')
+    await escribir(screen.getByDisplayValue('CAFE-001'), 'CAFE 9')
+    await guardar(2)
+    await escribir(await screen.findByDisplayValue('CAFE 9'), 'CAFE-9')
+    expect(await guardar(3)).toEqual({ price: 250, sku: 'CAFE-9', expectedSoldByWeight: false })
   })
 
   it('un rechazo claro no deja nada en duda: regresar al precio de antes apaga «Guardar»', async () => {
@@ -388,6 +409,29 @@ describe('los datos que van juntos', () => {
     await escribir(await screen.findByLabelText('products.detail.inventory.unit'), 'GRAM')
     await userEvent.clear(costo)
     expect(await guardar(2)).toEqual({ unit: 'GRAM', cost: null, expectedSoldByWeight: false })
+  })
+
+  it('🔴 un costo negativo no borra el que tenía: viaja y el SERVIDOR lo rechaza (Codex r1 #9)', async () => {
+    renderFicha('/menumaker/products/p1#inventory')
+    const costo = await screen.findByLabelText('products.detail.inventory.costPerUnit')
+    await waitFor(() => expect(costo).toHaveValue(40))
+    await escribir(costo, '-2')
+    expect(await guardar()).toEqual({ cost: -2, expectedSoldByWeight: false })
+  })
+
+  it('🔴 la unidad también viaja con su forma de venta: «GRAM» no cae en lo que otro ya vende por kilo (Codex r1 #10)', async () => {
+    renderFicha('/menumaker/products/p1#inventory')
+    await escribir(await screen.findByLabelText('products.detail.inventory.unit'), 'GRAM')
+    expect(await guardar()).toEqual({ unit: 'GRAM', expectedSoldByWeight: false })
+  })
+
+  it('🔴 un costo recién escrito por pieza no se queda como costo por kilo (Codex r1 #11)', async () => {
+    svc.getProduct.mockResolvedValue(producto({ cost: null }))
+    renderFicha('/menumaker/products/p1#inventory')
+    await userEvent.type(await screen.findByLabelText('products.detail.inventory.costPerUnit'), '25')
+    await userEvent.click(screen.getByRole('button', { name: 'datos' }))
+    await userEvent.click(await interruptor('products.detail.soldByWeight'))
+    expect(await guardar()).toEqual({ soldByWeight: true, unit: 'KILOGRAM', price: 250 })
   })
 
   it('un grupo de modificadores ya borrado no prende «Guardar» ni se manda', async () => {

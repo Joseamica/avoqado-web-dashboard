@@ -536,7 +536,7 @@ describe('asistente — respuestas y fotos entre aperturas', () => {
     toastMock.mockClear()
     await act(async () => { putA.resolve({ data: {} }); await putA.promise })
     await waitFor(() => expect(inv.productWizardApi.configureSimpleStock).toHaveBeenCalledTimes(1))
-    expect(inv.productWizardApi.configureSimpleStock.mock.calls[0]).toEqual(['v1', 'a', expect.objectContaining({ initialStock: 33, reorderPoint: 3, costPerUnit: 2 })])
+    expect(inv.productWizardApi.configureSimpleStock.mock.calls[0]).toEqual(['v1', 'a', { unit: 'UNIT', initialStock: 33 }])
     expect(http.put.mock.calls[1]).toEqual(['/api/v1/dashboard/venues/v1/products/a', { trackInventory: true, inventoryMethod: 'QUANTITY' }])
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
     expect(screen.getByDisplayValue('B sin perder')).toBeInTheDocument()
@@ -830,7 +830,7 @@ describe('asistente — respuestas y fotos entre aperturas', () => {
     await act(async () => { onlineManager.setOnline(true); await vista.qc.resumePausedMutations() })
     await waitFor(() => expect(inv.productWizardApi.configureSimpleStock).toHaveBeenCalledTimes(1))
     expect(inv.productWizardApi.configureSimpleStock.mock.calls[0]).toEqual([
-      'v1', 'a', expect.objectContaining({ initialStock: 6, costPerUnit: 2, reorderPoint: 3 }),
+      'v1', 'a', { unit: 'UNIT', initialStock: 6 },
     ])
     expect(http.put.mock.calls[1]).toEqual(['/api/v1/dashboard/venues/v1/products/a', { trackInventory: true, inventoryMethod: 'QUANTITY' }])
     expect(screen.getByDisplayValue('B sin perder')).toBeInTheDocument()

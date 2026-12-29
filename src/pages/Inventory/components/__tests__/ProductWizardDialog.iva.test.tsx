@@ -174,9 +174,26 @@ describe('asistente de producto (modo edición): el IVA (6b)', () => {
     await waitFor(() => expect(inv.productWizardApi.configureSimpleStock).toHaveBeenCalled())
     const conIva = puts().filter(([, cuerpo]) => 'ivaTratamiento' in cuerpo)
     expect(conIva).toHaveLength(1)
-    expect(conIva[0][1]).toEqual({ ivaTratamiento: 'IVA_0', expectedSoldByWeight: false })
+    expect(conIva[0][1]).toEqual({ ivaTratamiento: 'IVA_0', expectedSoldByWeight: false, expectedInventoryMethod: 'QUANTITY' })
     const deInventario = puts().find(([, cuerpo]) => cuerpo.inventoryMethod === 'QUANTITY')
     expect(deInventario?.[1]).not.toHaveProperty('ivaTratamiento')
+  })
+
+  it('🔴 si el IVA ya entró y falló el inventario, regresarlo al de antes también viaja (hz:2cf27d4c:D3, Codex r1 #6)', async () => {
+    svc.getIvaPorProducto.mockResolvedValue(estado({ encendido: true }))
+    inv.productWizardApi.getWizardProgress.mockResolvedValue({
+      data: { data: { inventoryMethod: 'QUANTITY', details: { currentStock: 5, costPerUnit: 2, reorderPoint: 3 } } },
+    })
+    inv.productWizardApi.configureSimpleStock.mockRejectedValueOnce({ response: { status: 400, data: { message: 'No' } } })
+    montar()
+    await elegirIva('EXENTO')
+    fireEvent.change(await screen.findByDisplayValue('5'), { target: { value: '6' } })
+    await guardar()
+    await waitFor(() => expect(inv.productWizardApi.configureSimpleStock).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'save' })).toBeEnabled())
+    await elegirIva('IVA_16')
+    await guardar()
+    await waitFor(() => expect(puts().filter(([, c]) => 'ivaTratamiento' in c).map(([, c]) => c.ivaTratamiento)).toEqual(['EXENTO', 'IVA_16']))
   })
 
   it.each([

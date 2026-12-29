@@ -411,6 +411,7 @@ describe('ProductWizardDialog: observed request contracts before the visual move
         [
           "/api/v1/dashboard/venues/v1/products/p1",
           {
+            "expectedInventoryMethod": null,
             "trackInventory": false,
           },
         ],
@@ -524,7 +525,7 @@ describe('ProductWizardDialog: observed request contracts before the visual move
     inventory.productWizardApi.getWizardProgress.mockResolvedValue({ data: { data: { inventoryMethod: null, details: null } } })
     await userEvent.click(screen.getByRole('button', { name: 'save' }))
     await waitFor(() => expect(inventory.productWizardApi.configureSimpleStock).toHaveBeenCalledTimes(1))
-    expect(inventory.productWizardApi.configureSimpleStock.mock.calls[0][2]).toEqual({ unit: 'UNIT', costPerUnit: 30, reorderPoint: 3 })
+    expect(inventory.productWizardApi.configureSimpleStock.mock.calls[0][2]).toEqual({ unit: 'UNIT', costPerUnit: 30 })
   })
 
   // Codex r3: tras un envío que falló, un número que el usuario escribió sigue mandando aunque coincida con el de la apertura.
@@ -589,15 +590,15 @@ describe('ProductWizardDialog: observed request contracts before the visual move
     await waitFor(() => expect(inventory.productWizardApi.configureSimpleStock).toHaveBeenCalledTimes(1))
     expect(http.put.mock.calls[1]).toEqual(['/api/v1/dashboard/venues/v1/products/p1', { inventoryMethod: 'QUANTITY', trackInventory: true }])
     expect(inventory.productWizardApi.configureSimpleStock.mock.calls).toEqual([
-      ['v1', 'p1', { costPerUnit: 20, initialStock: 9, reorderPoint: 3, unit: 'UNIT' }],
+      ['v1', 'p1', { initialStock: 9, unit: 'UNIT' }],
     ])
   })
 
   // El SERVIDOR acepta mínimo y costo sin existencias: si nadie las tocó, no viajan (antes se releía el saldo y quedaban milisegundos
   // para pisar una venta). 10 es, además, el valor inicial del formulario: `dirtyFields` no vería el cambio de 3 a 10.
   it.each([
-    ['minimum', /^wizard\.step3\.reorderPoint/, '10', { reorderPoint: 10, costPerUnit: 20 }],
-    ['cost', /^wizard\.step3\.costPerUnit/, '30', { reorderPoint: 3, costPerUnit: 30 }],
+    ['minimum', /^wizard\.step3\.reorderPoint/, '10', { reorderPoint: 10 }],
+    ['cost', /^wizard\.step3\.costPerUnit/, '30', { costPerUnit: 30 }],
   ])('changing only the %s sends no stock at all', async (_campo, etiqueta, valor, esperado) => {
     inventory.productWizardApi.getWizardProgress.mockResolvedValue(conStock())
     mount({ mode: 'edit' })
@@ -770,7 +771,9 @@ describe('ProductWizardDialog: observed request contracts before the visual move
       [
         [
           "/api/v1/dashboard/venues/v1/products/p1",
-          {},
+          {
+            "expectedInventoryMethod": "RECIPE",
+          },
         ],
         [
           "/api/v1/dashboard/venues/v1/products/p1",
@@ -787,26 +790,7 @@ describe('ProductWizardDialog: observed request contracts before the visual move
           "v1",
           "p1",
           {
-            "cookTime": 3,
-            "ingredients": [
-              {
-                "isOptional": false,
-                "quantity": 0.04,
-                "rawMaterialId": "rm1",
-                "unit": "KILOGRAM",
-              },
-            ],
-            "lines": [
-              {
-                "isOptional": false,
-                "quantity": 0.04,
-                "rawMaterialId": "rm1",
-                "unit": "KILOGRAM",
-              },
-            ],
-            "notes": "Servir caliente",
             "portionYield": 3,
-            "prepTime": 5,
           },
         ],
       ]
@@ -1172,14 +1156,126 @@ describe('ProductWizardDialog: guarda sólo lo que cambió esa persona', () => {
     expect(http.put.mock.calls[2][1]).toEqual({ price: 250, expectedSoldByWeight: false })
   })
 
-  it('🔴 cambiar sólo el mínimo no regresa el costo que otro acaba de cambiar', async () => {
-    http.put.mockResolvedValueOnce({ data: { data: { cost: '35' } } })
+  const conMetodo = (over: object) => http.get.mockResolvedValue({ data: { data: { ...existingProduct, trackInventory: true, ...over } } })
+  const existencias = () => inventory.productWizardApi.configureSimpleStock.mock.calls.map(([, , cuerpo]) => cuerpo)
+  const minimo = () => screen.findByLabelText(/^wizard\.step3\.reorderPoint/)
+
+  it('🔴 cambiar sólo el mínimo no regresa el costo, ni borra la receta a la que otro lo acaba de convertir (Codex r1 #1 y #2)', async () => {
+    conMetodo({ inventoryMethod: 'QUANTITY' })
     await abrir(cantidad)
-    change(await screen.findByLabelText(/^wizard\.step3\.reorderPoint/), '5')
+    change(await minimo(), '5')
     expect(await guardar(2)).toEqual({ inventoryMethod: 'QUANTITY', trackInventory: true })
-    expect(http.put.mock.calls[0][1]).toEqual({ expectedSoldByWeight: false })
-    await waitFor(() => expect(inventory.productWizardApi.configureSimpleStock).toHaveBeenCalledTimes(1))
-    expect(inventory.productWizardApi.configureSimpleStock.mock.calls[0][2]).toEqual({ unit: 'UNIT', reorderPoint: 5, costPerUnit: 35 })
+    // El SERVIDOR compara las dos cosas en la misma escritura: si ya no es así, 409 y no se toca nada.
+    expect(http.put.mock.calls[0][1]).toEqual({ expectedSoldByWeight: false, expectedInventoryMethod: 'QUANTITY' })
+    await waitFor(() => expect(existencias()).toEqual([{ unit: 'UNIT', reorderPoint: 5 }]))
+  })
+
+  it('si no se supo si el mínimo entró, regresarlo al de antes también se manda', async () => {
+    inventory.productWizardApi.configureSimpleStock.mockRejectedValueOnce(falla(500))
+    await abrir(cantidad)
+    change(await minimo(), '5')
+    await guardar(2)
+    change(await minimo(), '3')
+    await guardar(4)
+    await waitFor(() => expect(existencias()[1]).toEqual({ unit: 'UNIT', reorderPoint: 3 }))
+  })
+
+  it('si no se supo si el método cambió, el reintento no lo compara (se frenaría con lo que esta misma persona puso)', async () => {
+    http.put.mockResolvedValueOnce({ data: {} }).mockRejectedValueOnce(falla(500))
+    await abrir({ inventoryMethod: null, details: null })
+    await enableInventory()
+    change(screen.getByLabelText(/^wizard\.step3\.initialStock/), '4')
+    change(screen.getByLabelText(/^wizard\.step3\.costPerUnit/), '20')
+    await guardar(2)
+    expect(http.put.mock.calls[0][1]).toEqual({ expectedSoldByWeight: false, expectedInventoryMethod: null })
+    await guardar(4)
+    expect(http.put.mock.calls[2][1]).toEqual({ expectedSoldByWeight: false })
+    await waitFor(() => expect(existencias()).toEqual([{ unit: 'UNIT', initialStock: 4, reorderPoint: 10, costPerUnit: 20 }]))
+  })
+
+  it('si en medio otro la pasó a receta, el siguiente intento lo vuelve a comparar: no la borra', async () => {
+    http.put.mockResolvedValueOnce({ data: { data: { updatedAt: '2026-12-29T18:00:00.001Z' } } }).mockRejectedValueOnce(falla(409, 'PRODUCT_CHANGED'))
+    await abrir(cantidad)
+    change(await minimo(), '5')
+    await guardar(2)
+    await guardar(4)
+    expect(http.put.mock.calls[2][1]).toEqual({ expectedSoldByWeight: false, expectedInventoryMethod: 'QUANTITY' })
+  })
+
+  it('🔴 un rechazo claro del producto no deja las existencias en duda: las que se leyeron no regresan lo vendido (Codex r1 #3)', async () => {
+    http.put.mockRejectedValueOnce(falla(400))
+    await abrir(cantidad)
+    const saldo = await screen.findByDisplayValue('7')
+    change(saldo, '12')
+    change(screen.getByDisplayValue('7501234567893'), '123456789012345')
+    await guardar(1)
+    change(saldo, '7')
+    change(screen.getByDisplayValue('123456789012345'), '7501234567800')
+    expect(await guardar(2)).toEqual({ gtin: '7501234567800' })
+    await new Promise(r => setTimeout(r, 0))
+    expect(existencias()).toEqual([])
+  })
+
+  it('🔴 un rechazo claro sin inventario no apaga el que otro acaba de prender (Codex r1 #3)', async () => {
+    conMetodo({ trackInventory: false })
+    http.put.mockRejectedValueOnce(falla(400))
+    await abrir()
+    change(screen.getByDisplayValue('Café en grano'), 'Café molido')
+    await guardar(1)
+    expect(await guardar(2)).toEqual({ name: 'Café molido' })
+  })
+
+  it('🔴 cambiar o quitar las notas de una receta no manda sus ingredientes (Codex r1 #4)', async () => {
+    inventory.recipesApi.get.mockResolvedValue({
+      data: { data: { portionYield: 2, prepTime: 5, notes: 'Caliente', lines: [{ rawMaterialId: 'rm1', rawMaterial: { name: 'Café molido' }, quantity: '0.04', unit: 'KILOGRAM' }] } },
+    })
+    await abrir({ inventoryMethod: 'RECIPE', details: {} })
+    await screen.findAllByText('Café molido', { selector: 'p' })
+    await userEvent.click(screen.getByRole('button', { name: 'common:advancedOptions' }))
+    change(await screen.findByDisplayValue('Caliente'), '')
+    change(document.getElementById('prepTime')!, '')
+    await guardar(2)
+    await waitFor(() => expect(inventory.recipesApi.update).toHaveBeenCalledTimes(1))
+    expect(inventory.recipesApi.update.mock.calls[0][2]).toEqual({ notes: null, prepTime: null })
+  })
+
+  it('🔴 vaciar el código de barras lo quita; vaciar el SKU lo contesta el SERVIDOR (Codex r1 #7)', async () => {
+    await abrir(cantidad)
+    change(await screen.findByDisplayValue('7501234567893'), ' ')
+    change(screen.getByDisplayValue('CAFE-001'), '')
+    expect(await guardar()).toEqual({ gtin: null, sku: '' })
+  })
+
+  it('🔴 un costo recién escrito por pieza no se queda como costo por kilo (Codex r1 #11)', async () => {
+    await abrir({ inventoryMethod: 'QUANTITY', details: { currentStock: 7, minimumStock: 3, reservedStock: 0, costPerUnit: 0 } })
+    change(await screen.findByLabelText(/^wizard\.step3\.costPerUnit/), '25')
+    await openOptional('weight')
+    await userEvent.click(await screen.findByRole('switch', { name: /soldByWeight/ }))
+    expect(await screen.findByLabelText(/^wizard\.step3\.costPerKg/)).toHaveValue(null)
+  })
+
+  it('🔴 reabrirla mientras llega lo de ahora espera, no enseña el precio de antes (Codex r1 #8)', async () => {
+    http.put.mockRejectedValueOnce(falla(409, 'PRODUCT_CHANGED'))
+    inventory.productWizardApi.getWizardProgress.mockResolvedValue({ data: { data: cantidad } })
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    const ui = (open: boolean) => (
+      <QueryClientProvider client={client}>
+        <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+          <ProductWizardDialog open={open} onOpenChange={() => undefined} mode="edit" productType="REGULAR" productId="p1" />
+        </MemoryRouter>
+      </QueryClientProvider>
+    )
+    const { rerender } = render(ui(true))
+    change(await screen.findByDisplayValue('250'), '25')
+    let llega!: (r: unknown) => void
+    http.get.mockReturnValue(new Promise(r => (llega = r)))
+    await guardar(1)
+    rerender(ui(false))
+    rerender(ui(true))
+    await new Promise(r => setTimeout(r, 20))
+    expect(screen.queryByDisplayValue('250')).not.toBeInTheDocument()
+    await act(async () => llega({ data: { data: { ...existingProduct, price: 400, soldByWeight: true } } }))
+    expect(await screen.findByDisplayValue('400')).toBeInTheDocument()
   })
 
   it('pasar a kilo manda el precio que esta persona vio por kilo', async () => {
@@ -1188,6 +1284,6 @@ describe('ProductWizardDialog: guarda sólo lo que cambió esa persona', () => {
     await userEvent.click(await screen.findByRole('switch', { name: /soldByWeight/ }))
     change(await screen.findByLabelText(/^wizard\.step3\.costPerKg/), '90')
     expect(await guardar(2)).toBeTruthy()
-    expect(http.put.mock.calls[0][1]).toEqual({ soldByWeight: true, unit: 'KILOGRAM', price: 250, cost: 90 })
+    expect(http.put.mock.calls[0][1]).toEqual({ soldByWeight: true, unit: 'KILOGRAM', price: 250, cost: 90, expectedInventoryMethod: 'QUANTITY' })
   })
 })
