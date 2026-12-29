@@ -49,7 +49,7 @@ const montar = () => {
   const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const { container } = render(
     <QueryClientProvider client={cliente}>
-      <PeriodLockCard />
+      <PeriodLockCard mesActual="2026-12" />
     </QueryClientProvider>,
   )
   fireEvent.change(container.querySelector('input[type="month"]')!, { target: { value: PERIODO } })

@@ -18,29 +18,28 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { PermissionGate } from '@/components/PermissionGate'
-import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useClosePeriod, usePeriodLocks, useReopenPeriod } from '@/hooks/usePeriodLocks'
-import { mesFiscal } from '@/lib/diasDeNegocio'
 
 interface PeriodLockCardProps {
   /** false desde el teaser (paywall) → no consulta. */
   enabled?: boolean
+  /** Mes que propone la pantalla, el mismo de «Generar pólizas»: si cada uno lo calculara, a medianoche dirían dos distintos. */
+  mesActual: string
 }
 
 /**
  * Cierre de periodo (Capa B). Cierra/reabre meses contables: un mes cerrado ya no admite pólizas
  * nuevas ni correcciones, protegiendo lo declarado al SAT. Cerrar/reabrir = permiso accounting:manage.
  */
-export function PeriodLockCard({ enabled = true }: PeriodLockCardProps) {
+export function PeriodLockCard({ enabled = true, mesActual }: PeriodLockCardProps) {
   const { t } = useTranslation('reports')
-  const { venue } = useCurrentVenue()
   const locksQuery = usePeriodLocks({ enabled })
   const closeMutation = useClosePeriod()
   const reopenMutation = useReopenPeriod()
 
-  // Sigue al mes del negocio hasta que se elige uno o se abre la confirmación: ahí se queda, aunque pase la medianoche.
+  // Sigue al de la pantalla hasta que se elige uno o se abre la confirmación: ahí se queda, aunque pase la medianoche.
   const [elegido, setPeriod] = useState<string | null>(null)
-  const period = elegido ?? mesFiscal(venue?.timezone)
+  const period = elegido ?? mesActual
   // Cada mes y cada acción (cerrar o reabrir) tiene su motivo: no pasa de uno a otro ni se pierde al cambiar.
   const [motivos, setMotivos] = useState<Record<string, string>>({})
 

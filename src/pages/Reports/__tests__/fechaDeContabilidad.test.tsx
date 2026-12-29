@@ -8,8 +8,6 @@ import type { ComponentType, ReactNode } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { PeriodLockCard } from '@/components/accounting/PeriodLockCard'
-
 import AccountingReports from '../AccountingReports'
 import AccountsPayable from '../AccountsPayable'
 import CashBasisVat from '../CashBasisVat'
@@ -72,8 +70,12 @@ const ENCABEZADOS: Array<[string, ComponentType, string]> = [
   ['Pólizas · mes a generar', Journal, '#journal-generate-period'],
   ['Pólizas · cierre de periodo', Journal, '[data-tour="period-lock-month"]'],
 ]
-const conLibro = () =>
-  m.get.mockResolvedValue({ data: { needsFiscalSetup: false, rfc: 'EKU9003173C9', entries: [], accounts: [], locks: [] } })
+const conLibro = (cierres?: Promise<unknown>) =>
+  m.get.mockImplementation(async (url: string) =>
+    cierres && url.includes('period-locks')
+      ? cierres
+      : { data: { needsFiscalSetup: false, rfc: 'EKU9003173C9', entries: [], accounts: [], locks: [] } },
+  )
 
 // Las dos a la vez: con sólo Ciudad de México pasaría una pantalla que la trajera fija (Codex r2 #4).
 describe.each([
@@ -146,19 +148,31 @@ describe.each([
     expect(document.querySelector('[data-tour="period-lock-month"]')).toHaveValue('2026-12')
   })
 
-  it('antes de tocar «Cerrar», el mes sigue al día del negocio; uno elegido a mano se respeta (Codex r3 #1)', async () => {
-    const mes = () => document.querySelector('[data-tour="period-lock-month"]') as HTMLInputElement
-    conLibro()
-    m.zona = 'Asia/Tokyo' // la sesión todavía trae la zona anterior: allá ya es enero
-    const { rerender } = abrir(PeriodLockCard)
-    expect(mes()).toHaveValue('2027-01')
-    m.zona = zona
-    rerender(conMarco(PeriodLockCard))
-    expect(mes()).toHaveValue('2026-12')
-    fireEvent.change(mes(), { target: { value: '2026-10' } })
-    m.zona = 'Asia/Tokyo'
-    rerender(conMarco(PeriodLockCard))
-    expect(mes()).toHaveValue('2026-10')
+  it('«Generar» y «Cierre de periodo» enseñan siempre el mismo mes; uno elegido a mano se respeta (Codex r3 #1 y r4 #1)', async () => {
+    const mes = (campo: string) => document.querySelector(campo) as HTMLInputElement
+    const [generar, cierre] = ['#journal-generate-period', '[data-tour="period-lock-month"]']
+    let llegan = (_: unknown) => {}
+    conLibro(new Promise(r => (llegan = r)))
+    const { rerender } = abrir(Journal)
+    await waitFor(() => expect(mes(cierre)).toHaveValue('2026-12'))
+    await waitFor(() => expect(cliente.isFetching()).toBe(1)) // sólo falta la lista de meses cerrados
+    // Pasa la medianoche y llega la lista de meses cerrados: sólo se vuelve a pintar la tarjeta del cierre.
+    reloj('2027-01-01T09:00:00Z')
+    llegan({
+      data: {
+        needsFiscalSetup: false,
+        rfc: 'EKU9003173C9',
+        locks: [{ period: '2026-11', status: 'CLOSED', closedAt: '', reopenedAt: null, reason: null }],
+      },
+    })
+    await screen.findByText('2026-11')
+    expect(mes(cierre)).toHaveValue(mes(generar).value)
+    // Se vuelve a pintar la pantalla: los dos pasan a enero.
+    rerender(conMarco(Journal))
+    expect([mes(generar).value, mes(cierre).value]).toEqual(['2027-01', '2027-01'])
+    fireEvent.change(mes(cierre), { target: { value: '2026-10' } })
+    rerender(conMarco(Journal))
+    expect(mes(cierre)).toHaveValue('2026-10')
   })
 
   it('un activo nuevo y la baja de uno traen la fecha de hoy', async () => {

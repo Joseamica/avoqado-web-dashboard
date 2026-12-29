@@ -114,7 +114,7 @@ function JournalInner() {
         )}
       </header>
 
-      {hasAccess && !needsFiscalSetup && <PeriodLockCard enabled />}
+      {hasAccess && !needsFiscalSetup && <PeriodLockCard enabled mesActual={thisMonth} />}
 
       {journalQuery.data !== undefined && <AvisoDeCarga query={journalQuery} hayDatos />}
 
