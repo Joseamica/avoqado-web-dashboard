@@ -19,17 +19,18 @@ import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { useEmployees, useCreateEmployee, usePayrollPreview, useRunPayroll } from '@/hooks/useNomina'
 import type { PayrollPeriodicity } from '@/services/fiscal/nomina.service'
+import { mesFiscal } from '@/lib/diasDeNegocio'
 import { Currency } from '@/utils/currency'
 
 const peso = (s: string) => Math.round((parseFloat(s) || 0) * 100)
 
 function NominaInner() {
   const { t } = useTranslation('reports')
-  const { fullBasePath } = useCurrentVenue()
+  const { venue, fullBasePath } = useCurrentVenue()
   const { can } = useAccess()
   const { hasAccess } = useTierFeatureAccess('CFDI')
   const canManage = can('accounting:manage')
-  const [period, setPeriod] = useState(() => new Date().toISOString().slice(0, 7))
+  const [period, setPeriod] = useState(() => mesFiscal(venue?.timezone))
   const [periodicidad] = useState<PayrollPeriodicity>('MENSUAL')
   const [modalOpen, setModalOpen] = useState(false)
 

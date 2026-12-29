@@ -1,7 +1,7 @@
 /**
  * Buzón de CFDIs / Gastos service (Capa B fiscal) — gated PREMIUM (bundle con CFDI).
  *
- *   GET  /api/v1/dashboard/venues/:venueId/accounting/expenses?period=&paymentStatus=&proveedorRfc=
+ *   GET  /api/v1/dashboard/venues/:venueId/accounting/expenses?period=&paymentStatus=&proveedorRfc=&cursor=
  *   POST …/accounting/expenses                       body: ver NewExpense (montos en CENTAVOS enteros)
  *   POST …/accounting/expenses/generate-policies?period=YYYY-MM
  *   GET  …/accounting/diot?period=YYYY-MM
@@ -56,8 +56,12 @@ export interface ExpensesResponse {
   needsFiscalSetup: boolean
   organizationId: string | null
   rfc: string | null
+  /** Una página (200), de la más nueva a la más vieja. */
   expenses: ExpenseDTO[]
+  /** De todo el periodo, no sólo de esta página. */
   summary: { count: number; totalCents: number; ivaCents: number; deducibleCents: number }
+  /** null: ya no hay más. Un SERVIDOR de antes no lo manda. */
+  nextCursor?: string | null
 }
 
 export interface NewExpense {
@@ -106,6 +110,8 @@ export interface DiotRow {
   exentoCents: number
   ivaRetenidoCents: number
   ivaAcreditableCents: number
+  /** Lo que se pagó y no se acredita. Ausente con un SERVIDOR anterior a hz:5c5a6715:D1. */
+  ivaNoAcreditableCents?: number
   comprobantes: number
 }
 
@@ -126,6 +132,7 @@ export interface DiotResponse {
     exentoCents: number
     ivaRetenidoCents: number
     ivaAcreditableCents: number
+    ivaNoAcreditableCents?: number
   }
   cuadraConIvaFlujo: boolean
 }
@@ -144,9 +151,10 @@ const base = (venueId: string) => `/api/v1/dashboard/venues/${venueId}/accountin
 
 export async function getExpenses(
   venueId: string,
-  filters: { period?: string; paymentStatus?: ExpensePaymentStatus; proveedorRfc?: string } = {},
+  filters: { period?: string; paymentStatus?: ExpensePaymentStatus; proveedorRfc?: string; cursor?: string } = {},
 ): Promise<ExpensesResponse> {
-  const res = await api.get<ExpensesResponse>(base(venueId), { params: filters })
+  // Con plazo: sin él, una respuesta que nunca llega deja la lista en «Cargando» y sin «Reintentar».
+  const res = await api.get<ExpensesResponse>(base(venueId), { params: filters, timeout: 30_000 })
   return res.data
 }
 
@@ -188,5 +196,6 @@ export async function markExpensePaid(venueId: string, expenseId: string, fechaP
 export const expenseKeys = {
   all: ['expenses'] as const,
   list: (venueId: string | null, filters?: Record<string, string | undefined>) => [...expenseKeys.all, venueId, filters ?? 'all'] as const,
-  diot: (venueId: string | null, period: string) => ['diot', venueId, period] as const,
+  // Bajo `all`: registrar, importar o pagar un gasto también la vuelve a pedir.
+  diot: (venueId: string | null, period: string) => [...expenseKeys.all, 'diot', venueId, period] as const,
 }

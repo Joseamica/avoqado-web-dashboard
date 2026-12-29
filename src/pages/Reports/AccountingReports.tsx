@@ -25,6 +25,7 @@ import {
   downloadXml,
   type PolizasTipoSolicitud,
 } from '@/services/fiscal/contabilidadElectronica.service'
+import { mesFiscal } from '@/lib/diasDeNegocio'
 import { Currency } from '@/utils/currency'
 import { cn } from '@/lib/utils'
 
@@ -32,8 +33,8 @@ const SAMPLE: AccountingReportsResponse = {
   needsFiscalSetup: false,
   organizationId: null,
   rfc: 'TESC900101AAA',
-  period: new Date().toISOString().slice(0, 7),
-  fiscalYearStart: `${new Date().getFullYear()}-01`,
+  period: mesFiscal(),
+  fiscalYearStart: `${mesFiscal().slice(0, 4)}-01`,
   incomeStatement: {
     ingresos: { lines: [{ code: '401.01', name: 'Ventas tasa general', amountCents: 1000000 }], totalCents: 1000000 },
     costos: { lines: [{ code: '501.01', name: 'Costo de venta', amountCents: 400000 }], totalCents: 400000 },
@@ -121,7 +122,7 @@ function AccountingReportsInner() {
   const { t } = useTranslation('reports')
   const { venue, fullBasePath } = useCurrentVenue()
   const { hasAccess } = useTierFeatureAccess('CFDI')
-  const [period, setPeriod] = useState(() => new Date().toISOString().slice(0, 7))
+  const [period, setPeriod] = useState(() => mesFiscal(venue?.timezone))
 
   const query = useAccountingReports(period, { enabled: hasAccess })
   const data = hasAccess ? query.data : SAMPLE
