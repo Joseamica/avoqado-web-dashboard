@@ -12,9 +12,9 @@ import { useBreadcrumb } from '@/context/BreadcrumbContext'
 import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
-import { useWorkOrderAction, useWorkOrderDetail, useWorkOrderSettings, workOrderKeys } from '@/hooks/use-work-orders'
+import { useWorkOrderAction, useWorkOrderDetail, useWorkOrderSettings } from '@/hooks/use-work-orders'
 import { esNoEncontrado } from '@/lib/falloDeCarga'
-import { conTope, useConVieja } from '@/lib/lecturaVieja'
+import { conTope } from '@/lib/lecturaVieja'
 import { motivoDelError } from '@/lib/motivoDelError'
 import { cambioLaCuenta, sinRespuestaClara } from '@/lib/sinRespuestaClara'
 import {
@@ -74,7 +74,7 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
   const { toast } = useToast()
   const { formatDate } = useVenueDateTime()
   const { setCustomSegment, clearCustomSegment } = useBreadcrumb()
-  const query = useConVieja(useWorkOrderDetail(venueId, id), workOrderKeys.detail(venueId, id))
+  const query = useWorkOrderDetail(venueId, id)
   const accion = useWorkOrderAction(venueId)
   const ficha = query.data
 

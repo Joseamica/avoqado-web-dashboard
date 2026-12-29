@@ -11,7 +11,7 @@ import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
 import { useWorkOrderAction, useWorkOrderBoard, useWorkOrderColumn, workOrderKeys } from '@/hooks/use-work-orders'
 import { falloDeCarga } from '@/lib/falloDeCarga'
-import { marcarViejas, useConVieja, useLecturasViejas } from '@/lib/lecturaVieja'
+import { marcarViejas, useLecturasViejas } from '@/lib/lecturaVieja'
 import { motivoDelError } from '@/lib/motivoDelError'
 import { leerConPlazoTotal } from '@/lib/reintentoSinPermiso'
 import { cambioLaCuenta, sinRespuestaClara } from '@/lib/sinRespuestaClara'
@@ -53,7 +53,7 @@ export function Tablero({ venueId, ajustes, onCrear }: { venueId: string; ajuste
   const { can } = useAccess()
   const { toast } = useToast()
   const [params, cambiar] = useParametros()
-  const query = useConVieja(useWorkOrderBoard(venueId), workOrderKeys.board(venueId))
+  const query = useWorkOrderBoard(venueId)
   const paginas = useLecturasViejas([...workOrderKeys.all(venueId), 'column'])
   // El tablero y lo de «Cargar más» llegan por separado: a medio releer, una tarjeta saldría dos veces o ninguna. Se cambia todo junto, al final.
   const releyendo = query.vieja || !!paginas.vieja

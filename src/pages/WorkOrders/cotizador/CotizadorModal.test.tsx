@@ -11,7 +11,6 @@ import common from '@/locales/es/common.json'
 import paymentLinks from '@/locales/es/paymentLinks.json'
 import workOrders from '@/locales/es/workOrders.json'
 import { useWorkOrderDetail, workOrderKeys } from '@/hooks/use-work-orders'
-import { useConVieja } from '@/lib/lecturaVieja'
 import type { AjustesVista, BorradorInput, CotizacionVista, CrearInput, FichaVista } from '@/types/workOrder'
 
 const srv = vi.hoisted(() => ({
@@ -865,7 +864,7 @@ describe('Cotizador · costos y permisos', () => {
 
     /** Como la página de la ficha: abre con lo último que leyó, y mientras lo vuelve a leer no deja. */
     function Ficha() {
-      const query = useConVieja(useWorkOrderDetail('v1', 'e1'), workOrderKeys.detail('v1', 'e1'))
+      const query = useWorkOrderDetail('v1', 'e1')
       const [abierto, setAbierto] = useState(false)
       if (!query.data) return null
       return (

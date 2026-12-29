@@ -6,7 +6,7 @@
  */
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAccess } from '@/hooks/use-access'
-import { marcarViejas } from '@/lib/lecturaVieja'
+import { marcarViejas, useConVieja } from '@/lib/lecturaVieja'
 import { leerConPlazoTotal } from '@/lib/reintentoSinPermiso'
 import {
   getWorkOrder,
@@ -103,15 +103,20 @@ export function useWorkOrderList(venueId: string | undefined, filtros: FiltrosDe
   )
 }
 
+/** Con `vieja`: mientras se relee no se repinta a medias. */
 export function useWorkOrderBoard(venueId: string | undefined) {
   const { enabled, cargando } = useLectura(venueId)
-  return cargando(
-    useQuery({
-      queryKey: workOrderKeys.board(venueId),
-      queryFn: leerConPlazoTotal(config => getWorkOrderBoard(venueId!, config)),
-      enabled,
-      ...LISTAS,
-    }),
+  const queryKey = workOrderKeys.board(venueId)
+  return useConVieja(
+    cargando(
+      useQuery({
+        queryKey,
+        queryFn: leerConPlazoTotal(config => getWorkOrderBoard(venueId!, config)),
+        enabled,
+        ...LISTAS,
+      }),
+    ),
+    queryKey,
   )
 }
 
@@ -131,17 +136,21 @@ export function useWorkOrderColumn(venueId: string | undefined, key: string, ped
   })
 }
 
+/** Con `vieja`: mientras se relee, la ficha no ofrece acciones. Una lectura que nunca contesta se rinde a los 30 s y deja reintentar. */
 export function useWorkOrderDetail(venueId: string | undefined, id: string | undefined) {
   const { enabled, cargando } = useLectura(venueId)
-  return cargando(
-    useQuery({
-      queryKey: workOrderKeys.detail(venueId, id ?? ''),
-      // Mientras se relee, la ficha no ofrece acciones: una lectura que nunca contesta se rinde a los 30 s y deja reintentar.
-      queryFn: leerConPlazoTotal(config => getWorkOrder(venueId!, id!, config)),
-      enabled: enabled && !!id,
-      retry: false,
-      refetchOnWindowFocus: false,
-    }),
+  const queryKey = workOrderKeys.detail(venueId, id ?? '')
+  return useConVieja(
+    cargando(
+      useQuery({
+        queryKey,
+        queryFn: leerConPlazoTotal(config => getWorkOrder(venueId!, id!, config)),
+        enabled: enabled && !!id,
+        retry: false,
+        refetchOnWindowFocus: false,
+      }),
+    ),
+    queryKey,
   )
 }
 
