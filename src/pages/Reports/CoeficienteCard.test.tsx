@@ -1,0 +1,67 @@
+/** El coeficiente de utilidad, con el hook real (hz:f2a864fc:D5): quien sale mientras se guarda también se entera de si se guardó. */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { beforeEach, expect, it, vi } from 'vitest'
+
+import { getProfitCoefficient, setProfitCoefficient } from '@/services/fiscal/isr.service'
+import { CoeficienteCard } from './Isr'
+
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (k: string, o?: { mes?: string }) => (o?.mes ? `${k} ${o.mes}` : k), i18n: { language: 'es' } }),
+}))
+vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true }) }))
+const avisos = vi.hoisted(() => [] as { title: string; description?: string }[])
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: (a: { title: string }) => void avisos.push(a) }) }))
+vi.mock('@/services/fiscal/isr.service', async original => ({
+  ...(await original<typeof import('@/services/fiscal/isr.service')>()),
+  getProfitCoefficient: vi.fn(),
+  setProfitCoefficient: vi.fn(),
+}))
+
+const coef = () => screen.getByLabelText('isr.coeficiente.coefLabel') as HTMLInputElement
+let responde: { bien: (x: unknown) => void; mal: (x: unknown) => void }
+beforeEach(() => {
+  avisos.length = 0
+  vi.mocked(getProfitCoefficient).mockResolvedValue({ coeficiente: 0.1, desde: '2026-01', ptuPagadaCents: 0 } as never)
+  vi.mocked(setProfitCoefficient).mockImplementation(() => new Promise((bien, mal) => (responde = { bien, mal })) as never)
+})
+
+/** Escribe 0.2 en julio, toca «Guardar» y, si `sale`, abre agosto antes de que conteste el SERVIDOR. */
+async function guarda(sale: boolean) {
+  const cliente = new QueryClient()
+  const tarjeta = (period: string) => (
+    <QueryClientProvider client={cliente}>
+      <CoeficienteCard key={period} period={period} enabled />
+    </QueryClientProvider>
+  )
+  const pantalla = render(tarjeta('2026-07'))
+  await waitFor(() => expect(coef()).toBeEnabled())
+  fireEvent.change(coef(), { target: { value: '0.2' } })
+  await act(async () => void fireEvent.click(screen.getByRole('button', { name: /isr\.coeficiente\.save/ })))
+  if (sale) pantalla.rerender(tarjeta('2026-08'))
+}
+const rechazo = { response: { data: { message: 'El coeficiente debe ser menor a 10,000.' } } }
+
+it.each([
+  ['sigue en la pantalla', false],
+  ['ya abrió otro mes', true],
+])('🔴 el SERVIDOR lo rechaza y la persona %s: se le dice una vez, con el mes y el motivo', async (_caso, sale) => {
+  await guarda(sale)
+  await act(async () => responde.mal(rechazo))
+  await waitFor(() =>
+    expect(avisos).toEqual([
+      { title: 'isr.coeficiente.saveError julio de 2026', description: rechazo.response.data.message, variant: 'destructive' },
+    ]),
+  )
+  if (!sale) expect(coef()).toHaveValue(0.2) // lo escrito no se pierde
+})
+
+it.each([
+  ['sigue en la pantalla', false],
+  ['ya abrió otro mes', true],
+])('se guarda y la persona %s: un solo aviso, con el mes', async (_caso, sale) => {
+  await guarda(sale)
+  await act(async () => responde.bien({ coeficiente: 0.2 }))
+  await waitFor(() => expect(avisos).toEqual([{ title: 'isr.coeficiente.saved julio de 2026' }]))
+})

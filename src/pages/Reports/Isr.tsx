@@ -248,7 +248,18 @@ export function CoeficienteCard({ period, enabled }: { period: string; enabled: 
   const { t, i18n } = useTranslation('reports')
   const { toast } = useToast()
   const query = useProfitCoefficient(period, { enabled })
-  const mutation = useSetProfitCoefficient()
+  // El aviso dice de qué mes: puede llegar cuando ya se abrió otro.
+  const mes = nombreDelMes(period, i18n.language)
+  const mutation = useSetProfitCoefficient(error => {
+    if (error)
+      return void toast({
+        title: t('isr.coeficiente.saveError', { mes }),
+        description: (error as { response?: { data?: { message?: string } } }).response?.data?.message,
+        variant: 'destructive',
+      })
+    editado.current = { coef: false, ptu: false }
+    toast({ title: t('isr.coeficiente.saved', { mes }) })
+  })
   // Otra tarjeta (otro mes, ya desmontada) puede seguir guardando: su envío también cuenta (Codex código r3 #2).
   const guardandoEnOtra = useGuardandoCoeficiente()
   const guardando = mutation.isPending || guardandoEnOtra
@@ -261,7 +272,6 @@ export function CoeficienteCard({ period, enabled }: { period: string; enabled: 
   // Candado síncrono: el `isPending` de la mutación llega tarde y un doble clic mandaba dos PUT (full-testing D18b, F2).
   const enVuelo = useRef(false)
   const lecturaLista = query.data !== undefined
-  const mes = nombreDelMes(period, i18n.language)
   const enVarias = !!query.data?.rfcEnVariasOrganizaciones
   const editable = enabled && lecturaLista && puedeCambiar && !enVarias
   // Pesos con hasta 2 decimales y sin signo, ANTES de pasarlos a centavos (Codex código r2 #10).
@@ -282,16 +292,6 @@ export function CoeficienteCard({ period, enabled }: { period: string; enabled: 
         onSettled: () => {
           enVuelo.current = false
         },
-        onSuccess: () => {
-          editado.current = { coef: false, ptu: false }
-          toast({ title: t('isr.coeficiente.saved', { mes }) })
-        },
-        onError: e =>
-          toast({
-            title: t('isr.coeficiente.saveError'),
-            description: (e as { response?: { data?: { message?: string } } })?.response?.data?.message,
-            variant: 'destructive',
-          }),
       },
     )
   }

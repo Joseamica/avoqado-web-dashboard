@@ -1582,7 +1582,7 @@
       "save": "Guardar desde {{mes}}",
       "saving": "Guardando…",
       "saved": "Coeficiente guardado desde {{mes}}",
-      "saveError": "No se pudo guardar el coeficiente",
+      "saveError": "No se pudo guardar el coeficiente desde {{mes}}",
       "soloLectura": "Sólo quien administra la contabilidad puede cambiarlo.",
       "ptuInvalida": "La PTU va en pesos, sin signo y con hasta 2 decimales."
     },
