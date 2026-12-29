@@ -1,5 +1,5 @@
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
-import { falloDeCarga } from '@/lib/falloDeCarga'
+import { falloDeCarga, reintentarCarga } from '@/lib/falloDeCarga'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
@@ -16,6 +16,7 @@ import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { FeatureGate } from '@/components/billing/FeatureGate'
+import { InfiniteScrollFooter } from '@/components/infinite-scroll-footer'
 import { AccountingErrorState } from '@/components/accounting/AccountingErrorState'
 import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
@@ -97,7 +98,8 @@ function ExpensesInner() {
   const importMutation = useImportExpenseXml()
   const fileRef = useRef<HTMLInputElement>(null)
   const [payTarget, setPayTarget] = useState<ExpenseDTO | null>(null)
-  const data = query.data
+  const paginas = query.data?.pages
+  const data = paginas?.[paginas.length - 1] // el resumen más reciente: cada página trae el de todo el periodo
 
   const onPickXml = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -106,7 +108,7 @@ function ExpensesInner() {
     const xml = await file.text()
     importMutation.mutate(xml)
   }
-  const expenses = hasAccess ? data?.expenses ?? [] : SAMPLE
+  const expenses = hasAccess ? paginas?.flatMap(p => p.expenses) ?? [] : SAMPLE
   const summary = hasAccess ? data?.summary : { count: 1, totalCents: 116000, ivaCents: 16000, deducibleCents: 100000 }
   const needsFiscalSetup = hasAccess && data?.needsFiscalSetup
   // Sin leer los gastos no hay tarjetas en $0. Sin acceso la consulta nunca corre y se ve la muestra.
@@ -246,6 +248,18 @@ function ExpensesInner() {
               </tbody>
             </table>
           </CardContent>
+          {hasAccess && (
+            <InfiniteScrollFooter
+              loadedCount={expenses.length}
+              totalCount={summary?.count}
+              hasMore={!query.isPaused && query.hasNextPage}
+              isFetching={query.isFetchingNextPage}
+              // Si una página falló, sólo a mano: sola la pediría sin parar.
+              onLoadMore={() => (query.isError ? reintentarCarga(query) : void query.fetchNextPage())}
+              softCap={query.isError ? 0 : undefined}
+              hardCap={Infinity} // aquí no hay Exportar: se puede llegar hasta la última
+            />
+          )}
         </Card>
       )}
 

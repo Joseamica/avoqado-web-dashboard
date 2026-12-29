@@ -20,13 +20,14 @@ vi.mock('react-i18next', async () => {
     tenderTypes: (await import('@/locales/es/tenderTypes.json')).default,
   } as Record<string, unknown>
   const t = (llave: string, datos: Record<string, unknown> = {}) => {
-    const [ns, ruta] = llave.includes(':') ? llave.split(':') : ['reports', llave]
+    const [ns, ruta] = llave.split(':')
     if (!textos[ns]) return llave
     const texto = ruta.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], textos[ns])
     if (typeof texto !== 'string') throw new Error(`Falta el texto ${ns}:${ruta}`)
     return texto.replace(/{{(\w+)}}/g, (_, k) => String(datos[k]))
   }
-  return { useTranslation: () => ({ t, i18n: { language: 'es' } }) }
+  const de = (ns: string) => (llave: string, datos?: Record<string, unknown>) => t(llave.includes(':') ? llave : `${ns}:${llave}`, datos)
+  return { useTranslation: (ns = 'common') => ({ t: de(ns), i18n: { language: 'es' } }) }
 })
 vi.mock('@/api', () => ({ default: { get: vi.fn(), post: vi.fn() } }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', fullBasePath: '/venues/x' }) }))
