@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
 import { useCurrentVenue } from '@/hooks/use-current-venue'
@@ -14,7 +14,6 @@ import {
   expenseKeys,
   type DiotResponse,
   type ExpensePaymentStatus,
-  type ExpensesResponse,
   type NewExpense,
 } from '@/services/fiscal/expense.service'
 import { ivaCashflowKeys } from '@/services/fiscal/ivaFlujo.service'
@@ -30,16 +29,20 @@ async function refrescarGastos(queryClient: QueryClient) {
   llaves.forEach(queryKey => queryClient.invalidateQueries({ queryKey }))
 }
 
-/** Buzón de gastos del venue activo. `enabled:false` desde el teaser (paywall). */
+/** Buzón de gastos del venue activo, por páginas. `enabled:false` desde el teaser (paywall). */
 export function useExpenses(filters: { period?: string; paymentStatus?: ExpensePaymentStatus; proveedorRfc?: string } = {}, options?: { enabled?: boolean }) {
   const { venueId } = useCurrentVenue()
   const enabled = options?.enabled ?? true
 
-  return useQuery<ExpensesResponse>({
+  return useInfiniteQuery({
     queryKey: expenseKeys.list(venueId, filters as Record<string, string | undefined>),
-    queryFn: () => getExpenses(venueId!, filters),
+    queryFn: ({ pageParam }) => getExpenses(venueId!, { ...filters, cursor: pageParam }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: ultima => ultima.nextCursor ?? undefined,
     enabled: !!venueId && enabled,
     staleTime: 30 * 1000,
+    retry: 1,
+    refetchOnWindowFocus: false, // releería todas las páginas abiertas
   })
 }
 
