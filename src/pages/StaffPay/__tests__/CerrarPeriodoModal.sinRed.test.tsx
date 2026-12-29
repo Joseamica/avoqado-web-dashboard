@@ -29,7 +29,9 @@ vi.mock('@/components/ui/full-screen-modal', () => ({
 }))
 vi.mock('@/components/ui/no-cerrar-mientras', async original => ({
   ...(await original<object>()),
-  NoCerrarMientras: ({ guarda }: { guarda: boolean }) => <output data-testid="candado">{guarda ? 'puesto' : 'suelto'}</output>,
+  NoCerrarMientras: ({ guarda, sePuedeSalir }: { guarda: boolean; sePuedeSalir?: boolean }) => (
+    <output data-testid="candado">{guarda && !sePuedeSalir ? 'puesto' : 'suelto'}</output>
+  ),
 }))
 vi.mock('@/services/staffPay.service', () => ({
   staffPayService: {

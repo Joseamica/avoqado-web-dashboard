@@ -9,6 +9,7 @@ import { AlertTriangle, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Form } from '@/components/ui/form'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
@@ -320,6 +321,7 @@ export function IssueCfdiDialog({ open, onOpenChange, orderId, onIssued }: Issue
         </Button>
       }
     >
+      <NoCerrarMientras guarda={issueMutation.isPending} sePuedeSalir />
       <div className="mx-auto max-w-2xl p-6 space-y-5">
         {confirmadoSinEmitir && (
           <div role="status" className="rounded-2xl border border-input bg-card p-4 text-sm font-medium">

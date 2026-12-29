@@ -347,7 +347,7 @@ export function PuestoYPagoTab({ staffId, vigentes, lectura, sede, rolActual, on
 
       <AlertDialog open={terminando !== null} onOpenChange={abierto => !abierto && cerrarTerminar()}>
         <AlertDialogContent>
-          <NoCerrarMientras guarda={terminar.isPending && !terminar.isPaused} />
+          <NoCerrarMientras guarda={terminar.isPending} sePuedeSalir={terminar.isPaused} />
           <AlertDialogHeader>
             <AlertDialogTitle>{t('profile.end')}</AlertDialogTitle>
             <AlertDialogDescription>

@@ -22,6 +22,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import {
@@ -146,8 +147,10 @@ export function ModifiersManagerDialog({ venueId, modifierGroupId, onClose }: Mo
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ['modifier-groups', venueId] })
-    queryClient.invalidateQueries({ queryKey: ['modifier-group', modifierGroupId, venueId] })
-    queryClient.invalidateQueries({ queryKey: ['products', venueId] })
+    return Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['modifier-group', modifierGroupId, venueId] }),
+      queryClient.invalidateQueries({ queryKey: ['products', venueId] }),
+    ])
   }
 
   /**
@@ -210,7 +213,8 @@ export function ModifiersManagerDialog({ venueId, modifierGroupId, onClose }: Mo
     },
     onSuccess: () => {
       toast({ title: t('modifiers.toasts.updated'), description: t('modifiers.toasts.saved') })
-      invalidate()
+      // Sigue «guardando» hasta releerlos: las lecturas reponen el formulario y borrarían lo que se escriba en medio.
+      return invalidate()
     },
     onError: (error: any) => {
       if (error instanceof VinculosAMedias) {
@@ -296,6 +300,7 @@ export function ModifiersManagerDialog({ venueId, modifierGroupId, onClose }: Mo
         ) : null
       }
     >
+      <NoCerrarMientras guarda={saveGroupMutation.isPending} sePuedeSalir />
       <div className="mx-auto w-full max-w-2xl space-y-6 px-4 py-8">
         {subView.kind === 'create' && modifierGroupId && (
           <div className="rounded-2xl border border-input bg-card p-6">

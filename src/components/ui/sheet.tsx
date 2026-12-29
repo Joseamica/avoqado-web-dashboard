@@ -7,7 +7,7 @@ import { X } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import { useTranslation } from 'react-i18next'
-import { CerrarVentana, RaizDeVentana } from './no-cerrar-mientras'
+import { CerrarVentana, ContenidoDeVentana, RaizDeVentana } from './no-cerrar-mientras'
 import { VisuallyHidden } from './visually-hidden'
 
 const Sheet = RaizDeVentana
@@ -65,7 +65,7 @@ const SheetContent = React.forwardRef<React.ElementRef<typeof SheetPrimitive.Con
     return (
       <SheetPortal>
         <SheetOverlay />
-        <SheetPrimitive.Content ref={ref} className={cn(sheetVariants({ side }), className)} {...props}>
+        <ContenidoDeVentana ref={ref} className={cn(sheetVariants({ side }), className)} {...props}>
           {!hasExplicitTitle && !hasTitle && (
             <VisuallyHidden>
               <SheetTitle>{t('common:sheet_title_default')}</SheetTitle>
@@ -76,7 +76,7 @@ const SheetContent = React.forwardRef<React.ElementRef<typeof SheetPrimitive.Con
             <span className="sr-only">{t('common:close')}</span>
           </SheetClose>
           {children}
-        </SheetPrimitive.Content>
+        </ContenidoDeVentana>
       </SheetPortal>
     )
   },

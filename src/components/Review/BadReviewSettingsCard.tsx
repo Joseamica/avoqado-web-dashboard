@@ -14,6 +14,7 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Checkbox } from '@/components/ui/checkbox'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { preguntasDelGiro } from '@/config/preguntasDelGiro'
 import { deriveBusinessCategory } from '@/config/sector-terminology'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
@@ -106,8 +107,9 @@ export function BadReviewSettingsDialog({ open, onOpenChange }: BadReviewSetting
     },
     onSuccess: () => {
       toast({ title: t('settings.badReviews.toasts.updateSuccess') })
-      queryClient.invalidateQueries({ queryKey: ['venue-settings', venueId] })
       setIsDirty(false)
+      // Sigue «guardando» hasta releerlo: la lectura repone los campos y borraría lo que se escriba en medio.
+      return queryClient.invalidateQueries({ queryKey: ['venue-settings', venueId] })
     },
     onError: () => {
       toast({
@@ -162,6 +164,7 @@ export function BadReviewSettingsDialog({ open, onOpenChange }: BadReviewSetting
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto">
+        <NoCerrarMientras guarda={updateMutation.isPending} sePuedeSalir />
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Bell className="h-5 w-5" />

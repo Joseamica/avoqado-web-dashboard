@@ -45,6 +45,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { RATO_DEL_DOBLE_CLIC_MS, useCandado } from '@/lib/llaveDeEnvio'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import InviteTeamMemberDialog from '@/pages/Team/components/InviteTeamMemberDialog'
 import { AuditLogTerminal, type AuditLogEntry } from '@/pages/playtelecom/Users/components/AuditLogTerminal'
 import { Users, Store, X, Search, UserPlus, Mail, Phone, KeyRound, UserCheck, Ban, ShieldAlert } from 'lucide-react'
@@ -240,8 +241,9 @@ const OrganizationTeam: React.FC = () => {
       updateOrgTeamMemberEmployeeCode(orgId!, staffId, employeeCode),
     onSuccess: () => {
       toast({ title: t('organization:team.employeeCodeUpdated', { defaultValue: 'ID actualizado' }) })
-      queryClient.invalidateQueries({ queryKey: ['organization', 'team', orgId] })
       queryClient.invalidateQueries({ queryKey: ['team-member-activity'] })
+      // Sigue «guardando» hasta releerlo: la lectura repone el campo y borraría lo que se escriba en medio.
+      return queryClient.invalidateQueries({ queryKey: ['organization', 'team', orgId] })
     },
     onError: (error: any) => {
       toast({
@@ -679,6 +681,7 @@ const OrganizationTeam: React.FC = () => {
         title={selectedMemberName}
         contentClassName="bg-muted/30"
       >
+        <NoCerrarMientras guarda={updateEmployeeCodeMutation.isPending} sePuedeSalir />
         {selectedOrgMember && (
           <div className="max-w-3xl mx-auto px-6 py-6 space-y-6">
             {/* Member Header */}

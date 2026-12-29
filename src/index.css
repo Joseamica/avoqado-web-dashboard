@@ -953,6 +953,13 @@ button:focus-visible {
   outline-offset: 2px;
 }
 
+/* Lo que `NoCerrarMientras` deja quieto se ve apagado, como un campo con `disabled`. Espera 300 ms: un guardado rápido no parpadea. */
+[data-quieto]:is(input, textarea, select, button),
+[data-quieto] :is(input, textarea, select, button, [contenteditable='true'], [role='slider']):not(:disabled) {
+  opacity: 0.5;
+  transition: opacity 150ms 300ms;
+}
+
 /* ─────────────────────────────────────────────────────────
    Print styles for the order drawer (Square-style)
    See: src/pages/Order/OrderDrawerContent.tsx

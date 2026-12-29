@@ -17,6 +17,7 @@ import { Input } from '@/components/ui/input'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ToastAction } from '@/components/ui/toast'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import { Currency } from '@/utils/currency'
 import { useVenueDateTime } from '@/utils/datetime'
@@ -652,6 +653,7 @@ export function IssueRefundSheet({
     <Dialog open={open} onOpenChange={onOpenChange}>
       {/* `flex flex-col`: si no cabe se encoge el centro, no el botón de abajo (hz:fefe1a4f:D6). */}
       <DialogContent hasTitle className="flex flex-col max-w-2xl p-0 gap-0 [&>button]:hidden overflow-x-hidden">
+        <NoCerrarMientras guarda={refundMutation.isPending} sePuedeSalir />
         {/* Header */}
         <div className="flex items-center gap-3 px-6 py-4 border-b border-border/60">
           {tab === 'items' && itemStep !== 'select' ? (
@@ -664,7 +666,7 @@ export function IssueRefundSheet({
               <ArrowLeft className="h-4 w-4" />
             </Button>
           ) : (
-            <Button variant="secondary" size="icon" className="rounded-full h-9 w-9" onClick={() => onOpenChange(false)}>
+            <Button data-cierra-ventana="" variant="secondary" size="icon" className="rounded-full h-9 w-9" onClick={() => onOpenChange(false)}>
               <X className="h-4 w-4" />
             </Button>
           )}

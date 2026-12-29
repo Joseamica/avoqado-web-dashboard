@@ -107,7 +107,7 @@
     "noOptions": "Sin opciones por ahora.",
     "backToFirstPage": "Volver a la primera página",
     "empty": "No pudimos cargar esta información. Inténtalo de nuevo.",
-    "partial": "No pudimos actualizar esta lista: puede estar incompleta o desactualizada.",
+    "partial": "No pudimos actualizar esta información: puede estar incompleta o desactualizada.",
     "forbidden": "No tienes permiso para ver esta información.",
     "notFound": "Este registro ya no existe.",
     "legacyQr": "No pudimos leer todos los cobros del sistema anterior de QR. Este total puede estar incompleto: vuelve a intentar."

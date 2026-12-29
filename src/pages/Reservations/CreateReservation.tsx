@@ -33,6 +33,7 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { SearchCombobox, type SearchComboboxItem } from '@/components/search-combobox'
 import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
@@ -667,6 +668,7 @@ export function CreateReservationForm({
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-8">
+      <NoCerrarMientras guarda={guardando} />
       {/* ─── LEFT COLUMN: Main form ─── */}
       <div className="space-y-8">
         {/* Cliente */}

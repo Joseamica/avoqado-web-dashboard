@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useDebounce } from '@/hooks/useDebounce'
 import { useToast } from '@/hooks/use-toast'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -83,9 +84,10 @@ export function AddCustomerSheet({ venueId, open, onOpenChange, onConfirm, onCre
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex flex-col max-w-xl p-0 gap-0 [&>button]:hidden overflow-x-hidden">
+        <NoCerrarMientras guarda={!!saving} sePuedeSalir />
         {/* Header */}
         <div className="flex items-center gap-3 px-6 py-4 border-b border-border/60">
-          <Button variant="secondary" size="icon" className="rounded-full h-9 w-9" onClick={() => onOpenChange(false)}>
+          <Button data-cierra-ventana="" variant="secondary" size="icon" className="rounded-full h-9 w-9" onClick={() => onOpenChange(false)}>
             <X className="h-4 w-4" />
           </Button>
           <h2 className="flex-1 text-center text-lg font-semibold pr-9">

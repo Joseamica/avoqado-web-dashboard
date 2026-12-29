@@ -684,6 +684,7 @@ export default function PayLaterAging() {
         }}
       >
         <AlertDialogContent>
+          <NoCerrarMientras guarda={cancelOrderMutation.isPending} />
           <AlertDialogHeader>
             <AlertDialogTitle>{t('payLaterAging.cancelOrder.dialogTitle', { order: orderToCancel?.orderNumber })}</AlertDialogTitle>
             <AlertDialogDescription>{t('payLaterAging.cancelOrder.dialogDesc')}</AlertDialogDescription>

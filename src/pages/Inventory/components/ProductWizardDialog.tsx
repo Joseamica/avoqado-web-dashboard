@@ -79,6 +79,7 @@ import { SimpleConfirmDialog } from './SimpleConfirmDialog'
 import { ProductOptionalSection } from './ProductOptionalSection'
 import { usePrintStations } from '@/hooks/use-print-stations'
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from '@/components/ui/alert-dialog'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { PrintStationField } from '@/components/PrintStationField'
 import { MarcaDelProductoField } from '@/pages/Menu/Products/components/MarcaDelProductoField'
 import { limpiarMarca, marcasKey } from '@/pages/Menu/Products/marcaDelProducto'
@@ -2924,6 +2925,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
         contentClassName="bg-muted/30"
         titleClassName="max-sm:sr-only pointer-events-none left-20 right-[13.5rem] translate-x-0 min-w-0 text-left sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:max-w-[calc(100%-28rem)] sm:text-center [&>*]:truncate"
       >
+        <NoCerrarMientras guarda={isLoading && sesionGuardando.current === sesion.current} sePuedeSalir />
         <div className="mx-auto max-w-5xl min-w-0 p-3 sm:p-6 space-y-4 sm:space-y-6">
           {!lecturaSinLlegar && <AvisoDeCarga query={lecturasDeEdicion.find(q => falloDeCarga(q)) ?? null} hayDatos deUnRegistro />}
           {lecturaSinLlegar ? (

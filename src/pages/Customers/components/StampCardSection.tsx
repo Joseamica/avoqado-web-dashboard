@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { PermissionGate } from '@/components/PermissionGate'
 import { useToast } from '@/hooks/use-toast'
 import { stampCardService, type StampCardStatus } from '@/services/walletCard.service'
@@ -147,6 +148,7 @@ export function StampCardSection({ venueId, customerId, enabled = true }: { venu
       {abierta && (
         <Dialog open onOpenChange={o => !o && cerrar()}>
           <DialogContent className="max-w-md">
+            <NoCerrarMientras guarda={adjust.isPending} sePuedeSalir />
             <DialogHeader>
               <DialogTitle>{t('stamps.adjust.title')}</DialogTitle>
               <DialogDescription>{t('stamps.adjust.description')}</DialogDescription>

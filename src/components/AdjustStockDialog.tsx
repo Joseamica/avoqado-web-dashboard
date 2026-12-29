@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { Loader2, AlertTriangle, AlertCircle } from 'lucide-react'
 import type { Product } from '@/types'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
@@ -80,6 +81,7 @@ export function AdjustStockDialog({ open, onOpenChange, product, onConfirm, isLo
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md">
+        <NoCerrarMientras guarda={isLoading} />
         <DialogHeader>
           <DialogTitle>{t('products.actions.adjustStockDialog.title', { productName: product.name })}</DialogTitle>
           <DialogDescription>
