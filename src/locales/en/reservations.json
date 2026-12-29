@@ -799,7 +799,30 @@
       "maxPerSlot": "Max per slot",
       "maxPerSlotHelp": "Concurrent reservations allowed per slot. For 1:1 services (individual appointments), the effective minimum is 1 even if you select 'No limit' — pick the exact number of parallel resources (booths, stations, chairs) if your business takes multiple bookings at once.",
       "onlineCapacity": "Online capacity",
-      "onlineCapacityHelp": "How much of each class (or product with a capacity) is offered for online booking. It does not change appointment time slots."
+      "onlineCapacityHelp": "How much of each class (or product with a capacity) is offered for online booking. It does not change appointment time slots.",
+      "onlineCapacityHelpTables": "How much of each class (or product with a capacity) is offered for online booking. It does not change appointment time slots or how many tables can be booked."
+    },
+    "tables": {
+      "label": "Online table reservations",
+      "limit_one": "The limit is your only table ({{seats}} seats).",
+      "limit_other": "The limit is your {{count}} tables ({{seats}} seats).",
+      "withoutPeople_one": "1 table doesn't say how many people it seats, so it doesn't count.",
+      "withoutPeople_other": "{{count}} tables don't say how many people they seat, so they don't count.",
+      "andMax": "And your \"Max per slot\", which is {{max}}: each time closes with whichever fills up first.",
+      "onlyMax": "The limit is \"Max per slot\": you haven't added your tables yet.",
+      "noLimit": "Off: add your tables or set a \"Max per slot\".",
+      "withServices": "Off: your page offers your services and classes, not tables.",
+      "perStaff": "Off: in the Appointments tab you chose booking by staff member.",
+      "manage": "Tables & floor plan",
+      "hours": "Your business hours: {{hours}}.",
+      "changeHours": "Change hours",
+      "closed": "closed",
+      "twoDays": "{{from}} and {{to}}",
+      "manyDays": "{{from}} to {{to}}",
+      "walkIns": "Open a check for walk-ins as soon as they sit down, so your page knows that table is taken. If you don't, raise \"Minimum notice\" to 2 hours.",
+      "duration": "Table duration",
+      "durationHelp": "How long a table stays taken. \"Automatic\" is 2 hours for up to 4 people, 2 and a half hours for up to 6, and 3 hours for 7 or more. On your page, guests can arrive until one hour before you close, or later if a table is taken for less than that. The free tables your team sees are counted the same way.",
+      "durationAuto": "Automatic, based on party size"
     },
     "staffing": {
       "sectionHelp": "Choose who can perform each appointment service and define each professional's availability.",

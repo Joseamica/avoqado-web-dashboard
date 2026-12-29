@@ -48,6 +48,7 @@ export function hashForTab(tab: SettingsTab): string {
 export const FIELD_TAB: Record<keyof SettingsFormData, SettingsTab> = {
   slotIntervalMin: 'general',
   defaultDurationMin: 'general',
+  tableDurationMin: 'general',
   autoConfirm: 'general',
   maxAdvanceDays: 'general',
   minNoticeMin: 'general',
