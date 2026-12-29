@@ -123,7 +123,7 @@ function ExpensesInner() {
               : t('expenses.subtitle')}
           </p>
         </div>
-        <div className="flex flex-wrap items-end gap-2">
+        <div className="flex flex-wrap items-end gap-2 sm:flex-nowrap">
           <div className="space-y-1">
             <label htmlFor="exp-period" className="block text-[10px] text-muted-foreground">{t('trialBalance.period')}</label>
             <Input id="exp-period" type="month" value={period} onChange={e => setPeriod(e.target.value)} className="h-10 w-40" />
