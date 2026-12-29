@@ -1428,15 +1428,23 @@
       "total": "Document total",
       "folio": "Folio (optional)",
       "uuid": "UUID (optional)",
-      "paid": "I've already paid it (VAT credited this period)",
+      "paid": "I've already paid it",
       "hint": "The total is computed: subtotal − discount + VAT + excise − withholdings. It must match your CFDI."
     },
     "markPaid": "Mark paid",
     "markPaidTitle": "Mark expense as paid",
-    "markPaidBody": "Record the payment to {{name}}. VAT becomes creditable in the month of the payment date.",
+    "markPaidBody": "Record the payment to {{name}}. A deductible expense's VAT is credited in the month of the payment date.",
     "markPaidCancel": "Cancel",
     "markPaidConfirm": "Confirm payment",
-    "importXml": "Import XML"
+    "importXml": "Import XML",
+    "markPaidDate": "Payment date",
+    "noDeducible": "Not deductible",
+    "formaPago": {
+      "label": "How did you pay it?",
+      "placeholder": "Choose one",
+      "monto": "Paid in cash and over $2,000, it isn't deductible: it doesn't lower your income tax and its VAT isn't credited.",
+      "combustible": "Fuel paid in cash isn't deductible: it doesn't lower your income tax and its VAT isn't credited."
+    }
   },
   "electronicAccounting": {
     "title": "Electronic accounting (SAT · Anexo 24)",

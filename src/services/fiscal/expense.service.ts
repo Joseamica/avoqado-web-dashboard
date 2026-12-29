@@ -22,6 +22,8 @@ export interface ExpenseDTO {
   tipoTercero: DiotTipoTercero
   comprobanteTipo: string
   metodoPago: ExpenseMetodoPago
+  /** Con qué se pagó: clave SAT ('01' = efectivo). null = no se dijo. */
+  formaPago: string | null
   categoria: ExpenseCategoria
   fechaEmision: string
   fechaPago: string | null
@@ -70,6 +72,8 @@ export interface NewExpense {
   ivaRetenidoCents?: number
   isrRetenidoCents?: number
   metodoPago?: ExpenseMetodoPago
+  /** Con qué se pagó: clave SAT ('01' = efectivo ⇒ sale de la caja; lo demás, del banco). */
+  formaPago?: string | null
   categoria?: ExpenseCategoria
   fechaPago?: string | null
   paid?: boolean
@@ -126,6 +130,16 @@ export interface DiotResponse {
   cuadraConIvaFlujo: boolean
 }
 
+/**
+ * El mismo criterio que `efectivoNoDeducible` del SERVIDOR (LISR art. 27-III), sólo para avisar ANTES de guardar: quien decide es él.
+ * En efectivo no es deducible lo que pasa de $2,000 (con IVA) ni el combustible, de cualquier monto.
+ */
+export function porQueNoEsDeducible(formaPago: string, categoria: ExpenseCategoria, totalCents: number): 'combustible' | 'monto' | null {
+  if (formaPago !== '01') return null
+  if (categoria === 'COMBUSTIBLE') return 'combustible'
+  return totalCents > 2000_00 ? 'monto' : null
+}
+
 const base = (venueId: string) => `/api/v1/dashboard/venues/${venueId}/accounting/expenses`
 
 export async function getExpenses(
@@ -166,7 +180,7 @@ export interface MarkPaidResult {
   missingMappings: string[]
 }
 
-export async function markExpensePaid(venueId: string, expenseId: string, fechaPago: string, formaPago?: string | null): Promise<MarkPaidResult> {
+export async function markExpensePaid(venueId: string, expenseId: string, fechaPago: string, formaPago: string): Promise<MarkPaidResult> {
   const res = await api.post<MarkPaidResult>(`${base(venueId)}/${expenseId}/pay`, { fechaPago, formaPago })
   return res.data
 }

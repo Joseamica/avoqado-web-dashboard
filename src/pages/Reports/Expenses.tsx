@@ -3,7 +3,7 @@ import { falloDeCarga } from '@/lib/falloDeCarga'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
-import { FileUp, Inbox, Landmark, Loader2, Plus, Scale, Sparkles } from 'lucide-react'
+import { FileUp, Inbox, Landmark, Loader2, Plus, Scale, Sparkles, TriangleAlert } from 'lucide-react'
 
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -21,14 +21,14 @@ import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
 import { useExpenses, useCreateExpense, useGenerateExpensePolicies, useImportExpenseXml, useMarkExpensePaid } from '@/hooks/useExpenses'
-import type { ExpenseCategoria, ExpenseDTO, ExpenseMetodoPago } from '@/services/fiscal/expense.service'
+import { porQueNoEsDeducible, type ExpenseCategoria, type ExpenseDTO, type ExpenseMetodoPago } from '@/services/fiscal/expense.service'
 import { Currency } from '@/utils/currency'
 import { cn } from '@/lib/utils'
 
 const SAMPLE: ExpenseDTO[] = [
   {
     id: 's1', proveedorRfc: 'CACO850101AB1', proveedorNombre: 'Café del Centro SA', tipoTercero: 'NACIONAL', comprobanteTipo: 'INGRESO',
-    metodoPago: 'PUE', categoria: 'COSTO_MERCANCIA', fechaEmision: '2026-06-12', fechaPago: '2026-06-12',
+    metodoPago: 'PUE', formaPago: '03', categoria: 'COSTO_MERCANCIA', fechaEmision: '2026-06-12', fechaPago: '2026-06-12',
     subtotalCents: 100000, descuentoCents: 0, ivaCents: 16000, iva16Cents: 16000, iva8Cents: 0, iepsCents: 0,
     isrRetenidoCents: 0, ivaRetenidoCents: 0, totalCents: 116000, deducible: true, ivaAcreditable: true,
     paymentStatus: 'PAID', paidCents: 116000, paidPeriod: '2026-06', posted: false, uuid: 'SAMPLE-UUID', serie: null, folio: 'A-101',
@@ -37,6 +37,9 @@ const SAMPLE: ExpenseDTO[] = [
 ]
 
 const CATEGORIAS: ExpenseCategoria[] = ['COSTO_MERCANCIA', 'GASTO_GENERAL', 'ARRENDAMIENTO', 'COMBUSTIBLE', 'HONORARIOS', 'SERVICIOS', 'OTRO']
+
+/** c_FormaPago del SAT, las más usadas primero. Sus nombres viven en `tenderTypes:form.satCodes`. */
+const FORMAS_DE_PAGO = ['01', '03', '28', '04', '02', '05']
 
 const peso = (s: string) => Math.round((parseFloat(s) || 0) * 100)
 
@@ -51,6 +54,31 @@ function PayBadge({ status }: { status: ExpenseDTO['paymentStatus'] }) {
     <Badge variant="outline" className={cn('h-5 px-1.5 text-[10px]', map[status])}>
       {t(`expenses.payStatus.${status}`)}
     </Badge>
+  )
+}
+
+/** «¿Con qué lo pagaste?», sin ninguna puesta: una de fábrica se guardaría sin leerla y sacaría el dinero de la cuenta equivocada. */
+function FormaDePago({ id, value, onChange, categoria, totalCents }: { id: string; value: string; onChange: (v: string) => void; categoria: ExpenseCategoria; totalCents: number }) {
+  const { t } = useTranslation('reports')
+  const porQue = porQueNoEsDeducible(value, categoria, totalCents)
+  return (
+    <div className="space-y-2">
+      <Label htmlFor={id}>{t('expenses.formaPago.label')}</Label>
+      <Select value={value} onValueChange={onChange}>
+        <SelectTrigger id={id} className="h-11"><SelectValue placeholder={t('expenses.formaPago.placeholder')} /></SelectTrigger>
+        <SelectContent>
+          {FORMAS_DE_PAGO.map(f => (
+            <SelectItem key={f} value={f}>{t(`tenderTypes:form.satCodes.${f}`)}</SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {porQue && (
+        <p role="status" className="flex items-start gap-2 text-xs text-amber-700 dark:text-amber-400">
+          <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          {t(`expenses.formaPago.${porQue}`)}
+        </p>
+      )}
+    </div>
   )
 }
 
@@ -188,7 +216,15 @@ function ExpensesInner() {
                     <td className="px-3 py-2 text-right tabular-nums">{Currency(e.ivaCents, true)}</td>
                     <td className="px-3 py-2 text-right font-medium tabular-nums text-foreground">{Currency(e.totalCents, true)}</td>
                     <td className="px-3 py-2"><span className="rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">{e.metodoPago}</span></td>
-                    <td className="px-3 py-2"><PayBadge status={e.paymentStatus} /></td>
+                    <td className="px-3 py-2">
+                      <PayBadge status={e.paymentStatus} />
+                      {e.paymentStatus === 'PAID' && e.formaPago && (
+                        <div className="mt-0.5 text-[11px] text-muted-foreground">
+                          {t(`tenderTypes:form.satCodes.${e.formaPago}`, { defaultValue: e.formaPago })}
+                        </div>
+                      )}
+                      {!e.deducible && <div className="mt-0.5 text-[11px] text-amber-700 dark:text-amber-400">{t('expenses.noDeducible')}</div>}
+                    </td>
                     <td className="px-3 py-2">
                       {e.posted ? (
                         <span className="text-[11px] text-emerald-600 dark:text-emerald-400">{t('expenses.posted')}</span>
@@ -226,7 +262,12 @@ function ExpensesInner() {
           expense={payTarget}
           pending={markPaidMutation.isPending}
           onClose={() => setPayTarget(null)}
-          onConfirm={fechaPago => markPaidMutation.mutate({ expenseId: payTarget.id, fechaPago }, { onSuccess: () => setPayTarget(null) })}
+          onConfirm={(fechaPago, formaPago) =>
+            markPaidMutation.mutate(
+              { expenseId: payTarget.id, fechaPago, formaPago },
+              { onSuccess: r => r.missingMappings.length === 0 && setPayTarget(null) },
+            )
+          }
         />
       )}
     </div>
@@ -234,8 +275,9 @@ function ExpensesInner() {
 }
 
 /** Dialog mínimo para marcar un gasto como pagado (define la fecha de pago = mes en que el IVA acredita). */
-function MarkPaidDialog({ expense, pending, onClose, onConfirm }: { expense: ExpenseDTO; pending: boolean; onClose: () => void; onConfirm: (fechaPago: string) => void }) {
+function MarkPaidDialog({ expense, pending, onClose, onConfirm }: { expense: ExpenseDTO; pending: boolean; onClose: () => void; onConfirm: (fechaPago: string, formaPago: string) => void }) {
   const { t } = useTranslation('reports')
+  const [formaPago, setFormaPago] = useState('')
   const [fechaPago, setFechaPago] = useState(() => new Date().toISOString().slice(0, 10))
   return (
     <Dialog open onOpenChange={o => !o && onClose()}>
@@ -247,13 +289,14 @@ function MarkPaidDialog({ expense, pending, onClose, onConfirm }: { expense: Exp
         <div className="space-y-3">
           <p className="text-sm text-muted-foreground">{t('expenses.markPaidBody', { name: expense.proveedorNombre })}</p>
           <div className="space-y-1">
-            <Label htmlFor="pay-date">{t('expenses.modal.date')}</Label>
+            <Label htmlFor="pay-date">{t('expenses.markPaidDate')}</Label>
             <Input id="pay-date" type="date" value={fechaPago} onChange={e => setFechaPago(e.target.value)} className="h-11" />
           </div>
+          <FormaDePago id="pay-forma" value={formaPago} onChange={setFormaPago} categoria={expense.categoria} totalCents={expense.totalCents} />
         </div>
         <DialogFooter>
           <Button variant="outline" size="sm" onClick={onClose} disabled={pending}>{t('expenses.markPaidCancel')}</Button>
-          <Button size="sm" onClick={() => onConfirm(fechaPago)} disabled={!fechaPago || pending}>
+          <Button size="sm" onClick={() => onConfirm(fechaPago, formaPago)} disabled={!fechaPago || !formaPago || pending}>
             {pending ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
             {t('expenses.markPaidConfirm')}
           </Button>
@@ -295,6 +338,8 @@ function NewExpenseModal({ onClose }: { onClose: () => void }) {
   const [folio, setFolio] = useState('')
   const [uuid, setUuid] = useState('')
   const [paid, setPaid] = useState(true)
+  const [formaPago, setFormaPago] = useState('')
+  const yaPagado = metodoPago === 'PUE' && paid
 
   // Auto-sugerencia de IVA 16% mientras el usuario no lo edite manualmente.
   const onSubtotal = (v: string) => {
@@ -306,7 +351,14 @@ function NewExpenseModal({ onClose }: { onClose: () => void }) {
   }
 
   const totalCents = peso(subtotal) - peso(descuento) + peso(iva) + peso(ieps) - peso(ivaRet) - peso(isrRet)
-  const canSubmit = !!proveedorRfc.trim() && !!proveedorNombre.trim() && !!fechaEmision && peso(subtotal) > 0 && totalCents > 0 && !createMutation.isPending
+  const canSubmit =
+    !!proveedorRfc.trim() &&
+    !!proveedorNombre.trim() &&
+    !!fechaEmision &&
+    peso(subtotal) > 0 &&
+    totalCents > 0 &&
+    (!yaPagado || !!formaPago) &&
+    !createMutation.isPending
 
   const submit = () => {
     if (!canSubmit) return
@@ -324,7 +376,8 @@ function NewExpenseModal({ onClose }: { onClose: () => void }) {
         ivaRetenidoCents: peso(ivaRet),
         isrRetenidoCents: peso(isrRet),
         totalCents,
-        paid: metodoPago === 'PPD' ? false : paid,
+        paid: yaPagado,
+        formaPago: yaPagado ? formaPago : null,
         folio: folio.trim() || null,
         uuid: uuid.trim() || null,
       },
@@ -379,9 +432,9 @@ function NewExpenseModal({ onClose }: { onClose: () => void }) {
               <Input type="date" value={fechaEmision} onChange={e => setFechaEmision(e.target.value)} className="h-11" />
             </div>
             <div className="space-y-2">
-              <Label>{t('expenses.modal.categoria')}</Label>
+              <Label htmlFor="exp-categoria">{t('expenses.modal.categoria')}</Label>
               <Select value={categoria} onValueChange={v => setCategoria(v as ExpenseCategoria)}>
-                <SelectTrigger className="h-11"><SelectValue /></SelectTrigger>
+                <SelectTrigger id="exp-categoria" className="h-11"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {CATEGORIAS.map(c => (
                     <SelectItem key={c} value={c}>{t(`expenses.categoria.${c}`)}</SelectItem>
@@ -440,6 +493,7 @@ function NewExpenseModal({ onClose }: { onClose: () => void }) {
               {t('expenses.modal.paid')}
             </label>
           )}
+          {yaPagado && <FormaDePago id="exp-forma" value={formaPago} onChange={setFormaPago} categoria={categoria} totalCents={totalCents} />}
           <p className="text-xs text-muted-foreground">{t('expenses.modal.hint')}</p>
         </div>
       </div>

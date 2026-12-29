@@ -67,7 +67,12 @@ export function useImportExpenseXml() {
       toast({ title: t('expenses.toast.imported') })
     },
     onError: (err: any) => {
-      toast({ title: t('expenses.toast.importError'), description: err?.response?.data?.message ?? err?.message ?? '', variant: 'destructive' })
+      toast({
+        title: t('expenses.toast.importError'),
+        description: err?.response?.data?.message ?? err?.message ?? '',
+        variant: 'destructive',
+        duration: 20000, // trae datos que hay que copiar (el tipo de cambio de una factura en otra moneda)
+      })
     },
   })
 }
@@ -106,8 +111,14 @@ export function useMarkExpensePaid() {
   const { t } = useTranslation('reports')
 
   return useMutation({
-    mutationFn: ({ expenseId, fechaPago }: { expenseId: string; fechaPago: string }) => markExpensePaid(venueId!, expenseId, fechaPago),
-    onSuccess: () => {
+    mutationFn: ({ expenseId, fechaPago, formaPago }: { expenseId: string; fechaPago: string; formaPago: string }) =>
+      markExpensePaid(venueId!, expenseId, fechaPago, formaPago),
+    onSuccess: r => {
+      // Con la póliza de devengo hecha y sin la cuenta del pago, el SERVIDOR contesta 200 pero NO lo marca.
+      if (r.missingMappings.length > 0) {
+        toast({ title: t('expenses.toast.markPaidError'), description: t('expenses.toast.generateMapping'), variant: 'destructive' })
+        return
+      }
       queryClient.invalidateQueries({ queryKey: expenseKeys.all })
       queryClient.invalidateQueries({ queryKey: ['journal'] })
       toast({ title: t('expenses.toast.markedPaid') })

@@ -1428,15 +1428,23 @@
       "total": "Total del comprobante",
       "folio": "Folio (opcional)",
       "uuid": "UUID (opcional)",
-      "paid": "Ya lo pagué (el IVA se acredita este periodo)",
+      "paid": "Ya lo pagué",
       "hint": "El total se calcula solo: subtotal − descuento + IVA + IEPS − retenciones. Debe cuadrar con tu CFDI."
     },
     "markPaid": "Marcar pagado",
     "markPaidTitle": "Marcar gasto como pagado",
-    "markPaidBody": "Registra el pago a {{name}}. El IVA se vuelve acreditable en el mes de la fecha de pago.",
+    "markPaidBody": "Registra el pago a {{name}}. El IVA de un gasto deducible se acredita en el mes de la fecha de pago.",
     "markPaidCancel": "Cancelar",
     "markPaidConfirm": "Confirmar pago",
-    "importXml": "Importar XML"
+    "importXml": "Importar XML",
+    "markPaidDate": "Fecha de pago",
+    "noDeducible": "No deducible",
+    "formaPago": {
+      "label": "¿Con qué lo pagaste?",
+      "placeholder": "Elige una",
+      "monto": "En efectivo y de más de $2,000 no es deducible: no baja tu ISR y su IVA no se acredita.",
+      "combustible": "El combustible pagado en efectivo no es deducible: no baja tu ISR y su IVA no se acredita."
+    }
   },
   "electronicAccounting": {
     "title": "Contabilidad electrónica (SAT · Anexo 24)",
