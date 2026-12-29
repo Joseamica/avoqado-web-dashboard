@@ -723,6 +723,7 @@
       "customers_approve": "Approve new customers",
       "cash-drawer_view-expected": "See expected drawer cash (not a blind count)",
       "cash-drawer_pay-out": "Withdraw cash from the drawer",
+      "cash-drawer_open-no-sale": "Open the cash drawer without a sale",
       "cash-drawer_pos-section": "Use «Cash drawer» and «End of day» on the point of sale",
       "cash-registers_manage": "Manage cash registers",
       "cash-machine_configure": "Set up the machine on the device",
@@ -763,6 +764,7 @@
       "orders_merge": "Allows combining two open checks into one and closing the source check. This cannot be undone.",
       "cash-drawer_view-expected": "Sees during the day how much cash should be in the physical drawer. Without it the cashier counts blind and sees the result on close.",
       "cash-drawer_pay-out": "Take cash out of the drawer mid-shift (drops, payouts). Without it, the cashier needs a manager PIN.",
+      "cash-drawer_open-no-sale": "Tap «Open drawer» on the point of sale without charging, for example to make change. Without it the drawer does not open; if you turned on «Manager PIN», the PIN of someone who has it works. Cash payments still open the drawer. Every time is listed in Sales › Cash shifts.",
       "cash-drawer_pos-section": "Shows «Cash drawer» and «End of day» under «More» on the tablet and the «Open drawer» button when charging with the drawer closed. It turns on together with «View payments and transactions» and «Process payments», which opening, closing and counting the drawer need; withdrawing cash needs its own permission. Without it they are hidden: with the drawer closed, the tablet asks for someone who has it to open it.",
       "cash-registers_manage": "Choose which cash register each device charges into (or «None»). Opening and closing the register keep their own permissions."
     },

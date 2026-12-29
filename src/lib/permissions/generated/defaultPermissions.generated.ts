@@ -20,14 +20,15 @@ import { StaffRole } from '@/types'
  * Se guarda la lista LITERAL, comodines incluidos: un `scale:*` intacto sigue concediendo lo
  * que la plataforma agregue mañana bajo ese recurso. Expandirlo congelaría al dashboard.
  *
- * 9 roles · huella 18837f524f65a200.
- * ADMIN 149 · CASHIER 59 · HOST 23 · KITCHEN 14 · MANAGER 164 · OWNER 153 · SUPERADMIN 5 · VIEWER 18 · WAITER 51
+ * 9 roles · huella 19cf03816af59bb5.
+ * ADMIN 150 · CASHIER 60 · HOST 23 · KITCHEN 14 · MANAGER 165 · OWNER 154 · SUPERADMIN 5 · VIEWER 18 · WAITER 51
  */
 export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
   ADMIN: [
     'cash-drawer:view-expected',
     'cash-drawer:pay-out',
     'cash-drawer:pos-section',
+    'cash-drawer:open-no-sale',
     'cash-registers:manage',
     'cash-machine:configure',
     'cash-machine:resolve',
@@ -188,6 +189,7 @@ export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
     'payments:refund',
     'payments:pos-section',
     'cash-drawer:pos-section',
+    'cash-drawer:open-no-sale',
     'payments:reconcile-uncharged',
     'area-tickets:checkout',
     'estimates:create',
@@ -282,6 +284,7 @@ export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
     'cash-drawer:view-expected',
     'cash-drawer:pay-out',
     'cash-drawer:pos-section',
+    'cash-drawer:open-no-sale',
     'inventory:pos-section',
     'payments:pos-section',
     'cash-registers:manage',
@@ -447,6 +450,7 @@ export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
     'cash-drawer:view-expected',
     'cash-drawer:pay-out',
     'cash-drawer:pos-section',
+    'cash-drawer:open-no-sale',
     'cash-registers:manage',
     'cash-machine:configure',
     'cash-machine:resolve',
@@ -680,4 +684,4 @@ export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
   ],
 } as Record<StaffRole, string[]>
 
-export const DEFAULT_PERMISSIONS_DIGEST = '18837f524f65a200'
+export const DEFAULT_PERMISSIONS_DIGEST = '19cf03816af59bb5'

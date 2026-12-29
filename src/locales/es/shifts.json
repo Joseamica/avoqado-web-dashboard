@@ -202,6 +202,23 @@
     "shiftClosed": "Caja cerrada"
   },
   "drawer": {
+    "noSale": {
+      "arrivalOnly": "Hora en que llegó el registro",
+      "arrivedLate": "Llegó el {{time}}",
+      "title": "«Abrir cajón» sin una venta",
+      "subtitle": "Cada vez que alguien lo tocó en tu punto de venta sin cobrar nada. No dice si el cajón se abrió: dos toques seguidos pueden ser porque la impresora no contestó. No cuenta cuando se abre solo al cobrar en efectivo ni con la llave.",
+      "empty": "Aún no hay registros. Los de una caja sin internet llegan cuando se reconecta.",
+      "total_one": "{{count}} vez en total",
+      "total_other": "{{count}} veces en total",
+      "col": {
+        "time": "Hora",
+        "by": "Quién tocó «Abrir cajón»",
+        "authorizedBy": "Lo autorizó"
+      },
+      "uploadedBy": "Se registró después, con la sesión de {{name}}",
+      "previous": "Página anterior",
+      "next": "Página siguiente"
+    },
     "title": "Caja",
     "subtitle": "El efectivo que abren y cierran tu POS y tu terminal: fondo, ventas en efectivo, entradas, retiros y el conteo al cerrar. Los cortes de arriba son las ventas de cada jornada; esto es el efectivo.",
     "now": "La caja de ahora",

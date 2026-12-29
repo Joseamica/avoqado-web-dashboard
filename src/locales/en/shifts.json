@@ -202,6 +202,23 @@
     "shiftClosed": "Shift Closed"
   },
   "drawer": {
+    "noSale": {
+      "arrivalOnly": "Time the record arrived",
+      "arrivedLate": "Arrived {{time}}",
+      "title": "«Open drawer» without a sale",
+      "subtitle": "Each time someone tapped it on your point of sale without charging anything. It does not say whether the drawer opened: two taps in a row may mean the printer did not answer. It does not count when the drawer opens on its own for a cash payment or with the key.",
+      "empty": "No records yet. Records from a register without internet arrive when it reconnects.",
+      "total_one": "{{count}} time in total",
+      "total_other": "{{count}} times in total",
+      "col": {
+        "time": "Time",
+        "by": "Who tapped «Open drawer»",
+        "authorizedBy": "Authorized by"
+      },
+      "uploadedBy": "Recorded later, while {{name}} was signed in",
+      "previous": "Previous page",
+      "next": "Next page"
+    },
     "title": "Physical cash drawer",
     "subtitle": "The drawer your POS and terminal open and close: starting cash, cash sales, pay-ins, pay-outs and the count at close. The shifts above are sales per shift; this is the physical money.",
     "now": "Drawer right now",
