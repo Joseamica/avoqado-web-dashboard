@@ -97,14 +97,14 @@ describe('bitácora: los valores se leen sin códigos', () => {
       'Se aplica a: Productos Específicos; Usos totales máximos: 5 → —; Usos máximos: — → 50; Usos máximos por cliente: — → 1; ' +
         'Requiere aprobación: Sí; Se pone solo en la tienda en línea: No; Grupo de clientes: Frecuentes; Cantidad a comprar: 1 → 2; ' +
         'Cantidad a recibir: 1 → 2; Descuento en productos recibidos: 100 % → 50 %; Comprar de productos: 0 → 1 (+1); ' +
-        'Recibir de productos: 2 → 1 (−1); Acumulable: Sí; Aplicar antes de impuestos: No',
+        'Recibir de productos: 2 → 1 (−1); Se pone solo en la caja: Sí; Acumulable: Sí; Aplicar antes de impuestos: No',
     ],
     [
       'en',
       'Applies to: Specific Products; Maximum total uses: 5 → —; Maximum uses: — → 50; Maximum uses per customer: — → 1; ' +
         'Requires approval: Yes; Applies by itself in the online store: No; Customer group: Frecuentes; Buy quantity: 1 → 2; ' +
         'Get quantity: 1 → 2; Discount on get items: 100 % → 50 %; Buy from products: 0 → 1 (+1); ' +
-        'Get from products: 2 → 1 (−1); Stackable: Yes; Apply before tax: No',
+        'Get from products: 2 → 1 (−1); Applies by itself at the register: Yes; Stackable: Yes; Apply before tax: No',
     ],
   ])('un descuento cambiado dice qué cambió, sin nombres de programa (%s)', async (idioma, leido) => {
     await i18n.changeLanguage(idioma)
@@ -121,6 +121,7 @@ describe('bitácora: los valores se leen sin códigos', () => {
       getDiscountPercent: '100 % → 50 %',
       buyItemIds: '0 → 1 (+1)',
       getItemIds: '2 → 1 (−1)',
+      autoApplyInPos: true,
       isStackable: true,
       applyBeforeTax: false,
     }

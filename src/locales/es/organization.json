@@ -1049,6 +1049,7 @@
       "getDiscountPercent": "Descuento en productos recibidos",
       "buyItemIds": "Comprar de productos",
       "getItemIds": "Recibir de productos",
+      "autoApplyInPos": "Se pone solo en la caja",
       "isStackable": "Acumulable",
       "applyBeforeTax": "Aplicar antes de impuestos",
       "requiresApproval": "Requiere aprobación",

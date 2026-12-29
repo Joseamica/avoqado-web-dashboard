@@ -1049,6 +1049,7 @@
       "getDiscountPercent": "Discount on get items",
       "buyItemIds": "Buy from products",
       "getItemIds": "Get from products",
+      "autoApplyInPos": "Applies by itself at the register",
       "isStackable": "Stackable",
       "applyBeforeTax": "Apply before tax",
       "requiresApproval": "Requires approval",
