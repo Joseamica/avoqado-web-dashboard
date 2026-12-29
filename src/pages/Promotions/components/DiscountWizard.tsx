@@ -14,7 +14,14 @@ import type { CreateDiscountRequest, Discount, DiscountScope, DiscountType, Upda
 import { ChevronLeft, ChevronRight, Check, Loader2 } from 'lucide-react'
 
 import { useDiscountFormData } from '../hooks/useDiscountFormData'
-import { categoriasParaGuardar, descuentoQueCambio, limiteParaGuardar, vigenciaDelFormulario, vigenciaParaFormulario } from '../paraGuardar'
+import {
+  categoriasParaGuardar,
+  descuentoQueCambio,
+  limiteParaGuardar,
+  vigenciaDelDescuento,
+  vigenciaDelFormulario,
+  vigenciaParaFormulario,
+} from '../paraGuardar'
 import { useVenueDateTime, zonaValida } from '@/utils/datetime'
 import { rechazoJuntoALaCasilla } from './motivoNoEntraSolo'
 import { WizardStep1BasicInfo } from './wizard-steps/WizardStep1BasicInfo'
@@ -273,8 +280,17 @@ export function DiscountWizard({ open, onOpenChange, venueId, editDiscount, onSu
   // Calculate progress
   const progressPercentage = (currentStep / TOTAL_STEPS) * 100
 
+  const pasoRef = useRef<HTMLDivElement>(null)
+
   // Handle next step
   const handleNext = async () => {
+    // Una fecha, hora o número a medio escribir llega vacío, y vacío lo quita: el navegador señala el campo y pide completarlo.
+    const aMedias = Array.from(pasoRef.current?.querySelectorAll('input') ?? []).find(campo => campo.validity.badInput)
+    if (aMedias) {
+      aMedias.reportValidity()
+      return
+    }
+
     let isValid = false
 
     if (currentStep === 1) {
@@ -366,18 +382,22 @@ export function DiscountWizard({ open, onOpenChange, venueId, editDiscount, onSu
     }
 
     // Use update or create mutation based on mode
-    enVuelo.current = true
-    if (isEditMode) {
+    if (editDiscount) {
       // Sólo lo que cambió frente a lo abierto (alcance, categorías, límites y lo demás): un campo sin tocar no pisa lo que otra
       // persona guardó en medio (Codex D14 v2 r1 #1 y r3).
-      // D37: las fechas, aparte: va sólo la que la persona cambió, ya en el día del negocio (`vigenciaDelFormulario`).
-      updateDiscountMutation.mutate({
+      // D37: las fechas, aparte: va sólo la que la persona cambió, ya en el día del negocio (`vigenciaDelDescuento`).
+      const cambio: UpdateDiscountRequest = {
         ...descuentoQueCambio(
           {
             ...completeData,
             // Quitarle el alcance «Grupo de clientes» le quita también el grupo: si no, seguiría limitado a él sin que se vea.
-            ...(editDiscount?.scope === 'CUSTOMER_GROUP' && step2Data.scope !== 'CUSTOMER_GROUP' && { customerGroupId: null }),
-            // Vaciar la compra mínima o el máximo también los quita. El 0 va tal cual: un máximo de $0 no rebaja nada.
+            ...(editDiscount.scope === 'CUSTOMER_GROUP' && step2Data.scope !== 'CUSTOMER_GROUP' && { customerGroupId: null }),
+            // Vaciar un campo lo quita: null, y los días []. Omitirlo dejaba el horario viejo con un «actualizado» (hz:3d4be3d8:D3).
+            description: step1Data.description || null,
+            daysOfWeek: cleanDaysOfWeek(step3Data.daysOfWeek) ?? [],
+            timeFrom: step3Data.timeFrom || null,
+            timeUntil: step3Data.timeUntil || null,
+            // El 0 va tal cual: un máximo de $0 no rebaja nada.
             minPurchaseAmount: limiteParaGuardar(step3Data.minPurchaseAmount, true),
             maxDiscountAmount: limiteParaGuardar(step3Data.maxDiscountAmount, true),
             maxTotalUses: limiteParaGuardar(step3Data.maxTotalUses, true),
@@ -385,9 +405,18 @@ export function DiscountWizard({ open, onOpenChange, venueId, editDiscount, onSu
           },
           editDiscount,
         ),
-        ...vigenciaDelFormulario(step3Data, venueTimezone, editDiscount),
-      })
+        ...vigenciaDelDescuento(step3Data, venueTimezone, editDiscount),
+      }
+      // Lo que va undefined no viaja: sin nada que mandar no se anuncia un cambio.
+      if (Object.values(cambio).every(valor => valor === undefined)) {
+        toast({ title: t('discounts.toasts.noChanges') })
+        onOpenChange(false)
+        return
+      }
+      enVuelo.current = true
+      updateDiscountMutation.mutate(cambio)
     } else {
+      enVuelo.current = true
       createDiscountMutation.mutate(completeData)
     }
   }
@@ -444,7 +473,7 @@ export function DiscountWizard({ open, onOpenChange, venueId, editDiscount, onSu
         </div>
 
         {/* Step Content */}
-        <div className="py-4">
+        <div ref={pasoRef} className="py-4">
           {currentStep === 1 && (
             <Form {...step1Form}>
               <WizardStep1BasicInfo form={step1Form} />

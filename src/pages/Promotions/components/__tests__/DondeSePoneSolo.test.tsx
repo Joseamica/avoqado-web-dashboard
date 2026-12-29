@@ -14,7 +14,7 @@ import comunes from '@/locales/es/common.json'
 import es from '@/locales/es/promotions.json'
 import type { Discount } from '@/types/discount'
 
-const svc = vi.hoisted(() => ({ toast: vi.fn(), createDiscount: vi.fn(), updateDiscount: vi.fn(), getDiscountPosDevices: vi.fn() }))
+const svc = vi.hoisted(() => ({ toast: vi.fn(), alCerrar: vi.fn(), createDiscount: vi.fn(), updateDiscount: vi.fn(), getDiscountPosDevices: vi.fn() }))
 
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: svc.toast }) }))
@@ -87,7 +87,7 @@ const editar = async (
   cambio: Partial<Discount> = {},
   { enDatos, enAlcance, enReglas }: { enDatos?: () => unknown; enAlcance?: () => void; enReglas?: () => void } = {},
 ) => {
-  pintar(<DiscountWizard open onOpenChange={vi.fn()} venueId="v1" editDiscount={{ ...GUARDADO, ...cambio }} />)
+  pintar(<DiscountWizard open onOpenChange={svc.alCerrar} venueId="v1" editDiscount={{ ...GUARDADO, ...cambio }} />)
   await enDatos?.()
   await siguiente(es.discounts.wizard.step2.header)
   enAlcance?.()
@@ -110,6 +110,14 @@ const guardarEdicion = async () => {
   await waitFor(() => expect(svc.updateDiscount).toHaveBeenCalled())
   // Como viaja: JSON quita lo que va undefined.
   return JSON.parse(JSON.stringify(svc.updateDiscount.mock.lastCall![2]))
+}
+
+/** Guardar sin haber cambiado nada: no se manda, no se anuncia un cambio y se cierra. */
+const guardarSinCambios = async () => {
+  fireEvent.click(screen.getByRole('button', { name: comunes.save }))
+  await waitFor(() => expect(svc.alCerrar).toHaveBeenCalledWith(false))
+  expect(svc.toast.mock.calls).toEqual([[{ title: 'No hay cambios para guardar' }]])
+  expect(svc.updateDiscount).not.toHaveBeenCalled()
 }
 
 /** La página de crear, ya con un descuento que la caja sí puede poner sola. */
@@ -218,9 +226,7 @@ describe('«¿Dónde se pone solo?» al editar (asistente)', () => {
     expect(enLinea()).toBeChecked()
     expect(caja()).not.toBeChecked()
     expect(caja()).toBeEnabled()
-    const enviado = await guardarEdicion()
-    expect(enviado).not.toHaveProperty('autoApplyInPos')
-    expect(enviado).not.toHaveProperty('isAutomatic')
+    await guardarSinCambios()
   })
 
   it('uno ya marcado sale marcado, y marcarlo o desmarcarlo manda sólo eso', async () => {
@@ -261,7 +267,7 @@ describe('«¿Dónde se pone solo?» al editar (asistente)', () => {
 
   it.each(['maxDiscountAmount', 'minPurchaseAmount'] as const)('%s guardado en 0: guardar sin tocarlo no lo quita', async tope => {
     await editar({ [tope]: 0 })
-    expect(await guardarEdicion()).toEqual({})
+    await guardarSinCambios()
   })
 
   it('bajar el máximo a 0 manda 0 (no rebaja nada), no «sin máximo»', async () => {
@@ -287,7 +293,7 @@ describe('«¿Dónde se pone solo?» al editar (asistente)', () => {
     await siguiente(es.discounts.wizard.step4.header)
     await waitFor(() => expect(caja()).not.toBeChecked())
     expect(caja()).toHaveAccessibleDescription(razones.ALCANCE)
-    expect(await guardarEdicion()).toEqual({})
+    await guardarSinCambios()
   })
 
   it('borrar el porcentaje se queda vacío y no deja seguir hasta escribir otro', async () => {
@@ -337,7 +343,7 @@ describe('«¿Dónde se pone solo?» al editar (asistente)', () => {
     await editar(guardado)
     expect(caja()).toBeDisabled()
     expect(caja()).toHaveAccessibleDescription(razon)
-    expect(await guardarEdicion()).toEqual({})
+    await guardarSinCambios()
   })
 
   it('uno que llega marcado y ya no puede (tiene cupón) sale sin marcar, con su razón, y al guardar se quita', async () => {
@@ -352,14 +358,14 @@ describe('«¿Dónde se pone solo?» al editar (asistente)', () => {
     await editar({ autoApplyInPos: true, active: false })
     expect(caja()).toBeEnabled()
     expect(caja()).toBeChecked()
-    expect(await guardarEdicion()).toEqual({})
+    await guardarSinCambios()
   })
 
   it('con un SERVIDOR que todavía no manda el campo no sale «Caja» ni se manda nada de ella', async () => {
     await editar({ autoApplyInPos: undefined })
     expect(screen.queryByRole('switch', { name: 'Caja' })).toBeNull()
     expect(enLinea()).toBeEnabled()
-    expect(await guardarEdicion()).toEqual({})
+    await guardarSinCambios()
   })
 
   it('la prioridad sale con cualquiera de las dos marcada', async () => {
@@ -371,6 +377,94 @@ describe('«¿Dónde se pone solo?» al editar (asistente)', () => {
     await waitFor(() => expect(screen.queryByLabelText(campos.priority)).toBeNull())
     fireEvent.click(enLinea())
     expect(await screen.findByLabelText(campos.priority)).toBeInTheDocument()
+  })
+})
+
+// El dueño quitó las horas, leyó «Descuento actualizado exitosamente» y no cambió nada: la caja seguiría rebajando sólo en su hora vieja.
+describe('Quitar el horario de un descuento (asistente)', () => {
+  const CON_HORARIO: Partial<Discount> = {
+    validFrom: '2026-12-10T06:00:00.000Z',
+    validUntil: '2026-12-21T05:59:59.999Z',
+    daysOfWeek: [2],
+    timeFrom: '16:00',
+    timeUntil: '20:00',
+  }
+  const LAS_DOS_O_NINGUNA = 'Pon las dos horas, o deja las dos vacías.'
+  const clicSiguiente = () => fireEvent.click(screen.getByRole('button', { name: comunes.next }))
+  /** Hasta «Reglas», sin pasar de ahí. */
+  const abrirEnReglas = async (cambio: Partial<Discount> = CON_HORARIO) => {
+    pintar(<DiscountWizard open onOpenChange={svc.alCerrar} venueId="v1" editDiscount={{ ...GUARDADO, ...cambio }} />)
+    await siguiente(es.discounts.wizard.step2.header)
+    await siguiente(es.discounts.wizard.step3.header)
+  }
+
+  it('🔴 vaciar fechas, días y horas los quita de verdad', async () => {
+    await editar(CON_HORARIO, {
+      enReglas: () => {
+        for (const c of ['validFrom', 'validUntil', 'timeFrom', 'timeUntil'] as const) escribir(c, '')
+        fireEvent.click(screen.getByText('2').querySelector('button')!)
+      },
+    })
+    expect(await guardarEdicion()).toEqual({ validFrom: null, validUntil: null, daysOfWeek: [], timeFrom: null, timeUntil: null })
+    await waitFor(() => expect(svc.toast).toHaveBeenCalledWith({ title: es.discounts.toasts.updateSuccess }))
+  })
+
+  it('quitar sólo «Válido hasta» no manda lo demás del horario', async () => {
+    await editar(CON_HORARIO, { enReglas: () => escribir('validUntil', '') })
+    expect(await guardarEdicion()).toEqual({ validUntil: null })
+  })
+
+  it('cambiar otra cosa no manda nada del horario', async () => {
+    await editar(CON_HORARIO, { enReglas: () => escribir('minPurchaseAmount', '100') })
+    expect(await guardarEdicion()).toEqual({ minPurchaseAmount: 100 })
+  })
+
+  it('con todo su horario y sin tocar nada, no hay cambios', async () => {
+    await editar(CON_HORARIO)
+    await guardarSinCambios()
+  })
+
+  it.each(['timeFrom', 'timeUntil'] as const)('quitar sólo %s lo dice ahí mismo y no deja seguir', async hora => {
+    await abrirEnReglas()
+    escribir(hora, '')
+    clicSiguiente()
+    expect(await screen.findByText(LAS_DOS_O_NINGUNA)).toBeInTheDocument()
+    expect(campo(hora)).toBeInvalid()
+
+    // Vaciar la otra ya lo resuelve: el aviso se va en ese momento, no hasta «Siguiente».
+    escribir(hora === 'timeFrom' ? 'timeUntil' : 'timeFrom', '')
+    await waitFor(() => expect(screen.queryByText(LAS_DOS_O_NINGUNA)).toBeNull())
+    await siguiente(es.discounts.wizard.step4.header)
+    expect(await guardarEdicion()).toEqual({ timeFrom: null, timeUntil: null })
+  })
+
+  // El navegador entrega vacía una fecha a medio escribir («dd/12/2026»), y ahora vacía la quita.
+  it('una fecha a medio escribir no cuenta como quitarla: el navegador pide completarla', async () => {
+    await abrirEnReglas()
+    escribir('validUntil', '')
+    const avisa = vi.spyOn(campo('validUntil'), 'reportValidity')
+    Object.defineProperty(campo('validUntil'), 'validity', { configurable: true, value: { badInput: true } })
+    clicSiguiente()
+    await waitFor(() => expect(avisa).toHaveBeenCalled())
+    expect(screen.getByText(es.discounts.wizard.step3.header)).toBeInTheDocument()
+  })
+
+  it('vaciar la descripción también la quita, no dice «sin cambios»', async () => {
+    await editar({ description: 'Sólo martes' }, { enDatos: () => fireEvent.change(screen.getByDisplayValue('Sólo martes'), { target: { value: '' } }) })
+    expect(await guardarEdicion()).toEqual({ description: null })
+  })
+
+  it('al crear, lo vacío se omite', async () => {
+    pintar(<DiscountWizard open onOpenChange={svc.alCerrar} venueId="v1" />)
+    escribir('name', 'Martes')
+    escribir('value', '20')
+    await siguiente(es.discounts.wizard.step2.header)
+    await siguiente(es.discounts.wizard.step3.header)
+    await siguiente(es.discounts.wizard.step4.header)
+    fireEvent.click(screen.getByRole('button', { name: es.discounts.wizard.create }))
+    await waitFor(() => expect(svc.createDiscount).toHaveBeenCalled())
+    const enviado = JSON.parse(JSON.stringify(svc.createDiscount.mock.lastCall![1]))
+    for (const c of ['description', 'validFrom', 'validUntil', 'daysOfWeek', 'timeFrom', 'timeUntil']) expect(enviado).not.toHaveProperty(c)
   })
 })
 

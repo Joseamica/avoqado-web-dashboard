@@ -16,6 +16,12 @@ interface WizardStep3RulesProps {
 export function WizardStep3Rules({ form, dayOptions }: WizardStep3RulesProps) {
   const { t } = useTranslation('promotions')
   const { t: tCommon } = useTranslation('common')
+  // Las dos horas o ninguna: lo dice la que quedó vacía.
+  const faltaEstaHora = (otra: 'timeFrom' | 'timeUntil') => ({
+    validate: (hora: string, valores: Record<string, unknown>) =>
+      !!hora || !valores[otra] || t('discounts.form.validation.bothTimes'),
+    onChange: () => form.clearErrors(['timeFrom', 'timeUntil']),
+  })
 
   return (
     <div className="space-y-6">
@@ -241,6 +247,7 @@ export function WizardStep3Rules({ form, dayOptions }: WizardStep3RulesProps) {
             <FormField
               control={form.control}
               name="timeFrom"
+              rules={faltaEstaHora('timeUntil')}
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>{t('discounts.form.fields.timeFrom')}</FormLabel>
@@ -255,6 +262,7 @@ export function WizardStep3Rules({ form, dayOptions }: WizardStep3RulesProps) {
             <FormField
               control={form.control}
               name="timeUntil"
+              rules={faltaEstaHora('timeFrom')}
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>{t('discounts.form.fields.timeUntil')}</FormLabel>

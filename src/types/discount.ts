@@ -195,16 +195,21 @@ export interface CreateDiscountRequest {
 	active?: boolean
 }
 
-// null en un límite = sin límite (D14: vaciar el campo al editar); en el grupo de clientes = ya no es de un grupo.
-export type UpdateDiscountRequest = Omit<
-	Partial<CreateDiscountRequest>,
-	'customerGroupId' | 'minPurchaseAmount' | 'maxDiscountAmount' | 'maxTotalUses' | 'maxUsesPerCustomer'
-> & {
-	customerGroupId?: string | null
-	minPurchaseAmount?: number | null
-	maxDiscountAmount?: number | null
-	maxTotalUses?: number | null
-	maxUsesPerCustomer?: number | null
+// Lo que al editar se quita con null (D14: vaciar un límite = sin límite); en el grupo de clientes = ya no es de un grupo.
+type SeQuitaConNull =
+	| 'description'
+	| 'customerGroupId'
+	| 'minPurchaseAmount'
+	| 'maxDiscountAmount'
+	| 'maxTotalUses'
+	| 'maxUsesPerCustomer'
+	| 'validFrom'
+	| 'validUntil'
+	| 'timeFrom'
+	| 'timeUntil'
+
+export type UpdateDiscountRequest = Omit<Partial<CreateDiscountRequest>, SeQuitaConNull> & {
+	[Campo in SeQuitaConNull]?: CreateDiscountRequest[Campo] | null
 }
 
 export interface CreateCouponRequest {

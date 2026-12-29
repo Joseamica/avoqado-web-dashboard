@@ -138,7 +138,8 @@
         "valuePositive": "El valor debe ser positivo",
         "scopeRequired": "El alcance del descuento es requerido",
         "bogoRequired": "La configuración BOGO es requerida para el alcance de cantidad",
-        "timeRangeInvalid": "La hora de fin debe ser posterior a la hora de inicio"
+        "timeRangeInvalid": "La hora de fin debe ser posterior a la hora de inicio",
+        "bothTimes": "Pon las dos horas, o deja las dos vacías."
       },
       "types": {
         "PERCENTAGE": "Porcentaje",
@@ -253,6 +254,7 @@
     "toasts": {
       "createSuccess": "Descuento creado exitosamente",
       "updateSuccess": "Descuento actualizado exitosamente",
+      "noChanges": "No hay cambios para guardar",
       "deleteSuccess": "Descuento eliminado exitosamente",
       "cloneSuccess": "Descuento clonado exitosamente",
       "assignSuccess": "Descuento asignado al cliente",

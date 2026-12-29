@@ -45,8 +45,9 @@ export function motivoNoEntraSolo(d: Valores): MotivoNoEntraSolo | null {
   if (d.hasActiveCoupon) return 'CUPON'
   if (d.hasAssignedCustomers) return 'CLIENTES'
   if (d.type !== 'PERCENTAGE') return 'TIPO'
-  // Vacío = lo están reescribiendo, y así no se puede guardar.
-  if (d.value != null && (d.value <= 0 || d.value >= 100)) return 'PORCENTAJE'
+  // Vacío = lo están reescribiendo, y así no se puede guardar. El SERVIDOR lo compara redondeado a 2 decimales: desde 99.995 ya es 100, y
+  // abajo de 0.005 es 0.
+  if (d.value != null && (d.value < 0.005 || d.value >= 99.995)) return 'PORCENTAJE'
   if (d.scope !== 'ITEM' && d.scope !== 'CATEGORY') return 'ALCANCE'
   if ((d.minPurchaseAmount ?? 0) > 0) return 'COMPRA_MINIMA'
   // En los topes el 0 sí cuenta.

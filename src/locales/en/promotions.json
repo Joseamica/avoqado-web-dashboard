@@ -138,7 +138,8 @@
         "valuePositive": "Value must be positive",
         "scopeRequired": "Discount scope is required",
         "bogoRequired": "BOGO configuration is required for quantity scope",
-        "timeRangeInvalid": "End time must be after start time"
+        "timeRangeInvalid": "End time must be after start time",
+        "bothTimes": "Enter both times, or leave both empty."
       },
       "types": {
         "PERCENTAGE": "Percentage",
@@ -253,6 +254,7 @@
     "toasts": {
       "createSuccess": "Discount created successfully",
       "updateSuccess": "Discount updated successfully",
+      "noChanges": "There are no changes to save",
       "deleteSuccess": "Discount deleted successfully",
       "cloneSuccess": "Discount cloned successfully",
       "assignSuccess": "Discount assigned to customer",

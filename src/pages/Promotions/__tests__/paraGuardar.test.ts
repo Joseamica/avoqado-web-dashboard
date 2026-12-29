@@ -8,6 +8,7 @@ import {
   siCambio,
   descuentoQueCambio,
   soloLoQueCambio,
+  vigenciaDelDescuento,
   vigenciaDelFormulario,
   vigenciaParaFormulario,
   vigenciaParaGuardar,
@@ -77,6 +78,9 @@ describe('Al editar se quita todo lo que no cambió (Codex D14 v2 r3)', () => {
       targetCategoryIds: ['c1'],
       maxTotalUses: null,
     })
+  })
+  it('vacío y sin dato son lo mismo (null, un texto o una lista vacíos): no es un cambio', () => {
+    expect(soloLoQueCambio({ daysOfWeek: [], compReason: '', timeFrom: null }, { daysOfWeek: undefined, compReason: null, timeFrom: '' })).toEqual({})
   })
   it('al crear (sin abierto) se manda todo', () => {
     expect(soloLoQueCambio({ name: 'X' }, undefined)).toEqual({ name: 'X' })
@@ -165,6 +169,22 @@ describe('Vigencia en el día del negocio (D37)', () => {
     })
     expect(vigenciaDelFormulario({ validFrom: '2026-12-12', validUntil: '' }, CDMX, abierto)).toEqual({
       validFrom: '2026-12-12T06:00:00.000Z',
+      validUntil: undefined,
+    })
+  })
+
+  it('🔴 hz:3d4be3d8:D3: en un DESCUENTO, vaciar la fecha sí la quita (null); la que no se tocó no viaja', () => {
+    expect(vigenciaDelDescuento({ validFrom: '2026-12-10', validUntil: '' }, CDMX, abierto)).toEqual({
+      validFrom: undefined,
+      validUntil: null,
+    })
+    expect(vigenciaDelDescuento({ validFrom: '', validUntil: '2026-12-25' }, CDMX, abierto)).toEqual({
+      validFrom: null,
+      validUntil: '2026-12-26T05:59:59.999Z',
+    })
+    // Sin fecha guardada, vacía sigue vacía. Y una guardada que la caja de fecha no pudo enseñar nadie la vació.
+    expect(vigenciaDelDescuento({ validFrom: '', validUntil: '' }, CDMX, { validFrom: null, validUntil: 'ilegible' })).toEqual({
+      validFrom: undefined,
       validUntil: undefined,
     })
   })
