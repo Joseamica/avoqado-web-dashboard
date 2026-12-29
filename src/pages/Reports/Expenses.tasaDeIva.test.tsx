@@ -76,6 +76,8 @@ beforeEach(() => {
   vi.mocked(api.post).mockReset().mockResolvedValue({ data: {} })
 })
 
+const asiViene = () => screen.getByRole('checkbox', { name: 'Así viene en mi factura' })
+
 describe('Registrar gasto · a qué tasa se compró', () => {
   it('sin tocar nada, todo es al 16 %', async () => {
     const user = await abrir('1000')
@@ -112,12 +114,29 @@ describe('Registrar gasto · a qué tasa se compró', () => {
     expect(await mandado()).toMatchObject({ iva16BaseCents: 950_00, ivaCents: 152_00 })
   })
 
-  it('🔴 si el IVA de la factura no es el de esa tasa, avisa y ofrece «Varias tasas»', async () => {
+  it('🔴 si el IVA no es el de esa tasa, avisa, ofrece «Varias tasas» y sólo guarda si confirma que así viene', async () => {
     const user = await abrir('1000')
     expect(screen.queryByText(/Varias tasas»/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: 'Así viene en mi factura' })).not.toBeInTheDocument()
     await user.clear(campo('IVA'))
     await user.type(campo('IVA'), '80')
     expect(screen.getByText(/Varias tasas»/)).toHaveTextContent('$160.00')
+    expect(guardar()).toBeDisabled()
+    await user.click(asiViene())
+    expect(guardar()).toBeEnabled()
+    // Lo confirmado vale para esos importes: si cambian, se vuelve a pedir.
+    await user.type(campo('IVA'), '.50')
+    expect(asiViene()).not.toBeChecked()
+    expect(guardar()).toBeDisabled()
+    await user.click(asiViene())
+    await user.click(guardar())
+    expect(await mandado()).toMatchObject({ ivaCents: 80_50, iva16BaseCents: 1000_00, ivaComoEnLaFactura: true })
+  })
+
+  it('si el IVA va con su tasa no manda nada confirmado', async () => {
+    const user = await abrir('1000')
+    await user.click(guardar())
+    expect(await mandado()).not.toHaveProperty('ivaComoEnLaFactura')
   })
 
   it('🔴 varias tasas: manda cuánto a cada una, sin deducir nada', async () => {
@@ -159,6 +178,7 @@ describe('Registrar gasto · a qué tasa se compró', () => {
     expect(screen.getByText('Con esas compras serían $31.20 al 16 % y $31.20 al 8 %.')).toBeInTheDocument()
     await user.clear(campo('IVA'))
     await user.type(campo('IVA'), '61.20')
+    await user.click(asiViene())
     await user.click(guardar())
     expect(await mandado()).toMatchObject({ ivaCents: 61_20, iva8Cents: 30_00, iva16BaseCents: 195_00, iva8BaseCents: 390_00 })
   })
@@ -174,7 +194,7 @@ describe('Registrar gasto · a qué tasa se compró', () => {
   it.each([
     ['un centavo de menos en cada tasa son dos en el total', '70.81', '214.80'],
     ['uno de más al 8 % y uno de menos en el total son dos al 16 %', '70.83', '214.81'],
-  ])('🔴 también avisa si %s', async (_caso, al8, total) => {
+  ])('🔴 también lo pide confirmar si %s', async (_caso, al8, total) => {
     const user = await abrir('1785.19')
     await elegir(user, 'Tasa de IVA', 'Varias tasas')
     await user.type(campo('Compra al 16 %'), '900')
@@ -183,6 +203,7 @@ describe('Registrar gasto · a qué tasa se compró', () => {
     await user.clear(campo('IVA'))
     await user.type(campo('IVA'), total)
     expect(screen.getByText('Con esas compras serían $144.00 al 16 % y $70.82 al 8 %.')).toBeInTheDocument()
+    expect(guardar()).toBeDisabled()
   })
 
   it('🔴 repartir de más tampoco deja guardar', async () => {
@@ -201,6 +222,7 @@ describe('Registrar gasto · a qué tasa se compró', () => {
     await elegir(user, 'Tasa de IVA', 'Varias tasas')
     await user.type(campo('Compra al 16 %'), '11216.70')
     await user.type(campo('Compra al 0 %'), '500')
+    await user.click(asiViene())
     await user.click(guardar())
     expect(await mandado()).toMatchObject({ ivaCents: 1795_20, totalCents: 13511_90 })
   })

@@ -360,6 +360,7 @@ function NewExpenseModal({ onClose }: { onClose: () => void }) {
   const [baseGasolina, setBaseGasolina] = useState('')
   const [ivaEscrito, setIvaEscrito] = useState<string | null>(null)
   const [iva8Escrito, setIva8Escrito] = useState('')
+  const [ivaConfirmado, setIvaConfirmado] = useState('')
   const [descuento, setDescuento] = useState('')
   const [ieps, setIeps] = useState('')
   const [ivaRet, setIvaRet] = useState('')
@@ -398,6 +399,9 @@ function NewExpenseModal({ onClose }: { onClose: () => void }) {
   // El total y cada tasa: un centavo en cada una pueden ser dos en el total, y al revés.
   const diferencias = [peso(iva) - ivaQueToca, iva8 - toca8, peso(iva) - iva8 - toca16]
   const ivaNoCuadra = !faltaRepartir && !repartioDeMas && !faltaIva8 && diferencias.some(d => Math.abs(d) > 1)
+  // Un gasto guardado no se corrige: si el IVA no sale de lo comprado, lo confirma. Vale para estos importes; si cambian, se vuelve a pedir.
+  const loQueConfirma = [peso(iva), iva8, toca16, toca8].join()
+  const asiVieneEnLaFactura = ivaConfirmado === loQueConfirma
 
   const totalCents = peso(subtotal) - peso(descuento) + peso(iva) + peso(ieps) - peso(ivaRet) - peso(isrRet)
   const canSubmit =
@@ -411,6 +415,7 @@ function NewExpenseModal({ onClose }: { onClose: () => void }) {
     !faltaRepartir &&
     !repartioDeMas &&
     !faltaIva8 &&
+    (!ivaNoCuadra || asiVieneEnLaFactura) &&
     !guardando
 
   const submit = () => {
@@ -425,6 +430,7 @@ function NewExpenseModal({ onClose }: { onClose: () => void }) {
         subtotalCents: peso(subtotal),
         ivaCents: peso(iva),
         ...(lasDosTasas && { iva8Cents: iva8 }),
+        ...(ivaNoCuadra && { ivaComoEnLaFactura: true }),
         iva16BaseCents: base('16'),
         iva8BaseCents: base('8'),
         iva0BaseCents: base('0'),
@@ -561,11 +567,22 @@ function NewExpenseModal({ onClose }: { onClose: () => void }) {
             <p className="text-xs text-amber-600 dark:text-amber-400">{t('expenses.modal.repartioDeMas', { importe: Currency(-porRepartir, true) })}</p>
           )}
           {ivaNoCuadra && (
-            <p className="text-xs text-amber-600 dark:text-amber-400">
-              {lasDosTasas
-                ? t('expenses.modal.ivaNoCuadraDos', { al16: Currency(toca16, true), al8: Currency(toca8, true) })
-                : t(tasa === 'varias' ? 'expenses.modal.ivaNoCuadraVarias' : 'expenses.modal.ivaNoCuadra', { tasa, importe: Currency(ivaQueToca, true) })}
-            </p>
+            <div className="space-y-2">
+              <p className="text-xs text-amber-600 dark:text-amber-400">
+                {lasDosTasas
+                  ? t('expenses.modal.ivaNoCuadraDos', { al16: Currency(toca16, true), al8: Currency(toca8, true) })
+                  : t(tasa === 'varias' ? 'expenses.modal.ivaNoCuadraVarias' : 'expenses.modal.ivaNoCuadra', { tasa, importe: Currency(ivaQueToca, true) })}
+              </p>
+              <label className="flex items-center gap-2 text-sm text-foreground">
+                <input
+                  type="checkbox"
+                  checked={asiVieneEnLaFactura}
+                  onChange={e => setIvaConfirmado(e.target.checked ? loQueConfirma : '')}
+                  className="h-4 w-4 rounded border-input"
+                />
+                {t('expenses.modal.asiViene')}
+              </label>
+            </div>
           )}
           <div className="flex items-center justify-between rounded-lg border border-input bg-muted/40 p-3">
             <span className="flex items-center gap-2 text-sm font-medium text-foreground">

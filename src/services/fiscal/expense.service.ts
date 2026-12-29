@@ -76,6 +76,8 @@ export interface NewExpense {
   iva0BaseCents?: number
   exentoBaseCents?: number
   noObjetoBaseCents?: number
+  /** El IVA no sale de lo comprado, y quien captura confirmó que así viene en su factura. */
+  ivaComoEnLaFactura?: boolean
   /** Cuánto del IVA fue al 8 %: sólo si la misma factura trae compras al 16 % y al 8 %. */
   iva8Cents?: number
   totalCents: number
