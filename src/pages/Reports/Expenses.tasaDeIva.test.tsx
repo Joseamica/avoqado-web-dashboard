@@ -306,6 +306,18 @@ describe('Registrar gasto · a qué tasa se compró', () => {
     expect(await mandado()).toMatchObject({ ivaCents: 148_15, totalCents: 2000_01, iva8BaseCents: 1851_86 })
   })
 
+  it.each([
+    ['1790.29', '1310.715', '479.574', 209.71], // $1,310.72 × 16 % daría $209.72
+    ['1760', '1500.034', '259.966', 240.01], // $1,500.03 × 16 % daría $240.00
+  ])('🔴 el IVA sugerido sale de lo que escribió, no de la compra ya redondeada: %s', async (subtotal, al16, al0, iva) => {
+    const user = await abrir(subtotal)
+    await elegir(user, 'Tasa de IVA', 'Varias tasas')
+    await user.type(campo('Compra al 16 %'), al16)
+    await user.type(campo('Compra al 0 %'), al0)
+    expect(campo('IVA')).toHaveValue(iva)
+    expect(guardar()).toBeEnabled()
+  })
+
   it('🔴 una base con tres decimales se redondea como en el XML', async () => {
     const user = await abrir('1993.48')
     await elegir(user, 'Tasa de IVA', 'Varias tasas')

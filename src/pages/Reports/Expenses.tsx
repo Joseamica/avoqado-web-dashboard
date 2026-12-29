@@ -379,12 +379,12 @@ function NewExpenseModal({ onClose }: { onClose: () => void }) {
   const sinIva = tasa === '0' || tasa === 'exento' || tasa === 'noCausa'
   // En gasolina una parte del IEPS no causa IVA: la base no es toda la compra y viene en la factura.
   const gasolina = categoria === 'COMBUSTIBLE' && (tasa === '16' || tasa === '8')
-  const base = (parte: Parte) => {
-    if (tasa === 'varias') return peso(partes[parte])
-    if (gasolina && parte === 'noCausa') return Math.max(0, comprado - peso(baseGasolina))
-    if (tasa !== parte) return 0
-    return gasolina ? peso(baseGasolina) : comprado
+  const escrito = (parte: Parte) => {
+    if (tasa === 'varias') return partes[parte]
+    if (tasa !== parte) return ''
+    return gasolina ? baseGasolina : String(comprado / 100)
   }
+  const base = (parte: Parte) => (gasolina && parte === 'noCausa' ? Math.max(0, comprado - peso(baseGasolina)) : peso(escrito(parte)))
   const porRepartir = comprado - PARTES.reduce((suma, parte) => suma + base(parte), 0)
   const malRepartido = Math.abs(porRepartir) >= UN_PESO
 
@@ -396,7 +396,9 @@ function NewExpenseModal({ onClose }: { onClose: () => void }) {
   const faltaIva8 = lasDosTasas && !iva8Escrito
   // Lo que ya copió sigue a la vista aunque luego corrija sus compras; lo que no se ve no cuenta.
   const diceIva8 = tasa === 'varias' && (lasDosTasas || !!iva8Escrito)
-  const ivaSugerido = toca16 + (diceIva8 && iva8Escrito ? peso(iva8Escrito) : toca8)
+  // Sale de lo que escribió: con más de dos decimales, la compra ya redondeada puede dar otro centavo.
+  const sugiere = (parte: '16' | '8') => Math.round((parseFloat(escrito(parte)) || 0) * Number(parte))
+  const ivaSugerido = sugiere('16') + (diceIva8 && iva8Escrito ? peso(iva8Escrito) : sugiere('8'))
   const iva = sinIva ? '0.00' : (ivaEscrito ?? (ivaSugerido ? (ivaSugerido / 100).toFixed(2) : ''))
   const iva8 = diceIva8 ? peso(iva8Escrito) : base('8') > 0 ? peso(iva) : 0
   const iva16 = peso(iva) - iva8

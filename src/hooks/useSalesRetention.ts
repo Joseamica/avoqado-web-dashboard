@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { volverAPedir } from '@/hooks/useExpenses'
 import {
   getSalesRetention,
   salesRetentionKeys,
@@ -24,17 +25,13 @@ export function useSalesRetention(period: string, options?: { enabled?: boolean 
   })
 }
 
-/** Alta/actualización de la retención del periodo. Invalida ISR e IVA en flujo (ambos la restan). */
+/** Alta/actualización de la retención del periodo. Vuelve a pedir ISR e IVA en flujo (ambos la restan). */
 export function useSetSalesRetention() {
   const { venueId } = useCurrentVenue()
   const qc = useQueryClient()
 
   return useMutation({
     mutationFn: (input: SetSalesRetentionInput) => setSalesRetention(venueId!, input),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: salesRetentionKeys.all })
-      qc.invalidateQueries({ queryKey: isrKeys.all })
-      qc.invalidateQueries({ queryKey: ivaCashflowKeys.all })
-    },
+    onSettled: () => void volverAPedir(qc, [salesRetentionKeys.all, isrKeys.all, ivaCashflowKeys.all]),
   })
 }
