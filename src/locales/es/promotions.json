@@ -160,7 +160,7 @@
         "CUSTOMER_GROUP": "Grupo de Clientes",
         "CUSTOMER_GROUP_DESC": "Disponible para grupos de clientes específicos",
         "QUANTITY": "Compra X, lleva Y",
-        "QUANTITY_DESC": "Ofertas de Compra X, Lleva Y"
+        "QUANTITY_DESC": "2x1, 3x2 y promociones parecidas"
       },
       "days": {
         "0": "Dom",
@@ -279,7 +279,7 @@
           "order": "Aplica al monto total de la orden",
           "item": "Solo aplica a productos específicos que selecciones",
           "category": "Aplica a todos los productos en las categorías seleccionadas",
-          "quantity": "Ofertas de Compra X, Lleva Y"
+          "quantity": "2x1, 3x2 y promociones parecidas"
         },
         "targetItems": "Deja vacío para aplicar a todos los productos",
         "targetCategories": "Selecciona categorías para aplicar el descuento",
