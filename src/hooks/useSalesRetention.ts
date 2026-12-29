@@ -37,6 +37,10 @@ export function useSetSalesRetention() {
   return useMutation({
     mutationFn: (input: SetSalesRetentionInput) => setSalesRetention(venueId!, input),
     // También si falla: se pudo perder sólo la respuesta.
-    onSettled: () => marcarViejas(qc, { queryKey: salesRetentionKeys.all }, { queryKey: isrKeys.all }, { queryKey: ivaCashflowKeys.all }),
+    onSettled: (guardada, _error, { period }) => {
+      marcarViejas(qc, { queryKey: salesRetentionKeys.all }, { queryKey: isrKeys.all }, { queryKey: ivaCashflowKeys.all })
+      // Lo que contestó el SERVIDOR ya es la lectura nueva: la tarjeta no se espera a pedirla. Después de marcar, que cancela la que venía en camino.
+      if (guardada) qc.setQueryData(salesRetentionKeys.byPeriod(venueId, period), guardada)
+    },
   })
 }

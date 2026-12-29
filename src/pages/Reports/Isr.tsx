@@ -68,8 +68,9 @@ export function RetencionCard({ period, enabled, sociedad }: { period: string; e
   const [isr, setIsr] = useState<number | undefined>(undefined)
   const [iva, setIva] = useState<number | undefined>(undefined)
   const [note, setNote] = useState('')
-  // Sin la lectura, o con una de antes del último guardado, lo que se guarde borraría lo real: el SERVIDOR reemplaza los dos importes.
-  const lecturaLista = query.data !== undefined && !query.vieja
+  // Sin la lectura, lo que se guarde borraría lo real: el SERVIDOR reemplaza los dos importes. Tampoco mientras se relee porque no se supo si se
+  // guardó; si esa relectura falla, el aviso lo dice y se puede seguir.
+  const lecturaLista = query.data !== undefined && !(query.vieja && query.isFetching)
 
   // Hidrata desde el servidor al llegar el dato / cambiar de periodo.
   useEffect(() => {

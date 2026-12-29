@@ -18,10 +18,13 @@ vi.mock('@/services/fiscal/salesRetention.service', async original => ({
 const campo = (n: string) => screen.getByLabelText(`isr.retencion.${n}`) as HTMLInputElement
 const guardar = () => screen.getByRole('button', { name: 'isr.retencion.save' })
 
-it('🔴 al volver con internet lento no se edita sobre lo de antes: guardar sólo el ISR no borra el IVA retenido', async () => {
-  const contestan: ((d: unknown) => void)[] = []
+const contestan: ((d: unknown) => void)[] = []
+const lectura = (iva: number) => ({ isrRetenidoCents: 0, ivaRetenidoCents: iva, note: null, hasEntry: iva > 0 })
+
+/** Captura $80 de IVA retenido, sale de la pantalla y regresa; la lectura nueva no ha llegado. */
+async function guardaSaleYRegresa() {
+  contestan.length = 0
   vi.mocked(getSalesRetention).mockImplementation(() => new Promise(r => contestan.push(r as never)))
-  vi.mocked(setSalesRetention).mockResolvedValue({} as never)
   const cliente = new QueryClient()
   const abrir = () =>
     render(
@@ -30,20 +33,36 @@ it('🔴 al volver con internet lento no se edita sobre lo de antes: guardar só
       </QueryClientProvider>,
     )
   const pantalla = abrir()
-  await act(async () => contestan[0]({ isrRetenidoCents: 0, ivaRetenidoCents: 0, note: null, hasEntry: false }))
+  await act(async () => contestan[0](lectura(0)))
   fireEvent.change(campo('ivaLabel'), { target: { value: '80' } })
   fireEvent.click(guardar())
   await waitFor(() => expect(getSalesRetention).toHaveBeenCalledTimes(2))
   pantalla.unmount()
-
   abrir()
+}
+async function guardaSoloElIsr() {
+  vi.mocked(setSalesRetention).mockClear().mockResolvedValue(lectura(80_00) as never)
+  fireEvent.change(campo('isrLabel'), { target: { value: '30' } })
+  fireEvent.click(guardar())
+  await waitFor(() => expect(setSalesRetention).toHaveBeenCalled())
+  expect(vi.mocked(setSalesRetention).mock.calls[0][1]).toMatchObject({ isrRetenidoCents: 30_00, ivaRetenidoCents: 80_00 })
+}
+
+it('🔴 al volver con internet lento enseña lo que se guardó: capturar sólo el ISR no borra el IVA retenido', async () => {
+  vi.mocked(setSalesRetention).mockResolvedValue(lectura(80_00) as never)
+  await guardaSaleYRegresa()
+  expect(campo('ivaLabel')).toHaveValue(80)
+  expect(campo('isrLabel')).toBeEnabled()
+  await guardaSoloElIsr()
+})
+
+it('🔴 si se perdió la respuesta al guardar, no se edita sobre lo de antes: espera a la lectura nueva', async () => {
+  vi.mocked(setSalesRetention).mockRejectedValue(new Error('Network Error')) // el SERVIDOR sí la guardó
+  await guardaSaleYRegresa()
   expect(campo('isrLabel')).toBeDisabled()
   expect(guardar()).toBeDisabled()
   expect(screen.queryByText('isr.retencion.notCaptured')).not.toBeInTheDocument()
-  await act(async () => contestan.at(-1)!({ isrRetenidoCents: 0, ivaRetenidoCents: 80_00, note: null, hasEntry: true }))
+  await act(async () => contestan[contestan.length - 1](lectura(80_00)))
   await waitFor(() => expect(campo('ivaLabel')).toHaveValue(80))
-  fireEvent.change(campo('isrLabel'), { target: { value: '30' } })
-  fireEvent.click(guardar())
-  await waitFor(() => expect(setSalesRetention).toHaveBeenCalledTimes(2))
-  expect(vi.mocked(setSalesRetention).mock.calls[1][1]).toMatchObject({ isrRetenidoCents: 30_00, ivaRetenidoCents: 80_00 })
+  await guardaSoloElIsr()
 })
