@@ -1359,7 +1359,7 @@
     "notPosted": "No entry",
     "emptyTitle": "You haven't registered expenses this period",
     "emptyBody": "Register the CFDIs your suppliers issue you to deduct, credit VAT and build your DIOT.",
-    "disclosureCashBasis": "An expense's VAT becomes creditable when you PAY it (cash-basis), not when you receive it.",
+    "disclosureCashBasis": "A deductible expense's VAT becomes creditable when you PAY it (cash-basis), not when you receive it.",
     "disclosurePost": "Generate the entries so the expense flows into your journal, trial balance and reports.",
     "summary": {
       "count": "Expenses",
@@ -1405,6 +1405,7 @@
       "alreadyPaid": "This expense was already marked as paid",
       "markPaidError": "Could not mark the expense as paid",
       "imported": "Expense imported from CFDI",
+      "importedUnpaid": "The invoice doesn't say how it was paid, so it was left \"Unpaid\". We'll ask you when you mark it as paid.",
       "importError": "Could not import the XML",
       "fixedAssetHintTitle": "Is this a fixed asset?",
       "fixedAssetHint": "Given its amount, this expense looks like an investment (durable good). Register it in Accounting → Fixed assets to depreciate it — you decide, nothing depreciates on its own."

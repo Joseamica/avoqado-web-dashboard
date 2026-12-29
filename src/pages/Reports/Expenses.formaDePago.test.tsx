@@ -198,6 +198,35 @@ describe('Marcar pagado · cuando otra persona llegó antes', () => {
   })
 })
 
+describe('Importar XML: la factura ya dice con qué se pagó', () => {
+  async function importar(quedo: Partial<ExpenseDTO>) {
+    m.toast.length = 0
+    vi.mocked(api.post).mockResolvedValue({ data: { ...GASTO, metodoPago: 'PUE', paymentStatus: 'PAID', ...quedo } })
+    const user = await abrir()
+    const archivo = Object.assign(new File(['<x/>'], 'f.xml', { type: 'text/xml' }), { text: async () => '<x/>' }) // jsdom no trae File.text
+    await user.upload(document.querySelector<HTMLInputElement>('input[type=file]')!, archivo)
+    await waitFor(() => expect(m.toast).toHaveLength(1))
+    expect(m.toast[0].title).toBe('Gasto importado del CFDI')
+    return m.toast[0].description
+  }
+
+  it('gasolina en efectivo: dice que no es deducible', async () => {
+    expect(await importar({ formaPago: '01', categoria: 'COMBUSTIBLE', totalCents: 348_00, deducible: false })).toMatch(/combustible.*no es deducible/i)
+  })
+
+  it('no dice con qué se pagó: avisa que quedó pendiente', async () => {
+    expect(await importar({ formaPago: '99', paymentStatus: 'UNPAID' })).toMatch(/quedó «Pendiente»/)
+  })
+
+  it('por transferencia: sin aviso', async () => {
+    expect(await importar({ formaPago: '03' })).toBeUndefined()
+  })
+
+  it('a crédito (PPD): lo normal es que quede pendiente, sin aviso', async () => {
+    expect(await importar({ metodoPago: 'PPD', formaPago: '99', paymentStatus: 'UNPAID' })).toBeUndefined()
+  })
+})
+
 it('la tabla dice con qué se pagó y si no es deducible', async () => {
   await abrir([{ ...GASTO, paymentStatus: 'PAID', formaPago: '01', deducible: false, ivaAcreditable: false }])
   const fila = screen.getByText('Taller Ruiz').closest('tr')!

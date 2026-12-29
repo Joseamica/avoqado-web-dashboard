@@ -1359,7 +1359,7 @@
     "notPosted": "Sin póliza",
     "emptyTitle": "Aún no registras gastos este periodo",
     "emptyBody": "Registra los CFDIs que te emiten tus proveedores para deducir, acreditar el IVA y armar tu DIOT.",
-    "disclosureCashBasis": "El IVA de un gasto se vuelve acreditable cuando lo PAGAS (flujo de efectivo), no cuando lo recibes.",
+    "disclosureCashBasis": "El IVA de un gasto deducible se vuelve acreditable cuando lo PAGAS (flujo de efectivo), no cuando lo recibes.",
     "disclosurePost": "Genera las pólizas para que el gasto entre a tu libro diario, balanza y reportes.",
     "summary": {
       "count": "Gastos",
@@ -1405,6 +1405,7 @@
       "alreadyPaid": "Este gasto ya estaba marcado como pagado",
       "markPaidError": "No se pudo marcar el gasto como pagado",
       "imported": "Gasto importado del CFDI",
+      "importedUnpaid": "La factura no dice con qué se pagó, así que quedó «Pendiente». Al marcarlo pagado te lo preguntamos.",
       "importError": "No se pudo importar el XML",
       "fixedAssetHintTitle": "¿Es un activo fijo?",
       "fixedAssetHint": "Por su importe, este gasto parece una inversión (bien duradero). Regístralo en Contabilidad → Activos fijos para depreciarlo — tú decides, nada se deprecia solo."

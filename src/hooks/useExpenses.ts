@@ -10,6 +10,7 @@ import {
   getExpenses,
   importExpenseXml,
   markExpensePaid,
+  porQueNoEsDeducible,
   expenseKeys,
   type DiotResponse,
   type ExpensePaymentStatus,
@@ -62,9 +63,12 @@ export function useImportExpenseXml() {
 
   return useMutation({
     mutationFn: (xml: string) => importExpenseXml(venueId!, xml),
-    onSuccess: () => {
+    onSuccess: gasto => {
       queryClient.invalidateQueries({ queryKey: expenseKeys.all })
-      toast({ title: t('expenses.toast.imported') })
+      const porQue = porQueNoEsDeducible(gasto.formaPago ?? '', gasto.categoria, gasto.totalCents)
+      const aviso =
+        gasto.paymentStatus === 'PAID' ? porQue && `expenses.formaPago.${porQue}` : gasto.metodoPago === 'PUE' && 'expenses.toast.importedUnpaid'
+      toast({ title: t('expenses.toast.imported'), description: aviso ? t(aviso) : undefined })
     },
     onError: (err: any) => {
       toast({
