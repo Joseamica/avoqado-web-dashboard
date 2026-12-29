@@ -3,7 +3,7 @@
  * Los textos son los reales de `es`, para que la prueba lea lo mismo que el dueño.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -326,6 +326,17 @@ describe('Registrar gasto · a qué tasa se compró', () => {
     if (tasa !== '16 %') await elegir(user, 'Tasa de IVA', tasa)
     expect(campo('IVA')).toHaveValue(iva)
     expect(guardar()).toBeEnabled()
+  })
+
+  it.each([
+    ['16 %', '2050.31625', '20', 283.23],
+    ['8 % (frontera)', '2155.3475', '', 148.42],
+  ])('🔴 …también con descuento e IEPS, sin el error de la resta: %s', async (tasa, subtotal, ieps, iva) => {
+    const user = await abrir(subtotal)
+    if (tasa !== '16 %') await elegir(user, 'Tasa de IVA', tasa)
+    fireEvent.change(campo('Descuento'), { target: { value: '300.16' } })
+    fireEvent.change(campo('IEPS'), { target: { value: ieps } })
+    expect(campo('IVA')).toHaveValue(iva)
   })
 
   it('🔴 una base con tres decimales se redondea como en el XML', async () => {

@@ -20,10 +20,11 @@ export interface SalesRetentionResponse {
   hasEntry: boolean
 }
 
+/** Lo que no se manda, el SERVIDOR lo conserva. */
 export interface SetSalesRetentionInput {
   period: string
-  isrRetenidoCents: number
-  ivaRetenidoCents: number
+  isrRetenidoCents?: number
+  ivaRetenidoCents?: number
   note?: string | null
 }
 

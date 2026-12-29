@@ -1,4 +1,4 @@
-/** Las pérdidas de años anteriores con internet lento (hz:f2a864fc:D4): guardar reemplaza el saldo, así que nunca se parte de una lectura vieja. */
+/** Las pérdidas de años anteriores con internet lento (hz:f2a864fc:D4): sólo viaja lo que se tocó. */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
@@ -41,7 +41,7 @@ async function guardaSaleYRegresa() {
 async function guardaSoloLaNota() {
   fireEvent.change(campo('noteLabel'), { target: { value: 'Según la anual' } })
   await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'isr.perdidas.save' })))
-  expect(vi.mocked(setFiscalLoss).mock.calls[1][1]).toEqual({ pendingCents: 50_000_00, note: 'Según la anual' })
+  expect(vi.mocked(setFiscalLoss).mock.calls[1][1]).toEqual({ note: 'Según la anual' }) // el SERVIDOR conserva el saldo
 }
 beforeEach(() => void vi.mocked(setFiscalLoss).mockReset())
 

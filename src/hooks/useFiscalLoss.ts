@@ -24,7 +24,7 @@ export function useSetFiscalLoss() {
   const mutationKey = ['guardarPerdidas', venueId]
   const mutation = useMutation({
     mutationKey,
-    mutationFn: (input: { pendingCents: number; note?: string | null }) => setFiscalLoss(venueId!, input),
+    mutationFn: (input: { pendingCents?: number; note?: string | null }) => setFiscalLoss(venueId!, input),
     onSettled: guardada => {
       marcarViejas(qc, { queryKey: fiscalLossKeys.all }, { queryKey: isrKeys.all })
       // Lo que contestó el SERVIDOR ya es la lectura nueva: al regresar con internet lento no se edita sobre el saldo de antes.

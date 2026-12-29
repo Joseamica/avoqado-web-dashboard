@@ -1,7 +1,7 @@
-/** Capturar la retención con internet lento, con los hooks reales: guardar reemplaza los dos importes, así que nunca se parte de una lectura vieja. */
+/** Capturar la retención, con los hooks reales: sólo viaja lo que se tocó y el SERVIDOR conserva lo demás, así que una lectura vieja nunca borra nada. */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 
 import { getSalesRetention, setSalesRetention } from '@/services/fiscal/salesRetention.service'
 import { RetencionCard } from './Isr'
@@ -15,67 +15,89 @@ vi.mock('@/services/fiscal/salesRetention.service', async original => ({
   setSalesRetention: vi.fn(),
 }))
 
-const campo = (n: string) => screen.getByLabelText(`isr.retencion.${n}`) as HTMLInputElement
-const guardar = () => screen.getByRole('button', { name: 'isr.retencion.save' })
-
-const contestan: ((d: unknown) => void)[] = []
-const lectura = (iva: number) => ({ isrRetenidoCents: 0, ivaRetenidoCents: iva, note: null, hasEntry: iva > 0 })
-
-/** Captura $80 de IVA retenido, sale de la pantalla y regresa; la lectura nueva no ha llegado. */
-async function guardaSaleYRegresa(lecturas = 2) {
-  contestan.length = 0
-  vi.mocked(getSalesRetention).mockClear()
-  vi.mocked(getSalesRetention).mockImplementation(() => new Promise(r => contestan.push(r as never)))
-  const cliente = new QueryClient()
-  const abrir = () =>
-    render(
-      <QueryClientProvider client={cliente}>
-        <RetencionCard period="2026-12" enabled />
-      </QueryClientProvider>,
-    )
-  const pantalla = abrir()
-  await act(async () => contestan[0](lectura(0)))
-  fireEvent.change(campo('ivaLabel'), { target: { value: '80' } })
-  fireEvent.click(guardar())
-  await waitFor(() => expect(getSalesRetention).toHaveBeenCalledTimes(lecturas))
-  await waitFor(() => expect(setSalesRetention).toHaveBeenCalled())
-  pantalla.unmount()
-  abrir()
+const campo = (n: 'isr' | 'iva' | 'note') => screen.getByLabelText(`isr.retencion.${n}Label`) as HTMLInputElement
+const escribe = (n: 'isr' | 'iva' | 'note', value: string) => fireEvent.change(campo(n), { target: { value } })
+const guarda = async () => {
+  await waitFor(() => expect(screen.getByRole('button', { name: 'isr.retencion.save' })).toBeEnabled())
+  await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'isr.retencion.save' })))
 }
-async function guardaSoloElIsr() {
-  vi.mocked(setSalesRetention).mockClear().mockResolvedValue(lectura(80_00) as never)
-  fireEvent.change(campo('isrLabel'), { target: { value: '30' } })
-  fireEvent.click(guardar())
-  await waitFor(() => expect(setSalesRetention).toHaveBeenCalled())
-  expect(vi.mocked(setSalesRetention).mock.calls[0][1]).toMatchObject({ isrRetenidoCents: 30_00, ivaRetenidoCents: 80_00 })
-}
-
-it('🔴 al volver con internet lento enseña lo que se guardó: capturar sólo el ISR no borra el IVA retenido', async () => {
-  vi.mocked(setSalesRetention).mockResolvedValue(lectura(80_00) as never)
-  await guardaSaleYRegresa()
-  expect(campo('ivaLabel')).toHaveValue(80)
-  expect(campo('isrLabel')).toBeEnabled()
-  await guardaSoloElIsr()
+const mandado = () => vi.mocked(setSalesRetention).mock.lastCall?.[1]
+const lectura = (isr: number, iva: number, note: string | null = null) => ({
+  isrRetenidoCents: isr,
+  ivaRetenidoCents: iva,
+  note,
+  hasEntry: isr + iva > 0,
 })
 
-it('🔴 si se perdió la respuesta al guardar, no se edita sobre lo de antes: espera a la lectura nueva', async () => {
-  vi.mocked(setSalesRetention).mockRejectedValue(new Error('Network Error')) // el SERVIDOR sí la guardó
-  await guardaSaleYRegresa()
-  expect(campo('isrLabel')).toBeDisabled()
-  expect(guardar()).toBeDisabled()
-  expect(screen.queryByText('isr.retencion.notCaptured')).not.toBeInTheDocument()
-  await act(async () => contestan[contestan.length - 1](lectura(80_00)))
-  await waitFor(() => expect(campo('ivaLabel')).toHaveValue(80))
-  await guardaSoloElIsr()
+let cliente: QueryClient
+let llega: (d: unknown) => Promise<void>
+const abrir = () =>
+  render(
+    <QueryClientProvider client={cliente}>
+      <RetencionCard period="2026-12" enabled />
+    </QueryClientProvider>,
+  )
+beforeEach(() => {
+  cliente = new QueryClient()
+  vi.mocked(setSalesRetention)
+    .mockReset()
+    .mockResolvedValue(lectura(0, 80_00) as never)
+  vi.mocked(getSalesRetention)
+    .mockReset()
+    .mockImplementation(() => new Promise(r => (llega = d => act(async () => r(d as never)))))
+})
+
+it('🔴 sólo viaja lo que se tocó: con una lectura de antes, capturar el ISR no borra el IVA retenido', async () => {
+  abrir()
+  await llega(lectura(0, 0)) // otra sucursal con el mismo RFC ya guardó $80 de IVA, y aquí no se sabe
+  escribe('isr', '30')
+  await guarda()
+  expect(mandado()).toEqual({ period: '2026-12', isrRetenidoCents: 30_00 })
+})
+
+it('vaciar un campo sí lo borra, y guardar sin tocar nada dice que no hubo retenciones', async () => {
+  abrir()
+  await llega(lectura(10_00, 80_00, 'Cliente X'))
+  await guarda()
+  expect(mandado()).toEqual({ period: '2026-12' })
+  escribe('iva', '')
+  escribe('note', ' ')
+  await guarda()
+  expect(mandado()).toEqual({ period: '2026-12', ivaRetenidoCents: 0, note: null })
+})
+
+it('🔴 una lectura que llega tarde no borra lo que se está escribiendo, y llena lo que nadie tocó', async () => {
+  abrir()
+  await llega(lectura(0, 0))
+  escribe('isr', '30')
+  act(() => void cliente.invalidateQueries())
+  await llega(lectura(0, 80_00))
+  expect(campo('isr')).toHaveValue(30)
+  await waitFor(() => expect(campo('iva')).toHaveValue(80))
+})
+
+it('🔴 al volver con internet lento enseña lo que se acaba de guardar', async () => {
+  const pantalla = abrir()
+  await llega(lectura(0, 0))
+  escribe('iva', '80')
+  await guarda()
+  pantalla.unmount()
+  abrir()
+  expect(campo('iva')).toHaveValue(80)
 })
 
 it('🔴 si sale y regresa mientras todavía se guarda, la tarjeta espera a que termine y enseña lo guardado', async () => {
   let termina = (_: unknown) => {}
   vi.mocked(setSalesRetention).mockImplementation(() => new Promise(r => (termina = r)) as never)
-  await guardaSaleYRegresa(1)
-  expect(campo('isrLabel')).toBeDisabled()
+  const pantalla = abrir()
+  await llega(lectura(0, 0))
+  escribe('iva', '80')
+  await guarda()
+  pantalla.unmount()
+  abrir()
+  expect(campo('isr')).toBeDisabled()
   expect(screen.getByRole('button', { name: 'isr.retencion.saving' })).toBeDisabled()
-  await act(async () => termina(lectura(80_00)))
-  await waitFor(() => expect(campo('ivaLabel')).toHaveValue(80))
-  await guardaSoloElIsr()
+  await act(async () => termina(lectura(0, 80_00)))
+  await waitFor(() => expect(campo('iva')).toHaveValue(80))
+  expect(campo('isr')).toBeEnabled()
 })
