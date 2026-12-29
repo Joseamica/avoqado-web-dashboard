@@ -178,12 +178,12 @@ export default function DiscountDetail() {
     <>
       {/* Sticky Header */}
       <div className="sticky top-0 z-10 bg-background border-b">
-        <div className="flex justify-between items-center p-4">
-          <div className="flex items-center gap-3">
+        <div className="flex flex-wrap justify-between items-center gap-3 p-4">
+          <div className="flex flex-wrap items-center gap-3 min-w-0">
             <Button variant="ghost" size="icon" onClick={() => navigate(-1)}>
               <ChevronLeft className="h-5 w-5" />
             </Button>
-            <h1 className="text-xl font-semibold">{discount.name}</h1>
+            <h1 className="text-xl font-semibold break-words min-w-0">{discount.name}</h1>
             <Badge variant={discount.active ? 'default' : 'secondary'}>
               {discount.active ? t('discounts.status.active') : t('discounts.status.inactive')}
             </Badge>
@@ -198,7 +198,7 @@ export default function DiscountDetail() {
         </div>
 
         {/* Horizontal Tabs (pill-style) */}
-        <div className="px-4 pb-3">
+        <div className="px-4 pb-3 overflow-x-auto">
           <div className="flex gap-1 p-1 bg-muted rounded-lg w-fit">
             {tabs.map(tab => (
               <button
