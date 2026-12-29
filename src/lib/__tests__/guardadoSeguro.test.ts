@@ -926,6 +926,19 @@ describe('la misma pestaña duplicada a medio guardado', () => {
     expect(sabidos).toMatchObject([{ tipo: 'cerrado' }])
   })
 
+  it('🔴 sin candados y con un cuerpo grande, que tiene más plazo: la copia le da todo su tiempo', async () => {
+    ponerCandados(false)
+    servidor.guion = ['se-traga']
+    crear('x'.repeat(900 * 1024)) // ~137 s por intento
+    await pasan(0.1)
+    abrirPanel({ otraPestana: true })
+    leer()
+    await pasan(200)
+    expect(sabidos).toEqual([])
+    await pasan(120)
+    expect(sabidos).toMatchObject([{ tipo: 'cerrado' }])
+  })
+
   it('🔴 sin candados, la copia no se lo quita a la original', async () => {
     ponerCandados(false)
     servidor.guion = ['atorada'] // tarda 25 s en llegar

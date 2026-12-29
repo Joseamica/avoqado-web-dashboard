@@ -52,8 +52,6 @@ const TARDA_MS = 8_000
 const PLAZO_DEL_INTENTO_MS = 45_000
 /** Lo que se espera tras un corte, para repetirlo o para preguntar. Nada lo adelanta: lo que alcanzó a salir todavía puede ir llegando. */
 const UN_SEGUNDO = 1_000
-/** Pasado esto, una pestaña ya no está mandando nada: ni el toque ni su repetición. */
-const MANDANDO_MS = 2 * PLAZO_DEL_INTENTO_MS + 5_000
 const PLAZO_DE_LA_PREGUNTA_MS = 8_000
 /** El SERVIDOR olvida los números a las 24 h. */
 const VIGENCIA_MS = 23 * 3_600_000
@@ -79,6 +77,8 @@ type Motivo = 'POR_CONFIRMAR' | 'NO_LLEGO' | 'SIN_SABER' | 'OTRA_SESION'
 interface Pendiente {
   numero: string
   desde: number
+  /** Pasado esto, su pestaña ya no lo está mandando: ni el toque ni su repetición. */
+  hasta: number
   que?: string
   /** La huella de la sesión que lo pidió. */
   de: string | null
@@ -95,7 +95,7 @@ interface Pendiente {
   despertar: () => void
 }
 
-type Anotado = Pick<Pendiente, 'numero' | 'desde' | 'de'>
+type Anotado = Pick<Pendiente, 'numero' | 'desde' | 'hasta' | 'de'>
 
 interface Opciones {
   mandar: AxiosAdapter
@@ -131,8 +131,8 @@ function conCandado<T>(numero: string, mandar: () => Promise<T>): Promise<T> {
 }
 
 /** Lo que quedó de antes de recargar puede ser de una pestaña duplicada que todavía lo manda: se espera a que lo suelte o, si no se sabe, su tiempo. */
-function yaNadieLoManda({ numero, desde }: Anotado): Promise<unknown> {
-  const suTiempo = espera(desde + MANDANDO_MS - Date.now())
+function yaNadieLoManda({ numero, hasta }: Anotado): Promise<unknown> {
+  const suTiempo = espera(hasta - Date.now())
   if (!navigator.locks) return suTiempo
   return Promise.race([suTiempo, navigator.locks.request(numero, () => Promise.resolve()).catch(() => suTiempo)])
 }
@@ -171,7 +171,7 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
 
   function anotar() {
     try {
-      const quedan = [...pendientes].map(({ numero, desde, de }) => ({ numero, desde, de }))
+      const quedan = [...pendientes].map(({ numero, desde, hasta, de }) => ({ numero, desde, hasta, de }))
       if (quedan.length === 0) sessionStorage.removeItem(ANOTADOS)
       else sessionStorage.setItem(ANOTADOS, JSON.stringify(quedan))
     } catch {
@@ -339,7 +339,9 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
   function guardar(config: InternalAxiosRequestConfig): Promise<AxiosResponse> {
     const de = sesion === NADIE ? null : sesion
     const que = `${config.method!.toLowerCase()} ${config.url} ${config.data ?? ''}`.trim()
-    const p = Object.assign(pendiente({ numero: `envio_${llaveNueva()}`, desde: Date.now(), de }, false), { que })
+    const desde = Date.now()
+    const hasta = desde + 2 * plazo(config) + 5 * UN_SEGUNDO
+    const p = Object.assign(pendiente({ numero: `envio_${llaveNueva()}`, desde, hasta, de }, false), { que })
     const reloj = setTimeout(notificar, TARDA_MS)
     // Se anota ya con el candado puesto: una copia de la pestaña nunca ve un número que nadie sostiene.
     const averiguado = conCandado(p.numero, () => {
@@ -504,7 +506,7 @@ function leerAnotados(): Anotado[] {
   try {
     const anotados: unknown = JSON.parse(sessionStorage.getItem(ANOTADOS) ?? '[]')
     return Array.isArray(anotados)
-      ? anotados.filter(a => typeof a?.numero === 'string' && a?.desde > 0)
+      ? anotados.filter(a => typeof a?.numero === 'string' && a?.desde > 0 && a?.hasta > 0)
       : []
   } catch {
     return []
