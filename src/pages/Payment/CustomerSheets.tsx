@@ -82,7 +82,7 @@ export function AddCustomerSheet({ venueId, open, onOpenChange, onConfirm, onCre
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-xl p-0 gap-0 [&>button]:hidden overflow-hidden">
+      <DialogContent className="flex flex-col max-w-xl p-0 gap-0 [&>button]:hidden overflow-x-hidden">
         {/* Header */}
         <div className="flex items-center gap-3 px-6 py-4 border-b border-border/60">
           <Button variant="secondary" size="icon" className="rounded-full h-9 w-9" onClick={() => onOpenChange(false)}>
@@ -106,7 +106,7 @@ export function AddCustomerSheet({ venueId, open, onOpenChange, onConfirm, onCre
         </div>
 
         {/* List / Empty state */}
-        <div className="min-h-[320px] max-h-[50vh] overflow-y-auto">
+        <div className="min-h-[min(320px,40dvh)] max-h-[50vh] overflow-y-auto">
           {isLoading ? (
             <div className="flex items-center justify-center py-20">
               <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary" />
@@ -261,7 +261,7 @@ export function CustomerFormSheet({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl p-0 gap-0 [&>button]:hidden overflow-hidden">
+      <DialogContent className="flex flex-col max-w-2xl p-0 gap-0 [&>button]:hidden overflow-x-hidden">
         {/* Header */}
         <div className="flex items-center gap-3 px-6 py-4 border-b border-border/60">
           <Button variant="secondary" size="icon" className="rounded-full h-9 w-9" onClick={() => onOpenChange(false)}>

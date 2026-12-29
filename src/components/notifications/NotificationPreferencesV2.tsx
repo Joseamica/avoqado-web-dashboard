@@ -14,6 +14,7 @@ import { BarChart3, Bell, Check, Clock, CreditCard, Mail, Shield, ShoppingBag, S
 import { cn } from '@/lib/utils'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { motivoParaAviso } from '@/utils/apiError'
 
 interface NotificationPreferencesV2Props {
   className?: string
@@ -65,7 +66,7 @@ export function NotificationPreferencesV2({ className }: NotificationPreferences
       toast({ title: t('saved'), description: t('preferencesSaved') })
     },
     onError: (error: any) => {
-      toast({ title: t('error'), description: error.message || t('failedToUpdate'), variant: 'destructive' })
+      toast({ title: t('error'), description: motivoParaAviso(error, t('failedToUpdate')), variant: 'destructive' })
     },
   })
 

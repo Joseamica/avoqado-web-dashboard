@@ -29,14 +29,14 @@ import {
 import { paymentProviderAPI } from '@/services/paymentProvider.service'
 import { useTranslation } from 'react-i18next'
 import { useToast } from '@/hooks/use-toast'
-import { useVenueDateTime } from '@/utils/datetime'
+import { estadosDeVersiones, useFechaDeVigencia } from './components/merchant-accounts/vigencia'
 import { includesNormalized } from '@/lib/utils'
 
 const SettlementConfigurations: React.FC = () => {
   const { t } = useTranslation('superadmin')
   const { toast } = useToast()
   const queryClient = useQueryClient()
-  const { formatDate } = useVenueDateTime()
+  const fechaDeVigencia = useFechaDeVigencia()
 
   // State
   const [searchTerm, setSearchTerm] = useState('')
@@ -72,9 +72,13 @@ const SettlementConfigurations: React.FC = () => {
   // Queries
   const listQuery = useQuery({
     queryKey: ['settlement-configurations'],
-    queryFn: () => getSettlementConfigurations(),
+    queryFn: () => getSettlementConfigurations({ includeScheduled: true }),
   })
-  const { data: configurations = [], isLoading } = listQuery
+  const { data: configurations = [], isLoading, dataUpdatedAt } = listQuery
+  const estados = useMemo(
+    () => estadosDeVersiones(configurations, c => `${c.merchantAccountId}|${c.cardType}`, dataUpdatedAt),
+    [configurations, dataUpdatedAt],
+  )
 
   const { data: merchantAccounts = [] } = useQuery({
     queryKey: ['merchant-accounts-list'],
@@ -95,6 +99,11 @@ const SettlementConfigurations: React.FC = () => {
     return Array.from(merchantsMap.values()).sort((a, b) => a.name.localeCompare(b.name))
   }, [configurations])
 
+  // El SERVIDOR dice por qué no se pudo; el texto general va siempre de título.
+  const avisoDeError = (general: string) => (error: any) => {
+    toast({ title: t(general), description: error?.response?.data?.message, variant: 'destructive' })
+  }
+
   // Create mutation
   const createMutation = useMutation({
     mutationFn: createSettlementConfiguration,
@@ -103,12 +112,7 @@ const SettlementConfigurations: React.FC = () => {
       toast({ title: t('settlementConfigurations.toasts.success'), description: t('settlementConfigurations.toasts.createSuccess') })
       setDialogOpen(false)
     },
-    onError: () => {
-      toast({
-        title: t('settlementConfigurations.toasts.createError'),
-        variant: 'destructive',
-      })
-    },
+    onError: avisoDeError('settlementConfigurations.toasts.createError'),
   })
 
   // Update mutation
@@ -119,12 +123,7 @@ const SettlementConfigurations: React.FC = () => {
       toast({ title: t('settlementConfigurations.toasts.success'), description: t('settlementConfigurations.toasts.updateSuccess') })
       setDialogOpen(false)
     },
-    onError: () => {
-      toast({
-        title: t('settlementConfigurations.toasts.updateError'),
-        variant: 'destructive',
-      })
-    },
+    onError: avisoDeError('settlementConfigurations.toasts.updateError'),
   })
 
   // Delete mutation
@@ -134,12 +133,7 @@ const SettlementConfigurations: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['settlement-configurations'] })
       toast({ title: t('settlementConfigurations.toasts.success'), description: t('settlementConfigurations.toasts.deleteSuccess') })
     },
-    onError: () => {
-      toast({
-        title: t('settlementConfigurations.toasts.deleteError'),
-        variant: 'destructive',
-      })
-    },
+    onError: avisoDeError('settlementConfigurations.toasts.deleteError'),
   })
 
   // Bulk create mutation
@@ -153,12 +147,7 @@ const SettlementConfigurations: React.FC = () => {
       })
       setBulkDialogOpen(false)
     },
-    onError: () => {
-      toast({
-        title: t('settlementConfigurations.toasts.bulkCreateError'),
-        variant: 'destructive',
-      })
-    },
+    onError: avisoDeError('settlementConfigurations.toasts.bulkCreateError'),
   })
 
   // Handlers
@@ -190,15 +179,15 @@ const SettlementConfigurations: React.FC = () => {
     setDialogOpen(true)
   }
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = (id: string) => {
     if (confirm(t('settlementConfigurations.confirmations.delete'))) {
-      await deleteMutation.mutateAsync(id)
+      deleteMutation.mutate(id)
     }
   }
 
-  const handleSave = async () => {
+  const handleSave = () => {
     if (selectedConfig) {
-      await updateMutation.mutateAsync({
+      updateMutation.mutate({
         id: selectedConfig.id,
         data: {
           settlementDays: formData.settlementDays,
@@ -209,14 +198,14 @@ const SettlementConfigurations: React.FC = () => {
         },
       })
     } else {
-      await createMutation.mutateAsync({
+      createMutation.mutate({
         ...formData,
         effectiveFrom: new Date().toISOString(),
       })
     }
   }
 
-  const handleBulkCreate = async () => {
+  const handleBulkCreate = () => {
     const configs = CARD_TYPES.map(cardType => ({
       cardType,
       settlementDays:
@@ -234,7 +223,7 @@ const SettlementConfigurations: React.FC = () => {
       cutoffTimezone: 'America/Mexico_City',
     }))
 
-    await bulkCreateMutation.mutateAsync({
+    bulkCreateMutation.mutate({
       merchantAccountId: bulkFormData.merchantAccountId,
       configs,
       effectiveFrom: new Date().toISOString(),
@@ -299,19 +288,22 @@ const SettlementConfigurations: React.FC = () => {
     {
       accessorKey: 'effectiveFrom',
       header: t('settlementConfigurations.columns.effectiveFrom'),
-      cell: ({ row }) => formatDate(row.original.effectiveFrom),
+      cell: ({ row }) => fechaDeVigencia(row.original.effectiveFrom),
     },
     {
       accessorKey: 'status',
       header: t('settlementConfigurations.columns.status'),
       cell: ({ row }) => {
-        const isActive = !row.original.effectiveTo || new Date(row.original.effectiveTo) > new Date()
+        const estado = estados.get(row.original.id)
+        const color = {
+          rige: 'bg-green-100 text-green-800 dark:bg-green-500/20 dark:text-green-200',
+          programada: 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-200',
+          anterior: 'bg-muted text-muted-foreground',
+        }[estado ?? 'anterior']
         return (
-          <Badge
-            className={isActive ? 'bg-green-100 text-green-800 dark:bg-green-500/20 dark:text-green-200' : 'bg-muted text-muted-foreground'}
-          >
-            <CheckCircle className="w-3 h-3 mr-1" />
-            {isActive ? t('settlementConfigurations.status.active') : t('settlementConfigurations.status.expired')}
+          <Badge className={color}>
+            {estado === 'programada' ? <Clock className="w-3 h-3 mr-1" /> : <CheckCircle className="w-3 h-3 mr-1" />}
+            {t(`settlementConfigurations.status.${estado === 'rige' ? 'active' : estado === 'programada' ? 'scheduled' : 'expired'}`)}
           </Badge>
         )
       },

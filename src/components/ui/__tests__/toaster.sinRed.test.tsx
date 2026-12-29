@@ -14,3 +14,17 @@ it('🔴 el aviso de «sin respuesta» sale en español y los demás no cambian'
   act(() => void toast({ title: 'Error al guardar', description: 'Ese nombre ya existe' }))
   expect(screen.getByText('Ese nombre ya existe')).toBeInTheDocument()
 })
+
+it('🔴 el mensaje de axios con un código tampoco sale en inglés, ni en la descripción ni en el título (hz:9934d7f6:D1)', async () => {
+  await i18n.changeLanguage('es')
+  render(<Toaster />, { wrapper: MemoryRouter })
+  const enIngles = 'Request failed with status code 500'
+  const generico = 'Algo inesperado sucedió. Por favor intenta de nuevo más tarde.'
+  act(() => void toast({ title: 'No se pudo borrar', description: enIngles }))
+  expect(screen.getByText('No se pudo borrar').nextSibling).toHaveTextContent(generico)
+  act(() => void toast({ title: 'No se pudo borrar', description: `Motivo: ${enIngles}` })) // metido en una frase
+  expect(screen.getByText(`Motivo: ${generico}`)).toBeInTheDocument()
+  act(() => void toast({ title: enIngles }))
+  expect(screen.getByText(generico)).toBeInTheDocument()
+  expect(screen.queryByText(enIngles)).not.toBeInTheDocument()
+})

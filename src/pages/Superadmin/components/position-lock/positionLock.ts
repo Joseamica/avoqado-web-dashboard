@@ -41,6 +41,9 @@ export interface PositionPricing {
   monthlyServiceFee: number | null
 }
 
+/** Lo que el diálogo pinta de una tarifa: la que manda el SERVIDOR o la que se va a escribir en el mismo guardado. */
+export type ShownPricing = Omit<PositionPricing, 'id' | 'taxRate'>
+
 export interface PositionDetail {
   slot: PositionSlot
   label: string

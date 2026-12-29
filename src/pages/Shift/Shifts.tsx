@@ -40,6 +40,7 @@ import { includesNormalized } from '@/lib/utils'
 import { CashDrawerSection } from './components/CashDrawerSection'
 import { recargarTrasAviso } from './recargarTrasAviso'
 import { useAvisoDeTurno } from './useAvisoDeTurno'
+import { motivoParaAviso } from '@/utils/apiError'
 
 export default function Shifts() {
   const { t, i18n } = useTranslation('shifts')
@@ -145,7 +146,7 @@ export default function Shifts() {
     onError: (error: Error) => {
       toast({
         title: tCommon('superadmin.delete.error'),
-        description: error.message,
+        description: motivoParaAviso(error),
         variant: 'destructive',
       })
     },
@@ -171,7 +172,7 @@ export default function Shifts() {
     onError: (error: Error) => {
       toast({
         title: tCommon('superadmin.edit.error'),
-        description: error.message,
+        description: motivoParaAviso(error),
         variant: 'destructive',
       })
     },

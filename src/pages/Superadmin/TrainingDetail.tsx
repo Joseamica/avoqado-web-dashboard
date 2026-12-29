@@ -55,6 +55,7 @@ import {
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { motivoDelError } from '@/lib/motivoDelError'
+import { motivoParaAviso } from '@/utils/apiError'
 
 // ===== HELPERS =====
 
@@ -320,7 +321,7 @@ const TrainingDetail: React.FC = () => {
       }))
       toast({ title: 'Archivo subido' })
     } catch (error: any) {
-      toast({ title: 'Error al subir', description: error.message, variant: 'destructive' })
+      toast({ title: 'Error al subir', description: motivoParaAviso(error), variant: 'destructive' })
     } finally {
       setIsUploading(false)
       if (fileInputRef.current) fileInputRef.current.value = ''
@@ -336,7 +337,7 @@ const TrainingDetail: React.FC = () => {
       const result = await trainingAPI.uploadMedia(file, trainingId)
       updateMutation.mutate({ coverImageUrl: result.url })
     } catch (error: any) {
-      toast({ title: 'Error al subir', description: error.message, variant: 'destructive' })
+      toast({ title: 'Error al subir', description: motivoParaAviso(error), variant: 'destructive' })
     } finally {
       setIsUploading(false)
     }

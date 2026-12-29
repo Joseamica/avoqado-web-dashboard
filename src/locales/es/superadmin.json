@@ -1363,54 +1363,6 @@
         "monthly": "Mensual"
       }
     },
-    "costStructures": {
-      "title": "Estructuras de Costos de Proveedores",
-      "subtitle": "Gestiona las tarifas y costos de proveedores de pago",
-      "addButton": "Agregar Estructura de Costos",
-      "columns": {
-        "providerAccount": "Proveedor / Cuenta",
-        "effectiveFrom": "Vigente Desde",
-        "debit": "Débito",
-        "credit": "Crédito",
-        "amex": "Amex",
-        "international": "Internacional",
-        "status": "Estado",
-        "actions": "Acciones"
-      },
-      "status": {
-        "active": "Activo",
-        "inactive": "Inactivo"
-      },
-      "stats": {
-        "totalStructures": "Estructuras Totales",
-        "active": "activos"
-      },
-      "table": {
-        "title": "Todas las Estructuras de Costos",
-        "description": "Ver y gestionar tarifas y estructuras de costos de proveedores",
-        "searchPlaceholder": "Buscar por proveedor, cuenta o propuesta..."
-      },
-      "filters": {
-        "allProviders": "Todos los proveedores",
-        "allMerchants": "Todas las cuentas"
-      },
-      "toasts": {
-        "success": "Éxito",
-        "createSuccess": "Estructura de costos creada exitosamente",
-        "createError": "Error al crear estructura de costos",
-        "updateSuccess": "Estructura de costos actualizada exitosamente",
-        "updateError": "Error al actualizar estructura de costos",
-        "deactivateSuccess": "Estructura de costos desactivada",
-        "deactivateError": "Error al desactivar estructura de costos",
-        "deleteSuccess": "Estructura de costos eliminada exitosamente",
-        "deleteError": "Error al eliminar estructura de costos",
-        "error": "Error"
-      },
-      "confirmations": {
-        "deactivate": "¿Estás seguro de que deseas desactivar esta estructura de costos?",
-        "delete": "¿Estás seguro de que deseas eliminar esta estructura de costos?"
-      }
-    },
     "analytics": {
       "title": "Analíticas",
       "overview": "Resumen",
@@ -2672,61 +2624,111 @@
       "inactive": "Inactivo"
     }
   },
+  "costStructures": {
+    "title": "Estructuras de Costos de Proveedores",
+    "subtitle": "Gestiona las tarifas y costos de proveedores de pago",
+    "addButton": "Agregar Estructura de Costos",
+    "columns": {
+      "providerAccount": "Proveedor / Cuenta",
+      "effectiveFrom": "Vigente Desde",
+      "debit": "Débito",
+      "credit": "Crédito",
+      "amex": "Amex",
+      "international": "Internacional",
+      "status": "Estado",
+      "actions": "Acciones"
+    },
+    "status": {
+      "scheduled": "Programado",
+      "active": "Activo",
+      "inactive": "Inactivo"
+    },
+    "stats": {
+      "totalStructures": "Estructuras Totales",
+      "active": "activos"
+    },
+    "table": {
+      "title": "Todas las Estructuras de Costos",
+      "description": "Ver y gestionar tarifas y estructuras de costos de proveedores",
+      "searchPlaceholder": "Buscar por proveedor, cuenta o propuesta..."
+    },
+    "filters": {
+      "allProviders": "Todos los proveedores",
+      "allMerchants": "Todas las cuentas"
+    },
+    "toasts": {
+      "success": "Éxito",
+      "createSuccess": "Estructura de costos creada exitosamente",
+      "createError": "Error al crear estructura de costos",
+      "updateSuccess": "Estructura de costos actualizada exitosamente",
+      "updateError": "Error al actualizar estructura de costos",
+      "deactivateSuccess": "Estructura de costos desactivada",
+      "deactivateError": "Error al desactivar estructura de costos",
+      "deleteSuccess": "Estructura de costos eliminada exitosamente",
+      "deleteError": "Error al eliminar estructura de costos",
+      "error": "Error"
+    },
+    "confirmations": {
+      "deactivate": "¿Estás seguro de que deseas desactivar esta estructura de costos?",
+      "delete": "¿Estás seguro de que deseas eliminar esta estructura de costos?"
+    }
+  },
   "settlementConfigurations": {
-    "title": "Plazos de Liquidacion",
-    "subtitle": "Define los dias de pago por tipo de tarjeta para cada cuenta comercial",
-    "description": "Configura cuantos dias tardara el cliente en recibir sus fondos segun el tipo de tarjeta",
-    "addButton": "Agregar Configuracion",
+    "title": "Plazos de Liquidación",
+    "subtitle": "Define los días de pago por tipo de tarjeta para cada cuenta comercial",
+    "description": "Configura cuántos días tardará el cliente en recibir sus fondos según el tipo de tarjeta",
+    "addButton": "Agregar Configuración",
     "bulkCreate": "Crear Configuraciones",
     "cardTypes": {
-      "DEBIT": "Debito",
-      "CREDIT": "Credito",
+      "DEBIT": "Débito",
+      "CREDIT": "Crédito",
       "AMEX": "American Express",
       "INTERNATIONAL": "Internacional",
       "OTHER": "Otros"
     },
     "dayTypes": {
-      "BUSINESS_DAYS": "Dias habiles",
-      "CALENDAR_DAYS": "Dias calendario"
+      "BUSINESS_DAYS": "Días hábiles",
+      "CALENDAR_DAYS": "Días calendario"
     },
     "dayTypeDescriptions": {
       "BUSINESS_DAYS": "Excluye fines de semana",
-      "CALENDAR_DAYS": "Incluye todos los dias"
+      "CALENDAR_DAYS": "Incluye todos los días"
     },
     "columns": {
       "merchantAccount": "Cuenta Comercial",
       "cardType": "Tipo de Tarjeta",
-      "settlementDays": "Dias de Liquidacion",
-      "dayType": "Tipo de Dias",
+      "settlementDays": "Días de Liquidación",
+      "dayType": "Tipo de Días",
       "cutoffTime": "Hora de Corte",
       "effectiveFrom": "Vigente Desde",
       "status": "Estado",
       "actions": "Acciones"
     },
     "form": {
-      "title": "Configuracion de Liquidacion",
+      "title": "Configuración de Liquidación",
       "merchantAccount": "Cuenta Comercial",
       "merchantAccountPlaceholder": "Seleccionar cuenta comercial",
       "cardType": "Tipo de Tarjeta",
-      "settlementDays": "Dias de Liquidacion",
-      "settlementDaysHint": "Numero de dias hasta que los fondos esten disponibles",
-      "dayType": "Tipo de Dias",
-      "settlementDayType": "Tipo de Dias",
+      "settlementDays": "Días de Liquidación",
+      "settlementDaysHint": "Número de días hasta que los fondos estén disponibles",
+      "dayType": "Tipo de Días",
+      "settlementDayType": "Tipo de Días",
       "cutoffTime": "Hora de Corte",
-      "cutoffTimeHint": "Hora limite para considerar transacciones del dia",
+      "cutoffTimeHint": "Hora límite para considerar transacciones del día",
       "cutoffTimezone": "Zona Horaria",
       "effectiveFrom": "Vigente Desde",
       "notes": "Notas",
-      "notesPlaceholder": "Notas opcionales sobre esta configuracion..."
+      "notesPlaceholder": "Notas opcionales sobre esta configuración..."
     },
     "wizard": {
-      "title": "Plazos de Liquidacion",
-      "description": "Define cuantos dias tardara el cliente en recibir sus fondos",
-      "daysLabel": "dias",
-      "dayLabel": "dia",
-      "hint": "Estos plazos se mostraran al cliente en su saldo disponible"
+      "title": "Plazos de Liquidación",
+      "description": "Define cuántos días tardará el cliente en recibir sus fondos",
+      "daysLabel": "días",
+      "dayLabel": "día",
+      "hint": "Estos plazos se mostrarán al cliente en su saldo disponible"
     },
     "status": {
+      "scheduled": "Programado",
       "active": "Activo",
       "expired": "Expirado",
       "pending": "Pendiente"
@@ -2738,7 +2740,7 @@
     },
     "empty": {
       "title": "Sin configuraciones",
-      "description": "No hay configuraciones de liquidacion. Crea una para definir los plazos de pago."
+      "description": "No hay configuraciones de liquidación. Crea una para definir los plazos de pago."
     },
     "filters": {
       "allMerchants": "Todas las cuentas",
@@ -2746,22 +2748,22 @@
       "searchPlaceholder": "Buscar por cuenta comercial..."
     },
     "toasts": {
-      "success": "Exito",
-      "createSuccess": "Configuracion creada exitosamente",
-      "createError": "Error al crear configuracion",
-      "updateSuccess": "Configuracion actualizada exitosamente",
-      "updateError": "Error al actualizar configuracion",
-      "deleteSuccess": "Configuracion eliminada exitosamente",
-      "deleteError": "Error al eliminar configuracion",
+      "success": "Éxito",
+      "createSuccess": "Configuración creada exitosamente",
+      "createError": "Error al crear configuración",
+      "updateSuccess": "Configuración actualizada exitosamente",
+      "updateError": "Error al actualizar configuración",
+      "deleteSuccess": "Configuración eliminada exitosamente",
+      "deleteError": "Error al eliminar configuración",
       "bulkCreateSuccess": "{{count}} configuraciones creadas exitosamente",
       "bulkCreateError": "Error al crear configuraciones"
     },
     "confirmations": {
-      "delete": "Estas seguro de que deseas eliminar esta configuracion de liquidacion?"
+      "delete": "¿Estás seguro de que deseas eliminar esta configuración de liquidación?"
     },
     "merchantsWithoutConfig": {
-      "title": "Cuentas sin Configuracion",
-      "description": "Las siguientes cuentas comerciales no tienen configuracion de liquidacion",
+      "title": "Cuentas sin Configuración",
+      "description": "Las siguientes cuentas comerciales no tienen configuración de liquidación",
       "configure": "Configurar"
     }
   },

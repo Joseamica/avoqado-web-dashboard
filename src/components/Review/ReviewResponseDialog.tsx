@@ -7,6 +7,7 @@ import { Loader2, RefreshCw, Sparkles, ThumbsDown, ThumbsUp } from 'lucide-react
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { generateReviewResponse, submitReviewResponse } from '@/services/reviewResponse.service'
+import { motivoParaAviso } from '@/utils/apiError'
 
 interface Review {
   id: string
@@ -47,7 +48,7 @@ export function ReviewResponseDialog({ review, open, onOpenChange }: ReviewRespo
       toast({
         variant: 'destructive',
         title: t('responseDialog.errors.generateFailed'),
-        description: error.message,
+        description: motivoParaAviso(error),
       })
     },
   })
@@ -68,7 +69,7 @@ export function ReviewResponseDialog({ review, open, onOpenChange }: ReviewRespo
       toast({
         variant: 'destructive',
         title: t('responseDialog.errors.submitFailed'),
-        description: error.message,
+        description: motivoParaAviso(error),
       })
     },
   })
