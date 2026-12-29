@@ -1,0 +1,299 @@
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useRef, useState } from 'react'
+import { z } from 'zod'
+import { AvisoDeCarga, BotonReintentar } from '@/components/AvisoDeCarga'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { useAccess } from '@/hooks/use-access'
+import { useDebounce } from '@/hooks/useDebounce'
+import { falloDeCarga } from '@/lib/falloDeCarga'
+import customerService from '@/services/customer.service'
+import type { PaymentLinkCustomer } from '@/services/paymentLink.service'
+import { CountryCodePicker, DEFAULT_COUNTRY, type Country } from '@/pages/PaymentLinks/CountryCodePicker'
+import { customerPhoneNumber } from '@/pages/PaymentLinks/stored-customer-phone'
+
+interface Props {
+  venueId: string
+  selected: PaymentLinkCustomer | null
+  onChange: (customer: PaymentLinkCustomer | null) => void
+  readOnly?: boolean
+  onBusyChange: (busy: boolean) => void
+  /** Los textos los pone cada pantalla: aquí sólo se pide su llave (`search`, `new`, `chooseExisting`…). */
+  texto: (llave: string, datos?: Record<string, unknown>) => string
+  /** `<idPrefix>-search`, `-name`, `-email` y `-phone`. */
+  idPrefix: string
+  /** `data-tour`: `<tour>-search`, `-new`, `-create`, `-name`, `-email`, `-phone` y `-save`. */
+  tour: string
+}
+
+/**
+ * Buscar un cliente o darlo de alta ahí mismo: en un encargo y en una liga de pago. Un alta que se cortó no se repite a ciegas: se busca, y sólo se
+ * elige si hay una única ficha con justo esos datos.
+ */
+export function ClienteDelEncargo({ venueId, selected, onChange, readOnly, onBusyChange, texto, idPrefix, tour }: Props) {
+  const { can } = useAccess()
+  const queryClient = useQueryClient()
+  const canRead = can('customers:read')
+  const canCreate = canRead && can('customers:create')
+  const [search, setSearch] = useState('')
+  const debouncedSearch = useDebounce(search, 300)
+  const [page, setPage] = useState(1)
+  const [newCustomer, setNewCustomer] = useState(false)
+  const [name, setName] = useState('')
+  const [email, setEmail] = useState('')
+  const [phone, setPhone] = useState('')
+  const [country, setCountry] = useState<Country>(DEFAULT_COUNTRY)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const inFlight = useRef(false)
+  const alive = useRef(true)
+  useEffect(() => {
+    alive.current = true
+    return () => {
+      alive.current = false
+    }
+  }, [])
+
+  const customers = useQuery({
+    queryKey: ['customers', venueId, 'payment-link-picker', debouncedSearch, page],
+    queryFn: () => customerService.getCustomers(venueId, { page, pageSize: 20, search: debouncedSearch }),
+    enabled: !!venueId && canRead && !readOnly,
+    placeholderData: keepPreviousData,
+    staleTime: 30_000,
+    retry: 1,
+    refetchOnWindowFocus: false,
+  })
+
+  async function saveCustomer() {
+    if (inFlight.current || !canCreate) return
+    const fullPhone = phone.trim() ? customerPhoneNumber(phone, country) : null
+    const data = {
+      ...(name.trim() ? { firstName: name.trim() } : {}),
+      ...(email.trim() ? { email: email.trim().toLowerCase() } : {}),
+      ...(fullPhone ? { phone: fullPhone } : {}),
+    }
+    if (
+      (!data.email && !data.phone) ||
+      (data.email && !z.string().email().safeParse(data.email).success) ||
+      (phone.trim() && !fullPhone) ||
+      name.trim().length > 50
+    ) {
+      setError('invalidContact')
+      return
+    }
+    inFlight.current = true
+    setBusy(true)
+    onBusyChange(true)
+    setError('')
+    try {
+      const result = await customerService.createCustomer(venueId, data)
+      queryClient.invalidateQueries({ queryKey: ['customers', venueId] })
+      queryClient.invalidateQueries({ queryKey: ['customers-pending-balance-count', venueId] })
+      if (!alive.current) return
+      onChange(result.customer)
+      setNewCustomer(false)
+    } catch (err) {
+      if (!alive.current) return
+      const status = (err as { response?: { status?: number } }).response?.status
+      if (status === undefined || status === 400 || status === 409) {
+        try {
+          const matches = await customerService.getCustomers(venueId, { page: 1, pageSize: 20, search: data.email || data.phone })
+          if (!alive.current) return
+          const exact = matches.data.filter(
+            c =>
+              c.active === true &&
+              (!data.email || c.email?.trim().toLowerCase() === data.email) &&
+              (!data.phone || c.phone?.replace(/\D/g, '') === data.phone.replace(/\D/g, '')),
+          )
+          // A truncated page cannot prove uniqueness. Ask the operator instead.
+          if (exact.length === 1 && !matches.meta.searchCapped && matches.meta.totalCount <= matches.data.length) {
+            onChange(exact[0])
+            setNewCustomer(false)
+            return
+          }
+          setSearch(data.email || data.phone || '')
+          setPage(1)
+          setError('chooseExisting')
+        } catch {
+          if (alive.current) setError('createFailed')
+        }
+      } else {
+        setError('createFailed')
+      }
+    } finally {
+      inFlight.current = false
+      if (alive.current) {
+        setBusy(false)
+        onBusyChange(false)
+      }
+    }
+  }
+
+  if (!canRead) return <p className="text-sm text-muted-foreground">{texto('noReadPermission')}</p>
+  return (
+    <>
+      {selected && (
+        <div className="space-y-1 rounded-lg bg-muted p-3" data-testid="selected-customer">
+          <p className="font-medium">
+            {[selected.firstName, selected.lastName].filter(Boolean).join(' ') || selected.email || selected.phone}
+          </p>
+          <p className="text-sm text-muted-foreground">{[selected.email, selected.phone].filter(Boolean).join(' · ')}</p>
+          {!readOnly && (
+            <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => onChange(null)}>
+              {texto('remove')}
+            </Button>
+          )}
+        </div>
+      )}
+      {readOnly ? (
+        <p className="text-sm text-muted-foreground">{texto(selected ? 'readOnly' : 'none')}</p>
+      ) : (
+        <>
+          <div className="space-y-2">
+            <Label htmlFor={`${idPrefix}-search`}>{texto('search')}</Label>
+            <Input
+              id={`${idPrefix}-search`}
+              data-tour={`${tour}-search`}
+              disabled={busy}
+              value={search}
+              onChange={e => {
+                setSearch(e.target.value)
+                setPage(1)
+              }}
+              className="h-12 text-base"
+            />
+          </div>
+          <div aria-live="polite" aria-busy={customers.isFetching} className="space-y-2">
+            {customers.data === undefined && falloDeCarga(customers) ? (
+              <div role="alert">
+                <p>{texto('loadFailed')}</p>
+                <BotonReintentar query={customers} />
+              </div>
+            ) : customers.data === undefined ? (
+              <p>{texto('loading')}</p>
+            ) : (
+              <>
+                <AvisoDeCarga query={customers} hayDatos />
+                {customers.data?.data.length === 0 && (
+                  <p className="text-sm text-muted-foreground">{texto(debouncedSearch ? 'noResults' : 'empty')}</p>
+                )}
+                <div className="max-h-56 space-y-2 overflow-y-auto">
+                  {customers.data?.data.map(customer => (
+                    <Button
+                      key={customer.id}
+                      type="button"
+                      variant="outline"
+                      className="h-auto w-full justify-start whitespace-normal p-3 text-left"
+                      disabled={busy || customer.active !== true || customers.isPlaceholderData}
+                      aria-pressed={selected?.id === customer.id}
+                      onClick={() => {
+                        onChange(customer)
+                        setError('')
+                        setNewCustomer(false)
+                      }}
+                    >
+                      <span>
+                        <span className="block font-medium">
+                          {[customer.firstName, customer.lastName].filter(Boolean).join(' ') || customer.email || customer.phone}
+                        </span>
+                        <span className="block text-xs text-muted-foreground">
+                          {[customer.email, customer.phone].filter(Boolean).join(' · ')}
+                          {customer.active !== true && ` · ${texto('inactive')}`}
+                        </span>
+                      </span>
+                    </Button>
+                  ))}
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                  <span>
+                    {texto('total', {
+                      count: customers.data?.meta.totalMatches ?? customers.data?.meta.totalCount ?? 0,
+                      page,
+                      pages: Math.max(1, customers.data?.meta.totalPages ?? 1),
+                    })}
+                  </span>
+                  <div className="flex gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={busy || page <= 1 || customers.isFetching}
+                      onClick={() => setPage(p => p - 1)}
+                    >
+                      {texto('previous')}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={busy || !customers.data?.meta.hasNextPage || customers.isFetching}
+                      onClick={() => setPage(p => p + 1)}
+                    >
+                      {texto('next')}
+                    </Button>
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+          {customers.data?.meta.searchCapped && (
+            <p className="text-sm text-muted-foreground">{texto('searchCapped', { count: customers.data.meta.totalCount })}</p>
+          )}
+          {canCreate ? (
+            <Button type="button" variant="outline" data-tour={`${tour}-new`} disabled={busy} onClick={() => setNewCustomer(!newCustomer)}>
+              {texto(newCustomer ? 'cancelNew' : 'new')}
+            </Button>
+          ) : (
+            <p className="text-sm text-muted-foreground">{texto('noCreatePermission')}</p>
+          )}
+          {newCustomer && (
+            <fieldset disabled={busy} className="space-y-3" data-tour={`${tour}-create`}>
+              <div>
+                <Label htmlFor={`${idPrefix}-name`}>{texto('name')}</Label>
+                <Input
+                  id={`${idPrefix}-name`}
+                  data-tour={`${tour}-name`}
+                  maxLength={50}
+                  value={name}
+                  onChange={e => setName(e.target.value)}
+                />
+              </div>
+              <div>
+                <Label htmlFor={`${idPrefix}-email`}>{texto('email')}</Label>
+                <Input
+                  id={`${idPrefix}-email`}
+                  data-tour={`${tour}-email`}
+                  type="email"
+                  value={email}
+                  onChange={e => setEmail(e.target.value)}
+                />
+              </div>
+              <div>
+                <Label htmlFor={`${idPrefix}-phone`}>{texto('phone')}</Label>
+                <div className="flex gap-2">
+                  <CountryCodePicker value={country} onChange={setCountry} disabled={busy} />
+                  <Input
+                    id={`${idPrefix}-phone`}
+                    data-tour={`${tour}-phone`}
+                    type="tel"
+                    value={phone}
+                    onChange={e => setPhone(e.target.value)}
+                  />
+                </div>
+              </div>
+              <Button type="button" data-tour={`${tour}-save`} onClick={saveCustomer} disabled={busy}>
+                {texto(busy ? 'saving' : 'save')}
+              </Button>
+            </fieldset>
+          )}
+          {error && (
+            <p role="alert" className="text-sm text-destructive">
+              {texto(error)}
+            </p>
+          )}
+        </>
+      )}
+    </>
+  )
+}
