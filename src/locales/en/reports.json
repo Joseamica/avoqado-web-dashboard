@@ -1461,6 +1461,7 @@
       "baseGasolina": "VAT base",
       "ivaNoCuadra": "At {{tasa}}% the VAT would be {{importe}}. If part of it was bought at another rate, choose “Several rates”.",
       "ivaNoCuadraDos": "With those purchases the VAT would be {{al16}} at 16% and {{al8}} at 8%.",
+      "asiViene": "That’s what my invoice says",
       "ivaNoCuadraVarias": "With those purchases the VAT would be {{importe}}.",
       "subtotal": "Subtotal",
       "descuento": "Discount",

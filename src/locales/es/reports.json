@@ -1461,6 +1461,7 @@
       "baseGasolina": "Base del IVA",
       "ivaNoCuadra": "Al {{tasa}} % serían {{importe}} de IVA. Si una parte fue a otra tasa, elige «Varias tasas».",
       "ivaNoCuadraDos": "Con esas compras serían {{al16}} al 16 % y {{al8}} al 8 %.",
+      "asiViene": "Así viene en mi factura",
       "ivaNoCuadraVarias": "Con esas compras serían {{importe}} de IVA.",
       "subtotal": "Subtotal",
       "descuento": "Descuento",
