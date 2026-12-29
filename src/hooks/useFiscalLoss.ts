@@ -18,7 +18,7 @@ export function useFiscalLoss(options?: { enabled?: boolean }) {
 }
 
 /** Alta/actualización del saldo. Vuelve a pedir el ISR (lo resta a la utilidad del régimen general). Igual que `useSetSalesRetention`. */
-export function useSetFiscalLoss(alTerminar: (seGuardo: boolean) => void) {
+export function useSetFiscalLoss(alTerminar: (error: unknown) => void) {
   const { venueId } = useCurrentVenue()
   const qc = useQueryClient()
   const mutationKey = ['guardarPerdidas', venueId]
@@ -29,7 +29,7 @@ export function useSetFiscalLoss(alTerminar: (seGuardo: boolean) => void) {
       marcarViejas(qc, { queryKey: fiscalLossKeys.all }, { queryKey: isrKeys.all })
       // Lo que contestó el SERVIDOR ya es la lectura nueva: al regresar con internet lento no se edita sobre el saldo de antes.
       if (guardada) qc.setQueryData(fiscalLossKeys.byVenue(venueId), guardada)
-      alTerminar(!error)
+      alTerminar(error)
     },
   })
   // Cuenta también el guardado de la tarjeta de la que salió, y el segundo clic de un doble clic no sale.

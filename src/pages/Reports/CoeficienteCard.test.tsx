@@ -23,6 +23,7 @@ const coef = () => screen.getByLabelText('isr.coeficiente.coefLabel') as HTMLInp
 let responde: { bien: (x: unknown) => void; mal: (x: unknown) => void }
 beforeEach(() => {
   avisos.length = 0
+  vi.mocked(setProfitCoefficient).mockReset()
   vi.mocked(getProfitCoefficient).mockResolvedValue({ coeficiente: 0.1, desde: '2026-01', ptuPagadaCents: 0 } as never)
   vi.mocked(setProfitCoefficient).mockImplementation(() => new Promise((bien, mal) => (responde = { bien, mal })) as never)
 })
@@ -41,7 +42,8 @@ async function guarda(sale: boolean) {
   await act(async () => void fireEvent.click(screen.getByRole('button', { name: /isr\.coeficiente\.save/ })))
   if (sale) pantalla.rerender(tarjeta('2026-08'))
 }
-const rechazo = { response: { data: { message: 'El coeficiente debe ser menor a 10,000.' } } }
+const rechazo = { response: { status: 400, data: { message: 'El coeficiente debe ser menor a 10,000.' } } }
+const perdida = { response: { status: 503, data: { code: 'GUARDADO_POR_CONFIRMAR', message: 'No pudimos confirmar si se guardó.' } } }
 
 it.each([
   ['sigue en la pantalla', false],
@@ -55,6 +57,28 @@ it.each([
     ]),
   )
   if (!sale) expect(coef()).toHaveValue(0.2) // lo escrito no se pierde
+})
+
+it('🔴 se pierde la respuesta: dice que no se sabe, no que falló, y vuelve a leer lo guardado', async () => {
+  await guarda(false)
+  const lecturas = vi.mocked(getProfitCoefficient).mock.calls.length
+  await act(async () => responde.mal(perdida))
+  await waitFor(() =>
+    expect(avisos).toEqual([
+      { title: 'isr.coeficiente.unconfirmed julio de 2026', description: perdida.response.data.message, variant: 'destructive' },
+    ]),
+  )
+  expect(vi.mocked(getProfitCoefficient).mock.calls.length).toBeGreaterThan(lecturas)
+  expect(coef()).toHaveValue(0.2)
+})
+
+it('🔴 el segundo clic llega cuando el SERVIDOR ya contestó: no guarda otra vez', async () => {
+  await guarda(false)
+  vi.mocked(getProfitCoefficient).mockReturnValue(new Promise(() => {})) // la lectura nueva todavía no llega
+  await act(async () => responde.bien({ coeficiente: 0.2, desde: '2026-07', ptuPagadaCents: 0, capturadoEnEsteMes: true }))
+  await waitFor(() => expect(avisos).toHaveLength(1))
+  await act(async () => void fireEvent.click(screen.getByRole('button', { name: /isr\.coeficiente\.save/ })))
+  expect(setProfitCoefficient).toHaveBeenCalledTimes(1)
 })
 
 it.each([

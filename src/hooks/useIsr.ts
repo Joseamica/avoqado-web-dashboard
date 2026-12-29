@@ -65,11 +65,13 @@ export function useSetProfitCoefficient(alTerminar: (error: unknown) => void) {
   return useMutation({
     mutationKey: guardadoDelCoeficiente(venueId),
     mutationFn: (input: { period: string; coeficiente: number; ptuPagadaCents?: number }) => setProfitCoefficient(venueId!, input),
-    onSuccess: () => {
+    // También si falla: se pudo perder sólo la respuesta.
+    onSettled: (guardado, error, { period }) => {
+      if (guardado) qc.setQueryData(profitCoefficientKeys.byPeriod(venueId, period), guardado)
       qc.invalidateQueries({ queryKey: profitCoefficientKeys.all })
       qc.invalidateQueries({ queryKey: isrKeys.all })
+      alTerminar(error)
     },
-    onSettled: (_guardado, error) => alTerminar(error),
   })
 }
 

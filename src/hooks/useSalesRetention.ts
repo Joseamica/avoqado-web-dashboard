@@ -31,9 +31,9 @@ export function useSalesRetention(period: string, options?: { enabled?: boolean 
 
 /**
  * Alta/actualización de la retención del periodo. Vuelve a pedir ISR e IVA en flujo (ambos la restan). `alTerminar` se llama aunque la tarjeta ya
- * no esté: quien salió mientras se guardaba también se entera de que no se guardó.
+ * no esté, con el error si no se guardó: quien salió mientras se guardaba también se entera.
  */
-export function useSetSalesRetention(period: string, alTerminar: (seGuardo: boolean) => void) {
+export function useSetSalesRetention(period: string, alTerminar: (error: unknown) => void) {
   const { venueId } = useCurrentVenue()
   const qc = useQueryClient()
   const mutationKey = ['guardarRetencion', venueId, period]
@@ -46,7 +46,7 @@ export function useSetSalesRetention(period: string, alTerminar: (seGuardo: bool
       marcarViejas(qc, { queryKey: salesRetentionKeys.all }, { queryKey: isrKeys.all }, { queryKey: ivaCashflowKeys.all })
       // Lo que contestó el SERVIDOR ya es la lectura nueva: la tarjeta no se espera a pedirla. Después de marcar, que cancela la que venía en camino.
       if (guardada) qc.setQueryData(salesRetentionKeys.byPeriod(venueId, period), guardada)
-      alTerminar(!error)
+      alTerminar(error)
     },
   })
   return {
