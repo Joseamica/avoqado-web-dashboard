@@ -111,6 +111,30 @@ describe('CashBasisVat · el error del mes y la línea de las devoluciones (Code
   })
 })
 
+describe('CashBasisVat · el IVA que le retuvieron sus clientes (hz:45f9fb9c:D2)', () => {
+  const renglon = (retencionesCents: number | null) => {
+    vi.mocked(useDiot).mockReturnValue({ data: undefined, isLoading: false, isError: false } as never)
+    vi.mocked(useIvaCashflow).mockReturnValue({
+      isLoading: false,
+      isError: false,
+      error: null,
+      data: { needsFiscalSetup: false, retencionesCents },
+    } as never)
+    pantalla()
+    return screen.getByText('cashBasisVat.retenciones').closest('.justify-between')
+  }
+
+  it('🔴 si se capturó, sale su importe: ya se restó del IVA a pagar', () => {
+    expect(renglon(1_234_00)).toHaveTextContent('$1,234.00')
+    expect(screen.queryByText('cashBasisVat.sinCapturar')).not.toBeInTheDocument()
+  })
+
+  it('si no se ha capturado lo dice, y no enseña $0.00', () => {
+    expect(renglon(null)).toHaveTextContent('—')
+    expect(screen.getByText('cashBasisVat.sinCapturar')).toBeInTheDocument()
+  })
+})
+
 describe('CashBasisVat · DIOT: lo pagado que no se acredita (hz:5c5a6715:D1)', () => {
   const fila = {
     proveedorRfc: 'CACO850101AB1',

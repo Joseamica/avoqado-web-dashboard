@@ -42,7 +42,7 @@ const SAMPLE_DIOT: DiotResponse = {
   cuadraConIvaFlujo: true,
 }
 
-/** Una fila monto. `pending` muestra el placeholder honesto (— sin datos, Fase 2). */
+/** Una fila monto. `pending` muestra el placeholder honesto (— sin datos). */
 function Row({ label, cents, hint, strong, pending, badge }: { label: string; cents?: number | null; hint?: string; strong?: boolean; pending?: boolean; badge?: string }) {
   return (
     <div className="flex items-start justify-between gap-3 py-1">
@@ -163,7 +163,13 @@ function CashBasisVatInner() {
                 {(data?.ivaRetenidoTercerosCents ?? 0) > 0 && (
                   <Row label={t('cashBasisVat.ivaRetenidoTerceros')} cents={data?.ivaRetenidoTercerosCents} hint={t('cashBasisVat.ivaRetenidoTercerosHint')} />
                 )}
-                <Row label={t('cashBasisVat.retenciones')} pending badge={t('cashBasisVat.fase2')} hint={t('cashBasisVat.retencionesHint')} />
+                <Row
+                  label={t('cashBasisVat.retenciones')}
+                  cents={data?.retencionesCents}
+                  pending={data?.retencionesCents == null}
+                  badge={data?.retencionesCents == null ? t('cashBasisVat.sinCapturar') : undefined}
+                  hint={t('cashBasisVat.retencionesHint')}
+                />
 
                 <Row label={t('cashBasisVat.ivaAPagar')} cents={data?.ivaAPagarPreliminarCents} strong hint={t('cashBasisVat.ivaAPagarHint')} />
                 {(data?.saldoAFavorDelPeriodoCents ?? 0) > 0 && (
@@ -270,7 +276,7 @@ function CashBasisVatInner() {
 
 /**
  * IVA en flujo de efectivo · DIOT — resumen HONESTO del IVA trasladado cobrado del contribuyente.
- * Gated PREMIUM (FeatureGate CFDI). Lado ventas computable hoy; acreditable/DIOT = Fase 2 (placeholders, no 0).
+ * Gated PREMIUM (FeatureGate CFDI). Lo que nadie ha capturado sale como «—», nunca como $0.00.
  */
 export default function CashBasisVat() {
   return (
