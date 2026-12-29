@@ -90,12 +90,9 @@ export function useGenerateExpensePolicies() {
 
   return useMutation({
     mutationFn: (period?: string) => generateExpensePolicies(venueId!, period),
-    // También con error: unas pólizas pudieron salir y otras no.
-    onSettled: () => {
+    onSuccess: r => {
       queryClient.invalidateQueries({ queryKey: expenseKeys.all })
       queryClient.invalidateQueries({ queryKey: ['journal'] })
-    },
-    onSuccess: r => {
       if (r.missingMappings.length > 0) {
         toast({ title: t('expenses.toast.generateMapping'), description: r.missingMappings.join(', '), variant: 'destructive' })
       } else if (r.posted === 0) {
@@ -105,6 +102,9 @@ export function useGenerateExpensePolicies() {
       }
     },
     onError: (err: any) => {
+      // Unas pólizas pudieron salir y otras no.
+      queryClient.invalidateQueries({ queryKey: expenseKeys.all })
+      queryClient.invalidateQueries({ queryKey: ['journal'] })
       toast({ title: t('expenses.toast.generateError'), description: err?.response?.data?.message ?? err?.message ?? '', variant: 'destructive' })
     },
   })
