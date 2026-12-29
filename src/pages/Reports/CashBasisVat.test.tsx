@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useIvaCashflow } from '@/hooks/useIvaCashflow'
 import CashBasisVat from './CashBasisVat'
+import { useDiot } from '@/hooks/useExpenses'
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -24,7 +25,7 @@ vi.mock('@/hooks/use-tier-feature-access', () => ({
 // B4: el cartel del FeatureGate lee la oferta vigente (usePlanOffer); aquí hay acceso y no se pinta: se simula sin red ni QueryClient.
 vi.mock('@/hooks/usePlanOffer', () => ({ usePlanOffer: () => ({ estado: 'cargando' }), useNombreDelPlan: () => 'Premium' }))
 vi.mock('@/hooks/use-feature-price', () => ({ useFeaturePrice: () => ({ price: null, canSeePrices: false, canPurchase: false }) }))
-vi.mock('@/hooks/useExpenses', () => ({ useDiot: () => ({ data: undefined, isLoading: false, isError: false }) }))
+vi.mock('@/hooks/useExpenses', () => ({ useDiot: vi.fn() }))
 
 const pantalla = () =>
   render(
@@ -38,6 +39,7 @@ describe('CashBasisVat · el error del mes y la línea de las devoluciones (Code
   // devolvería el doble y, en el hook, su promesa rechazada tumbaba la prueba después de pasar.
   beforeEach(() => {
     vi.mocked(useIvaCashflow).mockReset()
+    vi.mocked(useDiot).mockReturnValue({ data: undefined, isLoading: false, isError: false } as never)
   })
 
   it('🔴 REPORT_TIMEOUT: el texto propio de la pantalla mensual, no «elige un rango más corto»', () => {
@@ -106,5 +108,52 @@ describe('CashBasisVat · el error del mes y la línea de las devoluciones (Code
     } as never)
     pantalla()
     expect(screen.getByText('accountingError.mesNoCalculado')).toBeInTheDocument()
+  })
+})
+
+describe('CashBasisVat · DIOT: lo pagado que no se acredita (hz:5c5a6715:D1)', () => {
+  const fila = {
+    proveedorRfc: 'CACO850101AB1',
+    proveedorNombre: 'Café del Centro SA',
+    tipoTercero: 'NACIONAL',
+    tipoTerceroCodigo: '04',
+    ivaAcreditableCents: 16000,
+    comprobantes: 1,
+  }
+  const conDiot = (rows: object[], totals: object) => {
+    vi.mocked(useIvaCashflow).mockReturnValue({ isLoading: false, isError: false, error: null, data: { needsFiscalSetup: false } } as never)
+    vi.mocked(useDiot).mockReturnValue({
+      isLoading: false,
+      isError: false,
+      data: { needsFiscalSetup: false, rows, totals: { proveedores: rows.length, ...totals }, cuadraConIvaFlujo: true },
+    } as never)
+    pantalla()
+  }
+
+  it('🔴 enseña cuánto no se acredita, por proveedor y en total, y no lo suma al acreditable', () => {
+    conDiot(
+      [
+        { ...fila, ivaNoAcreditableCents: 0 },
+        { ...fila, proveedorRfc: 'PEPJ800101XY9', proveedorNombre: 'Ferretería Pérez', ivaAcreditableCents: 0, ivaNoAcreditableCents: 40000 },
+      ],
+      { ivaAcreditableCents: 16000, ivaNoAcreditableCents: 40000 },
+    )
+    expect(screen.getByRole('columnheader', { name: 'cashBasisVat.diotIvaNoAcred' })).toBeInTheDocument()
+    const ferreteria = screen.getByRole('row', { name: /Ferretería Pérez/ })
+    expect(ferreteria).toHaveTextContent('$0.00')
+    expect(ferreteria).toHaveTextContent('$400.00')
+    expect(screen.getByText('cashBasisVat.diotTotal').parentElement).toHaveTextContent('$160.00')
+    expect(screen.getByText('cashBasisVat.diotTotalNoAcred').closest('.justify-between')).toHaveTextContent('$400.00')
+    expect(screen.getByText('cashBasisVat.diotNoAcredHint')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['no hay nada que no se acredite', { ivaNoAcreditableCents: 0 }],
+    ['el SERVIDOR todavía no manda el dato', {}],
+  ])('la tarjeta queda como siempre si %s', (_caso, extra) => {
+    conDiot([{ ...fila, ...extra }], { ivaAcreditableCents: 16000, ...extra })
+    expect(screen.getByText('Café del Centro SA')).toBeInTheDocument()
+    expect(screen.queryByText('cashBasisVat.diotIvaNoAcred')).not.toBeInTheDocument()
+    expect(screen.queryByText('cashBasisVat.diotTotalNoAcred')).not.toBeInTheDocument()
   })
 })

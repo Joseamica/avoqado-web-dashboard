@@ -70,6 +70,7 @@ function CashBasisVatInner() {
   const data = hasAccess ? query.data : SAMPLE
   const diot = hasAccess ? diotQuery.data : SAMPLE_DIOT
   const needsFiscalSetup = hasAccess && query.data?.needsFiscalSetup
+  const hayNoAcreditable = (diot?.totals.ivaNoAcreditableCents ?? 0) > 0
 
   return (
     <div className="p-4 space-y-5 bg-background">
@@ -202,20 +203,24 @@ function CashBasisVatInner() {
                       <table className="w-full text-xs">
                         <thead>
                           <tr className="text-left text-muted-foreground">
-                            <th className="py-1 pr-2 font-normal">{t('cashBasisVat.diotProvider')}</th>
-                            <th className="py-1 px-2 text-center font-normal">{t('cashBasisVat.diotTipo')}</th>
-                            <th className="py-1 pl-2 text-right font-normal">{t('cashBasisVat.diotIvaAcred')}</th>
+                            <th className="py-1 pr-1 sm:pr-2 font-normal">{t('cashBasisVat.diotProvider')}</th>
+                            <th className="py-1 px-1 sm:px-2 text-center font-normal">{t('cashBasisVat.diotTipo')}</th>
+                            <th className="py-1 pl-1 sm:pl-2 text-right font-normal">{t('cashBasisVat.diotIvaAcred')}</th>
+                            {hayNoAcreditable && <th className="py-1 pl-1 sm:pl-2 text-right font-normal">{t('cashBasisVat.diotIvaNoAcred')}</th>}
                           </tr>
                         </thead>
                         <tbody>
                           {diot.rows.map(r => (
                             <tr key={`${r.proveedorRfc}-${r.tipoTercero}`} className="border-t border-input/40">
-                              <td className="py-1 pr-2">
+                              <td className="py-1 pr-1 sm:pr-2">
                                 <div className="text-foreground">{r.proveedorNombre}</div>
                                 <div className="font-mono text-[10px] text-muted-foreground">{r.proveedorRfc}</div>
                               </td>
-                              <td className="py-1 px-2 text-center text-muted-foreground">{r.tipoTerceroCodigo}</td>
-                              <td className="py-1 pl-2 text-right tabular-nums text-foreground">{Currency(r.ivaAcreditableCents, true)}</td>
+                              <td className="py-1 px-1 sm:px-2 text-center text-muted-foreground">{r.tipoTerceroCodigo}</td>
+                              <td className="py-1 pl-1 sm:pl-2 text-right tabular-nums text-foreground">{Currency(r.ivaAcreditableCents, true)}</td>
+                              {hayNoAcreditable && (
+                                <td className="py-1 pl-1 sm:pl-2 text-right tabular-nums text-foreground">{Currency(r.ivaNoAcreditableCents ?? 0, true)}</td>
+                              )}
                             </tr>
                           ))}
                         </tbody>
@@ -225,6 +230,9 @@ function CashBasisVatInner() {
                       <span className="font-medium text-foreground">{t('cashBasisVat.diotTotal')}</span>
                       <span className="font-semibold tabular-nums text-foreground">{Currency(diot.totals.ivaAcreditableCents, true)}</span>
                     </div>
+                    {hayNoAcreditable && (
+                      <Row label={t('cashBasisVat.diotTotalNoAcred')} cents={diot.totals.ivaNoAcreditableCents} hint={t('cashBasisVat.diotNoAcredHint')} />
+                    )}
                     {!diot.cuadraConIvaFlujo && (
                       <p className="text-[11px] text-amber-600 dark:text-amber-400">{t('cashBasisVat.diotMismatch')}</p>
                     )}
