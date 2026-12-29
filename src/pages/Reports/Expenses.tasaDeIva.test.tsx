@@ -92,9 +92,9 @@ describe('Registrar gasto · a qué tasa se compró', () => {
   })
 
   it.each([
-    [/^0 %/, { iva0BaseCents: 1000_00, exentoBaseCents: 0 }],
-    [/^Exento/, { iva0BaseCents: 0, exentoBaseCents: 1000_00 }],
-    [/^No causa IVA/, { iva0BaseCents: 0, exentoBaseCents: 0 }],
+    [/^0 %/, { iva0BaseCents: 1000_00, exentoBaseCents: 0, noObjetoBaseCents: 0 }],
+    [/^Exento/, { iva0BaseCents: 0, exentoBaseCents: 1000_00, noObjetoBaseCents: 0 }],
+    [/^No causa IVA/, { iva0BaseCents: 0, exentoBaseCents: 0, noObjetoBaseCents: 1000_00 }],
   ])('sin IVA dice por qué: %s', async (opcion, bases) => {
     const user = await abrir('1000')
     await elegir(user, 'Tasa de IVA', opcion)
@@ -127,6 +127,7 @@ describe('Registrar gasto · a qué tasa se compró', () => {
     await user.type(campo('Compra al 16 %'), '86.21')
     expect(campo('IVA')).toHaveValue(13.79)
     expect(screen.getByText(/por repartir/)).toHaveTextContent('$50.00')
+    expect(guardar()).toBeDisabled() // no se supone que lo que falta no causa IVA: se dice
     await user.type(campo('Compra al 0 %'), '50')
     expect(screen.queryByText(/por repartir/)).not.toBeInTheDocument()
     await user.click(guardar())
@@ -140,15 +141,66 @@ describe('Registrar gasto · a qué tasa se compró', () => {
     })
   })
 
-  it('🔴 gasolina: no inventa el IVA, pide el de la factura', async () => {
+  it('con 16 % y 8 % en la misma factura pide también el IVA al 8 %', async () => {
+    const user = await abrir('585')
+    await elegir(user, 'Tasa de IVA', 'Varias tasas')
+    await user.type(campo('Compra al 16 %'), '195')
+    expect(screen.queryByLabelText('IVA al 8 %')).not.toBeInTheDocument()
+    await user.type(campo('Compra al 8 %'), '390')
+    expect(campo('IVA')).toHaveValue(62.4)
+    expect(campo('IVA al 8 %')).toHaveValue(31.2)
+    await user.clear(campo('IVA'))
+    await user.type(campo('IVA'), '61.20')
+    await user.clear(campo('IVA al 8 %'))
+    await user.type(campo('IVA al 8 %'), '30')
+    await user.click(guardar())
+    expect(await mandado()).toMatchObject({ ivaCents: 61_20, iva8Cents: 30_00, iva16BaseCents: 195_00, iva8BaseCents: 390_00 })
+  })
+
+  it('🔴 repartir de más tampoco deja guardar', async () => {
+    const user = await abrir('100')
+    await elegir(user, 'Tasa de IVA', 'Varias tasas')
+    await user.type(campo('Compra al 0 %'), '60')
+    await user.type(campo('Compra exenta'), '41')
+    expect(screen.getByText(/de más/)).toHaveTextContent('$1.00')
+    expect(guardar()).toBeDisabled()
+  })
+
+  it('🔴 seguir el consejo de «Varias tasas» no borra el IVA que copió de su factura', async () => {
+    const user = await abrir('11716.70')
+    await user.clear(campo('IVA'))
+    await user.type(campo('IVA'), '1795.20')
+    await elegir(user, 'Tasa de IVA', 'Varias tasas')
+    await user.type(campo('Compra al 16 %'), '11216.70')
+    await user.type(campo('Compra al 0 %'), '500')
+    await user.click(guardar())
+    expect(await mandado()).toMatchObject({ ivaCents: 1795_20, totalCents: 13511_90 })
+  })
+
+  it('🔴 gasolina: pide la base del IVA que trae la factura; el resto no causa IVA', async () => {
     const user = await abrir('1000')
     await elegir(user, 'Categoría', 'Combustible')
+    await elegir(user, 'Tasa de IVA', '8 % (frontera)')
     expect(campo('IVA')).toHaveValue(null)
     expect(guardar()).toBeDisabled()
-    await user.type(campo('IVA'), '156.80')
-    expect(screen.queryByText(/Varias tasas»/)).not.toBeInTheDocument()
+    await user.type(campo('Base del IVA'), '980.49')
+    expect(campo('IVA')).toHaveValue(78.44)
     await user.click(guardar())
-    expect(await mandado()).toMatchObject({ ivaCents: 156_80, totalCents: 1156_80, iva16BaseCents: 980_00 })
+    expect(await mandado()).toMatchObject({
+      ivaCents: 78_44,
+      totalCents: 1078_44,
+      iva16BaseCents: 0,
+      iva8BaseCents: 980_49,
+      noObjetoBaseCents: 19_51,
+    })
+  })
+
+  it('gasolina: la base no puede pasar de lo que se compró', async () => {
+    const user = await abrir('1000')
+    await elegir(user, 'Categoría', 'Combustible')
+    await user.type(campo('Base del IVA'), '1200')
+    expect(screen.getByText(/de más/)).toHaveTextContent('$200.00')
+    expect(guardar()).toBeDisabled()
   })
 
   it('🔴 mientras guarda no se puede cambiar la tasa ni cerrar; si falla, regresa con todo', async () => {

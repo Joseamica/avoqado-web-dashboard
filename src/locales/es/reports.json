@@ -1442,12 +1442,15 @@
         "16": "Compra al 16 %",
         "8": "Compra al 8 %",
         "0": "Compra al 0 %",
-        "exento": "Compra exenta"
+        "exento": "Compra exenta",
+        "noCausa": "No causa IVA"
       },
+      "iva8": "IVA al 8 %",
       "variasHint": "¿Cuánto compraste a cada tasa? Sin IVA, como viene en tu factura.",
-      "faltaRepartir": "Te faltan {{importe}} por repartir. Déjalos así sólo si no causan IVA.",
+      "faltaRepartir": "Te faltan {{importe}} por repartir.",
       "repartioDeMas": "Repartiste {{importe}} de más.",
-      "ivaGasolina": "En gasolina, parte del IEPS no causa IVA: escribe el IVA que dice tu factura.",
+      "ivaGasolina": "En gasolina, parte del IEPS no causa IVA. Copia la base del IVA que trae tu factura.",
+      "baseGasolina": "Base del IVA",
       "ivaNoCuadra": "Al {{tasa}} % serían {{importe}} de IVA. Si una parte fue a otra tasa, elige «Varias tasas».",
       "ivaNoCuadraVarias": "Con esas compras serían {{importe}} de IVA.",
       "subtotal": "Subtotal",

@@ -1442,12 +1442,15 @@
         "16": "Bought at 16%",
         "8": "Bought at 8%",
         "0": "Bought at 0%",
-        "exento": "Bought exempt"
+        "exento": "Bought exempt",
+        "noCausa": "Not subject to VAT"
       },
+      "iva8": "VAT at 8%",
       "variasHint": "How much did you buy at each rate? Before VAT, as shown on your invoice.",
-      "faltaRepartir": "{{importe}} still to split. Leave it only if it is not subject to VAT.",
+      "faltaRepartir": "{{importe}} still to split.",
       "repartioDeMas": "You split {{importe}} too much.",
-      "ivaGasolina": "On fuel, part of the excise is not subject to VAT: enter the VAT shown on your invoice.",
+      "ivaGasolina": "On fuel, part of the excise is not subject to VAT. Copy the VAT base shown on your invoice.",
+      "baseGasolina": "VAT base",
       "ivaNoCuadra": "At {{tasa}}% the VAT would be {{importe}}. If part of it was bought at another rate, choose “Several rates”.",
       "ivaNoCuadraVarias": "With those purchases the VAT would be {{importe}}.",
       "subtotal": "Subtotal",
