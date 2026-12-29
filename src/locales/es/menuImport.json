@@ -92,8 +92,12 @@
     "checking": "Validando CSV...",
     "valid": "✓ El CSV es válido y está listo para importar",
     "invalid": "✗ El CSV tiene errores. Por favor corrígelos antes de importar:",
-    "errors": "{{count}} errores encontrados",
+    "errors_one": "y {{count}} error más",
+    "errors_other": "y {{count}} errores más",
+    "ilegible": "No se pudo leer el archivo. Guárdalo otra vez como CSV.",
     "fila": {
+      "columnas": "Fila {{fila}}: le faltan o le sobran columnas.",
+      "ilegible": "Fila {{fila}}: no se pudo leer; revisa que las comillas estén cerradas.",
       "falta": "Fila {{fila}}: falta «{{campo}}»",
       "skuRepetido": "Fila {{fila}}: el SKU «{{sku}}» está repetido (ya está en la fila {{otra}})",
       "precio": "Fila {{fila}}: el precio «{{valor}}» no es un número",

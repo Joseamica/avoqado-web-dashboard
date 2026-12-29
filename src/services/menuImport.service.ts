@@ -14,11 +14,32 @@ const TIPOS: readonly string[] = [...PRODUCT_TYPES_CANONICAL, ...LEGACY_PRODUCT_
 const SE_AGENDAN = ['APPOINTMENTS_SERVICE', 'CLASS', 'EVENT'] as const
 /** `SERVICE` es el tipo viejo, que también se puede reservar. */
 const CON_DURACION: readonly string[] = [...SE_AGENDAN, 'SERVICE']
-/** El tipo de una fila; `null` = trae uno que no existe. Sin tipo es comida, como siempre. */
+/**
+ * El tipo de una fila; `null` = trae uno que no existe. Sin tipo es comida, como siempre. Los viejos se aceptan en minúsculas, como siempre;
+ * los demás sólo tal como los escribe el panel: el «Event» de un archivo de Shopify es texto libre y no un evento de la agenda.
+ */
 const tipoDeLaFila = (type?: string): TipoDeProducto | null => {
-  const tipo = type?.trim().toUpperCase() || 'FOOD'
-  return TIPOS.includes(tipo) ? (tipo as TipoDeProducto) : null
+  const tipo = type?.trim() || 'FOOD'
+  if (TIPOS.includes(tipo)) return tipo as TipoDeProducto
+  return (LEGACY_PRODUCT_TYPES as readonly string[]).includes(tipo.toUpperCase()) ? (tipo.toUpperCase() as TipoDeProducto) : null
 }
+/** Los minutos de una fila que se agenda; en cualquier otra, una «duración» (de garantía, de una vela) no cuenta. */
+const duracionDeLaFila = (row: { type?: string; duration?: string }): string =>
+  CON_DURACION.includes(tipoDeLaFila(row.type) ?? '') ? (row.duration?.trim() ?? '') : ''
+
+type Traductor = (clave: string, datos?: Record<string, unknown>) => string
+/** Por qué no se pudo leer el archivo, en el idioma del panel. */
+const errorDeLectura = (errores: Papa.ParseError[], t: Traductor) =>
+  new Error(
+    errores
+      .slice(0, 5)
+      .map(e =>
+        e.row === undefined
+          ? t('validation.ilegible')
+          : t(e.type === 'FieldMismatch' ? 'validation.fila.columnas' : 'validation.fila.ilegible', { fila: e.row + 2 }),
+      )
+      .join(' '),
+  )
 
 export interface BasicCSVRow {
   name: string
@@ -168,7 +189,7 @@ export function parseCSV(file: File): Promise<{ data: AdvancedCSVRow[]; isAdvanc
 /**
  * Parse CSV strictly for preview/mapping purposes
  */
-export function previewCSV(file: File): Promise<{ headers: string[]; data: any[] }> {
+export function previewCSV(file: File, t: Traductor): Promise<{ headers: string[]; data: any[] }> {
   return new Promise((resolve, reject) => {
     Papa.parse(file, {
       header: true,
@@ -177,17 +198,17 @@ export function previewCSV(file: File): Promise<{ headers: string[]; data: any[]
       transformHeader: (header: string) => header.trim(),
       complete: results => {
         if (results.errors.length > 0) {
-          reject(new Error(`CSV parsing errors: ${results.errors.map(e => e.message).join(', ')}`))
+          reject(errorDeLectura(results.errors, t))
           return
         }
         if (!results.meta.fields) {
-          reject(new Error('Could not parse CSV headers'))
+          reject(new Error(t('validation.ilegible')))
           return
         }
         resolve({ headers: results.meta.fields, data: results.data })
       },
-      error: error => {
-        reject(new Error(`Failed to parse CSV: ${error.message}`))
+      error: () => {
+        reject(new Error(t('validation.ilegible')))
       },
     })
   })
@@ -196,7 +217,7 @@ export function previewCSV(file: File): Promise<{ headers: string[]; data: any[]
 /**
  * Full parse of raw CSV data
  */
-export function parseRawCSV(file: File): Promise<any[]> {
+export function parseRawCSV(file: File, t: Traductor): Promise<any[]> {
   return new Promise((resolve, reject) => {
     Papa.parse(file, {
       header: true,
@@ -204,13 +225,13 @@ export function parseRawCSV(file: File): Promise<any[]> {
       transformHeader: (header: string) => header.trim(),
       complete: results => {
         if (results.errors.length > 0) {
-          reject(new Error(`CSV parsing errors: ${results.errors.map(e => e.message).join(', ')}`))
+          reject(errorDeLectura(results.errors, t))
           return
         }
         resolve(results.data)
       },
-      error: error => {
-        reject(new Error(`Failed to parse CSV: ${error.message}`))
+      error: () => {
+        reject(new Error(t('validation.ilegible')))
       },
     })
   })
@@ -241,7 +262,7 @@ export const SYSTEM_FIELDS = [
 /** Los encabezados de familia de la plantilla en español, de Shopify («Option1 Name») y de Square («Option Name 1»). */
 const ALIAS: Partial<Record<(typeof SYSTEM_FIELDS)[number]['key'], string[]>> = {
   family: ['familia'],
-  duration: ['duracion'],
+  duration: ['duracion', 'duration (min)', 'duracion (min)', 'duration (minutes)', 'duracion (minutos)'],
   // La «Marca» de la plantilla en español y el «Vendor» de Shopify (ahí es la marca, no el proveedor).
   brand: ['marca', 'vendor'],
   ...Object.fromEntries(
@@ -252,7 +273,7 @@ const ALIAS: Partial<Record<(typeof SYSTEM_FIELDS)[number]['key'], string[]>> = 
   ),
 }
 /** Campos que sólo se adivinan por nombre exacto, nunca por parecido. */
-const SOLO_NOMBRE_EXACTO = new Set<string>(['brand'])
+const SOLO_NOMBRE_EXACTO = new Set<string>(['brand', 'duration'])
 const normal = (s: string) =>
   s
     .normalize('NFD')
@@ -329,10 +350,7 @@ export function remapData(rawData: any[], mapping: Record<string, string>): Adva
 /**
  * Validate CSV structure
  */
-export function validateCSV(
-  data: AdvancedCSVRow[],
-  t: (clave: string, datos?: Record<string, unknown>) => string,
-): { valid: boolean; errors: string[] } {
+export function validateCSV(data: AdvancedCSVRow[], t: Traductor): { valid: boolean; errors: string[] } {
   const errors: string[] = []
 
   // Required fields for all templates
@@ -372,7 +390,7 @@ export function validateCSV(
     }
 
     // Minutos enteros, como los pide el server (1 a 1440): una mala rechazaría el archivo entero sin decir cuál.
-    const duracion = row.duration?.trim()
+    const duracion = duracionDeLaFila(row)
     if (duracion && !(/^\d+$/.test(duracion) && Number(duracion) >= 1 && Number(duracion) <= 1440)) {
       errors.push(t('validation.fila.duracion', { fila: rowNum, valor: duracion }))
     }
@@ -408,7 +426,7 @@ export function resumenDeTipos(data: AdvancedCSVRow[]) {
       desconocidos++
       nombres.add(row.type!.trim())
     } else if (tipo in seAgendan) seAgendan[tipo as (typeof SE_AGENDAN)[number]]++
-    if (tipo === 'APPOINTMENTS_SERVICE' && !row.duration?.trim()) citasSinDuracion++
+    if (tipo === 'APPOINTMENTS_SERVICE' && !duracionDeLaFila(row)) citasSinDuracion++
   }
   return { seAgendan, citasSinDuracion, desconocidos: { total: desconocidos, nombres: [...nombres] } }
 }
@@ -480,7 +498,8 @@ export function transformCSVData(data: AdvancedCSVRow[], isAdvanced: boolean): P
       // Uno que no existe entra como comida y la vista previa lo dice (`resumenDeTipos`).
       type: tipoDeLaFila(row.type) ?? 'FOOD',
     }
-    if (row.duration?.trim()) product.duration = Number(row.duration)
+    const duracion = duracionDeLaFila(row)
+    if (duracion) product.duration = Number(duracion)
 
     const family = familiaDe(row)
     if (family) product.family = family
@@ -541,6 +560,9 @@ export function downloadTemplate(type: 'basic' | 'advanced') {
   link.click()
 }
 
+/** Las categorías y sus subcategorías, que el server manda dentro de `children`. */
+const conHijas = (categorias: any[]): any[] => categorias.flatMap(c => [c, ...conHijas(c.children ?? [])])
+
 /**
  * Export current menu to CSV
  */
@@ -572,7 +594,7 @@ export async function exportCurrentMenu(
     rows.push(['name', 'sku', 'price', 'category', 'description', 'type', ...(conDuracion ? ['duration'] : [])])
 
     // Add products grouped by category
-    categories.forEach(category => {
+    conHijas(categories).forEach(category => {
       const categoryProducts = productsByCategory.get(category.id) || []
       categoryProducts.forEach(product => {
         rows.push([
@@ -611,7 +633,7 @@ export async function exportCurrentMenu(
     ])
 
     // Add products with full details
-    categories.forEach(category => {
+    conHijas(categories).forEach(category => {
       const categoryProducts = productsByCategory.get(category.id) || []
       categoryProducts.forEach(product => {
         // Get modifier groups for this product

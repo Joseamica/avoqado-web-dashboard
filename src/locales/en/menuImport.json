@@ -88,8 +88,12 @@
     "checking": "Validating CSV...",
     "valid": "✓ CSV is valid and ready to import",
     "invalid": "✗ CSV has errors. Please fix them before importing:",
-    "errors": "{{count}} errors found",
+    "errors_one": "and {{count}} more error",
+    "errors_other": "and {{count}} more errors",
+    "ilegible": "The file could not be read. Save it again as CSV.",
     "fila": {
+      "columnas": "Row {{fila}}: it has missing or extra columns.",
+      "ilegible": "Row {{fila}}: could not be read; check that its quotes are closed.",
       "falta": "Row {{fila}}: “{{campo}}” is missing",
       "skuRepetido": "Row {{fila}}: SKU “{{sku}}” is repeated (already in row {{otra}})",
       "precio": "Row {{fila}}: price “{{valor}}” is not a number",

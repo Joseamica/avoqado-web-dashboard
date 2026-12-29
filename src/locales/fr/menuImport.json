@@ -57,7 +57,8 @@
     "checking": "Validation du CSV...",
     "valid": "✓ Le CSV est valide et prêt à être importé",
     "invalid": "✗ Le CSV contient des erreurs. Veuillez les corriger avant d'importer:",
-    "errors": "{{count}} erreurs trouvées"
+    "errors_one": "et {{count}} autre erreur",
+    "errors_other": "et {{count}} autres erreurs"
   },
   "actions": {
     "cancel": "Annuler",

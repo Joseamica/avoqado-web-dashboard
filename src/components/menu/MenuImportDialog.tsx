@@ -218,6 +218,8 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
     [venueId, categories, products, modifierGroups, t, toast, venue?.timezone],
   )
 
+  const traducir = useCallback((clave: string, datos?: Record<string, unknown>) => t(clave, datos), [t])
+
   // Handle file selection
   const handleFileChange = useCallback(async (selectedFile: File) => {
     if (!selectedFile) return
@@ -237,7 +239,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
 
     try {
       // Parse CSV headers only
-      const { headers, data } = await previewCSV(selectedFile)
+      const { headers, data } = await previewCSV(selectedFile, traducir)
       
       setRawHeaders(headers)
       setPreviewRows(data)
@@ -256,7 +258,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
     } finally {
       setIsValidating(false)
     }
-  }, [t, toast])
+  }, [t, toast, traducir])
 
   // Process Mapping
   const handleMappingComplete = useCallback(async () => {
@@ -265,7 +267,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
     setIsValidating(true)
     try {
       // 1. Get all raw data
-      const rawData = await parseRawCSV(file)
+      const rawData = await parseRawCSV(file, traducir)
 
       // 2. Remap data to our system fields
       const remappedData = remapData(rawData, columnMapping)
@@ -274,7 +276,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
       const isAdvanced = !!(columnMapping['modifier_groups'] || columnMapping['modifiers'] || columnMapping['cost'])
 
       // 4. Validate
-      const validation = validateCSV(remappedData, (clave, datos) => t(clave, datos))
+      const validation = validateCSV(remappedData, traducir)
       setValidationErrors(validation.errors)
 
       // 5. Transform
@@ -298,7 +300,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
     } finally {
       setIsValidating(false)
     }
-  }, [file, columnMapping, toast, t])
+  }, [file, columnMapping, toast, t, traducir])
 
 
   // Handle drag and drop
@@ -681,7 +683,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
                       ))}
                       {validationErrors.length > 5 && (
                         <li className="text-muted-foreground">
-                          {t('validation.errors', { count: validationErrors.length - 5 })}...
+                          {t('validation.errors', { count: validationErrors.length - 5 })}
                         </li>
                       )}
                     </ul>

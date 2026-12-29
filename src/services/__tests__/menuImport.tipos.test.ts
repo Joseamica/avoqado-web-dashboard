@@ -8,6 +8,8 @@ import { PRODUCT_TYPES_CANONICAL, LEGACY_PRODUCT_TYPES } from '@/lib/product-typ
 import {
   adivinarMapeo,
   exportCurrentMenu,
+  parseRawCSV,
+  previewCSV,
   remapData,
   resumenDeTipos,
   transformCSVData,
@@ -29,7 +31,11 @@ const errores = (row: Partial<AdvancedCSVRow>) => validateCSV([fila(row)], t).er
 afterEach(() => vi.unstubAllGlobals())
 
 /** El texto del archivo que se descargaría. */
-function exportar(products: Array<Record<string, unknown>>, formato: 'basic' | 'advanced'): string {
+function exportar(
+  products: Array<Record<string, unknown>>,
+  formato: 'basic' | 'advanced',
+  categorias: unknown[] = [{ id: 'c1', name: 'Cabello' }],
+): string {
   const partes: string[] = []
   vi.stubGlobal(
     'Blob',
@@ -40,7 +46,7 @@ function exportar(products: Array<Record<string, unknown>>, formato: 'basic' | '
     },
   )
   vi.stubGlobal('URL', { createObjectURL: () => 'blob:x', revokeObjectURL: () => undefined })
-  exportCurrentMenu('v1', [{ id: 'c1', name: 'Cabello' }], products, [], formato)
+  exportCurrentMenu('v1', categorias, products, [], formato)
   return partes.join('')
 }
 const producto = (extra: Record<string, unknown>) => ({
@@ -84,9 +90,34 @@ describe('de una sucursal a otra: exportar y volver a importar', () => {
   })
 })
 
+describe('lo que está en una subcategoría', () => {
+  it.each(['basic', 'advanced'] as const)('%s: también sale en el archivo (Codex r1 #1)', formato => {
+    const csv = exportar([producto({ categoryId: 'hija', sku: 'YOGA', type: 'CLASS' })], formato, [
+      { id: 'c1', name: 'Bienestar', children: [{ id: 'hija', name: 'Yoga', children: [] }] },
+    ])
+    const { data } = Papa.parse<Record<string, string>>(csv, { header: true })
+    expect(data.map(f => [f.sku, f.category])).toEqual([['YOGA', 'Yoga']])
+  })
+})
+
+describe('un archivo que no se puede leer', () => {
+  it('dice en qué fila y en el idioma del panel (Codex r1 #7)', async () => {
+    const archivo = new File(['name,sku,price\nCorte,C-1,350\nTinte,T-1\n'], 'menu.csv')
+    await expect(parseRawCSV(archivo, t)).rejects.toThrow('validation.fila.columnas:3')
+    await expect(previewCSV(archivo, t)).rejects.toThrow('validation.fila.columnas:3')
+  })
+})
+
 describe('transformCSVData — tipo', () => {
   it.each([...PRODUCT_TYPES_CANONICAL, ...LEGACY_PRODUCT_TYPES])('«%s» llega tal cual', type => {
-    expect(productos([fila({ type: ` ${type.toLowerCase()} ` })])[0].type).toBe(type)
+    expect(productos([fila({ type: ` ${type} ` })])[0].type).toBe(type)
+  })
+
+  it('el «Type» de Shopify es texto libre: «Event», «Class» u «Other» no son un evento, una clase ni «otro» (Codex r1 #3)', () => {
+    const filas = ['Event', 'class', 'Other', 'Service', 'food'].map(type => fila({ type }))
+    // Los viejos se aceptan en minúsculas, como siempre; los demás sólo como los escribe el panel.
+    expect(productos(filas).map(p => p.type)).toEqual(['FOOD', 'FOOD', 'FOOD', 'SERVICE', 'FOOD'])
+    expect(resumenDeTipos(filas).desconocidos.nombres).toEqual(['Event', 'class', 'Other'])
   })
 
   it('REGRESIÓN — sin tipo, o con uno que no existe, entra como FOOD', () => {
@@ -96,18 +127,24 @@ describe('transformCSVData — tipo', () => {
 
 describe('duración', () => {
   it('celda vacía o sin columna: no viaja (la del producto no se toca)', () => {
-    for (const p of productos([fila({}), fila({ duration: ' ' })])) expect(p).not.toHaveProperty('duration')
+    for (const p of productos([fila({ type: 'CLASS' }), fila({ type: 'CLASS', duration: ' ' })])) expect(p).not.toHaveProperty('duration')
   })
 
   it.each(['0', '1441', '45.5', '1:00', '45 min', '-5'])(
     '«%s» se dice en la vista previa: el servidor rechazaría el archivo entero',
     duration => {
-      expect(errores({ duration })).toEqual([`validation.fila.duracion:2:${duration}`])
+      expect(errores({ type: 'CLASS', duration })).toEqual([`validation.fila.duracion:2:${duration}`])
     },
   )
 
   it.each(['1', '45', ' 1440 ', '', undefined])('«%s» pasa', duration => {
-    expect(errores({ duration })).toEqual([])
+    expect(errores({ type: 'CLASS', duration })).toEqual([])
+  })
+
+  it('REGRESIÓN — en lo que no se agenda no cuenta: «12 meses» de garantía no detiene el archivo ni viaja (Codex r1 #4)', () => {
+    expect(errores({ duration: '12 meses' })).toEqual([])
+    expect(productos([fila({ duration: '12' })])[0]).not.toHaveProperty('duration')
+    expect(adivinarMapeo(['name', 'Warranty Duration'])).not.toHaveProperty('duration')
   })
 
   it('«Duración» y «Duration (min)» se reconocen solas', () => {
@@ -121,7 +158,7 @@ describe('resumenDeTipos — lo que dice la vista previa', () => {
     expect(
       resumenDeTipos([
         fila({ type: 'APPOINTMENTS_SERVICE', duration: '30' }),
-        fila({ type: 'class' }),
+        fila({ type: 'CLASS' }),
         fila({ type: 'EVENT' }),
         fila({ type: 'Blusas' }),
         fila({ type: ' Blusas ' }),
