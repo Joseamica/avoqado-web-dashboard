@@ -18,7 +18,7 @@ const m = vi.hoisted(() => ({
   cambia: () => undefined as void,
   falla: (_mensaje: string) => undefined as void,
   sabe: (_d: Desenlace) => undefined as void,
-  entraOtra: (_enOtraPestana: boolean) => undefined as void,
+  entraOtra: () => undefined as void,
   guarda: (_que: string, _desde: number) => undefined as void,
 }))
 vi.mock('@/api', () => ({
@@ -46,7 +46,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   m.tarda = false
   qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  avisarDeGuardados(qc)
+  avisarDeGuardados()
   render(
     <MemoryRouter>
       <Toaster />
@@ -268,7 +268,7 @@ describe('entra otra persona', () => {
   it('🔴 lo que se le dijo a la anterior se quita', async () => {
     await saberse({ tipo: 'por-confirmar' }, { tipo: 'cerrado', numero: 'y' })
     expect(avisos()).toHaveLength(2)
-    act(() => m.entraOtra(false))
+    act(() => m.entraOtra())
     await pasan(1000)
     expect(avisos()).toEqual([])
   })
@@ -306,7 +306,7 @@ describe('una pantalla lo estaba esperando', () => {
 
   it('🔴 entra otra persona: a ella no se le cuentan los de antes', async () => {
     await saberse({ tipo: 'cerrado', enPantalla: true, numero: 'a' })
-    act(() => m.entraOtra(false))
+    act(() => m.entraOtra())
     await pasan(1000)
     await saberse({ tipo: 'cerrado', enPantalla: true, numero: 'b' })
     expect(avisos()).toEqual([expect.stringMatching(/^Tu cambio no llegó/)])
@@ -352,18 +352,4 @@ describe('una pantalla lo estaba esperando', () => {
     await pasan(1000)
     expect(avisos()).toEqual([expect.stringMatching(/^Tu cambio no llegó/)])
   })
-})
-
-// Codex código r16: con la sesión cambiada en otra pestaña, aquí seguía la pantalla de la persona anterior hasta un minuto.
-it('🔴 cambió la sesión en otra pestaña: el panel vuelve a preguntar quién está; si se enteró por su propia respuesta, no', async () => {
-  const preguntar = vi.fn(async () => ({ authenticated: true }))
-  const fin = new QueryObserver(qc, { queryKey: ['status'], queryFn: preguntar, staleTime: 60_000 }).subscribe(() => undefined)
-  await pasan(10)
-  m.entraOtra(false)
-  await pasan(10)
-  expect(preguntar).toHaveBeenCalledTimes(1)
-  m.entraOtra(true)
-  await pasan(10)
-  expect(preguntar).toHaveBeenCalledTimes(2)
-  fin()
 })

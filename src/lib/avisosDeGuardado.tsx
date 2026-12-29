@@ -1,8 +1,6 @@
-import type { QueryClient } from '@tanstack/react-query'
 import i18n from 'i18next'
 import { guardados } from '@/api'
 import { toast } from '@/hooks/use-toast'
-import { AUTH_STATUS_QUERY_KEY } from '@/services/auth.service'
 import { getIntlLocale } from '@/utils/i18n-locale'
 import type { Desenlace } from './guardadoSeguro'
 
@@ -11,7 +9,7 @@ type Dicho = Desenlace & { dichoA: number }
 type Texto = 'porConfirmar' | 'llego' | 'conProblema' | 'noLlego' | 'noSabemos'
 const queDecir = (d: Desenlace): Texto | undefined => {
   if (d.tipo === 'hecho') return d.bien ? 'llego' : 'conProblema'
-  return ({ 'por-confirmar': 'porConfirmar', cerrado: 'noLlego', 'sin-saber': 'noSabemos', olvidado: undefined } as const)[d.tipo]
+  return ({ 'por-confirmar': 'porConfirmar', cerrado: 'noLlego', 'sin-saber': 'noSabemos' } as const)[d.tipo]
 }
 
 /**
@@ -23,7 +21,7 @@ const queDecir = (d: Desenlace): Texto | undefined => {
  * Un «no llegó» se queda hasta que ella lo cierre, o hasta que después de leerlo mande exactamente lo mismo y llegue. Lo que digan las pantallas no se
  * toca, y al entrar otra persona, o al cerrar la sesión, se quita lo que se le dijo a la anterior.
  */
-export function avisarDeGuardados(queryClient: QueryClient) {
+export function avisarDeGuardados() {
   // Como aviso y no en la franja de arriba: ésa queda detrás de las ventanas, que es donde casi siempre se está guardando.
   let tarda: ReturnType<typeof toast> | undefined
   guardados.subscribe(() => {
@@ -58,11 +56,7 @@ export function avisarDeGuardados(queryClient: QueryClient) {
     })
     dichos.set(texto, { de, aviso })
   }
-  guardados.alEntrarOtra(enOtraPestana => {
-    ;[...dichos.keys()].forEach(texto => decir(texto, []))
-    // Aquí sigue la pantalla de la anterior, quizá en «Guardando…», y esa respuesta ya no se le va a dar: el panel vuelve a preguntar quién está.
-    if (enOtraPestana) void queryClient.invalidateQueries({ queryKey: AUTH_STATUS_QUERY_KEY })
-  })
+  guardados.alEntrarOtra(() => [...dichos.keys()].forEach(texto => decir(texto, [])))
 
   const agregar = (texto: Texto, d: Dicho) => decir(texto, [...(dichos.get(texto)?.de ?? []).filter(o => o.numero !== d.numero), d])
   const quitar = (texto: Texto, esEl: (d: Dicho) => boolean) => {

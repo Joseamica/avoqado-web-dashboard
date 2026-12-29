@@ -38,7 +38,7 @@ window.addEventListener('vite:preloadError', () => {
 })
 
 const queryClient = crearQueryClient()
-avisarDeGuardados(queryClient)
+avisarDeGuardados()
 const showLoaderPreview = import.meta.env.DEV && new URLSearchParams(window.location.search).get('loaderPreview') === '1'
 
 const rootElement = document.getElementById('root')
