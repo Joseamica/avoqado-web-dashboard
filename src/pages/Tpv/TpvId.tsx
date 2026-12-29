@@ -104,7 +104,7 @@ import { CustomerDisplaySection } from './customer-display/CustomerDisplaySectio
 import { DeviceSetupBlock, type DeviceMenusDeLaFicha } from './components/DeviceSetupBlock'
 import { useIrALaSeccion } from './components/useIrALaSeccion'
 import { papelDelAparato, type AreaDeLaFicha } from './papelDelAparato'
-import { acceptsRemoteCommands, canActivate, canConfigurePayments, canOfferActivation, canSendCommand, getDeviceActionPolicy } from './deviceCapabilities'
+import { acceptsRemoteCommands, canActivate, canConfigurePayments, canOfferActivation, canSendCommand, getDeviceActionPolicy, remoteActivationBlock } from './deviceCapabilities'
 import { DeviceBatteryCell, DeviceIcon, DeviceIdCell, DeviceStatusPill, DeviceSystemCell } from './components/DeviceListCells'
 import { RenameDeviceDialog } from './components/RenameDeviceDialog'
 import { ScreenLockSection } from './components/ScreenLockSection'
@@ -1733,6 +1733,12 @@ function TpvIdContent() {
                     isLocked={tpv?.isLocked ?? false}
                     isInMaintenance={isInMaintenance}
                     activationPending={canOfferActivation(tpv)}
+                    // La migración llega en otra lectura y sólo adelanta el motivo. Sin ella, se ofrece: el SERVIDOR decide y dice por qué.
+                    activationBlock={remoteActivationBlock(
+                      tpv?.serialNumber,
+                      terminalDetails?.venueId,
+                      terminalDetailsQuery.isError ? null : terminalDetails?.migration,
+                    )}
                     isSuperadmin={isSuperAdmin}
                     venueId={venueId!}
                     currentVersion={tpv?.version}
