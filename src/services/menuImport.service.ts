@@ -7,6 +7,7 @@ import { quitarEscapeCsv, textoSeguroCsv } from '@/utils/textoSeguroCsv'
 import { LEGACY_PRODUCT_TYPES, PRODUCT_TYPES_CANONICAL } from '@/lib/product-types'
 import type { ProductType } from '@/services/inventory.service'
 import { normalizarNumero } from '@/utils/leerNumero'
+import { Currency } from '@/utils/currency'
 
 /** Los tipos que guarda el server: los de hoy y los viejos. */
 type TipoDeProducto = ProductType | (typeof LEGACY_PRODUCT_TYPES)[number]
@@ -126,12 +127,22 @@ export interface ParsedModifierGroup {
 export interface ParsedModifier {
   name: string
   price: number
+  /** El precio de hoy que enseñó la vista previa; con él, el server lo cambia sólo si sigue siendo ése (hz:2cf27d4c:D2). */
+  expectedPrice?: number
 }
 
 /** El server manda hasta 50 ejemplos con el total (el «reemplazar» con una fila mala responde 400 con lo mismo en `details`). */
 export interface FilasDeFamiliaRechazadas {
   total: number
   ejemplos: Array<{ sku: string; name: string; motivo: string }>
+}
+
+/** Un modificador que ya existe, con su precio de hoy y el que trae el archivo. */
+export interface PrecioDeExtra {
+  grupo: string
+  extra: string
+  precio: number
+  precioDelArchivo: number
 }
 
 export interface ImportResult {
@@ -149,6 +160,8 @@ export interface ImportResult {
     sueltosQueYaExistian?: number
     variantesDeFamiliaReemplazada?: number
     filasDeFamiliaRechazadas?: FilasDeFamiliaRechazadas
+    /** Los que ya existían y se quedaron con su precio: alguien lo cambió después de la vista previa. Hasta 50 ejemplos. */
+    extrasConOtroPrecio?: { total: number; ejemplos: PrecioDeExtra[] }
   }
   errors?: string[]
 }
@@ -396,6 +409,8 @@ export function validateCSV(data: AdvancedCSVRow[], t: Traductor, filas: number[
 
   // Track SKUs to detect duplicates within the CSV
   const skuMap = new Map<string, number>()
+  /** El primer precio de cada modificador de cada grupo, y su fila. */
+  const precios = new Map<string, { valor: number; fila: number }>()
 
   data.forEach((row, index) => {
     const rowNum = filas[index] ?? index + 2 // +2 because index starts at 0 and we skip header
@@ -427,11 +442,32 @@ export function validateCSV(data: AdvancedCSVRow[], t: Traductor, filas: number[
       errors.push(t('validation.fila.costo', { fila: rowNum, valor: row.cost }))
     }
 
-    // El precio de cada modificador, igual; sin precio vale 0
-    if (row.modifier_groups && row.modifiers)
-      for (const { nombre, precio } of row.modifiers.split('|').flatMap(modificadoresDelGrupo))
-        if (precio && dineroDeLaCelda(precio) === null)
-          errors.push(t('validation.fila.modificador', { fila: rowNum, nombre, valor: precio }))
+    // Una columna que el archivo no trae ya se dijo en «Asignar Columnas» (`columnasSinImportar`); aquí, la celda que falta.
+    if (row.modifier_groups !== undefined && row.modifiers !== undefined) {
+      const { grupos, sinPareja, repetidos } = gruposDeLaFila(row)
+      for (const grupo of sinPareja) errors.push(t('validation.fila.grupoSinPareja', { fila: rowNum, grupo }))
+      for (const grupo of repetidos) errors.push(t('validation.fila.grupoRepetido', { fila: rowNum, grupo }))
+      for (const { nombre: grupo, modificadores } of grupos) {
+        let avisado = false
+        for (const { nombre, precio } of modificadores) {
+          // El precio de cada modificador, igual; sin precio vale 0
+          const valor = precio ? dineroDeLaCelda(precio) : 0
+          if (valor === null) {
+            errors.push(t('validation.fila.modificador', { fila: rowNum, nombre, valor: precio }))
+            continue
+          }
+          // El grupo es el mismo en todos los productos que lo traen: con dos precios se cobraría el de otro (hz:2cf27d4c:D2).
+          const clave = JSON.stringify([grupo, nombre])
+          const otro = precios.get(clave)
+          if (!otro) precios.set(clave, { valor, fila: rowNum })
+          else if (otro.valor !== valor && !avisado) {
+            avisado = true
+            const datos = { fila: rowNum, nombre, grupo, valor: Currency(valor), otro: Currency(otro.valor), otra: otro.fila }
+            errors.push(t('validation.fila.dosPrecios', datos))
+          }
+        }
+      }
+    }
 
     // Minutos enteros, como los pide el server (1 a 1440): una mala rechazaría el archivo entero sin decir cuál.
     const duracion = duracionDeLaFila(row)
@@ -503,6 +539,7 @@ const modificadoresDelGrupo = (grupo: string) =>
   grupo
     .split('>')
     .slice(1)
+    .filter(mod => mod.trim() !== '')
     .map(mod => {
       const corte = mod.lastIndexOf(':')
       return corte < 0
@@ -510,36 +547,106 @@ const modificadoresDelGrupo = (grupo: string) =>
         : { nombre: delArchivo(mod.slice(0, corte).trim()), precio: mod.slice(corte + 1).trim() }
     })
 
+const igual = (a: string) => (b: string) => a.toLowerCase() === b.toLowerCase()
+
 /**
- * Parse modifier groups from Advanced CSV format
- * Format: "Size:required:false:1:1|Toppings:optional:true:0:5"
+ * Los grupos de una fila («Size:required:false:1:1|Toppings:optional:true:0:5») con sus modificadores («Size>Small:0.00>Medium:2.00|…»): los
+ * de su mismo nombre, no los de su mismo lugar. `sinPareja`: los nombres que sólo están en una de las dos columnas.
  */
-function parseModifierGroups(modifierGroupsStr: string, modifiersStr: string): ParsedModifierGroup[] {
-  if (!modifierGroupsStr || !modifiersStr) return []
-
-  const groups = modifierGroupsStr.split('|').map(g => g.trim())
-  const modifiersByGroup = modifiersStr.split('|').map(m => m.trim())
-
-  return groups.map((groupStr, index) => {
+function gruposDeLaFila(row: AdvancedCSVRow) {
+  const grupos = (lista(row.modifier_groups) ?? []).map(grupo => {
     // Los cuatro datos van al final: el nombre también puede traer dos puntos.
-    const partes = groupStr.split(':')
-    const name = partes.splice(0, Math.max(1, partes.length - 4)).join(':')
-    const [requiredStr, allowMultipleStr, minStr, maxStr] = partes
-
-    const modifiers: ParsedModifier[] = modificadoresDelGrupo(modifiersByGroup[index] ?? '').map(({ nombre, precio }) => ({
-      name: nombre,
-      price: dineroDeLaCelda(precio) ?? 0,
-    }))
-
-    return {
-      name: delArchivo(name.trim()),
-      required: requiredStr === 'required',
-      allowMultiple: allowMultipleStr === 'true',
-      minSelections: parseInt(minStr) || 0,
-      maxSelections: maxStr ? parseInt(maxStr) : null,
-      modifiers,
-    }
+    const reglas = grupo.split(':')
+    const nombre = delArchivo(
+      reglas
+        .splice(0, Math.max(1, reglas.length - 4))
+        .join(':')
+        .trim(),
+    )
+    return { nombre, reglas }
   })
+  const bloques = (lista(row.modifiers) ?? []).map(bloque => ({
+    nombre: delArchivo(bloque.split('>')[0].trim()),
+    modificadores: modificadoresDelGrupo(bloque),
+  }))
+  const faltaEn = (otros: Array<{ nombre: string }>) => (x: { nombre: string }) => !otros.some(o => igual(o.nombre)(x.nombre))
+  return {
+    grupos: grupos.map(g => ({ ...g, modificadores: bloques.find(b => igual(b.nombre)(g.nombre))?.modificadores ?? [] })),
+    sinPareja: [...grupos.filter(faltaEn(bloques)), ...bloques.filter(faltaEn(grupos))].map(x => x.nombre),
+    repetidos: grupos.filter((g, i) => grupos.findIndex(o => igual(o.nombre)(g.nombre)) < i).map(g => g.nombre),
+  }
+}
+
+const gruposParaEnviar = (row: AdvancedCSVRow): ParsedModifierGroup[] =>
+  gruposDeLaFila(row).grupos.map(({ nombre, reglas: [required, allowMultiple, min, max], modificadores }) => ({
+    name: nombre,
+    required: required === 'required',
+    allowMultiple: allowMultiple === 'true',
+    minSelections: parseInt(min) || 0,
+    maxSelections: max ? parseInt(max) : null,
+    modifiers: modificadores.map(m => ({ name: m.nombre, price: dineroDeLaCelda(m.precio) ?? 0 })),
+  }))
+
+/** Los grupos y los productos del negocio, como los lee la ventana. */
+type GrupoGuardado = {
+  id: string
+  name: string
+  updatedAt?: string
+  modifiers?: Array<{ id: string; name: string; price: number | string; active?: boolean }>
+}
+type ProductoGuardado = { sku?: string | null; productGroupId?: string | null; modifierGroups?: Array<{ groupId?: string }> }
+
+/**
+ * Los modificadores que ya existen y a los que el archivo les va a cambiar el precio, para enseñarlos antes de importar
+ * (hz:2cf27d4c:D2). El grupo y el modificador se escogen igual que en `importMenu` del server: el grupo más reciente con ese nombre y su
+ * modificador vivo. Una variante no toca los modificadores de su familia, así que su fila no cuenta.
+ */
+export function preciosPorCambiar(categorias: ParsedCategory[], guardados: GrupoGuardado[], productos: ProductoGuardado[]) {
+  const variantes = new Set(productos.filter(p => p.productGroupId).map(p => p.sku))
+  const grupoDe = new Map<string, GrupoGuardado>()
+  for (const g of guardados) {
+    const otro = grupoDe.get(g.name)
+    if (!otro || (g.updatedAt ?? '') > (otro.updatedAt ?? '')) grupoDe.set(g.name, g)
+  }
+  const cambios = new Map<string, PrecioDeExtra & { productos: number }>()
+  for (const producto of categorias.flatMap(c => c.products)) {
+    if (producto.family || variantes.has(producto.sku)) continue
+    for (const g of producto.modifierGroups ?? []) {
+      const grupo = grupoDe.get(g.name)
+      if (!grupo) continue
+      for (const m of g.modifiers) {
+        const vivo = (grupo.modifiers ?? [])
+          .filter(x => x.active !== false && x.name === m.name)
+          .reduce<NonNullable<GrupoGuardado['modifiers']>[number] | undefined>((a, b) => (a && a.id > b.id ? a : b), undefined)
+        if (!vivo || Number(vivo.price) === m.price || cambios.has(vivo.id)) continue
+        cambios.set(vivo.id, {
+          grupo: g.name,
+          extra: m.name,
+          precio: Number(vivo.price),
+          precioDelArchivo: m.price,
+          productos: productos.filter(p => p.modifierGroups?.some(v => v.groupId === grupo.id)).length,
+        })
+      }
+    }
+  }
+  return [...cambios.values()]
+}
+
+/** Lo que se manda: cada modificador que va a cambiar lleva el precio que la persona vio. */
+export const conPrecioVisto = (categorias: ParsedCategory[], cambios: PrecioDeExtra[]): ParsedCategory[] => {
+  const visto = new Map(cambios.map(c => [JSON.stringify([c.grupo, c.extra]), c.precio]))
+  const marcar = (grupo: string, m: ParsedModifier) => {
+    const expectedPrice = visto.get(JSON.stringify([grupo, m.name]))
+    return expectedPrice === undefined ? m : { ...m, expectedPrice }
+  }
+  return categorias.map(c => ({
+    ...c,
+    products: c.products.map(p =>
+      p.modifierGroups
+        ? { ...p, modifierGroups: p.modifierGroups.map(g => ({ ...g, modifiers: g.modifiers.map(m => marcar(g.name, m)) })) }
+        : p,
+    ),
+  }))
 }
 
 /**
@@ -590,7 +697,7 @@ export function transformCSVData(data: AdvancedCSVRow[]): ParsedCategory[] {
     if (tags) product.tags = tags
     const allergens = lista(row.allergens)
     if (allergens) product.allergens = allergens
-    if (row.modifier_groups && row.modifiers) product.modifierGroups = parseModifierGroups(row.modifier_groups, row.modifiers)
+    if (row.modifier_groups?.trim() && row.modifiers?.trim()) product.modifierGroups = gruposParaEnviar(row)
 
     category.products.push(product)
   })
@@ -725,7 +832,9 @@ export async function exportCurrentMenu(
             .map((pmg: any) => {
               const group = modifierGroups.find(mg => mg.id === pmg.groupId)
               if (!group) return ''
+              // Un modificador archivado no va: al volver a subir el archivo regresaba a la venta.
               const modifiersForGroup = group.modifiers
+                .filter((mod: any) => mod.active !== false)
                 .map((mod: any) => `${enElArchivo(mod.name)}:${Number(mod.price).toFixed(2)}`)
                 .join('>')
               return `${enElArchivo(group.name)}>${modifiersForGroup}`

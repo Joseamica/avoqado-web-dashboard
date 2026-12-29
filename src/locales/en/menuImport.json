@@ -84,6 +84,12 @@
     "modifiers_one": "{{count}} modifier group",
     "modifiers_other": "{{count}} modifier groups",
     "sinExistencias": "Your file includes stock, which is not imported. Your products keep the stock they have; change it in Inventory › Stock Overview.",
+    "revisandoPrecios": "Checking your modifier prices…",
+    "precios_one": "The price of {{count}} modifier you already have changes",
+    "precios_other": "The prices of {{count}} modifiers you already have change",
+    "preciosDetalle": "The new price is charged on every product that uses the group, including those not in your file.",
+    "precio_one": "{{precio}} → {{precioDelArchivo}} · used by {{count}} product",
+    "precio_other": "{{precio}} → {{precioDelArchivo}} · used by {{count}} products",
     "noData": "No data to preview. Upload a CSV file first."
   },
   "validation": {
@@ -102,6 +108,9 @@
       "precio": "Row {{fila}}: we can't read the price “{{valor}}”. Write it without commas and with at most two decimals, for example 1250.50",
       "costo": "Row {{fila}}: we can't read the cost “{{valor}}”. Write it without commas and with at most two decimals, for example 1250.50",
       "modificador": "Row {{fila}}: we can't read the price “{{valor}}” of the modifier “{{nombre}}”. Write it without commas and with at most two decimals, for example 12.50",
+      "dosPrecios": "Row {{fila}}: “{{nombre}}” in the group “{{grupo}}” costs {{valor}} here and {{otro}} in row {{otra}}. A group has the same prices for all its products: keep only one, or give the group another name in one of the two rows",
+      "grupoSinPareja": "Row {{fila}}: “{{grupo}}” is in only one of the two modifier columns. Write the same group name in both, for example Size:required:false:1:1 and Size>Small:0.00>Large:20.00",
+      "grupoRepetido": "Row {{fila}}: the group “{{grupo}}” appears twice. Keep it only once",
       "existencia": "Row {{fila}}: stock “{{valor}}” is not a number",
       "minimo": "Row {{fila}}: minimum stock “{{valor}}” is not a number",
       "duracion": "Row {{fila}}: duration “{{valor}}” must be a whole number of minutes, from 1 to 1440"
@@ -161,6 +170,10 @@
     "rechazadas_other": "{{count}} family rows were not imported",
     "rechazadasOcultas_one": "And {{count}} more row; fix the file and import it again.",
     "rechazadasOcultas_other": "And {{count}} more rows; fix the file and import it again.",
+    "extras_one": "{{count}} modifier kept the price it already had",
+    "extras_other": "{{count}} modifiers kept the price they already had",
+    "extrasDetalle": "We didn’t change them because that price isn’t the one you saw before importing. The rest of your file was imported. If you want the prices in your file, upload it again and check the list.",
+    "extra": "is {{precio}} · your file says {{precioDelArchivo}}",
     "cerrar": "Done"
   }
 }
