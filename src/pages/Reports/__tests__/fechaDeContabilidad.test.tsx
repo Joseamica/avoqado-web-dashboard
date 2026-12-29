@@ -1,0 +1,162 @@
+/**
+ * hz:5c5a6715:D2 — la fecha y el mes que Contabilidad trae puestos son los del NEGOCIO. Salían de `toISOString()` (UTC): a las 7 p. m.
+ * del 31 de diciembre un gasto nuevo ya decía 1 de enero y la lista abría en enero, así que el gasto y su IVA caían en el mes siguiente.
+ */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import type { ComponentType, ReactNode } from 'react'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import AccountingReports from '../AccountingReports'
+import AccountsPayable from '../AccountsPayable'
+import CashBasisVat from '../CashBasisVat'
+import Expenses from '../Expenses'
+import FixedAssets from '../FixedAssets'
+import Isr from '../Isr'
+import Journal from '../Journal'
+import Nomina from '../Nomina'
+import TrialBalance from '../TrialBalance'
+
+const m = vi.hoisted(() => ({ get: vi.fn(), zona: 'America/Mexico_City' as string | undefined, t: (k: string) => k }))
+
+vi.mock('@/api', () => ({ default: { get: m.get, post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() } }))
+vi.mock('@/hooks/use-current-venue', () => ({
+  useCurrentVenue: () => ({ venueId: 'v1', fullBasePath: '/venues/x', venue: { id: 'v1', timezone: m.zona } }),
+}))
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ activeVenue: { id: 'v1', timezone: m.zona } }) }))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true, role: 'OWNER' }) }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
+vi.mock('@/hooks/use-tier-feature-access', () => ({ useTierFeatureAccess: () => ({ hasAccess: true }) }))
+vi.mock('@/components/billing/FeatureGate', () => ({ FeatureGate: ({ children }: { children: ReactNode }) => <>{children}</> }))
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: m.t, i18n: { language: 'es' } }) }))
+
+const abrir = (Pantalla: ComponentType) =>
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter>
+        <Pantalla />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+const campo = (selector: string) =>
+  waitFor(() => expect(document.querySelector(selector)).not.toBeNull()).then(() => document.querySelector(selector))
+
+const reloj = (iso: string) => vi.setSystemTime(new Date(iso))
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  reloj('2027-01-01T01:00:00Z') // 31-dic-2026 19:00 en Ciudad de México
+  m.zona = 'America/Mexico_City'
+  m.get.mockReset().mockReturnValue(new Promise(() => {})) // la fecha se ve aunque la lista siga cargando
+})
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
+
+const ENCABEZADOS: Array<[string, ComponentType, string, string]> = [
+  ['Gastos', Expenses, '#exp-period', '2026-12'],
+  ['Activos fijos', FixedAssets, '#fa-period', '2026-12'],
+  ['IVA en flujo', CashBasisVat, '#vat-period', '2026-12'],
+  ['ISR', Isr, '#isr-period', '2026-12'],
+  ['Nómina', Nomina, '#nom-period', '2026-12'],
+  ['Balanza', TrialBalance, '#balance-period', '2026-12'],
+  ['Reportes contables', AccountingReports, '#reports-period', '2026-12'],
+  ['Cuentas por pagar', AccountsPayable, '#ap-asof', '2026-12-31'],
+]
+
+describe('31 de diciembre a las 7 p. m. en Ciudad de México', () => {
+  it.each(ENCABEZADOS)('%s abre en diciembre, no en enero', async (_, Pantalla, selector, esperado) => {
+    abrir(Pantalla)
+    expect(await campo(selector)).toHaveValue(esperado)
+  })
+
+  it('un gasto nuevo trae la fecha de hoy', async () => {
+    abrir(Expenses)
+    fireEvent.click(await screen.findByRole('button', { name: 'expenses.new' }))
+    expect(await campo('input[type="date"]')).toHaveValue('2026-12-31')
+  })
+
+  it('«Marcar pagado» trae la fecha de hoy', async () => {
+    const gasto = {
+      id: 'e1',
+      proveedorNombre: 'Taller Ruiz',
+      proveedorRfc: 'AAA010101AAA',
+      fechaEmision: '2026-12-10',
+      metodoPago: 'PPD',
+      formaPago: null,
+      categoria: 'GASTO_GENERAL',
+      ivaCents: 1600,
+      totalCents: 11600,
+      deducible: true,
+      ivaAcreditable: true,
+      paymentStatus: 'UNPAID',
+      posted: false,
+    }
+    const summary = { count: 1, totalCents: 0, ivaCents: 0, deducibleCents: 0 }
+    m.get.mockResolvedValue({ data: { needsFiscalSetup: false, rfc: 'EKU9003173C9', expenses: [gasto], summary } })
+    abrir(Expenses)
+    fireEvent.click(await screen.findByRole('button', { name: 'expenses.markPaid' }))
+    expect(await campo('#pay-date')).toHaveValue('2026-12-31')
+  })
+
+  it('una póliza nueva trae la fecha de hoy', async () => {
+    m.get.mockResolvedValue({ data: { needsFiscalSetup: false, rfc: 'EKU9003173C9', entries: [], accounts: [], locks: [] } })
+    abrir(Journal)
+    fireEvent.click((await screen.findAllByRole('button', { name: 'journal.newEntry' }))[0])
+    expect(await campo('input[type="date"]')).toHaveValue('2026-12-31')
+  })
+
+  it('un activo nuevo y la baja de uno traen la fecha de hoy', async () => {
+    const activo = {
+      id: 'a1',
+      organizationId: 'o',
+      rfc: 'EKU9003173C9',
+      venueId: 'v1',
+      description: 'Horno',
+      assetType: 'MOBILIARIO_OFICINA',
+      assetTypeLabel: 'Mobiliario',
+      moiCents: 100,
+      depreciableBaseCents: 100,
+      annualRate: 0.1,
+      acquisitionDate: '2026-03-15',
+      inServiceDate: '2026-03-15',
+      salvageValueCents: 0,
+      status: 'ACTIVE',
+      sourceExpenseId: null,
+      createdAt: '2026-03-15T18:00:00Z',
+    }
+    m.get.mockResolvedValue({ data: { needsFiscalSetup: false, rfc: 'EKU9003173C9', assets: [activo], assetTypes: [] } })
+    abrir(FixedAssets)
+    fireEvent.click((await screen.findAllByRole('button', { name: 'fixedAssets.register' }))[0])
+    expect(await campo('#fa-acq')).toHaveValue('2026-12-31')
+    cleanup()
+    abrir(FixedAssets)
+    fireEvent.click(await screen.findByRole('button', { name: 'fixedAssets.dispose' }))
+    expect(await campo('#dispose-date')).toHaveValue('2026-12-31')
+  })
+})
+
+describe('manda la zona del negocio, no la de Ciudad de México ni la de la computadora', () => {
+  // 1-ene 07:00 UTC = 31-dic 23:00 en Tijuana = 1-ene 01:00 en Ciudad de México.
+  it.each([
+    ['America/Tijuana', '2026-12', '2026-12-31'],
+    ['America/Mexico_City', '2027-01', '2027-01-01'],
+    ['GMT-6', '2027-01', '2027-01-01'], // zona vieja mal escrita: la de Ciudad de México, sin tronar
+    [undefined, '2027-01', '2027-01-01'],
+  ])('%s', async (zona, mes, dia) => {
+    m.zona = zona
+    reloj('2027-01-01T07:00:00Z')
+    abrir(Expenses)
+    expect(await campo('#exp-period')).toHaveValue(mes)
+    fireEvent.click(await screen.findByRole('button', { name: 'expenses.new' }))
+    expect(await campo('input[type="date"]')).toHaveValue(dia)
+  })
+
+  it('es el día de CALENDARIO: a la 1 a. m. del 1 de enero ya es enero (la fecha fiscal no sigue el corte de las 4:00)', async () => {
+    reloj('2027-01-01T07:00:00Z')
+    abrir(AccountsPayable)
+    expect(await campo('#ap-asof')).toHaveValue('2027-01-01')
+  })
+})

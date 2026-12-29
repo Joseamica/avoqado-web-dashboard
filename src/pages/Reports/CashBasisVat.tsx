@@ -20,10 +20,11 @@ import { useIvaCashflow } from '@/hooks/useIvaCashflow'
 import { useDiot } from '@/hooks/useExpenses'
 import type { IvaCashflowResponse } from '@/services/fiscal/ivaFlujo.service'
 import type { DiotResponse } from '@/services/fiscal/expense.service'
+import { mesFiscal } from '@/lib/diasDeNegocio'
 import { Currency } from '@/utils/currency'
 
 const SAMPLE: IvaCashflowResponse = {
-  needsFiscalSetup: false, organizationId: null, rfc: 'TESC900101AAA', period: new Date().toISOString().slice(0, 7),
+  needsFiscalSetup: false, organizationId: null, rfc: 'TESC900101AAA', period: mesFiscal(),
   venueIds: ['v1'], baseGravableCents: 1116380, ivaTrasladadoCobradoCents: 178620, ivaAmparadoPorCfdiCents: 0, cfdiCount: 0,
   acreditablePagadoCents: 64000, retencionesCents: null, ivaRetenidoTercerosCents: 0, saldoAFavorAplicadoCents: null,
   ivaAPagarPreliminarCents: 114620, saldoAFavorDelPeriodoCents: 0,
@@ -32,7 +33,7 @@ const SAMPLE: IvaCashflowResponse = {
 }
 
 const SAMPLE_DIOT: DiotResponse = {
-  needsFiscalSetup: false, organizationId: null, rfc: 'TESC900101AAA', period: new Date().toISOString().slice(0, 7),
+  needsFiscalSetup: false, organizationId: null, rfc: 'TESC900101AAA', period: mesFiscal(),
   rows: [
     { proveedorRfc: 'CACO850101AB1', proveedorNombre: 'Café del Centro SA', tipoTercero: 'NACIONAL', tipoTerceroCodigo: '04', base16Cents: 300000, iva16Cents: 48000, base8Cents: 0, iva8Cents: 0, base0Cents: 0, exentoCents: 0, ivaRetenidoCents: 0, ivaAcreditableCents: 48000, comprobantes: 2 },
     { proveedorRfc: 'PEPJ800101XY9', proveedorNombre: 'Servicios Pérez', tipoTercero: 'NACIONAL', tipoTerceroCodigo: '04', base16Cents: 100000, iva16Cents: 16000, base8Cents: 0, iva8Cents: 0, base0Cents: 0, exentoCents: 0, ivaRetenidoCents: 10667, ivaAcreditableCents: 16000, comprobantes: 1 },
@@ -61,9 +62,9 @@ function Row({ label, cents, hint, strong, pending, badge }: { label: string; ce
 
 function CashBasisVatInner() {
   const { t } = useTranslation('reports')
-  const { fullBasePath } = useCurrentVenue()
+  const { venue, fullBasePath } = useCurrentVenue()
   const { hasAccess } = useTierFeatureAccess('CFDI')
-  const [period, setPeriod] = useState(() => new Date().toISOString().slice(0, 7))
+  const [period, setPeriod] = useState(() => mesFiscal(venue?.timezone))
 
   const query = useIvaCashflow(period, { enabled: hasAccess })
   const diotQuery = useDiot(period, { enabled: hasAccess })

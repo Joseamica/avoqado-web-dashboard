@@ -24,6 +24,7 @@ import { useChartOfAccounts } from '@/hooks/useChartOfAccounts'
 import { PeriodLockCard } from '@/components/accounting/PeriodLockCard'
 import type { JournalEntryDTO } from '@/services/fiscal/journalEntry.service'
 import type { LedgerAccount } from '@/services/fiscal/chartOfAccounts.service'
+import { hoyFiscal } from '@/lib/diasDeNegocio'
 import { Currency } from '@/utils/currency'
 import { useVenueDateTime, zonaValida } from '@/utils/datetime'
 import { cn } from '@/lib/utils'
@@ -220,8 +221,8 @@ function NewEntryModal({ onClose }: { onClose: () => void }) {
     [chartQuery.data],
   )
 
-  const today = new Date().toISOString().slice(0, 10)
-  const [date, setDate] = useState(today)
+  const { venueTimezone } = useVenueDateTime()
+  const [date, setDate] = useState(() => hoyFiscal(venueTimezone))
   const [concept, setConcept] = useState('')
   const [lines, setLines] = useState<EditorLine[]>([
     { ledgerAccountId: '', debit: '', credit: '', description: '' },
