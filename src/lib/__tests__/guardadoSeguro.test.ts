@@ -4,6 +4,7 @@
  * al final de cada caso es `servidor.hechas`: cuántas veces se guardó de verdad.
  */
 import axios, { AxiosError, AxiosHeaders, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios'
+import i18n from 'i18next'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { crearGuardadoSeguro, type Desenlace } from '../guardadoSeguro'
 import { guardadoSinConfirmar } from '../sinRespuestaClara'
@@ -51,7 +52,7 @@ class Servidor {
       const responder = (status: number, data: string, estado?: string, tipo = 'application/json') => {
         const headers: Record<string, string> = { 'content-type': tipo }
         if (this.sesion && !this.anterior && tipo === 'application/json')
-          headers['x-envio-unico'] = (this.apagado ? 'off_' : '') + this.sesion
+          headers['x-envio-unico'] = (this.apagado ? 'off_' : '') + (url.endsWith('/auth/status') ? '1' : this.sesion)
         if (estado) headers['x-envio-estado'] = estado
         const response = { status, statusText: '', headers, config, data, request: {} }
         const vale = config.validateStatus ? config.validateStatus(status) : true
@@ -87,7 +88,7 @@ class Servidor {
       if (paso === 'se-traga') {
         return void setTimeout(() => mal(new AxiosError('timeout', AxiosError.ECONNABORTED, config)), config.timeout || 1e9)
       }
-      if (huella && huella !== this.sesion) return responder(409, '{"message":"x"}', 'ajeno')
+      if (huella && !this.sesion?.startsWith(huella)) return responder(409, '{"message":"x"}', 'ajeno') // «sesion-a» es la persona; lo demás, su sucursal
       const ya = unaVez && this.numeros.get(numero!)
       if (ya) return ya.estado === 'hecho' ? responder(ya.status, ya.data, 'hecho') : responder(409, '{"message":"x"}', ya.estado)
       if (paso === 'html-502') return responder(502, '<html>Bad gateway</html>', undefined, 'text/html')
@@ -233,18 +234,28 @@ describe('cuando todo va bien', () => {
 
   it('dice qué se guardó y desde cuándo se pidió; un rechazo, no', async () => {
     const guardadas: unknown[] = []
-    seguro.alGuardarse((...x) => guardadas.push(x))
+    seguro.alGuardarse((que, desde) => guardadas.push([que, desde]))
+    const que = (n: number) => `put ${window.location.origin}${producto('p1')} {"price":${n}}`
     const inicio = Date.now()
     precio(11)
     await pasan(1)
     servidor.contesta = 400
     precio(12)
     await pasan(1)
-    expect(guardadas).toEqual([[guardado(11), inicio]])
+    expect(guardadas).toEqual([[que(11), inicio]])
     servidor.guion = ['no-llega', 'no-llega']
     precio(13)
     await pasan(5)
-    expect(sabidos).toMatchObject([{ tipo: 'cerrado', que: guardado(13) }])
+    expect(sabidos).toMatchObject([{ tipo: 'cerrado', que: que(13) }])
+  })
+
+  // Codex código r13 #5: el mes va en los parámetros, y al generar diciembre se quitaba el aviso de noviembre.
+  it('🔴 lo que va en los parámetros también es parte de lo que se guardó', async () => {
+    const guardadas: string[] = []
+    seguro.alGuardarse(que => guardadas.push(que))
+    for (const month of [11, 12]) void api.post('/api/v1/dashboard/venues/v1/polizas', null, { params: { month } })
+    await pasan(1)
+    expect(new Set(guardadas).size).toBe(2)
   })
 
   it('un rechazo del SERVIDOR llega tal cual', async () => {
@@ -261,7 +272,8 @@ describe('se pierde la respuesta', () => {
     const g = crear()
     await pasan(3)
     expect(g.valor).toMatchObject({ status: 201, data: { id: 1 } })
-    expect(servidor.hechas).toHaveLength(1)
+    // Codex código r13 #7: la franja ya había dicho «te decimos si se guardó», y si la persona se fue a otra página nadie se lo decía.
+    expect([servidor.hechas.length, sabidos]).toMatchObject([1, [{ tipo: 'hecho', bien: true, enPantalla: true }]])
   })
 
   it('sí había llegado y era un rechazo: la pantalla recibe ese rechazo', async () => {
@@ -278,7 +290,7 @@ describe('se pierde la respuesta', () => {
     const g = precio(11)
     await pasan(3)
     expect(g.valor).toMatchObject({ status: 201 })
-    expect(servidor.hechas).toEqual([guardado(11)])
+    expect([servidor.hechas, sabidos]).toEqual([[guardado(11)], []]) // como hoy: ni se pregunta ni se dice nada
     const numeros = servidor.recibidas.map(r => r.numero).filter(Boolean)
     expect([numeros.length, new Set(numeros).size]).toEqual([2, 1])
   })
@@ -335,21 +347,24 @@ describe('se pierde la respuesta', () => {
 // Dirección 5 (28-dic). Contestarle «no sabemos» a la pantalla (rondas 3 a 5) o dejar que la persona siguiera tocando mientras se averiguaba (ronda 6)
 // acababa en un aviso falso, en algo que escribió y se borraba o en un precio viejo encima del nuevo.
 describe('mientras no se sabe, la pantalla espera la verdad', () => {
-  it.each([20, 60, 3600])('sin red %i s, y no había llegado: lo dice mientras espera; al volver no lo manda, dice que no se guardó', async segundos => {
-    servidor.guion = ['no-llega']
-    const g = precio(11)
-    await pasan(0.05)
-    servidor.red = false
-    expect(seguro.estado()).toEqual({ tarda: false, pendiente: true })
-    await pasan(segundos)
-    expect([g.lista, seguro.estado()]).toEqual([false, { tarda: true, pendiente: true }])
-    servidor.red = true
-    await pasan(6)
-    expect(g.error.response).toMatchObject({ status: 424, data: { code: 'GUARDADO_NO_LLEGO' } })
-    expect([servidor.hechas, seguro.estado(), dudas]).toEqual([[], NADA, []])
-    // Ya se le había dicho «Seguimos guardando tu cambio», y quizá ya no está mirando: el error de la pantalla dura 5 s, el aviso se queda.
-    expect(sabidos).toMatchObject([{ tipo: 'cerrado', enPantalla: 'tarde' }])
-  })
+  it.each([20, 60, 3600])(
+    'sin red %i s, y no había llegado: lo dice mientras espera; al volver no lo manda, dice que no se guardó',
+    async segundos => {
+      servidor.guion = ['no-llega']
+      const g = precio(11)
+      await pasan(0.05)
+      servidor.red = false
+      expect(seguro.estado()).toEqual({ tarda: false, pendiente: true })
+      await pasan(segundos)
+      expect([g.lista, seguro.estado()]).toEqual([false, { tarda: true, pendiente: true }])
+      servidor.red = true
+      await pasan(6)
+      expect(g.error.response).toMatchObject({ status: 424, data: { code: 'GUARDADO_NO_LLEGO' } })
+      expect([servidor.hechas, seguro.estado(), dudas]).toEqual([[], NADA, []])
+      // Ya se le había dicho «Seguimos guardando tu cambio», y quizá ya no está mirando: el error de la pantalla dura 5 s, el aviso se queda.
+      expect(sabidos).toMatchObject([{ tipo: 'cerrado', enPantalla: true }])
+    },
+  )
 
   it('más de 5 minutos, y sí había llegado: la pantalla recibe la respuesta de verdad', async () => {
     servidor.guion = ['pierde-la-respuesta']
@@ -362,7 +377,7 @@ describe('mientras no se sabe, la pantalla espera la verdad', () => {
     await pasan(6)
     expect(g.valor).toMatchObject({ status: 201, data: { id: 1 } })
     // Codex código r12 #5: se le había dicho «Seguimos guardando tu cambio», se fue a otra página, y el aviso sólo desaparecía.
-    expect([servidor.hechas.length, sabidos]).toMatchObject([1, [{ tipo: 'hecho', bien: true, enPantalla: 'tarde' }]])
+    expect([servidor.hechas.length, sabidos]).toMatchObject([1, [{ tipo: 'hecho', bien: true, enPantalla: true }]])
   })
 
   it('cualquier respuesta buena del panel lo despierta', async () => {
@@ -382,7 +397,10 @@ describe('mientras no se sabe, la pantalla espera la verdad', () => {
     const g = crear()
     await pasan(3)
     expect(g.error.response.data.code).toBe('GUARDADO_NO_LLEGO')
-    expect([servidor.recibidas.filter(r => r.url === DESCUENTOS).length, sabidos]).toMatchObject([1, [{ tipo: 'cerrado', enPantalla: 'pronto' }]])
+    expect([servidor.recibidas.filter(r => r.url === DESCUENTOS).length, sabidos]).toMatchObject([
+      1,
+      [{ tipo: 'cerrado', enPantalla: true }],
+    ])
   })
 
   // Codex dirección r2 #6: sin esto la pantalla esperaba hasta 23 h, con el internet funcionando.
@@ -577,6 +595,55 @@ describe('preguntar no cancela lo que sí venía', () => {
     servidor.terminar[0]()
     await pasan(6)
     expect([g.valor?.status, servidor.hechas.length]).toEqual([201, 1])
+  })
+})
+
+// Codex código r13 #1 y #2. Dirección 9: cada guardado viaja con la persona que lo pidió, desde el primer intento.
+describe('de quién es cada guardado', () => {
+  it('🔴 entró otra persona en otra pestaña y este panel no lo sabe: no se hace a su nombre, y se dice', async () => {
+    vi.spyOn(i18n, 't').mockImplementation(((llave: string) => llave) as never)
+    servidor.sesion = 'sesion-b'
+    const g = precio(11)
+    await pasan(1)
+    expect(servidor.hechas).toEqual([])
+    expect(g.error.response).toMatchObject({ data: { code: 'GUARDADO_OTRA_SESION' } })
+    expect(fallas).toEqual(['guardado.OTRA_SESION_NO']) // aquí sí se sabe que no se guardó
+    expect(sabidos).toEqual([]) // a ella no se le cuenta
+    const suyo = precio(12)
+    await pasan(1)
+    expect([suyo.valor?.status, servidor.hechas]).toEqual([201, [guardado(12)]]) // ya se sabe quién es
+    servidor.sesion = 'sesion-a'
+    leer()
+    await pasan(6)
+    expect(sabidos).toMatchObject([{ tipo: 'cerrado' }])
+  })
+
+  it('la misma persona cambió de sucursal en otra pestaña: se guarda, como siempre', async () => {
+    servidor.sesion = 'sesion-a, sucursal 2'
+    const g = precio(11)
+    await pasan(1)
+    expect([g.valor?.status, servidor.hechas.length, fallas]).toEqual([201, 1, []])
+  })
+
+  it('🔴 todavía no se sabe quién es: sale como hoy, sin número, y no queda nada anotado', async () => {
+    abrirPanel()
+    void api.get('/api/v1/dashboard/auth/status')
+    await pasan(1)
+    servidor.guion = ['no-llega']
+    const g = crear()
+    await pasan(1)
+    expect([g.error.code, ultima().numero, sessionStorage.length]).toEqual(['ERR_NETWORK', undefined, 0])
+  })
+
+  it('🔴 la computadora durmió un día con la pantalla esperando y ya entró otra persona: recibe «cambió la cuenta»', async () => {
+    servidor.guion = ['se-corta-y-sigue-haciendolo']
+    const g = precio(11)
+    await pasan(3)
+    servidor.sesion = 'sesion-b'
+    leer()
+    vi.setSystemTime(Date.now() + 24 * 3_600_000)
+    await pasan(10)
+    expect(g.error.response.data.code).toBe('GUARDADO_OTRA_SESION')
   })
 })
 
@@ -837,7 +904,7 @@ describe('un rechazo que llega tarde', () => {
     await pasan(20)
     servidor.red = true
     await pasan(6)
-    expect(sabidos).toMatchObject([{ tipo: 'hecho', bien: false, mensaje: 'Ese nombre ya existe', enPantalla: 'tarde' }])
+    expect(sabidos).toMatchObject([{ tipo: 'hecho', bien: false, mensaje: 'Ese nombre ya existe', enPantalla: true }])
   })
 })
 
@@ -915,7 +982,10 @@ describe('la misma pestaña duplicada a medio guardado', () => {
     precio(11)
     await pasan(0.1)
     ponerCandados()
-    void (navigator.locks as any).request(JSON.parse(sessionStorage.getItem('guardados-pendientes')!)[0].numero, () => new Promise(() => undefined))
+    void (navigator.locks as any).request(
+      JSON.parse(sessionStorage.getItem('guardados-pendientes')!)[0].numero,
+      () => new Promise(() => undefined),
+    )
     abrirPanel({ otraPestana: true })
     leer()
     await pasan(7)
@@ -950,6 +1020,21 @@ describe('la misma pestaña duplicada a medio guardado', () => {
     expect([g.valor?.status, servidor.hechas]).toEqual([201, [guardado(113)]])
     await pasan(70)
     expect(sabidos).toMatchObject([{ tipo: 'hecho' }])
+  })
+
+  it('la copia abre con otra persona y luego vuelve quien lo pidió: a los 8 s se le dice (Codex código r13 #8)', async () => {
+    ponerCandados(false)
+    servidor.guion = ['se-traga']
+    precio(11)
+    await pasan(0.1)
+    abrirPanel({ otraPestana: true })
+    servidor.sesion = 'sesion-b'
+    leer()
+    await pasan(12)
+    servidor.sesion = 'sesion-a'
+    leer()
+    await pasan(9)
+    expect(dudas).toMatchObject([{ tipo: 'por-confirmar' }])
   })
 
   it('el navegador no deja sostener candados: se guarda igual', async () => {

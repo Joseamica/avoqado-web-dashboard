@@ -175,11 +175,7 @@ describe('al saberse en qué quedó', () => {
   })
 
   it('🔴 tres a la vez y luego dos avisos de otras pantallas: el que no llegó sigue a la vista', async () => {
-    await saberse(
-      { tipo: 'cerrado', numero: 'a' },
-      { tipo: 'hecho', bien: true, numero: 'b' },
-      { tipo: 'hecho', bien: true, numero: 'c' },
-    )
+    await saberse({ tipo: 'cerrado', numero: 'a' }, { tipo: 'hecho', bien: true, numero: 'b' }, { tipo: 'hecho', bien: true, numero: 'c' })
     act(() => {
       toast({ title: 'Producto creado' })
       toast({ title: 'Categoría creada' })
@@ -278,74 +274,82 @@ describe('entra otra persona', () => {
   })
 })
 
-// Codex código r12 #5: el aviso final dependía de cuánto tardó y de lo que hiciera cada pantalla.
+// Dirección 9 (tras Codex código r13 #4 a #7): una sola regla. Todo lo que hubo que averiguar dice cómo acabó, y sólo se cuenta en un lugar.
 describe('una pantalla lo estaba esperando', () => {
-  it('🔴 tardó y sí se guardó: «Seguimos guardando» se cambia por «Listo», y se quita solo', async () => {
+  // «Sí llegó», no «se guardó»: el SERVIDOR puede contestar bien y no haber aplicado nada, y eso lo dice su pantalla (Shopify, pólizas).
+  it('🔴 sí llegó: lo dice y se quita solo, porque su pantalla ya dijo cómo quedó', async () => {
     m.tarda = true
     m.cambia()
     await pasan(5000)
     m.tarda = false
     act(() => m.cambia())
-    await saberse({ tipo: 'hecho', bien: true, enPantalla: 'tarde' })
+    await saberse({ tipo: 'hecho', bien: true, enPantalla: true })
     await pasan(1000)
-    expect(avisos()).toEqual([expect.stringMatching(/^Listo: tu cambio se guardó \(0?3:42.*\)$/)])
+    expect(avisos()).toEqual([expect.stringMatching(/^Tu cambio sí llegó \(0?3:42.*\)$/)])
     await pasan(12_000)
     expect(avisos()).toEqual([])
   })
 
-  it('un corte corto y un solo cambio: lo dice su pantalla, y no se repite', async () => {
-    await saberse({ tipo: 'cerrado', enPantalla: 'pronto' })
+  it('🔴 tres precios que no llegaron: sólo caben dos avisos de las pantallas; éste dice que fueron tres', async () => {
+    for (const numero of ['a', 'b', 'c']) await saberse({ tipo: 'cerrado', enPantalla: true, numero })
     await pasan(20_000)
-    await saberse({ tipo: 'cerrado', enPantalla: 'pronto', numero: 'y' })
-    expect(avisos()).toEqual([])
-  })
-
-  it('🔴 un corte corto y tres precios: sólo caben dos avisos de las pantallas; éste dice que fueron tres', async () => {
-    for (const numero of ['a', 'b', 'c']) await saberse({ tipo: 'cerrado', enPantalla: 'pronto', numero })
-    await pasan(1000)
     expect(avisos()).toEqual([expect.stringMatching(/^3 cambios no llegaron/)])
   })
 
+  it('🔴 cerró el aviso y luego otro no llegó: ya no cuenta los que cerró', async () => {
+    for (const numero of ['a', 'b']) await saberse({ tipo: 'cerrado', enPantalla: true, numero })
+    fireEvent.click(document.querySelector('[toast-close]')!)
+    await pasan(1000)
+    await saberse({ tipo: 'cerrado', enPantalla: true, numero: 'c' })
+    expect(avisos()).toEqual([expect.stringMatching(/^Tu cambio no llegó/)])
+  })
+
+  it('🔴 entra otra persona: a ella no se le cuentan los de antes', async () => {
+    await saberse({ tipo: 'cerrado', enPantalla: true, numero: 'a' })
+    act(() => m.entraOtra())
+    await pasan(1000)
+    await saberse({ tipo: 'cerrado', enPantalla: true, numero: 'b' })
+    expect(avisos()).toEqual([expect.stringMatching(/^Tu cambio no llegó/)])
+  })
+
   // Visto en el navegador (casos 6 y 14 de d9.mjs): salía «creado» junto a «Tu cambio no llegó».
-  it('lo guardó otra vez, igual: ese «no llegó» se quita solo; el de otro cambio, no', async () => {
+  it('lo guardó otra vez, igual: ese «no llegó» se cambia por «sí llegó»; el de otro cambio sigue', async () => {
     await saberse(
-      { tipo: 'cerrado', enPantalla: 'tarde', numero: 'a', que: 'post /x {"n":"A"}' },
-      { tipo: 'cerrado', enPantalla: 'tarde', numero: 'b', que: 'post /x {"n":"B"}', desde: desde + 60_000 },
+      { tipo: 'cerrado', enPantalla: true, numero: 'a', que: 'post /x {"n":"A"}' },
+      { tipo: 'cerrado', enPantalla: true, numero: 'b', que: 'post /x {"n":"B"}', desde: desde + 60_000 },
     )
     act(() => m.guarda('post /x {"n":"C"}', Date.now()))
     expect(avisos()).toEqual([expect.stringMatching(/^2 cambios no llegaron/)])
     act(() => m.guarda('post /x {"n":"A"}', Date.now()))
     await pasan(1000)
+    expect(avisos().sort()).toEqual([expect.stringMatching(/^Tu cambio no llegó \(0?3:43/), expect.stringMatching(/^Tu cambio sí llegó/)])
+    await pasan(12_000)
     expect(avisos()).toEqual([expect.stringMatching(/^Tu cambio no llegó \(0?3:43/)])
   })
 
   it('🔴 dos +10 a propósito que no llegaron: guardar uno quita uno', async () => {
-    const mas10 = { tipo: 'cerrado', enPantalla: 'tarde', que: 'post /puntos +10' }
+    const mas10 = { tipo: 'cerrado', enPantalla: true, que: 'post /puntos +10' }
     await saberse({ ...mas10, numero: 'a' }, { ...mas10, numero: 'b' })
     act(() => m.guarda('post /puntos +10', Date.now()))
-    await pasan(1000)
+    await pasan(12_000)
     expect(avisos()).toEqual([expect.stringMatching(/^Tu cambio no llegó/)])
+  })
+
+  it('🔴 lo intentó otra vez, igual, y tampoco llegó: es un cambio, no dos', async () => {
+    await saberse({ tipo: 'cerrado', enPantalla: true, numero: 'a', que: 'put /a 1' }, { tipo: 'cerrado', numero: 'de antes de recargar' })
+    await pasan(5000)
+    await saberse({ tipo: 'cerrado', enPantalla: true, numero: 'b', que: 'put /a 1', desde: Date.now() })
+    expect(avisos()).toEqual([expect.stringMatching(/^2 cambios no llegaron/)])
+    await saberse({ tipo: 'cerrado', numero: 'otro de antes de recargar', desde: Date.now() })
+    expect(avisos()).toEqual([expect.stringMatching(/^3 cambios no llegaron/)])
   })
 
   it('🔴 el otro +10 ya lo había tocado antes de saber que éste no llegó: el aviso sigue', async () => {
     const toco = Date.now()
     await pasan(200)
-    await saberse({ tipo: 'cerrado', enPantalla: 'tarde', que: 'post /puntos +10' })
+    await saberse({ tipo: 'cerrado', enPantalla: true, que: 'post /puntos +10' })
     act(() => m.guarda('post /puntos +10', toco))
     await pasan(1000)
     expect(avisos()).toEqual([expect.stringMatching(/^Tu cambio no llegó/)])
-  })
-
-  it('🔴 uno no llegó, se guardó otra vez y luego otro no llegó: no son dos', async () => {
-    await saberse({ tipo: 'cerrado', enPantalla: 'pronto', numero: 'a', que: 'put /a 1' })
-    act(() => m.guarda('put /a 1', Date.now()))
-    await saberse({ tipo: 'cerrado', enPantalla: 'pronto', numero: 'b', que: 'put /b 1' })
-    expect(avisos()).toEqual([])
-  })
-
-  it('no se sabe: se queda siempre, aunque haya sido pronto', async () => {
-    await saberse({ tipo: 'sin-saber', enPantalla: 'pronto' })
-    await pasan(60_000)
-    expect(avisos()).toEqual([expect.stringMatching(/^No sabemos si tu cambio se guardó/)])
   })
 })
