@@ -2,6 +2,7 @@
   "title": "Shifts",
   "open": "Open",
   "closed": "Closed",
+  "searchPlaceholder": "Person, subtotal or ID",
   "columns": {
     "status": "Status",
     "shiftId": "Shift ID",

@@ -2,6 +2,7 @@
   "title": "Cortes de caja",
   "open": "Abierto",
   "closed": "Cerrado",
+  "searchPlaceholder": "Persona, subtotal o ID",
   "columns": {
     "status": "Estado",
     "shiftId": "ID del corte",
