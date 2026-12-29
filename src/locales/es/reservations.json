@@ -993,7 +993,8 @@
       "manage": "Administrar",
       "missingUpfront": "Para cobrar por adelantado en línea necesitas conectar Stripe en Integraciones. Mientras no lo conectes, la reservación se confirma y el cliente paga al llegar. Si no quieres pedir prepago, elige «Pagar en el local».",
       "missingDeposits": "Para pedir depósito necesitas conectar Stripe en Integraciones. Sin Stripe, deja «Sin depósito»: la reservación se confirma y el cliente paga al llegar.",
-      "connect": "Conectar Stripe"
+      "connect": "Conectar Stripe",
+      "askAdmin": "Pídele a un administrador o al dueño que lo conecte."
     }
   },
   "toasts": {

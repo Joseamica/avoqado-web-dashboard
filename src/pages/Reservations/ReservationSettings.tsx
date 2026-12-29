@@ -435,6 +435,19 @@ function SelectField<T extends { value: number | null; label: string } | { value
   )
 }
 
+/** Integraciones la abren administrador y dueño (su ruta mira el puesto); el gerente sí entra aquí desde hz:0e9fdf20:D25. */
+const usePuedeConectarStripe = () => ['ADMIN', 'OWNER', 'SUPERADMIN'].includes(useAccess().role ?? '')
+
+function ConectarStripe({ fullBasePath }: { fullBasePath: string }) {
+  const { t } = useTranslation('reservations')
+  if (!usePuedeConectarStripe()) return <p className="font-medium">{t('settings.onlineCharge.askAdmin')}</p>
+  return (
+    <Button asChild size="sm" variant="outline" className="h-8">
+      <Link to={`${fullBasePath}/settings/integrations`}>{t('settings.onlineCharge.connect')}</Link>
+    </Button>
+  )
+}
+
 // Stripe Connect status — both `required` and `optional` presets need a working
 // Stripe channel for the customer to actually pay online. Without it the booking
 // falls back to "owesAtVenue" semantics (spot held, charge collected in person),
@@ -445,17 +458,20 @@ function SelectField<T extends { value: number | null; label: string } | { value
 // y ofrece conectar), y con cobro en línea sólo cuando ESE cobro no es «Pagar en el local».
 function OnlineChargeStatus({ canChargeOnline, fullBasePath }: { canChargeOnline: boolean; fullBasePath: string }) {
   const { t } = useTranslation('reservations')
+  const puedeConectar = usePuedeConectarStripe()
   return canChargeOnline ? (
     <div className="flex items-start gap-3 rounded-md border border-emerald-500/40 bg-emerald-50 p-3 text-sm dark:border-emerald-500/30 dark:bg-emerald-950/40">
       <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
       <div className="flex flex-1 flex-wrap items-center justify-between gap-2">
         <p className="text-emerald-900 dark:text-emerald-100">{t('settings.onlineCharge.active')}</p>
-        <Link
-          to={`${fullBasePath}/settings/integrations`}
-          className="font-medium text-emerald-700 underline-offset-4 hover:underline dark:text-emerald-300"
-        >
-          {t('settings.onlineCharge.manage')}
-        </Link>
+        {puedeConectar && (
+          <Link
+            to={`${fullBasePath}/settings/integrations`}
+            className="font-medium text-emerald-700 underline-offset-4 hover:underline dark:text-emerald-300"
+          >
+            {t('settings.onlineCharge.manage')}
+          </Link>
+        )}
       </div>
     </div>
   ) : (
@@ -463,9 +479,7 @@ function OnlineChargeStatus({ canChargeOnline, fullBasePath }: { canChargeOnline
       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
       <div className="flex-1 space-y-2">
         <p className="text-amber-900 dark:text-amber-100">{t('settings.onlineCharge.missingUpfront')}</p>
-        <Button asChild size="sm" variant="outline" className="h-8">
-          <Link to={`${fullBasePath}/settings/integrations`}>{t('settings.onlineCharge.connect')}</Link>
-        </Button>
+        <ConectarStripe fullBasePath={fullBasePath} />
       </div>
     </div>
   )
@@ -1138,9 +1152,7 @@ export default function ReservationSettings() {
                       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
                       <div className="flex-1 space-y-2">
                         <p className="text-muted-foreground">{t('settings.onlineCharge.missingDeposits')}</p>
-                        <Button asChild size="sm" variant="outline" className="h-8">
-                          <Link to={`${fullBasePath}/settings/integrations`}>{t('settings.onlineCharge.connect')}</Link>
-                        </Button>
+                        <ConectarStripe fullBasePath={fullBasePath} />
                       </div>
                     </div>
                   )}

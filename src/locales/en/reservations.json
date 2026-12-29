@@ -992,7 +992,8 @@
       "manage": "Manage",
       "missingUpfront": "To charge upfront online you need to connect Stripe in Integrations. Until you do, the reservation is confirmed and the customer pays on arrival. If you don’t want to require prepayment, choose “Pay at the venue”.",
       "missingDeposits": "To require a deposit you need to connect Stripe in Integrations. Without Stripe, keep “No deposit”: the reservation is confirmed and the customer pays on arrival.",
-      "connect": "Connect Stripe"
+      "connect": "Connect Stripe",
+      "askAdmin": "Ask an administrator or the owner to connect it."
     }
   },
   "toasts": {
