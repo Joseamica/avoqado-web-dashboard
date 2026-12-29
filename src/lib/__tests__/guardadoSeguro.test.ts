@@ -663,6 +663,93 @@ describe('de quién es cada guardado', () => {
     expect(quitar).toHaveBeenCalledTimes(1)
   })
 
+  // Codex código r15 #2: en la pantalla de entrar salía «No sabemos si se guardó», y a quien entraba, que «su» cambio no se guardó.
+  it('🔴 cerró su sesión en otra pestaña con uno por saberse: nadie más se entera; se guarda para quien lo pidió', async () => {
+    servidor.guion = ['se-corta-y-sigue-haciendolo']
+    const g = crear()
+    await pasan(3)
+    servidor.sesion = null
+    void api.get(ESTADO)
+    await pasan(1)
+    servidor.sesion = 'sesion-b'
+    void api.get(ESTADO)
+    servidor.terminar.forEach(fn => fn())
+    await pasan(10)
+    expect([g.lista, sabidos, fallas]).toEqual([false, [], []])
+    servidor.sesion = 'sesion-a'
+    void api.get(ESTADO)
+    await pasan(6)
+    expect(sabidos).toMatchObject([{ tipo: 'hecho', bien: true }])
+  })
+
+  // Codex código r15 #1: el panel recuerda quién está durante un minuto. Quien volvía a la pestaña antes de eso recibía lo de la anterior.
+  describe('se fue a otra pestaña y ahí pudo entrar otra persona', () => {
+    const pestana = (escondida: boolean) => {
+      vi.spyOn(document, 'hidden', 'get').mockReturnValue(escondida)
+      document.dispatchEvent(new Event('visibilitychange'))
+    }
+    afterEach(() => vi.spyOn(document, 'hidden', 'get').mockReturnValue(false))
+
+    it.each([
+      ['entró otra persona: a ella nada, y a quien lo pidió cuando vuelva', 'sesion-b'],
+      ['nadie más entró: se le dice en cuanto regresa', 'sesion-a'],
+    ])('🔴 se supo con la pestaña escondida y %s', async (_como, quien) => {
+      servidor.guion = ['pierde-la-respuesta']
+      const g = crear()
+      await pasan(0.1)
+      pestana(true)
+      await pasan(30)
+      expect([g.lista, sabidos]).toEqual([false, []])
+      servidor.sesion = quien
+      pestana(false)
+      await pasan(0.5)
+      if (quien === 'sesion-a') return expect([g.valor?.status, sabidos.length]).toEqual([201, 1])
+      expect([g.error.response.data.code, sabidos]).toEqual(['GUARDADO_OTRA_SESION', []])
+      servidor.sesion = 'sesion-a'
+      leer()
+      await pasan(6)
+      expect(sabidos).toMatchObject([{ tipo: 'hecho', bien: true }])
+    })
+
+    it('🔴 regresa y todavía no contestan quién está: no se cuenta nada hasta saberlo', async () => {
+      servidor.guion = ['pierde-la-respuesta']
+      crear()
+      await pasan(0.1)
+      pestana(true)
+      await pasan(5)
+      servidor.red = false
+      pestana(false)
+      await pasan(10)
+      expect(sabidos).toEqual([])
+      servidor.red = true
+      await pasan(6)
+      expect(sabidos).toMatchObject([{ tipo: 'hecho', bien: true }])
+    })
+
+    it('🔴 ya se le había dicho algo a la anterior: al volver a la pestaña se revisa quién está y se quita', async () => {
+      const quitar = vi.fn()
+      seguro.alEntrarOtra(quitar)
+      servidor.guion = ['pierde-la-respuesta']
+      crear()
+      await pasan(5)
+      expect(sabidos).toHaveLength(1)
+      pestana(true)
+      servidor.sesion = 'sesion-b'
+      pestana(false)
+      await pasan(0.1)
+      expect(quitar).toHaveBeenCalledTimes(1)
+    })
+
+    it('si nada se cortó, ni se pregunta ni se detiene nada', async () => {
+      pestana(true)
+      const g = crear()
+      await pasan(1)
+      pestana(false)
+      await pasan(5)
+      expect([g.valor?.status, preguntas()]).toEqual([201, 0])
+    })
+  })
+
   it('la misma persona cambió de sucursal en otra pestaña: se guarda, como siempre', async () => {
     servidor.sesion = 'sesion-a, sucursal 2'
     const g = precio(11)

@@ -161,6 +161,13 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
   /** Cada petición lleva su número de salida: la que salió antes de la que dijo quién está no lo cambia, aunque conteste después. */
   let salidas = 0
   let sesionDesde = 0
+  /** Al irse a otra pestaña ahí pudo entrar otra persona: al regresar, nada de lo que se cortó se cuenta hasta que el SERVIDOR diga quién está. */
+  let regreso = 0
+  /** La última petición cuya respuesta sirve para saber quién está. */
+  let confirmada = 0
+  const seSabeQuien = () => !document.hidden && confirmada > regreso
+  /** El número del último aviso que se dio: sirve para volver a preguntar quién está. */
+  let dicho: string | null = null
 
   const notificar = () => alCambiar.forEach(fn => fn())
   const edad = (p: Pendiente) => Date.now() - p.desde
@@ -193,7 +200,10 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
     sesionDesde = salida
     const entroOtra = otraPersona(sesion, huella)
     sesion = huella
+    // Lo que conteste ya no es para ninguna pantalla: podría verlo quien entre después. Se guarda para cuando vuelva quien lo pidió.
+    if (huella === NADIE) pendientes.forEach(p => (p.soltado = true))
     if (!entroOtra) return
+    dicho = null
     pendientes.forEach(p => (p.dicho = false)) // ese aviso se quita: si vuelve quien lo pidió, se le dice otra vez
     alEntrarOtra.forEach(fn => fn())
     notificar()
@@ -211,7 +221,10 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
     // Cerró su sesión en otra pestaña, o venció.
     else if (ruta === ESTADO && leido(r)?.authenticated === false) cambiarSesion(NADIE, salida)
     // Sin huella (una versión anterior) basta con que conteste bien: si no, lo de antes de recargar nunca se averiguaría.
-    if (huella ? huella !== '1' : r.status < 300 && !FUERA.test(ruta)) conSesion()
+    if (huella ? huella !== '1' : r.status < 300 && !FUERA.test(ruta)) {
+      confirmada = Math.max(confirmada, salida)
+      conSesion()
+    }
     // Un rechazo no despierta a nadie: dos en duda con «demasiadas peticiones» se despertarían uno al otro sin parar.
     if (ruta !== CERRAR && r.status < 400) pendientes.forEach(p => p.duda && p.despertar())
   }
@@ -293,8 +306,9 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
       // A la pantalla que lo esperaba se le dice que cambió la cuenta, y ahí para. En qué quedó se guarda para cuando vuelva quien lo pidió.
       if (ajeno && !p.soltado) soltar(p, falla(sabido?.tipo === 'cerrado' ? 'OTRA_SESION_NO' : 'OTRA_SESION', config).response!)
       if (edad(p) >= VIGENCIA_MS) return sabido ?? { tipo: 'sin-saber' }
-      if (!ajeno && sabido) return sabido
-      if (!ajeno && vuelta > 0) {
+      if (!ajeno && sabido && (!p.perdido || seSabeQuien())) return sabido
+      // Si ya se sabe en qué quedó, preguntar otra vez dice quién está.
+      if (!ajeno && vuelta > 0 && !(sabido && document.hidden)) {
         sabido = entender(p, await pedir(pregunta(p)), 'pregunta')
         if (sabido) continue
       }
@@ -306,7 +320,7 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
     }
   }
 
-  const pregunta = (p: Pendiente): InternalAxiosRequestConfig => ({
+  const pregunta = (p: Pick<Pendiente, 'numero'>): InternalAxiosRequestConfig => ({
     ...base,
     method: 'post',
     url: CERRAR,
@@ -336,6 +350,7 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
     // Una versión anterior contestó que no conoce esa dirección: no se guardó.
     const tipo = v.tipo === 'ajeno' ? 'olvidado' : v.tipo === 'version-anterior' ? 'cerrado' : v.tipo
     const comun = { numero: p.numero, desde: p.desde, enPantalla, que: p.que }
+    dicho = p.numero
     const d = (v.tipo === 'hecho' ? { ...comun, tipo, ...comoSalio(v.respuesta) } : { ...comun, tipo }) as Desenlace
     interesados.forEach(fn => fn(d))
   }
@@ -400,10 +415,7 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
     if (avisa && sesion && sesion !== NADIE && navigator.onLine && esDeAqui(config, url.pathname)) return guardar(config, sesion)
     const cierraSesion = url.pathname === `${PANEL}auth/logout`
     const salida = ++salidas
-    if (cierraSesion) {
-      pendientes.forEach(p => (p.soltado = true)) // lo que conteste ya no es para ninguna pantalla: podría verlo quien entre después
-      cambiarSesion(NADIE, ++salidas) // y lo que se le dijo no se queda en la pantalla de entrar, conteste o no
-    }
+    if (cierraSesion) cambiarSesion(NADIE, ++salidas) // conteste o no
     try {
       const r = await mandar(config)
       mirar(config, r, salida)
@@ -416,7 +428,14 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
     }
   }
 
-  window.addEventListener('online', () => pendientes.forEach(p => p.despertar()))
+  const despertar = () => pendientes.forEach(p => p.despertar())
+  window.addEventListener('online', despertar)
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return
+    regreso = salidas
+    if (dicho) void pedir(pregunta({ numero: dicho })) // si ya está otra persona, se quita lo que se le dijo a la anterior
+    despertar()
+  })
 
   // Lo que quedó a medias al recargar: se averigua en cuanto se sabe quién es.
   for (const datos of leerAnotados()) {
