@@ -239,6 +239,7 @@
     "subtitle": "Close a month so no journal entries can be posted or edited inside it. Protects what you already filed with the SAT.",
     "month": "Month",
     "statusClosed": "Closed",
+    "statusLoading": "Loading…",
     "statusOpen": "Open",
     "close": "Close month",
     "reopen": "Reopen",
@@ -253,6 +254,7 @@
     "modalLocked": "Period {{period}} is closed. Reopen it from \"Period close\" to post in it.",
     "toast": {
       "closed": "Period {{period}} closed",
+      "alreadyClosed": "Period {{period}} was already closed: nothing changed",
       "reopened": "Period {{period}} reopened",
       "needsFiscalSetup": "This location has no RFC set up yet. Set up invoicing and try again.",
       "error": "Could not update the period lock"

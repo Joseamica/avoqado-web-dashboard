@@ -38,7 +38,7 @@ export function useClosePeriod() {
     onSuccess: r => {
       queryClient.invalidateQueries({ queryKey: periodLockKeys.all })
       queryClient.invalidateQueries({ queryKey: journalKeys.all })
-      toast({ title: t('periodLock.toast.closed', { period: r.period }) })
+      toast({ title: t(r.sinCambios ? 'periodLock.toast.alreadyClosed' : 'periodLock.toast.closed', { period: r.period }) })
     },
     onError: (err: any) => {
       toast({ title: t('periodLock.toast.error'), description: err?.response?.data?.message ?? err?.message ?? '', variant: 'destructive' })
