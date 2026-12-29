@@ -196,18 +196,47 @@ describe('GroupExistingDialog', () => {
     await waitFor(() => expect(onDone).toHaveBeenCalledWith('g9'))
   })
 
-  it('🔴 si la lista no llega (se cortó la red justo después de guardar), a los 30 s se cierra: nadie se queda encerrado', async () => {
-    const { onDone, invalidar } = pintar()
+  // Codex código r15 y r16: cerrarse sola a los 30 s, con la lista de antes atrás, abría un hueco tras otro. Sigue esperando, como siempre; sólo suelta la ✕.
+  it.each([
+    ['la ✕', () => fireEvent.click(screen.getByRole('button', { name: 'common:close' }))],
+    ['Escape', () => fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })],
+  ])('🔴 si la lista tarda más de 30 s sigue esperando, dice que ya quedó y se puede cerrar con %s; termina una sola vez', async (_con, cerrar) => {
+    const { onDone, onClose, invalidar } = pintar()
     fireEvent.click(verCambios())
     await waitFor(() => expect(confirmar()).toBeEnabled())
-    invalidar.mockReturnValue(new Promise(() => {}))
+    let releida: () => void = () => {}
+    invalidar.mockReturnValue(new Promise<void>(r => (releida = r)))
     vi.useFakeTimers({ shouldAdvanceTime: true })
     try {
       fireEvent.click(confirmar())
       await act(() => vi.advanceTimersByTimeAsync(29_000))
-      expect(onDone).not.toHaveBeenCalled()
+      expect(screen.getByRole('button', { name: 'common:close' })).toBeDisabled()
+      expect(avisos.toast).not.toHaveBeenCalled()
       await act(() => vi.advanceTimersByTimeAsync(1_500))
+      expect(avisos.toast).toHaveBeenCalledTimes(1)
+      expect(onDone).not.toHaveBeenCalled()
+      await act(async () => cerrar())
+      expect(screen.queryByText('agrupar.descartar.titulo')).not.toBeInTheDocument()
       expect(onDone).toHaveBeenCalledWith('g9')
+      await act(async () => releida())
+      expect([onDone.mock.calls.length, onClose.mock.calls.length, avisos.toast.mock.calls.length]).toEqual([1, 0, 1])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('🔴 si la lista llega después de los 30 s y nadie la cerró, termina sola sin repetir el aviso', async () => {
+    const { onDone, invalidar } = pintar()
+    fireEvent.click(verCambios())
+    await waitFor(() => expect(confirmar()).toBeEnabled())
+    let releida: () => void = () => {}
+    invalidar.mockReturnValue(new Promise<void>(r => (releida = r)))
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      fireEvent.click(confirmar())
+      await act(() => vi.advanceTimersByTimeAsync(40_000))
+      await act(async () => releida())
+      expect([onDone.mock.calls, avisos.toast.mock.calls.length]).toEqual([[['g9']], 1])
     } finally {
       vi.useRealTimers()
     }
@@ -316,12 +345,14 @@ describe('GroupExistingDialog — «Desde Shopify» (bloque 5)', () => {
   })
   function pintarShopify(mode: 'CREATE' | 'ADD') {
     const onDone = vi.fn()
+    const onClose = vi.fn()
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const invalidar = vi.spyOn(qc, 'invalidateQueries')
     render(
       <QueryClientProvider client={qc}>
         <GroupExistingDialog
           open
-          onClose={vi.fn()}
+          onClose={onClose}
           venueId="v1"
           inicial={{ name: 'Tenis', optionNames: [], members: inicial.members.map(m => ({ ...m, values: [] })) }}
           shopify={{ shopifyProductId: gid, mode, groupName: mode === 'ADD' ? 'Tenis' : null }}
@@ -329,7 +360,7 @@ describe('GroupExistingDialog — «Desde Shopify» (bloque 5)', () => {
         />
       </QueryClientProvider>,
     )
-    return { onDone }
+    return { onDone, onClose, invalidar }
   }
   beforeEach(() => {
     grupos.previewShopifyProposal.mockResolvedValue(deShopify('CREATE'))
@@ -357,6 +388,29 @@ describe('GroupExistingDialog — «Desde Shopify» (bloque 5)', () => {
     await waitFor(() => expect(grupos.applyShopifyProposal).toHaveBeenCalledWith('v1', gid, { categoryId: 'c1' }, 'huella-2'))
     await waitFor(() => expect(onDone).toHaveBeenCalledWith('g9'))
     expect(grupos.applyGroupExisting).not.toHaveBeenCalled()
+  })
+
+  it('🔴 mientras espera la lista no se cierra; pasados 30 s dice que ya quedó y la ✕ termina una sola vez (hz:fefe1a4f:D4)', async () => {
+    const { onDone, onClose, invalidar } = pintarShopify('CREATE')
+    await waitFor(() => expect(confirmar()).toBeEnabled())
+    let releida: () => void = () => {}
+    invalidar.mockReturnValue(new Promise<void>(r => (releida = r)))
+    const cerrar = () => act(async () => void fireEvent.click(screen.getByTestId('cerrar-agrupar')))
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      fireEvent.click(confirmar())
+      await act(() => vi.advanceTimersByTimeAsync(29_000))
+      await cerrar()
+      expect([onDone.mock.calls.length, onClose.mock.calls.length, avisos.toast.mock.calls.length]).toEqual([0, 0, 0])
+      await act(() => vi.advanceTimersByTimeAsync(1_500))
+      expect(avisos.toast).toHaveBeenCalledTimes(1)
+      expect(onDone).not.toHaveBeenCalled()
+      await cerrar()
+      await act(async () => releida())
+      expect([onDone.mock.calls, onClose.mock.calls.length, avisos.toast.mock.calls.length]).toEqual([[['g9']], 0, 1])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('ADD: sin categoría que elegir; sólo los cambios de cada talla y las que se saltan con su motivo', async () => {

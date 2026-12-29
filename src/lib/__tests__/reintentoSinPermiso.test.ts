@@ -100,26 +100,47 @@ it('🔴 insiste hasta los 3 s, como antes: a los 0, 1 y 3 s', async () => {
   }
 })
 
-// Codex código r14 #5 y r15 #4: con esperas más largas, un error que contestaba casi al final ya no alcanzaba su reintento, o le quedaba 1 s para contestar.
+// Codex código r14 #5, r15 #4 y r16 #4: con esperas más largas, un error que contestaba casi al final ya no alcanzaba su reintento, o le quedaba 1 s para contestar.
 it.each([
-  ['un 503 a los 28 s', [28_000]],
-  ['dos errores de 13.4 s', [13_400, 13_400]],
-])('🔴 %s: el reintento sale y le da tiempo de contestar en 1.2 s, sin pasar de 30 s', async (_que, tardan) => {
+  ['un 503 a los 28 s', [28_000], 1_200],
+  ['dos errores de 13.4 s', [13_400, 13_400], 1_200],
+  ['un 503 a los 27 s', [27_000], 2_400],
+])('🔴 %s: el reintento sale y le da tiempo de contestar, sin pasar de 30 s', async (_que, tardan, contesta) => {
   vi.useFakeTimers()
   try {
     const t0 = Date.now()
     const dormir = (ms: number) => new Promise(r => setTimeout(r, ms))
     const leer = async ({ timeout }: { timeout: number }) => {
       const falla = tardan.shift()
-      await dormir(Math.min(falla ?? 1_200, timeout))
+      await dormir(Math.min(falla ?? contesta, timeout))
       if (falla) throw { response: { status: 503 } }
-      if (timeout < 1_200) throw { code: 'ECONNABORTED' }
+      if (timeout < contesta) throw { code: 'ECONNABORTED' }
       return 'ok'
     }
     const p = leerConPlazoTotal(leer)().catch(e => e)
     await vi.runAllTimersAsync()
     expect(await p).toBe('ok')
     expect(Date.now() - t0).toBeLessThanOrEqual(30_000)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('🔴 si el navegador despierta tarde (pestaña dormida), no empieza otra petición con el plazo ya vencido (Codex código r16 #5)', async () => {
+  vi.useFakeTimers()
+  try {
+    let reloj = 0
+    const falla = { response: { status: 503 } }
+    const leer = vi.fn(async () => {
+      reloj = reloj ? reloj : 28_000
+      throw falla
+    })
+    const p = leerConPlazoTotal(leer, 30_000, () => reloj)().catch(e => e)
+    await vi.advanceTimersByTimeAsync(0)
+    reloj = 31_500
+    await vi.runAllTimersAsync()
+    expect(await p).toBe(falla)
+    expect(leer).toHaveBeenCalledTimes(1)
   } finally {
     vi.useRealTimers()
   }
