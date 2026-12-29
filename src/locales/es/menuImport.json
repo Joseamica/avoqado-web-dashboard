@@ -54,8 +54,8 @@
       "duration": { "label": "Duración", "description": "Minutos que dura la cita o la clase. Vacía = no se cambia" },
       "cost": { "label": "Costo", "description": "Costo del artículo. Vacío = no se cambia" },
       "brand": { "label": "Marca", "description": "Marca del producto, por ejemplo Sabritas (no el proveedor). Vacía = no se cambia" },
-      "tags": { "label": "Etiquetas", "description": "Etiquetas separadas por una barra (|). Vacía = no se cambian" },
-      "allergens": { "label": "Alérgenos", "description": "Alérgenos separados por una barra (|). Vacía = no se cambian" },
+      "tags": { "label": "Etiquetas", "description": "Etiquetas separadas por una barra (|). Vacía = no se cambian; «ninguna» = se quitan" },
+      "allergens": { "label": "Alérgenos", "description": "Alérgenos separados por una barra (|). Vacía = no se cambian; «ninguno» = se quitan" },
       "modifier_groups": { "label": "Grupos de Modificadores", "description": "Configuración de grupos de modificadores" },
       "modifiers": { "label": "Modificadores", "description": "Configuración de modificadores individuales" },
       "family": {

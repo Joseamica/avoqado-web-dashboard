@@ -6,6 +6,7 @@ import Papa from 'papaparse'
 import { quitarEscapeCsv, textoSeguroCsv } from '@/utils/textoSeguroCsv'
 import { LEGACY_PRODUCT_TYPES, PRODUCT_TYPES_CANONICAL } from '@/lib/product-types'
 import type { ProductType } from '@/services/inventory.service'
+import { leerImporte, leerNumero } from '@/utils/leerNumero'
 
 /** Los tipos que guarda el server: los de hoy y los viejos. */
 type TipoDeProducto = ProductType | (typeof LEGACY_PRODUCT_TYPES)[number]
@@ -236,6 +237,9 @@ export function parseRawCSV(file: File, t: Traductor): Promise<any[]> {
   })
 }
 
+/** Precio o costo de una celda, completo o `null`: `parseFloat('1,234.56')` daba 1 sin avisar (hz:274c81db:D1). */
+const dineroDeLaCelda = (celda: string) => leerImporte(celda) ?? leerNumero(celda)
+
 export const SYSTEM_FIELDS = [
   { key: 'name', label: 'Product Name', required: true, description: 'The name of the item' },
   { key: 'sku', label: 'SKU', required: true, description: 'Unique identifier code' },
@@ -262,6 +266,9 @@ export const SYSTEM_FIELDS = [
 /** Los encabezados de familia de la plantilla en español, de Shopify («Option1 Name») y de Square («Option Name 1»). */
 const ALIAS: Partial<Record<(typeof SYSTEM_FIELDS)[number]['key'], string[]>> = {
   family: ['familia'],
+  // «Cost per item» de Shopify y «Default Unit Cost» de Square: por nombre, para que «shipping_cost» no les gane.
+  cost: ['costo', 'cost per item', 'default unit cost'],
+  tags: ['etiquetas'],
   allergens: ['alergenos'],
   duration: ['duracion', 'duration (min)', 'duracion (min)', 'duration (minutes)', 'duracion (minutos)'],
   // La «Marca» de la plantilla en español y el «Vendor» de Shopify (ahí es la marca, no el proveedor).
@@ -274,7 +281,7 @@ const ALIAS: Partial<Record<(typeof SYSTEM_FIELDS)[number]['key'], string[]>> = 
   ),
 }
 /** Campos que sólo se adivinan por nombre exacto, nunca por parecido. */
-const SOLO_NOMBRE_EXACTO = new Set<string>(['brand', 'duration'])
+const SOLO_NOMBRE_EXACTO = new Set<string>(['brand', 'duration', 'tags', 'allergens'])
 const normal = (s: string) =>
   s
     .normalize('NFD')
@@ -381,12 +388,12 @@ export function validateCSV(data: AdvancedCSVRow[], t: Traductor): { valid: bool
     }
 
     // Validate price is a number
-    if (row.price && isNaN(parseFloat(row.price))) {
+    if (row.price && dineroDeLaCelda(row.price) === null) {
       errors.push(t('validation.fila.precio', { fila: rowNum, valor: row.price }))
     }
 
     // Validate cost if present
-    if (row.cost && isNaN(parseFloat(row.cost))) {
+    if (row.cost?.trim() && dineroDeLaCelda(row.cost) === null) {
       errors.push(t('validation.fila.costo', { fila: rowNum, valor: row.cost }))
     }
 
@@ -434,14 +441,19 @@ export function resumenDeTipos(data: AdvancedCSVRow[]) {
 
 /** ¿El archivo trae existencias? No se importan (`SYSTEM_FIELDS` no las lee) y la vista previa lo dice (hz:274c81db:D1). */
 export const traeExistencias = (rawData: Array<Record<string, string>>) =>
-  rawData.some(row => !!(row.current_stock?.trim() || row.min_stock?.trim()))
+  rawData.some(row =>
+    Object.entries(row).some(([h, celda]) => /^(current|min)[ _]stock$/.test(normal(h)) && !!celda?.trim()),
+  )
 
-/** «a| b|» → ['a', 'b']. */
-const lista = (celda = '') =>
-  celda
+/** «a| b|» → ['a', 'b']. Celda vacía = `undefined` (no se toca); «ninguno» = `[]` (se quitan): el panel no tiene otra pantalla para eso. */
+const lista = (celda = ''): string[] | undefined => {
+  if (/^(ningun[oa]s?|none)$/.test(normal(celda))) return []
+  const valores = celda
     .split('|')
     .map(v => v.trim())
     .filter(Boolean)
+  return valores.length ? valores : undefined
+}
 
 /**
  * Parse modifier groups from Advanced CSV format
@@ -506,7 +518,7 @@ export function transformCSVData(data: AdvancedCSVRow[]): ParsedCategory[] {
     const product: ParsedProduct = {
       name: row.name.trim(),
       sku: row.sku.trim(),
-      price: parseFloat(row.price) || 0,
+      price: dineroDeLaCelda(row.price) ?? 0,
       // Uno que no existe entra como comida y la vista previa lo dice (`resumenDeTipos`).
       type: tipoDeLaFila(row.type) ?? 'FOOD',
     }
@@ -522,11 +534,12 @@ export function transformCSVData(data: AdvancedCSVRow[]): ParsedCategory[] {
     const brand = row.brand === undefined ? undefined : quitarEscapeCsv(row.brand.replace(/\s+/g, ' ').trim())
     if (brand) product.brand = brand
 
-    if (row.cost?.trim()) product.cost = parseFloat(row.cost)
+    const cost = dineroDeLaCelda(row.cost ?? '')
+    if (cost !== null) product.cost = cost
     const tags = lista(row.tags)
-    if (tags.length) product.tags = tags
+    if (tags) product.tags = tags
     const allergens = lista(row.allergens)
-    if (allergens.length) product.allergens = allergens
+    if (allergens) product.allergens = allergens
     if (row.modifier_groups && row.modifiers) product.modifierGroups = parseModifierGroups(row.modifier_groups, row.modifiers)
 
     category.products.push(product)
