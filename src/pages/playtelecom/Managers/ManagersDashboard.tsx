@@ -28,6 +28,7 @@ import {
 import { ShieldCheck, Store } from 'lucide-react'
 import { DateRangePicker } from '@/components/date-range-picker'
 import { getIntlLocale } from '@/utils/i18n-locale'
+import { hoyFiscal } from '@/lib/diasDeNegocio'
 import { getToday } from '@/utils/datetime'
 import {
   useStoresOverview,
@@ -433,7 +434,7 @@ export function ManagersDashboard() {
   const dailySales = useMemo(() => {
     if (!revenueData?.days?.length) return []
     const dayLabels = ['Dom', 'Lun', 'Mar', 'Mie', 'Jue', 'Vie', 'Sab']
-    const todayStr = new Date().toISOString().slice(0, 10)
+    const todayStr = hoyFiscal(venueTimezone)
     const mapped = revenueData.days.map((d, i) => {
       const dow = new Date(d.date).getDay()
       return {
@@ -445,7 +446,7 @@ export function ManagersDashboard() {
     })
     mapped.sort((a, b) => a._sortKey - b._sortKey)
     return mapped
-  }, [revenueData])
+  }, [revenueData, venueTimezone])
 
   // Stores for filter dropdown - derive from venues API
   const storeOptions = useMemo(() => {
