@@ -27,6 +27,7 @@ import { CreateModifierGroupWizard } from './components/CreateModifierGroupWizar
 import { ModifiersManagerDialog } from './components/ModifiersManagerDialog'
 import { useMenuMakerHeader } from '../MenuMakerLayout'
 import { includesNormalized } from '@/lib/utils'
+import { motivoParaAviso } from '@/utils/apiError'
 
 export default function ModifierGroups() {
   const { t } = useTranslation('menu')
@@ -92,7 +93,7 @@ export default function ModifierGroups() {
     onError: (error: any) => {
       toast({
         title: t('modifiers.toasts.deleteError'),
-        description: error.message || t('modifiers.toasts.deleteErrorDesc'),
+        description: motivoParaAviso(error, t('modifiers.detail.toasts.deleteErrorDesc')),
         variant: 'destructive',
       })
     },

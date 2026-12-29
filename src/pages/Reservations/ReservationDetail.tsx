@@ -73,6 +73,7 @@ import { PreguntaDelAnticipo } from './components/PreguntaDelAnticipo'
 import { ReservationStatusBadge } from './components/ReservationStatusBadge'
 import { NoShowPendingBanner, UndoNoShowButton } from './components/UndoNoShow'
 import { claveDeCambio, claveDelAnticipo } from './useAccionDelAnticipo'
+import { motivoParaAviso } from '@/utils/apiError'
 
 /**
  * hz:ea4f509b:D2 (Codex r12 #4): la ruta `:reservationId` reusa el componente al pasar de una ficha a otra. Con `key` cada reserva es
@@ -443,7 +444,7 @@ function FichaDeReserva() {
       // same defensive shape detection as CreateReservation. See
       // avoqado-server `dashboard/reservation.dashboard.service.ts:886`.
       if (error?.mensajeLocal) {
-        toast({ title: tCommon('error'), description: error.message, variant: 'destructive' })
+        toast({ title: tCommon('error'), description: motivoParaAviso(error), variant: 'destructive' })
         return
       }
       if (esRespuestaDudosa(error)) return quedoEnDuda(reservationId!)

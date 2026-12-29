@@ -37,6 +37,7 @@ import { useMasterCatalogError } from '@/features/master-catalog/use-master-cata
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Switch } from '@/components/ui/switch'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { motivoParaAviso } from '@/utils/apiError'
 
 interface MenuImportDialogProps {
   open: boolean
@@ -210,7 +211,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
     } catch (error: any) {
       toast({
         title: t('errors.parseError'),
-        description: error.message,
+        description: motivoParaAviso(error),
         variant: 'destructive',
       })
       setFile(null)
@@ -252,7 +253,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
     } catch (error: any) {
        toast({
         title: t('errors.parseError'),
-        description: error.message,
+        description: motivoParaAviso(error),
         variant: 'destructive',
       })
     } finally {

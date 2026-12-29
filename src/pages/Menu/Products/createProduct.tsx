@@ -32,6 +32,7 @@ import {
   getTypeValidationRules,
   transformSkuToUppercase,
 } from '@/lib/validators/product'
+import { motivoParaAviso } from '@/utils/apiError'
 
 type CreateProductPayload = {
   sku: string
@@ -96,7 +97,7 @@ export default function CreateProduct() {
       if (handleMasterCatalogError(error)) return
       toast({
         title: t('products.create.toasts.createError'),
-        description: error.message || t('products.create.toasts.createErrorDesc'),
+        description: motivoParaAviso(error, t('products.create.toasts.createErrorDesc')),
         variant: 'destructive',
       })
     },
