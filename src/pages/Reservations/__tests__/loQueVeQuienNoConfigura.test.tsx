@@ -208,6 +208,12 @@ describe('Crear cliente desde una cita', () => {
     expect(screen.getByText('form.fields.group')).toBeInTheDocument()
   })
 
+  it('🔴 al EDITAR, quien no ve ni crea grupos sigue pudiendo sacar a alguien del suyo (Codex r5)', () => {
+    m.sin = ['customer-groups:read', 'customer-groups:create']
+    pintar(<CustomerForm venueId="v1" groups={[]} customer={{ id: 'c1', customerGroupId: 'g1' } as never} onSuccess={() => {}} />)
+    expect(screen.getByText('form.fields.group')).toBeInTheDocument()
+  })
+
   it('quien ve los grupos los sigue eligiendo; crear uno pide su permiso', () => {
     m.sin = ['customer-groups:create']
     forma()

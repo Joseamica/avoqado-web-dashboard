@@ -13,6 +13,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { useAccess } from '@/hooks/use-access'
 import { PermissionGate } from '@/components/PermissionGate'
 import {
 	Select,
@@ -54,6 +55,7 @@ export default function CustomerForm({ venueId, customer, groups, onSuccess }: C
 	const queryClient = useQueryClient()
 
 	const isEditing = !!customer
+	const { canAny } = useAccess()
 	const [showCreateGroupDialog, setShowCreateGroupDialog] = useState(false)
 	const [newGroupName, setNewGroupName] = useState('')
 	const [newGroupDescription, setNewGroupDescription] = useState('')
@@ -285,8 +287,8 @@ export default function CustomerForm({ venueId, customer, groups, onSuccess }: C
 				)}
 			</div>
 
-			{/* Quien no puede ver los grupos leería «Sin grupo» aunque existan; quien puede crearlos sí conserva el campo. */}
-			<PermissionGate permissions={['customer-groups:read', 'customer-groups:create']}>
+			{/* Al dar de alta, quien no puede ver ni crear grupos leería «Sin grupo» aunque existan. Al editar se queda: así se saca a alguien del suyo. */}
+			{(isEditing || canAny(['customer-groups:read', 'customer-groups:create'])) && (
 				<div className="space-y-2">
 					<Label htmlFor="customerGroupId">{t('form.fields.group')}</Label>
 					<Select
@@ -330,7 +332,7 @@ export default function CustomerForm({ venueId, customer, groups, onSuccess }: C
 						</SelectContent>
 					</Select>
 				</div>
-			</PermissionGate>
+			)}
 
 			{/* Consentimiento de marketing (fase 0 de campañas de correo).
 			    🔴 Apagado se VE y se EXPLICA: sin aviso de privacidad, el checkbox va
