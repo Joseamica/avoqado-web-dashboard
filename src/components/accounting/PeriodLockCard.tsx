@@ -13,12 +13,14 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog'
+import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { PermissionGate } from '@/components/PermissionGate'
 import { useClosePeriod, usePeriodLocks, useReopenPeriod } from '@/hooks/usePeriodLocks'
+import { falloDeCarga } from '@/lib/falloDeCarga'
 
 interface PeriodLockCardProps {
   /** false desde el teaser (paywall) → no consulta. */
@@ -51,13 +53,22 @@ export function PeriodLockCard({ enabled = true, mesActual }: PeriodLockCardProp
         .sort((a, b) => b.period.localeCompare(a.period)),
     [locksQuery.data],
   )
+  // Sin la lista no se sabe cómo está el mes: ni se dice «Abierto» ni se ofrece cerrarlo.
+  const cargada = !!locksQuery.data
   const isClosed = closedSet.has(period)
-  const de = `${isClosed ? 'reabrir' : 'cerrar'} ${period}`
+  // La ventana hace lo que decía el botón al tocarlo, aunque la lista cambie mientras se confirma.
+  const [reabre, setReabre] = useState(false)
+  const de = `${reabre ? 'reabrir' : 'cerrar'} ${period}`
   const reason = motivos[de] ?? ''
   const pending = closeMutation.isPending || reopenMutation.isPending
 
+  const abrir = () => {
+    setPeriod(period)
+    setReabre(isClosed)
+  }
+
   const onConfirm = () => {
-    const mut = isClosed ? reopenMutation : closeMutation
+    const mut = reabre ? reopenMutation : closeMutation
     // Sólo al quedar guardado: si falla, el motivo sigue escrito para reintentar.
     mut.mutate({ period, reason: reason.trim() || undefined }, { onSuccess: () => setMotivos(m => ({ ...m, [de]: '' })) })
   }
@@ -66,10 +77,11 @@ export function PeriodLockCard({ enabled = true, mesActual }: PeriodLockCardProp
     <Card className="border-input">
       <CardContent className="space-y-3 py-4">
         <div className="flex items-center gap-2">
-          {isClosed ? <Lock className="h-4 w-4 text-amber-500" /> : <LockOpen className="h-4 w-4 text-emerald-500" />}
+          {!cargada ? <Lock className="h-4 w-4 text-muted-foreground" /> : isClosed ? <Lock className="h-4 w-4 text-amber-500" /> : <LockOpen className="h-4 w-4 text-emerald-500" />}
           <h2 className="text-sm font-semibold text-foreground">{t('periodLock.title')}</h2>
         </div>
         <p className="text-xs text-muted-foreground">{t('periodLock.subtitle')}</p>
+        <AvisoDeCarga query={locksQuery} hayDatos={cargada} />
 
         <div className="flex flex-wrap items-end gap-3">
           <div className="space-y-1">
@@ -77,7 +89,9 @@ export function PeriodLockCard({ enabled = true, mesActual }: PeriodLockCardProp
             <Input type="month" value={period} onChange={e => setPeriod(e.target.value)} className="h-10 w-44" data-tour="period-lock-month" />
           </div>
           <div className="pb-1">
-            {isClosed ? (
+            {!cargada ? (
+              !falloDeCarga(locksQuery) && <Badge variant="outline">{t('periodLock.statusLoading')}</Badge>
+            ) : isClosed ? (
               <Badge variant="outline" className="border-amber-500/40 text-amber-600 dark:text-amber-400">
                 {t('periodLock.statusClosed')}
               </Badge>
@@ -87,29 +101,31 @@ export function PeriodLockCard({ enabled = true, mesActual }: PeriodLockCardProp
               </Badge>
             )}
           </div>
-          <PermissionGate permission="accounting:manage">
-            <AlertDialog>
-              <AlertDialogTrigger asChild>
-                <Button size="sm" variant={isClosed ? 'outline' : 'default'} disabled={pending || !period} onClick={() => setPeriod(period)} data-tour="period-lock-action">
-                  {isClosed ? t('periodLock.reopen') : t('periodLock.close')}
-                </Button>
-              </AlertDialogTrigger>
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>{isClosed ? t('periodLock.reopenConfirmTitle', { period }) : t('periodLock.closeConfirmTitle', { period })}</AlertDialogTitle>
-                  <AlertDialogDescription>{isClosed ? t('periodLock.reopenConfirmBody') : t('periodLock.closeConfirmBody')}</AlertDialogDescription>
-                </AlertDialogHeader>
-                <div className="space-y-1">
-                  <label className="text-xs text-muted-foreground">{t('periodLock.reasonLabel')}</label>
-                  <Input value={reason} onChange={e => setMotivos(m => ({ ...m, [de]: e.target.value }))} placeholder={t('periodLock.reasonPh')} className="h-10" maxLength={500} />
-                </div>
-                <AlertDialogFooter>
-                  <AlertDialogCancel>{t('periodLock.cancel')}</AlertDialogCancel>
-                  <AlertDialogAction onClick={onConfirm}>{isClosed ? t('periodLock.reopen') : t('periodLock.close')}</AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
-          </PermissionGate>
+          {cargada && (
+            <PermissionGate permission="accounting:manage">
+              <AlertDialog>
+                <AlertDialogTrigger asChild>
+                  <Button size="sm" variant={isClosed ? 'outline' : 'default'} disabled={pending || !period} onClick={abrir} data-tour="period-lock-action">
+                    {isClosed ? t('periodLock.reopen') : t('periodLock.close')}
+                  </Button>
+                </AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>{reabre ? t('periodLock.reopenConfirmTitle', { period }) : t('periodLock.closeConfirmTitle', { period })}</AlertDialogTitle>
+                    <AlertDialogDescription>{reabre ? t('periodLock.reopenConfirmBody') : t('periodLock.closeConfirmBody')}</AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <div className="space-y-1">
+                    <label className="text-xs text-muted-foreground">{t('periodLock.reasonLabel')}</label>
+                    <Input value={reason} onChange={e => setMotivos(m => ({ ...m, [de]: e.target.value }))} placeholder={t('periodLock.reasonPh')} className="h-10" maxLength={500} />
+                  </div>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>{t('periodLock.cancel')}</AlertDialogCancel>
+                    <AlertDialogAction onClick={onConfirm}>{reabre ? t('periodLock.reopen') : t('periodLock.close')}</AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+            </PermissionGate>
+          )}
         </div>
 
         {closedList.length > 0 && (

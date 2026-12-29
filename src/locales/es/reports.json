@@ -239,6 +239,7 @@
     "subtitle": "Cierra un mes para que no se puedan postear ni corregir pólizas dentro. Protege lo ya declarado al SAT.",
     "month": "Mes",
     "statusClosed": "Cerrado",
+    "statusLoading": "Cargando…",
     "statusOpen": "Abierto",
     "close": "Cerrar mes",
     "reopen": "Reabrir",

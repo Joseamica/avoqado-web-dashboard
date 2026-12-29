@@ -239,6 +239,7 @@
     "subtitle": "Close a month so no journal entries can be posted or edited inside it. Protects what you already filed with the SAT.",
     "month": "Month",
     "statusClosed": "Closed",
+    "statusLoading": "Loading…",
     "statusOpen": "Open",
     "close": "Close month",
     "reopen": "Reopen",
