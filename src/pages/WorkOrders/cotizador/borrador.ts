@@ -302,7 +302,7 @@ export function revisar(e: Escrito, { ajustes, hoy, veCostos }: Contexto) {
   const validUntil = e.validUntil ?? vigenciaDe(hoy, ajustes.validityDays, e.promisedOn)
   if (e.promisedOn === A_MEDIAS) errores.promisedOn = { texto: 'delivery.dayIncomplete' }
   if (e.promisedTime === A_MEDIAS) errores.promisedTime = { texto: 'delivery.timeIncomplete' }
-  else if (e.promisedTime && !e.promisedOn) errores.promisedOn = { texto: 'delivery.dayMissing', falta: true }
+  if (e.promisedTime && !e.promisedOn) errores.promisedOn = { texto: 'delivery.dayMissing', falta: true }
   if (e.promisedOn && e.promisedOn < hoy) alMandar.promisedOn = { texto: 'delivery.past' }
   if (validUntil === A_MEDIAS) errores.validUntil = { texto: 'delivery.dayIncomplete' }
   else if (!validUntil) errores.validUntil = { texto: 'delivery.validUntilRequired', falta: true }

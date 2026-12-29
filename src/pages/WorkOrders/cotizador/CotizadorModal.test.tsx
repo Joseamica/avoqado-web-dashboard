@@ -958,6 +958,7 @@ describe('Cotizador · entrega y vigencia', () => {
       expect(campo()).not.toHaveAttribute('aria-invalid') // todavía lo está escribiendo
       fireEvent.blur(campo())
       expect(campo()).toHaveAccessibleDescription(aviso)
+      expect(campo()).toHaveAttribute('value', '') // con otra cosa, el navegador borra lo que se lleva escrito
       expect(vigencia()).toHaveValue('2027-01-05')
       for (const accion of ['Guardar borrador', 'Guardar y aprobar', 'Guardar y mandar']) {
         precio().focus()
