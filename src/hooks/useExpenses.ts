@@ -117,6 +117,9 @@ export function useGenerateExpensePolicies() {
       }
     },
     onError: (err: any) => {
+      // Unas pólizas pudieron salir y otras no.
+      queryClient.invalidateQueries({ queryKey: expenseKeys.all })
+      queryClient.invalidateQueries({ queryKey: ['journal'] })
       toast({ title: t('expenses.toast.generateError'), description: err?.response?.data?.message ?? err?.message ?? '', variant: 'destructive' })
     },
   })

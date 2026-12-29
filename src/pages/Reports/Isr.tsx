@@ -21,11 +21,12 @@ import { useSalesRetention, useSetSalesRetention } from '@/hooks/useSalesRetenti
 import { useFiscalLoss, useSetFiscalLoss } from '@/hooks/useFiscalLoss'
 import { useToast } from '@/hooks/use-toast'
 import { codigoSinNumero, periodoSinCoeficiente, type IsrProvisionalResponse, type IsrRegime } from '@/services/fiscal/isr.service'
+import { mesFiscal } from '@/lib/diasDeNegocio'
 import { Currency } from '@/utils/currency'
 import { cn } from '@/lib/utils'
 
 const SAMPLE: IsrProvisionalResponse = {
-  needsFiscalSetup: false, organizationId: null, rfc: 'TESC900101AAA', period: new Date().toISOString().slice(0, 7), regime: 'RESICO',
+  needsFiscalSetup: false, organizationId: null, rfc: 'TESC900101AAA', period: mesFiscal(), regime: 'RESICO',
   venueIds: ['v1'], ingresosMesCents: 4500000, ingresosAcumCents: 27000000, deduccionesAcumCents: 0, costoVentasAcumCents: 0, deduccionInversionesAcumCents: 0, perdidasFiscalesAplicadaCents: 0, utilidadFiscalCents: 0,
   tasaResico: 0.011, isrCausadoCents: 49500, pagosProvisionalesPreviosCents: 0, retencionesIsrCents: 0, isrAPagarCents: 49500,
   excedeTopeResico: false, zeroActivity: false, computedAt16Percent: true, rfcSpansMultipleOrgs: false, isEstimate: true,
@@ -381,9 +382,9 @@ export function CoeficienteCard({ period, enabled }: { period: string; enabled: 
 
 function IsrInner() {
   const { t, i18n } = useTranslation('reports')
-  const { fullBasePath } = useCurrentVenue()
+  const { venue, fullBasePath } = useCurrentVenue()
   const { hasAccess } = useTierFeatureAccess('CFDI')
-  const [period, setPeriod] = useState(() => new Date().toISOString().slice(0, 7))
+  const [period, setPeriod] = useState(() => mesFiscal(venue?.timezone))
   const [regime, setRegime] = useState<IsrRegime>('RESICO')
 
   const query = useIsrProvisional(period, regime, { enabled: hasAccess })

@@ -50,3 +50,10 @@ export const rangoParaArchivo = (rango: DateRange, zona?: string | null): string
 
 /** La fecha de hoy en la zona del negocio, para el nombre del archivo: en UTC, después de las 18:00 de México ya era mañana. */
 export const hoyParaArchivo = (zona?: string | null): string => DateTime.now().setZone(zonaDelArchivo(zona)).toISODate()!
+
+/**
+ * hz:5c5a6715:D2: el día y el mes que Contabilidad trae puestos (gastos, pólizas, IVA, ISR…). Son de CALENDARIO en la zona del negocio:
+ * la fecha fiscal no sigue el corte de las 4:00.
+ */
+export const hoyFiscal = hoyParaArchivo
+export const mesFiscal = (zona?: string | null): string => hoyFiscal(zona).slice(0, 7)

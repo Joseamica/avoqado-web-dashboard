@@ -19,28 +19,27 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { PermissionGate } from '@/components/PermissionGate'
 import { useClosePeriod, usePeriodLocks, useReopenPeriod } from '@/hooks/usePeriodLocks'
-import { useVenueDateTime } from '@/utils/datetime'
-
-/** Mes actual (YYYY-MM) en la zona horaria del local, NO la del navegador. */
-const currentMonthInTz = (tz: string): string => new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit' }).format(new Date())
 
 interface PeriodLockCardProps {
   /** false desde el teaser (paywall) → no consulta. */
   enabled?: boolean
+  /** Mes que propone la pantalla, el mismo de «Generar pólizas»: si cada uno lo calculara, a medianoche dirían dos distintos. */
+  mesActual: string
 }
 
 /**
  * Cierre de periodo (Capa B). Cierra/reabre meses contables: un mes cerrado ya no admite pólizas
  * nuevas ni correcciones, protegiendo lo declarado al SAT. Cerrar/reabrir = permiso accounting:manage.
  */
-export function PeriodLockCard({ enabled = true }: PeriodLockCardProps) {
+export function PeriodLockCard({ enabled = true, mesActual }: PeriodLockCardProps) {
   const { t } = useTranslation('reports')
-  const { venueTimezone } = useVenueDateTime()
   const locksQuery = usePeriodLocks({ enabled })
   const closeMutation = useClosePeriod()
   const reopenMutation = useReopenPeriod()
 
-  const [period, setPeriod] = useState(() => currentMonthInTz(venueTimezone))
+  // Sigue al de la pantalla hasta que se elige uno o se abre la confirmación: ahí se queda, aunque pase la medianoche.
+  const [elegido, setPeriod] = useState<string | null>(null)
+  const period = elegido ?? mesActual
   // Cada mes y cada acción (cerrar o reabrir) tiene su motivo: no pasa de uno a otro ni se pierde al cambiar.
   const [motivos, setMotivos] = useState<Record<string, string>>({})
 
@@ -91,7 +90,7 @@ export function PeriodLockCard({ enabled = true }: PeriodLockCardProps) {
           <PermissionGate permission="accounting:manage">
             <AlertDialog>
               <AlertDialogTrigger asChild>
-                <Button size="sm" variant={isClosed ? 'outline' : 'default'} disabled={pending || !period} data-tour="period-lock-action">
+                <Button size="sm" variant={isClosed ? 'outline' : 'default'} disabled={pending || !period} onClick={() => setPeriod(period)} data-tour="period-lock-action">
                   {isClosed ? t('periodLock.reopen') : t('periodLock.close')}
                 </Button>
               </AlertDialogTrigger>

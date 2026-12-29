@@ -23,6 +23,7 @@ import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
 import { useExpenses, useCreateExpense, useGenerateExpensePolicies, useImportExpenseXml, useMarkExpensePaid } from '@/hooks/useExpenses'
 import { porQueNoEsDeducible, type ExpenseCategoria, type ExpenseDTO, type ExpenseMetodoPago } from '@/services/fiscal/expense.service'
+import { hoyFiscal, mesFiscal } from '@/lib/diasDeNegocio'
 import { Currency } from '@/utils/currency'
 import { cn } from '@/lib/utils'
 
@@ -85,11 +86,11 @@ function FormaDePago({ id, value, onChange, categoria, totalCents }: { id: strin
 
 function ExpensesInner() {
   const { t } = useTranslation('reports')
-  const { fullBasePath } = useCurrentVenue()
+  const { venue, fullBasePath } = useCurrentVenue()
   const { can } = useAccess()
   const { hasAccess } = useTierFeatureAccess('CFDI')
   const canManage = can('accounting:manage')
-  const [period, setPeriod] = useState(() => new Date().toISOString().slice(0, 7))
+  const [period, setPeriod] = useState(() => mesFiscal(venue?.timezone))
   const [modalOpen, setModalOpen] = useState(false)
 
   const query = useExpenses({ period }, { enabled: hasAccess })
@@ -295,7 +296,8 @@ function ExpensesInner() {
 function MarkPaidDialog({ expense, pending, onClose, onConfirm }: { expense: ExpenseDTO; pending: boolean; onClose: () => void; onConfirm: (fechaPago: string, formaPago: string) => void }) {
   const { t } = useTranslation('reports')
   const [formaPago, setFormaPago] = useState('')
-  const [fechaPago, setFechaPago] = useState(() => new Date().toISOString().slice(0, 10))
+  const { venue } = useCurrentVenue()
+  const [fechaPago, setFechaPago] = useState(() => hoyFiscal(venue?.timezone))
   return (
     <Dialog open onOpenChange={o => !o && onClose()}>
       <DialogContent className="sm:max-w-sm">
@@ -339,10 +341,10 @@ function NewExpenseModal({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation('reports')
   const createMutation = useCreateExpense()
 
-  const today = new Date().toISOString().slice(0, 10)
+  const { venue } = useCurrentVenue()
   const [proveedorRfc, setProveedorRfc] = useState('')
   const [proveedorNombre, setProveedorNombre] = useState('')
-  const [fechaEmision, setFechaEmision] = useState(today)
+  const [fechaEmision, setFechaEmision] = useState(() => hoyFiscal(venue?.timezone))
   const [categoria, setCategoria] = useState<ExpenseCategoria>('GASTO_GENERAL')
   const [metodoPago, setMetodoPago] = useState<ExpenseMetodoPago>('PUE')
   const [subtotal, setSubtotal] = useState('')
