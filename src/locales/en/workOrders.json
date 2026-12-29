@@ -531,5 +531,78 @@
         "nobody": "It was moved to “{{to}}”"
       }
     }
+  },
+  "list": {
+    "title": "Custom orders",
+    "new": "New custom order",
+    "loading": "Loading…",
+    "tabs": {
+      "list": "List",
+      "board": "Board"
+    },
+    "off": {
+      "title": "Custom orders are off at this location",
+      "description": "The ones you already have are still here. To create new ones, turn them on in Settings › Custom orders.",
+      "link": "Go to Settings"
+    },
+    "views": {
+      "label": "Show",
+      "active": "Active",
+      "today": "Today",
+      "tomorrow": "Tomorrow",
+      "overdue": "Overdue",
+      "quoted": "Quoted",
+      "cancelled": "Cancelled",
+      "all": "All"
+    },
+    "search": {
+      "open": "Search",
+      "label": "Customer, {{noun}}, number or phone",
+      "clear": "Clear search"
+    },
+    "stage": "Stage",
+    "columns": {
+      "folio": "Number",
+      "customer": "Customer",
+      "title": "Order",
+      "delivery": "Delivery",
+      "status": "Status",
+      "total": "Total"
+    },
+    "andMore": "{{title}} and {{n}} more",
+    "changePending": "With a pending change",
+    "when": {
+      "late": "Overdue",
+      "today": "Today"
+    },
+    "showing": "Showing {{shown}} of {{total}}",
+    "more": "Load more",
+    "refresh": "Refresh",
+    "error": "This couldn't be loaded",
+    "empty": {
+      "none": "You don't have any custom orders yet",
+      "hint": "You quote what you're asked for, your customer approves it from a link, and here you see which stage it's in until it's ready.",
+      "search": "We didn't find custom orders with “{{q}}”",
+      "filter": "There are no custom orders in “{{where}}”",
+      "seeAll": "See all",
+      "searchAll": "Search in all"
+    },
+    "board": {
+      "quoted": "Quoted",
+      "archived": "Archived stages",
+      "ready": "Ready",
+      "column": "Stage",
+      "nothing": "Nothing here",
+      "none": "You have no custom orders in progress",
+      "rest": "With {{n}} more in the order",
+      "move": "Move to",
+      "moveName": "Move to: {{piece}}",
+      "moving": "Moving…",
+      "moved": "“{{piece}}” moved to “{{to}}”",
+      "notMoved": "“{{piece}}” wasn't moved",
+      "changed": "The board changed while you were looking at it, so we're refreshing it.",
+      "unknown": "We don't know if “{{piece}}” was moved",
+      "check": "Check on the board which stage it's in before trying again."
+    }
   }
 }

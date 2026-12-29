@@ -22,6 +22,8 @@ const ruta = () =>
   createVenueRoutes()
     .find(x => x.path === 'settings')!
     .children!.find(x => x.path === 'work-orders')!
+/** La de Ventas: la lista y el tablero. */
+const rutaDeLista = () => createVenueRoutes().find(x => x.path === 'work-orders')!
 const guarda = (r: RouteObject) => r.element as { type: unknown; props: { permission?: string } }
 
 function Arbol() {
@@ -81,5 +83,17 @@ describe('ruta directa de Configuración › Encargos', () => {
     pintar()
     expect(await screen.findByText(common.routeProtection.accessDenied)).toBeInTheDocument()
     expect(screen.queryByText('Esta página no está disponible')).not.toBeInTheDocument()
+  })
+})
+
+describe('ruta directa de Encargos', () => {
+  it('la protege work-orders:read, y no tapa a la de una ficha', () => {
+    expect(guarda(rutaDeLista()).type).toBe(PermissionProtectedRoute)
+    expect(guarda(rutaDeLista()).props.permission).toBe('work-orders:read')
+    expect(
+      createVenueRoutes()
+        .filter(x => x.path?.startsWith('work-orders'))
+        .map(x => x.path),
+    ).toEqual(['work-orders', 'work-orders/:workOrderId'])
   })
 })

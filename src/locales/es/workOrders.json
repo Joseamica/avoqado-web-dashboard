@@ -531,5 +531,78 @@
         "nobody": "Se movió a «{{to}}»"
       }
     }
+  },
+  "list": {
+    "title": "Encargos",
+    "new": "Nuevo encargo",
+    "loading": "Cargando…",
+    "tabs": {
+      "list": "Lista",
+      "board": "Tablero"
+    },
+    "off": {
+      "title": "Los encargos están apagados en esta sucursal",
+      "description": "Los que ya tienes siguen aquí. Para crear nuevos, préndelos en Configuración › Encargos.",
+      "link": "Ir a Configuración"
+    },
+    "views": {
+      "label": "Ver",
+      "active": "Activos",
+      "today": "Hoy",
+      "tomorrow": "Mañana",
+      "overdue": "Atrasados",
+      "quoted": "Cotizados",
+      "cancelled": "Cancelados",
+      "all": "Todos"
+    },
+    "search": {
+      "open": "Buscar",
+      "label": "Cliente, {{noun}}, folio o teléfono",
+      "clear": "Quitar búsqueda"
+    },
+    "stage": "Etapa",
+    "columns": {
+      "folio": "Folio",
+      "customer": "Cliente",
+      "title": "Encargo",
+      "delivery": "Entrega",
+      "status": "Estado",
+      "total": "Total"
+    },
+    "andMore": "{{title}} y {{n}} más",
+    "changePending": "Con un cambio pendiente",
+    "when": {
+      "late": "Atrasado",
+      "today": "Hoy"
+    },
+    "showing": "Mostrando {{shown}} de {{total}}",
+    "more": "Cargar más",
+    "refresh": "Actualizar",
+    "error": "No se pudo cargar",
+    "empty": {
+      "none": "Aún no tienes encargos",
+      "hint": "Cotizas lo que te piden, tu cliente lo aprueba desde una liga y aquí ves en qué etapa va hasta que esté listo.",
+      "search": "No encontramos encargos con «{{q}}»",
+      "filter": "No hay encargos en «{{where}}»",
+      "seeAll": "Ver todos",
+      "searchAll": "Buscar en todos"
+    },
+    "board": {
+      "quoted": "Cotizado",
+      "archived": "Etapas archivadas",
+      "ready": "Listo",
+      "column": "Etapa",
+      "nothing": "Nada por aquí",
+      "none": "No tienes encargos en curso",
+      "rest": "Con {{n}} más en el encargo",
+      "move": "Mover a",
+      "moveName": "Mover a: {{piece}}",
+      "moving": "Moviendo…",
+      "moved": "«{{piece}}» pasó a «{{to}}»",
+      "notMoved": "No se movió «{{piece}}»",
+      "changed": "El tablero cambió mientras lo veías; te lo actualizamos.",
+      "unknown": "No sabemos si se movió «{{piece}}»",
+      "check": "Revisa en el tablero en qué etapa quedó antes de repetirlo."
+    }
   }
 }

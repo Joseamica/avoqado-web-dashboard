@@ -174,6 +174,7 @@ export const ReceiptLayout = lazyWithRetry(() => import('@/pages/Settings/Receip
 export const TenderTypes = lazyWithRetry(() => import('@/pages/Settings/TenderTypes'))
 export const ServiceCharges = lazyWithRetry(() => import('@/pages/Settings/ServiceCharges'))
 export const WorkOrderSettings = lazyWithRetry(() => import('@/pages/Settings/WorkOrderSettings'))
+export const WorkOrdersPage = lazyWithRetry(() => import('@/pages/WorkOrders/WorkOrdersPage'))
 export const WorkOrderDetailPage = lazyWithRetry(() => import('@/pages/WorkOrders/WorkOrderDetailPage'))
 export const AreaTickets = lazyWithRetry(() => import('@/pages/Settings/AreaTickets'))
 // Colas de sólo lectura de la ruta externa (§caja externa fase 1, Task 15) — vive en

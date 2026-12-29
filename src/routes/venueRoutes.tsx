@@ -125,6 +125,7 @@ import {
   ServiceCharges,
   WorkOrderSettings,
   WorkOrderDetailPage,
+  WorkOrdersPage,
   AreaTickets,
   ExternalSettlements,
   SalesByItem,
@@ -752,7 +753,12 @@ export function createVenueRoutes(): RouteObject[] {
       children: [{ index: true, element: <GiftCardsPage /> }],
     },
 
-    // Encargos: la ficha de uno. Mientras el SERVIDOR no la ofrezca, la página dice que no está disponible.
+    // Encargos: la lista con su tablero, y la ficha de uno. Mientras el SERVIDOR no los ofrezca, la página dice que no está disponible.
+    {
+      path: 'work-orders',
+      element: <PermissionProtectedRoute permission="work-orders:read" />,
+      children: [{ index: true, element: <WorkOrdersPage /> }],
+    },
     {
       path: 'work-orders/:workOrderId',
       element: <PermissionProtectedRoute permission="work-orders:read" />,
