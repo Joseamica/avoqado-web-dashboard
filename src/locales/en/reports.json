@@ -1402,6 +1402,7 @@
       "generateMapping": "Missing accounts in Accounting setup",
       "generateError": "Could not generate the entries",
       "markedPaid": "Expense marked as paid",
+      "alreadyPaid": "This expense was already marked as paid",
       "markPaidError": "Could not mark the expense as paid",
       "imported": "Expense imported from CFDI",
       "importError": "Could not import the XML",

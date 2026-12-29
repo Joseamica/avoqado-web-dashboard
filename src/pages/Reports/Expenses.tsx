@@ -265,7 +265,7 @@ function ExpensesInner() {
           onConfirm={(fechaPago, formaPago) =>
             markPaidMutation.mutate(
               { expenseId: payTarget.id, fechaPago, formaPago },
-              { onSuccess: r => r.missingMappings.length === 0 && setPayTarget(null) },
+              { onSuccess: () => setPayTarget(null) },
             )
           }
         />

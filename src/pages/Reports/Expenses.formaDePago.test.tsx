@@ -170,6 +170,34 @@ describe('Marcar pagado · con qué se pagó', () => {
   })
 })
 
+describe('Marcar pagado · cuando otra persona llegó antes', () => {
+  const pagarEnEfectivo = async () => {
+    const user = await abrir([GASTO])
+    await user.click(screen.getByRole('button', { name: 'Marcar pagado' }))
+    await elegir(user, FORMA, 'Efectivo')
+    vi.mocked(api.get).mockClear()
+    await user.click(screen.getByRole('button', { name: 'Confirmar pago' }))
+    await waitFor(() => expect(m.toast).toHaveLength(1))
+  }
+
+  it('ya estaba pagado (o se perdió la respuesta del primer intento): lo dice, cierra y vuelve a leer la lista', async () => {
+    vi.mocked(api.post).mockResolvedValue({ data: { marked: false, alreadyPaid: true, missingMappings: [] } })
+    await pagarEnEfectivo()
+    expect(m.toast[0].title).toBe('Este gasto ya estaba marcado como pagado')
+    expect(m.toast[0].variant).toBeUndefined()
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(api.get).toHaveBeenCalled()
+  })
+
+  it('cambió mientras tanto (409): no dice que quedó y vuelve a leer la lista', async () => {
+    vi.mocked(api.post).mockRejectedValue({ response: { status: 409, data: { message: 'Alguien más acaba de cambiar este gasto.' } } })
+    await pagarEnEfectivo()
+    expect(m.toast[0]).toMatchObject({ variant: 'destructive', description: 'Alguien más acaba de cambiar este gasto.' })
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(api.get).toHaveBeenCalled()
+  })
+})
+
 it('la tabla dice con qué se pagó y si no es deducible', async () => {
   await abrir([{ ...GASTO, paymentStatus: 'PAID', formaPago: '01', deducible: false, ivaAcreditable: false }])
   const fila = screen.getByText('Taller Ruiz').closest('tr')!

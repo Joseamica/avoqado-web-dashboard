@@ -111,19 +111,19 @@ export function useMarkExpensePaid() {
   const { t } = useTranslation('reports')
 
   return useMutation({
-    mutationFn: ({ expenseId, fechaPago, formaPago }: { expenseId: string; fechaPago: string; formaPago: string }) =>
-      markExpensePaid(venueId!, expenseId, fechaPago, formaPago),
+    mutationFn: async ({ expenseId, fechaPago, formaPago }: { expenseId: string; fechaPago: string; formaPago: string }) => {
+      const r = await markExpensePaid(venueId!, expenseId, fechaPago, formaPago)
+      // El SERVIDOR contesta 200 aunque no lo haya marcado (falta la cuenta contable, o el gasto ya no está).
+      if (!r.marked && !r.alreadyPaid) throw new Error(r.missingMappings.length > 0 ? t('expenses.toast.generateMapping') : '')
+      return r
+    },
     onSuccess: r => {
-      // Con la póliza de devengo hecha y sin la cuenta del pago, el SERVIDOR contesta 200 pero NO lo marca.
-      if (r.missingMappings.length > 0) {
-        toast({ title: t('expenses.toast.markPaidError'), description: t('expenses.toast.generateMapping'), variant: 'destructive' })
-        return
-      }
       queryClient.invalidateQueries({ queryKey: expenseKeys.all })
       queryClient.invalidateQueries({ queryKey: ['journal'] })
-      toast({ title: t('expenses.toast.markedPaid') })
+      toast({ title: t(r.marked ? 'expenses.toast.markedPaid' : 'expenses.toast.alreadyPaid') })
     },
     onError: (err: any) => {
+      queryClient.invalidateQueries({ queryKey: expenseKeys.all }) // pudo cambiarlo otra persona
       toast({ title: t('expenses.toast.markPaidError'), description: err?.response?.data?.message ?? err?.message ?? '', variant: 'destructive' })
     },
   })

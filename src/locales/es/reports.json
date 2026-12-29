@@ -1402,6 +1402,7 @@
       "generateMapping": "Faltan cuentas en Configuración contable",
       "generateError": "No se pudieron generar las pólizas",
       "markedPaid": "Gasto marcado como pagado",
+      "alreadyPaid": "Este gasto ya estaba marcado como pagado",
       "markPaidError": "No se pudo marcar el gasto como pagado",
       "imported": "Gasto importado del CFDI",
       "importError": "No se pudo importar el XML",
