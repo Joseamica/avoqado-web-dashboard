@@ -7,7 +7,6 @@ import { quitarEscapeCsv, textoSeguroCsv } from '@/utils/textoSeguroCsv'
 import { LEGACY_PRODUCT_TYPES, PRODUCT_TYPES_CANONICAL } from '@/lib/product-types'
 import type { ProductType } from '@/services/inventory.service'
 import { normalizarNumero } from '@/utils/leerNumero'
-import { Currency } from '@/utils/currency'
 
 /** Los tipos que guarda el server: los de hoy y los viejos. */
 type TipoDeProducto = ProductType | (typeof LEGACY_PRODUCT_TYPES)[number]
@@ -127,8 +126,6 @@ export interface ParsedModifierGroup {
 export interface ParsedModifier {
   name: string
   price: number
-  /** Los que enseñó la vista previa, con su precio de hoy: el server cambia sólo ésos y sólo si siguen igual (hz:2cf27d4c:D2). */
-  expected?: Array<{ id: string; price: number }>
 }
 
 /** El server manda hasta 50 ejemplos con el total (el «reemplazar» con una fila mala responde 400 con lo mismo en `details`). */
@@ -137,12 +134,15 @@ export interface FilasDeFamiliaRechazadas {
   ejemplos: Array<{ sku: string; name: string; motivo: string }>
 }
 
-/** Un modificador que ya existe, con su precio de hoy y el que trae el archivo. */
-export interface PrecioDeExtra {
+/** Un modificador que ya existe y al que el archivo le cambia el precio, como lo pregunta el SERVIDOR antes de guardar (hz:2cf27d4c:D2). */
+export interface PrecioPorConfirmar {
+  id: string
   grupo: string
   extra: string
   precio: number
   precioDelArchivo: number
+  /** Cuántos productos lo cobran */
+  productos: number
 }
 
 export interface ImportResult {
@@ -160,8 +160,6 @@ export interface ImportResult {
     sueltosQueYaExistian?: number
     variantesDeFamiliaReemplazada?: number
     filasDeFamiliaRechazadas?: FilasDeFamiliaRechazadas
-    /** Los que ya existían y se quedaron con su precio: alguien lo cambió después de la vista previa. Hasta 50 ejemplos. */
-    extrasConOtroPrecio?: { total: number; ejemplos: PrecioDeExtra[] }
   }
   errors?: string[]
 }
@@ -409,8 +407,11 @@ export function validateCSV(data: AdvancedCSVRow[], t: Traductor, filas: number[
 
   // Track SKUs to detect duplicates within the CSV
   const skuMap = new Map<string, number>()
-  /** El primer precio de cada modificador de cada grupo, y su fila. */
-  const precios = new Map<string, { valor: number; fila: number }>()
+
+  // Con una sola de las dos columnas de modificadores, los productos entrarían sin ellos y «Reemplazar» apagaría los que tienen (hz:2cf27d4c:D2).
+  const trae = (columna: 'modifier_groups' | 'modifiers') => data.some(row => row[columna] !== undefined)
+  const lasDos = trae('modifier_groups') && trae('modifiers')
+  if (!lasDos && data.some(row => row.modifier_groups?.trim() || row.modifiers?.trim())) errors.push(t('validation.unaColumna'))
 
   data.forEach((row, index) => {
     const rowNum = filas[index] ?? index + 2 // +2 because index starts at 0 and we skip header
@@ -442,32 +443,15 @@ export function validateCSV(data: AdvancedCSVRow[], t: Traductor, filas: number[
       errors.push(t('validation.fila.costo', { fila: rowNum, valor: row.cost }))
     }
 
-    // Una columna que el archivo no trae ya se dijo en «Asignar Columnas» (`columnasSinImportar`); aquí, la celda que falta.
-    if (row.modifier_groups !== undefined && row.modifiers !== undefined) {
+    if (lasDos) {
       const { grupos, sinPareja, repetidos, vacios } = gruposDeLaFila(row)
       for (const grupo of sinPareja) errors.push(t('validation.fila.grupoSinPareja', { fila: rowNum, grupo }))
       for (const grupo of repetidos) errors.push(t('validation.fila.grupoRepetido', { fila: rowNum, grupo }))
       for (const grupo of vacios) errors.push(t('validation.fila.grupoVacio', { fila: rowNum, grupo }))
-      for (const { nombre: grupo, modificadores } of grupos) {
-        let avisado = false
-        for (const { nombre, precio } of modificadores) {
-          // El precio de cada modificador, igual; sin precio vale 0
-          const valor = precio ? dineroDeLaCelda(precio) : 0
-          if (valor === null) {
-            errors.push(t('validation.fila.modificador', { fila: rowNum, nombre, valor: precio }))
-            continue
-          }
-          // El grupo es el mismo en todos los productos que lo traen: con dos precios se cobraría el de otro (hz:2cf27d4c:D2).
-          const clave = JSON.stringify([grupo, nombre])
-          const otro = precios.get(clave)
-          if (!otro) precios.set(clave, { valor, fila: rowNum })
-          else if (otro.valor !== valor && !avisado) {
-            avisado = true
-            const datos = { fila: rowNum, nombre, grupo, valor: Currency(valor), otro: Currency(otro.valor), otra: otro.fila }
-            errors.push(t('validation.fila.dosPrecios', datos))
-          }
-        }
-      }
+      // El precio de cada modificador, igual; sin precio vale 0
+      for (const { nombre, precio } of grupos.flatMap(g => g.modificadores))
+        if (precio && dineroDeLaCelda(precio) === null)
+          errors.push(t('validation.fila.modificador', { fila: rowNum, nombre, valor: precio }))
     }
 
     // Minutos enteros, como los pide el server (1 a 1440): una mala rechazaría el archivo entero sin decir cuál.
@@ -529,11 +513,16 @@ const lista = (celda = ''): string[] | undefined => {
 }
 
 /**
- * «|» y «>» separan los modificadores en el archivo: dentro de un nombre viajan como en una página web («Porción &gt; 200 g»).
- * ponytail: un nombre que de verdad dijera «&gt;» regresaría como «>»; con «%3E» se alteraban nombres reales, como «Leche 2%250 ml».
+ * «|» y «>» separan los modificadores en el archivo: dentro de un nombre viajan como en una página web («Porción &gt; 200 g»). El «&» sólo se
+ * escapa si el nombre ya dice una de esas claves; así regresa igual, y «Queso & jamón» se lee normal en Excel.
  */
-const enElArchivo = (nombre: string) => nombre.replace(/\|/g, '&vert;').replace(/>/g, '&gt;')
-const delArchivo = (nombre: string) => nombre.replace(/&vert;/g, '|').replace(/&gt;/g, '>')
+const CLAVES: Record<string, string> = { vert: '|', gt: '>', amp: '&' }
+const enElArchivo = (nombre: string) =>
+  nombre
+    .replace(/&(?=(?:vert|gt|amp);)/g, '&amp;')
+    .replace(/\|/g, '&vert;')
+    .replace(/>/g, '&gt;')
+const delArchivo = (nombre: string) => nombre.replace(/&(vert|gt|amp);/g, (_, clave: string) => CLAVES[clave])
 
 /** Los modificadores de un grupo: «Size>Small:0.00>Medium:2.00» (el primero es el nombre del grupo). El precio va tras los ÚLTIMOS dos puntos: «Extra: 2:15.00». */
 const modificadoresDelGrupo = (grupo: string) =>
@@ -589,73 +578,6 @@ const gruposParaEnviar = (row: AdvancedCSVRow): ParsedModifierGroup[] =>
     maxSelections: max ? parseInt(max) : null,
     modifiers: modificadores.map(m => ({ name: m.nombre, price: dineroDeLaCelda(m.precio) ?? 0 })),
   }))
-
-/** Los grupos y los productos del negocio, como los lee la ventana. */
-type GrupoGuardado = {
-  id: string
-  name: string
-  updatedAt?: string
-  modifiers?: Array<{ id: string; name: string; price: number | string; active?: boolean }>
-}
-type ProductoGuardado = { sku?: string | null; productGroupId?: string | null; modifierGroups?: Array<{ groupId?: string }> }
-
-/**
- * Los modificadores que ya existen y a los que el archivo les va a cambiar el precio, para enseñarlos antes de importar
- * (hz:2cf27d4c:D2). El grupo se escoge igual que en `importMenu` del server: el más reciente con ese nombre. Una variante no toca los
- * modificadores de su familia, así que su fila no cuenta; una con «Familia» que entra suelta (sin variantes en el plan, o si el producto ya
- * existía suelto) sí.
- */
-export function preciosPorCambiar(
-  categorias: ParsedCategory[],
-  guardados: GrupoGuardado[],
-  productos: ProductoGuardado[],
-  conFamilias = true,
-) {
-  const esVariante = new Map(productos.map(p => [p.sku, !!p.productGroupId]))
-  const grupoDe = new Map<string, GrupoGuardado>()
-  for (const g of guardados) {
-    const otro = grupoDe.get(g.name)
-    if (!otro || (g.updatedAt ?? '') > (otro.updatedAt ?? '')) grupoDe.set(g.name, g)
-  }
-  const cambios = new Map<string, PrecioDeExtra & { id: string; productos: number }>()
-  for (const producto of categorias.flatMap(c => c.products)) {
-    if (esVariante.get(producto.sku) ?? (conFamilias && !!producto.family)) continue
-    for (const g of producto.modifierGroups ?? []) {
-      const grupo = grupoDe.get(g.name)
-      if (!grupo) continue
-      for (const m of g.modifiers) {
-        for (const { id, name, price, active } of grupo.modifiers ?? []) {
-          if (active === false || name !== m.name || Number(price) === m.price) continue
-          cambios.set(id, {
-            id,
-            grupo: g.name,
-            extra: name,
-            precio: Number(price),
-            precioDelArchivo: m.price,
-            productos: productos.filter(p => p.modifierGroups?.some(v => v.groupId === grupo.id)).length,
-          })
-        }
-      }
-    }
-  }
-  return [...cambios.values()]
-}
-
-/** Lo que se manda: cada modificador que va a cambiar lleva cuál es y el precio que la persona vio. */
-export const conPrecioVisto = (categorias: ParsedCategory[], cambios: ReturnType<typeof preciosPorCambiar>): ParsedCategory[] => {
-  const marcar = (grupo: string, m: ParsedModifier) => {
-    const expected = cambios.filter(c => c.grupo === grupo && c.extra === m.name).map(c => ({ id: c.id, price: c.precio }))
-    return expected.length ? { ...m, expected } : m
-  }
-  return categorias.map(c => ({
-    ...c,
-    products: c.products.map(p =>
-      p.modifierGroups
-        ? { ...p, modifierGroups: p.modifierGroups.map(g => ({ ...g, modifiers: g.modifiers.map(m => marcar(g.name, m)) })) }
-        : p,
-    ),
-  }))
-}
 
 /**
  * Transform CSV data to structured categories and products. Lo que la fila no trae (sin columna o celda vacía) no se manda, y el server
@@ -720,6 +642,8 @@ export async function importMenu(
   venueId: string,
   categories: ParsedCategory[],
   mode: 'merge' | 'replace' = 'merge',
+  /** Los precios de modificadores que la persona ya vio y aceptó; vacío = todavía no se ha preguntado. Sin ellos el SERVIDOR no pregunta. */
+  modifierPrices?: Array<{ id: string; from: number; to: number }>,
 ): Promise<ImportResult> {
   // Preserve the original Axios envelope. Callers need its stable code and
   // bounded per-row details to explain catalog governance failures; wrapping
@@ -727,6 +651,7 @@ export async function importMenu(
   const response = await api.post(`/api/v1/dashboard/venues/${venueId}/menu/import`, {
     mode,
     categories,
+    modifierPrices,
   })
 
   return response.data

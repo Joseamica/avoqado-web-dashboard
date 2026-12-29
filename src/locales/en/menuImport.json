@@ -84,11 +84,10 @@
     "modifiers_one": "{{count}} modifier group",
     "modifiers_other": "{{count}} modifier groups",
     "sinExistencias": "Your file includes stock, which is not imported. Your products keep the stock they have; change it in Inventory › Stock Overview.",
-    "revisandoPrecios": "Checking your modifier prices…",
-    "sinPrecios": "We couldn’t read your current prices. Without them we can’t tell you which ones change, so you can’t import yet.",
     "precios_one": "The price of {{count}} modifier you already have changes",
     "precios_other": "The prices of {{count}} modifiers you already have change",
-    "preciosDetalle": "The new price is charged on every product that uses the group, including those not in your file.",
+    "preciosDetalle": "Nothing has been saved yet. Once you import, the new price is charged on every product that uses the group, including those not in your file.",
+    "preciosDeNuevo": "Someone changed a price while you were reviewing. This is the list now; nothing has been saved yet.",
     "precio_one": "{{precio}} → {{precioDelArchivo}} · used by {{count}} product",
     "precio_other": "{{precio}} → {{precioDelArchivo}} · used by {{count}} products",
     "noData": "No data to preview. Upload a CSV file first."
@@ -101,6 +100,7 @@
     "errors_one": "and {{count}} more error",
     "errors_other": "and {{count}} more errors",
     "ilegible": "The file could not be read. Save it again as CSV.",
+    "unaColumna": "Your file has only one of the two modifier columns (the groups, or the modifiers in each group). In “Review Columns”, assign both or neither.",
     "fila": {
       "columnas": "Row {{fila}}: it has missing or extra columns.",
       "ilegible": "Row {{fila}}: could not be read; check that its quotes are closed.",
@@ -109,7 +109,6 @@
       "precio": "Row {{fila}}: we can't read the price “{{valor}}”. Write it without commas and with at most two decimals, for example 1250.50",
       "costo": "Row {{fila}}: we can't read the cost “{{valor}}”. Write it without commas and with at most two decimals, for example 1250.50",
       "modificador": "Row {{fila}}: we can't read the price “{{valor}}” of the modifier “{{nombre}}”. Write it without commas and with at most two decimals, for example 12.50",
-      "dosPrecios": "Row {{fila}}: “{{nombre}}” in the group “{{grupo}}” costs {{valor}} here and {{otro}} in row {{otra}}. A group has the same prices for all its products: keep only one, or give the group another name in one of the two rows",
       "grupoSinPareja": "Row {{fila}}: “{{grupo}}” is in only one of the two modifier columns. Write the same group name in both, for example Size:required:false:1:1 and Size>Small:0.00>Large:20.00",
       "grupoRepetido": "Row {{fila}}: the group “{{grupo}}” appears twice. Keep it only once",
       "grupoVacio": "Row {{fila}}: the group “{{grupo}}” has no modifiers. Write at least one, for example Size>Small:0.00, or remove the group from both columns",
@@ -135,6 +134,8 @@
   "actions": {
     "cancel": "Cancel",
     "import": "Import Menu",
+    "importPrecios_one": "Import and change {{count}} price",
+    "importPrecios_other": "Import and change {{count}} prices",
     "importing": "Importing...",
     "close": "Close",
     "back": "Back",
@@ -154,7 +155,8 @@
     "emptyFile": "CSV file is empty",
     "invalidFormat": "Invalid CSV format",
     "serverError": "Server error: {{message}}",
-    "familyRowsRejected": "Some family rows can't be imported; fix them and try again. The menu was not replaced."
+    "familyRowsRejected": "Some family rows can't be imported; fix them and try again. The menu was not replaced.",
+    "modifiersRejected": "A modifier has a single price in its group, and your file has two. Fix it and upload it again; nothing was saved."
   },
   "resumen": {
     "titulo": "Products with variants",
@@ -172,10 +174,6 @@
     "rechazadas_other": "{{count}} family rows were not imported",
     "rechazadasOcultas_one": "And {{count}} more row; fix the file and import it again.",
     "rechazadasOcultas_other": "And {{count}} more rows; fix the file and import it again.",
-    "extras_one": "{{count}} modifier kept the price it already had",
-    "extras_other": "{{count}} modifiers kept the price they already had",
-    "extrasDetalle": "We didn’t change them because that price isn’t the one you saw before importing. If you want the prices in your file, upload it again and check the list.",
-    "extra": "is {{precio}} · your file says {{precioDelArchivo}}",
     "cerrar": "Done"
   }
 }

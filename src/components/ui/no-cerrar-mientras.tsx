@@ -19,7 +19,7 @@ export const useVentanaGuardando = () => React.useContext(Candado).guardando
  * varias peticiones. De un guardado en duda se encarga el guardado seguro (hz:dffff673:D9). Lo que ya se estaba guardando cuando la ventana se abrió es
  * de otra cosa y no la frena.
  *
- * No va en lo que se puede dejar corriendo (importar, exportar, subir fotos) ni en interruptores que guardan solos.
+ * No va en lo que se puede dejar corriendo (exportar, subir fotos; importar sí lo lleva si puede preguntar algo, como el menú) ni en interruptores que guardan solos.
  * La ventana tiene que llevar `open`: una que Radix abre y cierra por su cuenta no se frena desde aquí.
  */
 export function NoCerrarMientras({ guarda }: { guarda: boolean }) {

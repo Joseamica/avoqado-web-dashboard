@@ -26,7 +26,6 @@ vi.mock('@/services/menu.service', async o => ({ ...(await o<object>()), ...menu
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: avisos.toast }) }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', venue: { id: 'v1', organizationId: 'o1' } }) }))
 vi.mock('@/features/master-catalog/use-master-catalog-error', () => ({ useMasterCatalogError: () => () => false }))
-vi.mock('@/hooks/use-tier-feature-access', () => ({ useTierFeatureAccess: () => ({ hasAccess: true }) }))
 
 import { tieneFamilias } from '@/services/menuImport.service'
 import { MenuImportDialog, ResumenDeFamilias } from '../MenuImportDialog'
@@ -189,81 +188,84 @@ describe('MenuImportDialog — familias de punta a punta', () => {
     ])
   })
 
-  describe('el precio de un modificador que ya existe (hz:2cf27d4c:D2)', () => {
-    const fila = {
-      name: 'Latte',
-      sku: 'LAT',
-      price: '65',
-      category: 'Bebidas',
-      modifier_groups: 'Tamaño:optional:false:0:1',
-      modifiers: 'Tamaño>Mediano:20',
-    }
-    const guardado = { id: 'g1', name: 'Tamaño', modifiers: [{ id: 'm1', name: 'Mediano', price: '15.00', active: true }] }
-    const enviado = () => importar.importMenu.mock.calls[0][1][0].products[0].modifierGroups[0].modifiers
+  describe('el precio de un modificador que ya existe (hz:2cf27d4c:D2): lo pregunta el SERVIDOR', () => {
+    const fila = { ...filas[0], Familia: '', 'Opción 1': '', 'Valor 1': '' }
+    const mediano = { id: 'm1', grupo: 'Tamaño', extra: 'Mediano', precio: 15, precioDelArchivo: 20, productos: 3 }
+    const pregunta = (...precios: object[]) => ({
+      response: { status: 409, data: { code: 'MENU_IMPORT_PRICES_TO_CONFIRM', message: 'Revísalos.', details: { precios } } },
+    })
+    const vistos = () => importar.importMenu.mock.calls.map(c => c[3])
+    const botonConPrecios = (n: number) => screen.findByRole('button', { name: `actions.importPrecios:${n}` })
     beforeEach(() => {
-      importar.previewCSV.mockResolvedValue({ headers: Object.keys(fila), data: [fila] })
       importar.parseRawCSV.mockResolvedValue({ data: [fila], filas: [] })
-      importar.importMenu.mockClear().mockResolvedValue({ success: true, message: 'ok' })
-      menu.getModifierGroups.mockResolvedValue([guardado])
-      menu.getProducts.mockResolvedValue([{ id: 'p1', sku: 'LAT', modifierGroups: [{ groupId: 'g1' }] }])
+      importar.importMenu.mockReset().mockResolvedValue({ success: true, message: 'ok' })
+      avisos.toast.mockClear()
     })
 
-    it('🔴 antes de importar enseña el de hoy y el del archivo, y manda el que se vio', async () => {
+    it('🔴 enseña cada precio de hoy y el del archivo, sin decir que importó, y con el segundo toque manda justo lo que se vio', async () => {
+      importar.importMenu.mockRejectedValueOnce(pregunta(mediano))
       const { onOpenChange } = await hastaVistaPrevia()
-      expect(await screen.findByText('preview.precios:1')).toBeInTheDocument()
-      expect(screen.getByText('Tamaño · Mediano')).toBeInTheDocument()
-      expect(screen.getByText('preview.precio:1:$15.00:$20.00')).toBeInTheDocument()
       fireEvent.click(botonImportar()!)
+      const boton = await botonConPrecios(1)
+      expect(screen.getByText('preview.precios:1')).toBeInTheDocument()
+      expect(Element.prototype.scrollIntoView).toHaveBeenCalled() // en un teléfono queda fuera de la vista
+      expect(screen.getByText('Tamaño · Mediano')).toBeInTheDocument()
+      expect(screen.getByText('preview.precio:3:$15.00:$20.00')).toBeInTheDocument()
+      expect(avisos.toast).not.toHaveBeenCalled()
+      expect(onOpenChange).not.toHaveBeenCalled()
+      fireEvent.click(boton)
       await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
-      expect(enviado()).toEqual([{ name: 'Mediano', price: 20, expected: [{ id: 'm1', price: 15 }] }])
+      expect(vistos()).toEqual([[], [{ id: 'm1', from: 15, to: 20 }]])
     })
 
-    it('«Reemplazar» no lo enseña ni lo manda: ahí el archivo manda en todo', async () => {
+    it('🔴 si alguien lo cambió mientras se revisaba, dice que la lista cambió y pregunta otra vez con la de ahora', async () => {
+      importar.importMenu.mockRejectedValueOnce(pregunta(mediano)).mockRejectedValueOnce(pregunta({ ...mediano, precio: 18 }))
       await hastaVistaPrevia()
-      await screen.findByText('preview.precios:1')
+      fireEvent.click(botonImportar()!)
+      expect(screen.queryByText('preview.preciosDeNuevo')).not.toBeInTheDocument()
+      fireEvent.click(await botonConPrecios(1))
+      expect(await screen.findByText('preview.precio:3:$18.00:$20.00')).toBeInTheDocument()
+      expect(screen.getByText('preview.preciosDeNuevo')).toBeInTheDocument()
+      fireEvent.click(await botonConPrecios(1))
+      await waitFor(() => expect(importar.importMenu).toHaveBeenCalledTimes(3))
+      expect(vistos()[2]).toEqual([{ id: 'm1', from: 18, to: 20 }])
+    })
+
+    it('🔴 «Reemplazar» no pregunta, y la lista que se vio en «Agregar / Actualizar» no se queda', async () => {
+      importar.importMenu.mockRejectedValueOnce(pregunta(mediano))
+      await hastaVistaPrevia()
+      fireEvent.click(botonImportar()!)
+      await botonConPrecios(1)
       fireEvent.click(screen.getByRole('switch'))
       expect(screen.queryByText('preview.precios:1')).not.toBeInTheDocument()
       fireEvent.click(botonImportar()!)
-      await waitFor(() => expect(importar.importMenu).toHaveBeenCalled())
-      expect(enviado()).toEqual([{ name: 'Mediano', price: 20 }])
+      await waitFor(() => expect(importar.importMenu).toHaveBeenCalledTimes(2))
+      expect(vistos()[1]).toBeUndefined()
     })
 
-    it('🔴 mientras no se saben los precios de hoy, no se puede importar', async () => {
-      let llegan!: (g: unknown[]) => void
-      menu.getModifierGroups.mockReturnValue(new Promise(r => (llegan = r)))
-      await hastaVistaPrevia()
-      expect(botonImportar()).toBeDisabled()
-      llegan([guardado])
-      expect(await screen.findByText('preview.precios:1')).toBeInTheDocument()
-      expect(botonImportar()).toBeEnabled()
-    })
-
-    it.each(['getProducts', 'getModifierGroups'] as const)(
-      '🔴 si esa lectura falla (%s) no enseña «lo usan 0 productos» ni deja importar: lo dice y se puede reintentar (Codex r1 #6)',
-      async lectura => {
-        const llega = await menu[lectura]()
-        menu[lectura].mockRejectedValueOnce(Object.assign(new Error('x'), { response: { status: 500 } })).mockResolvedValue(llega)
-        await hastaVistaPrevia()
-        const reintentar = await screen.findByRole('button', { name: 'retry' })
-        expect(screen.getByText('preview.sinPrecios')).toBeInTheDocument()
-        expect(screen.queryByText(/preview\.precios/)).not.toBeInTheDocument()
-        expect(botonImportar()).toBeDisabled()
-        fireEvent.click(reintentar)
-        expect(await screen.findByText('preview.precio:1:$15.00:$20.00')).toBeInTheDocument()
-        expect(botonImportar()).toBeEnabled()
-      },
-    )
-
-    it('🔴 si alguien lo cambió en medio, se queda abierto y dice cuál y con qué precio', async () => {
-      const ejemplos = [{ grupo: 'Tamaño', extra: 'Mediano', precio: 18, precioDelArchivo: 20 }]
-      const stats = { categories: 1, products: 1, modifierGroups: 0, modifiers: 0, extrasConOtroPrecio: { total: 1, ejemplos } }
-      importar.importMenu.mockResolvedValue({ success: true, message: 'ok', stats })
+    it('🔴 mientras importa la ventana no se cierra: ahí llega la pregunta (Codex r2 #7)', async () => {
+      let contesta!: (e: unknown) => void
+      importar.importMenu.mockReturnValueOnce(new Promise((_, no) => (contesta = no)))
       const { onOpenChange } = await hastaVistaPrevia()
-      await screen.findByText('preview.precios:1')
       fireEvent.click(botonImportar()!)
-      expect(await screen.findByText('resumen.extras:1')).toBeInTheDocument()
-      expect(screen.getByText('resumen.extra:$18.00:$20.00')).toBeInTheDocument()
+      await screen.findByRole('button', { name: 'actions.importing' })
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
       expect(onOpenChange).not.toHaveBeenCalled()
+      contesta(pregunta(mediano))
+      await botonConPrecios(1)
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+      expect(onOpenChange).toHaveBeenCalledWith(false)
+    })
+
+    it('🔴 un modificador con dos precios: enseña cada uno con sus dos productos y no deja importar', async () => {
+      const ejemplos = ['«Mediano» del grupo «Tamaño» cuesta $20.00 en «A» (SKU A) y $15.00 en «B» (SKU B): deja un solo precio']
+      const details = { modificadoresRechazados: { total: 53, ejemplos } }
+      importar.importMenu.mockRejectedValue({ response: { status: 400, data: { code: 'MENU_IMPORT_MODIFIERS_REJECTED', message: 'x', details } } })
+      await hastaVistaPrevia()
+      fireEvent.click(botonImportar()!)
+      expect(await screen.findByText(ejemplos[0])).toBeInTheDocument()
+      expect(screen.getByText('resumen.rechazadasOcultas:52')).toBeInTheDocument()
+      expect(botonImportar()).not.toBeInTheDocument()
     })
   })
 

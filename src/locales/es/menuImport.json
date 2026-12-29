@@ -88,11 +88,10 @@
     "modifiers_one": "{{count}} grupo de modificadores",
     "modifiers_other": "{{count}} grupos de modificadores",
     "sinExistencias": "Tu archivo trae existencias, y ésas no se importan. Las de tus productos se quedan como están; cámbialas en Inventario › Resumen de existencias.",
-    "revisandoPrecios": "Revisando los precios de tus modificadores…",
-    "sinPrecios": "No pudimos leer los precios que ya tienes. Sin ellos no podemos decirte cuáles cambian, así que todavía no se puede importar.",
     "precios_one": "Cambia el precio de {{count}} modificador que ya tienes",
     "precios_other": "Cambian los precios de {{count}} modificadores que ya tienes",
-    "preciosDetalle": "Se cobra el precio nuevo en todos los productos que usan ese grupo, también en los que no vienen en tu archivo.",
+    "preciosDetalle": "Todavía no se guardó nada. Al importar, se cobra el precio nuevo en todos los productos que usan ese grupo, también en los que no vienen en tu archivo.",
+    "preciosDeNuevo": "Alguien cambió un precio mientras revisabas. Ésta es la lista de ahora; todavía no se guardó nada.",
     "precio_one": "{{precio}} → {{precioDelArchivo}} · lo usa {{count}} producto",
     "precio_other": "{{precio}} → {{precioDelArchivo}} · lo usan {{count}} productos",
     "noData": "No hay datos para previsualizar. Sube primero un archivo CSV."
@@ -105,6 +104,7 @@
     "errors_one": "y {{count}} error más",
     "errors_other": "y {{count}} errores más",
     "ilegible": "No se pudo leer el archivo. Guárdalo otra vez como CSV.",
+    "unaColumna": "Tu archivo sólo trae una de las dos columnas de modificadores (la de los grupos o la de los modificadores de cada grupo). En «Revisar Columnas», asigna las dos o ninguna.",
     "fila": {
       "columnas": "Fila {{fila}}: le faltan o le sobran columnas.",
       "ilegible": "Fila {{fila}}: no se pudo leer; revisa que las comillas estén cerradas.",
@@ -113,7 +113,6 @@
       "precio": "Fila {{fila}}: no podemos leer el precio «{{valor}}». Escríbelo sin comas y con dos decimales como máximo, por ejemplo 1250.50",
       "costo": "Fila {{fila}}: no podemos leer el costo «{{valor}}». Escríbelo sin comas y con dos decimales como máximo, por ejemplo 1250.50",
       "modificador": "Fila {{fila}}: no podemos leer el precio «{{valor}}» del modificador «{{nombre}}». Escríbelo sin comas y con dos decimales como máximo, por ejemplo 12.50",
-      "dosPrecios": "Fila {{fila}}: «{{nombre}}» del grupo «{{grupo}}» cuesta {{valor}} aquí y {{otro}} en la fila {{otra}}. Un grupo tiene los mismos precios en todos sus productos: deja uno solo o ponle otro nombre al grupo en una de las dos filas",
       "grupoSinPareja": "Fila {{fila}}: «{{grupo}}» sólo está en una de las dos columnas de modificadores. Escribe el mismo nombre de grupo en las dos, por ejemplo Tamaño:required:false:1:1 y Tamaño>Chico:0.00>Grande:20.00",
       "grupoRepetido": "Fila {{fila}}: el grupo «{{grupo}}» está dos veces. Déjalo una sola vez",
       "grupoVacio": "Fila {{fila}}: el grupo «{{grupo}}» no trae ningún modificador. Escribe al menos uno, por ejemplo Tamaño>Chico:0.00, o quita el grupo de las dos columnas",
@@ -139,6 +138,8 @@
   "actions": {
     "cancel": "Cancelar",
     "import": "Importar Menú",
+    "importPrecios_one": "Importar y cambiar {{count}} precio",
+    "importPrecios_other": "Importar y cambiar {{count}} precios",
     "importing": "Importando...",
     "close": "Cerrar",
     "back": "Atrás",
@@ -158,7 +159,8 @@
     "emptyFile": "El archivo CSV está vacío",
     "invalidFormat": "Formato de CSV inválido",
     "serverError": "Error del servidor: {{message}}",
-    "familyRowsRejected": "Algunas filas de familia no se pueden importar; corrígelas y vuelve a intentar. El menú no se reemplazó."
+    "familyRowsRejected": "Algunas filas de familia no se pueden importar; corrígelas y vuelve a intentar. El menú no se reemplazó.",
+    "modifiersRejected": "Un modificador tiene un solo precio en su grupo, y tu archivo trae dos. Corrígelo y vuelve a subirlo; no se guardó nada."
   },
   "resumen": {
     "titulo": "Productos con variantes",
@@ -176,10 +178,6 @@
     "rechazadas_other": "{{count}} filas de familia no se importaron",
     "rechazadasOcultas_one": "Y {{count}} fila más con el mismo problema; corrige el archivo y vuelve a importarlo.",
     "rechazadasOcultas_other": "Y {{count}} filas más; corrige el archivo y vuelve a importarlo.",
-    "extras_one": "{{count}} modificador se quedó con el precio que ya tenía",
-    "extras_other": "{{count}} modificadores se quedaron con el precio que ya tenían",
-    "extrasDetalle": "No los cambiamos porque ese precio no es el que viste antes de importar. Si quieres los precios de tu archivo, vuelve a subirlo y revisa la lista.",
-    "extra": "tiene {{precio}} · tu archivo dice {{precioDelArchivo}}",
     "cerrar": "Listo"
   }
 }

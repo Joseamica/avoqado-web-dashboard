@@ -1,6 +1,6 @@
 // src/components/menu/MenuImportDialog.tsx
 
-import { useState, useCallback, useEffect, useMemo } from 'react'
+import { useState, useCallback, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
@@ -8,12 +8,10 @@ import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { Separator } from '@/components/ui/separator'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
-import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
 import { useToast } from '@/hooks/use-toast'
-import { BotonReintentar } from '@/components/AvisoDeCarga'
-import { falloDeCarga } from '@/lib/falloDeCarga'
 import {
   validateCSV,
   transformCSVData,
@@ -30,9 +28,7 @@ import {
   tieneFamilias,
   resumenDeTipos,
   traeExistencias,
-  preciosPorCambiar,
-  conPrecioVisto,
-  type PrecioDeExtra,
+  type PrecioPorConfirmar,
   type FilasDeFamiliaRechazadas,
   type ImportResult,
   type ParsedCategory,
@@ -123,17 +119,33 @@ export function AvisoDeTipos({ resumen }: { resumen: ReturnType<typeof resumenDe
   )
 }
 
-/** Cada modificador con su precio de hoy y el del archivo (hz:2cf27d4c:D2). */
-function ListaDePrecios<P extends PrecioDeExtra>({ precios, texto }: { precios: P[]; texto: (p: P) => string }) {
+/** Los modificadores a los que el archivo les cambia el precio, con el de hoy: los dice el SERVIDOR, que todavía no guardó nada (hz:2cf27d4c:D2). */
+function PreciosPorConfirmar({ precios, deNuevo }: { precios: PrecioPorConfirmar[]; deNuevo: boolean }) {
+  const { t } = useTranslation('menuImport')
+  const aviso = useRef<HTMLDivElement>(null)
+  // Sale arriba del botón que se acaba de tocar, y en un teléfono queda fuera de la vista.
+  useEffect(() => aviso.current?.scrollIntoView({ block: 'center' }), [precios])
   return (
-    <ul className="max-h-60 space-y-1 overflow-y-auto text-sm">
-      {precios.map(p => (
-        <li key={`${p.grupo}·${p.extra}`}>
-          <p className="font-medium">{`${p.grupo} · ${p.extra}`}</p>
-          <p className="text-muted-foreground">{texto(p)}</p>
-        </li>
-      ))}
-    </ul>
+    <div ref={aviso}>
+      <Alert data-tour="menu-import-price-changes">
+        <AlertTriangle className="h-4 w-4" />
+        <AlertDescription className="space-y-2">
+          <p className="font-medium">{t('preview.precios', { count: precios.length })}</p>
+          {deNuevo && <p>{t('preview.preciosDeNuevo')}</p>}
+          <ul className="max-h-60 space-y-1 overflow-y-auto text-sm">
+            {precios.map(p => (
+              <li key={p.id}>
+                <p className="font-medium">{`${p.grupo} · ${p.extra}`}</p>
+                <p className="text-muted-foreground">
+                  {t('preview.precio', { count: p.productos, precio: Currency(p.precio), precioDelArchivo: Currency(p.precioDelArchivo) })}
+                </p>
+              </li>
+            ))}
+          </ul>
+          <p className="text-muted-foreground">{t('preview.preciosDetalle')}</p>
+        </AlertDescription>
+      </Alert>
+    </div>
   )
 }
 
@@ -151,20 +163,17 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
     enabled: !!venueId && open,
   })
 
-  const productosQuery = useQuery({
+  const { data: products } = useQuery({
     queryKey: ['products', venueId],
     queryFn: () => menuService.getProducts(venueId!, { includeRecipe: false }),
     enabled: !!venueId && open,
   })
 
-  const gruposQuery = useQuery({
+  const { data: modifierGroups } = useQuery({
     queryKey: ['modifierGroups', venueId],
     queryFn: () => menuService.getModifierGroups(venueId!),
     enabled: !!venueId && open,
   })
-  const products = productosQuery.data
-  const modifierGroups = gruposQuery.data
-  const conVariantes = useTierFeatureAccess('PRODUCT_VARIANTS').hasAccess
 
   // State
   const [step, setStep] = useState<ImportStep>('select')
@@ -186,11 +195,8 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
   const [tipos, setTipos] = useState<ReturnType<typeof resumenDeTipos> | null>(null)
   const [conExistencias, setConExistencias] = useState(false)
 
-  // Los modificadores que ya existen y cambian de precio. «Reemplazar» no los enseña: ahí el archivo manda en todo.
-  const cambios = useMemo(
-    () => (importMode === 'merge' && modifierGroups && products ? preciosPorCambiar(parsedData, modifierGroups, products, conVariantes) : []),
-    [importMode, parsedData, modifierGroups, products, conVariantes],
-  )
+  // Los precios de modificadores que el SERVIDOR pide revisar antes de guardar; `veces`: cuántas ha preguntado por este archivo.
+  const [porConfirmar, setPorConfirmar] = useState<{ precios: PrecioPorConfirmar[]; veces: number } | null>(null)
 
   // Reset state when dialog closes
   useEffect(() => {
@@ -210,6 +216,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
         setResultado(null)
         setTipos(null)
         setConExistencias(false)
+        setPorConfirmar(null)
       }, 300) // Wait for dialog close animation
       return () => clearTimeout(reloj) // abierta otra vez antes de eso: borraba el archivo recién elegido
     }
@@ -300,6 +307,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
     if (!file) return
 
     setIsValidating(true)
+    setPorConfirmar(null)
     try {
       // 1. Get all raw data
       const { data: rawData, filas } = await parseRawCSV(file, traducir)
@@ -362,7 +370,8 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
     setIsImporting(true)
 
     try {
-      const result = await importMenu(venueId, conPrecioVisto(parsedData, cambios), importMode)
+      const vistos = (porConfirmar?.precios ?? []).map(p => ({ id: p.id, from: p.precio, to: p.precioDelArchivo }))
+      const result = await importMenu(venueId, parsedData, importMode, importMode === 'merge' ? vistos : undefined)
 
       if (result.success) {
         toast({
@@ -382,9 +391,8 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
         queryClient.invalidateQueries({ queryKey: ['modifierGroups', venueId] }) // Modifier groups
         queryClient.invalidateQueries({ queryKey: ['menus', venueId] }) // Menus page
 
-        // Variantes (bloque 5): si tocó familias, se queda abierto con el resumen (las filas rechazadas no caben en un aviso). Igual con
-        // los precios que no se cambiaron.
-        if (result.stats && (tieneFamilias(result.stats) || result.stats.extrasConOtroPrecio?.total)) {
+        // Variantes (bloque 5): si tocó familias, se queda abierto con el resumen (las filas rechazadas no caben en un aviso).
+        if (result.stats && tieneFamilias(result.stats)) {
           setResultado(result.stats)
           setStep('result')
         } else onOpenChange(false)
@@ -396,6 +404,21 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
         })
       }
     } catch (error: any) {
+      const respuesta = error?.response?.data
+      if (respuesta?.code === 'MENU_IMPORT_PRICES_TO_CONFIRM') {
+        setPorConfirmar(antes => ({ precios: respuesta.details.precios, veces: (antes?.veces ?? 0) + 1 }))
+        return
+      }
+      if (respuesta?.code === 'MENU_IMPORT_MODIFIERS_REJECTED') {
+        const { total, ejemplos }: { total: number; ejemplos: string[] } = respuesta.details.modificadoresRechazados
+        const ocultos = total - ejemplos.length
+        setValidationErrors([
+          t('errors.modifiersRejected'),
+          ...ejemplos,
+          ...(ocultos > 0 ? [t('resumen.rechazadasOcultas', { count: ocultos })] : []),
+        ])
+        return
+      }
       // «Reemplazar» con alguna fila de familia mala: el server no reemplaza NADA y manda las filas con su motivo.
       const rechazadas: FilasDeFamiliaRechazadas | undefined =
         error?.response?.data?.code === 'MENU_IMPORT_FAMILY_ROWS_REJECTED' ? error.response.data.details?.filasDeFamiliaRechazadas : undefined
@@ -436,7 +459,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
     } finally {
       setIsImporting(false)
     }
-  }, [venueId, parsedData, cambios, importMode, toast, t, onOpenChange, queryClient, handleMasterCatalogError])
+  }, [venueId, parsedData, porConfirmar, importMode, toast, t, onOpenChange, queryClient, handleMasterCatalogError])
 
   const sinAsignar = columnasSinImportar(rawHeaders, columnMapping)
 
@@ -447,13 +470,10 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
     0,
   )
 
-  // Sin los precios de hoy no se puede decir cuáles cambian: «Importar» espera a que lleguen, y si no llegan lo dice.
-  const revisandoPrecios = importMode === 'merge' && totalModifierGroups > 0 && !(modifierGroups && products)
-  const sinPrecios = revisandoPrecios && [gruposQuery, productosQuery].find(q => q.data === undefined && falloDeCarga(q))
-
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto bg-background">
+        <NoCerrarMientras guarda={isImporting} />
         <DialogHeader className="flex flex-row items-start justify-between space-y-0 pr-8">
           <div className="space-y-1.5 text-center sm:text-left">
             <DialogTitle className="flex items-center gap-2">
@@ -678,24 +698,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
             </div>
           )}
 
-          {step === 'result' && resultado && (
-            <>
-              {tieneFamilias(resultado) && <ResumenDeFamilias stats={resultado} />}
-              {!!resultado.extrasConOtroPrecio?.total && (
-                <Alert data-tour="menu-import-prices-kept">
-                  <AlertTriangle className="h-4 w-4" />
-                  <AlertDescription className="space-y-2">
-                    <p className="font-medium">{t('resumen.extras', { count: resultado.extrasConOtroPrecio.total })}</p>
-                    <ListaDePrecios
-                      precios={resultado.extrasConOtroPrecio.ejemplos}
-                      texto={p => t('resumen.extra', { precio: Currency(p.precio), precioDelArchivo: Currency(p.precioDelArchivo) })}
-                    />
-                    <p className="text-muted-foreground">{t('resumen.extrasDetalle')}</p>
-                  </AlertDescription>
-                </Alert>
-              )}
-            </>
-          )}
+          {step === 'result' && resultado && <ResumenDeFamilias stats={resultado} />}
 
           {/* Step 2: Preview & Validation */}
           {step === 'preview' && file && (
@@ -715,6 +718,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
                   <Button
                     variant="ghost"
                     size="sm"
+                    disabled={isImporting}
                     onClick={() => {
                       setStep('mapping')
                     }}
@@ -724,6 +728,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
                   <Button
                     variant="ghost"
                     size="sm"
+                    disabled={isImporting}
                     onClick={() => {
                       setFile(null)
                       setStep('select')
@@ -787,33 +792,6 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
                     </Alert>
                   )}
 
-                  {cambios.length > 0 && (
-                    <Alert data-tour="menu-import-price-changes">
-                      <AlertTriangle className="h-4 w-4" />
-                      <AlertDescription className="space-y-2">
-                        <p className="font-medium">{t('preview.precios', { count: cambios.length })}</p>
-                        <ListaDePrecios
-                          precios={cambios}
-                          texto={p =>
-                            t('preview.precio', { count: p.productos, precio: Currency(p.precio), precioDelArchivo: Currency(p.precioDelArchivo) })
-                          }
-                        />
-                        <p className="text-muted-foreground">{t('preview.preciosDetalle')}</p>
-                      </AlertDescription>
-                    </Alert>
-                  )}
-                  {sinPrecios ? (
-                    <Alert variant="destructive" data-tour="menu-import-prices-not-loaded">
-                      <AlertCircle className="h-4 w-4" />
-                      <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
-                        {t('preview.sinPrecios')}
-                        <BotonReintentar query={sinPrecios} />
-                      </AlertDescription>
-                    </Alert>
-                  ) : (
-                    revisandoPrecios && <p className="text-sm text-muted-foreground">{t('preview.revisandoPrecios')}</p>
-                  )}
-
                   {/* Import mode selection */}
                   <div className="space-y-4">
                     <div className="flex flex-row items-center justify-between rounded-lg border p-4 shadow-sm">
@@ -825,7 +803,11 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
                       </div>
                       <Switch
                         checked={importMode === 'replace'}
-                        onCheckedChange={checked => setImportMode(checked ? 'replace' : 'merge')}
+                        disabled={isImporting}
+                        onCheckedChange={checked => {
+                          setImportMode(checked ? 'replace' : 'merge')
+                          setPorConfirmar(null)
+                        }}
                       />
                     </div>
 
@@ -836,6 +818,8 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
                       </Alert>
                     )}
                   </div>
+
+                  {porConfirmar && <PreciosPorConfirmar precios={porConfirmar.precios} deNuevo={porConfirmar.veces > 1} />}
                 </>
               )}
             </>
@@ -867,9 +851,13 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
               </Button>
 
               {step === 'preview' && validationErrors.length === 0 && (
-                <Button onClick={handleImport} disabled={isImporting || revisandoPrecios} className="gap-2">
+                <Button onClick={handleImport} disabled={isImporting} className="gap-2">
                   {isImporting && <Loader2 className="h-4 w-4 animate-spin" />}
-                  {isImporting ? t('actions.importing') : t('actions.import')}
+                  {isImporting
+                    ? t('actions.importing')
+                    : porConfirmar
+                      ? t('actions.importPrecios', { count: porConfirmar.precios.length })
+                      : t('actions.import')}
                 </Button>
               )}
             </>
