@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import i18n from '@/i18n'
+import ventasEn from '@/locales/en/orders.json'
+import ventasEs from '@/locales/es/orders.json'
 import { detailValueOf, toDetailRows } from '../formatActivity'
 
 // hz:bbceb700:D11 — los nombres de los datos ya se leían en español (D8), pero los valores salían en código:
@@ -166,26 +168,38 @@ describe('bitácora: los valores se leen sin códigos', () => {
     await i18n.changeLanguage('es')
   })
 
-  it('un descuento automático sin comprobar dice cuánto, por qué y cómo estaba en el panel (hz:3d4be3d8:D3)', () => {
-    const regla = { discountId: ID, name: 'Hora feliz', value: 20, addedAt: '2026-12-28T22:10:00.000Z', emitidaEn: '2026-12-28T12:00:00.000Z' }
+  // Como lo guarda la base: ordena las llaves por su largo, y «hoy» (cómo está ahora en el panel) queda antes que el descuento mismo.
+  it('un descuento automático sin comprobar dice de qué aparato vino y, por renglón, qué descuento, cuánto y por qué (hz:3d4be3d8:D3)', () => {
     const leer = () =>
       Object.fromEntries(
         renglones('Order', {
-          orderNumber: '15',
+          source: 'AVOQADO_ANDROID',
           enLaCola: true,
           renglones: [
-            { itemId: ID, pesos: 10, motivo: 'HORA', ...regla, hoy: { name: 'Hora feliz', value: 15, active: false } },
-            { itemId: ID, pesos: 0, motivo: 'FIRMA' },
+            {
+              hoy: { name: 'Hora nueva', value: 15, active: false },
+              name: 'Hora feliz',
+              pesos: 10,
+              value: 20,
+              itemId: ID,
+              motivo: 'HORA',
+              addedAt: '2026-12-28T22:10:00.000Z',
+              emitidaEn: '2026-12-28T12:00:00.000Z',
+              discountId: ID,
+            },
+            { pesos: 0, itemId: ID, motivo: 'FIRMA' },
           ],
+          orderNumber: '15',
         }).map(r => [r.label, r.value]),
       )
     expect(leer()).toEqual({
+      Origen: 'Avoqado Android',
       Folio: '15',
       'Hecho sin internet': 'Sí',
-      Productos:
-        'Descuento (MXN): 10 · Motivo: Fuera de su fecha, día u hora · Nombre: Hora feliz · Valor: 20 · ' +
+      Descuentos:
+        'Nombre: Hora feliz · Descuento (MXN): 10 · Valor: 20 · Motivo: Fuera de su fecha, día u hora · ' +
         'Agregado el: 2026-12-28T22:10:00.000Z · Descuento enviado a la caja el: 2026-12-28T12:00:00.000Z · ' +
-        'En el panel (Nombre: Hora feliz · Valor: 15 · Activo: No); ' +
+        'En el panel (Nombre: Hora nueva · Valor: 15 · Activo: No); ' +
         'Descuento (MXN): 0 · Motivo: La caja mandó un descuento que Avoqado no reconoce: la venta se guardó sin él',
     })
   })
@@ -196,6 +210,20 @@ describe('bitácora: los valores se leen sin códigos', () => {
       expect(filas('Order', { motivo }).motivo, idioma).not.toBe(motivo)
     }
     await i18n.changeLanguage('es')
+  })
+
+  it('de dónde vino una venta se lee como en su detalle, en los dos idiomas; lo que la bitácora ya nombraba no cambia', async () => {
+    const origen = (source: string) => filas('Order', { source }).source
+    for (const [idioma, venta] of [
+      ['es', ventasEs],
+      ['en', ventasEn],
+    ] as const) {
+      await i18n.changeLanguage(idioma)
+      const { TPV: _tpv, KIOSK: _kiosk, POS: _pos, ...sinNombrar } = venta.drawer.sources
+      expect(Object.fromEntries(Object.keys(sinNombrar).map(s => [s, origen(s)])), idioma).toEqual(sinNombrar)
+    }
+    await i18n.changeLanguage('es')
+    expect(['TPV', 'KIOSK', 'POS'].map(origen)).toEqual(['Terminal', 'Kiosco', 'Punto de venta'])
   })
 
   it('una lista que sólo trae ids dice cuántos son', () => {

@@ -1024,7 +1024,7 @@
       "VenueIvaPorProducto": "VAT by product"
     },
     "detailKeys": {
-      "renglones_Order": "Products",
+      "renglones_Order": "Discounts",
       "pesos_Order": "Discount (MXN)",
       "addedAt": "Added at",
       "emitidaEn": "Discount sent to the register at",

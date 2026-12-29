@@ -1024,7 +1024,7 @@
       "VenueIvaPorProducto": "IVA por producto"
     },
     "detailKeys": {
-      "renglones_Order": "Productos",
+      "renglones_Order": "Descuentos",
       "pesos_Order": "Descuento (MXN)",
       "addedAt": "Agregado el",
       "emitidaEn": "Descuento enviado a la caja el",
