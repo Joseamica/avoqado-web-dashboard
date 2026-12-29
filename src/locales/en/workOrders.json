@@ -218,6 +218,8 @@
       "promisedTime": "Delivery time (optional)",
       "past": "That day has already passed. To send it, choose today or a later day.",
       "dayMissing": "Choose the delivery day too.",
+      "dayIncomplete": "Enter a complete date.",
+      "timeIncomplete": "Enter a complete time.",
       "validUntil": "Valid until",
       "validUntilHint": "After that day your customer can no longer approve it.",
       "validUntilRequired": "Choose the last day it is valid.",

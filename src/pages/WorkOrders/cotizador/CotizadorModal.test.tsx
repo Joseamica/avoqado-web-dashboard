@@ -941,6 +941,71 @@ describe('Cotizador · entrega y vigencia', () => {
     expect(srv.createWorkOrder).not.toHaveBeenCalled()
   })
 
+  describe('un día o una hora a medio escribir, o que no existe (31/02)', () => {
+    /** El navegador da '' y sólo lo distingue de vacío en `validity`, sin avisar con ningún evento. jsdom no lo arma. */
+    const aMedias = (campo: HTMLElement, si = true) =>
+      Object.defineProperty(campo, 'validity', { configurable: true, value: { badInput: si } })
+    const hora = () => screen.getByLabelText('Hora de entrega (opcional)')
+
+    it.each([
+      ['el día de entrega', entrega, 'Escribe un día completo.'],
+      ['la hora', hora, 'Escribe una hora completa.'],
+    ])('%s: lo dice al salir del campo y no se guarda como vacío; vacío de verdad, sí', async (_caso, campo, aviso) => {
+      await abrir()
+      await llenar()
+      aMedias(campo())
+      fireEvent.keyUp(campo())
+      expect(campo()).not.toHaveAttribute('aria-invalid') // todavía lo está escribiendo
+      fireEvent.blur(campo())
+      expect(campo()).toHaveAccessibleDescription(aviso)
+      expect(vigencia()).toHaveValue('2027-01-05')
+      for (const accion of ['Guardar borrador', 'Guardar y aprobar', 'Guardar y mandar']) {
+        precio().focus()
+        tocar(accion)
+        expect(campo()).toHaveFocus()
+      }
+      expect(srv.createWorkOrder).not.toHaveBeenCalled()
+
+      // Con el foco todavía adentro: si el aviso se quita al salir, la ventana se queda con el foco y el siguiente toque se pierde.
+      aMedias(campo(), false)
+      fireEvent.keyUp(campo())
+      expect(campo()).not.toHaveAttribute('aria-invalid')
+      tocar('Guardar borrador')
+      await termino()
+      expect(alta().draft).toMatchObject({ promisedOn: null, promisedTime: null })
+    })
+
+    it('un día que estaba completo y se deja a medias tampoco se pierde en silencio; al completarlo, se guarda', async () => {
+      await abrir(encargo({ draft: cotizacion(con({ promisedOn: '2027-02-14', promisedTime: null })) }))
+      aMedias(entrega())
+      escribir(entrega(), '')
+      expect(entrega()).toHaveAccessibleDescription('Escribe un día completo.')
+      tocar('Guardar borrador')
+      expect(srv.saveWorkOrderDraft).not.toHaveBeenCalled()
+      aMedias(entrega(), false)
+      escribir(entrega(), '2027-02-28')
+      expect(entrega()).not.toHaveAttribute('aria-invalid')
+      tocar('Guardar borrador')
+      await termino()
+      expect(edicion().draft.promisedOn).toBe('2027-02-28')
+    })
+
+    it('la vigencia: igual, sin volver sola a la automática; y pasar por el campo sin tocarlo no la vuelve escrita a mano', async () => {
+      await abrir()
+      await llenar()
+      fireEvent.blur(vigencia())
+      escribir(entrega(), '2026-12-31')
+      expect(vigencia()).toHaveValue('2026-12-31')
+      aMedias(vigencia())
+      escribir(vigencia(), '')
+      expect(vigencia()).toHaveValue('')
+      expect(vigencia()).toHaveAccessibleDescription('Escribe un día completo.')
+      tocar('Guardar borrador')
+      expect(vigencia()).toHaveFocus()
+      expect(srv.createWorkOrder).not.toHaveBeenCalled()
+    })
+  })
+
   const aprobado = (mas: Partial<FichaVista> = {}) =>
     encargo({
       status: 'ACCEPTED',

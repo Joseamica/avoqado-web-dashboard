@@ -218,6 +218,8 @@
       "promisedTime": "Hora de entrega (opcional)",
       "past": "Ese día ya pasó. Para mandarla, elige uno de hoy en adelante.",
       "dayMissing": "Elige también el día de entrega.",
+      "dayIncomplete": "Escribe un día completo.",
+      "timeIncomplete": "Escribe una hora completa.",
       "validUntil": "Vigente hasta",
       "validUntilHint": "Después de ese día tu cliente ya no la puede aprobar.",
       "validUntilRequired": "Elige hasta qué día vale.",

@@ -62,6 +62,9 @@ export interface PiezaEscrita {
   costosSinVer?: boolean
   photos: FotoEscrita[]
 }
+/** En un día o una hora: escrito a medias, o uno que no existe (31/02). No es lo mismo que vacío. Ordena después de cualquier día. */
+export const A_MEDIAS = '¿?'
+
 /** `depositAmount` y `validUntil` en `null` = nadie los ha tocado: siguen a los ajustes. */
 export interface Escrito {
   customer: PaymentLinkCustomer | null
@@ -297,9 +300,12 @@ export function revisar(e: Escrito, { ajustes, hoy, veCostos }: Contexto) {
   })
 
   const validUntil = e.validUntil ?? vigenciaDe(hoy, ajustes.validityDays, e.promisedOn)
-  if (e.promisedTime && !e.promisedOn) errores.promisedOn = { texto: 'delivery.dayMissing', falta: true }
+  if (e.promisedOn === A_MEDIAS) errores.promisedOn = { texto: 'delivery.dayIncomplete' }
+  if (e.promisedTime === A_MEDIAS) errores.promisedTime = { texto: 'delivery.timeIncomplete' }
+  else if (e.promisedTime && !e.promisedOn) errores.promisedOn = { texto: 'delivery.dayMissing', falta: true }
   if (e.promisedOn && e.promisedOn < hoy) alMandar.promisedOn = { texto: 'delivery.past' }
-  if (!validUntil) errores.validUntil = { texto: 'delivery.validUntilRequired', falta: true }
+  if (validUntil === A_MEDIAS) errores.validUntil = { texto: 'delivery.dayIncomplete' }
+  else if (!validUntil) errores.validUntil = { texto: 'delivery.validUntilRequired', falta: true }
   else if (validUntil < hoy) alMandar.validUntil = { texto: 'delivery.validityPast' }
   else if (e.promisedOn && validUntil > e.promisedOn && !alMandar.promisedOn)
     alMandar.validUntil = { texto: 'delivery.validityAfterDelivery' }
