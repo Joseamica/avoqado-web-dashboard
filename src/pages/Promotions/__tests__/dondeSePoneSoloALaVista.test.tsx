@@ -136,8 +136,23 @@ it.each([
   [{ currentUses: 1 }, '1 uso'],
   [{ currentUses: 1, maxTotalUses: 5 }, '1 / 5 usos'],
   [{ currentUses: 0, maxTotalUses: 1 }, '0 / 1 uso'],
+  // En español, un millón exacto pide su propia forma (`_many`): sin ella salía en inglés.
+  [{ currentUses: 1_000_000 }, '1000000 usos'],
+  [{ currentUses: 1, maxTotalUses: 1_000_000 }, '1 / 1000000 usos'],
 ])('la lista cuenta los usos en singular o plural: %o', async (cambio, dice) => {
   expect((await enLaLista(cambio)).getByText(dice)).toBeInTheDocument()
+})
+
+// Con sólo días u horas, «Siempre válido» era falso.
+it.each([
+  ['nada', {}, 'Sin fecha de inicio', 'Sin fecha de fin'],
+  ['sólo días y horas', { daysOfWeek: [2], timeFrom: '16:00', timeUntil: '20:00' }, 'Sin fecha de inicio', 'Sin fecha de fin'],
+  ['sólo hasta', { validUntil: '2026-12-21T05:59:59.999Z' }, 'Sin fecha de inicio', '2026'],
+])('las reglas de la ficha dicen sus fechas con %s', async (_caso, cambio, desde, hasta) => {
+  await enLaFicha(cambio, 'rules')
+  expect(screen.getByText(es.discounts.form.fields.validFrom).parentElement).toHaveTextContent(desde)
+  expect(screen.getByText(es.discounts.form.fields.validUntil).parentElement).toHaveTextContent(hasta)
+  expect(screen.queryByText('Siempre válido')).toBeNull()
 })
 
 it('un máximo de $0 no rebaja nada: la ficha no dice «Sin límite»', async () => {

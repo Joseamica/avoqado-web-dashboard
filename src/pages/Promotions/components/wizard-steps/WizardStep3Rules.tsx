@@ -8,7 +8,7 @@ import { FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessa
 import { Input } from '@/components/ui/input'
 import { TapTooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 
-import { lasDosHorasONinguna } from '../../paraGuardar'
+import { lasDosHorasONinguna, maximoDeMasDeCero } from '../../paraGuardar'
 
 interface WizardStep3RulesProps {
   form: UseFormReturn<any>
@@ -89,6 +89,7 @@ export function WizardStep3Rules({ form, dayOptions }: WizardStep3RulesProps) {
             <FormField
               control={form.control}
               name="maxDiscountAmount"
+              rules={maximoDeMasDeCero(form, t('discounts.form.validation.maxDiscountPositive'))}
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>{t('discounts.form.fields.maxDiscountAmount')}</FormLabel>

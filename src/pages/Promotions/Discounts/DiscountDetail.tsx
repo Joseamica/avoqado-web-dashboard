@@ -71,9 +71,9 @@ function formatDiscountValue(discount: Discount, currencySymbol = '$'): string {
 }
 
 // Format date
-function formatDate(dateString?: string, t?: (key: string) => string, timeZone?: string): string {
+function formatDate(dateString: string | undefined, sinFecha: string, timeZone?: string): string {
   if (!dateString) {
-    return t?.('discounts.detail.empty.always') || 'Siempre'
+    return sinFecha
   }
   // D37: el día del negocio, no el de la computadora.
   return new Date(dateString).toLocaleDateString(undefined, { timeZone })
@@ -410,8 +410,8 @@ function RulesTab({ discount, t }: TabProps) {
           <CardTitle>{t('discounts.detail.sections.timeRestrictions')}</CardTitle>
         </CardHeader>
         <CardContent className="grid grid-cols-2 gap-6">
-          <InfoRow label={t('discounts.form.fields.validFrom')} value={formatDate(discount.validFrom, t, venueTimezone)} />
-          <InfoRow label={t('discounts.form.fields.validUntil')} value={formatDate(discount.validUntil, t, venueTimezone)} />
+          <InfoRow label={t('discounts.form.fields.validFrom')} value={formatDate(discount.validFrom, t('discounts.detail.empty.noStart'), venueTimezone)} />
+          <InfoRow label={t('discounts.form.fields.validUntil')} value={formatDate(discount.validUntil, t('discounts.detail.empty.noEnd'), venueTimezone)} />
           <InfoRow label={t('discounts.form.fields.daysOfWeek')} value={<DaysOfWeekBadges days={discount.daysOfWeek} />} />
           <InfoRow label={t('discounts.detail.fields.timeRange')} value={horasDelDescuento(discount) || t('discounts.detail.empty.allDay')} />
         </CardContent>

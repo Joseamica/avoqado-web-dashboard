@@ -100,3 +100,10 @@ export const lasDosHorasONinguna = (form: UseFormReturn<any>, otra: 'timeFrom' |
   validate: (hora: string, valores: Record<string, unknown>) => !!hora || !valores[otra] || aviso,
   onChange: () => form.clearErrors(['timeFrom', 'timeUntil']),
 })
+
+/** Un máximo de $0 no rebaja nada (menos de medio centavo se guarda como 0). Uno ya guardado en 0 que nadie tocó deja guardar lo demás. */
+export const maximoDeMasDeCero = (form: UseFormReturn<any>, aviso: string) => ({
+  validate: (maximo?: number | null) =>
+    maximo == null || maximo >= 0.005 || maximo === form.formState.defaultValues?.maxDiscountAmount || aviso,
+  onChange: () => form.clearErrors('maxDiscountAmount'),
+})

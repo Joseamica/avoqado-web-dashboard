@@ -14,7 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 
-import { lasDosHorasONinguna } from '../paraGuardar'
+import { lasDosHorasONinguna, maximoDeMasDeCero } from '../paraGuardar'
 import { DondeSePoneSolo, type DondeSePoneSoloProps } from './DondeSePoneSolo'
 
 interface DiscountFormFieldsProps {
@@ -424,6 +424,7 @@ export function DiscountFormFields({
             <FormField
               control={form.control}
               name="maxDiscountAmount"
+              rules={maximoDeMasDeCero(form, t('discounts.form.validation.maxDiscountPositive'))}
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>{t('discounts.form.fields.maxDiscountAmount')}</FormLabel>

@@ -59,7 +59,8 @@
       "empty": {
         "targets": "Todos los productos",
         "noLimit": "Sin límite",
-        "always": "Siempre válido",
+        "noStart": "Sin fecha de inicio",
+        "noEnd": "Sin fecha de fin",
         "allDays": "Todos los días",
         "allDay": "Todo el día"
       },
@@ -140,7 +141,8 @@
         "customerGroupRequired": "Selecciona un grupo de clientes.",
         "bogoRequired": "La configuración BOGO es requerida para el alcance de cantidad",
         "timeRangeInvalid": "La hora de fin debe ser posterior a la hora de inicio",
-        "bothTimes": "Pon las dos horas, o deja las dos vacías."
+        "bothTimes": "Pon las dos horas, o deja las dos vacías.",
+        "maxDiscountPositive": "Escribe más de $0, o déjalo vacío si no tiene límite."
       },
       "types": {
         "PERCENTAGE": "Porcentaje",

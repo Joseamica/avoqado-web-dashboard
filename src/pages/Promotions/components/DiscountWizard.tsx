@@ -404,7 +404,7 @@ export function DiscountWizard({ open, onOpenChange, venueId, editDiscount, onSu
         daysOfWeek: cleanDaysOfWeek(step3Data.daysOfWeek) ?? [],
         timeFrom: step3Data.timeFrom || null,
         timeUntil: step3Data.timeUntil || null,
-        // El 0 va tal cual: un máximo de $0 no rebaja nada.
+        // El 0 va tal cual; en el máximo, el paso 3 sólo deja pasar el que ya estaba guardado (`maximoDeMasDeCero`).
         minPurchaseAmount: limiteParaGuardar(step3Data.minPurchaseAmount, true),
         maxDiscountAmount: limiteParaGuardar(step3Data.maxDiscountAmount, true),
         maxTotalUses: limiteParaGuardar(step3Data.maxTotalUses, true),

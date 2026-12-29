@@ -59,7 +59,8 @@
       "empty": {
         "targets": "All products",
         "noLimit": "No limit",
-        "always": "Always valid",
+        "noStart": "No start date",
+        "noEnd": "No end date",
         "allDays": "All days",
         "allDay": "All day"
       },
@@ -140,7 +141,8 @@
         "customerGroupRequired": "Select a customer group.",
         "bogoRequired": "BOGO configuration is required for quantity scope",
         "timeRangeInvalid": "End time must be after start time",
-        "bothTimes": "Enter both times, or leave both empty."
+        "bothTimes": "Enter both times, or leave both empty.",
+        "maxDiscountPositive": "Enter more than $0, or leave it empty for no limit."
       },
       "types": {
         "PERCENTAGE": "Percentage",

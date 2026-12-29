@@ -161,7 +161,7 @@ export default function DiscountForm() {
   const onSubmit = (data: CreateDiscountRequest & { active: boolean }) => {
     if (enVuelo.current) return
     // Clean up data based on scope
-    const cleanedData = { ...data }
+    const cleanedData = { ...data, cajaSeApagoPor: undefined } // el aviso de `DondeSePoneSolo` es de la pantalla
 
     // Only keep relevant target fields based on scope
     if (data.scope !== 'ITEM') {
