@@ -9,6 +9,10 @@ export function sinRespuestaClara(error: unknown): boolean {
   return typeof respuesta?.data?.message !== 'string' || respuesta.data.error === 'IDEMPOTENCY_IN_FLIGHT'
 }
 
+/** Entró otra persona en este navegador (`guardadoSeguro.ts`): un lote se detiene ahí, o lo que falta saldría a su nombre. */
+export const cambioLaCuenta = (error: unknown): boolean =>
+  (error as { response?: { data?: { code?: unknown } } } | undefined)?.response?.data?.code === 'GUARDADO_OTRA_SESION'
+
 /** No hubo respuesta, o el panel averiguó y no se puede saber (`guardadoSeguro.ts`). Un 5xx del SERVIDOR no entra aquí. */
 export function guardadoSinConfirmar(error: unknown): boolean {
   const respuesta = (error as { response?: { data?: { code?: unknown } } }).response

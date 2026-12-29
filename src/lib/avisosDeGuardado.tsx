@@ -4,11 +4,9 @@ import { toast } from '@/hooks/use-toast'
 import { getIntlLocale } from '@/utils/i18n-locale'
 import type { Desenlace } from './guardadoSeguro'
 
-/** `dichoA`: cuándo se le dijo. */
-type Dicho = Desenlace & { dichoA: number }
-type Texto = 'porConfirmar' | 'llego' | 'conProblema' | 'noLlego' | 'noSabemos'
+type Texto = 'porConfirmar' | 'llego' | 'listo' | 'conProblema' | 'noLlego' | 'noSabemos'
 const queDecir = (d: Desenlace): Texto | undefined => {
-  if (d.tipo === 'hecho') return d.bien ? 'llego' : 'conProblema'
+  if (d.tipo === 'hecho') return d.bien ? (d.enPantalla ? 'listo' : 'llego') : 'conProblema'
   return ({ 'por-confirmar': 'porConfirmar', cerrado: 'noLlego', 'sin-saber': 'noSabemos', olvidado: undefined } as const)[d.tipo]
 }
 
@@ -17,8 +15,8 @@ const queDecir = (d: Desenlace): Texto | undefined => {
  *
  * Si una pantalla lleva esperando más de lo normal, dice por qué. De lo que quedó de antes de recargar hay UN aviso que se queda, y al saberse se cambia
  * por lo que pasó. No se relee ni se recarga nada por ella: pisaría lo que ya está escribiendo. Nunca se mira si la pantalla ya lo dijo: dos avisos
- * verdaderos valen más que ninguno. Lo que digan las pantallas no se toca, y al entrar otra persona, o al cerrar la sesión, se quita lo que se le dijo a
- * la anterior.
+ * verdaderos valen más que ninguno. Tampoco se quita uno porque guarde otra cosa: nadie sabe si es la misma, y lo cierra la persona. Lo que digan las
+ * pantallas no se toca, y al entrar otra persona, o al cerrar la sesión, se quita lo que se le dijo a la anterior.
  */
 export function avisarDeGuardados() {
   // Como aviso y no en la franja de arriba: ésa queda detrás de las ventanas, que es donde casi siempre se está guardando.
@@ -31,8 +29,8 @@ export function avisarDeGuardados() {
   guardados.alFallar(mensaje => void toast({ title: mensaje, variant: 'destructive' }))
 
   /** Uno por cada cosa que decir, con todos los guardados de los que habla: tres que sí llegaron no tapan al que no. */
-  const dichos = new Map<Texto, { de: Dicho[]; aviso: ReturnType<typeof toast> }>()
-  const decir = (texto: Texto, de: Dicho[]) => {
+  const dichos = new Map<Texto, { de: Desenlace[]; aviso: ReturnType<typeof toast> }>()
+  const decir = (texto: Texto, de: Desenlace[]) => {
     const antes = dichos.get(texto)
     dichos.delete(texto)
     antes?.aviso.dismiss()
@@ -42,32 +40,35 @@ export function avisarDeGuardados() {
     const count = de.length
     const aviso = toast({
       title: i18n.t(`guardado.${texto}`, { count, hora: [...new Set(horas)].join(', ') }),
-      description: (count === 1 && 'mensaje' in de[0] && de[0].mensaje) || i18n.t(`guardado.${texto}Descripcion`, { count }),
+      description:
+        (count === 1 && 'mensaje' in de[0] && de[0].mensaje) ||
+        (texto === 'listo' ? undefined : i18n.t(`guardado.${texto}Descripcion`, { count })),
       // Quedarse sin conexión no es un error.
-      variant: texto === 'llego' || texto === 'porConfirmar' ? undefined : 'destructive',
-      // Llega solo, minutos después de haber tocado «Guardar»: se queda hasta que la persona lo cierre.
-      duration: Infinity,
+      variant: ['llego', 'listo', 'porConfirmar'].includes(texto) ? undefined : 'destructive',
+      // Llega solo, minutos después de haber tocado «Guardar»: se queda hasta que la persona lo cierre. Si salió bien y su pantalla lo sabe, no hace falta.
+      duration: texto === 'listo' ? 10_000 : Infinity,
       fijo: true,
       onOpenChange: abierto => !abierto && dichos.get(texto)?.aviso === aviso && dichos.delete(texto),
     })
     dichos.set(texto, { de, aviso })
   }
-  // Ya lo está haciendo otra vez: lo que se le había dicho de ese lugar cuando tocó «Guardar» sobra. Lo que se supo después no lo ha visto.
-  guardados.alIntentar((lugar, desde) => {
-    const sobra = (d: Dicho) => d.lugar === lugar && d.dichoA <= desde
-    dichos.forEach(({ de }, texto) => {
-      const quedan = de.filter(d => !sobra(d))
-      if (quedan.length < de.length) decir(texto, quedan)
-    })
-  })
-
   guardados.alEntrarOtra(() => [...dichos.keys()].forEach(texto => decir(texto, [])))
 
+  /** Los que acaban de no llegar y ya lo dijo su pantalla. */
+  let seguidos: Array<{ d: Desenlace; a: number }> = []
   guardados.alSaberse(d => {
     const dudas = dichos.get('porConfirmar')?.de ?? []
     const siguen = dudas.filter(o => o.numero !== d.numero)
     if (siguen.length < dudas.length) decir('porConfirmar', siguen)
     const texto = queDecir(d)
-    if (texto) decir(texto, [...(dichos.get(texto)?.de ?? []), { ...d, dichoA: Date.now() }])
+    if (!texto) return
+    let nuevos = [d]
+    if (texto === 'noLlego' && d.enPantalla === 'pronto') {
+      // Uno solo ya lo dijo su pantalla. De varios seguidos sólo caben dos avisos: aquí se dice cuántos fueron.
+      seguidos = [...seguidos.filter(o => Date.now() - o.a < 10_000), { d, a: Date.now() }]
+      if (seguidos.length < 2) return
+      nuevos = seguidos.map(o => o.d)
+    }
+    decir(texto, [...(dichos.get(texto)?.de ?? []).filter(o => !nuevos.includes(o)), ...nuevos])
   })
 }

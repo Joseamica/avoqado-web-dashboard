@@ -184,6 +184,22 @@ describe('ProductGroupDialog', () => {
     expect(avisos.toast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive', title: 'variantesTabla.algunasFallaron' }))
   })
 
+  // hz:dffff673:D9, Codex código r12 #2: seguía con el siguiente renglón, ya con la sesión de quien entró.
+  it('🔴 entró otra persona a medio lote: ahí para, y lo que faltaba sigue sin guardar', async () => {
+    const m = { ...familia.variants[0], id: 'p2', name: 'Playera · M', sku: 'PL-M', values: ['M'] }
+    grupos.getProductGroup.mockResolvedValue({ ...familia, variants: [familia.variants[0], m] })
+    menu.updateProduct.mockRejectedValueOnce({
+      response: { status: 503, data: { code: 'GUARDADO_OTRA_SESION', message: 'Cambió la cuenta en este navegador.' } },
+    })
+    pintar()
+    await waitFor(() => expect(screen.getAllByLabelText('variantesTabla.precio')).toHaveLength(2))
+    screen.getAllByLabelText('variantesTabla.precio').forEach(p => fireEvent.change(p, { target: { value: '249' } }))
+    fireEvent.click(screen.getByRole('button', { name: 'variantesTabla.guardar' }))
+    expect(await screen.findByText('Cambió la cuenta en este navegador.')).toBeInTheDocument()
+    expect(menu.updateProduct).toHaveBeenCalledTimes(1)
+    expect(screen.getAllByLabelText('variantesTabla.precio')[1]).toHaveValue(249)
+  })
+
   it('🔴 si la relectura tarda, el motivo del renglón que falló se ve de una vez (hz:fefe1a4f:D4, Codex código r9 #5)', async () => {
     grupos.getProductGroup.mockResolvedValueOnce(familia).mockReturnValue(new Promise(() => {}))
     menu.updateProduct.mockRejectedValueOnce({ response: { status: 400, data: { message: 'El SKU ya existe.' } } })

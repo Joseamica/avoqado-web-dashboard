@@ -21,6 +21,7 @@ type Paso =
   | 'html-403'
   | 'va-en-camino'
   | 'atorada'
+  | 'en-la-puerta'
   | 'demasiadas'
 
 class Servidor {
@@ -38,6 +39,7 @@ class Servidor {
   soloLectura = false // «Ver como»: 403 del propio SERVIDOR a todo lo que no sea leer
   anterior = false // una versión que no conoce ni los números ni `/una-vez`
   terminar: Array<() => void> = []
+  puerta = new Set<string>() // llegaron y todavía revisa su sesión: no los cierra
 
   mandar = (config: InternalAxiosRequestConfig): Promise<any> =>
     new Promise((ok, mal) => {
@@ -72,6 +74,7 @@ class Servidor {
         if (this.anterior) return responder(404, '{"message":"Not found"}')
         if (this.noDejaPreguntar) return responder(403, '<html>Blocked</html>', undefined, 'text/html')
         const n = this.numeros.get(numero!)
+        if (this.puerta.has(numero!)) return responder(409, '{"message":"x"}', 'en-curso')
         if (!n) this.numeros.set(numero!, { estado: 'cerrado', status: 0, data: '' })
         if (n?.estado === 'hecho') return responder(n.status, n.data, 'hecho')
         const estado = n?.estado ?? 'cerrado'
@@ -114,6 +117,11 @@ class Servidor {
           responder(this.contesta, hacer(), 'nuevo')
           this.sesion = ahora
         }, 12_000) // tarda 12 s en llegar, y contesta con la sesión que traía
+      }
+      if (paso === 'en-la-puerta') {
+        this.puerta.add(numero!)
+        this.terminar.push(() => (this.puerta.delete(numero!), hacer()))
+        return void setTimeout(sinRed, 10)
       }
       if (paso === 'demasiadas') return responder(429, '{"message":"Demasiadas peticiones"}')
       if (paso === 'atorada') {
@@ -324,7 +332,7 @@ describe('mientras no se sabe, la pantalla espera la verdad', () => {
     expect(g.error.response).toMatchObject({ status: 424, data: { code: 'GUARDADO_NO_LLEGO' } })
     expect([servidor.hechas, seguro.estado(), dudas]).toEqual([[], NADA, []])
     // Ya se le había dicho «Seguimos guardando tu cambio», y quizá ya no está mirando: el error de la pantalla dura 5 s, el aviso se queda.
-    expect(sabidos).toMatchObject([{ tipo: 'cerrado' }])
+    expect(sabidos).toMatchObject([{ tipo: 'cerrado', enPantalla: 'tarde' }])
   })
 
   it('más de 5 minutos, y sí había llegado: la pantalla recibe la respuesta de verdad', async () => {
@@ -337,7 +345,8 @@ describe('mientras no se sabe, la pantalla espera la verdad', () => {
     servidor.red = true
     await pasan(6)
     expect(g.valor).toMatchObject({ status: 201, data: { id: 1 } })
-    expect([servidor.hechas.length, sabidos]).toEqual([1, []])
+    // Codex código r12 #5: se le había dicho «Seguimos guardando tu cambio», se fue a otra página, y el aviso sólo desaparecía.
+    expect([servidor.hechas.length, sabidos]).toMatchObject([1, [{ tipo: 'hecho', bien: true, enPantalla: 'tarde' }]])
   })
 
   it('cualquier respuesta buena del panel lo despierta', async () => {
@@ -352,12 +361,12 @@ describe('mientras no se sabe, la pantalla espera la verdad', () => {
     expect(g.valor).toMatchObject({ status: 201 })
   })
 
-  it('un intermediario lo rechaza (403 en HTML): pregunta y lo dice; antes de 8 s, sólo su pantalla', async () => {
+  it('un intermediario lo rechaza (403 en HTML): pregunta y lo dice', async () => {
     servidor.guion = Array<Paso>(20).fill('html-403')
     const g = crear()
     await pasan(3)
     expect(g.error.response.data.code).toBe('GUARDADO_NO_LLEGO')
-    expect([servidor.recibidas.filter(r => r.url === DESCUENTOS).length, sabidos]).toEqual([1, []])
+    expect([servidor.recibidas.filter(r => r.url === DESCUENTOS).length, sabidos]).toMatchObject([1, [{ tipo: 'cerrado', enPantalla: 'pronto' }]])
   })
 
   // Codex dirección r2 #6: sin esto la pantalla esperaba hasta 23 h, con el internet funcionando.
@@ -494,20 +503,97 @@ describe('cada guardado es el suyo: nadie adivina', () => {
     await pasan(10)
     expect([servidor.hechas, sabidos, seguro.estado()]).toEqual([[], [], NADA])
   })
+})
 
-  it('avisa dónde se está guardando y desde cuándo se pidió', async () => {
-    const lugares: Array<[string, number]> = []
-    seguro.alIntentar((l, desde) => lugares.push([l, desde]))
-    const inicio = Date.now()
+// Codex código r12 #1: la repetición del segundo esperaba junto con las preguntas. Una lectura la adelantaba, y si la persona cerraba sesión salía al
+// volver a entrar, minutos después: por primera vez, con la regla ya quitada desde otro aparato.
+describe('la repetición es al segundo, o ya no es', () => {
+  const repetidas = () => servidor.recibidas.filter(r => r.unaVez).length
+  it('🔴 cierra su sesión antes: ya no se manda, ni al volver a entrar', async () => {
     servidor.guion = ['no-llega']
     precio(11)
+    await pasan(0.1)
+    void api.post('/api/v1/dashboard/auth/logout', {})
+    await pasan(310)
+    leer()
+    await pasan(10)
+    expect([servidor.hechas.filter(h => h.startsWith('put')), repetidas(), sabidos]).toMatchObject([[], 1, [{ tipo: 'cerrado' }]])
+  })
+
+  it('🔴 una lectura que contesta, o la red que vuelve, no la adelantan', async () => {
+    servidor.guion = ['no-llega']
+    precio(11)
+    await pasan(0.1)
+    leer()
+    window.dispatchEvent(new Event('online'))
+    await pasan(0.7)
+    expect(repetidas()).toBe(1)
     await pasan(0.5)
-    precio(13)
+    expect(repetidas()).toBe(2)
+  })
+
+  it('🔴 la computadora se durmió en ese segundo: al despertar sólo pregunta', async () => {
+    servidor.guion = ['no-llega']
+    const g = precio(11)
+    await pasan(0.1)
+    vi.setSystemTime(Date.now() + 20 * 60_000)
     await pasan(5)
-    expect(lugares).toEqual([
-      [`put ${producto('p1')}`, inicio],
-      [`put ${producto('p1')}`, inicio + 500],
-    ])
+    expect([repetidas(), servidor.hechas, g.error?.response.data.code]).toEqual([1, [], 'GUARDADO_NO_LLEGO'])
+  })
+})
+
+// Codex código r12 #3: preguntar cierra lo que no ha entrado, y una lectura buena adelantaba la pregunta a los 80 ms.
+describe('preguntar no cancela lo que sí venía', () => {
+  it('🔴 se corta y contesta otra lectura: no pregunta antes de un segundo', async () => {
+    servidor.guion = ['no-llega']
+    crear()
+    await pasan(0.05)
+    leer()
+    await pasan(0.8)
+    expect(servidor.recibidas.filter(r => r.url === CERRAR)).toHaveLength(0)
+  })
+
+  it('ya había llegado a la puerta del SERVIDOR: espera a que termine, y es la respuesta de verdad', async () => {
+    servidor.guion = ['en-la-puerta']
+    const g = crear()
+    await pasan(4)
+    expect(g.lista).toBe(false)
+    servidor.terminar[0]()
+    await pasan(6)
+    expect([g.valor?.status, servidor.hechas.length]).toEqual([201, 1])
+  })
+})
+
+// Codex código r12 #2: el resultado de A se le entregaba a la pantalla con B ya adentro, y un lote seguía con el siguiente renglón a nombre de B.
+describe('entra otra persona mientras una pantalla espera', () => {
+  it('🔴 contesta que sí con B adentro: la pantalla recibe «cambió la cuenta», y a A se le dice al volver', async () => {
+    servidor.guion = ['va-en-camino'] // tarda 12 s
+    const g = precio(11)
+    await pasan(1)
+    servidor.sesion = 'sesion-b'
+    leer()
+    await pasan(20)
+    expect(g.error.response).toMatchObject({ status: 503, data: { code: 'GUARDADO_OTRA_SESION' } })
+    expect([sabidos, dudas, fallas.length]).toEqual([[], [], 1])
+    servidor.sesion = 'sesion-a'
+    leer()
+    await pasan(6)
+    expect([sabidos, sessionStorage.length]).toMatchObject([[{ tipo: 'hecho', bien: true }], 0])
+  })
+
+  it('🔴 cierra su sesión y se confirma sin nadie adentro: al volver ella, se le dice', async () => {
+    servidor.guion = ['va-en-camino']
+    precio(11)
+    await pasan(1)
+    void api.post('/api/v1/dashboard/auth/logout', {})
+    await pasan(1)
+    servidor.sesion = null
+    await pasan(30)
+    expect(sabidos).toEqual([])
+    servidor.sesion = 'sesion-a'
+    leer()
+    await pasan(6)
+    expect(sabidos).toMatchObject([{ tipo: 'hecho', bien: true }])
   })
 })
 
@@ -735,7 +821,7 @@ describe('un rechazo que llega tarde', () => {
     await pasan(20)
     servidor.red = true
     await pasan(6)
-    expect(sabidos).toMatchObject([{ tipo: 'hecho', bien: false, mensaje: 'Ese nombre ya existe' }])
+    expect(sabidos).toMatchObject([{ tipo: 'hecho', bien: false, mensaje: 'Ese nombre ya existe', enPantalla: 'tarde' }])
   })
 })
 
@@ -791,6 +877,50 @@ describe('la misma pestaña duplicada a medio guardado', () => {
     expect(original.lista).toBe(true)
     expect(original.valor?.status === 201).toBe(llego)
     expect(sabidos).toMatchObject([{ tipo: llego ? 'hecho' : 'cerrado' }])
+  })
+
+  // Codex código r12 #4: la original dejó de mandar (cerró su sesión, se durmió) y seguía con el candado: la copia esperaba sin decir nada.
+  it('🔴 la original ya no manda nada, sólo pregunta: la copia no la espera', async () => {
+    servidor.guion = ['no-llega']
+    precio(11)
+    await pasan(0.005)
+    const copia = sessionStorage.getItem('guardados-pendientes')!
+    void api.post('/api/v1/dashboard/auth/logout', {})
+    await pasan(5)
+    sessionStorage.setItem('guardados-pendientes', copia)
+    abrirPanel({ otraPestana: true })
+    leer()
+    await pasan(3)
+    expect(sabidos).toMatchObject([{ tipo: 'cerrado' }])
+  })
+
+  it('🔴 la original lo sigue mandando: la copia lo dice a los 8 s; y si nunca suelta el candado, pregunta cuando ya no puede llegar', async () => {
+    servidor.guion = ['se-traga']
+    precio(11)
+    await pasan(0.1)
+    ponerCandados()
+    void (navigator.locks as any).request(JSON.parse(sessionStorage.getItem('guardados-pendientes')!)[0].numero, () => new Promise(() => undefined))
+    abrirPanel({ otraPestana: true })
+    leer()
+    await pasan(7)
+    expect(dudas).toEqual([])
+    await pasan(2)
+    expect(dudas).toMatchObject([{ tipo: 'por-confirmar' }])
+    await pasan(90)
+    expect(sabidos).toMatchObject([{ tipo: 'cerrado' }])
+  })
+
+  it('🔴 sin candados, la copia no se lo quita a la original', async () => {
+    ponerCandados(false)
+    servidor.guion = ['atorada'] // tarda 25 s en llegar
+    const g = precio(113)
+    await pasan(0.1)
+    abrirPanel({ otraPestana: true })
+    leer()
+    await pasan(30)
+    expect([g.valor?.status, servidor.hechas]).toEqual([201, [guardado(113)]])
+    await pasan(70)
+    expect(sabidos).toMatchObject([{ tipo: 'hecho' }])
   })
 
   it('el navegador no deja sostener candados: se guarda igual', async () => {

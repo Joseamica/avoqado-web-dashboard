@@ -12,6 +12,7 @@ import { useInvalidarCatalogo } from '@/features/product-variants/hooks'
 import { useMasterCatalogError } from '@/features/master-catalog/use-master-catalog-error'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
+import { cambioLaCuenta } from '@/lib/sinRespuestaClara'
 import { updateProduct } from '@/services/menu.service'
 import type { ProductGroupDetail } from '@/types/productGroup'
 import { VariantRowActions } from './VariantRowActions'
@@ -96,6 +97,7 @@ export function GroupVariantsTable({
           // El catálogo maestro ya mostró su aviso: se detiene aquí y NO se felicita (Codex R2).
           if (handleMasterCatalogError(error)) return { nuevasFallas, guardadas, detenido: true }
           nuevasFallas[v.id] = mensaje(error)
+          if (cambioLaCuenta(error)) break
         }
       }
       return { nuevasFallas, guardadas, detenido: false }

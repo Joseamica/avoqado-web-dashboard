@@ -18,13 +18,11 @@ const m = vi.hoisted(() => ({
   cambia: () => undefined as void,
   falla: (_mensaje: string) => undefined as void,
   sabe: (_d: Desenlace) => undefined as void,
-  intenta: (_lugar: string, _desde: number) => undefined as void,
   entraOtra: () => undefined as void,
 }))
 vi.mock('@/api', () => ({
   guardados: {
     alFallar: (fn: typeof m.falla) => void (m.falla = fn),
-    alIntentar: (fn: typeof m.intenta) => void (m.intenta = fn),
     alEntrarOtra: (fn: typeof m.entraOtra) => void (m.entraOtra = fn),
     subscribe: (fn: typeof m.cambia) => void (m.cambia = fn),
     estado: () => ({ tarda: m.tarda, pendiente: false }),
@@ -60,10 +58,9 @@ afterEach(async () => {
 })
 
 const desde = new Date(2026, 11, 27, 15, 42).getTime()
-const lugar = 'post /x'
 
 const saberse = async (...ds: Array<Record<string, unknown>>) => {
-  act(() => ds.forEach(d => m.sabe({ numero: String(d.lugar), desde, lugar, ...d } as Desenlace)))
+  act(() => ds.forEach(d => m.sabe({ numero: 'x', desde, ...d } as Desenlace)))
   await pasan(0)
 }
 
@@ -80,9 +77,9 @@ describe('lo que quedó de antes de recargar', () => {
   })
 
   it('dos por confirmar y se sabe de uno: el otro sigue', async () => {
-    await saberse({ tipo: 'por-confirmar', lugar: 'put /a' }, { tipo: 'por-confirmar', lugar: 'put /b', desde: desde + 60_000 })
+    await saberse({ tipo: 'por-confirmar', numero: 'a' }, { tipo: 'por-confirmar', numero: 'b', desde: desde + 60_000 })
     expect(avisos()).toEqual([expect.stringMatching(/^No pudimos confirmar si 2 cambios se guardaron/)])
-    await saberse({ tipo: 'cerrado', lugar: 'put /a' })
+    await saberse({ tipo: 'cerrado', numero: 'a' })
     await pasan(1000)
     expect(avisos().sort()).toEqual([
       expect.stringMatching(/^No pudimos confirmar si tu cambio.*3:43/),
@@ -161,7 +158,7 @@ describe('al saberse en qué quedó', () => {
     ],
     [{ tipo: 'hecho', bien: false, mensaje: 'Ese nombre ya existe' }, /^Hubo un problema con tu cambio \(0?3:42.*\)Ese nombre ya existe$/],
     [{ tipo: 'hecho', bien: false }, /^Hubo un problema con tu cambio \(0?3:42.*\)Revisa cómo quedó antes de repetirlo\.$/],
-    [{ tipo: 'cerrado' }, /^Tu cambio no llegó \(0?3:42.*\)No se guardó\. Vuelve a hacerlo\.$/],
+    [{ tipo: 'cerrado' }, /^Tu cambio no llegó \(0?3:42.*\)No se guardó\. Vuelve a hacerlo\. Si ya lo hiciste, cierra este aviso\.$/],
     [
       { tipo: 'sin-saber' },
       /^No sabemos si tu cambio se guardó \(0?3:42.*\)Revísalo antes de repetirlo\. Si no lo ves, termina lo que estés escribiendo y recarga\.$/,
@@ -177,9 +174,9 @@ describe('al saberse en qué quedó', () => {
 
   it('🔴 tres a la vez y luego dos avisos de otras pantallas: el que no llegó sigue a la vista', async () => {
     await saberse(
-      { tipo: 'cerrado', lugar: 'put /a' },
-      { tipo: 'hecho', bien: true, lugar: 'put /b' },
-      { tipo: 'hecho', bien: true, lugar: 'put /c' },
+      { tipo: 'cerrado', numero: 'a' },
+      { tipo: 'hecho', bien: true, numero: 'b' },
+      { tipo: 'hecho', bien: true, numero: 'c' },
     )
     act(() => {
       toast({ title: 'Producto creado' })
@@ -197,28 +194,13 @@ describe('al saberse en qué quedó', () => {
     ])
   })
 
-  it('al guardar otra vez ahí mismo, el «vuelve a hacerlo» de ése se quita; el de los otros, no', async () => {
-    await saberse({ tipo: 'cerrado', lugar: 'put /a' }, { tipo: 'cerrado', lugar: 'put /b', desde: desde + 60_000 })
+  it('dos que no llegaron: un solo aviso, que dice cuántos y a qué hora', async () => {
+    await saberse({ tipo: 'cerrado', numero: 'a' }, { tipo: 'cerrado', numero: 'b', desde: desde + 60_000 })
     expect(avisos()).toEqual([
-      expect.stringMatching(/^2 cambios no llegaron \(0?3:42.*, 0?3:43.*\)No se guardaron\. Revisa cuáles faltan y vuelve a hacerlos\.$/),
+      expect.stringMatching(
+        /^2 cambios no llegaron \(0?3:42.*, 0?3:43.*\)No se guardaron\. Revisa cuáles faltan y vuelve a hacerlos\. Si ya los hiciste, cierra este aviso\.$/,
+      ),
     ])
-    act(() => m.intenta('put /otro', Date.now()))
-    act(() => m.intenta('put /a', Date.now()))
-    await pasan(1000)
-    expect(avisos()).toEqual([expect.stringMatching(/^Tu cambio no llegó \(0?3:43/)])
-    act(() => m.intenta('put /b', Date.now()))
-    await pasan(1000)
-    expect(avisos()).toEqual([])
-  })
-
-  // Codex código r8 #5: «Menú 1» no llegó; al guardar «Menú 2» se supo, y el mismo guardado quitaba ese aviso antes de que se viera.
-  it('🔴 lo que se supo después de tocar «Guardar» no lo quita ese guardado', async () => {
-    const toco = Date.now()
-    await pasan(200)
-    await saberse({ tipo: 'cerrado' })
-    act(() => m.intenta(lugar, toco))
-    await pasan(1000)
-    expect(avisos()).toEqual([expect.stringMatching(/^Tu cambio no llegó/)])
   })
 
   // Codex código r2 #7: los avisos fijos de otras pantallas (p. ej. «Guardaste otra zona horaria. Recarga») siguen con el tope de siempre.
@@ -277,7 +259,7 @@ describe('un rechazo que llegó cuando ya se le había dicho que tardaba', () =>
 
   it('🔴 dos precios rechazados al volver la red: cuenta los dos, aunque digan lo mismo', async () => {
     await saberse(TARDE)
-    await saberse({ ...TARDE, lugar: 'put /y' })
+    await saberse({ ...TARDE, numero: 'y' })
     await pasan(1000)
     expect(avisos()).toEqual([expect.stringMatching(/^Hubo un problema con 2 cambios/)])
   })
@@ -286,10 +268,45 @@ describe('un rechazo que llegó cuando ya se le había dicho que tardaba', () =>
 // Codex código r9 #4: el aviso de una persona se quedaba a la vista de quien entraba después, y el que venía en camino salía con la otra ya adentro.
 describe('entra otra persona', () => {
   it('🔴 lo que se le dijo a la anterior se quita', async () => {
-    await saberse({ tipo: 'por-confirmar' }, { tipo: 'cerrado', lugar: 'post /y' })
+    await saberse({ tipo: 'por-confirmar' }, { tipo: 'cerrado', numero: 'y' })
     expect(avisos()).toHaveLength(2)
     act(() => m.entraOtra())
     await pasan(1000)
     expect(avisos()).toEqual([])
+  })
+})
+
+// Codex código r12 #5: el aviso final dependía de cuánto tardó y de lo que hiciera cada pantalla.
+describe('una pantalla lo estaba esperando', () => {
+  it('🔴 tardó y sí se guardó: «Seguimos guardando» se cambia por «Listo», y se quita solo', async () => {
+    m.tarda = true
+    m.cambia()
+    await pasan(5000)
+    m.tarda = false
+    act(() => m.cambia())
+    await saberse({ tipo: 'hecho', bien: true, enPantalla: 'tarde' })
+    await pasan(1000)
+    expect(avisos()).toEqual([expect.stringMatching(/^Listo: tu cambio se guardó \(0?3:42.*\)$/)])
+    await pasan(12_000)
+    expect(avisos()).toEqual([])
+  })
+
+  it('un corte corto y un solo cambio: lo dice su pantalla, y no se repite', async () => {
+    await saberse({ tipo: 'cerrado', enPantalla: 'pronto' })
+    await pasan(20_000)
+    await saberse({ tipo: 'cerrado', enPantalla: 'pronto', numero: 'y' })
+    expect(avisos()).toEqual([])
+  })
+
+  it('🔴 un corte corto y tres precios: sólo caben dos avisos de las pantallas; éste dice que fueron tres', async () => {
+    for (const numero of ['a', 'b', 'c']) await saberse({ tipo: 'cerrado', enPantalla: 'pronto', numero })
+    await pasan(1000)
+    expect(avisos()).toEqual([expect.stringMatching(/^3 cambios no llegaron/)])
+  })
+
+  it('no se sabe: se queda siempre, aunque haya sido pronto', async () => {
+    await saberse({ tipo: 'sin-saber', enPantalla: 'pronto' })
+    await pasan(60_000)
+    expect(avisos()).toEqual([expect.stringMatching(/^No sabemos si tu cambio se guardó/)])
   })
 })
