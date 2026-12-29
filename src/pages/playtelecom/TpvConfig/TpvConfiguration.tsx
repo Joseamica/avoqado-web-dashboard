@@ -15,7 +15,7 @@ import { useState, useCallback, useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { AUTH_STATUS_QUERY_KEY, conSucursalGuardada } from '@/services/auth.service'
+import { AUTH_STATUS_QUERY_KEY, type AuthStatusResponse } from '@/services/auth.service'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { PorFuente } from '@/components/PorFuente'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
@@ -53,6 +53,7 @@ import OrgCategoryConfigSection from './components/OrgCategoryConfigSection'
 import { resumenDeSincronizacion } from './resumenDeSincronizacion'
 import { getTpvMessages } from '@/services/tpv-messages.service'
 import { useToast } from '@/hooks/use-toast'
+import { useAvisoDeZona } from '@/hooks/useAvisoDeZona'
 import { useStoresStorePerformance } from '@/hooks/useStoresAnalysis'
 import { ModuleToggles, CategoryEditor, PhonePreview, TerminalManagement, MessagesSection, type ModuleToggleState } from './components'
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
@@ -103,6 +104,7 @@ export function TpvConfiguration() {
   const venueId = activeVenue?.id
   const queryClient = useQueryClient()
   const { toast } = useToast()
+  const avisarDeZona = useAvisoDeZona()
   const location = useLocation()
   const navigate = useNavigate()
 
@@ -362,10 +364,21 @@ export function TpvConfiguration() {
       setCambios({})
       setCoordenadas(null)
       // La copia de la sesión toma ya lo guardado: hasta que llegara la relectura se enseñaba lo de antes.
-      queryClient.setQueryData(AUTH_STATUS_QUERY_KEY, conSucursalGuardada(venueId!, enviado))
-      // ['auth-status'] no lo leía nadie: así la lista de sucursales toma el nombre nuevo. Si cambió la zona horaria, `AvisoDeZonaHoraria` ofrece recargar.
+      const conLoGuardado = <V extends { id: string }>(v: V): V => (v.id === venueId ? { ...v, ...enviado } : v)
+      queryClient.setQueryData<AuthStatusResponse>(
+        AUTH_STATUS_QUERY_KEY,
+        sesion =>
+          sesion && {
+            ...sesion,
+            user: sesion.user && { ...sesion.user, venues: sesion.user.venues?.map(conLoGuardado) },
+            allVenues: sesion.allVenues?.map(conLoGuardado),
+          },
+      )
+      // ['auth-status'] no lo leía nadie: así la lista de sucursales toma el nombre nuevo.
       queryClient.invalidateQueries({ queryKey: AUTH_STATUS_QUERY_KEY })
       toast({ title: t('playtelecom:tpvConfig.venueInfoSaved', { defaultValue: 'Informacion de la tienda guardada' }) })
+      // Si la que se guardó no es la que usa el panel, se ofrece recargar (D5). Codex r16 #3: si no viajó, no hay zona nueva que avisar.
+      if (enviado.timezone) avisarDeZona(enviado.timezone)
     },
     onError: (error: any) => {
       const msg =

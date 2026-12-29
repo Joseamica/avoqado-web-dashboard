@@ -31,6 +31,7 @@ const t = vi.hoisted(() => (k: string) => k)
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t }) }))
 
 import { AuthProvider, useAuth } from '@/context/AuthContext'
+import { useAvisoDeZona } from '@/hooks/useAvisoDeZona'
 import { AvisoDeZonaHoraria } from './AvisoDeZonaHoraria'
 import { Toaster } from './ui/toaster'
 
@@ -48,6 +49,16 @@ const Zona = () => {
   const { activeVenue } = useAuth()
   return <p>{`sucursal abierta: ${activeVenue?.slug ?? '—'} · ${activeVenue?.timezone}`}</p>
 }
+/** Una pantalla que guarda la zona: «Información de la sucursal» o la configuración de PlayTelecom. */
+const Guarda = () => {
+  const avisarDeZona = useAvisoDeZona()
+  return ['America/Tijuana', 'America/Mexico_City'].map(z => <button key={z} onClick={() => avisarDeZona(z)}>{`guardar ${z}`}</button>)
+}
+const guardar = (zona: string) => userEvent.click(screen.getByRole('button', { name: `guardar ${zona}` }))
+const cerrar = async () => {
+  await userEvent.click(document.querySelector('[toast-close]')!)
+  await waitFor(() => expect(aviso()).toBeNull())
+}
 const abrir = async () => {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
@@ -60,6 +71,7 @@ const abrir = async () => {
               <AuthProvider>
                 <AvisoDeZonaHoraria />
                 <Zona />
+                <Guarda />
                 <Toaster />
               </AuthProvider>
             }
@@ -109,8 +121,7 @@ describe('la zona horaria cambió con la pestaña abierta', () => {
     const releer = await abrir()
     h.zona = 'America/Tijuana'
     await releer()
-    await userEvent.click(document.querySelector('[toast-close]')!)
-    await waitFor(() => expect(aviso()).toBeNull())
+    await cerrar()
     h.nombre = 'Centro Histórico'
     await releer()
     expect(aviso()).toBeNull()
@@ -125,11 +136,46 @@ describe('la zona horaria cambió con la pestaña abierta', () => {
     const releer = await abrir()
     h.zona = 'America/Tijuana'
     await releer()
-    await userEvent.click(document.querySelector('[toast-close]')!)
-    await waitFor(() => expect(aviso()).toBeNull())
+    await cerrar()
     h.persona = 'u2'
     await releer()
     expect(aviso()).not.toBeNull()
+  })
+
+  describe('a quien la guarda, directo', () => {
+    it('una lectura de la sesión que ya venía con la zona de antes no lo quita (Codex r2 #1)', async () => {
+      const releer = await abrir()
+      await guardar('America/Tijuana')
+      expect(aviso()).not.toBeNull()
+      h.nombre = 'Centro Histórico' // la sesión se releyó, todavía con la zona de antes
+      await releer()
+      expect(aviso()).not.toBeNull()
+    })
+
+    it('al releer la sesión con la zona nueva sigue habiendo uno solo', async () => {
+      const releer = await abrir()
+      await guardar('America/Tijuana')
+      h.zona = 'America/Tijuana'
+      await releer()
+      await waitFor(() => expect(screen.getAllByText('timezoneChanged.title')).toHaveLength(1))
+    })
+
+    it('si lo cerró y la vuelve a guardar, le sale otra vez aunque sea la misma zona (Codex r3 #3)', async () => {
+      const releer = await abrir()
+      await guardar('America/Tijuana')
+      h.zona = 'America/Tijuana'
+      await releer()
+      await cerrar()
+      await guardar('America/Tijuana')
+      expect(aviso()).not.toBeNull()
+    })
+
+    it('si regresa a la de antes, se quita', async () => {
+      await abrir()
+      await guardar('America/Tijuana')
+      await guardar('America/Mexico_City')
+      await waitFor(() => expect(aviso()).toBeNull())
+    })
   })
 
   it('está puesto en el marco del panel', () => {

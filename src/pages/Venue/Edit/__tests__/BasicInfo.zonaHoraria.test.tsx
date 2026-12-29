@@ -1,18 +1,19 @@
 import * as React from 'react'
 // D5 (30-oct): al guardar otra zona horaria en Configuración, el panel seguía con la anterior hasta recargar, sin decir
-// nada. Ahora la zona guardada queda en la copia de la sesión y `AvisoDeZonaHoraria` ofrece recargar (hz:5c5a6715:D9). No recarga
-// sola: al terminar un guardado puede caer encima de algo a medio capturar.
-import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query'
+// nada. Casi todas las pantallas arman su rango con la zona al abrirse: si la zona guardada no es la que usa el panel, se
+// ofrece recargar con un botón. No recarga sola: al terminar un guardado puede caer encima de algo a medio capturar.
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import BasicInfo from '../BasicInfo'
 
 const h = vi.hoisted(() => ({
   acciones: null as null | { onSave: () => void; onCancel: () => void },
   put: vi.fn(async (_url: string, _body: unknown) => ({ data: {} })),
   toast: vi.fn(),
+  enUso: 'America/Cancun',
 }))
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k, i18n: { language: 'es' } }) }))
@@ -43,7 +44,7 @@ vi.mock('@/hooks/use-current-venue', () => ({
 }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: h.toast }) }))
-vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ activeVenue: { id: 'v1', timezone: 'America/Cancun' } }) }))
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ activeVenue: { id: 'v1', timezone: h.enUso } }) }))
 vi.mock('../../VenueEditLayout', () => ({
   useVenueEditActions: () => ({ setActions: (a: { onSave: () => void; onCancel: () => void }) => (h.acciones = a) }),
 }))
@@ -110,7 +111,8 @@ const ubicacionReal = window.location
 beforeEach(() => {
   recargar.mockReset()
   h.put.mockClear()
-  h.toast.mockClear()
+  h.toast.mockReset()
+  h.enUso = 'America/Cancun'
   Object.defineProperty(window, 'location', { configurable: true, value: { ...ubicacionReal, reload: recargar } })
 })
 afterEach(() => {
@@ -131,60 +133,66 @@ async function abrir() {
 }
 
 describe('Guardar la información del local (D5)', () => {
-  // De la zona que queda en la copia de la sesión sale el aviso de recargar (hz:5c5a6715:D9).
-  const sesionCon = (timezone: string) => ({
-    authenticated: true,
-    user: {
-      venues: [
-        { id: 'v1', timezone },
-        { id: 'v2', timezone: 'America/Cancun' },
-      ],
-    },
-    allVenues: [{ id: 'v1', timezone }],
-  })
-  const abrirConSesion = async (leer: () => Promise<unknown>) => {
+  it('si la zona guardada no es la que usa el panel, avisa con un botón que recarga (no recarga sola)', async () => {
     await abrir()
-    qc.setQueryData(['status'], sesionCon('America/Cancun'), { updatedAt: 1 })
-    const dejar = new QueryObserver(qc, { queryKey: ['status'], queryFn: leer, staleTime: Infinity }).subscribe(() => {})
-    onTestFinished(dejar)
-  }
-  const enLaSesion = () => qc.getQueryData(['status'])
-
-  it('al guardar otra zona manda sólo la zona, la deja en la sesión aunque releerla falle, y no recarga sola', async () => {
-    const leer = vi.fn().mockRejectedValue(new Error('503'))
-    await abrirConSesion(leer)
     await userEvent.click(screen.getByRole('button', { name: 'zona-tijuana' }))
     await act(async () => h.acciones!.onSave())
 
-    await waitFor(() => expect(leer).toHaveBeenCalledTimes(1))
-    expect(enLaSesion()).toEqual(sesionCon('America/Tijuana'))
+    await waitFor(() =>
+      expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'timezoneChanged.title', duration: Infinity })),
+    )
     expect(h.put.mock.calls[0].slice(0, 2)).toEqual(['/api/v1/dashboard/venues/v1', { timezone: 'America/Tijuana' }])
+    expect(recargar).not.toHaveBeenCalled()
+
+    const aviso = h.toast.mock.calls.find(([a]) => a.title === 'timezoneChanged.title')![0]
+    render(aviso.action)
+    await userEvent.click(screen.getByText('timezoneChanged.reload'))
+    expect(recargar).toHaveBeenCalledTimes(1)
+  })
+
+  it('si la zona es la misma (cambió otro dato), no avisa ni recarga', async () => {
+    await abrir()
+    await act(async () => h.acciones!.onSave())
+
+    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'edit.toast.updateSuccess' })))
+    expect(h.toast).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'timezoneChanged.title' }))
     expect(recargar).not.toHaveBeenCalled()
   })
 
-  it('una lectura de la sesión que ya venía con la zona de antes no pisa la guardada', async () => {
-    let llega!: (v: unknown) => void
-    const leer = vi.fn(async (): Promise<unknown> => sesionCon('America/Tijuana')).mockReturnValueOnce(new Promise(r => (llega = r)))
-    await abrirConSesion(leer)
-    void qc.refetchQueries({ queryKey: ['status'] }) // volvió a la pestaña
+  // hz:5c5a6715:D9: el aviso de quien guarda no pasa por la sesión. Releerla podía fallar, traer la zona de antes o cerrar la sesión.
+  it('no relee ni escribe la sesión', async () => {
+    await abrir()
+    const invalidar = vi.spyOn(qc, 'invalidateQueries')
     await userEvent.click(screen.getByRole('button', { name: 'zona-tijuana' }))
     await act(async () => h.acciones!.onSave())
-    await waitFor(() => expect(leer).toHaveBeenCalledTimes(2))
-    await act(async () => llega(sesionCon('America/Cancun')))
-
-    expect(enLaSesion()).toEqual(sesionCon('America/Tijuana'))
+    await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'timezoneChanged.title' })))
+    expect(invalidar).not.toHaveBeenCalledWith({ queryKey: ['status'] })
+    expect(qc.getQueryState(['status'])).toBeUndefined()
   })
 
-  it('si guardó otra cosa, la sesión ni se escribe ni se da por recién leída', async () => {
-    const leer = vi.fn()
-    await abrirConSesion(leer)
-    await userEvent.type(screen.getByDisplayValue('Smoke Shop'), ' 2')
+  const guardarSoloElNombre = async () => {
+    await userEvent.type(await screen.findByDisplayValue('Smoke Shop'), ' 2')
     await act(async () => h.acciones!.onSave())
+    await waitFor(() => expect(h.put).toHaveBeenLastCalledWith(expect.any(String), { name: 'Smoke Shop 2' }, expect.anything()))
+  }
 
-    await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'edit.toast.updateSuccess' })))
-    expect(h.put.mock.calls[0][1]).not.toHaveProperty('timezone')
-    expect(qc.getQueryState(['status'])?.dataUpdatedAt).toBe(1)
-    expect(leer).not.toHaveBeenCalled()
+  it('si guarda el nombre y la ficha ya trae otra zona que el panel no usa, también avisa (Codex r3 #2)', async () => {
+    h.enUso = 'America/Mexico_City'
+    await abrir()
+    await guardarSoloElNombre()
+    await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'timezoneChanged.title' })))
+  })
+
+  it('si guarda el nombre con la ficha todavía vieja, no quita el aviso que ya estaba (Codex r2 #2)', async () => {
+    const quitar = vi.fn()
+    h.toast.mockReturnValue({ dismiss: quitar })
+    await abrir()
+    await userEvent.click(screen.getByRole('button', { name: 'zona-tijuana' }))
+    await act(async () => h.acciones!.onSave()) // el SERVIDOR fingido siempre contesta la ficha con Cancún
+    await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'timezoneChanged.title' })))
+    await guardarSoloElNombre()
+    expect(quitar).not.toHaveBeenCalled()
   })
 
   // hz:ddfcd1d0:D5 (Codex r11 #2): una pestaña abierta antes de que el DUEÑO apagara las ventas no las vuelve a prender al guardar otra cosa.

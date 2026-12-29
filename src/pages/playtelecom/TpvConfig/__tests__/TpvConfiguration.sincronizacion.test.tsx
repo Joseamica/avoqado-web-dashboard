@@ -137,7 +137,6 @@ describe('TpvConfiguration — datos de la tienda (D5)', () => {
 
   function abrir() {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
-    qc.setQueryData(AUTH_STATUS_QUERY_KEY, { authenticated: true, allVenues: [{ id: 'v1', timezone: 'America/Mexico_City' }] })
     const invalidar = vi.spyOn(qc, 'invalidateQueries')
     render(
       <QueryClientProvider client={qc}>
@@ -146,26 +145,30 @@ describe('TpvConfiguration — datos de la tienda (D5)', () => {
         </MemoryRouter>
       </QueryClientProvider>,
     )
-    /** De esta zona sale el aviso de recargar (`AvisoDeZonaHoraria`, hz:5c5a6715:D9). */
-    const zonaEnLaSesion = () => qc.getQueryData<{ allVenues: { timezone: string }[] }>(AUTH_STATUS_QUERY_KEY)?.allVenues[0].timezone
-    return { invalidar, zonaEnLaSesion }
+    return invalidar
   }
-  it('con otra zona: avisa «guardado», la deja en la sesión y la relee (no recarga sola: la pantalla tiene pestañas y ajustes)', async () => {
-    const { invalidar, zonaEnLaSesion } = abrir()
+  const avisoDeRecarga = expect.objectContaining({
+    title: 'timezoneChanged.title',
+    duration: Infinity,
+    action: expect.anything(),
+  })
+
+  it('con otra zona: avisa «guardado», pide /status y ofrece recargar (no recarga sola: la pantalla tiene pestañas y ajustes)', async () => {
+    const invalidar = abrir()
     const user = userEvent.setup()
     await user.click(await screen.findByRole('button', { name: 'zona-tijuana' }))
     await user.click(screen.getByRole('button', { name: 'common:saveChanges' }))
 
-    await waitFor(() => expect(zonaEnLaSesion()).toBe('America/Tijuana'))
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(avisoDeRecarga))
     expect(toast).toHaveBeenCalledWith({ title: 'playtelecom:tpvConfig.venueInfoSaved' })
     expect(invalidar).toHaveBeenCalledWith({ queryKey: AUTH_STATUS_QUERY_KEY })
     expect(recargar).not.toHaveBeenCalled()
   })
 
-  it('la zona de la sesión es la que se ENVIÓ, aunque la regreses a la de antes mientras guarda', async () => {
+  it('compara la zona que se ENVIÓ: si la regresas a la de antes mientras guarda, igual ofrece recargar', async () => {
     let responder!: () => void
     putApi.mockImplementationOnce(() => new Promise(r => (responder = () => r({ data: {} }))))
-    const { zonaEnLaSesion } = abrir()
+    abrir()
     const user = userEvent.setup()
     await user.click(await screen.findByRole('button', { name: 'zona-tijuana' }))
     await user.click(screen.getByRole('button', { name: 'common:saveChanges' }))
@@ -173,7 +176,17 @@ describe('TpvConfiguration — datos de la tienda (D5)', () => {
     await user.click(screen.getByRole('button', { name: 'zona-cdmx' }))
     await act(async () => responder())
 
-    await waitFor(() => expect(zonaEnLaSesion()).toBe('America/Tijuana'))
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(avisoDeRecarga))
+  })
+
+  it('si sólo cambió el nombre (misma zona), no ofrece recargar', async () => {
+    abrir()
+    const user = userEvent.setup()
+    await user.type(await screen.findByPlaceholderText('Nombre de la tienda'), ' Centro')
+    await user.click(screen.getByRole('button', { name: 'common:saveChanges' }))
+
+    await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: 'playtelecom:tpvConfig.venueInfoSaved' }))
+    expect(toast).not.toHaveBeenCalledWith(avisoDeRecarga)
   })
 
   // hz:a3cf9914:D31 (parada tras Codex r14): «Información de la tienda» manda sólo lo que la persona puede editar. Un GERENTE con «Editar datos de la sucursal» no manda la zona horaria (le daba 403 si otra persona la había cambiado).
@@ -200,10 +213,10 @@ describe('TpvConfiguration — datos de la tienda (D5)', () => {
     expect(putApi.mock.calls[0][1]).toEqual({ name: 'Tienda Norte' })
   })
 
-  // Codex r16 #3: si la zona no viajó (le quitaron venues:manage con la ficha abierta), no queda en la sesión ni sale el aviso.
-  it('🔴 la zona que ya no puede cambiar no viaja ni queda en la sesión', async () => {
+  // Codex r16 #3: si la zona no viajó (le quitaron venues:manage con la ficha abierta), no sale «Guardaste otra zona horaria».
+  it('🔴 la zona que ya no puede cambiar no viaja ni dispara el aviso de recargar', async () => {
     putApi.mockClear()
-    const { zonaEnLaSesion } = abrir()
+    abrir()
     const user = userEvent.setup()
     await user.click(await screen.findByRole('button', { name: 'zona-tijuana' }))
     acceso.denegados = ['venues:manage']
@@ -212,7 +225,7 @@ describe('TpvConfiguration — datos de la tienda (D5)', () => {
     await waitFor(() => expect(putApi).toHaveBeenCalled())
     expect(putApi.mock.calls[0][1]).not.toHaveProperty('timezone')
     await waitFor(() => expect(toast).toHaveBeenCalled())
-    expect(zonaEnLaSesion()).toBe('America/Mexico_City')
+    expect(toast).not.toHaveBeenCalledWith(expect.objectContaining({ duration: Infinity }))
   })
 
   it('🔴 sin venues:manage (un GERENTE con la casilla): la zona horaria va apagada; el nombre sí se edita', async () => {

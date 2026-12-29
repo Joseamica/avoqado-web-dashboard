@@ -21,6 +21,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Switch } from '@/components/ui/switch'
 import { AddressAutocomplete, type PlaceDetails } from '@/components/address-autocomplete'
 import { useToast } from '@/hooks/use-toast'
+import { useAvisoDeZona } from '@/hooks/useAvisoDeZona'
 import { useAccess } from '@/hooks/use-access'
 import { isDemoVenueStatus } from '@/types/superadmin'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -35,7 +36,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import countryList from 'react-select-country-list'
 import { z } from 'zod'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
-import { AUTH_STATUS_QUERY_KEY, conSucursalGuardada } from '@/services/auth.service'
+import { useAuth } from '@/context/AuthContext'
 import { useTranslation } from 'react-i18next'
 import { TimezoneCombobox } from '@/components/timezone-combobox'
 import { useVenueEditActions } from '../VenueEditLayout'
@@ -179,6 +180,8 @@ export default function BasicInfo() {
   // (Codex r2 #7: un GERENTE con la casilla lo veía y el botón lo mandaba a «acceso denegado»).
   const veDocumentacion = role === 'ADMIN' || role === 'OWNER' || role === 'SUPERADMIN'
   const { setActions } = useVenueEditActions()
+  const { activeVenue } = useAuth()
+  const avisarDeZona = useAvisoDeZona()
 
   const countries = useMemo(() => {
     const list = countryList().getData()
@@ -363,16 +366,17 @@ export default function BasicInfo() {
       avisarError(error)
     },
   })
-  const avisarGuardado = (guardado: Partial<BasicInfoFormValues>) => {
+  const avisarGuardado = (guardado: Record<string, unknown>) => {
     toast({
       title: t('edit.toast.updateSuccess'),
       description: t('edit.toast.updateSuccessDesc'),
     })
-    // hz:5c5a6715:D9: si se guardó otra zona, `AvisoDeZonaHoraria` ofrece recargar. Se escribe en la copia de la sesión, para que salga aunque
-    // releerla falle, y se relee, para descartar una lectura que ya venía con la zona de antes. Si la zona no viajó, la sesión no se toca.
-    if (!guardado.timezone) return
-    queryClient.setQueryData(AUTH_STATUS_QUERY_KEY, conSucursalGuardada(venueId!, { timezone: guardado.timezone }))
-    queryClient.invalidateQueries({ queryKey: AUTH_STATUS_QUERY_KEY })
+    // Si la guardada no es la que usa el panel, se ofrece recargar (D5). Directo, sin pasar por la sesión: releerla puede fallar o traer la de
+    // antes (hz:5c5a6715:D9). hz:a3cf9914:D31 (Codex r16 #3): la zona que se guardó es la que viajó; si no viajó, la que ya estaba, y ésa
+    // sólo para avisar: la ficha puede ser vieja y no debe quitar un aviso bueno.
+    const zonaDeLaFicha = venue?.timezone !== activeVenue?.timezone ? venue?.timezone : undefined
+    const zona = (guardado.timezone as string | undefined) ?? zonaDeLaFicha
+    if (zona) avisarDeZona(zona)
   }
   // hz:ddfcd1d0:D5 (rumbo A y Codex r13 #6): el SERVIDOR no apagó las ventas porque la sucursal ya vendió (sólo se apaga una sin
   // estrenar); su mensaje dice que escriba a soporte. Regresa sólo lo que puso el apagado: el interruptor y, si fue el paso «→ CEDIS»,

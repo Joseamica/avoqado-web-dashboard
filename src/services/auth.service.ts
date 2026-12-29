@@ -122,21 +122,6 @@ export const logout = async (allDevices = false): Promise<{ success?: boolean; a
 
 export const AUTH_STATUS_QUERY_KEY = ['status'] as const
 
-/**
- * Pone en la copia de la sesión lo que se acaba de guardar de una sucursal, para `setQueryData(AUTH_STATUS_QUERY_KEY, …)`: quien la lee
- * (la lista de sucursales, `AvisoDeZonaHoraria`) lo sabe al momento, aunque releer la sesión tarde o falle.
- */
-export const conSucursalGuardada = (venueId: string, guardado: Partial<Venue>) => (sesion?: AuthStatusResponse) => {
-  const alDia = <V extends { id: string }>(v: V): V => (v.id === venueId ? { ...v, ...guardado } : v)
-  return (
-    sesion && {
-      ...sesion,
-      user: sesion.user && { ...sesion.user, venues: sesion.user.venues?.map(alDia) },
-      allVenues: sesion.allVenues?.map(alDia),
-    }
-  )
-}
-
 export const getAuthStatus = async (opciones?: { timeout?: number }): Promise<AuthStatusResponse> => {
   const response = await api.get<AuthStatusResponse>('/api/v1/dashboard/auth/status', opciones)
   return response.data
