@@ -67,6 +67,8 @@ const pintar = (ui: ReactNode) => {
 }
 
 const caja = () => screen.getByRole('switch', { name: 'Caja' })
+/** «Activo», el último del último paso: su etiqueta no está ligada al interruptor. */
+const activo = () => screen.getAllByRole('switch').slice(-1)[0]
 const enLinea = () => screen.getByRole('switch', { name: 'Tienda en línea' })
 // Por su `name`: la etiqueta de los campos de dinero apunta a un <div>, no al campo.
 const campo = (nombre: keyof Discount) => document.querySelector<HTMLInputElement>(`input[name="${nombre}"]`)!
@@ -94,7 +96,7 @@ const GUARDADO: Discount = {
   updatedAt: '2026-12-01T12:00:00.000Z',
 }
 
-/** A quién, cuánto y cuándo, de `GUARDADO`: viaja completo al prender «Caja». */
+/** A quién, cuánto, cuándo y cuál gana, de `GUARDADO`: viaja completo cuando la caja lo va a empezar a poner sola. */
 const REGLA_A_LA_VISTA = {
   type: 'PERCENTAGE',
   value: 20,
@@ -105,6 +107,7 @@ const REGLA_A_LA_VISTA = {
   timeUntil: null,
   validFrom: null,
   validUntil: null,
+  priority: 0,
 }
 
 /** Abre el asistente con un descuento guardado y llega al último paso, tocando lo que se pida en cada uno. */
@@ -697,9 +700,9 @@ describe('Productos elegidos y «Caja» (asistente)', () => {
   })
 })
 
-// El dueño ve «un producto» y prende «Caja»; otra persona acababa de vaciar la lista (vacía = todos): mandando sólo la casilla se prendía en
-// todo el catálogo (hz:3d4be3d8:D3, CS-4).
-describe('Prender «Caja» en uno guardado manda la regla que el dueño tiene enfrente (asistente)', () => {
+// El dueño ve «un producto» y prende «Caja», o reactiva uno que ya la tenía; otra persona acababa de vaciar la lista (vacía = todos): mandando
+// sólo el interruptor empezaba a rebajar todo el catálogo (hz:3d4be3d8:D3, CS-4 y CS2-3).
+describe('Si la caja lo va a empezar a poner sola, viaja la regla que el dueño tiene enfrente (asistente)', () => {
   const HORA_FELIZ: Partial<Discount> = {
     // El desde es de los de antes, a las 00:00 UTC: en México cae el día anterior, y convertirlo otra vez lo movería.
     validFrom: '2026-12-01T00:00:00.000Z',
@@ -748,6 +751,30 @@ describe('Prender «Caja» en uno guardado manda la regla que el dueño tiene en
     await editar(HORA_FELIZ, { enReglas: () => escribir('validUntil', '') })
     fireEvent.click(caja())
     expect(await guardarEdicion()).toEqual({ ...REGLA_A_LA_VISTA, ...HORA_FELIZ, validUntil: null, autoApplyInPos: true })
+  })
+
+  it.each([
+    ['reactivarlo con «Caja» ya prendida', { autoApplyInPos: true, active: false }, [activo], { active: true }],
+    ['prender las dos a la vez', { active: false }, [caja, activo], { autoApplyInPos: true, active: true }],
+  ])('%s', async (_caso, guardado, interruptores, enviado) => {
+    await editar({ ...guardado, priority: 3 })
+    for (const interruptor of interruptores) fireEvent.click(interruptor())
+    expect(await guardarEdicion()).toEqual({ ...REGLA_A_LA_VISTA, priority: 3, ...enviado })
+  })
+
+  // La caja todavía no lo pone sola: no hay nada que cuidar, y lo demás que otra persona cambió se respeta.
+  it.each([
+    ['reactivar uno sin «Caja»', activo, { active: true }],
+    ['prender «Caja» en uno que sigue apagado', caja, { autoApplyInPos: true }],
+  ])('%s sólo manda eso', async (_caso, interruptor, enviado) => {
+    await editar({ active: false })
+    fireEvent.click(interruptor())
+    expect(await guardarEdicion()).toEqual(enviado)
+  })
+
+  it('si ya se ponía sola, cambiarle el nombre sólo manda el nombre', async () => {
+    await editar({ ...HORA_FELIZ, autoApplyInPos: true }, { enDatos: () => escribir('name', 'Miércoles') })
+    expect(await guardarEdicion()).toEqual({ name: 'Miércoles' })
   })
 
   it('si ya estaba prendida, sólo viaja lo que cambió', async () => {

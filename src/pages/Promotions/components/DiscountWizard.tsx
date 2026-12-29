@@ -411,11 +411,12 @@ export function DiscountWizard({ open, onOpenChange, venueId, editDiscount, onSu
         maxUsesPerCustomer: limiteParaGuardar(step3Data.maxUsesPerCustomer, true),
       }
       const cambio: UpdateDiscountRequest = { ...descuentoQueCambio(alEditar, editDiscount), ...fechas }
-      // La excepción: prender «Caja» manda completo a quién, cuánto y cuándo, como el dueño lo ve. Con sólo la casilla, si otra persona
-      // acababa de vaciar los productos, se prendía en todo el catálogo (hz:3d4be3d8:D3, CS-4).
-      if (alEditar.autoApplyInPos && !editDiscount.autoApplyInPos) {
-        const { type, value, scope, targetItemIds, targetCategoryIds, daysOfWeek, timeFrom, timeUntil } = alEditar
-        Object.assign(cambio, { type, value, scope, targetItemIds, targetCategoryIds, daysOfWeek, timeFrom, timeUntil })
+      // La excepción: si con este guardado la caja lo EMPIEZA a poner sola (se prende «Caja» o se reactiva), va completo a quién, cuánto,
+      // cuándo y cuál gana, como el dueño lo ve. Con sólo el interruptor, si otra persona acababa de vaciar los productos, empezaba a
+      // rebajar todo el catálogo (hz:3d4be3d8:D3, CS-4 y CS2-3).
+      if (alEditar.autoApplyInPos && alEditar.active && !(editDiscount.autoApplyInPos && editDiscount.active)) {
+        const { type, value, scope, targetItemIds, targetCategoryIds, daysOfWeek, timeFrom, timeUntil, priority } = alEditar
+        Object.assign(cambio, { type, value, scope, targetItemIds, targetCategoryIds, daysOfWeek, timeFrom, timeUntil, priority })
         // La fecha sin tocar va como está guardada: convertirla otra vez movería un día las de antes de D37.
         if (fechas.validFrom === undefined) cambio.validFrom = editDiscount.validFrom ?? null
         if (fechas.validUntil === undefined) cambio.validUntil = editDiscount.validUntil ?? null
