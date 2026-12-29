@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
 import { AvisoDeCarga, BotonReintentar } from '@/components/AvisoDeCarga'
+import { Contacto, NombreRepetido, useContacto } from '@/components/ContactoOculto'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -27,6 +28,7 @@ interface Props {
 
 export function PaymentLinkCustomerSection({ venueId, selected, onChange, readOnly, addingLater, reusable, onBusyChange }: Props) {
   const { t } = useTranslation('paymentLinks')
+  const { correo, telefono, nombre } = useContacto()
   const { can } = useAccess()
   const queryClient = useQueryClient()
   const canRead = can('customers:read')
@@ -95,11 +97,12 @@ export function PaymentLinkCustomerSection({ venueId, selected, onChange, readOn
         try {
           const matches = await customerService.getCustomers(venueId, { page: 1, pageSize: 20, search: data.email || data.phone })
           if (!alive.current) return
+          // Un dato oculto no se puede comparar aquí: si sólo se escribió ése, vale lo que encontró el SERVIDOR (busca exacto; hz:e255fb63:D1).
           const exact = matches.data.filter(
             c =>
               c.active === true &&
-              (!data.email || c.email?.trim().toLowerCase() === data.email) &&
-              (!data.phone || c.phone?.replace(/\D/g, '') === data.phone.replace(/\D/g, '')),
+              (!data.email || c.email?.trim().toLowerCase() === data.email || (c.contactoOculto?.correo && !data.phone)) &&
+              (!data.phone || c.phone?.replace(/\D/g, '') === data.phone.replace(/\D/g, '') || (c.contactoOculto?.telefono && !data.email)),
           )
           // A truncated page cannot prove uniqueness. Ask the operator instead.
           if (exact.length === 1 && !matches.meta.searchCapped && matches.meta.totalCount <= matches.data.length) {
@@ -136,10 +139,10 @@ export function PaymentLinkCustomerSection({ venueId, selected, onChange, readOn
         <>
           {selected && (
             <div className="space-y-1 rounded-lg bg-muted p-3" data-testid="selected-customer">
-              <p className="font-medium">
-                {[selected.firstName, selected.lastName].filter(Boolean).join(' ') || selected.email || selected.phone}
-              </p>
-              <p className="text-sm text-muted-foreground">{[selected.email, selected.phone].filter(Boolean).join(' · ')}</p>
+              <p className="font-medium">{nombre(selected)}</p>
+              <div className="text-sm text-muted-foreground">
+                <Contacto de={selected} />
+              </div>
               {!readOnly && (
                 <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => onChange(null)}>
                   {t('customer.remove')}
@@ -195,13 +198,12 @@ export function PaymentLinkCustomerSection({ venueId, selected, onChange, readOn
                           }}
                         >
                           <span>
-                            <span className="block font-medium">
-                              {[customer.firstName, customer.lastName].filter(Boolean).join(' ') || customer.email || customer.phone}
-                            </span>
+                            <span className="block font-medium">{nombre(customer)}</span>
                             <span className="block text-xs text-muted-foreground">
-                              {[customer.email, customer.phone].filter(Boolean).join(' · ')}
+                              {[correo(customer), telefono(customer)].filter(Boolean).join(' · ')}
                               {customer.active !== true && ` · ${t('customer.inactive')}`}
                             </span>
+                            <NombreRepetido de={customer} />
                           </span>
                         </Button>
                       ))}

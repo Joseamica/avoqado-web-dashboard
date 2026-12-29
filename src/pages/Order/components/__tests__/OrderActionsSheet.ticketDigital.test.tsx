@@ -25,11 +25,11 @@ vi.mock('@/pages/Cfdi/components/IssueCfdiDialog', () => ({ IssueCfdiDialog: () 
 import { OrderActionsSheet } from '../OrderActionsSheet'
 
 const orden = { id: 'o1', payments: [{ id: 'p1', method: 'CASH', amount: 100, tipAmount: 0 }], customerEmail: null } as unknown as Order
-const abrir = () =>
+const abrir = (venta = orden) =>
   render(
     <QueryClientProvider client={new QueryClient()}>
       <MemoryRouter>
-        <OrderActionsSheet order={orden} open onOpenChange={() => {}} fullBasePath="/venues/demo" />
+        <OrderActionsSheet order={venta} open onOpenChange={() => {}} fullBasePath="/venues/demo" />
       </MemoryRouter>
     </QueryClientProvider>,
   )
@@ -58,5 +58,38 @@ describe('OrderActionsSheet · Enviar ticket', () => {
         recipientEmail: 'cliente@example.test',
       }),
     )
+  })
+})
+
+describe('OrderActionsSheet · correo que esta persona no puede ver (hz:e255fb63:D1)', () => {
+  const conOculto = {
+    ...orden,
+    contactoOculto: { telefono: false, correo: true },
+    customer: { id: 'c1', firstName: 'Rosa', lastName: null, email: null, contactoOculto: { telefono: false, correo: true } },
+  } as unknown as Order
+  const RUTA = '/api/v1/dashboard/venues/v1/payments/p1/send-receipt'
+  beforeEach(() => (m.permisos = ['payments:read']))
+
+  it('🔴 dice a quién y manda la ficha, no el correo', async () => {
+    abrir(conOculto)
+    fireEvent.click(enviar()!)
+    expect(screen.getByRole('textbox')).toHaveAccessibleDescription(/contactoOculto\.alCorreoDe/)
+    fireEvent.click(enviar()!)
+    await waitFor(() => expect(m.post).toHaveBeenCalledWith(RUTA, { recipientCustomerId: 'c1' }))
+  })
+
+  it('otro correo escrito a mano gana', async () => {
+    abrir(conOculto)
+    fireEvent.click(enviar()!)
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'otro@example.test' } })
+    fireEvent.click(enviar()!)
+    await waitFor(() => expect(m.post).toHaveBeenCalledWith(RUTA, { recipientEmail: 'otro@example.test' }))
+  })
+
+  it('sin campos nuevos se ve igual que hoy: sin correo no se manda', () => {
+    abrir()
+    fireEvent.click(enviar()!)
+    expect(enviar()).toBeDisabled()
+    expect(screen.queryByText(/contactoOculto/)).not.toBeInTheDocument()
   })
 })

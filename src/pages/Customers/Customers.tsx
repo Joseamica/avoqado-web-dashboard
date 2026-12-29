@@ -29,6 +29,7 @@ import {
 import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
+import { DatoOculto, NombreRepetido, useContacto } from '@/components/ContactoOculto'
 import { nombreCompleto } from '@/lib/nombreCompleto'
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
 import customerService from '@/services/customer.service'
@@ -49,6 +50,7 @@ export default function Customers() {
 	const { toast } = useToast()
 	const queryClient = useQueryClient()
 	const { t, i18n } = useTranslation('customers')
+	const { nombre } = useContacto()
 	const { t: tCommon } = useTranslation()
 	const { formatDate, venueTimezone } = useVenueDateTime()
 
@@ -205,16 +207,21 @@ export default function Customers() {
 				cell: ({ row }) => (
 					<div>
 						<div className="font-medium">
-							{row.original.firstName} {row.original.lastName}
+							{nombreCompleto(row.original) || (row.original.contactoOculto && nombre(row.original))}
 						</div>
-						<div className="text-sm text-muted-foreground">{row.original.email}</div>
+						<div className="text-sm text-muted-foreground">
+							{row.original.email || <DatoOculto de={row.original} dato="correo" />}
+						</div>
+						<NombreRepetido de={row.original} />
 					</div>
 				),
 			},
 			{
 				accessorKey: 'phone',
 				header: t('list.columns.phone'),
-				cell: ({ row }) => <span className="text-muted-foreground">{row.original.phone}</span>,
+				cell: ({ row }) => (
+					<span className="text-muted-foreground">{row.original.phone || <DatoOculto de={row.original} dato="telefono" />}</span>
+				),
 			},
 			{
 				accessorKey: 'customerGroup',
@@ -339,7 +346,7 @@ export default function Customers() {
 				),
 			},
 		],
-		[t, tCommon, formatCurrency, formatRelativeDate, toggleSort]
+		[t, tCommon, nombre, formatCurrency, formatRelativeDate, toggleSort]
 	)
 
 	return (
@@ -543,7 +550,7 @@ export default function Customers() {
 				<DeleteCustomerDialog
 					venueId={venueId}
 					customerId={deletingCustomer.id}
-					name={nombreCompleto(deletingCustomer) || deletingCustomer.email || deletingCustomer.phone || ''}
+					name={nombre(deletingCustomer)}
 					open={!!deletingCustomer}
 					onOpenChange={o => !o && setDeletingCustomer(null)}
 					onDeleted={() => setDeletingCustomer(null)}
@@ -567,7 +574,7 @@ export default function Customers() {
 							<DialogTitle>{t('settleBalance.title')}</DialogTitle>
 							<DialogDescription>
 								{t('settleBalance.description', {
-									name: nombreCompleto(settlingCustomer) || settlingCustomer.email || settlingCustomer.phone,
+									name: nombre(settlingCustomer),
 								})}
 							</DialogDescription>
 						</DialogHeader>

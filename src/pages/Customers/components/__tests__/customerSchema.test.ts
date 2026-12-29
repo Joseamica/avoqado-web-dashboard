@@ -69,3 +69,23 @@ describe('cumpleaños y consentimiento de marketing', () => {
     expect(schema.safeParse({ ...base, email: 'a@b.mx', phone: '', birthDate: '1990/05/10', marketingConsent: false }).success).toBe(false)
   })
 })
+
+describe('contacto que esta persona no puede ver (hz:e255fb63:D1)', () => {
+  const vacio = { ...base, email: '', phone: '' }
+  const con = (telefono: boolean, correo: boolean) =>
+    createCustomerSchema((k: string) => k, { email: null, phone: null, contactoOculto: { telefono, correo } })
+
+  it('un teléfono o un correo oculto cuenta como que sí hay contacto', () => {
+    expect(con(true, false).safeParse(vacio).success).toBe(true)
+    expect(con(false, true).safeParse(vacio).success).toBe(true)
+  })
+
+  it('si no hay nada oculto, sigue pidiendo uno', () => {
+    expect(con(false, false).safeParse(vacio).success).toBe(false)
+    expect(createCustomerSchema((k: string) => k, { email: null, phone: null }).safeParse(vacio).success).toBe(false)
+  })
+
+  it('el que falta de verdad se valida al llenarlo', () => {
+    expect(con(true, false).safeParse({ ...vacio, email: 'no-es-correo' }).success).toBe(false)
+  })
+})
