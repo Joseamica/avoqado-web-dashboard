@@ -113,6 +113,7 @@ export const CLASIFICACION: Readonly<Record<string, Clase>> = {
   // Cajón de efectivo
   'cash-drawer:view-expected': 'ampliado',
   'cash-drawer:pay-out': 'ampliado',
+  'cash-drawer:open-no-sale': 'ampliado', // hz:e255fb63:D1: de fábrica cajero para arriba
   'cash-drawer:pos-section': 'ampliado', // hz:a3cf9914:D28 (4c): de fábrica cajero para arriba
   // Varias cajas (hz:de3ca3e4:D1): el gerente la trae de fábrica, como las dos de arriba.
   'cash-registers:manage': 'ampliado',
@@ -184,6 +185,7 @@ export const CLASIFICACION: Readonly<Record<string, Clase>> = {
   'reservations:create': 'ampliado',
   'reservations:update': 'ampliado',
   'reservations:cancel': 'ampliado',
+  'reservations:configure': 'ampliado',
   'reservations:manage-passes': 'completo',
   // Clases asignadas
   'class-sessions:read-assigned': 'ampliado',

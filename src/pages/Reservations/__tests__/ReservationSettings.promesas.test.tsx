@@ -25,7 +25,10 @@ vi.mock('@/hooks/use-current-venue', () => ({
   useCurrentVenue: () => ({ venueId: 'venue-1', fullBasePath: venue.fullBasePath }),
 }))
 vi.mock('@/hooks/use-access', () => ({
-  useAccess: () => ({ can: (permission: string) => grants.list.includes(permission), isLoading: false }),
+  useAccess: () => ({
+    can: (permission: string) => permission === 'reservations:configure' || grants.list.includes(permission),
+    isLoading: false,
+  }),
 }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: avisar }) }))
 vi.mock('@/services/reservation.service', () => ({ default: { getSettings: vi.fn(), updateSettings: vi.fn() } }))

@@ -142,6 +142,7 @@
       "new": "New guest"
     },
     "noServicesAvailable": "No services created. You can create one in Menu Maker.",
+    "noServicesAskManager": "No services created. Ask your manager to add the first one.",
     "noTablesAvailable": "No tables available for this time",
     "selectService": "Select service",
     "addService": "Add service",
@@ -155,7 +156,7 @@
     "staffNotEligible": "Not eligible",
     "staffUnavailable": "Unavailable",
     "staffMappingLoadError": "We couldn't load professional eligibility for this service. Try again before assigning someone.",
-    "staffMappingRequired": "This service has no configured professionals. Assign at least one in Reservation settings.",
+    "staffMappingRequired": "This service has no configured professionals. They are assigned in Reservations › Settings › General, “Appointments” tab. If you don’t see it, ask your manager.",
     "overCapacityTitle": "Overbook this time?",
     "overCapacityDescription": "The venue pacing limit is already full. The backend will re-check staff eligibility and availability before creating this appointment.",
     "overCapacityCancel": "Choose another time",
@@ -249,6 +250,16 @@
       "paid": "Paid on {{date}}",
       "paidUpcoming": "Paid on {{date}} · It's taken off their bill when you check them in",
       "settled": "Already taken off at the register",
+      "how": {
+        "CASH": "in cash",
+        "TRANSFER": "by bank transfer"
+      },
+      "leftAtRegister": "Left {{how}} at the register",
+      "leftAtRegisterUpcoming": "Left {{how}} at the register · It's taken off their bill when you check them in",
+      "returnedAtRegister": "Refund recorded at the register, {{how}}",
+      "receivedBy": "Received by {{who}} on {{date}}, {{time}}",
+      "returnedBy": "Returned by {{who}} on {{date}}, {{time}}",
+      "payBackAtRegister": "To return it: at the point of sale, from their appointment, with «Devolver {{amount}}».",
       "refund": "Refund advance payment",
       "refundDescription": "{{amount}} goes back to their card. This can't be undone.",
       "refundReadError": "We couldn't load the booking.",
@@ -280,12 +291,14 @@
       "alreadyRefunding": "Someone had already answered: it's being refunded.",
       "alreadySettled": "Someone had already answered: it was already taken off at the register.",
       "save": "Save answer",
+      "atRegister": "They left {{amount}} {{how}} at the register. You'll choose later whether to return it.",
       "came": "They came",
       "back": "Back"
     },
     "depositQuestion": {
       "title": "Unused {{word}}: {{amount}} · What happened at the register?",
       "discountFirst": "Take {{amount}} off at the register and answer here",
+      "atRegister": "They left it {{how}} at the register. If it has to be returned, do it at the point of sale, from their appointment.",
       "askManager": "Ask a manager to answer",
       "askManagerIfAll": "If they already paid in full, ask a manager to answer.",
       "registering": "Saving…",
@@ -440,6 +453,7 @@
     "newSession": "New class",
     "createSuccess": "Class scheduled successfully",
     "noClassProducts": "No classes created. Create a product of type \"Class\" first.",
+    "noClassAskManager": "No classes created. Ask your manager to add the first one.",
     "fields": {
       "className": "Class name",
       "classPlaceholder": "Select a class",
@@ -836,6 +850,7 @@
         "INVALID_HOURS": "The special end time must be after the start time."
       }
     },
+    "soloVer": "You can see these rules; changing them needs “Configure reservations”, which the owner grants in Roles and permissions.",
     "settingsTour": {
       "start": "Take tour",
       "welcome": {
@@ -992,7 +1007,8 @@
       "manage": "Manage",
       "missingUpfront": "To charge upfront online you need to connect Stripe in Integrations. Until you do, the reservation is confirmed and the customer pays on arrival. If you don’t want to require prepayment, choose “Pay at the venue”.",
       "missingDeposits": "To require a deposit you need to connect Stripe in Integrations. Without Stripe, keep “No deposit”: the reservation is confirmed and the customer pays on arrival.",
-      "connect": "Connect Stripe"
+      "connect": "Connect Stripe",
+      "askAdmin": "Ask an administrator or the owner to connect it."
     }
   },
   "toasts": {
@@ -1019,6 +1035,7 @@
     "title": "Undo {{name}}'s arrival?",
     "markedAt": "Recorded at {{time}} on {{date}}.",
     "description": "The reservation goes back to how it was before the check-in. If the check-in opened an order that is still unpaid, it is cancelled too.",
+    "depositKeptAtRegister": "The {{word}} left at the register stays on the reservation.",
     "depositKept": "The deposit paid online stays on the reservation.",
     "success": "Arrival undone",
     "alreadyUndone": "This arrival was already undone",

@@ -14,6 +14,7 @@ import type { RouteObject } from 'react-router-dom'
 import { KYCSetupRequired } from '@/pages/KYCSetupRequired'
 
 import { AdminAccessLevel, AdminProtectedRoute } from './AdminProtectedRoute'
+import { AjustesDeReservasRoute } from './AjustesDeReservasRoute'
 import { PrimeraPestanaDeFacturacion } from '@/pages/Settings/Billing/pestanasDeFacturacion'
 import { EsteLocalProtectedRoute } from './EsteLocalProtectedRoute'
 import { KYCProtectedRoute } from './KYCProtectedRoute'
@@ -668,16 +669,13 @@ export function createVenueRoutes(): RouteObject[] {
         // Check-ins de pases (TotalPass · Wellhub). Plan Pro: el gate vive DENTRO de la página.
         { path: 'passes', element: <PassVisits /> },
         {
-          path: 'settings',
-          element: <AdminProtectedRoute requiredRole={AdminAccessLevel.ADMIN} />,
-          children: [{ index: true, element: <ReservationSettingsPage /> }],
+          element: <AjustesDeReservasRoute />,
+          children: [
+            { path: 'settings', element: <ReservationSettingsPage /> },
+            { path: 'online-booking', element: <OnlineBookingPage /> },
+            { path: 'branding', element: <ReservationBranding /> },
+          ],
         },
-        {
-          path: 'online-booking',
-          element: <AdminProtectedRoute requiredRole={AdminAccessLevel.ADMIN} />,
-          children: [{ index: true, element: <OnlineBookingPage /> }],
-        },
-        { path: 'branding', element: <ReservationBranding /> },
         { path: ':reservationId', element: <ReservationDetail /> },
       ],
     },

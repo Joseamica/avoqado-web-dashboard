@@ -342,7 +342,9 @@ describe('Editar un grupo de más de 100', () => {
     TODOS = [...crear(1, 'Socia', true), ...crear(101, 'Otra')]
     await editar()
     await opcion('Otra 1')
-    for (let i = 1; i <= 99; i++) fireEvent.click(esta(`Otra ${i}`)!)
+    // Las filas se buscan una vez: buscarlas por rol en cada toque recorre toda la pantalla y tardaba más de 30 s en la nube.
+    const filas = new Map(screen.getAllByRole('option').map(o => [o.querySelector('span')?.textContent, o]))
+    for (let i = 1; i <= 99; i++) fireEvent.click(filas.get(`Otra ${i}`)!)
     for (const n of [100, 101]) {
       buscar(`otra ${n}`)
       fireEvent.click(await opcion(`Otra ${n}`))

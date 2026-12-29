@@ -11,6 +11,7 @@ vi.mock('@tanstack/react-query', async o => ({ ...(await o<object>()), useQuery:
 vi.mock('react-router-dom', async o => ({ ...(await o<object>()), Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a> }))
 vi.mock('@/components/PageTitleWithInfo', () => ({ PageTitleWithInfo: () => null }))
 vi.mock('../components/EditBrandIdentityModal', () => ({ EditBrandIdentityModal: () => null }))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true, isLoading: false }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
 vi.mock('qrcode.react', () => ({ QRCodeCanvas: () => null }))
 

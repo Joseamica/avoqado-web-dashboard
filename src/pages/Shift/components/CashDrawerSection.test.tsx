@@ -8,11 +8,21 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const h = vi.hoisted(() => ({ open: null as unknown, sessions: [] as unknown[], siguiente: null as unknown, pedidos: [] as unknown[], fallaSesion: false, avisoTarda: false, historialColgado: false, paginacion: null as unknown }))
+const h = vi.hoisted(() => ({
+  open: null as unknown,
+  sessions: [] as unknown[],
+  siguiente: null as unknown,
+  pedidos: [] as unknown[],
+  fallaSesion: false,
+  avisoTarda: false,
+  historialColgado: false,
+  paginacion: null as unknown,
+}))
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (k: string, o?: Record<string, unknown>) => (o && 'amount' in o ? `${k}|${o.amount}` : k) }),
 }))
+vi.mock('./CajonSinVenta', () => ({ CajonSinVenta: () => null }))
 vi.mock('./EfectivoSinCorte', () => ({ EfectivoSinCorte: () => null }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
 vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatDateTime: (s: string) => s }) }))
@@ -191,7 +201,15 @@ describe('CashDrawerSection · llegó después de cerrar', () => {
 
   it('sin conteo (diferenciaConLoQueLlego null) no hay línea «Con lo que llegó después»; sin movimientos no hay sección', async () => {
     h.sessions = [
-      firmada({ id: 'A', counted: false, actualAmount: null, overShort: null, llegoDespues: [venta()], totalLlegoDespues: 80, diferenciaConLoQueLlego: null }),
+      firmada({
+        id: 'A',
+        counted: false,
+        actualAmount: null,
+        overShort: null,
+        llegoDespues: [venta()],
+        totalLlegoDespues: 80,
+        diferenciaConLoQueLlego: null,
+      }),
       firmada({ id: 'B', llegoDespues: [], totalLlegoDespues: 0, diferenciaConLoQueLlego: 80 }),
     ]
     pintar()
@@ -284,7 +302,9 @@ describe('CashDrawerSection · ?sesion= del aviso', () => {
     h.siguiente = null
     pintar('/venues/demo/shifts?sesion=cnoexiste')
     await screen.findByRole('table')
-    await vi.waitFor(() => expect(h.pedidos.some(p => (p as { params?: { sesionId?: string } }).params?.sesionId === 'cnoexiste')).toBe(true))
+    await vi.waitFor(() =>
+      expect(h.pedidos.some(p => (p as { params?: { sesionId?: string } }).params?.sesionId === 'cnoexiste')).toBe(true),
+    )
     expect(screen.queryByTestId('corte-del-aviso')).not.toBeInTheDocument()
     expect(screen.queryByText('drawer.error')).not.toBeInTheDocument()
   })
@@ -361,7 +381,9 @@ describe('CashDrawerSection · ?sesion= del aviso', () => {
     h.siguiente = caja({ id: 'lamasreciente', status: 'CLOSED', llegoDespues: [tardio], totalLlegoDespues: 80 })
     pintar('/venues/demo/shifts?sesion=cvieja001')
     await screen.findByRole('table')
-    await vi.waitFor(() => expect(h.pedidos.some(p => (p as { params?: { sesionId?: string } }).params?.sesionId === 'cvieja001')).toBe(true))
+    await vi.waitFor(() =>
+      expect(h.pedidos.some(p => (p as { params?: { sesionId?: string } }).params?.sesionId === 'cvieja001')).toBe(true),
+    )
     await new Promise(r => setTimeout(r, 0))
     expect(screen.queryByTestId('corte-del-aviso')).not.toBeInTheDocument()
     expect(screen.queryByText('drawer.fromNotice')).not.toBeInTheDocument()

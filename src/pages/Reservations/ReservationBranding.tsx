@@ -2,6 +2,7 @@ import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
+import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
 import reservationBrandingService, {
@@ -68,6 +69,7 @@ export default function ReservationBranding() {
   // changes (Stripe Dashboard pattern).
   const [draft, setDraft] = useState<ReservationBrandingConfig>(DEFAULT_RESERVATION_BRANDING)
   const [dirty, setDirty] = useState(false)
+  const puedeConfigurar = useAccess().can('reservations:configure')
 
   // Hydrate the draft once the server responds. If the user has already
   // started editing (dirty=true) we keep their in-flight changes; otherwise
@@ -144,6 +146,7 @@ export default function ReservationBranding() {
           <div>
             <h1 className="text-2xl font-bold tracking-tight">{t('branding.title')}</h1>
             <p className="text-muted-foreground mt-1">{t('branding.description')}</p>
+            {!puedeConfigurar && <p className="text-muted-foreground mt-1 text-sm">{t('settings.soloVer')}</p>}
           </div>
           {/* Top-right actions. Discard only shows when there are unsaved
               changes — destructive action shouldn't be one click away when
@@ -166,7 +169,7 @@ export default function ReservationBranding() {
             <Button
               type="button"
               onClick={() => mutation.mutate()}
-              disabled={!dirty || mutation.isPending}
+              disabled={!dirty || mutation.isPending || !puedeConfigurar}
               className="cursor-pointer"
               data-tour="reservation-branding-save"
             >
