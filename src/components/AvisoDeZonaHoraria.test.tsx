@@ -117,20 +117,28 @@ describe('la zona horaria cambió con la pestaña abierta', () => {
     await waitFor(() => expect(aviso()).toBeNull())
   })
 
-  it('si la persona lo cierra, la siguiente relectura no se lo vuelve a poner', async () => {
+  it('si la persona lo cierra se quita, y vuelve en la siguiente lectura si la zona sigue siendo otra, aunque la sesión llegue igual', async () => {
     const releer = await abrir()
     h.zona = 'America/Tijuana'
     await releer()
     await userEvent.click(document.querySelector('[toast-close]')!)
     await waitFor(() => expect(aviso()).toBeNull())
-    h.nombre = 'Centro Histórico'
-    await releer()
-    expect(aviso()).toBeNull()
-
-    // … pero si la zona vuelve a cambiar, sí (Codex r1 #5).
-    h.zona = 'America/Cancun'
+    // Alguien la regresó y la volvió a cambiar entre dos lecturas: la sesión llega idéntica y aun así hay que avisar (Codex r5).
     await releer()
     expect(aviso()).not.toBeNull()
+  })
+
+  it('mientras sigue abierto, releer la sesión no lo quita y lo vuelve a poner', async () => {
+    const releer = await abrir()
+    h.zona = 'America/Tijuana'
+    await releer()
+    const puesto = aviso()
+    h.nombre = 'Centro Histórico'
+    await releer()
+    h.zona = 'America/Cancun'
+    await releer()
+    expect(aviso()).toBe(puesto)
+    expect(screen.getAllByText('timezoneChanged.title')).toHaveLength(1)
   })
 
   it('si una persona lo cerró y entra otra en la misma pestaña, a la otra también le sale', async () => {
