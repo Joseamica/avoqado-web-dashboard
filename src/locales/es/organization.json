@@ -1024,6 +1024,12 @@
       "VenueIvaPorProducto": "IVA por producto"
     },
     "detailKeys": {
+      "renglones_Order": "Productos",
+      "pesos_Order": "Descuento (MXN)",
+      "addedAt": "Agregado el",
+      "emitidaEn": "Descuento enviado a la caja el",
+      "hoy_Order": "En el panel",
+      "enLaCola": "Hecho sin internet",
       "autoApplyMinCovers": "Se agrega solo desde (personas)",
       "coupon": "Cupón",
       "provider": "Proveedor",
@@ -3605,6 +3611,13 @@
       "motivo_TimeEntry": {
         "HORARIO": "Se usó la salida de su horario",
         "SIN_HORARIO": "Sin horario ese día: quedó en 0 horas"
+      },
+      "motivo_Order": {
+        "HORA": "Fuera de su fecha, día u hora",
+        "PRODUCTO_NO_PARTICIPA": "El producto ya no está en el descuento",
+        "DESCUENTO_CAMBIO": "El descuento ya había cambiado en el panel",
+        "DESCUENTO_BORRADO": "El descuento ya se había borrado del panel",
+        "FIRMA": "La caja mandó un descuento que Avoqado no reconoce: la venta se guardó sin él"
       },
       "motivo_Terminal": {
         "ABRIO_LA_CAJA_PRINCIPAL": "Abrió la caja principal"

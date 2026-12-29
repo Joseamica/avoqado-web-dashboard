@@ -1024,6 +1024,12 @@
       "VenueIvaPorProducto": "VAT by product"
     },
     "detailKeys": {
+      "renglones_Order": "Products",
+      "pesos_Order": "Discount (MXN)",
+      "addedAt": "Added at",
+      "emitidaEn": "Discount sent to the register at",
+      "hoy_Order": "In the dashboard",
+      "enLaCola": "Made offline",
       "autoApplyMinCovers": "Added automatically from (guests)",
       "coupon": "Coupon",
       "provider": "Provider",
@@ -3605,6 +3611,13 @@
       "motivo_TimeEntry": {
         "HORARIO": "Used the end of their schedule",
         "SIN_HORARIO": "No schedule that day: left at 0 hours"
+      },
+      "motivo_Order": {
+        "HORA": "Outside its dates, days or hours",
+        "PRODUCTO_NO_PARTICIPA": "The product is no longer in the discount",
+        "DESCUENTO_CAMBIO": "The discount had already changed in the dashboard",
+        "DESCUENTO_BORRADO": "The discount had already been deleted in the dashboard",
+        "FIRMA": "The register sent a discount Avoqado doesn't recognize: the sale was saved without it"
       },
       "motivo_Terminal": {
         "ABRIO_LA_CAJA_PRINCIPAL": "Opened the main drawer"

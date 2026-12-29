@@ -166,6 +166,38 @@ describe('bitácora: los valores se leen sin códigos', () => {
     await i18n.changeLanguage('es')
   })
 
+  it('un descuento automático sin comprobar dice cuánto, por qué y cómo estaba en el panel (hz:3d4be3d8:D3)', () => {
+    const regla = { discountId: ID, name: 'Hora feliz', value: 20, addedAt: '2026-12-28T22:10:00.000Z', emitidaEn: '2026-12-28T12:00:00.000Z' }
+    const leer = () =>
+      Object.fromEntries(
+        renglones('Order', {
+          orderNumber: '15',
+          enLaCola: true,
+          renglones: [
+            { itemId: ID, pesos: 10, motivo: 'HORA', ...regla, hoy: { name: 'Hora feliz', value: 15, active: false } },
+            { itemId: ID, pesos: 0, motivo: 'FIRMA' },
+          ],
+        }).map(r => [r.label, r.value]),
+      )
+    expect(leer()).toEqual({
+      Folio: '15',
+      'Hecho sin internet': 'Sí',
+      Productos:
+        'Descuento (MXN): 10 · Motivo: Fuera de su fecha, día u hora · Nombre: Hora feliz · Valor: 20 · ' +
+        'Agregado el: 2026-12-28T22:10:00.000Z · Descuento enviado a la caja el: 2026-12-28T12:00:00.000Z · ' +
+        'En el panel (Nombre: Hora feliz · Valor: 15 · Activo: No); ' +
+        'Descuento (MXN): 0 · Motivo: La caja mandó un descuento que Avoqado no reconoce: la venta se guardó sin él',
+    })
+  })
+
+  it.each(['HORA', 'PRODUCTO_NO_PARTICIPA', 'DESCUENTO_CAMBIO', 'DESCUENTO_BORRADO', 'FIRMA'])('el motivo %s se lee en los dos idiomas', async motivo => {
+    for (const idioma of ['es', 'en']) {
+      await i18n.changeLanguage(idioma)
+      expect(filas('Order', { motivo }).motivo, idioma).not.toBe(motivo)
+    }
+    await i18n.changeLanguage('es')
+  })
+
   it('una lista que sólo trae ids dice cuántos son', () => {
     expect(filas('Order', { items: [{ id: ID }, { id: ID }] }).items).toBe('2')
   })
