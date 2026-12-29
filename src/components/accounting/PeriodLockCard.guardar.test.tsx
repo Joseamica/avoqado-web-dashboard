@@ -273,4 +273,18 @@ describe('D10 · con red lenta, «Cerrar mes» no se vuelve «Reabrir» mientras
     expect(screen.queryByText(es.periodLock.statusOpen)).toBeNull()
     expect(boton(es.periodLock.close)).toBeNull()
   })
+
+  it('🔴 ya configuró su RFC y la lista nueva falla: sale el aviso con «Reintentar», sin ofrecer cerrar', async () => {
+    m.listaSinRfc = true
+    const cliente = montar()
+    await waitFor(() => expect(cliente.getQueryData(['period-locks', 'v1'])).toBeTruthy())
+    m.listaSinRfc = false
+    m.listaFalla = true
+    await cliente.invalidateQueries({ queryKey: ['period-locks'] })
+    const reintentar = await screen.findByRole('button', { name: /retry|reintentar/i })
+    expect(boton(es.periodLock.close)).toBeNull()
+    m.listaFalla = false
+    fireEvent.click(reintentar)
+    expect(await screen.findByRole('button', { name: es.periodLock.close })).toBeEnabled()
+  })
 })

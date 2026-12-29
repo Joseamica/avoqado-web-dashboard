@@ -54,7 +54,8 @@ export function PeriodLockCard({ enabled = true, mesActual }: PeriodLockCardProp
     [locksQuery.data],
   )
   // Sin la lista no se sabe cómo está el mes: ni se dice «Abierto» ni se ofrece cerrarlo.
-  const cargada = !!locksQuery.data
+  const sinRfc = !!locksQuery.data?.needsFiscalSetup
+  const cargada = !!locksQuery.data && !sinRfc
   const isClosed = closedSet.has(period)
   // La ventana hace lo que decía el botón al tocarlo, aunque la lista cambie mientras se confirma.
   const [reabre, setReabre] = useState(false)
@@ -74,7 +75,7 @@ export function PeriodLockCard({ enabled = true, mesActual }: PeriodLockCardProp
   }
 
   // Sin RFC no hay meses que cerrar: la página dice cómo configurarlo.
-  if (locksQuery.data?.needsFiscalSetup) return null
+  if (sinRfc && !locksQuery.isError) return null
 
   return (
     <Card className="border-input">
