@@ -58,7 +58,9 @@ import {
 import { VariantNotice } from '@/features/product-variants/components/VariantNotice'
 import { sinCamposDelPadre } from '@/features/product-variants/families'
 import { MarcaDelProductoField } from './components/MarcaDelProductoField'
+import { ListaDeTextosField } from './components/ListaDeTextosField'
 import { limpiarMarca, marcasKey } from './marcaDelProducto'
+import { deriveBusinessCategory } from '@/config/sector-terminology'
 import { codigoDelError } from '@/features/product-variants/errors'
 import { useInvalidarCatalogo } from '@/features/product-variants/hooks'
 import { VenderEnCanales } from '@/pages/Delivery/components/VenderEnCanales'
@@ -127,6 +129,12 @@ export default function ProductId() {
   const { data, isLoading, dataUpdatedAt } = productQuery
   // Una variante (talla/color): nombre, descripción, categoría, tipo, foto, IVA y extras son del padre — se ven, no se editan ni se mandan.
   const esVariante = !!data?.productGroupId
+  const [listaAMedias, setListaAMedias] = useState(false)
+  // «Alérgenos» en giros de comida; en los demás, sólo si el producto es de comida o ya trae alguno (para poder quitarlo).
+  const conAlergenos =
+    deriveBusinessCategory(venue?.type) === 'FOOD_SERVICE' ||
+    ['FOOD_AND_BEV', 'FOOD', 'BEVERAGE', 'ALCOHOL'].includes(data?.type) ||
+    !!data?.allergens?.length
 
   // Traemos las categorías disponibles para el selector
   const categoriesQuery = useQuery({
@@ -174,6 +182,9 @@ export default function ProductId() {
   const recipeData = recipeQuery.data
 
   const from = (location.state as any)?.from || '/'
+  const listasGuardadas = useRef<{ allergens?: string[]; tags?: string[] }>({})
+  const cambioLaLista = (lista: 'allergens' | 'tags', valor?: string[]) =>
+    JSON.stringify(valor ?? []) !== JSON.stringify(listasGuardadas.current[lista] ?? [])
 
   const saveProduct = useMutation({
     mutationFn: async (formValues: any) => {
@@ -206,6 +217,9 @@ export default function ProductId() {
         // Marca (hz:5fad4f26:D18): sólo si cambió; quien no usa marcas manda lo mismo que antes. `null` = quitarla.
         ...(limpiarMarca(formValues.brand) !== (data?.brand ?? null) ? { brand: limpiarMarca(formValues.brand) } : {}),
       }
+      // Alérgenos y etiquetas (hz:2cf27d4c:D1): sólo la lista que cambió, completa; vacía = se quitan todos. Se compara con lo último
+      // que esta ficha guardó o leyó: con `data`, reponer uno recién quitado no se mandaba si la recarga aún no llegaba.
+      for (const lista of ['allergens', 'tags'] as const) if (cambioLaLista(lista, formValues[lista])) payload[lista] = formValues[lista]
 
       // El costo por cantidad viaja si cambió. hz:7dc9092c:D19: al cambiar la forma de venta se pide de nuevo (pieza ↔ kilo), y
       // hz:fadcb147:D29: entonces viaja SIEMPRE, aunque sea el mismo número (sin él, el SERVIDOR vacía el costo viejo).
@@ -228,6 +242,7 @@ export default function ProductId() {
       return await updateProduct(venueId!, productId!, esVariante ? sinCamposDelPadre(payload) : payload)
     },
     onSuccess: async (_data, formValues: any) => {
+      listasGuardadas.current = formValues
       toast({
         title: t('products.detail.toasts.saved'),
         description: t('products.detail.toasts.savedDesc'),
@@ -319,6 +334,8 @@ export default function ProductId() {
       name: '',
       description: '',
       brand: '',
+      allergens: [] as string[],
+      tags: [] as string[],
       price: '',
       type: 'REGULAR',
       imageUrl: '',
@@ -395,6 +412,9 @@ export default function ProductId() {
     }
   }, [trackInventory, inventoryMethod, data, form])
 
+  // La ficha con la que ya se llenó el formulario
+  const fichaAdoptada = useRef<unknown>(null)
+
   // Sincronizar datos del producto con el formulario cuando carguen
   useEffect(() => {
     // Only proceed if we have both product data AND categories loaded
@@ -429,6 +449,14 @@ export default function ProductId() {
           })
       : []
 
+    // La misma ficha: sólo llegaron los modificadores (o cambió una lista). Llenar todo otra vez borraba lo que la persona ya había escrito.
+    if (fichaAdoptada.current === data) {
+      if (!form.getFieldState('modifierGroups').isDirty) form.resetField('modifierGroups', { defaultValue: mappedModifierGroups as any })
+      return
+    }
+    fichaAdoptada.current = data
+    listasGuardadas.current = data
+
     const categoryId = data.categoryId ?? data.category?.id ?? ''
 
     // Tras el 409 de «ahora es variante» (Codex C4): lo tecleado AHORA (antes del reset, que lo borra), sólo con la ficha nueva.
@@ -457,6 +485,8 @@ export default function ProductId() {
       name: data.name || '',
       description: data.description || '',
       brand: data.brand || '',
+      allergens: data.allergens ?? [],
+      tags: data.tags ?? [],
       price: (data.price ?? '').toString(),
       type: data.type || 'REGULAR',
       imageUrl: data.imageUrl || '',
@@ -514,7 +544,10 @@ export default function ProductId() {
   }
 
   // Sólo cambió «Vender en»: el producto no se toca (ni se valida), sólo sus canales.
-  const soloCanales = venderEn.cambio && !form.formState.isDirty && !ivaCambio && !fotoPorGuardar
+  // `isDirty` compara con la ficha que se leyó: volver a poner el alérgeno recién quitado no contaba hasta que llegaba la recarga.
+  const porGuardar =
+    form.formState.isDirty || cambioLaLista('allergens', form.watch('allergens')) || cambioLaLista('tags', form.watch('tags'))
+  const soloCanales = venderEn.cambio && !porGuardar && !ivaCambio && !fotoPorGuardar
   async function guardarSoloCanales() {
     setGuardandoCanales(true)
     const quedo = await venderEn.aplicar(productId!, { ...venderEn.envio(), alta: false, soloCanales: true })
@@ -580,7 +613,7 @@ export default function ProductId() {
             variant="default"
             size="sm"
             disabled={
-              !(form.formState.isDirty || ivaCambio || venderEn.cambio || fotoPorGuardar) ||
+              !(porGuardar || listaAMedias || ivaCambio || venderEn.cambio || fotoPorGuardar) ||
               saveProduct.isPending ||
               deleteImage.isPending || // una a la vez: si las respuestas se cruzan, la pantalla enseñaría otra foto
               guardandoCanales ||
@@ -732,6 +765,30 @@ export default function ProductId() {
                     </FormItem>
                   )}
                 />
+
+                {/* Alérgenos y etiquetas (hz:2cf27d4c:D1): son de cada producto, también de cada variante. */}
+                {(['allergens', 'tags'] as const).map(lista => {
+                  if (lista === 'allergens' && !conAlergenos) return null
+                  return (
+                    <FormField
+                      key={lista}
+                      control={form.control}
+                      name={lista}
+                      render={({ field }) => (
+                        <FormItem>
+                          <ListaDeTextosField
+                            label={t(`products.${lista}.label`)}
+                            help={t(`products.${lista}.help`)}
+                            placeholder={t(`products.${lista}.placeholder`)}
+                            value={field.value ?? []}
+                            onChange={valores => form.setValue(lista, valores, { shouldDirty: true })}
+                            onEscribiendo={setListaAMedias}
+                          />
+                        </FormItem>
+                      )}
+                    />
+                  )
+                })}
 
                 <FormField
                   control={form.control}

@@ -12,7 +12,7 @@ const fila = (extra: Partial<AdvancedCSVRow>): AdvancedCSVRow => ({
   category: 'Botanas',
   ...extra,
 })
-const productos = (rows: AdvancedCSVRow[], avanzado = false) => transformCSVData(rows, avanzado).flatMap(c => c.products)
+const productos = (rows: AdvancedCSVRow[]) => transformCSVData(rows).flatMap(c => c.products)
 
 describe('adivinarMapeo — Marca', () => {
   it('«Marca» (plantilla en español), «Brand» y «Vendor» (Shopify) van a la marca', () => {
@@ -39,7 +39,7 @@ describe('adivinarMapeo — Marca', () => {
 describe('transformCSVData — Marca', () => {
   it('viaja limpia, en básico y en avanzado', () => {
     expect(productos([fila({ brand: '  Sabritas   ' })])[0].brand).toBe('Sabritas')
-    expect(productos([fila({ brand: 'Coca  Cola' })], true)[0].brand).toBe('Coca Cola')
+    expect(productos([fila({ brand: 'Coca  Cola' })])[0].brand).toBe('Coca Cola')
   })
 
   it('celda vacía o sin columna: no viaja `brand` (la marca del producto no se toca)', () => {

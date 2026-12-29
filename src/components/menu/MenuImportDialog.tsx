@@ -22,9 +22,11 @@ import {
   remapData,
   SYSTEM_FIELDS,
   adivinarMapeo,
+  columnasSinImportar,
   CONTADORES_DE_FAMILIA,
   tieneFamilias,
   resumenDeTipos,
+  traeExistencias,
   type FilasDeFamiliaRechazadas,
   type ImportResult,
   type ParsedCategory,
@@ -158,6 +160,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
   const [columnMapping, setColumnMapping] = useState<Record<string, string>>({})
   const [resultado, setResultado] = useState<ImportStats | null>(null)
   const [tipos, setTipos] = useState<ReturnType<typeof resumenDeTipos> | null>(null)
+  const [conExistencias, setConExistencias] = useState(false)
 
   // Reset state when dialog closes
   useEffect(() => {
@@ -176,6 +179,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
         setColumnMapping({})
         setResultado(null)
         setTipos(null)
+        setConExistencias(false)
       }, 300) // Wait for dialog close animation
     }
   }, [open])
@@ -244,7 +248,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
       setRawHeaders(headers)
       setPreviewRows(data)
 
-      // Auto-guess mapping (exact key/label/alias first, then partial; one column per field)
+      // Auto-guess mapping (only known names; the rest is up to the person)
       setColumnMapping(adivinarMapeo(headers))
       setStep('mapping')
 
@@ -267,23 +271,21 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
     setIsValidating(true)
     try {
       // 1. Get all raw data
-      const rawData = await parseRawCSV(file, traducir)
+      const { data: rawData, filas } = await parseRawCSV(file, traducir)
 
       // 2. Remap data to our system fields
       const remappedData = remapData(rawData, columnMapping)
 
-      // 3. Detect if advanced based on mapped fields
-      const isAdvanced = !!(columnMapping['modifier_groups'] || columnMapping['modifiers'] || columnMapping['cost'])
-
-      // 4. Validate
-      const validation = validateCSV(remappedData, traducir)
+      // 3. Validate
+      const validation = validateCSV(remappedData, traducir, filas)
       setValidationErrors(validation.errors)
 
-      // 5. Transform
+      // 4. Transform
       if (validation.valid) {
-        const categories = transformCSVData(remappedData, isAdvanced)
+        const categories = transformCSVData(remappedData)
         setParsedData(categories)
         setTipos(resumenDeTipos(remappedData))
+        setConExistencias(traeExistencias(rawData))
         setStep('preview')
       } else {
         // Even if invalid, show errors in preview step
@@ -403,6 +405,8 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
       setIsImporting(false)
     }
   }, [venueId, parsedData, importMode, toast, t, onOpenChange, queryClient, handleMasterCatalogError])
+
+  const sinAsignar = columnasSinImportar(rawHeaders, columnMapping)
 
   // Calculate stats
   const totalProducts = parsedData.reduce((sum, cat) => sum + cat.products.length, 0)
@@ -558,7 +562,12 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
                <Alert className="bg-muted">
                 <AlertCircle className="h-4 w-4" />
                 <AlertDescription>
-                  {t('mapping.info', 'Review the mapping below. We tried to match your columns automatically.')}
+                  <p>{t('mapping.info')}</p>
+                  {sinAsignar.length > 0 && (
+                    <p className="mt-1 break-words" data-tour="menu-import-unassigned">
+                      {t('mapping.sinAsignar', { columnas: sinAsignar.join(', ') })}
+                    </p>
+                  )}
                 </AlertDescription>
               </Alert>
 
@@ -604,7 +613,8 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
                             <SelectItem value="ignore" className="text-muted-foreground italic">
                               {t('mapping.ignore', 'Don\'t import')}
                             </SelectItem>
-                             {rawHeaders.map(header => (
+                             {/* Una columna sin nombre (la coma de más que deja Excel) no se puede elegir: con el valor vacío, la pantalla tronaba. */}
+                             {rawHeaders.filter(Boolean).map(header => (
                                <SelectItem key={header} value={header}>{header}</SelectItem>
                              ))}
                           </SelectContent>
@@ -717,6 +727,12 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
                   </div>
 
                   {tipos && <AvisoDeTipos resumen={tipos} />}
+                  {conExistencias && (
+                    <Alert data-tour="menu-import-stock-ignored">
+                      <AlertCircle className="h-4 w-4" />
+                      <AlertDescription>{t('preview.sinExistencias')}</AlertDescription>
+                    </Alert>
+                  )}
 
                   {/* Import mode selection */}
                   <div className="space-y-4">

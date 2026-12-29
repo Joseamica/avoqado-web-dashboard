@@ -70,6 +70,7 @@
     "noShowRate": "% que no se presentó"
   },
   "actions": {
+    "create": "Crear",
     "newAppointment": "Cita",
     "newAppointment_mesa": "Reserva",
     "newReservation": "Nueva Reservación",
@@ -402,6 +403,7 @@
     }
   },
   "calendar": {
+    "create": "Crear",
     "title": "Calendario de Reservaciones",
     "views": {
       "day": "Día",
@@ -450,6 +452,7 @@
     "comingSoon": "Muy pronto"
   },
   "classSession": {
+    "autoEndTime": "Duración: {{duration}} min — Termina a las {{endTime}}",
     "createTitle": "Agendar clase",
     "newSession": "Nueva clase",
     "createSuccess": "Clase agendada exitosamente",
