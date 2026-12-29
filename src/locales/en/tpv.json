@@ -1278,7 +1278,7 @@
     "whoTitle": "Who can change it",
     "whoBody": "Administrators, owners and superadmin. Everyone else sees it without being able to change it.",
     "howTitle": "How people get in",
-    "howBody": "Each person with their own PIN: the system recognizes who they are and signs them in with their name and permissions. Without internet, only the person who has the session on that device.",
+    "howBody": "Each person with their own PIN: the system recognizes who they are and signs them in with their name and permissions. Without internet, anyone who had already signed in with their PIN on that device (app 2.25.88 or later; on earlier versions, only the person who has the session).",
     "savedOn": "Screen lock turned on",
     "savedOff": "Screen lock turned off",
     "savedMinutes": "Locks after {{minutes}}",

@@ -241,7 +241,7 @@ export default function PromotionSales() {
                   </div>
                 </div>
 
-                {/* Se muestra, no se esconde: la venta entró a precio de lista. */}
+                {/* Se muestra, no se esconde: el dueño revisa con qué precio entró. */}
                 {apiResponse.totals.needsReview > 0 && (
                   <div className="mt-4 flex items-start gap-2 rounded-lg border border-input bg-muted/40 px-3 py-2">
                     <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
