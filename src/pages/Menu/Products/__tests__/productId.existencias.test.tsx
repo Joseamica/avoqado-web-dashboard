@@ -139,18 +139,33 @@ it('🔴 con la ventana abierta, otra lectura no mueve la cuenta: el reconteo di
   expect(m.adjustStock.mock.calls[0][2]).toMatchObject({ quantity: 5, expectedStock: 20 })
 })
 
-it('🔴 si la página no se puede volver a leer, enseña la cantidad que contestó el SERVIDOR (Codex r1 #2)', async () => {
+it('🔴 si la página no se puede volver a leer, lo dice junto al número y no deja empezar otro ajuste con él (Codex r1 #2)', async () => {
   await abrir()
   m.adjustStock.mockImplementation(async () => {
-    m.getProduct.mockRejectedValue(new Error('Network Error'))
+    m.getProduct.mockRejectedValue({ response: { status: 400 } }) // un «no» claro: sin reintentos que esperar
     return { data: { success: true, data: { currentStock: 25 } } }
   })
   await userEvent.click(ajustar()!)
   await userEvent.type(screen.getByLabelText(/adjustStockDialog.adjustment/), '5')
   await userEvent.click(screen.getByRole('button', { name: 'products.actions.adjustStockDialog.save' }))
+  expect(await within(dato('currentStock')).findByRole('alert')).toHaveTextContent('loadFailure.partial')
+  expect(ajustar()).toBeDisabled()
+  m.getProduct.mockImplementation(async () => ({ ...guardado, inventory: { currentStock: '25', minimumStock: '3' } }))
+  await userEvent.click(within(dato('currentStock')).getByRole('button', { name: 'retry' }))
+  await waitFor(() => expect(dato('currentStock')).toHaveTextContent('25'))
+  expect(ajustar()).toBeEnabled()
+})
+
+it('la respuesta de un reintento es de cuando entró: no reemplaza lo que la página ya leyó (Codex r2 #1)', async () => {
+  await abrir()
+  await userEvent.click(ajustar()!)
+  await userEvent.type(screen.getByLabelText(/adjustStockDialog.adjustment/), '5')
+  guardado = { ...guardado, inventory: { currentStock: '23', minimumStock: '3' } } // entró (25) y luego se vendieron 2
+  await act(() => qc.invalidateQueries({ queryKey: ['product', 'v1', 'p1'] }))
+  m.adjustStock.mockResolvedValue({ data: { success: true, data: { currentStock: 25 } } })
+  await userEvent.click(screen.getByRole('button', { name: 'products.actions.adjustStockDialog.save' }))
   await waitFor(() => expect(m.toast).toHaveBeenCalled())
-  await waitFor(() => expect(m.getProduct).toHaveBeenCalledTimes(2))
-  expect(dato('currentStock')).toHaveTextContent('25')
+  expect(dato('currentStock')).toHaveTextContent('23')
 })
 
 it('apenas elegido «por cantidad», sin guardar, no enseña un número inventado ni deja ajustar: dice que se guarde primero', async () => {

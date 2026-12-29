@@ -7,7 +7,7 @@ import {
   IVA_QUERY_KEY,
   type BloqueoIva,
 } from '@/services/menu.service'
-import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { Actualizando, AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { PermissionGate } from '@/components/PermissionGate'
 import { existencia } from '@/lib/existencia'
 import { falloDeCarga } from '@/lib/falloDeCarga'
@@ -47,6 +47,8 @@ import {
   getTypeValidationRules,
   transformSkuToUppercase,
 } from '@/lib/validators/product'
+import { useConVieja } from '@/lib/lecturaVieja'
+import { leerConPlazoTotal } from '@/lib/reintentoSinPermiso'
 import type { Product } from '@/types'
 import { isCanonicalProductType, isLegacyProductType, PRODUCT_TYPES_EN_LA_FICHA, productTypeLabel } from '@/lib/product-types'
 import { AvisoAparatosIva } from '@/pages/Menu/Products/components/AvisoAparatosIva'
@@ -129,11 +131,15 @@ function Ficha() {
   const invalidarCatalogo = useInvalidarCatalogo()
 
   // Traemos la información del producto
-  const productQuery = useQuery({
-    queryKey: ['product', venueId, productId],
-    queryFn: () => getProduct(venueId!, productId!),
-    enabled: !!venueId && !!productId,
-  })
+  const productQuery = useConVieja(
+    useQuery({
+      queryKey: ['product', venueId, productId],
+      queryFn: leerConPlazoTotal(c => getProduct(venueId!, productId!, c)),
+      retry: false, // los reintentos y el tope de 30 s son de `leerConPlazoTotal`
+      enabled: !!venueId && !!productId,
+    }),
+    ['product', venueId, productId],
+  )
   const { data, isLoading, dataUpdatedAt } = productQuery
   // Una variante (talla/color): nombre, descripción, categoría, tipo, foto, IVA y extras son del padre — se ven, no se editan ni se mandan.
   const esVariante = !!data?.productGroupId
@@ -1165,8 +1171,11 @@ function Ficha() {
                           <div className="space-y-1">
                             <p className="text-sm font-medium">{t('products.detail.inventory.currentStock')}</p>
                             <p className="text-lg font-semibold">{existencia(Number(data.inventory?.currentStock ?? 0))}</p>
+                            {/* Tras un ajuste, este número espera a releerse: con el de antes no se empieza otro, y si no llega se dice. */}
+                            <Actualizando query={productQuery} />
+                            <AvisoDeCarga query={productQuery} hayDatos deUnRegistro />
                             <PermissionGate permission="menu:update">
-                              <Button type="button" variant="outline" size="sm" onClick={() => setAjustando(data)}>
+                              <Button type="button" variant="outline" size="sm" disabled={productQuery.vieja} onClick={() => setAjustando(data)}>
                                 {t('products.actions.adjustStock')}
                               </Button>
                             </PermissionGate>
