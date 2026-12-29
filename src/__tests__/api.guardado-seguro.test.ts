@@ -41,8 +41,8 @@ describe('`api` guarda seguro', () => {
     const urls = salieron.slice(1).map(c => new URL(c.url!, 'http://x').pathname)
     expect(urls).toEqual(Array(2).fill('/api/v1/dashboard/una-vez/venues/v1/products/p1'))
     const [uno, dos] = salieron.slice(1).map(c => AxiosHeaders.from(c.headers).get('Idempotency-Key'))
-    expect(uno).toMatch(/^envio_/)
-    expect(dos).toBe(`${uno}_sesion-a`)
+    expect(uno).toMatch(/^envio_[0-9a-f-]{32,36}_sesion-a$/) // con la persona que lo pidió, desde el primero
+    expect(dos).toBe(uno)
     expect(getConnectionStatus()).toMatchObject({ isServerReachable: false, pendiente: true })
     perder = false
     await vi.advanceTimersByTimeAsync(3000)
