@@ -396,7 +396,8 @@ export function DiscountWizard({ open, onOpenChange, venueId, editDiscount, onSu
             ...(editDiscount.scope === 'CUSTOMER_GROUP' && step2Data.scope !== 'CUSTOMER_GROUP' && { customerGroupId: null }),
             // Vaciar un campo lo quita: null, y los días []. Omitirlo dejaba el horario viejo con un «actualizado» (hz:3d4be3d8:D3).
             description: step1Data.description || null,
-            // En un 2×1, sin productos es «cualquiera».
+            // Sin productos elegidos es «todos»; en un 2×1, «cualquiera».
+            ...(step2Data.scope === 'ITEM' && { targetItemIds: cleanMultiSelect(step2Data.targetItemIds) ?? [] }),
             ...(step2Data.scope === 'QUANTITY' && {
               buyItemIds: cleanMultiSelect(step2Data.buyItemIds) ?? [],
               getItemIds: cleanMultiSelect(step2Data.getItemIds) ?? [],

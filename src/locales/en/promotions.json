@@ -195,6 +195,7 @@
         },
         "title": "Where is it applied by itself?",
         "help": "Where you don't turn it on, it isn't applied by itself.",
+        "allProducts": "With no products selected, it is applied by itself to all of them.",
         "none": "Nowhere",
         "reasons": {
           "APAGADO": "The discount is turned off.",

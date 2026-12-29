@@ -30,6 +30,7 @@ export function DondeSePoneSolo({ form, otrosPasos, guardado }: DondeSePoneSoloP
   const motivo = motivoNoEntraSolo({ ...guardado, ...valores, customerGroupId })
   // Uno apagado puede seguir marcado: entra solo cuando lo prendan.
   const impide = motivo !== null && motivo !== 'APAGADO'
+  const enTodos = valores.scope === 'ITEM' && !valores.targetItemIds?.length
 
   // Si una edición ya no lo permite, se apaga de verdad: al deshacerla no se vuelve a marcar sola.
   const sobra = impide && valores.autoApplyInPos === true
@@ -88,7 +89,9 @@ export function DondeSePoneSolo({ form, otrosPasos, guardado }: DondeSePoneSoloP
       {valores.autoApplyInPos !== undefined &&
         casilla(
           'autoApplyInPos',
-          impide ? t(`discounts.form.autoApply.reasons.${motivo}`) : t('discounts.form.hints.autoApplyInPos'),
+          impide
+            ? t(`discounts.form.autoApply.reasons.${motivo}`)
+            : `${t('discounts.form.hints.autoApplyInPos')}${enTodos ? ` ${t('discounts.form.autoApply.allProducts')}` : ''}`,
           impide,
           // La región ya está antes de que llegue la respuesta: así el lector de pantalla la anuncia.
           <div aria-live="polite">{valores.autoApplyInPos === true && !impide && <CajasQueYaLoHacen />}</div>,

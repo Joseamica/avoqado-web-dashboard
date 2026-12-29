@@ -48,6 +48,7 @@ i18n.use(initReactI18next).init({
 const campos = es.discounts.form.fields
 const ayuda = es.discounts.form.hints.autoApplyInPos
 const razones = es.discounts.form.autoApply.reasons
+const EN_TODOS = 'Sin productos elegidos, se pone solo en todos.'
 
 const pintar = (ui: ReactNode) =>
   render(
@@ -124,7 +125,7 @@ const guardarSinCambios = async () => {
   expect(svc.updateDiscount).not.toHaveBeenCalled()
 }
 
-/** La página de crear, ya con un descuento que la caja sí puede poner sola. */
+/** La página de crear, ya con un descuento que la caja sí puede poner sola (por productos, sin elegir ninguno). */
 const crearEnLaPagina = async () => {
   pintar(<DiscountForm />)
   escribir('name', 'Martes')
@@ -157,7 +158,7 @@ describe('«¿Dónde se pone solo?» al crear', () => {
 
   it('marcar «Caja» manda autoApplyInPos: true, sin prender la tienda en línea', async () => {
     await crearEnLaPagina()
-    expect(caja()).toHaveAccessibleDescription(ayuda)
+    expect(caja()).toHaveAccessibleDescription(`${ayuda} ${EN_TODOS}`)
     fireEvent.click(caja())
     guardarPagina()
     await waitFor(() => expect(svc.createDiscount).toHaveBeenCalled())
@@ -183,7 +184,7 @@ describe('«¿Dónde se pone solo?» al crear', () => {
 
     escribir('minPurchaseAmount', '')
     await waitFor(() => expect(caja()).toBeEnabled())
-    expect(caja()).toHaveAccessibleDescription(ayuda)
+    expect(caja()).toHaveAccessibleDescription(`${ayuda} ${EN_TODOS}`)
     expect(caja()).not.toBeChecked()
   })
 
@@ -526,6 +527,30 @@ describe('«Grupo de Clientes» pide elegir el grupo (asistente)', () => {
   })
 })
 
+const quitar = (...productos: string[]) => productos.forEach(p => fireEvent.click(screen.getByText(p).querySelector('button')!))
+
+// Lista vacía = todos los productos: hay que guardarlo, y decir que la caja lo pondrá sola en todos.
+describe('Productos elegidos y «Caja» (asistente)', () => {
+  it('vaciar la lista la guarda vacía', async () => {
+    await editar({ autoApplyInPos: true }, { enAlcance: () => quitar('p1') })
+    expect(await guardarEdicion()).toEqual({ targetItemIds: [] })
+  })
+
+  it('sin productos, «Caja» avisa que se pone solo en todos', async () => {
+    await editar({}, { enAlcance: () => quitar('p1') })
+    expect(caja()).toHaveAccessibleDescription(`${ayuda} ${EN_TODOS}`)
+  })
+
+  it.each([
+    ['con productos elegidos', {}, ayuda],
+    ['por categorías', { scope: 'CATEGORY' as const, targetItemIds: [], targetCategoryIds: ['c1'] }, ayuda],
+    ['sin productos, pero ya no se puede poner solo', { targetItemIds: [], hasActiveCoupon: true }, razones.CUPON],
+  ])('%s no lo dice', async (_caso, cambio, texto) => {
+    await editar(cambio)
+    expect(caja()).toHaveAccessibleDescription(texto)
+  })
+})
+
 // En un 2×1, una lista vacía es «cualquier producto»: vaciarla es un cambio de verdad.
 describe('Vaciar las listas de un «Compra X, Lleva Y» (asistente)', () => {
   const DOS_POR_UNO: Partial<Discount> = {
@@ -537,7 +562,6 @@ describe('Vaciar las listas de un «Compra X, Lleva Y» (asistente)', () => {
     buyItemIds: ['p1'],
     getItemIds: ['p2'],
   }
-  const quitar = (...productos: string[]) => productos.forEach(p => fireEvent.click(screen.getByText(p).querySelector('button')!))
 
   it.each([
     ['las dos', ['p1', 'p2'], { buyItemIds: [], getItemIds: [] }],
@@ -563,7 +587,7 @@ describe('Si el SERVIDOR la rechaza, lo dice junto a la casilla', () => {
     await crearEnLaPagina()
     fireEvent.click(caja())
     guardarPagina()
-    await waitFor(() => expect(caja()).toHaveAccessibleDescription(`${ayuda} ${mensaje}`))
+    await waitFor(() => expect(caja()).toHaveAccessibleDescription(`${ayuda} ${EN_TODOS} ${mensaje}`))
     expect(caja()).toBeChecked()
     expect(campo('name')).toHaveDisplayValue('Martes')
 
@@ -610,6 +634,6 @@ describe('Si el SERVIDOR la rechaza, lo dice junto a la casilla', () => {
     fireEvent.click(caja())
     guardarPagina()
     await waitFor(() => expect(svc.toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'Elige al menos una categoría' })))
-    expect(caja()).toHaveAccessibleDescription(ayuda)
+    expect(caja()).toHaveAccessibleDescription(`${ayuda} ${EN_TODOS}`)
   })
 })

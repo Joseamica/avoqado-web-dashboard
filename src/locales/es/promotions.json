@@ -195,6 +195,7 @@
         },
         "title": "¿Dónde se pone solo?",
         "help": "Donde no lo marques, no se pone solo.",
+        "allProducts": "Sin productos elegidos, se pone solo en todos.",
         "none": "En ningún lado",
         "reasons": {
           "APAGADO": "El descuento está apagado.",
