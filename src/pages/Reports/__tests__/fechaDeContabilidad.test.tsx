@@ -8,6 +8,8 @@ import type { ComponentType, ReactNode } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { PeriodLockCard } from '@/components/accounting/PeriodLockCard'
+
 import AccountingReports from '../AccountingReports'
 import AccountsPayable from '../AccountsPayable'
 import CashBasisVat from '../CashBasisVat'
@@ -32,14 +34,15 @@ vi.mock('@/hooks/use-tier-feature-access', () => ({ useTierFeatureAccess: () => 
 vi.mock('@/components/billing/FeatureGate', () => ({ FeatureGate: ({ children }: { children: ReactNode }) => <>{children}</> }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: m.t, i18n: { language: 'es' } }) }))
 
-const abrir = (Pantalla: ComponentType) =>
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter>
-        <Pantalla />
-      </MemoryRouter>
-    </QueryClientProvider>,
-  )
+const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+const conMarco = (Pantalla: ComponentType) => (
+  <QueryClientProvider client={cliente}>
+    <MemoryRouter>
+      <Pantalla />
+    </MemoryRouter>
+  </QueryClientProvider>
+)
+const abrir = (Pantalla: ComponentType) => render(conMarco(Pantalla))
 const campo = (selector: string) =>
   waitFor(() => expect(document.querySelector(selector)).not.toBeNull()).then(() => document.querySelector(selector))
 
@@ -53,6 +56,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  cliente.clear()
   vi.useRealTimers()
 })
 
@@ -140,6 +144,21 @@ describe.each([
     fireEvent.change(await screen.findByPlaceholderText('periodLock.reasonPh'), { target: { value: 'Declaración presentada' } })
     expect(screen.getByPlaceholderText('periodLock.reasonPh')).toHaveValue('Declaración presentada')
     expect(document.querySelector('[data-tour="period-lock-month"]')).toHaveValue('2026-12')
+  })
+
+  it('antes de tocar «Cerrar», el mes sigue al día del negocio; uno elegido a mano se respeta (Codex r3 #1)', async () => {
+    const mes = () => document.querySelector('[data-tour="period-lock-month"]') as HTMLInputElement
+    conLibro()
+    m.zona = 'Asia/Tokyo' // la sesión todavía trae la zona anterior: allá ya es enero
+    const { rerender } = abrir(PeriodLockCard)
+    expect(mes()).toHaveValue('2027-01')
+    m.zona = zona
+    rerender(conMarco(PeriodLockCard))
+    expect(mes()).toHaveValue('2026-12')
+    fireEvent.change(mes(), { target: { value: '2026-10' } })
+    m.zona = 'Asia/Tokyo'
+    rerender(conMarco(PeriodLockCard))
+    expect(mes()).toHaveValue('2026-10')
   })
 
   it('un activo nuevo y la baja de uno traen la fecha de hoy', async () => {

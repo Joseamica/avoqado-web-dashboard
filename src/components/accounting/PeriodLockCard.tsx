@@ -38,8 +38,9 @@ export function PeriodLockCard({ enabled = true }: PeriodLockCardProps) {
   const closeMutation = useClosePeriod()
   const reopenMutation = useReopenPeriod()
 
-  // Se fija al abrir: si se recalculara, a medianoche cambiaría el mes con la confirmación abierta.
-  const [period, setPeriod] = useState(() => mesFiscal(venue?.timezone))
+  // Sigue al mes del negocio hasta que se elige uno o se abre la confirmación: ahí se queda, aunque pase la medianoche.
+  const [elegido, setPeriod] = useState<string | null>(null)
+  const period = elegido ?? mesFiscal(venue?.timezone)
   // Cada mes y cada acción (cerrar o reabrir) tiene su motivo: no pasa de uno a otro ni se pierde al cambiar.
   const [motivos, setMotivos] = useState<Record<string, string>>({})
 
@@ -90,7 +91,7 @@ export function PeriodLockCard({ enabled = true }: PeriodLockCardProps) {
           <PermissionGate permission="accounting:manage">
             <AlertDialog>
               <AlertDialogTrigger asChild>
-                <Button size="sm" variant={isClosed ? 'outline' : 'default'} disabled={pending || !period} data-tour="period-lock-action">
+                <Button size="sm" variant={isClosed ? 'outline' : 'default'} disabled={pending || !period} onClick={() => setPeriod(period)} data-tour="period-lock-action">
                   {isClosed ? t('periodLock.reopen') : t('periodLock.close')}
                 </Button>
               </AlertDialogTrigger>
