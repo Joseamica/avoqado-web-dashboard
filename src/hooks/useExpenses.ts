@@ -90,9 +90,12 @@ export function useGenerateExpensePolicies() {
 
   return useMutation({
     mutationFn: (period?: string) => generateExpensePolicies(venueId!, period),
-    onSuccess: r => {
+    // También con error: unas pólizas pudieron salir y otras no.
+    onSettled: () => {
       queryClient.invalidateQueries({ queryKey: expenseKeys.all })
       queryClient.invalidateQueries({ queryKey: ['journal'] })
+    },
+    onSuccess: r => {
       if (r.missingMappings.length > 0) {
         toast({ title: t('expenses.toast.generateMapping'), description: r.missingMappings.join(', '), variant: 'destructive' })
       } else if (r.posted === 0) {
