@@ -61,7 +61,10 @@
     "cancel": "Annuler"
   },
   "reservationBusyError": "Ce créneau est bloqué par un événement du calendrier connecté. Choisissez un autre horaire.",
-  "askAdmin": "Demandez à un administrateur ou au propriétaire de le faire.",
+  "askAdmin": {
+    "disconnect": "Pour le déconnecter, demandez à un administrateur ou au propriétaire.",
+    "retry": "Demandez à un administrateur ou au propriétaire de réessayer."
+  },
   "overlay": {
     "toggle": "Afficher les blocages Google",
     "busyLabel": "Occupé",

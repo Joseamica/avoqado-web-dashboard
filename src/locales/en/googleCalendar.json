@@ -61,7 +61,10 @@
     "cancel": "Cancel"
   },
   "reservationBusyError": "This time slot is blocked by an event on the connected calendar. Pick a different time.",
-  "askAdmin": "Ask an admin or the owner to do it.",
+  "askAdmin": {
+    "disconnect": "To disconnect it, ask an admin or the owner.",
+    "retry": "Ask an admin or the owner to retry it."
+  },
   "overlay": {
     "toggle": "Show Google blocks",
     "busyLabel": "Busy",

@@ -61,7 +61,10 @@
     "cancel": "Cancelar"
   },
   "reservationBusyError": "Este horario está bloqueado por un evento del calendario conectado. Elige otro horario.",
-  "askAdmin": "Pídele a un administrador o al dueño que lo haga.",
+  "askAdmin": {
+    "disconnect": "Para desconectarlo, pídeselo a un administrador o al dueño.",
+    "retry": "Pídele a un administrador o al dueño que lo reintente."
+  },
   "overlay": {
     "toggle": "Mostrar bloqueos de Google",
     "busyLabel": "Ocupado",

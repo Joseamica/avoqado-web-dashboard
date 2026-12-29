@@ -296,7 +296,7 @@ export function GoogleCalendarConnectionCard({
                     {t('actions.disconnect')}
                   </Button>
                 ) : (
-                  <p className="text-sm text-muted-foreground">{t('askAdmin')}</p>
+                  <p className="text-sm text-muted-foreground">{t('askAdmin.disconnect')}</p>
                 )}
                 {showReconnect && (
                   <PermissionGate permission={requiredPermission}>

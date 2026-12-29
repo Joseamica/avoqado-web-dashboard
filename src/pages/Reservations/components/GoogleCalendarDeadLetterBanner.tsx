@@ -271,7 +271,7 @@ function DeadLetterModal({
                         <TableCell className="text-right">
                           <PermissionGate
                             permission="calendar:manage_venue"
-                            fallback={<span className="text-xs text-muted-foreground">{t('askAdmin')}</span>}
+                            fallback={<span className="text-xs text-muted-foreground">{t('askAdmin.retry')}</span>}
                           >
                             <Button
                               type="button"

@@ -79,7 +79,7 @@ describe('Google Calendar', () => {
     m.sin = ['calendar:manage_venue']
     tarjeta('venue', 'calendar:manage_venue')
     expect(screen.queryByText('actions.disconnect')).toBeNull()
-    expect(screen.getByText('askAdmin')).toBeInTheDocument()
+    expect(screen.getByText('askAdmin.disconnect')).toBeInTheDocument()
   })
 
   it('quien lo administra sí, y el personal propio siempre se puede quitar', () => {
@@ -91,8 +91,8 @@ describe('Google Calendar', () => {
   })
 
   it.each([
-    [['calendar:manage_venue'], 'askAdmin', 'deadLetter.actions.retry'],
-    [[], 'deadLetter.actions.retry', 'askAdmin'],
+    [['calendar:manage_venue'], 'askAdmin.retry', 'deadLetter.actions.retry'],
+    [[], 'deadLetter.actions.retry', 'askAdmin.retry'],
   ])('🔴 sincronizaciones fallidas, sin %j: sale «%s» y no «%s»', async (sin, sale, no) => {
     m.sin = sin
     pintar(<GoogleCalendarDeadLetterBanner venueId="v1" />)
