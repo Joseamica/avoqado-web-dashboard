@@ -16,6 +16,7 @@ import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useImageUploader } from '@/hooks/use-image-uploader'
 import { useToast } from '@/hooks/use-toast'
@@ -171,6 +172,7 @@ export function BundleEditor({ open, onClose, venueId, editPromotion, onSaved }:
         </Button>
       }
     >
+      <NoCerrarMientras guarda={saveMutation.isPending} />
       <div className="mx-auto max-w-3xl space-y-6 p-6">
         {/* ── Básicos ─────────────────────────────────────────────── */}
         <section className="rounded-2xl border border-border/50 bg-card p-6 space-y-4" data-tour="bundle-basics">

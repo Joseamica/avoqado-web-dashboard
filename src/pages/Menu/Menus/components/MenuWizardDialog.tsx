@@ -19,6 +19,7 @@ import { Card as CardShadcn, CardContent as CardContentShadcn } from '@/componen
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { DondeSeUsaField } from './DondeSeUsaField'
 
 interface MenuWizardDialogProps {
@@ -242,6 +243,7 @@ export function MenuWizardDialog({ open, onOpenChange, onSuccess, defaults }: Me
   return (
     <Dialog open={open} onOpenChange={open => !open && handleClose()}>
       <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+        <NoCerrarMientras guarda={createMenuMutation.isPending} />
         <DialogHeader>
           <DialogTitle>{t('createMenu.title')}</DialogTitle>
           <DialogDescription>{t('wizard.subtitle')}</DialogDescription>

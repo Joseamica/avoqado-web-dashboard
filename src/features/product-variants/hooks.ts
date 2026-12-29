@@ -1,5 +1,7 @@
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query'
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
+import { invalidarLecturas, useConVieja } from '@/lib/lecturaVieja'
+import { leerConPlazoTotal } from '@/lib/reintentoSinPermiso'
 import * as svc from '@/services/productGroups.service'
 import type { Paged } from '@/types/productGroup'
 import { productGroupKeys } from './queryKeys'
@@ -72,14 +74,19 @@ export function useShopifyProposals(venueId: string | null | undefined, enabled:
 }
 
 export function useOptionLibrary(venueId: string | null | undefined, enabled: boolean) {
-  return useInfiniteQuery({
-    queryKey: productGroupKeys.optionLibrary(venueId ?? ''),
-    queryFn: ({ pageParam }) => svc.listOptionLibrary(venueId!, { page: pageParam, pageSize: 25 }),
-    initialPageParam: 1,
-    getNextPageParam: siguiente,
-    enabled: !!venueId && enabled,
-    ...CONSULTA,
-  })
+  const queryKey = productGroupKeys.optionLibrary(venueId ?? '')
+  return useConVieja(
+    useInfiniteQuery({
+      queryKey,
+      queryFn: ({ pageParam, signal }) => leerConPlazoTotal(c => svc.listOptionLibrary(venueId!, { page: pageParam, pageSize: 25 }, c))({ signal }),
+      initialPageParam: 1,
+      getNextPageParam: siguiente,
+      enabled: !!venueId && enabled,
+      ...CONSULTA,
+      retry: false, // los reintentos y el tope de 30 s son de `leerConPlazoTotal`
+    }),
+    queryKey,
+  )
 }
 
 /**
@@ -101,7 +108,24 @@ export const lectoresDelCatalogo = (venueId: string) => [
 export function useInvalidarCatalogo() {
   const qc = useQueryClient()
   return useCallback(
-    (venueId: string) => Promise.all(lectoresDelCatalogo(venueId).map(queryKey => qc.invalidateQueries({ queryKey }))),
+    (venueId: string) => Promise.all(lectoresDelCatalogo(venueId).map(queryKey => invalidarLecturas(qc, { queryKey }))),
     [qc],
   )
+}
+
+/**
+ * Agrupar es de lo poco que NO se cierra en cuanto guardó: espera a que la lista de atrás ya enseñe la familia, tarde lo que tarde. Cerrarla antes, con
+ * la lista vieja a la vista, dejaba volver a elegir los mismos productos (hz:fefe1a4f:D4, Codex código r11 a r17). A los 30 s da `salir`, para no
+ * encerrar a nadie: la ventana dice que ya quedó (`YaQuedo`) y quien la cierra sigue igual que si la lista hubiera llegado.
+ */
+export function useEsperarCatalogo(venueId: string) {
+  const invalidar = useInvalidarCatalogo()
+  const [salir, setSalir] = useState<(() => void) | null>(null)
+  const esperar = useCallback(async () => {
+    let reloj: ReturnType<typeof setTimeout> | undefined
+    const laCierran = new Promise<void>(cerrar => (reloj = setTimeout(() => setSalir(() => cerrar), 30_000)))
+    await Promise.race([invalidar(venueId), laCierran])
+    clearTimeout(reloj)
+  }, [venueId, invalidar])
+  return { esperar, salir }
 }

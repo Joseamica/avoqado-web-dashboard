@@ -12,6 +12,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { Actualizando, AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAccess } from '@/hooks/use-access'
@@ -125,7 +126,8 @@ export function LiquidarDialog({ classVenueId, sessionId, clase, desde = 'lista'
   // Si la fila liquidada ya no está, al encabezado de la sección; si la sección también se fue, al del periodo (o, en la
   // tarjeta, a su título).
   const foco = useFocoDeVuelta(desde === 'lista' ? `#${ID_DIFERENCIAS}` : undefined)
-  const { data: p, isLoading, isFetching, isError, error, isPaused, refetch } = useClassDifference(classVenueId, sessionId, true)
+  const vistaPrevia = useClassDifference(classVenueId, sessionId, true)
+  const { data: p, isLoading, isFetching, isError, error, isPaused, refetch } = vistaPrevia
   const liquidar = useSettleDifference(classVenueId, sessionId)
   // Nace al ABRIR, no con la clase: con la misma clave, el server respondería «ya liquidada» con las líneas viejas y no
   // pagaría una diferencia nueva de la misma clase.
@@ -147,7 +149,8 @@ export function LiquidarDialog({ classVenueId, sessionId, clase, desde = 'lista'
   const ampliar = !!p && (!p.sedeEnDestino || sedeSalio)
   const destino = p ? nombrePeriodo(p.destino, periodicidadDe(p.destino)) : ''
   const origen = p?.periodoOrigen ? nombrePeriodo(p.periodoOrigen, periodicidadDe(p.periodoOrigen)) : ''
-  const listo = !!p?.periodoOrigen && !bloqueada && conMonto.length > 0 && !isFetching && !enviando
+  // `vieja`: se ajustó la clase y estos montos son de antes (hz:fefe1a4f:D4).
+  const listo = !!p?.periodoOrigen && !bloqueada && conMonto.length > 0 && !isFetching && !vistaPrevia.vieja && !enviando
   const cabecera = filas[0] ?? clase
   const mensajeError = (error as ErrorApi | null)?.response?.data?.message
 
@@ -308,6 +311,8 @@ export function LiquidarDialog({ classVenueId, sessionId, clase, desde = 'lista'
           </AlertDialogDescription>
         </AlertDialogHeader>
         {contenido()}
+        <Actualizando query={vistaPrevia} />
+        {p && vistaPrevia.vieja && <AvisoDeCarga query={vistaPrevia} hayDatos />}
         {liquidar.isPaused && <AvisoSinConexion texto={t('offline.willSendSettle')} dataTour="staffpay-settle-offline" />}
         <AlertDialogFooter>
           {/* En pausa (sin red) cancelar es seguro: la petición no ha salido y se quita de la cola (C5). */}

@@ -25,6 +25,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { Textarea } from '@/components/ui/textarea'
 import { Switch } from '@/components/ui/switch'
 import {
@@ -448,6 +449,7 @@ function CustomerGroupForm({ venueId, group, onSuccess }: CustomerGroupFormProps
 
   return (
     <form onSubmit={handleSubmit(formData => saveMutation.mutate(formData))} className="space-y-4">
+      <NoCerrarMientras guarda={isPending} />
       <div className="space-y-2">
         <Label htmlFor="name">{t('groups.form.fields.name')} *</Label>
         <Input id="name" placeholder={t('groups.form.placeholders.name')} {...register('name')} />

@@ -20,7 +20,7 @@ import { useSocket } from '@/context/SocketContext'
 import { contrasenaNuevaZod, CONTRASENA_MIN } from '@/lib/contrasenaNueva'
 import { EmailMismatchWarning } from './Auth/components/EmailMismatchWarning'
 import { DirectAcceptInvitation } from './Auth/components/DirectAcceptInvitation'
-import api from '@/api'
+import api, { guardados } from '@/api'
 import { authService, type AuthStatusResponse } from '@/services/auth.service'
 import { descartarIntentoDeAltaGoogle } from '@/lib/googleSignupIntent'
 import { PIN_DE_8_MOTIVO, motivoPinInvalido, soloDigitosDePin } from '@/utils/pin'
@@ -416,6 +416,7 @@ export default function InviteAccept() {
     })
 
     // Clear auth state manually (same as logout() but without navigation)
+    guardados.cerroSesion()
     localStorage.removeItem('authToken')
     localStorage.removeItem('refreshToken')
     localStorage.removeItem('user')

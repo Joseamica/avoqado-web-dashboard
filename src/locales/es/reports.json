@@ -445,6 +445,8 @@
       "successDesc": "La orden {{order}} ha sido marcada como pagada",
       "errorTitle": "Error",
       "errorDesc": "Error al liquidar la orden",
+      "uncertainTitle": "No sabemos si se liquidó",
+      "uncertainDesc": "Vuelve a intentar: si ya estaba liquidada, no se registra otra vez.",
       "dialogTitle": "Liquidar Orden",
       "dialogDesc": "Marcar la orden {{order}} como pagada",
       "customer": "Cliente",

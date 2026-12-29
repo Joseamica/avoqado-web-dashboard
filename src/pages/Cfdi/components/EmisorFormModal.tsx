@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input'
 import { SearchableSelect } from '@/components/ui/searchable-select'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useUpsertEmisor } from '@/hooks/use-cfdi'
 import { textoDelServidor } from '@/utils/apiError'
 import type { Emisor, GlobalPeriodicity } from '@/services/cfdi.service'
@@ -167,6 +168,7 @@ export function EmisorFormModal({ open, onClose, emisor, comerciosLigados = 0, v
         </Button>
       }
     >
+      <NoCerrarMientras guarda={upsertMutation.isPending} />
       <div className="mx-auto max-w-2xl p-6">
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">

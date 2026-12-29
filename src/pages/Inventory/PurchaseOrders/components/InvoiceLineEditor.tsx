@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { getRawMaterialPresentations } from '@/services/inventory.service'
 import { purchaseOrderInvoiceService, type InvoiceCatalogItem, type PurchaseOrderInvoiceLine } from '@/services/purchaseOrderInvoice.service'
 import { useDebounce } from '@/hooks/useDebounce'
@@ -55,6 +56,7 @@ export function InvoiceLineEditor({ venueId, invoiceId, line, onClose }: { venue
   }, onError: (error: any) => toast({ title: t('invoices.toasts.errorTitle'), description: error?.response?.data?.message, variant: 'destructive' }) })
   return <FullScreenModal open onClose={onClose} title={t('invoices.receipt.identify')} contentClassName="bg-muted/30"
     actions={<Button disabled={!target || (!unit && !presentation) || yaNoExiste || (!!elegida && !cabe(elegida)) || save.isPending} onClick={() => save.mutate()} data-tour="invoice-line-save">{t('invoices.lines.confirm')}</Button>}>
+    <NoCerrarMientras guarda={save.isPending} />
     <div className="mx-auto w-full max-w-3xl p-6 space-y-5">
       <section className="rounded-2xl border border-input bg-card p-6 space-y-4" data-tour="invoice-line-article">
         <p className="font-medium">{line.descripcion}</p>

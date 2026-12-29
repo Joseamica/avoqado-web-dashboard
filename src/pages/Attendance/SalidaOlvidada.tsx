@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import { attendanceService, type TimeEntry } from '@/services/attendance.service'
 
@@ -92,6 +93,7 @@ export function CorregirSalidaOlvidada({ entry, venueId, venueTimezone, staffNam
       </Button>
       <Dialog open={abierto} onOpenChange={setAbierto}>
         <DialogContent>
+          <NoCerrarMientras guarda={guardar.isPending} />
           <DialogHeader>
             <DialogTitle>{t('forgotten.dialogTitle', { name: staffName })}</DialogTitle>
             <DialogDescription>{t('forgotten.dialogDesc')}</DialogDescription>

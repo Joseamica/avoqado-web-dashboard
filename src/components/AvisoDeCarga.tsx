@@ -1,8 +1,11 @@
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { SummaryQueryBoundary } from '@/components/SummaryQueryBoundary'
 import { esNoEncontrado, falloDeCarga, reintentarCarga, reintentarSirve, type EstadoDeCarga } from '@/lib/falloDeCarga'
 import { esSinPermiso } from '@/lib/reintentoSinPermiso'
+import { cn } from '@/lib/utils'
 
 /** «Reintentar» para un aviso con texto propio. Reintentar no arregla un 403 ni un 404: ahí no sale. */
 export function BotonReintentar({ query, className }: { query: EstadoDeCarga; className?: string }) {
@@ -13,6 +16,43 @@ export function BotonReintentar({ query, className }: { query: EstadoDeCarga; cl
       {t('retry')}
     </Button>
   )
+}
+
+/**
+ * Tras guardar, los botones que parten de lo que se ve esperan a que se relea: si tarda, se dice por qué. Una relectura rápida no parpadea. Si falló o no
+ * hay red, lo dice `AvisoDeCarga`: entre los dos, lo que está apagado siempre dice por qué. Una que va en camino no se ofrece cortar: se rinde sola.
+ * `flotante`: encima de una lista larga (como hijo directo de su contenedor), pegado arriba sin moverla: quien guardó en la fila 55 no ve el encabezado.
+ * A 64 px: debajo de las pestañas del Menú y del encabezado de las ventanas, que si no lo tapan. En el celular va abajo:
+ * arriba salen «Guardado» y los demás avisos, hasta dos a la vez. Lo que queda debajo se puede tocar.
+ */
+export function Actualizando({ query, className, flotante }: { query: EstadoDeCarga; className?: string; flotante?: boolean }) {
+  const { t } = useTranslation('common')
+  const esperando = !!query.vieja && !falloDeCarga(query)
+  const [tarda, setTarda] = useState(false)
+  useEffect(() => {
+    if (!esperando) return
+    const reloj = setTimeout(() => setTarda(true), 800)
+    return () => {
+      clearTimeout(reloj)
+      setTarda(false)
+    }
+  }, [esperando])
+  if (!esperando || !tarda) return null
+  const aviso = (
+    <div
+      role="status"
+      className={cn(
+        'flex items-center gap-2 text-sm text-muted-foreground',
+        flotante && 'rounded-full border border-input bg-background px-4 py-2 shadow-sm',
+        className,
+      )}
+    >
+      <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+      {t('updating')}
+      {!query.isFetching && <BotonReintentar query={query} />}
+    </div>
+  )
+  return flotante ? <div className="pointer-events-none sticky top-16 z-10 m-0! flex h-0 items-start justify-center max-sm:fixed max-sm:inset-x-0 max-sm:top-auto max-sm:bottom-20 max-sm:items-end [&_button]:pointer-events-auto">{aviso}</div> : aviso
 }
 
 /**

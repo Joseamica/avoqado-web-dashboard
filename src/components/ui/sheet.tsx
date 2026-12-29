@@ -7,13 +7,14 @@ import { X } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import { useTranslation } from 'react-i18next'
+import { CerrarVentana, RaizDeVentana } from './no-cerrar-mientras'
 import { VisuallyHidden } from './visually-hidden'
 
-const Sheet = SheetPrimitive.Root
+const Sheet = RaizDeVentana
 
 const SheetTrigger = SheetPrimitive.Trigger
 
-const SheetClose = SheetPrimitive.Close
+const SheetClose = CerrarVentana
 
 const SheetPortal = SheetPrimitive.Portal
 
@@ -70,10 +71,10 @@ const SheetContent = React.forwardRef<React.ElementRef<typeof SheetPrimitive.Con
               <SheetTitle>{t('common:sheet_title_default')}</SheetTitle>
             </VisuallyHidden>
           )}
-          <SheetPrimitive.Close className="absolute right-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-hidden focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-accent">
+          <SheetClose className="absolute right-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-hidden focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none disabled:opacity-30 data-[state=open]:bg-accent">
             <X className="w-4 h-4" />
             <span className="sr-only">{t('common:close')}</span>
-          </SheetPrimitive.Close>
+          </SheetClose>
           {children}
         </SheetPrimitive.Content>
       </SheetPortal>

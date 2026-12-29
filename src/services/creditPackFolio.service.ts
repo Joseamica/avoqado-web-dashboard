@@ -1,4 +1,5 @@
 import api from '@/api'
+import { PLAZO_CON_LLAVE } from '@/lib/respuestaDudosa'
 
 /**
  * El paquete de clases vendido en la tienda es un renglón del folio y su dinero está apartado: sólo «Devolver paquete» lo devuelve
@@ -115,7 +116,7 @@ export async function devolverPaquete(
   orderItemId: string,
   body: DevolverPaqueteBody,
 ): Promise<{ refundPaymentId: string; paquete: PaqueteDelFolio }> {
-  return (await api.post(`${base(venueId, orderId)}/${orderItemId}/refund`, body)).data
+  return (await api.post(`${base(venueId, orderId)}/${orderItemId}/refund`, body, PLAZO_CON_LLAVE)).data
 }
 
 /** Las devoluciones que dejó la captura (`refundPaymentIds`); un SERVIDOR anterior pudo no mandarlas. */
@@ -126,7 +127,7 @@ export async function registrarDevolucionPorFuera(
   orderId: string,
   body: DevolucionPorFueraBody,
 ): Promise<CapturaPorFuera> {
-  return (await api.post(`${base(venueId, orderId)}/external-refund`, body)).data
+  return (await api.post(`${base(venueId, orderId)}/external-refund`, body, PLAZO_CON_LLAVE)).data
 }
 
 export async function retirarPaquete(
@@ -135,7 +136,7 @@ export async function retirarPaquete(
   orderItemId: string,
   body: RetirarPaqueteBody,
 ): Promise<ResultadoDelCaso> {
-  return (await api.post(`${base(venueId, orderId)}/${orderItemId}/retire`, body)).data
+  return (await api.post(`${base(venueId, orderId)}/${orderItemId}/retire`, body, PLAZO_CON_LLAVE)).data
 }
 
 export async function absorberFaltante(
@@ -143,7 +144,7 @@ export async function absorberFaltante(
   orderId: string,
   body: { idempotencyKey: string; faltanteVistoCents: number },
 ): Promise<ResultadoDelCaso> {
-  return (await api.post(`${base(venueId, orderId)}/absorb`, body)).data
+  return (await api.post(`${base(venueId, orderId)}/absorb`, body, PLAZO_CON_LLAVE)).data
 }
 
 export async function quitarAvisoDelPaquete(venueId: string, orderId: string, noticeId: string): Promise<unknown> {

@@ -32,6 +32,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Switch } from '@/components/ui/switch'
 import { Badge } from '@/components/ui/badge'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import {
   ecommerceMerchantAPI,
@@ -1241,6 +1242,7 @@ export function EcommerceMerchantWizard({ open, onClose, venueId, merchant }: Pr
 
   return (
     <FullScreenModal open={open} onClose={onClose} title={title} actions={renderHeaderAction()} contentClassName="bg-muted/30">
+      <NoCerrarMientras guarda={createMutation.isPending || updateMutation.isPending || stripeOnboardMutation.isPending} />
       <div className="px-4 py-8 md:px-8">{renderBody()}</div>
     </FullScreenModal>
   )

@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { SearchCombobox, type SearchComboboxItem } from '@/components/search-combobox'
 import { Loader2, Search, Smartphone, AlertCircle, X } from 'lucide-react'
 import { useToast } from '@/hooks/use-toast'
@@ -143,6 +144,7 @@ export const OrgTerminalDialog: React.FC<OrgTerminalDialogProps> = ({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[600px] bg-background max-h-[90vh] overflow-y-auto">
+        <NoCerrarMientras guarda={loading} />
         <form onSubmit={handleSubmit}>
           <DialogHeader>
             <div className="flex items-center gap-2">

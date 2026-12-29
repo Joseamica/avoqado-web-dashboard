@@ -25,6 +25,7 @@ import {
 } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import customerService from '@/services/customer.service'
 import marketingService from '@/services/marketing.service'
@@ -225,6 +226,7 @@ export default function CustomerForm({ venueId, customer, groups, onSuccess }: C
 
 	return (
 		<form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+			<NoCerrarMientras guarda={isPending} />
 			<div className="grid grid-cols-2 gap-4">
 				<div className="space-y-2">
 					<Label htmlFor="firstName">{t('form.fields.firstName')} *</Label>
@@ -293,6 +295,7 @@ export default function CustomerForm({ venueId, customer, groups, onSuccess }: C
 					<Label htmlFor="customerGroupId">{t('form.fields.group')}</Label>
 					<Select
 						value={watchedGroupId || ''}
+						disabled={isPending}
 						onValueChange={(value) => setValue('customerGroupId', value === 'none' ? '' : value)}
 					>
 						<SelectTrigger>
@@ -379,6 +382,7 @@ export default function CustomerForm({ venueId, customer, groups, onSuccess }: C
 								<button
 									type="button"
 									className="text-primary underline hover:no-underline"
+									disabled={isPending}
 									onClick={() => setShowPrivacyNoticeModal(true)}
 								>
 									{t('form.consentNeedsNoticeLink')}
@@ -407,6 +411,7 @@ export default function CustomerForm({ venueId, customer, groups, onSuccess }: C
 			{/* Create Group Dialog */}
 			<Dialog open={showCreateGroupDialog} onOpenChange={setShowCreateGroupDialog}>
 				<DialogContent className="max-w-md">
+					<NoCerrarMientras guarda={createGroupMutation.isPending} />
 					<DialogHeader>
 						<DialogTitle>{t('groups.form.createTitle')}</DialogTitle>
 						<DialogDescription>{t('groups.subtitle')}</DialogDescription>
@@ -464,6 +469,7 @@ export default function CustomerForm({ venueId, customer, groups, onSuccess }: C
 								type="button"
 								variant="outline"
 								onClick={() => setShowCreateGroupDialog(false)}
+								disabled={createGroupMutation.isPending}
 							>
 								{tCommon('cancel')}
 							</Button>

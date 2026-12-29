@@ -7,6 +7,7 @@ import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import { textoDelServidor } from '@/utils/apiError'
 import { useRoleConfig } from '@/hooks/use-role-config'
@@ -107,6 +108,7 @@ export function PuestoDialog({ open, datos, onClose }: Props) {
         </Button>
       }
     >
+      <NoCerrarMientras guarda={guardando && !enPausa} />
       <form
         className="mx-auto max-w-xl space-y-4 p-6"
         onSubmit={e => {

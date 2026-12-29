@@ -23,6 +23,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useAccess } from '@/hooks/use-access'
 import { useToast } from '@/hooks/use-toast'
 import { useTerminology } from '@/hooks/use-terminology'
@@ -247,6 +248,7 @@ function StationFormModal({
         </Button>
       }
     >
+      <NoCerrarMientras guarda={mutation.isPending} />
       <form id={FORM_ID} onSubmit={handleSubmit(values => mutation.mutate(values))} className="mx-auto max-w-xl space-y-6 p-4 md:p-6">
         <div className="space-y-5 rounded-2xl border border-border/50 bg-card p-6">
           <div className="space-y-2">

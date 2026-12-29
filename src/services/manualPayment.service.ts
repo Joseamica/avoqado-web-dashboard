@@ -1,4 +1,5 @@
 import api from '@/api'
+import { PLAZO_CON_LLAVE } from '@/lib/respuestaDudosa'
 
 // These must match the Prisma enums exactly (backend validates via z.nativeEnum).
 // See avoqado-server/prisma/schema.prisma — `enum PaymentMethod` and `enum PaymentSource`.
@@ -46,6 +47,7 @@ export const manualPaymentService = {
     const res = await api.post<{ success: boolean; data: ManualPaymentResult }>(
       `/api/v1/dashboard/venues/${venueId}/payments/manual`,
       input,
+      input.idempotencyKey ? PLAZO_CON_LLAVE : undefined,
     )
     return res.data.data
   },
