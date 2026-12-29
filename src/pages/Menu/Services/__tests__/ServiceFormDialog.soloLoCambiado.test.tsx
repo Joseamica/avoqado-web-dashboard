@@ -7,11 +7,12 @@ import { ServiceFormDialog } from '../ServiceFormDialog'
 const m = vi.hoisted(() => ({
   get: vi.fn(),
   put: vi.fn(),
+  post: vi.fn(),
   toast: vi.fn(),
   cerrar: vi.fn(),
   t: (k: string, o?: { defaultValue?: string }) => o?.defaultValue ?? k,
 }))
-vi.mock('@/api', () => ({ default: { get: m.get, put: m.put, post: vi.fn(), patch: vi.fn(), delete: vi.fn() } }))
+vi.mock('@/api', () => ({ default: { get: m.get, put: m.put, post: m.post, patch: vi.fn(), delete: vi.fn() } }))
 vi.mock('@/firebase', () => ({ storage: {} }))
 vi.mock('@/hooks/use-current-venue', () => ({
   useCurrentVenue: () => ({ venueId: 'v1', venue: { id: 'v1' }, fullBasePath: '/venues/negocio' }),
@@ -25,9 +26,18 @@ vi.mock('react-i18next', () => ({
 vi.mock('@/pages/CreditPacks/PaquetesQueDejanDeVenderse', () => ({ PaquetesQueDejanDeVenderse: () => null }))
 vi.mock('../ClassLayoutEditor', () => ({
   ClassLayoutEditor: ({ value, onChange }: { value: { rows: number } | null; onChange: (l: unknown) => void }) => (
-    <button type="button" onClick={() => onChange(salon(3))}>
-      {`salón de ${value?.rows ?? 0}`}
-    </button>
+    <>
+      <button type="button" onClick={() => onChange(salon(3))}>
+        {`salón de ${value?.rows ?? 0}`}
+      </button>
+      <button type="button" onClick={() => onChange(null)}>
+        sin lugares
+      </button>
+      {/* «Reiniciar» rearma las casillas: lo mismo, con las llaves en otro orden que el de la base. */}
+      <button type="button" onClick={() => onChange(Object.fromEntries(Object.entries(value!).reverse()))}>
+        reiniciar
+      </button>
+    </>
   ),
 }))
 
@@ -182,6 +192,63 @@ describe('la ventana se vuelve a leer mientras alguien escribe', () => {
     expect(screen.getByLabelText(/maxParticipantsLabel/)).toHaveValue(3)
     await guardar()
     expect(mandado()).toEqual([{ layoutConfig: salon(3), maxParticipants: 3 }])
+  })
+
+  it('quitar los lugares no lleva el cupo: el que otra persona puso se queda (Codex r1 #1)', async () => {
+    await abrir(YOGA)
+    fireEvent.click(screen.getByRole('button', { name: 'sin lugares' }))
+    await otraPersonaCambia({ maxParticipants: 9 })
+    expect(screen.getByLabelText(/maxParticipantsLabel/)).toHaveValue(9)
+    await guardar()
+    expect(mandado()).toEqual([{ layoutConfig: null }])
+  })
+
+  it('los mismos lugares en otro orden no son un cambio (Codex r1 #2)', async () => {
+    await abrir(YOGA)
+    fireEvent.click(screen.getByRole('button', { name: 'reiniciar' }))
+    await otraPersonaCambia({ layoutConfig: salon(1), maxParticipants: 1 })
+    expect(screen.getByRole('button', { name: 'salón de 1' })).toBeInTheDocument()
+    await guardar()
+    expect(m.put).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [PRECIO, { price: '0.00' }, '', null],
+    [/durationLabel/, { duration: null }, '0', 0],
+  ])('%s a medio escribir sigue ahí al quitar la foto o al releer, y no deja guardar (Codex r1 #3)', async (campo, over, valor, queda) => {
+    await abrir({ ...CORTE, ...over })
+    escribir(campo, valor)
+    fireEvent.click(screen.getByRole('button', { name: 'products.create.delete' }))
+    expect(screen.getByLabelText(campo)).toHaveValue(queda)
+    await otraPersonaCambia({ name: 'Corte de dama' })
+    expect(screen.getByLabelText(campo)).toHaveValue(queda)
+    await guardar()
+    expect(m.put).not.toHaveBeenCalled()
+  })
+
+  it('la categoría creada desde un servicio no se le pone al que se abrió después (Codex r1 #4)', async () => {
+    let creada!: (r: unknown) => void
+    m.post.mockReturnValue(new Promise(listo => (creada = listo)))
+    const { rerender } = await abrir(CORTE)
+    fireEvent.change(screen.getByPlaceholderText('products.create.categoryPlaceholder'), { target: { value: 'Barba' } })
+    fireEvent.click(await screen.findByRole('button', { name: /^Barba/ }))
+    rerender(arbol(false))
+    rerender(arbol(true, 'p2'))
+    await screen.findByDisplayValue('Tinte')
+    await act(async () => creada({ data: { id: 'cat9', name: 'Barba' } }))
+    escribir(DESCRIPCION, 'Con decoloración')
+    await guardar()
+    expect(mandado()).toEqual([{ description: 'Con decoloración' }])
+  })
+
+  it('la categoría creada en el servicio abierto sí queda elegida', async () => {
+    m.post.mockResolvedValue({ data: { id: 'cat9', name: 'Barba' } })
+    await abrir(CORTE)
+    fireEvent.change(screen.getByPlaceholderText('products.create.categoryPlaceholder'), { target: { value: 'Barba' } })
+    fireEvent.click(await screen.findByRole('button', { name: /^Barba/ }))
+    await waitFor(() => expect(m.toast).toHaveBeenCalled())
+    await guardar()
+    expect(mandado()).toEqual([{ categoryId: 'cat9' }])
   })
 
   it('al cerrar se olvida lo escrito: el siguiente servicio abre con lo suyo', async () => {

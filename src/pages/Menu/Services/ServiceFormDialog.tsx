@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useCallback, useRef, useState } from 'react'
 import { useForm, Controller } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { hashKey, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Calendar, Users, Loader2, ImagePlus } from 'lucide-react'
 import Cropper from 'react-easy-crop'
 
@@ -54,21 +54,23 @@ interface ServiceFormDialogProps {
 
 type Cuerpo = Record<string, unknown>
 
-/** Lo que se manda al editar. Se compara en esta forma: «350» y «350.00» viajan igual. */
+const numero = (escrito: string | number | null) => (escrito === '' || escrito === null ? null : Number(escrito))
+
+/** Lo que se manda al editar. Se compara en esta forma: «350» y «350.00» viajan igual, y un campo vacío no es un 0. */
 function cuerpoDe(data: ServiceFormData, foto: string | null, tipo?: string): Cuerpo {
   return {
     name: data.name,
     description: data.description || null,
-    price: Number(data.price),
+    price: numero(data.price),
     categoryId: data.categoryId,
     active: data.active,
     imageUrl: foto || null,
     ...(tipo === 'APPOINTMENTS_SERVICE' && {
-      duration: data.duration ? Number(data.duration) : null,
-      bufferAfterMin: data.bufferAfterMin ? Number(data.bufferAfterMin) : null,
+      duration: numero(data.duration),
+      bufferAfterMin: numero(data.bufferAfterMin),
     }),
     ...(tipo === 'CLASS' && {
-      maxParticipants: data.maxParticipants ? Number(data.maxParticipants) : null,
+      maxParticipants: numero(data.maxParticipants),
       layoutConfig: data.layoutConfig,
     }),
     allowCreditRedemption: data.allowCreditRedemption,
@@ -82,10 +84,13 @@ function cuerpoDe(data: ServiceFormData, foto: string | null, tipo?: string): Cu
  * duda: regresarlo a como estaba también es un cambio, porque quizá sí entró. Lo demás no viaja: pisaba lo que otra persona acababa de guardar.
  */
 function loSuyo(base: Cuerpo, enPantalla: Cuerpo, enDuda: Set<string>): Cuerpo {
-  const suyo = (campo: string) => enDuda.has(campo) || JSON.stringify(base[campo]) !== JSON.stringify(enPantalla[campo])
+  // `hashKey` no distingue el orden de las llaves: la base regresa los lugares en otro orden que el editor.
+  const suyo = (campo: string) => enDuda.has(campo) || hashKey([base[campo]]) !== hashKey([enPantalla[campo]])
   return Object.fromEntries(
-    // El cupo sale de los lugares: si los movió, van juntos.
-    Object.entries(enPantalla).filter(([campo]) => suyo(campo) || (campo === 'maxParticipants' && suyo('layoutConfig'))),
+    // El cupo sale de los lugares: si los movió, van juntos. Al quitarlos no se recalcula.
+    Object.entries(enPantalla).filter(
+      ([campo]) => suyo(campo) || (campo === 'maxParticipants' && !!enPantalla.layoutConfig && suyo('layoutConfig')),
+    ),
   )
 }
 
@@ -126,12 +131,17 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
   )
 
   // Inline category creation
+  const apertura = useRef(0)
   const createCategoryMutation = useMutation({
     mutationFn: (name: string) => createMenuCategory(venueId!, { name }),
-    onSuccess: newCat => {
+    onMutate: () => apertura.current,
+    onSuccess: (newCat, _nombre, pedidaEn) => {
       queryClient.invalidateQueries({ queryKey: ['menu-categories', venueId] })
-      setValue('categoryId', newCat.id, { shouldValidate: true })
-      setCategorySearch('')
+      // Si ya cerró y abrió otro servicio, la categoría queda creada pero no se le pone a ése.
+      if (pedidaEn === apertura.current) {
+        setValue('categoryId', newCat.id, { shouldValidate: true })
+        setCategorySearch('')
+      }
       toast({ title: t('services.form.categoryCreated', { defaultValue: 'Categoria creada' }) })
     },
     onError: () => {
@@ -203,6 +213,7 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
     if (!open) {
       base.current = null
       enDuda.current.clear()
+      apertura.current++
       return
     }
     if (mode !== 'edit' || !existingProduct) return
@@ -233,7 +244,9 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
       }
     }
     base.current = cuerpoDe(leido, leido.imageUrl, existingProduct.type)
-  }, [mode, existingProduct, open, reset, getValues, setValue, uploadedImageUrl, initializeWithExistingUrl])
+    // Sin `uploadedImageUrl`: corre por lo leído, no porque esta persona cambie la foto.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, existingProduct, open, reset, getValues, setValue, initializeWithExistingUrl])
 
   // Reset form when dialog opens in create mode
   useEffect(() => {
