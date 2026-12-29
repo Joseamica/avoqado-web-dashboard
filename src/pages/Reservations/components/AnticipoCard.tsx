@@ -32,7 +32,7 @@ export function AnticipoCard(props: PropsDelAnticipo) {
   const { venueId, reservation } = props
   const { t } = useTranslation('reservations')
   const { toast } = useToast()
-  const { can } = useAccess()
+  const { can, role } = useAccess()
   const { fullBasePath, venue } = useCurrentVenue()
   const { esComida } = useMesaDelGiro()
   const { formatDate, formatTime } = useVenueDateTime()
@@ -217,7 +217,8 @@ export function AnticipoCard(props: PropsDelAnticipo) {
         {t('detail.prepayment.request')}
       </Button>
       {!depositRequestable.ok && <p className="text-muted-foreground">{depositRequestable.motivo}</p>}
-      {depositRequestable.code === 'DEPOSIT_ONLINE_CHARGES_REQUIRED' && (
+      {/* Integraciones sólo la abren administrador y dueño: a los demás el enlace los regresaba al inicio (hz:0e9fdf20:D25). */}
+      {depositRequestable.code === 'DEPOSIT_ONLINE_CHARGES_REQUIRED' && ['ADMIN', 'OWNER', 'SUPERADMIN'].includes(role ?? '') && (
         <Link
           to={`${fullBasePath}/settings/integrations`}
           className="inline-block font-medium text-primary underline-offset-4 hover:underline"

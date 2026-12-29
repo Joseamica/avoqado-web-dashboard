@@ -195,6 +195,8 @@ export function CreateReservationForm({
   const { llave } = useLlaveDeLaVentana(true)
   const conCandado = useCandado()
   const { can } = useAccess()
+  // El permiso con que el SERVIDOR deja dar de alta un servicio: quien sólo agenda no llena un formulario que le van a negar (hz:0e9fdf20:D25).
+  const puedeCrearServicio = can('inventory:update')
   /** `null`: el interruptor «Pedir anticipo» está apagado. */
   const [anticipo, setAnticipo] = useState<AnticipoCapturado | null>(null)
   const importeDelAnticipo = useRef<HTMLInputElement>(null)
@@ -274,7 +276,7 @@ export function CreateReservationForm({
   const { data: customerGroupsData } = useQuery({
     queryKey: ['customer-groups', venueId],
     queryFn: () => customerService.getCustomerGroups(venueId!, {}),
-    enabled: !!venueId,
+    enabled: !!venueId && can('customer-groups:read'),
     staleTime: 60_000,
   })
 
@@ -722,12 +724,14 @@ export function CreateReservationForm({
           ) : bookableProducts.length === 0 ? (
             <div className="rounded-lg border border-dashed border-border p-4 text-center space-y-2">
               <p className="text-sm text-muted-foreground">
-                {t('form.noServicesAvailable', { defaultValue: 'No hay servicios creados. Puedes crear uno en MenuMaker.' })}
+                {t(puedeCrearServicio ? 'form.noServicesAvailable' : 'form.noServicesAskManager')}
               </p>
-              <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={() => setShowServiceTypeSelector(true)}>
-                <Plus className="h-3.5 w-3.5" />
-                {t('form.createService', { defaultValue: 'Crear servicio' })}
-              </Button>
+              {puedeCrearServicio && (
+                <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={() => setShowServiceTypeSelector(true)}>
+                  <Plus className="h-3.5 w-3.5" />
+                  {t('form.createService', { defaultValue: 'Crear servicio' })}
+                </Button>
+              )}
             </div>
           ) : selectedProduct ? (
             <div className="flex items-center gap-3 h-12 px-4 rounded-lg border border-input">
@@ -759,7 +763,7 @@ export function CreateReservationForm({
                 if (elegido?.duration ?? elegido?.durationMinutes) setDuracionAMano(false)
                 setProductSearch('')
               }}
-              onCreateNew={() => setShowServiceTypeSelector(true)}
+              onCreateNew={puedeCrearServicio ? () => setShowServiceTypeSelector(true) : undefined}
               createNewLabel={() => t('form.createService', { defaultValue: 'Crear servicio' })}
             />
           )}

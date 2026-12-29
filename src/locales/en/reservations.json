@@ -142,6 +142,7 @@
       "new": "New guest"
     },
     "noServicesAvailable": "No services created. You can create one in Menu Maker.",
+    "noServicesAskManager": "No services created. Ask your manager to add the first one.",
     "noTablesAvailable": "No tables available for this time",
     "selectService": "Select service",
     "addService": "Add service",
@@ -155,7 +156,7 @@
     "staffNotEligible": "Not eligible",
     "staffUnavailable": "Unavailable",
     "staffMappingLoadError": "We couldn't load professional eligibility for this service. Try again before assigning someone.",
-    "staffMappingRequired": "This service has no configured professionals. Assign at least one in Reservation settings.",
+    "staffMappingRequired": "This service has no configured professionals. They are assigned in Reservations › Settings › General, “Appointments” tab. If you don’t see it, ask your manager.",
     "overCapacityTitle": "Overbook this time?",
     "overCapacityDescription": "The venue pacing limit is already full. The backend will re-check staff eligibility and availability before creating this appointment.",
     "overCapacityCancel": "Choose another time",
@@ -452,6 +453,7 @@
     "newSession": "New class",
     "createSuccess": "Class scheduled successfully",
     "noClassProducts": "No classes created. Create a product of type \"Class\" first.",
+    "noClassAskManager": "No classes created. Ask your manager to add the first one.",
     "fields": {
       "className": "Class name",
       "classPlaceholder": "Select a class",
@@ -848,6 +850,7 @@
         "INVALID_HOURS": "The special end time must be after the start time."
       }
     },
+    "soloVer": "You can see these rules; changing them needs “Configure reservations”, which the owner grants in Roles and permissions.",
     "settingsTour": {
       "start": "Take tour",
       "welcome": {
@@ -1004,7 +1007,8 @@
       "manage": "Manage",
       "missingUpfront": "To charge upfront online you need to connect Stripe in Integrations. Until you do, the reservation is confirmed and the customer pays on arrival. If you don’t want to require prepayment, choose “Pay at the venue”.",
       "missingDeposits": "To require a deposit you need to connect Stripe in Integrations. Without Stripe, keep “No deposit”: the reservation is confirmed and the customer pays on arrival.",
-      "connect": "Connect Stripe"
+      "connect": "Connect Stripe",
+      "askAdmin": "Ask an administrator or the owner to connect it."
     }
   },
   "toasts": {

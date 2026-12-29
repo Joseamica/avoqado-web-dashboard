@@ -21,7 +21,7 @@
  * nadie, ni siquiera armando un rol personalizado. Una copia a mano no se queda
  * desactualizada con ruido, se queda desactualizada en silencio.
  *
- * 76 categorías · 241 permisos · derivado de avoqado-server · huella 88f0e66e2e129c46.
+ * 76 categorías · 242 permisos · derivado de avoqado-server · huella b9a16c1067830194.
  */
 
 export const PERMISSION_CATEGORIES = {
@@ -229,7 +229,14 @@ export const PERMISSION_CATEGORIES = {
   },
   RESERVATIONS: {
     label: 'Reservations',
-    permissions: ['reservations:read', 'reservations:create', 'reservations:update', 'reservations:cancel', 'reservations:manage-passes'],
+    permissions: [
+      'reservations:read',
+      'reservations:create',
+      'reservations:update',
+      'reservations:cancel',
+      'reservations:configure',
+      'reservations:manage-passes',
+    ],
   },
   CLASS_SESSIONS: {
     label: 'Clases asignadas',
@@ -509,4 +516,4 @@ export const SUPER_CATEGORY_KEYS = {
 } as const satisfies Record<string, readonly PermissionCategoryKey[]>
 
 /** Huella del catálogo del servidor del que salió este archivo. */
-export const CATALOG_DIGEST = '88f0e66e2e129c46'
+export const CATALOG_DIGEST = 'b9a16c1067830194'

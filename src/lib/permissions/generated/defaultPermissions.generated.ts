@@ -20,8 +20,8 @@ import { StaffRole } from '@/types'
  * Se guarda la lista LITERAL, comodines incluidos: un `scale:*` intacto sigue concediendo lo
  * que la plataforma agregue mañana bajo ese recurso. Expandirlo congelaría al dashboard.
  *
- * 9 roles · huella 0b0963124b5a7f1b.
- * ADMIN 150 · CASHIER 55 · HOST 23 · KITCHEN 14 · MANAGER 164 · OWNER 154 · SUPERADMIN 5 · VIEWER 18 · WAITER 51
+ * 9 roles · huella 19cf03816af59bb5.
+ * ADMIN 150 · CASHIER 60 · HOST 23 · KITCHEN 14 · MANAGER 165 · OWNER 154 · SUPERADMIN 5 · VIEWER 18 · WAITER 51
  */
 export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
   ADMIN: [
@@ -195,6 +195,11 @@ export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
     'estimates:create',
     'shifts:read',
     'tables:read',
+    'reservations:read',
+    'reservations:create',
+    'reservations:update',
+    'reservations:cancel',
+    'self-service:check-in',
     'orders:cancel-unpaid',
     'tables:pay-any',
     'reviews:read',
@@ -327,6 +332,7 @@ export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
     'reservations:create',
     'reservations:update',
     'reservations:cancel',
+    'reservations:configure',
     'payments:read',
     'payments:create',
     'payments:refund',
@@ -678,4 +684,4 @@ export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
   ],
 } as Record<StaffRole, string[]>
 
-export const DEFAULT_PERMISSIONS_DIGEST = '0b0963124b5a7f1b'
+export const DEFAULT_PERMISSIONS_DIGEST = '19cf03816af59bb5'
