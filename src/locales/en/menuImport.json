@@ -73,7 +73,7 @@
     "mergeDesc": "Off: adds new products and updates the ones you already have, by SKU. Those not in your file stay.",
     "replace": "Replace All",
     "replaceDesc": "On: it also removes the products and modifiers that aren't in your file, and deletes your menus with their schedules. This cannot be undone.",
-    "warning": "⚠️ Products and modifiers that aren't in your file will be removed. Your menus and their schedules are deleted, one menu with everything is left, and every device goes back to showing everything"
+    "warning": "⚠️ Products and modifiers that aren't in your file will be removed; modifiers used by a product with variants stay. Your menus and their schedules are deleted, one menu with everything is left, and every device goes back to showing everything"
   },
   "preview": {
     "title": "Preview",

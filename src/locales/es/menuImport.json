@@ -77,7 +77,7 @@
     "mergeDesc": "Apagado: agrega los productos nuevos y actualiza los que ya tienes, por SKU. Los que no vengan en tu archivo se quedan.",
     "replace": "Reemplazar Todo",
     "replaceDesc": "Encendido: además, quita los productos y modificadores que no vengan en tu archivo, y borra tus menús con sus horarios. No se puede deshacer.",
-    "warning": "⚠️ Se quitan los productos y modificadores que no vengan en tu archivo. Tus menús y sus horarios se borran, queda uno solo con todo, y cada aparato vuelve a mostrar todo"
+    "warning": "⚠️ Se quitan los productos y modificadores que no vengan en tu archivo; los modificadores de un producto con variantes se quedan. Tus menús y sus horarios se borran, queda uno solo con todo, y cada aparato vuelve a mostrar todo"
   },
   "preview": {
     "title": "Vista Previa",

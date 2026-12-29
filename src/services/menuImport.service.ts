@@ -491,9 +491,12 @@ const lista = (celda = ''): string[] | undefined => {
   return valores.length ? valores : undefined
 }
 
-/** «|» y «>» separan los modificadores en el archivo: dentro de un nombre viajan como en una dirección web («Salsa roja %7C verde»). */
-const enElArchivo = (nombre: string) => nombre.replace(/%(?=25|3E|7C)|[|>]/g, c => encodeURIComponent(c))
-const delArchivo = (nombre: string) => nombre.replace(/%(25|3E|7C)/g, c => decodeURIComponent(c))
+/**
+ * «|» y «>» separan los modificadores en el archivo: dentro de un nombre viajan como en una página web («Porción &gt; 200 g»).
+ * ponytail: un nombre que de verdad dijera «&gt;» regresaría como «>»; con «%3E» se alteraban nombres reales, como «Leche 2%250 ml».
+ */
+const enElArchivo = (nombre: string) => nombre.replace(/\|/g, '&vert;').replace(/>/g, '&gt;')
+const delArchivo = (nombre: string) => nombre.replace(/&vert;/g, '|').replace(/&gt;/g, '>')
 
 /** Los modificadores de un grupo: «Size>Small:0.00>Medium:2.00» (el primero es el nombre del grupo). El precio va tras los ÚLTIMOS dos puntos: «Extra: 2:15.00». */
 const modificadoresDelGrupo = (grupo: string) =>

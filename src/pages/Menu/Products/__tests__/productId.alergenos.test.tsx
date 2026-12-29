@@ -178,8 +178,7 @@ describe('ficha de producto: alérgenos y etiquetas', () => {
     await userEvent.click(screen.getByRole('button', { name: 'products.listas.quitar:leche' }))
     expect((await guardado()).allergens).toEqual([])
     svc.updateProduct.mockClear()
-    await userEvent.type(await campo('allergens'), 'leche{Enter}')
-    await userEvent.type(screen.getByDisplayValue('250'), '0')
+    await userEvent.type(await campo('allergens'), 'leche{Enter}') // nada más: «Guardar» se prende sólo con esto
     const segundo = await guardado()
     expect(segundo.allergens).toEqual(['leche'])
     expect(segundo).not.toHaveProperty('tags')

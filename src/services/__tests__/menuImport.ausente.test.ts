@@ -165,6 +165,19 @@ describe('las columnas que no se importan se dicen todas', () => {
   })
 })
 
+it('un archivo de antes o escrito a mano: el «%» de un nombre se lee tal cual', () => {
+  const [grupo] = importar({
+    ...base,
+    modifier_groups: 'Extras 50%25:optional:true:0:3',
+    modifiers: 'Extras 50%25>Leche 2%250 ml:15.00>Crema %7C:5.00',
+  } as never).modifierGroups!
+  expect(grupo.name).toBe('Extras 50%25')
+  expect(grupo.modifiers).toEqual([
+    { name: 'Leche 2%250 ml', price: 15 },
+    { name: 'Crema %7C', price: 5 },
+  ])
+})
+
 describe('exportar y volver a subir los modificadores', () => {
   afterEach(() => vi.unstubAllGlobals())
 
@@ -192,7 +205,7 @@ describe('exportar y volver a subir los modificadores', () => {
         { name: 'Salsa roja | verde', price: 15 },
         { name: 'Porción > 200 g', price: 15 },
         { name: 'Leche 2%', price: 5 },
-        { name: 'Raro %7C', price: 5 },
+        { name: 'Leche 2%250 ml', price: 5 },
       ],
     }
     const producto = { id: 'p1', name: 'Latte', sku: 'LAT', price: 60, categoryId: 'c1', modifierGroups: [{ groupId: 'g1' }] }
@@ -216,7 +229,7 @@ describe('exportar y volver a subir los modificadores', () => {
           { name: 'Salsa roja | verde', price: 15 },
           { name: 'Porción > 200 g', price: 15 },
           { name: 'Leche 2%', price: 5 },
-          { name: 'Raro %7C', price: 5 },
+          { name: 'Leche 2%250 ml', price: 5 },
         ],
       },
     ])

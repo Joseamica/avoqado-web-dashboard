@@ -243,6 +243,13 @@ export default function ProductId() {
     },
     onSuccess: async (_data, formValues: any) => {
       listasGuardadas.current = formValues
+      // Y para el formulario: si no, volver a poner el que se acaba de quitar no prendía «Guardar» hasta que llegaba la recarga. Lo
+      // escrito mientras se guardaba se queda.
+      for (const lista of ['allergens', 'tags'] as const) {
+        const ahora = form.getValues(lista)
+        form.resetField(lista, { defaultValue: formValues[lista] ?? [] })
+        form.setValue(lista, ahora, { shouldDirty: true })
+      }
       toast({
         title: t('products.detail.toasts.saved'),
         description: t('products.detail.toasts.savedDesc'),

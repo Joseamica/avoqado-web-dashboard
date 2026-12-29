@@ -40,7 +40,7 @@
     "mergeDesc": "Désactivé : ajoute les nouveaux produits et met à jour ceux que vous avez déjà, par SKU. Ceux qui ne sont pas dans votre fichier restent.",
     "replace": "Tout Remplacer",
     "replaceDesc": "Activé : retire aussi les produits et modificateurs absents de votre fichier, et supprime vos menus avec leurs horaires. Cela ne peut pas être annulé.",
-    "warning": "⚠️ Les produits et modificateurs absents de votre fichier seront retirés. Vos menus et leurs horaires seront supprimés, il ne restera qu'un seul menu avec tout, et chaque appareil affichera de nouveau tout"
+    "warning": "⚠️ Les produits et modificateurs absents de votre fichier seront retirés ; les modificateurs d'un produit avec variantes restent. Vos menus et leurs horaires seront supprimés, il ne restera qu'un seul menu avec tout, et chaque appareil affichera de nouveau tout"
   },
   "preview": {
     "title": "Aperçu",
