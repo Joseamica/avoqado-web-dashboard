@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
 import { useCurrentVenue } from '@/hooks/use-current-venue'
@@ -25,22 +25,6 @@ function exigirRfc(r: PeriodLockResult, t: (key: string) => string): PeriodLockR
   return r
 }
 
-/** Lo que contestó el SERVIDOR se ve al momento: si la relectura tarda o falla, la tarjeta no sigue ofreciendo lo que ya se hizo. */
-function anotar(queryClient: QueryClient, venueId: string | null, { period, status }: PeriodLockResult, reason?: string) {
-  if (!status) return
-  queryClient.setQueryData<PeriodLocksResponse>(
-    periodLockKeys.list(venueId),
-    d =>
-      d && {
-        ...d,
-        locks: [
-          ...d.locks.filter(l => l.period !== period),
-          { period, status, reason: reason ?? null, closedAt: new Date().toISOString(), reopenedAt: null },
-        ],
-      },
-  )
-}
-
 /** Cierra un periodo. Permiso accounting:manage. Invalida candados + diario (las pólizas se bloquean dentro). */
 export function useClosePeriod() {
   const { venueId } = useCurrentVenue()
@@ -50,14 +34,11 @@ export function useClosePeriod() {
 
   return useMutation({
     mutationFn: ({ period, reason }: { period: string; reason?: string }) =>
-      closePeriod(venueId!, period, reason).then(r => {
-        anotar(queryClient, venueId, exigirRfc(r, t), reason)
-        return r
-      }),
+      closePeriod(venueId!, period, reason).then(r => exigirRfc(r, t)),
     onSuccess: r => {
       queryClient.invalidateQueries({ queryKey: periodLockKeys.all })
       queryClient.invalidateQueries({ queryKey: journalKeys.all })
-      toast({ title: t('periodLock.toast.closed', { period: r.period }) })
+      toast({ title: t(r.sinCambios ? 'periodLock.toast.alreadyClosed' : 'periodLock.toast.closed', { period: r.period }) })
     },
     onError: (err: any) => {
       toast({ title: t('periodLock.toast.error'), description: err?.response?.data?.message ?? err?.message ?? '', variant: 'destructive' })
@@ -74,10 +55,7 @@ export function useReopenPeriod() {
 
   return useMutation({
     mutationFn: ({ period, reason }: { period: string; reason?: string }) =>
-      reopenPeriod(venueId!, period, reason).then(r => {
-        anotar(queryClient, venueId, exigirRfc(r, t), reason)
-        return r
-      }),
+      reopenPeriod(venueId!, period, reason).then(r => exigirRfc(r, t)),
     onSuccess: r => {
       queryClient.invalidateQueries({ queryKey: periodLockKeys.all })
       queryClient.invalidateQueries({ queryKey: journalKeys.all })

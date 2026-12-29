@@ -24,9 +24,9 @@ const m = vi.hoisted(() => ({
   lista: null as null | Promise<void>,
   listaFalla: false,
   listaSinRfc: false,
-  sucursal: 'v1',
+  yaEstaba: false,
 }))
-vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: m.sucursal, venue: { id: m.sucursal, timezone: 'America/Mexico_City' } }) }))
+vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', venue: { id: 'v1', timezone: 'America/Mexico_City' } }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: (a: any) => void m.avisos.push(a) }) }))
 vi.mock('@/components/PermissionGate', () => ({ PermissionGate: ({ children }: any) => children }))
 vi.mock('@/api', () => ({
@@ -45,7 +45,7 @@ vi.mock('@/api', () => ({
       const status = url.endsWith('/close') ? 'CLOSED' : 'OPEN'
       m.locks = [{ period: body.period, status, closedAt: '', reopenedAt: null, reason: body.reason ?? null }]
       if (m.perdida) throw new Error('Network Error')
-      return { data: { needsFiscalSetup: false, period: body.period, status } }
+      return { data: { needsFiscalSetup: false, period: body.period, status, ...(m.yaEstaba && { sinCambios: true }) } }
     },
   },
 }))
@@ -87,7 +87,7 @@ beforeEach(() => {
   m.lista = null
   m.listaFalla = false
   m.listaSinRfc = false
-  m.sucursal = 'v1'
+  m.yaEstaba = false
 })
 
 describe('D2 · el motivo del cierre de mes no se pierde si el guardado falla', () => {
@@ -231,39 +231,13 @@ describe('D10 · con red lenta, «Cerrar mes» no se vuelve «Reabrir» mientras
     expect(boton(es.periodLock.reopen)).toBeEnabled()
   })
 
-  it.each([
-    ['cerrar', [] as any[], es.periodLock.close, es.periodLock.statusClosed, es.periodLock.reopen],
-    ['reabrir', CERRADO, es.periodLock.reopen, es.periodLock.statusOpen, es.periodLock.close],
-  ])('🔴 %s quedó guardado y la lista ya no llega: la tarjeta dice lo que contestó el SERVIDOR, no lo de antes', async (_n, locks, accion, queda, sigue) => {
-    m.locks = locks
+  it('🔴 la tarjeta decía «Abierto» y el mes ya estaba cerrado: el aviso lo dice, y al releer sale cerrado', async () => {
     montar()
-    await abrir(accion)
-    m.listaFalla = true
-    await confirmar(accion)
-    expect(await screen.findByText(queda)).toBeInTheDocument()
-    expect(boton(sigue)).toBeEnabled()
-    expect(boton(accion)).toBeNull()
-    expect(await screen.findByText('loadFailure.partial')).toBeInTheDocument()
-    expect(m.posts).toHaveLength(1)
-  })
-
-  it('🔴 cambia de sucursal mientras se cierra: el mes no sale cerrado en la otra', async () => {
-    let soltar = () => {}
-    m.espera = new Promise(r => (soltar = r))
-    const cliente = montar()
     await abrir(es.periodLock.close)
-    fireEvent.click(screen.getByRole('button', { name: es.periodLock.close }))
-    await waitFor(() => expect(m.posts).toHaveLength(1))
-    m.sucursal = 'v2'
-    fireEvent.change(document.querySelector('input[type="month"]')!, { target: { value: '2026-11' } })
-    fireEvent.change(document.querySelector('input[type="month"]')!, { target: { value: PERIODO } })
-    await waitFor(() => expect(cliente.getQueryData(['period-locks', 'v2'])).toBeTruthy())
-    m.listaFalla = true
-    soltar()
-    await waitFor(() => expect(m.avisos).toHaveLength(1))
-    const cerrados = (v: string) => (cliente.getQueryData<any>(['period-locks', v])?.locks ?? []).map((l: any) => [l.period, l.status])
-    expect(cerrados('v2')).toEqual([])
-    expect(cerrados('v1')).toEqual([[PERIODO, 'CLOSED']])
+    m.yaEstaba = true
+    await confirmar(es.periodLock.close)
+    await waitFor(() => expect(m.avisos).toEqual([{ title: es.periodLock.toast.alreadyClosed.replace('{{period}}', PERIODO) }]))
+    expect(await screen.findByText(es.periodLock.statusClosed)).toBeInTheDocument()
   })
 
   it('🔴 la sucursal no tiene RFC: no ofrece cerrar un mes', async () => {

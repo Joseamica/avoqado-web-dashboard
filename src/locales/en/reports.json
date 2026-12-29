@@ -254,6 +254,7 @@
     "modalLocked": "Period {{period}} is closed. Reopen it from \"Period close\" to post in it.",
     "toast": {
       "closed": "Period {{period}} closed",
+      "alreadyClosed": "Period {{period}} was already closed: nothing changed",
       "reopened": "Period {{period}} reopened",
       "needsFiscalSetup": "This location has no RFC set up yet. Set up invoicing and try again.",
       "error": "Could not update the period lock"
