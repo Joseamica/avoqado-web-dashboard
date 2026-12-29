@@ -346,6 +346,7 @@
     },
     "doing": {
       "send": "Getting the link ready…",
+      "share": "Checking…",
       "approve": "Approving…",
       "discard": "Discarding…",
       "newLink": "Making a new link…",
@@ -379,13 +380,17 @@
       "cancel": "We don't know if {{folio}} was cancelled"
     },
     "changed": "This order changed while you had it open.",
+    "changedStatus": "It went from “{{before}}” to “{{now}}”.",
+    "stale": "We couldn't update this order: what you see may be out of date.",
     "checkHere": "Check here how it ended up before doing it again.",
     "checkThere": "Open it and check how it ended up before doing it again.",
     "share": {
       "title": "Send to {{name}}",
       "titleReady": "Let {{name}} know",
       "description": "WhatsApp opens with this message written. You send it.",
+      "to": "It goes to {{phone}}.",
       "noPhone": "There's no phone number saved: you choose who to send it to in WhatsApp.",
+      "incompletePhone": "The saved phone number isn't complete: you choose who to send it to in WhatsApp.",
       "whatsapp": "Open WhatsApp",
       "copy": "Copy link",
       "copied": "Link copied",
@@ -424,7 +429,9 @@
       "time": "Delivery time (optional)",
       "clear": "Leave without a date",
       "past": "That day has already passed. You can save it anyway.",
-      "dayMissing": "Choose the delivery day too.",
+      "dayMissing": "Choose the delivery day.",
+      "dayIncomplete": "Enter a complete date.",
+      "timeIncomplete": "Enter a complete time.",
       "save": "Save date"
     },
     "cancel": {
@@ -467,7 +474,8 @@
       "title": "Photos",
       "alt": "Photo {{n}} of {{piece}}",
       "missing": "It couldn't be shown",
-      "visible": "Your customer sees it"
+      "visible": "Your customer sees it",
+      "willSee": "Your customer will see it"
     },
     "history": {
       "title": "History",

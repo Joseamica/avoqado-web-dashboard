@@ -1,7 +1,7 @@
 // La ficha completa: lo que la persona ve y lo que se manda. Se fingen la sesión, los permisos, el Cotizador (tiene sus pruebas) y las funciones del
 // servicio, con un SERVIDOR chico que guarda y contesta como el de verdad. Textos reales de es/.
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import i18next from 'i18next'
 import { I18nextProvider, initReactI18next } from 'react-i18next'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
@@ -162,7 +162,7 @@ function seLePierdeLaRespuestaA(funcion: (typeof srv)[keyof typeof srv]) {
 }
 
 const Migas = () => <p data-testid="migas">{JSON.stringify(useBreadcrumb().customSegments)}</p>
-function pintar(ficha: FichaVista = COTIZADA) {
+function pintar(ficha: FichaVista = COTIZADA, state?: unknown) {
   guardado = ficha
   const i18n = i18next.createInstance()
   void i18n.use(initReactI18next).init({
@@ -177,7 +177,7 @@ function pintar(ficha: FichaVista = COTIZADA) {
       { path: '/venues/demo/work-orders/:workOrderId', element: <WorkOrderDetailPage /> },
       { path: '/venues/demo/work-orders', element: <p>La lista</p> },
     ],
-    { initialEntries: ['/venues/demo/work-orders/e1'] },
+    { initialEntries: ['/venues/demo/work-orders', { pathname: '/venues/demo/work-orders/e1', state }] },
   )
   render(
     <I18nextProvider i18n={i18n}>
@@ -191,8 +191,8 @@ function pintar(ficha: FichaVista = COTIZADA) {
   )
   return { router, cliente }
 }
-async function abrir(ficha?: FichaVista) {
-  const vista = pintar(ficha)
+async function abrir(ficha?: FichaVista, state?: unknown) {
+  const vista = pintar(ficha, state)
   await screen.findByRole('heading', { level: 1, name: 'E-0142' })
   await waitFor(() => expect(srv.getWorkOrderHistory).toHaveBeenCalled())
   return vista
@@ -209,6 +209,11 @@ const ventanaDeMandar = async () => within(await screen.findByRole('dialog', { n
 const region = (name: string | RegExp) => within(screen.getByRole('region', { name }))
 const aviso = async () => within(await screen.findByRole('alert'))
 const mensajeDe = (enlace: HTMLElement) => new URL(enlace.getAttribute('href')!)
+/** Alguien más lo cambió y la ficha se vuelve a leer sola, detrás de lo que esté abierto. */
+const loCambiaron = async (cliente: QueryClient, ficha: FichaVista) => {
+  guardado = ficha
+  await act(() => cliente.invalidateQueries({ queryKey: ['work-orders', 'v1', 'detail', 'e1'] }))
+}
 const reposo = () => act(() => new Promise<void>(listo => setTimeout(listo, 20)))
 
 beforeEach(() => {
@@ -245,6 +250,7 @@ beforeEach(() => {
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: vi.fn(async () => undefined) } })
 })
 afterEach(() => {
+  onlineManager.setOnline(true)
   vi.useRealTimers()
   vi.restoreAllMocks()
 })
@@ -448,17 +454,35 @@ describe('Ficha · mandar', () => {
   })
 
   it.each([
-    [null, 'https://wa.me/', true],
-    ['55 0000 0001', 'https://wa.me/525500000001', false],
-    ['+1 (555) 010-0001', 'https://wa.me/15550100001', false],
-    ['12345', 'https://wa.me/', true],
-  ])('teléfono %j → %s', async (phone, destino, avisa) => {
+    ['55 0000 0001', '525500000001', '+52 55 0000 0001'],
+    ['+5500000001', '525500000001', '+52 55 0000 0001'], // así quedaron guardados unos de México, sin su 52
+    ['525500000001', '525500000001', '+52 55 0000 0001'],
+    ['+52 55 0000 0001', '525500000001', '+52 55 0000 0001'],
+    ['5215500000001', '525500000001', '+52 55 0000 0001'],
+    ['+521 55 0000 0001', '525500000001', '+52 55 0000 0001'],
+    ['+1 (555) 010-0001', '15550100001', '+15550100001'],
+  ])('teléfono %j: abre el chat de %s y dice a qué número va', async (phone, numero, dicho) => {
     await abrir({ ...MANDADA, customer: { ...MANDADA.customer, phone } })
     tocar('Mandar otra vez')
     const ventana = await ventanaDeMandar()
-    const enlace = mensajeDe(ventana.getByRole('link', { name: 'Abrir WhatsApp' }))
-    expect(enlace.origin + enlace.pathname).toBe(destino)
-    expect(!!ventana.queryByText(/No tiene teléfono guardado/)).toBe(avisa)
+    expect(mensajeDe(ventana.getByRole('link', { name: 'Abrir WhatsApp' })).pathname).toBe(`/${numero}`)
+    expect(ventana.getByText(`Va al ${dicho}.`)).toBeInTheDocument()
+    expect(ventana.queryByText(/teléfono/)).toBeNull()
+  })
+  it.each([
+    [null, 'No tiene teléfono guardado: en WhatsApp eliges a quién mandárselo.'],
+    ['  ', 'No tiene teléfono guardado: en WhatsApp eliges a quién mandárselo.'],
+    ...['12345', '15550100001', '52550000001', '521550000001', '+52 55 0000', '+1 555 010 0001 ext 5', '+123'].map(phone => [
+      phone,
+      'El teléfono guardado no está completo: en WhatsApp eliges a quién mandárselo.',
+    ]),
+  ])('teléfono %j: WhatsApp abre sin número y dice por qué', async (phone, porque) => {
+    await abrir({ ...MANDADA, customer: { ...MANDADA.customer, phone } })
+    tocar('Mandar otra vez')
+    const ventana = await ventanaDeMandar()
+    expect(mensajeDe(ventana.getByRole('link', { name: 'Abrir WhatsApp' })).pathname).toBe('/')
+    expect(ventana.getByText(porque!)).toBeInTheDocument()
+    expect(ventana.queryByText(/^Va al/)).toBeNull()
   })
 
   it('«Copiar liga» copia sólo la liga y lo dice', async () => {
@@ -483,6 +507,155 @@ describe('Ficha · mandar', () => {
     expect(campo).toHaveValue(LIGA)
     expect(campo).toHaveFocus()
     expect(campo.value.slice(campo.selectionStart!, campo.selectionEnd!)).toBe(LIGA)
+  })
+})
+
+describe('Ficha · lo que sale al cliente se vuelve a leer al tocarlo', () => {
+  const LISTA = { ...APROBADA, items: [{ ...APROBADA.items[0], stageId: null, ready: true }] }
+  const sinVentana = async () => {
+    await reposo()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  }
+
+  it('una pieza regresó de «Listo»: no sale «ya está listo», se ve lo nuevo y dice por qué', async () => {
+    await abrir(LISTA)
+    guardado = { ...APROBADA, version: 6 }
+    tocar('Avisar que está listo')
+    expect((await aviso()).getByText('Este encargo cambió mientras lo tenías abierto.')).toBeInTheDocument()
+    expect((await aviso()).getByText('Pasó de «Listo» a «Aprobado».')).toBeInTheDocument()
+    await sinVentana()
+    expect(document.body.textContent).not.toMatch(/ya está listo/)
+    expect(boton('Mandar liga')).toBeEnabled()
+  })
+
+  it('el cliente la aprobó mientras tanto: no se le manda otra vez como cotización', async () => {
+    await abrir(MANDADA)
+    guardado = { ...APROBADA, version: 6 }
+    tocar('Mandar otra vez')
+    expect((await aviso()).getByText('Pasó de «Por aprobar» a «Aprobado».')).toBeInTheDocument()
+    await sinVentana()
+  })
+
+  it('otra persona hizo otra liga: el mensaje lleva la nueva', async () => {
+    await abrir(MANDADA)
+    guardado = { ...MANDADA, version: 6, link: `${LIGA}-nueva` }
+    tocar('Mandar otra vez')
+    const ventana = await ventanaDeMandar()
+    expect(ventana.getByText(`Hola Ana, aquí está tu cotización E-0142: ${LIGA}-nueva`)).toBeInTheDocument()
+    expect(mensajeDe(ventana.getByRole('link', { name: 'Abrir WhatsApp' })).searchParams.get('text')).toContain(`${LIGA}-nueva`)
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('no se conforma con una lectura que ya iba en camino: ésa pudo salir antes del cambio', async () => {
+    const { cliente } = await abrir(MANDADA)
+    const vieja = aplazada<FichaVista>()
+    srv.getWorkOrder.mockReturnValueOnce(vieja.promesa)
+    act(() => void cliente.refetchQueries({ queryKey: ['work-orders', 'v1', 'detail', 'e1'] }))
+    guardado = { ...MANDADA, version: 6, link: `${LIGA}-nueva` }
+    tocar('Mandar otra vez')
+    await act(async () => vieja.contestar(MANDADA))
+    expect((await ventanaDeMandar()).getByText(new RegExp(`${LIGA}-nueva$`))).toBeInTheDocument()
+  })
+
+  it('mientras lee dice «Revisando…», no deja hacer otra cosa y dos toques leen una vez', async () => {
+    await abrir(APROBADA)
+    const lenta = aplazada<FichaVista>()
+    srv.getWorkOrder.mockReturnValueOnce(lenta.promesa)
+    const mandar = boton('Mandar liga')
+    act(() => {
+      mandar.click()
+      mandar.click()
+    })
+    expect(await screen.findByRole('button', { name: 'Revisando…' })).toBeDisabled()
+    expect(boton('Cambiar fecha')).toBeDisabled()
+    expect(boton('Más acciones')).toBeDisabled()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await act(async () => lenta.contestar(APROBADA))
+    await ventanaDeMandar()
+    expect(srv.getWorkOrder).toHaveBeenCalledTimes(2)
+  })
+
+  it('no se pudo leer: lo dice, no abre con lo viejo y «Reintentar» lo deja listo', async () => {
+    await abrir(MANDADA)
+    srv.getWorkOrder.mockRejectedValue(SIN_LECTURA)
+    tocar('Mandar otra vez')
+    expect((await aviso()).getByText('No pudimos actualizar este encargo: lo que ves puede ser de antes.')).toBeInTheDocument()
+    await sinVentana()
+    expect(boton('Mandar otra vez')).toBeDisabled()
+    srv.getWorkOrder.mockImplementation(async () => guardado)
+    tocar('Reintentar')
+    await waitFor(() => expect(boton('Mandar otra vez')).toBeEnabled())
+    await sinVentana()
+    tocar('Mandar otra vez')
+    await ventanaDeMandar()
+  })
+
+  it('sin red: lo dice al momento, no se queda «Revisando…» ni abre sola cuando vuelve', async () => {
+    await abrir(MANDADA)
+    act(() => onlineManager.setOnline(false))
+    tocar('Mandar otra vez')
+    expect((await aviso()).getByText(/No pudimos actualizar este encargo/)).toBeInTheDocument()
+    expect(boton('Mandar otra vez')).toBeInTheDocument()
+    await sinVentana()
+    act(() => onlineManager.setOnline(true))
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+    await sinVentana()
+    tocar('Mandar otra vez')
+    await ventanaDeMandar()
+  })
+
+  it('si se fue mientras se leía, no le sale nada en otra pantalla', async () => {
+    const { router } = await abrir(LISTA)
+    const lenta = aplazada<FichaVista>()
+    srv.getWorkOrder.mockReturnValueOnce(lenta.promesa)
+    tocar('Avisar que está listo')
+    await act(() => router.navigate('/venues/demo/work-orders'))
+    await act(async () => lenta.contestar(APROBADA))
+    await sinVentana()
+    expect(toast).not.toHaveBeenCalled()
+  })
+})
+
+describe('Ficha · recién creada y mandada desde la lista', () => {
+  it('abre «Mandar» sola, con lo recién leído; al recargar o volver con «Atrás» ya no', async () => {
+    srv.getWorkOrder.mockResolvedValueOnce(MANDADA)
+    const { router } = await abrir({ ...MANDADA, link: `${LIGA}-nueva` }, { mandar: true })
+    expect((await ventanaDeMandar()).getByText(`Hola Ana, aquí está tu cotización E-0142: ${LIGA}-nueva`)).toBeInTheDocument()
+    expect(srv.sendWorkOrder).not.toHaveBeenCalled()
+    expect(router.state.location.pathname).toBe('/venues/demo/work-orders/e1')
+    expect(router.state.location.state).toBeNull() // lo que lee una recarga
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    // «Atrás» regresa a la lista: no queda otra entrada de la ficha que todavía traiga la señal.
+    await act(() => router.navigate(-1))
+    expect(screen.getByText('La lista')).toBeInTheDocument()
+    await act(() => router.navigate(1))
+    await screen.findByRole('heading', { level: 1, name: 'E-0142' })
+    await reposo()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('mientras lee, el botón dice «Revisando…»', async () => {
+    const lenta = aplazada<FichaVista>()
+    srv.getWorkOrder.mockResolvedValueOnce(MANDADA).mockReturnValueOnce(lenta.promesa)
+    await abrir(MANDADA, { mandar: true })
+    expect(await screen.findByRole('button', { name: 'Revisando…' })).toBeDisabled()
+    await act(async () => lenta.contestar(MANDADA))
+    await ventanaDeMandar()
+  })
+
+  it('el cliente la aprobó en ese momento: no abre y dice por qué', async () => {
+    srv.getWorkOrder.mockResolvedValueOnce(MANDADA)
+    await abrir({ ...APROBADA, version: 6 }, { mandar: true })
+    expect((await aviso()).getByText('Este encargo cambió mientras lo tenías abierto.')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it.each([[undefined], [{}], [{ mandar: 'true' }], ['mandar']])('con %j no abre nada', async state => {
+    await abrir(MANDADA, state)
+    await reposo()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(srv.getWorkOrder).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -600,12 +773,93 @@ describe('Ficha · la fecha', () => {
     expect(screen.getByText('Acordada: 14 feb · Ahora: 25 feb, 10:00 a.m.')).toBeInTheDocument()
   })
 
-  it('se puede quitar: manda nulos', async () => {
+  it('sólo «Dejar sin fecha» la quita, y de un toque', async () => {
     const ventana = await abrirFecha({ ...APROBADA, promisedTime: '10:00' })
     fireEvent.click(ventana.getByRole('button', { name: 'Dejar sin fecha' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(srv.moveWorkOrderDate.mock.calls).toEqual([['v1', 'e1', { expectedVersion: 5, promisedOn: null, promisedTime: null }]])
+    expect(screen.getByText('Acordada: 14 feb · Ahora: sin fecha')).toBeInTheDocument()
+  })
+  it('sin fecha no hay qué quitar', async () => {
+    const ventana = await abrirFecha({ ...APROBADA, promisedOn: null })
+    expect(ventana.queryByRole('button', { name: 'Dejar sin fecha' })).toBeNull()
+    expect(ventana.queryByText('Elige el día de entrega.')).toBeNull() // recién abierta no regaña
+    expect(ventana.getByRole('button', { name: 'Guardar fecha' })).toBeDisabled()
+  })
+
+  /** jsdom no lo arma: en el navegador, el campo a medias o con un 31/02 vale '' y dice `badInput`. */
+  const aMedias = (campo: HTMLElement, badInput = true) =>
+    Object.defineProperty(campo, 'validity', { configurable: true, value: { badInput, rangeUnderflow: false } })
+
+  it.each([
+    ['no existe (31/02)', '2027-02-14', (campo: HTMLElement) => poner(campo, '')],
+    [
+      'se quedó a medias en un campo vacío: el navegador sólo avisa de la tecla',
+      null,
+      (campo: HTMLElement) => fireEvent.keyUp(campo, { key: '5' }),
+    ],
+    ['se quedó a medias y se fue a otro campo', null, (campo: HTMLElement) => fireEvent.blur(campo)],
+  ])('un día que %s no borra la entrega: lo dice y no deja guardar', async (_caso, promisedOn, escribir) => {
+    const ventana = await abrirFecha({ ...APROBADA, promisedOn })
+    const dia = ventana.getByLabelText('Día de entrega')
+    aMedias(dia)
+    escribir(dia)
+    expect(ventana.getByText('Escribe un día completo.')).toBeInTheDocument()
+    expect(dia).toHaveAttribute('aria-invalid', 'true')
+    expect(ventana.queryByText('Elige el día de entrega.')).toBeNull()
+    expect(ventana.getByRole('button', { name: 'Guardar fecha' })).toBeDisabled()
+    aMedias(dia, false)
+    poner(dia, '2027-02-28')
+    expect(ventana.queryByText('Escribe un día completo.')).toBeNull()
+    fireEvent.click(ventana.getByRole('button', { name: 'Guardar fecha' }))
+    await waitFor(() => expect(srv.moveWorkOrderDate).toHaveBeenCalledTimes(1))
+    expect(srv.moveWorkOrderDate.mock.lastCall![2]).toMatchObject({ promisedOn: '2027-02-28' })
+  })
+
+  it('un año a medias (0202) tampoco es un día completo', async () => {
+    const ventana = await abrirFecha()
+    poner(ventana.getByLabelText('Día de entrega'), '0202-02-14')
+    expect(ventana.getByText('Escribe un día completo.')).toBeInTheDocument()
+    expect(ventana.queryByText(/Ese día ya pasó/)).toBeNull()
+    expect(ventana.getByRole('button', { name: 'Guardar fecha' })).toBeDisabled()
+  })
+
+  it('un día borrado tampoco la quita: «Guardar fecha» se apaga y queda «Dejar sin fecha»', async () => {
+    const ventana = await abrirFecha()
+    poner(ventana.getByLabelText('Día de entrega'), '')
+    expect(ventana.getByText('Elige el día de entrega.')).toBeInTheDocument()
+    expect(ventana.getByRole('button', { name: 'Guardar fecha' })).toBeDisabled()
+    expect(ventana.getByRole('button', { name: 'Dejar sin fecha' })).toBeEnabled()
+  })
+
+  it.each([
+    ['que ya tenía', '10:00', (campo: HTMLElement) => poner(campo, '')],
+    ['nueva', null, (campo: HTMLElement) => fireEvent.keyUp(campo, { key: '5' })],
+  ])('una hora %s a medias no se pierde: lo dice y no deja guardar', async (_caso, promisedTime, escribir) => {
+    const ventana = await abrirFecha({ ...APROBADA, promisedTime })
+    const hora = ventana.getByLabelText('Hora de entrega (opcional)')
+    poner(ventana.getByLabelText('Día de entrega'), '2027-02-25')
+    aMedias(hora)
+    escribir(hora)
+    expect(ventana.getByText('Escribe una hora completa.')).toBeInTheDocument()
+    expect(hora).toHaveAttribute('aria-invalid', 'true')
+    expect(ventana.getByRole('button', { name: 'Guardar fecha' })).toBeDisabled()
+  })
+  it('si el navegador no avisó, se comprueba al guardar', async () => {
+    const ventana = await abrirFecha()
+    poner(ventana.getByLabelText('Día de entrega'), '2027-02-25')
+    aMedias(ventana.getByLabelText('Hora de entrega (opcional)'))
+    fireEvent.click(ventana.getByRole('button', { name: 'Guardar fecha' }))
+    expect(ventana.getByText('Escribe una hora completa.')).toBeInTheDocument()
+    await reposo()
+    expect(srv.moveWorkOrderDate).not.toHaveBeenCalled()
+  })
+  it('quitar la hora sí se puede: el día se queda', async () => {
+    const ventana = await abrirFecha({ ...APROBADA, promisedTime: '10:00' })
+    poner(ventana.getByLabelText('Hora de entrega (opcional)'), '')
     fireEvent.click(ventana.getByRole('button', { name: 'Guardar fecha' }))
     await waitFor(() => expect(srv.moveWorkOrderDate).toHaveBeenCalled())
-    expect(srv.moveWorkOrderDate.mock.lastCall![2]).toEqual({ expectedVersion: 5, promisedOn: null, promisedTime: null })
+    expect(srv.moveWorkOrderDate.mock.lastCall![2]).toEqual({ expectedVersion: 5, promisedOn: '2027-02-14', promisedTime: null })
   })
 
   it('un día que ya pasó avisa, con el «hoy» de la sucursal, y no frena', async () => {
@@ -620,9 +874,9 @@ describe('Ficha · la fecha', () => {
   })
 
   it('una hora sin día no se manda: dice qué falta', async () => {
-    const ventana = await abrirFecha({ ...APROBADA, promisedTime: '10:00' })
-    poner(ventana.getByLabelText('Día de entrega'), '')
-    expect(ventana.getByText('Elige también el día de entrega.')).toBeInTheDocument()
+    const ventana = await abrirFecha({ ...APROBADA, promisedOn: null })
+    poner(ventana.getByLabelText('Hora de entrega (opcional)'), '10:00')
+    expect(ventana.getByText('Elige el día de entrega.')).toBeInTheDocument()
     expect(ventana.getByRole('button', { name: 'Guardar fecha' })).toBeDisabled()
   })
 
@@ -637,6 +891,27 @@ describe('Ficha · la fecha', () => {
     fireEvent.click(ventana.getByRole('button', { name: 'Guardar fecha' }))
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
     expect(srv.moveWorkOrderDate.mock.lastCall![2]).toMatchObject({ expectedVersion: 9, promisedOn: '2027-02-25' })
+  })
+
+  it('se releyó detrás de la ventana: manda la versión que se leyó al abrir y, dicho el cambio, la última', async () => {
+    const { cliente } = await abrir(APROBADA)
+    tocar('Cambiar fecha')
+    const ventana = await pregunta()
+    poner(ventana.getByLabelText('Día de entrega'), '2027-02-25')
+    await loCambiaron(cliente, { ...APROBADA, version: 9, promisedOn: '2027-02-20' })
+    expect(await screen.findByText('Acordada: 14 feb · Ahora: 20 feb')).toBeInTheDocument()
+    const guardar = () => fireEvent.click(ventana.getByRole('button', { name: 'Guardar fecha' }))
+    guardar()
+    expect(await ventana.findByText('Este encargo cambió mientras lo tenías abierto.')).toBeInTheDocument()
+    expect(ventana.getByLabelText('Día de entrega')).toHaveValue('2027-02-25')
+    await waitFor(() => expect(ventana.getByRole('button', { name: 'Guardar fecha' })).toBeEnabled())
+    await loCambiaron(cliente, { ...guardado, version: 10 }) // y otra vez, ya dicho lo anterior
+    guardar()
+    await waitFor(() => expect(srv.moveWorkOrderDate).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(ventana.getByRole('button', { name: 'Guardar fecha' })).toBeEnabled())
+    guardar()
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(srv.moveWorkOrderDate.mock.calls.map(c => c[2].expectedVersion)).toEqual([5, 9, 10])
   })
 
   it('mientras tanto llegó un cambio: dice el motivo del SERVIDOR y ya no deja guardarla aparte', async () => {
@@ -704,6 +979,80 @@ describe('Ficha · cancelar', () => {
     await waitFor(() => expect(ventana.getByRole('button', { name: 'Cancelar encargo' })).toBeEnabled())
     confirmar(ventana)
     await waitFor(() => expect(srv.cancelWorkOrder.mock.lastCall![2]).toEqual({ expectedVersion: 9, reason: 'Ya no lo quiso' }))
+  })
+
+  it('el cliente la aprobó y se releyó detrás de la ventana: no se cancela sin decirlo, con esas palabras', async () => {
+    const { cliente } = await abrir(MANDADA)
+    await deLasDemas('Cancelar encargo')
+    const ventana = await pregunta()
+    fireEvent.change(motivo(ventana), { target: { value: 'Ya no lo quiso' } })
+    await loCambiaron(cliente, { ...APROBADA, version: 9 })
+    expect(await screen.findByText('Aprobado')).toBeInTheDocument()
+    confirmar(ventana)
+    expect(await ventana.findByText('No se canceló E-0142')).toBeInTheDocument()
+    expect(
+      await ventana.findByText('Este encargo cambió mientras lo tenías abierto. Pasó de «Por aprobar» a «Aprobado».'),
+    ).toBeInTheDocument()
+    expect(srv.cancelWorkOrder.mock.calls).toEqual([['v1', 'e1', { expectedVersion: 5, reason: 'Ya no lo quiso' }]])
+    expect(guardado.status).toBe('ACCEPTED')
+    expect(motivo(ventana)).toHaveValue('Ya no lo quiso')
+    await waitFor(() => expect(ventana.getByRole('button', { name: 'Cancelar encargo' })).toBeEnabled())
+    confirmar(ventana)
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(srv.cancelWorkOrder.mock.lastCall![2]).toEqual({ expectedVersion: 9, reason: 'Ya no lo quiso' })
+  })
+
+  it('cambió y no se pudo leer en qué quedó: «Reintentar» ahí mismo, y hasta entonces no se cancela', async () => {
+    const ventana = await abrirCancelar()
+    fireEvent.change(motivo(ventana), { target: { value: 'Ya no lo quiso' } })
+    guardado = { ...APROBADA, version: 9 }
+    srv.getWorkOrder.mockRejectedValue(SIN_LECTURA)
+    confirmar(ventana)
+    const reintentar = await ventana.findByRole('button', { name: 'Reintentar' })
+    expect(ventana.getByText('Este encargo cambió mientras lo tenías abierto.')).toBeInTheDocument()
+    expect(ventana.getByRole('button', { name: 'Cancelar encargo' })).toBeDisabled()
+    srv.getWorkOrder.mockImplementation(async () => guardado)
+    fireEvent.click(reintentar)
+    expect(await ventana.findByText(/Pasó de «Por aprobar» a «Aprobado»\./)).toBeInTheDocument()
+    confirmar(ventana)
+    await waitFor(() => expect(srv.cancelWorkOrder.mock.lastCall![2]).toEqual({ expectedVersion: 9, reason: 'Ya no lo quiso' }))
+  })
+
+  it('en duda y sin poder leerlo: «Reintentar» también adentro, y al cerrarla y abrirla el motivo sigue', async () => {
+    const ventana = await abrirCancelar()
+    fireEvent.change(motivo(ventana), { target: { value: 'Ya no lo quiso' } })
+    srv.cancelWorkOrder.mockRejectedValueOnce(SIN_RED)
+    srv.getWorkOrder.mockRejectedValue(SIN_LECTURA)
+    confirmar(ventana)
+    expect(await ventana.findByText('No sabemos si se canceló E-0142')).toBeInTheDocument()
+    expect(ventana.getByText(/No pudimos actualizar este encargo/)).toBeInTheDocument()
+    expect(ventana.getByRole('button', { name: 'Cancelar encargo' })).toBeDisabled()
+    srv.getWorkOrder.mockImplementation(async () => guardado)
+    fireEvent.click(ventana.getByRole('button', { name: 'Reintentar' }))
+    await waitFor(() => expect(ventana.getByRole('button', { name: 'Cancelar encargo' })).toBeEnabled())
+    expect(ventana.queryByRole('button', { name: 'Reintentar' })).toBeNull()
+    fireEvent.click(ventana.getByRole('button', { name: 'Volver' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    await deLasDemas('Cancelar encargo')
+    const otra = await pregunta()
+    expect(motivo(otra)).toHaveValue('Ya no lo quiso')
+    expect(otra.queryByText(/No sabemos/)).toBeNull()
+    confirmar(otra)
+    await waitFor(() => expect(screen.getByText('Motivo: Ya no lo quiso')).toBeInTheDocument())
+  })
+  it('mover la fecha en duda y sin poder leerlo: «Reintentar» también adentro', async () => {
+    await abrir(APROBADA)
+    tocar('Cambiar fecha')
+    const ventana = await pregunta()
+    fireEvent.change(ventana.getByLabelText('Día de entrega'), { target: { value: '2027-02-25' } })
+    srv.moveWorkOrderDate.mockRejectedValueOnce(SIN_RED)
+    srv.getWorkOrder.mockRejectedValue(SIN_LECTURA)
+    fireEvent.click(ventana.getByRole('button', { name: 'Guardar fecha' }))
+    expect(await ventana.findByText('No sabemos si se cambió la entrega de E-0142')).toBeInTheDocument()
+    srv.getWorkOrder.mockImplementation(async () => guardado)
+    fireEvent.click(ventana.getByRole('button', { name: 'Reintentar' }))
+    await waitFor(() => expect(ventana.getByRole('button', { name: 'Guardar fecha' })).toBeEnabled())
+    expect(ventana.getByLabelText('Día de entrega')).toHaveValue('2027-02-25')
   })
 
   it('ya lo había cancelado alguien más: el motivo del SERVIDOR, y no se ofrece otra vez', async () => {
@@ -826,13 +1175,14 @@ describe('Ficha · dinero y dudas: una sola vez y sin mentir', () => {
     expect(screen.queryByRole('button', { name: 'Mandar cotización' })).toBeNull()
   })
 
-  it('entró otra persona en este navegador: eso sí es un no, y se dice así', async () => {
+  it('cambió la cuenta en este navegador: se titula como duda, con lo que dice el panel', async () => {
     await abrir()
-    srv.sendWorkOrder.mockRejectedValueOnce(rechazo(503, 'GUARDADO_OTRA_SESION', 'Entró otra persona en este navegador.'))
+    srv.sendWorkOrder.mockRejectedValueOnce(rechazo(503, 'GUARDADO_OTRA_SESION', common.guardado.OTRA_SESION))
     tocar('Mandar cotización')
     const dicho = await aviso()
-    expect(dicho.getByText('No se mandó E-0142')).toBeInTheDocument()
-    expect(dicho.getByText('Entró otra persona en este navegador.')).toBeInTheDocument()
+    expect(dicho.getByText('No sabemos si se mandó E-0142')).toBeInTheDocument()
+    expect(dicho.getByText(/^Cambió la cuenta en este navegador .* No sabemos si se guardó\.$/)).toBeInTheDocument()
+    expect(document.body.textContent).not.toMatch(/No se mandó/)
   })
 
   it('aprobar algo que cambió: se cierra la pregunta, porque ya no dice la verdad, y no se aprueba lo que no se leyó', async () => {
@@ -1018,9 +1368,19 @@ describe('Ficha · las fotos', () => {
 
   it('sin liga firmada: el lugar neutro desde el principio, sin pedir nada; y dice cuál ve el cliente', async () => {
     await abrir(conFotos(foto('f1', ''), foto('f2', 'https://fotos.example.test/f2')))
-    expect(region('Fotos').getByText('No se pudo mostrar').closest('li')).toHaveTextContent('La ve tu cliente')
-    expect(img(2).closest('li')).not.toHaveTextContent('La ve tu cliente')
+    expect(region('Fotos').getByText('No se pudo mostrar').closest('li')).toHaveTextContent('La verá tu cliente')
+    expect(img(2).closest('li')).not.toHaveTextContent('tu cliente')
     await reposo()
     expect(srv.getWorkOrder).toHaveBeenCalledTimes(1)
+  })
+  it.each([
+    ['mandada', { pending: mandada(1, { pieces: [{ ...MESA, photoIds: ['f1'] }] }) }],
+    [
+      'aprobada, con un borrador que no la lleva',
+      { agreed: aprobada(1, { pieces: [{ ...MESA, photoIds: ['f1'] }] }), draft: cotizacion(2) },
+    ],
+  ])('%s: ya la ve', async (_caso, mas) => {
+    await abrir(encargo({ ...mas, photos: [foto('f1', 'https://fotos.example.test/f1')] }))
+    expect(img(1).closest('li')).toHaveTextContent('La ve tu cliente')
   })
 })

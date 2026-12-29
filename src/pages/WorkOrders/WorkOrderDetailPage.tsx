@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { onlineManager } from '@tanstack/react-query'
 import { ArrowLeft, Loader2, MoreHorizontal } from 'lucide-react'
 import { Actualizando, AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -26,7 +27,7 @@ import {
 } from '@/services/workOrder.service'
 import type { AjustesVista, FichaVista } from '@/types/workOrder'
 import { useVenueDateTime } from '@/utils/datetime'
-import { accionesDe, type Accion, type Mensaje } from './acciones'
+import { accionesDe, estadoDe, type Accion, type Mensaje } from './acciones'
 import { PaginaNoDisponible } from './components/PaginaNoDisponible'
 import { CotizadorModal } from './cotizador/CotizadorModal'
 import { CancelarDialog } from './ficha/CancelarDialog'
@@ -61,7 +62,9 @@ const Cargando = () => {
 
 /** Lo que se le pide al SERVIDOR. Su nombre es su llave en `doing`, `done`, `failed` y `unknown`. */
 type Que = Extract<Accion['tipo'], 'send' | 'approve' | 'discard' | 'newLink' | 'moveDate' | 'cancel'>
-type Abierta = { accion: Exclude<Accion, { tipo: 'send' | 'renew' | 'edit' }>; ficha: FichaVista; vez: number }
+/** `ficha`: la que la persona leyó al abrirla; su versión es la que se manda. `cambio`: ya se dijo que hay una más nueva y falta leerla. */
+type Abierta = { accion: Exclude<Accion, { tipo: 'send' | 'renew' | 'edit' }>; ficha: FichaVista; vez: number; cambio?: boolean }
+type Mandar = Extract<Accion, { tipo: 'share' }>
 
 function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes: AjustesVista }) {
   const { t } = useTranslation('workOrders')
@@ -78,9 +81,11 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
   const [ventana, setVentana] = useState<Abierta | null>(null)
   // Aparte de `ventana`, que se queda para que su texto no cambie mientras se desvanece.
   const [abierta, setAbierta] = useState(false)
-  const [haciendo, setHaciendo] = useState<Que | null>(null)
+  const [haciendo, setHaciendo] = useState<Que | 'share' | null>(null)
   const [revisando, setRevisando] = useState(false)
-  const [fallo, setFallo] = useState<{ titulo: string; detalle: string } | null>(null)
+  const [fallo, setFallo] = useState<{ titulo: string; detalle?: string } | null>(null)
+  // Aquí y no en su ventana: cerrarla y volverla a abrir no pierde lo escrito.
+  const [motivo, setMotivo] = useState('')
   const enCurso = useRef(false)
   const sigueAqui = useRef(true)
   useEffect(() => {
@@ -94,6 +99,48 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
     setCustomSegment(id, folio)
     return () => clearCustomSegment(id)
   }, [id, folio, setCustomSegment, clearCustomSegment])
+
+  const abrir = (cual: Abierta['accion'], de: FichaVista) => {
+    setFallo(null)
+    setVentana(v => ({ accion: cual, ficha: de, vez: (v?.vez ?? 0) + 1 }))
+    setAbierta(true)
+  }
+  const pasoDe = (antes: FichaVista, ahora: FichaVista) =>
+    estadoDe(antes) === estadoDe(ahora)
+      ? undefined
+      : t('detail.changedStatus', { before: t(`detail.status.${estadoDe(antes)}`), now: t(`detail.status.${estadoDe(ahora)}`) })
+
+  /**
+   * Lo que le sale al cliente parte de lo que hay ahora, no de lo que se leyó al llegar: se vuelve a leer y sólo se abre si todavía toca. Si no se pudo
+   * leer, `AvisoDeCarga` lo dice y ofrece «Reintentar».
+   */
+  const revisarYAbrir = async (antes: FichaVista, texto: Mandar['texto']) => {
+    if (enCurso.current) return
+    enCurso.current = true
+    setHaciendo('share')
+    setFallo(null)
+    const leyendo = query.refetch()
+    // Sin red la lectura se queda esperando a que vuelva: no se espera con ella, o la ventana saldría sola más tarde.
+    const leida = onlineManager.isOnline() ? await leyendo : null
+    enCurso.current = false
+    setHaciendo(null)
+    if (!sigueAqui.current || !leida?.isSuccess) return
+    const sigue = accionesDe(leida.data, can).find((a): a is Mandar => a.tipo === 'share' && a.texto === texto)
+    if (sigue) abrir(sigue, leida.data)
+    else setFallo({ titulo: t('detail.changed'), detalle: pasoDe(antes, leida.data) })
+  }
+
+  // La lista manda aquí con `mandar` al crear y mandar un encargo. Se borra de la dirección antes de abrir: al recargar o volver con «Atrás» ya no está.
+  const { pathname, search, state } = useLocation()
+  const navigate = useNavigate()
+  const alLlegar = useRef(revisarYAbrir)
+  alLlegar.current = revisarYAbrir
+  const mandar = state?.mandar === true
+  useEffect(() => {
+    if (!mandar || !ficha) return
+    navigate(pathname + search, { replace: true, state: null })
+    void alLlegar.current(ficha, 'sendAgain')
+  }, [mandar, ficha, navigate, pathname, search])
 
   const volver = (
     <Link
@@ -120,11 +167,6 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
       </div>
     )
 
-  const abrir = (cual: Abierta['accion'], de: FichaVista) => {
-    setFallo(null)
-    setVentana(v => ({ accion: cual, ficha: de, vez: (v?.vez ?? 0) + 1 }))
-    setAbierta(true)
-  }
   const abrirMandar = (de: FichaVista) => {
     const mensaje: Mensaje = de.pending ? 'quote' : 'order'
     abrir({ tipo: 'share', texto: 'sendAgain', mensaje }, de)
@@ -141,6 +183,7 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
     setHaciendo(que)
     setFallo(null)
     const conFolio = { folio: ficha.folio }
+    const seQueda = que === 'moveDate' || que === 'cancel'
     const listo = (nueva: FichaVista) => {
       const daLiga = que === 'send' || que === 'newLink'
       if (sigueAqui.current && daLiga) return abrirMandar(nueva)
@@ -150,7 +193,7 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
     const noQuedo = (titulo: string, detalle: string) => {
       if (!sigueAqui.current) return toast({ title: titulo, description: detalle, variant: 'destructive', duration: 10_000 })
       // Lo que alguien escribió se queda abierto con el aviso adentro. Una pregunta se cierra: lo que decía puede ya no ser cierto.
-      if (que !== 'moveDate' && que !== 'cancel') cerrar()
+      if (!seQueda) cerrar()
       setFallo({ titulo, detalle })
     }
     try {
@@ -163,13 +206,24 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
         else noQuedo(t(`detail.unknown.${que}`, conFolio), t(sigueAqui.current ? 'detail.checkHere' : 'detail.checkThere'))
       } else {
         const cambio = (error as { response?: { data?: { code?: unknown } } }).response?.data?.code === 'WORK_ORDER_CHANGED'
-        noQuedo(t(`detail.failed.${que}`, conFolio), cambio ? t('detail.changed') : motivoDelError(error))
+        // Si entró otra persona en este navegador tampoco se sabe, y no se averigua: la lectura ya sería a su nombre.
+        noQuedo(
+          t(`detail.${cambioLaCuenta(error) ? 'unknown' : 'failed'}.${que}`, conFolio),
+          cambio ? t('detail.changed') : motivoDelError(error),
+        )
+        if (cambio && seQueda) setVentana(v => v && { ...v, cambio })
       }
     } finally {
       enCurso.current = false
       setHaciendo(null)
       setRevisando(false)
     }
+  }
+
+  // Ya se dijo que cambió y ya se leyó: la ventana dice en qué quedó y desde aquí sigue con eso.
+  if (ventana?.cambio && !query.vieja) {
+    setVentana({ ...ventana, ficha, cambio: false })
+    setFallo(f => f && { ...f, detalle: [t('detail.changed'), pasoDe(ventana.ficha, ficha)].filter(Boolean).join(' ') })
   }
 
   const acciones = accionesDe(ficha, can)
@@ -180,6 +234,7 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
         () => sendWorkOrder(venueId, id, ficha.version),
         f => !f.draft && f.pending?.number === a.version,
       )
+    if (a.tipo === 'share') return void revisarYAbrir(ficha, a.texto)
     if (a.tipo !== 'renew' && a.tipo !== 'edit') return abrir(a, ficha)
     setFallo(null)
     setEditando(true)
@@ -209,7 +264,7 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
   const apagado = !!haciendo || query.vieja
   const espera = haciendo ? t(revisando ? 'detail.doing.checking' : `detail.doing.${haciendo}`) : ''
   const boton = (a: Accion, variant?: 'outline') => {
-    const mandando = a.tipo === 'send' && haciendo === 'send'
+    const mandando = (a.tipo === 'send' || a.tipo === 'share') && haciendo === a.tipo
     return (
       <Button key={a.texto} variant={variant} disabled={apagado} onClick={() => tocar(a)} data-tour={`work-order-${a.tipo}`}>
         {mandando && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
@@ -221,8 +276,21 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
   const aviso: ReactNode = fallo && (
     <Alert variant="destructive">
       <AlertTitle className="line-clamp-none">{fallo.titulo}</AlertTitle>
-      <AlertDescription>{fallo.detalle}</AlertDescription>
+      {fallo.detalle && <AlertDescription>{fallo.detalle}</AlertDescription>}
     </Alert>
+  )
+  // También dentro de las ventanas con algo escrito: tapan la página, y su botón se apaga mientras no se lea bien.
+  const lectura = (
+    <>
+      <AvisoDeCarga query={query} hayDatos deUnRegistro textoConDatos={t('detail.stale')} />
+      <Actualizando query={query} />
+    </>
+  )
+  const avisos = (
+    <>
+      {aviso}
+      {lectura}
+    </>
   )
   const deVentana = { abierta, onCerrar: cerrar, ocupado: !!haciendo, esperando: espera }
   const yaNo = (tipo: Que) => query.vieja || !acciones.some(a => a.tipo === tipo)
@@ -282,8 +350,7 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
         </div>
       </header>
 
-      <AvisoDeCarga query={query} hayDatos deUnRegistro />
-      <Actualizando query={query} />
+      {lectura}
       {!abierta && aviso}
 
       {ficha.status === 'CANCELLED' && (
@@ -308,13 +375,13 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
         <FechaDialog
           {...deVentana}
           key={ventana.vez}
-          ficha={ficha}
+          ficha={ventana.ficha}
           apagada={yaNo('moveDate')}
-          aviso={aviso}
+          aviso={avisos}
           onAceptar={(promisedOn, promisedTime) =>
             void hacer(
               'moveDate',
-              () => moveWorkOrderDate(venueId, id, { expectedVersion: ficha.version, promisedOn, promisedTime }),
+              () => moveWorkOrderDate(venueId, id, { expectedVersion: ventana.ficha.version, promisedOn, promisedTime }),
               f => f.promisedOn === promisedOn && f.promisedTime === promisedTime,
             )
           }
@@ -324,13 +391,15 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
         <CancelarDialog
           {...deVentana}
           key={ventana.vez}
-          ficha={ficha}
+          ficha={ventana.ficha}
+          motivo={motivo}
+          onMotivo={setMotivo}
           apagada={yaNo('cancel')}
-          aviso={aviso}
+          aviso={avisos}
           onAceptar={reason =>
             void hacer(
               'cancel',
-              () => cancelWorkOrder(venueId, id, { expectedVersion: ficha.version, reason }),
+              () => cancelWorkOrder(venueId, id, { expectedVersion: ventana.ficha.version, reason }),
               f => f.status === 'CANCELLED',
             )
           }
@@ -348,17 +417,6 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
       />
     </div>
   )
-}
-
-function estadoDe({ status, agreed, pending, draft, items }: FichaVista) {
-  if (status === 'CANCELLED') return 'cancelled'
-  if (status === 'DELIVERED') return 'delivered'
-  if (agreed) {
-    if (pending || draft) return 'changePending'
-    return items.length > 0 && items.every(p => p.ready) ? 'ready' : 'approved'
-  }
-  if (!pending) return 'draft'
-  return pending.expired ? 'expired' : 'sent'
 }
 
 /** Lo acordado es lo que se aprobó; si después se movió, se enseñan las dos. */

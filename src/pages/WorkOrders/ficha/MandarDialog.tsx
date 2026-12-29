@@ -8,11 +8,16 @@ import { Label } from '@/components/ui/label'
 import type { FichaVista } from '@/types/workOrder'
 import type { Mensaje } from '../acciones'
 
-/** `wa.me` con el mensaje escrito. Diez dígitos solos son de México; con lada, van como están. Sin un número entero, WhatsApp pregunta a quién. */
-function enlaceDeWhatsApp(telefono: string | null, mensaje: string) {
-  const digitos = telefono?.replace(/\D/g, '') ?? ''
-  const numero = digitos.length === 10 && !telefono!.trim().startsWith('+') ? `52${digitos}` : digitos.length > 10 ? digitos : ''
-  return { numero, href: `https://wa.me/${numero}?text=${encodeURIComponent(mensaje)}` }
+/**
+ * El número para `wa.me`, sólo si se sabe de quién es. De México: 10 dígitos, con su 52 o con el 521 de antes; también «+» y 10, como quedaron guardados
+ * algunos sin su 52. De otro país, sólo con su «+». Lo demás no está completo, y vale más elegir el chat que escribirle a un desconocido.
+ */
+function numeroDe(telefono: string) {
+  const digitos = telefono.replace(/\D/g, '')
+  const mexico = /^(?:521?)?([2-9]\d{9})$/.exec(digitos)?.[1]
+  if (mexico) return { numero: `52${mexico}`, dicho: `+52 ${mexico.replace(/(\d{2})(\d{4})/, '$1 $2 ')}` }
+  if (/^\+[\d\s().-]+$/.test(telefono) && !digitos.startsWith('52') && digitos.length >= 8) return { numero: digitos, dicho: `+${digitos}` }
+  return null
 }
 
 interface Props {
@@ -28,7 +33,8 @@ export function MandarDialog({ ficha: { customer, folio, link }, mensaje, abiert
   const [copiada, setCopiada] = useState<boolean | null>(null)
   if (!link) return null
   const texto = t(`detail.share.message.${mensaje}`, { name: customer.name, folio, link })
-  const { numero, href } = enlaceDeWhatsApp(customer.phone, texto)
+  const telefono = customer.phone?.trim()
+  const destino = telefono ? numeroDe(telefono) : null
   const copiar = async () => {
     try {
       await navigator.clipboard.writeText(link)
@@ -45,7 +51,9 @@ export function MandarDialog({ ficha: { customer, folio, link }, mensaje, abiert
           <DialogDescription>{t('detail.share.description')}</DialogDescription>
         </DialogHeader>
         <p className="break-words rounded-lg border border-input bg-muted/50 p-3 text-sm">{texto}</p>
-        {!numero && <p className="text-sm text-muted-foreground">{t('detail.share.noPhone')}</p>}
+        <p className="text-sm text-muted-foreground">
+          {destino ? t('detail.share.to', { phone: destino.dicho }) : t(`detail.share.${telefono ? 'incompletePhone' : 'noPhone'}`)}
+        </p>
         {copiada === false && (
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="work-order-link">{t('detail.share.copyFailed')}</Label>
@@ -61,7 +69,12 @@ export function MandarDialog({ ficha: { customer, folio, link }, mensaje, abiert
             {t('detail.share.copy')}
           </Button>
           <Button asChild>
-            <a href={href} target="_blank" rel="noopener noreferrer" data-tour="work-order-whatsapp">
+            <a
+              href={`https://wa.me/${destino?.numero ?? ''}?text=${encodeURIComponent(texto)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-tour="work-order-whatsapp"
+            >
               <MessageCircle className="mr-2 h-4 w-4" aria-hidden="true" />
               {t('detail.share.whatsapp')}
             </a>

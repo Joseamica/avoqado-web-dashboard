@@ -8,7 +8,8 @@ export function Fotos({ ficha: { photos, pending, agreed, draft }, releer }: { f
   const { t } = useTranslation('workOrders')
   const piezas = [draft, pending, agreed].flatMap(v => v?.pieces ?? [])
   // Las que lleva la versión que el cliente tiene enfrente; antes de mandar la primera, las del borrador.
-  const lasQueVe = (pending ?? agreed ?? draft)?.pieces.flatMap(p => p.photoIds)
+  const suya = pending ?? agreed
+  const lasQueVe = (suya ?? draft)?.pieces.flatMap(p => p.photoIds)
   return (
     <section aria-label={t('detail.photos.title')} className="rounded-2xl border border-input bg-card p-4 md:p-6">
       <h2 className="text-base font-semibold">{t('detail.photos.title')}</h2>
@@ -19,7 +20,9 @@ export function Fotos({ ficha: { photos, pending, agreed, draft }, releer }: { f
             <li key={f.id} className="flex min-w-0 flex-col gap-1 text-sm">
               <Foto url={f.previewUrl} alt={t('detail.photos.alt', { n: i + 1, piece: pieza })} releer={releer} />
               <span className="break-words">{pieza}</span>
-              {lasQueVe?.includes(f.id) && <span className="text-muted-foreground">{t('detail.photos.visible')}</span>}
+              {lasQueVe?.includes(f.id) && (
+                <span className="text-muted-foreground">{t(`detail.photos.${suya ? 'visible' : 'willSee'}`)}</span>
+              )}
             </li>
           )
         })}

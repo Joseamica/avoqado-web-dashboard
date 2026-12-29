@@ -346,6 +346,7 @@
     },
     "doing": {
       "send": "Preparando la liga…",
+      "share": "Revisando…",
       "approve": "Aprobando…",
       "discard": "Quitando…",
       "newLink": "Haciendo otra liga…",
@@ -379,13 +380,17 @@
       "cancel": "No sabemos si se canceló {{folio}}"
     },
     "changed": "Este encargo cambió mientras lo tenías abierto.",
+    "changedStatus": "Pasó de «{{before}}» a «{{now}}».",
+    "stale": "No pudimos actualizar este encargo: lo que ves puede ser de antes.",
     "checkHere": "Revisa aquí cómo quedó antes de repetirlo.",
     "checkThere": "Ábrelo y revisa cómo quedó antes de repetirlo.",
     "share": {
       "title": "Mandar a {{name}}",
       "titleReady": "Avisar a {{name}}",
       "description": "Se abre WhatsApp con este mensaje escrito. Tú lo mandas.",
+      "to": "Va al {{phone}}.",
       "noPhone": "No tiene teléfono guardado: en WhatsApp eliges a quién mandárselo.",
+      "incompletePhone": "El teléfono guardado no está completo: en WhatsApp eliges a quién mandárselo.",
       "whatsapp": "Abrir WhatsApp",
       "copy": "Copiar liga",
       "copied": "Liga copiada",
@@ -424,7 +429,9 @@
       "time": "Hora de entrega (opcional)",
       "clear": "Dejar sin fecha",
       "past": "Ese día ya pasó. Puedes guardarlo así.",
-      "dayMissing": "Elige también el día de entrega.",
+      "dayMissing": "Elige el día de entrega.",
+      "dayIncomplete": "Escribe un día completo.",
+      "timeIncomplete": "Escribe una hora completa.",
       "save": "Guardar fecha"
     },
     "cancel": {
@@ -467,7 +474,8 @@
       "title": "Fotos",
       "alt": "Foto {{n}} de {{piece}}",
       "missing": "No se pudo mostrar",
-      "visible": "La ve tu cliente"
+      "visible": "La ve tu cliente",
+      "willSee": "La verá tu cliente"
     },
     "history": {
       "title": "Historial",

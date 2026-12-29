@@ -54,3 +54,15 @@ export function accionesDe(ficha: FichaVista, puede: (permiso: string) => boolea
   acciones.push({ tipo: 'cancel', texto: 'cancel' })
   return acciones
 }
+
+/** En qué va, para la persona: su llave en `detail.status`. */
+export function estadoDe({ status, agreed, pending, draft, items }: FichaVista) {
+  if (status === 'CANCELLED') return 'cancelled'
+  if (status === 'DELIVERED') return 'delivered'
+  if (agreed) {
+    if (pending || draft) return 'changePending'
+    return items.length > 0 && items.every(p => p.ready) ? 'ready' : 'approved'
+  }
+  if (!pending) return 'draft'
+  return pending.expired ? 'expired' : 'sent'
+}

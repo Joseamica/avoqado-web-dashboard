@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import workOrders from '@/locales/es/workOrders.json'
 import type { CotizacionVista, FichaVista } from '@/types/workOrder'
-import { accionesDe, type Accion } from './acciones'
+import { accionesDe, estadoDe, type Accion } from './acciones'
 
 const version = (number: number, mas: Partial<CotizacionVista> = {}) => ({ number, expired: false, ...mas }) as CotizacionVista
 const VENCIDA = { expired: true }
@@ -118,5 +118,25 @@ describe('accionesDe · las situaciones', () => {
     expect(de(encargo(1, 2, 0), 'share')?.mensaje).toBe('quote')
     expect(de(encargo(1, 0, 0), 'share')?.mensaje).toBe('order')
     expect(de(encargo(1, 0, 0, { items: lista }), 'share')?.mensaje).toBe('ready')
+  })
+})
+
+describe('estadoDe', () => {
+  const pieza = (ready: boolean) => ({ id: `i${ready}`, title: 'Mesa', stageId: 's1', ready })
+  it.each([
+    ['Sin mandar', encargo(0, 0, 1)],
+    ['Por aprobar', encargo(0, 1, 0)],
+    ['Por aprobar', encargo(0, 1, 2)],
+    ['Cotización vencida', encargo(0, 1, 0, { pending: version(1, VENCIDA) })],
+    ['Aprobado', encargo(1, 0, 0)],
+    ['Aprobado', encargo(1, 0, 0, { items: [] })],
+    ['Aprobado', encargo(1, 0, 0, { items: [pieza(true), pieza(false)] })],
+    ['Listo', encargo(1, 0, 0, { items: [pieza(true)] })],
+    ['Aprobado, con un cambio pendiente', encargo(1, 2, 0, { items: [pieza(true)] })],
+    ['Aprobado, con un cambio pendiente', encargo(1, 0, 2)],
+    ['Cancelado', encargo(1, 2, 3, { status: 'CANCELLED' })],
+    ['Entregado', encargo(1, 0, 0, { status: 'DELIVERED' })],
+  ])('«%s»', (dicho, ficha) => {
+    expect(workOrders.detail.status[estadoDe(ficha)]).toBe(dicho)
   })
 })

@@ -19,6 +19,8 @@ const MAX = 500
 
 interface Props {
   ficha: FichaVista
+  motivo: string
+  onMotivo: (motivo: string) => void
   abierta: boolean
   onCerrar: () => void
   ocupado: boolean
@@ -30,9 +32,9 @@ interface Props {
 }
 
 /** Cancelar, con su motivo. Si no se pudo, lo escrito sigue aquí. No usa `Ventana`: junto a «Cancelar encargo», la salida no puede decir «Cancelar». */
-export function CancelarDialog({ ficha, abierta, onCerrar, ocupado, esperando, apagada, aviso, onAceptar }: Props) {
+export function CancelarDialog(props: Props) {
+  const { ficha, motivo, onMotivo, abierta, onCerrar, ocupado, esperando, apagada, aviso, onAceptar } = props
   const { t } = useTranslation('workOrders')
-  const [motivo, setMotivo] = useState('')
   const [revisado, setRevisado] = useState(false)
   const campo = useRef<HTMLTextAreaElement>(null)
   const limpio = motivo.trim()
@@ -65,7 +67,7 @@ export function CancelarDialog({ ficha, abierta, onCerrar, ocupado, esperando, a
             ref={campo}
             rows={3}
             value={motivo}
-            onChange={e => setMotivo(e.target.value)}
+            onChange={e => onMotivo(e.target.value)}
             disabled={ocupado}
             aria-invalid={!!visible}
             aria-describedby={visible ? 'work-order-reason-error' : undefined}
