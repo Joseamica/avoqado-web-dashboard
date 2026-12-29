@@ -1,5 +1,5 @@
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
-import { falloDeCarga } from '@/lib/falloDeCarga'
+import { falloDeCarga, reintentarCarga } from '@/lib/falloDeCarga'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
@@ -16,12 +16,14 @@ import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { FeatureGate } from '@/components/billing/FeatureGate'
+import { InfiniteScrollFooter } from '@/components/infinite-scroll-footer'
 import { AccountingErrorState } from '@/components/accounting/AccountingErrorState'
 import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
 import { useExpenses, useCreateExpense, useGenerateExpensePolicies, useImportExpenseXml, useMarkExpensePaid } from '@/hooks/useExpenses'
 import { porQueNoEsDeducible, type ExpenseCategoria, type ExpenseDTO, type ExpenseMetodoPago } from '@/services/fiscal/expense.service'
+import { hoyFiscal, mesFiscal } from '@/lib/diasDeNegocio'
 import { Currency } from '@/utils/currency'
 import { cn } from '@/lib/utils'
 
@@ -84,11 +86,11 @@ function FormaDePago({ id, value, onChange, categoria, totalCents }: { id: strin
 
 function ExpensesInner() {
   const { t } = useTranslation('reports')
-  const { fullBasePath } = useCurrentVenue()
+  const { venue, fullBasePath } = useCurrentVenue()
   const { can } = useAccess()
   const { hasAccess } = useTierFeatureAccess('CFDI')
   const canManage = can('accounting:manage')
-  const [period, setPeriod] = useState(() => new Date().toISOString().slice(0, 7))
+  const [period, setPeriod] = useState(() => mesFiscal(venue?.timezone))
   const [modalOpen, setModalOpen] = useState(false)
 
   const query = useExpenses({ period }, { enabled: hasAccess })
@@ -97,7 +99,8 @@ function ExpensesInner() {
   const importMutation = useImportExpenseXml()
   const fileRef = useRef<HTMLInputElement>(null)
   const [payTarget, setPayTarget] = useState<ExpenseDTO | null>(null)
-  const data = query.data
+  const paginas = query.data?.pages
+  const data = paginas?.[paginas.length - 1] // el resumen más reciente: cada página trae el de todo el periodo
 
   const onPickXml = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -106,9 +109,12 @@ function ExpensesInner() {
     const xml = await file.text()
     importMutation.mutate(xml)
   }
-  const expenses = hasAccess ? data?.expenses ?? [] : SAMPLE
+  // Si alguien cambió el RFC a media lista, no se mezclan facturas de dos.
+  const expenses = hasAccess ? paginas?.filter(p => p.rfc === data?.rfc).flatMap(p => p.expenses) ?? [] : SAMPLE
   const summary = hasAccess ? data?.summary : { count: 1, totalCents: 116000, ivaCents: 16000, deducibleCents: 100000 }
   const needsFiscalSetup = hasAccess && data?.needsFiscalSetup
+  // Se acabaron las páginas y faltan: entró una factura más nueva mientras se bajaba. «Cargar más» vuelve a leer la lista.
+  const faltan = !query.hasNextPage && expenses.length < (summary?.count ?? 0)
   // Sin leer los gastos no hay tarjetas en $0. Sin acceso la consulta nunca corre y se ve la muestra.
   const sinLeer = hasAccess && data === undefined
 
@@ -175,7 +181,7 @@ function ExpensesInner() {
             </Link>
           </CardContent>
         </Card>
-      ) : expenses.length === 0 ? (
+      ) : expenses.length === 0 && !faltan ? (
         <Card className="border-input">
           <CardContent className="flex flex-col items-center gap-3 py-10 text-center">
             <Inbox className="w-8 h-8 text-emerald-500" />
@@ -246,6 +252,18 @@ function ExpensesInner() {
               </tbody>
             </table>
           </CardContent>
+          {hasAccess && (
+            <InfiniteScrollFooter
+              loadedCount={expenses.length}
+              totalCount={summary?.count}
+              hasMore={!query.isPaused && (query.hasNextPage || faltan)}
+              isFetching={query.isFetching} // pedir otra página cancelaría la relectura de lo que se acaba de pagar
+              // Si una página falló o hay que releer, sólo a mano: sola lo haría sin parar.
+              onLoadMore={() => (query.isError || faltan ? reintentarCarga(query) : void query.fetchNextPage({ cancelRefetch: false }))}
+              softCap={query.isError || faltan ? 0 : undefined}
+              hardCap={Infinity} // aquí no hay Exportar: se puede llegar hasta la última
+            />
+          )}
         </Card>
       )}
 
@@ -278,7 +296,8 @@ function ExpensesInner() {
 function MarkPaidDialog({ expense, pending, onClose, onConfirm }: { expense: ExpenseDTO; pending: boolean; onClose: () => void; onConfirm: (fechaPago: string, formaPago: string) => void }) {
   const { t } = useTranslation('reports')
   const [formaPago, setFormaPago] = useState('')
-  const [fechaPago, setFechaPago] = useState(() => new Date().toISOString().slice(0, 10))
+  const { venue } = useCurrentVenue()
+  const [fechaPago, setFechaPago] = useState(() => hoyFiscal(venue?.timezone))
   return (
     <Dialog open onOpenChange={o => !o && onClose()}>
       <DialogContent className="sm:max-w-sm">
@@ -322,10 +341,10 @@ function NewExpenseModal({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation('reports')
   const createMutation = useCreateExpense()
 
-  const today = new Date().toISOString().slice(0, 10)
+  const { venue } = useCurrentVenue()
   const [proveedorRfc, setProveedorRfc] = useState('')
   const [proveedorNombre, setProveedorNombre] = useState('')
-  const [fechaEmision, setFechaEmision] = useState(today)
+  const [fechaEmision, setFechaEmision] = useState(() => hoyFiscal(venue?.timezone))
   const [categoria, setCategoria] = useState<ExpenseCategoria>('GASTO_GENERAL')
   const [metodoPago, setMetodoPago] = useState<ExpenseMetodoPago>('PUE')
   const [subtotal, setSubtotal] = useState('')

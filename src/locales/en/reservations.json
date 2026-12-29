@@ -70,6 +70,7 @@
     "noShowRate": "No Show Rate"
   },
   "actions": {
+    "create": "Create",
     "newAppointment": "Appointment",
     "newAppointment_mesa": "Reservation",
     "newReservation": "New Reservation",
@@ -401,6 +402,7 @@
     }
   },
   "calendar": {
+    "create": "Create",
     "title": "Reservation Calendar",
     "views": {
       "day": "Day",
@@ -449,6 +451,7 @@
     "comingSoon": "Coming soon"
   },
   "classSession": {
+    "autoEndTime": "Duration: {{duration}} min — Ends at {{endTime}}",
     "createTitle": "Schedule class",
     "newSession": "New class",
     "createSuccess": "Class scheduled successfully",

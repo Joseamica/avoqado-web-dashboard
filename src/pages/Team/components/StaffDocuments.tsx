@@ -23,6 +23,7 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { PermissionGate } from '@/components/PermissionGate'
 import { useToast } from '@/hooks/use-toast'
+import { hoyFiscal } from '@/lib/diasDeNegocio'
 import { useVenueDateTime } from '@/utils/datetime'
 import { staffDocumentService, type StaffDocument, type StaffDocumentType } from '@/services/staffDocument.service'
 
@@ -44,7 +45,7 @@ interface Props {
 
 export function StaffDocuments({ venueId, staffId }: Props) {
   const { t } = useTranslation(['team', 'common'])
-  const { formatDate } = useVenueDateTime()
+  const { formatDate, venueTimezone } = useVenueDateTime()
   const { toast } = useToast()
   const queryClient = useQueryClient()
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -200,9 +201,9 @@ export function StaffDocuments({ venueId, staffId }: Props) {
         ) : (
           <ul className="space-y-2">
             {documents.map(doc => {
-              // Se compara por DÍA (YYYY-MM-DD), no por instante: un vencimiento "hoy" no debe
-              // aparecer vencido durante el propio día (auditoría Codex, P2).
-              const expired = !!doc.expiresAt && doc.expiresAt.slice(0, 10) < new Date().toISOString().slice(0, 10)
+              // Se compara por DÍA (YYYY-MM-DD) en la zona de la sucursal, no por instante: un vencimiento "hoy" no debe
+              // aparecer vencido durante el propio día (auditoría Codex, P2; con el día en UTC salía vencido desde las 6 p. m.).
+              const expired = !!doc.expiresAt && doc.expiresAt.slice(0, 10) < hoyFiscal(venueTimezone)
               return (
                 <li key={doc.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-input p-3">
                   <div className="min-w-0">

@@ -20,10 +20,11 @@ import { useIvaCashflow } from '@/hooks/useIvaCashflow'
 import { useDiot } from '@/hooks/useExpenses'
 import type { IvaCashflowResponse } from '@/services/fiscal/ivaFlujo.service'
 import type { DiotResponse } from '@/services/fiscal/expense.service'
+import { mesFiscal } from '@/lib/diasDeNegocio'
 import { Currency } from '@/utils/currency'
 
 const SAMPLE: IvaCashflowResponse = {
-  needsFiscalSetup: false, organizationId: null, rfc: 'TESC900101AAA', period: new Date().toISOString().slice(0, 7),
+  needsFiscalSetup: false, organizationId: null, rfc: 'TESC900101AAA', period: mesFiscal(),
   venueIds: ['v1'], baseGravableCents: 1116380, ivaTrasladadoCobradoCents: 178620, ivaAmparadoPorCfdiCents: 0, cfdiCount: 0,
   acreditablePagadoCents: 64000, retencionesCents: null, ivaRetenidoTercerosCents: 0, saldoAFavorAplicadoCents: null,
   ivaAPagarPreliminarCents: 114620, saldoAFavorDelPeriodoCents: 0,
@@ -32,7 +33,7 @@ const SAMPLE: IvaCashflowResponse = {
 }
 
 const SAMPLE_DIOT: DiotResponse = {
-  needsFiscalSetup: false, organizationId: null, rfc: 'TESC900101AAA', period: new Date().toISOString().slice(0, 7),
+  needsFiscalSetup: false, organizationId: null, rfc: 'TESC900101AAA', period: mesFiscal(),
   rows: [
     { proveedorRfc: 'CACO850101AB1', proveedorNombre: 'Café del Centro SA', tipoTercero: 'NACIONAL', tipoTerceroCodigo: '04', base16Cents: 300000, iva16Cents: 48000, base8Cents: 0, iva8Cents: 0, base0Cents: 0, exentoCents: 0, ivaRetenidoCents: 0, ivaAcreditableCents: 48000, comprobantes: 2 },
     { proveedorRfc: 'PEPJ800101XY9', proveedorNombre: 'Servicios Pérez', tipoTercero: 'NACIONAL', tipoTerceroCodigo: '04', base16Cents: 100000, iva16Cents: 16000, base8Cents: 0, iva8Cents: 0, base0Cents: 0, exentoCents: 0, ivaRetenidoCents: 10667, ivaAcreditableCents: 16000, comprobantes: 1 },
@@ -61,15 +62,16 @@ function Row({ label, cents, hint, strong, pending, badge }: { label: string; ce
 
 function CashBasisVatInner() {
   const { t } = useTranslation('reports')
-  const { fullBasePath } = useCurrentVenue()
+  const { venue, fullBasePath } = useCurrentVenue()
   const { hasAccess } = useTierFeatureAccess('CFDI')
-  const [period, setPeriod] = useState(() => new Date().toISOString().slice(0, 7))
+  const [period, setPeriod] = useState(() => mesFiscal(venue?.timezone))
 
   const query = useIvaCashflow(period, { enabled: hasAccess })
   const diotQuery = useDiot(period, { enabled: hasAccess })
   const data = hasAccess ? query.data : SAMPLE
   const diot = hasAccess ? diotQuery.data : SAMPLE_DIOT
   const needsFiscalSetup = hasAccess && query.data?.needsFiscalSetup
+  const hayNoAcreditable = (diot?.totals.ivaNoAcreditableCents ?? 0) > 0
 
   return (
     <div className="p-4 space-y-5 bg-background">
@@ -202,20 +204,24 @@ function CashBasisVatInner() {
                       <table className="w-full text-xs">
                         <thead>
                           <tr className="text-left text-muted-foreground">
-                            <th className="py-1 pr-2 font-normal">{t('cashBasisVat.diotProvider')}</th>
-                            <th className="py-1 px-2 text-center font-normal">{t('cashBasisVat.diotTipo')}</th>
-                            <th className="py-1 pl-2 text-right font-normal">{t('cashBasisVat.diotIvaAcred')}</th>
+                            <th className="py-1 pr-1 sm:pr-2 font-normal">{t('cashBasisVat.diotProvider')}</th>
+                            <th className="py-1 px-1 sm:px-2 text-center font-normal">{t('cashBasisVat.diotTipo')}</th>
+                            <th className="py-1 pl-1 sm:pl-2 text-right font-normal">{t('cashBasisVat.diotIvaAcred')}</th>
+                            {hayNoAcreditable && <th className="py-1 pl-1 sm:pl-2 text-right font-normal">{t('cashBasisVat.diotIvaNoAcred')}</th>}
                           </tr>
                         </thead>
                         <tbody>
                           {diot.rows.map(r => (
                             <tr key={`${r.proveedorRfc}-${r.tipoTercero}`} className="border-t border-input/40">
-                              <td className="py-1 pr-2">
+                              <td className="py-1 pr-1 sm:pr-2">
                                 <div className="text-foreground">{r.proveedorNombre}</div>
                                 <div className="font-mono text-[10px] text-muted-foreground">{r.proveedorRfc}</div>
                               </td>
-                              <td className="py-1 px-2 text-center text-muted-foreground">{r.tipoTerceroCodigo}</td>
-                              <td className="py-1 pl-2 text-right tabular-nums text-foreground">{Currency(r.ivaAcreditableCents, true)}</td>
+                              <td className="py-1 px-1 sm:px-2 text-center text-muted-foreground">{r.tipoTerceroCodigo}</td>
+                              <td className="py-1 pl-1 sm:pl-2 text-right tabular-nums text-foreground">{Currency(r.ivaAcreditableCents, true)}</td>
+                              {hayNoAcreditable && (
+                                <td className="py-1 pl-1 sm:pl-2 text-right tabular-nums text-foreground">{Currency(r.ivaNoAcreditableCents ?? 0, true)}</td>
+                              )}
                             </tr>
                           ))}
                         </tbody>
@@ -225,6 +231,9 @@ function CashBasisVatInner() {
                       <span className="font-medium text-foreground">{t('cashBasisVat.diotTotal')}</span>
                       <span className="font-semibold tabular-nums text-foreground">{Currency(diot.totals.ivaAcreditableCents, true)}</span>
                     </div>
+                    {hayNoAcreditable && (
+                      <Row label={t('cashBasisVat.diotTotalNoAcred')} cents={diot.totals.ivaNoAcreditableCents} hint={t('cashBasisVat.diotNoAcredHint')} />
+                    )}
                     {!diot.cuadraConIvaFlujo && (
                       <p className="text-[11px] text-amber-600 dark:text-amber-400">{t('cashBasisVat.diotMismatch')}</p>
                     )}
