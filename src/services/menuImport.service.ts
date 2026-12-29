@@ -127,8 +127,8 @@ export interface ParsedModifierGroup {
 export interface ParsedModifier {
   name: string
   price: number
-  /** El precio de hoy que enseñó la vista previa; con él, el server lo cambia sólo si sigue siendo ése (hz:2cf27d4c:D2). */
-  expectedPrice?: number
+  /** Los que enseñó la vista previa, con su precio de hoy: el server cambia sólo ésos y sólo si siguen igual (hz:2cf27d4c:D2). */
+  expected?: Array<{ id: string; price: number }>
 }
 
 /** El server manda hasta 50 ejemplos con el total (el «reemplazar» con una fila mala responde 400 con lo mismo en `details`). */
@@ -444,9 +444,10 @@ export function validateCSV(data: AdvancedCSVRow[], t: Traductor, filas: number[
 
     // Una columna que el archivo no trae ya se dijo en «Asignar Columnas» (`columnasSinImportar`); aquí, la celda que falta.
     if (row.modifier_groups !== undefined && row.modifiers !== undefined) {
-      const { grupos, sinPareja, repetidos } = gruposDeLaFila(row)
+      const { grupos, sinPareja, repetidos, vacios } = gruposDeLaFila(row)
       for (const grupo of sinPareja) errors.push(t('validation.fila.grupoSinPareja', { fila: rowNum, grupo }))
       for (const grupo of repetidos) errors.push(t('validation.fila.grupoRepetido', { fila: rowNum, grupo }))
+      for (const grupo of vacios) errors.push(t('validation.fila.grupoVacio', { fila: rowNum, grupo }))
       for (const { nombre: grupo, modificadores } of grupos) {
         let avisado = false
         for (const { nombre, precio } of modificadores) {
@@ -547,11 +548,10 @@ const modificadoresDelGrupo = (grupo: string) =>
         : { nombre: delArchivo(mod.slice(0, corte).trim()), precio: mod.slice(corte + 1).trim() }
     })
 
-const igual = (a: string) => (b: string) => a.toLowerCase() === b.toLowerCase()
-
 /**
  * Los grupos de una fila («Size:required:false:1:1|Toppings:optional:true:0:5») con sus modificadores («Size>Small:0.00>Medium:2.00|…»): los
- * de su mismo nombre, no los de su mismo lugar. `sinPareja`: los nombres que sólo están en una de las dos columnas.
+ * de su mismo nombre EXACTO (el negocio puede tener «Tamaño» y «tamaño»), no los de su mismo lugar. `sinPareja`: los que sólo están en una
+ * de las dos columnas; `repetidos`: los que están dos veces en alguna; `vacios`: los que no traen ningún modificador.
  */
 function gruposDeLaFila(row: AdvancedCSVRow) {
   const grupos = (lista(row.modifier_groups) ?? []).map(grupo => {
@@ -569,11 +569,14 @@ function gruposDeLaFila(row: AdvancedCSVRow) {
     nombre: delArchivo(bloque.split('>')[0].trim()),
     modificadores: modificadoresDelGrupo(bloque),
   }))
-  const faltaEn = (otros: Array<{ nombre: string }>) => (x: { nombre: string }) => !otros.some(o => igual(o.nombre)(x.nombre))
+  const enGrupos = grupos.map(g => g.nombre)
+  const enBloques = bloques.map(b => b.nombre)
+  const repetido = (nombre: string, i: number, todos: string[]) => todos.indexOf(nombre) < i
   return {
-    grupos: grupos.map(g => ({ ...g, modificadores: bloques.find(b => igual(b.nombre)(g.nombre))?.modificadores ?? [] })),
-    sinPareja: [...grupos.filter(faltaEn(bloques)), ...bloques.filter(faltaEn(grupos))].map(x => x.nombre),
-    repetidos: grupos.filter((g, i) => grupos.findIndex(o => igual(o.nombre)(g.nombre)) < i).map(g => g.nombre),
+    grupos: grupos.map(g => ({ ...g, modificadores: bloques.find(b => b.nombre === g.nombre)?.modificadores ?? [] })),
+    sinPareja: [...enGrupos.filter(n => !enBloques.includes(n)), ...enBloques.filter(n => !enGrupos.includes(n))],
+    repetidos: [...new Set([...enGrupos.filter(repetido), ...enBloques.filter(repetido)])],
+    vacios: bloques.filter(b => b.modificadores.length === 0 && enGrupos.includes(b.nombre)).map(b => b.nombre),
   }
 }
 
@@ -598,46 +601,51 @@ type ProductoGuardado = { sku?: string | null; productGroupId?: string | null; m
 
 /**
  * Los modificadores que ya existen y a los que el archivo les va a cambiar el precio, para enseñarlos antes de importar
- * (hz:2cf27d4c:D2). El grupo y el modificador se escogen igual que en `importMenu` del server: el grupo más reciente con ese nombre y su
- * modificador vivo. Una variante no toca los modificadores de su familia, así que su fila no cuenta.
+ * (hz:2cf27d4c:D2). El grupo se escoge igual que en `importMenu` del server: el más reciente con ese nombre. Una variante no toca los
+ * modificadores de su familia, así que su fila no cuenta; una con «Familia» que entra suelta (sin variantes en el plan, o si el producto ya
+ * existía suelto) sí.
  */
-export function preciosPorCambiar(categorias: ParsedCategory[], guardados: GrupoGuardado[], productos: ProductoGuardado[]) {
-  const variantes = new Set(productos.filter(p => p.productGroupId).map(p => p.sku))
+export function preciosPorCambiar(
+  categorias: ParsedCategory[],
+  guardados: GrupoGuardado[],
+  productos: ProductoGuardado[],
+  conFamilias = true,
+) {
+  const esVariante = new Map(productos.map(p => [p.sku, !!p.productGroupId]))
   const grupoDe = new Map<string, GrupoGuardado>()
   for (const g of guardados) {
     const otro = grupoDe.get(g.name)
     if (!otro || (g.updatedAt ?? '') > (otro.updatedAt ?? '')) grupoDe.set(g.name, g)
   }
-  const cambios = new Map<string, PrecioDeExtra & { productos: number }>()
+  const cambios = new Map<string, PrecioDeExtra & { id: string; productos: number }>()
   for (const producto of categorias.flatMap(c => c.products)) {
-    if (producto.family || variantes.has(producto.sku)) continue
+    if (esVariante.get(producto.sku) ?? (conFamilias && !!producto.family)) continue
     for (const g of producto.modifierGroups ?? []) {
       const grupo = grupoDe.get(g.name)
       if (!grupo) continue
       for (const m of g.modifiers) {
-        const vivo = (grupo.modifiers ?? [])
-          .filter(x => x.active !== false && x.name === m.name)
-          .reduce<NonNullable<GrupoGuardado['modifiers']>[number] | undefined>((a, b) => (a && a.id > b.id ? a : b), undefined)
-        if (!vivo || Number(vivo.price) === m.price || cambios.has(vivo.id)) continue
-        cambios.set(vivo.id, {
-          grupo: g.name,
-          extra: m.name,
-          precio: Number(vivo.price),
-          precioDelArchivo: m.price,
-          productos: productos.filter(p => p.modifierGroups?.some(v => v.groupId === grupo.id)).length,
-        })
+        for (const { id, name, price, active } of grupo.modifiers ?? []) {
+          if (active === false || name !== m.name || Number(price) === m.price) continue
+          cambios.set(id, {
+            id,
+            grupo: g.name,
+            extra: name,
+            precio: Number(price),
+            precioDelArchivo: m.price,
+            productos: productos.filter(p => p.modifierGroups?.some(v => v.groupId === grupo.id)).length,
+          })
+        }
       }
     }
   }
   return [...cambios.values()]
 }
 
-/** Lo que se manda: cada modificador que va a cambiar lleva el precio que la persona vio. */
-export const conPrecioVisto = (categorias: ParsedCategory[], cambios: PrecioDeExtra[]): ParsedCategory[] => {
-  const visto = new Map(cambios.map(c => [JSON.stringify([c.grupo, c.extra]), c.precio]))
+/** Lo que se manda: cada modificador que va a cambiar lleva cuál es y el precio que la persona vio. */
+export const conPrecioVisto = (categorias: ParsedCategory[], cambios: ReturnType<typeof preciosPorCambiar>): ParsedCategory[] => {
   const marcar = (grupo: string, m: ParsedModifier) => {
-    const expectedPrice = visto.get(JSON.stringify([grupo, m.name]))
-    return expectedPrice === undefined ? m : { ...m, expectedPrice }
+    const expected = cambios.filter(c => c.grupo === grupo && c.extra === m.name).map(c => ({ id: c.id, price: c.precio }))
+    return expected.length ? { ...m, expected } : m
   }
   return categorias.map(c => ({
     ...c,
@@ -812,36 +820,24 @@ export async function exportCurrentMenu(
       const categoryProducts = productsByCategory.get(category.id) || []
       categoryProducts.forEach(product => {
         // Get modifier groups for this product
-        const productModifierGroups = product.modifierGroups || []
-        let modifierGroupsStr = ''
-        let modifiersStr = ''
-
-        if (productModifierGroups.length > 0) {
-          // Format: "Size:required:false:1:1|Toppings:optional:true:0:5"
-          modifierGroupsStr = productModifierGroups
-            .map((pmg: any) => {
-              const group = modifierGroups.find(mg => mg.id === pmg.groupId)
-              if (!group) return ''
-              return `${enElArchivo(group.name)}:${group.required ? 'required' : 'optional'}:${group.allowMultiple}:${group.minSelections}:${group.maxSelections || ''}`
-            })
-            .filter(Boolean)
-            .join('|')
-
-          // Format: "Size>Small:0.00>Medium:2.00|Toppings>Cheese:1.50>Bacon:2.00"
-          modifiersStr = productModifierGroups
-            .map((pmg: any) => {
-              const group = modifierGroups.find(mg => mg.id === pmg.groupId)
-              if (!group) return ''
-              // Un modificador archivado no va: al volver a subir el archivo regresaba a la venta.
-              const modifiersForGroup = group.modifiers
-                .filter((mod: any) => mod.active !== false)
-                .map((mod: any) => `${enElArchivo(mod.name)}:${Number(mod.price).toFixed(2)}`)
-                .join('>')
-              return `${enElArchivo(group.name)}>${modifiersForGroup}`
-            })
-            .filter(Boolean)
-            .join('|')
-        }
+        // Un modificador archivado no va: al volver a subir el archivo regresaba a la venta. Un grupo que se queda sin ninguno, tampoco.
+        const grupos = (product.modifierGroups || [])
+          .map((pmg: any) => modifierGroups.find(mg => mg.id === pmg.groupId))
+          .map((g: any) => g && { ...g, modifiers: g.modifiers.filter((mod: any) => mod.active !== false) })
+          .filter((g: any) => g?.modifiers.length)
+        // Format: "Size:required:false:1:1|Toppings:optional:true:0:5"
+        const modifierGroupsStr = grupos
+          .map(
+            (g: any) =>
+              `${enElArchivo(g.name)}:${g.required ? 'required' : 'optional'}:${g.allowMultiple}:${g.minSelections}:${g.maxSelections || ''}`,
+          )
+          .join('|')
+        // Format: "Size>Small:0.00>Medium:2.00|Toppings>Cheese:1.50>Bacon:2.00"
+        const modifiersStr = grupos
+          .map((g: any) =>
+            [enElArchivo(g.name), ...g.modifiers.map((mod: any) => `${enElArchivo(mod.name)}:${Number(mod.price).toFixed(2)}`)].join('>'),
+          )
+          .join('|')
 
         rows.push([
           product.name,

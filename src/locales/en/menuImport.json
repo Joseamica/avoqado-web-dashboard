@@ -111,6 +111,7 @@
       "dosPrecios": "Row {{fila}}: “{{nombre}}” in the group “{{grupo}}” costs {{valor}} here and {{otro}} in row {{otra}}. A group has the same prices for all its products: keep only one, or give the group another name in one of the two rows",
       "grupoSinPareja": "Row {{fila}}: “{{grupo}}” is in only one of the two modifier columns. Write the same group name in both, for example Size:required:false:1:1 and Size>Small:0.00>Large:20.00",
       "grupoRepetido": "Row {{fila}}: the group “{{grupo}}” appears twice. Keep it only once",
+      "grupoVacio": "Row {{fila}}: the group “{{grupo}}” has no modifiers. Write at least one, for example Size>Small:0.00, or remove the group from both columns",
       "existencia": "Row {{fila}}: stock “{{valor}}” is not a number",
       "minimo": "Row {{fila}}: minimum stock “{{valor}}” is not a number",
       "duracion": "Row {{fila}}: duration “{{valor}}” must be a whole number of minutes, from 1 to 1440"
@@ -172,7 +173,7 @@
     "rechazadasOcultas_other": "And {{count}} more rows; fix the file and import it again.",
     "extras_one": "{{count}} modifier kept the price it already had",
     "extras_other": "{{count}} modifiers kept the price they already had",
-    "extrasDetalle": "We didn’t change them because that price isn’t the one you saw before importing. The rest of your file was imported. If you want the prices in your file, upload it again and check the list.",
+    "extrasDetalle": "We didn’t change them because that price isn’t the one you saw before importing. If you want the prices in your file, upload it again and check the list.",
     "extra": "is {{precio}} · your file says {{precioDelArchivo}}",
     "cerrar": "Done"
   }

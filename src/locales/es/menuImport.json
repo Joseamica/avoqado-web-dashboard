@@ -115,6 +115,7 @@
       "dosPrecios": "Fila {{fila}}: «{{nombre}}» del grupo «{{grupo}}» cuesta {{valor}} aquí y {{otro}} en la fila {{otra}}. Un grupo tiene los mismos precios en todos sus productos: deja uno solo o ponle otro nombre al grupo en una de las dos filas",
       "grupoSinPareja": "Fila {{fila}}: «{{grupo}}» sólo está en una de las dos columnas de modificadores. Escribe el mismo nombre de grupo en las dos, por ejemplo Tamaño:required:false:1:1 y Tamaño>Chico:0.00>Grande:20.00",
       "grupoRepetido": "Fila {{fila}}: el grupo «{{grupo}}» está dos veces. Déjalo una sola vez",
+      "grupoVacio": "Fila {{fila}}: el grupo «{{grupo}}» no trae ningún modificador. Escribe al menos uno, por ejemplo Tamaño>Chico:0.00, o quita el grupo de las dos columnas",
       "existencia": "Fila {{fila}}: la existencia «{{valor}}» no es un número",
       "minimo": "Fila {{fila}}: la existencia mínima «{{valor}}» no es un número",
       "duracion": "Fila {{fila}}: la duración «{{valor}}» debe ser un número entero de minutos, de 1 a 1440"
@@ -176,7 +177,7 @@
     "rechazadasOcultas_other": "Y {{count}} filas más; corrige el archivo y vuelve a importarlo.",
     "extras_one": "{{count}} modificador se quedó con el precio que ya tenía",
     "extras_other": "{{count}} modificadores se quedaron con el precio que ya tenían",
-    "extrasDetalle": "No los cambiamos porque ese precio no es el que viste antes de importar. Lo demás de tu archivo sí se importó. Si quieres los precios de tu archivo, vuelve a subirlo y revisa la lista.",
+    "extrasDetalle": "No los cambiamos porque ese precio no es el que viste antes de importar. Si quieres los precios de tu archivo, vuelve a subirlo y revisa la lista.",
     "extra": "tiene {{precio}} · tu archivo dice {{precioDelArchivo}}",
     "cerrar": "Listo"
   }

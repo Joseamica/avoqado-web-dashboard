@@ -58,6 +58,27 @@ describe('un archivo que se contradice no entra', () => {
       'grupoRepetido·2·Tamaño',
     ])
   })
+
+  it('🔴 el mismo grupo dos veces en la columna de los modificadores tampoco: ganaba el primero, callado (Codex r1 #1)', () => {
+    const modifier_groups = 'Tamaño:optional:false:0:1'
+    expect(errores({ modifier_groups, modifiers: 'Tamaño>Mediano:20|Tamaño>Mediano:15' })).toEqual(['grupoRepetido·2·Tamaño'])
+  })
+
+  it('🔴 un grupo sin ningún modificador se dice: «Reemplazar» apagaría los que tiene (Codex r1 #2)', () => {
+    expect(errores({ modifier_groups: 'Tamaño:optional:false:0:1', modifiers: 'Tamaño>' })).toEqual(['grupoVacio·2·Tamaño'])
+  })
+
+  it('🔴 «Tamaño» y «tamaño» son dos grupos del negocio: su archivo entra, cada uno con los suyos (Codex r1 #4)', () => {
+    const fila = {
+      modifier_groups: 'Tamaño:optional:false:0:1|tamaño:optional:false:0:1',
+      modifiers: 'Tamaño>Mediano:15|tamaño>Grande:20',
+    }
+    expect(errores(fila)).toEqual([])
+    expect(transformCSVData(leer([{ ...base, ...fila }]))[0].products[0].modifierGroups?.map(g => g.modifiers[0].name)).toEqual([
+      'Mediano',
+      'Grande',
+    ])
+  })
 })
 
 it('🔴 cada grupo toma los modificadores de su nombre, aunque vengan en otro orden', () => {
@@ -66,7 +87,7 @@ it('🔴 cada grupo toma los modificadores de su nombre, aunque vengan en otro o
       {
         ...base,
         modifier_groups: 'Leche:optional:false:0:1|Tamaño:required:false:1:1',
-        modifiers: 'tamaño>Grande:20|Leche>Avena:10',
+        modifiers: 'Tamaño>Grande:20|Leche>Avena:10',
       },
     ]),
   )
@@ -94,7 +115,7 @@ describe('los precios que van a cambiar', () => {
 
   it('🔴 dice el de hoy, el del archivo y cuántos productos lo usan; dos filas con el mismo extra son un cambio', () => {
     expect(preciosPorCambiar(archivo('Mediano:20>Nuevo:5', 'A', 'B'), [tamano], usan('A', 'B', 'C'))).toEqual([
-      { grupo: 'Tamaño', extra: 'Mediano', precio: 15, precioDelArchivo: 20, productos: 3 },
+      { id: 'm1', grupo: 'Tamaño', extra: 'Mediano', precio: 15, precioDelArchivo: 20, productos: 3 },
     ])
   })
 
@@ -115,11 +136,30 @@ describe('los precios que van a cambiar', () => {
     expect(preciosPorCambiar(archivo('Mediano:20'), [tamano], [{ ...a, productGroupId: 'fam' }])).toEqual([])
   })
 
+  it('🔴 una fila con «Familia» que entra suelta sí cuenta: sin variantes en el plan, o si el producto ya existía suelto (Codex r1 #5)', () => {
+    const fila = { ...base, ...grupo('Tamaño', 'Mediano:20'), family: 'Café' }
+    const categorias = transformCSVData(leer([{ ...fila, sku: 'A' }]))
+    expect(preciosPorCambiar(categorias, [tamano], [], true)).toEqual([])
+    expect(preciosPorCambiar(categorias, [tamano], [], false)).toHaveLength(1)
+    expect(preciosPorCambiar(categorias, [tamano], usan('A'), true)).toHaveLength(1)
+  })
+
+  it('🔴 dos opciones vivas con el mismo nombre salen las dos (Codex r1 #7)', () => {
+    const otra = { ...mediano, id: 'm2', price: '18.00' }
+    const categorias = archivo('Mediano:20')
+    const cambios = preciosPorCambiar(categorias, [{ ...tamano, modifiers: [mediano, otra] }], [])
+    expect(cambios.map(c => c.precio)).toEqual([15, 18])
+    expect(conPrecioVisto(categorias, cambios)[0].products[0].modifierGroups?.[0].modifiers[0].expected).toEqual([
+      { id: 'm1', price: 15 },
+      { id: 'm2', price: 18 },
+    ])
+  })
+
   it('🔴 manda el precio que se vio sólo en los que cambian', () => {
     const categorias = archivo('Mediano:20>Nuevo:5')
     const enviados = conPrecioVisto(categorias, preciosPorCambiar(categorias, [tamano], []))
     expect(enviados[0].products[0].modifierGroups?.[0].modifiers).toEqual([
-      { name: 'Mediano', price: 20, expectedPrice: 15 },
+      { name: 'Mediano', price: 20, expected: [{ id: 'm1', price: 15 }] },
       { name: 'Nuevo', price: 5 },
     ])
   })
@@ -144,8 +184,9 @@ describe('exportar', () => {
       { name: 'Mediano', price: 15, active: true },
     ]
     const g = { id: 'g1', name: 'Tamaño', required: false, allowMultiple: false, minSelections: 0, maxSelections: 1, modifiers: extras }
-    const p = { id: 'p1', name: 'Latte', sku: 'LAT', price: 60, categoryId: 'c1', modifierGroups: [{ groupId: 'g1' }] }
-    await exportCurrentMenu('v1', [{ id: 'c1', name: 'Bebidas' }], [p], [g], 'advanced')
+    const sinVivos = { ...g, id: 'g2', name: 'Leche', modifiers: [extras[0]] } // no ofrece nada: no va, o el archivo no volvería a entrar
+    const p = { id: 'p1', name: 'Latte', sku: 'LAT', price: 60, categoryId: 'c1', modifierGroups: [{ groupId: 'g1' }, { groupId: 'g2' }] }
+    await exportCurrentMenu('v1', [{ id: 'c1', name: 'Bebidas' }], [p], [g, sinVivos], 'advanced')
     const [fila] = Papa.parse<Fila>(partes.join(''), { header: true }).data
     expect(fila.modifiers).toBe('Tamaño>Mediano:15.00')
     expect(errores(fila)).toEqual([])

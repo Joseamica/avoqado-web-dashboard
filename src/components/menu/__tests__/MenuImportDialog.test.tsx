@@ -26,6 +26,7 @@ vi.mock('@/services/menu.service', async o => ({ ...(await o<object>()), ...menu
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: avisos.toast }) }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', venue: { id: 'v1', organizationId: 'o1' } }) }))
 vi.mock('@/features/master-catalog/use-master-catalog-error', () => ({ useMasterCatalogError: () => () => false }))
+vi.mock('@/hooks/use-tier-feature-access', () => ({ useTierFeatureAccess: () => ({ hasAccess: true }) }))
 
 import { tieneFamilias } from '@/services/menuImport.service'
 import { MenuImportDialog, ResumenDeFamilias } from '../MenuImportDialog'
@@ -214,7 +215,7 @@ describe('MenuImportDialog — familias de punta a punta', () => {
       expect(screen.getByText('preview.precio:1:$15.00:$20.00')).toBeInTheDocument()
       fireEvent.click(botonImportar()!)
       await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
-      expect(enviado()).toEqual([{ name: 'Mediano', price: 20, expectedPrice: 15 }])
+      expect(enviado()).toEqual([{ name: 'Mediano', price: 20, expected: [{ id: 'm1', price: 15 }] }])
     })
 
     it('«Reemplazar» no lo enseña ni lo manda: ahí el archivo manda en todo', async () => {
@@ -236,6 +237,21 @@ describe('MenuImportDialog — familias de punta a punta', () => {
       expect(await screen.findByText('preview.precios:1')).toBeInTheDocument()
       expect(botonImportar()).toBeEnabled()
     })
+
+    it.each(['getProducts', 'getModifierGroups'] as const)(
+      '🔴 si esa lectura falla (%s) no enseña «lo usan 0 productos» ni deja importar: lo dice y se puede reintentar (Codex r1 #6)',
+      async lectura => {
+        const llega = await menu[lectura]()
+        menu[lectura].mockRejectedValueOnce(Object.assign(new Error('x'), { response: { status: 500 } })).mockResolvedValue(llega)
+        await hastaVistaPrevia()
+        const reintentar = await screen.findByRole('button', { name: 'retry' })
+        expect(screen.queryByText(/preview\.precios/)).not.toBeInTheDocument()
+        expect(botonImportar()).toBeDisabled()
+        fireEvent.click(reintentar)
+        expect(await screen.findByText('preview.precio:1:$15.00:$20.00')).toBeInTheDocument()
+        expect(botonImportar()).toBeEnabled()
+      },
+    )
 
     it('🔴 si alguien lo cambió en medio, se queda abierto y dice cuál y con qué precio', async () => {
       const ejemplos = [{ grupo: 'Tamaño', extra: 'Mediano', precio: 18, precioDelArchivo: 20 }]

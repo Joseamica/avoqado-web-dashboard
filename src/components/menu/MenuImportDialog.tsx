@@ -10,7 +10,10 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
 import { useToast } from '@/hooks/use-toast'
+import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { falloDeCarga } from '@/lib/falloDeCarga'
 import {
   validateCSV,
   transformCSVData,
@@ -148,17 +151,20 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
     enabled: !!venueId && open,
   })
 
-  const { data: products, isLoading: leyendoProductos } = useQuery({
+  const productosQuery = useQuery({
     queryKey: ['products', venueId],
     queryFn: () => menuService.getProducts(venueId!, { includeRecipe: false }),
     enabled: !!venueId && open,
   })
 
-  const { data: modifierGroups, isLoading: leyendoGrupos } = useQuery({
+  const gruposQuery = useQuery({
     queryKey: ['modifierGroups', venueId],
     queryFn: () => menuService.getModifierGroups(venueId!),
     enabled: !!venueId && open,
   })
+  const products = productosQuery.data
+  const modifierGroups = gruposQuery.data
+  const conVariantes = useTierFeatureAccess('PRODUCT_VARIANTS').hasAccess
 
   // State
   const [step, setStep] = useState<ImportStep>('select')
@@ -182,8 +188,8 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
 
   // Los modificadores que ya existen y cambian de precio. «Reemplazar» no los enseña: ahí el archivo manda en todo.
   const cambios = useMemo(
-    () => (importMode === 'merge' ? preciosPorCambiar(parsedData, modifierGroups ?? [], products ?? []) : []),
-    [importMode, parsedData, modifierGroups, products],
+    () => (importMode === 'merge' && modifierGroups && products ? preciosPorCambiar(parsedData, modifierGroups, products, conVariantes) : []),
+    [importMode, parsedData, modifierGroups, products, conVariantes],
   )
 
   // Reset state when dialog closes
@@ -440,8 +446,9 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
     0,
   )
 
-  // Sin los precios de hoy no se puede decir cuáles cambian: «Importar» espera a que lleguen.
-  const revisandoPrecios = importMode === 'merge' && totalModifierGroups > 0 && (leyendoGrupos || leyendoProductos)
+  // Sin los precios de hoy no se puede decir cuáles cambian: «Importar» espera a que lleguen, y si no llegan lo dice.
+  const revisandoPrecios = importMode === 'merge' && totalModifierGroups > 0 && !(modifierGroups && products)
+  const sinPrecios = revisandoPrecios && [gruposQuery, productosQuery].find(q => q.data === undefined && falloDeCarga(q))
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -794,7 +801,11 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
                       </AlertDescription>
                     </Alert>
                   )}
-                  {revisandoPrecios && <p className="text-sm text-muted-foreground">{t('preview.revisandoPrecios')}</p>}
+                  {sinPrecios ? (
+                    <AvisoDeCarga query={sinPrecios} hayDatos={false} />
+                  ) : (
+                    revisandoPrecios && <p className="text-sm text-muted-foreground">{t('preview.revisandoPrecios')}</p>
+                  )}
 
                   {/* Import mode selection */}
                   <div className="space-y-4">
