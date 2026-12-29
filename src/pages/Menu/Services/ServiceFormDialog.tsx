@@ -14,6 +14,7 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Badge } from '@/components/ui/badge'
 import { Textarea } from '@/components/ui/textarea'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useImageUploader } from '@/hooks/use-image-uploader'
@@ -333,6 +334,7 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
         </Button>
       }
     >
+      <NoCerrarMientras guarda={isSaving} />
       {isLoading ? (
         <div className="flex items-center justify-center h-64">
           <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />

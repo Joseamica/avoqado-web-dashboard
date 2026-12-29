@@ -21,7 +21,7 @@
  * nadie, ni siquiera armando un rol personalizado. Una copia a mano no se queda
  * desactualizada con ruido, se queda desactualizada en silencio.
  *
- * 76 categorías · 240 permisos · derivado de avoqado-server · huella 18a0339c101de8f6.
+ * 76 categorías · 242 permisos · derivado de avoqado-server · huella b9a16c1067830194.
  */
 
 export const PERMISSION_CATEGORIES = {
@@ -136,7 +136,13 @@ export const PERMISSION_CATEGORIES = {
   },
   CASH_DRAWER: {
     label: 'Cash drawer',
-    permissions: ['cash-drawer:view-expected', 'cash-drawer:pay-out', 'cash-drawer:pos-section', 'cash-registers:manage'],
+    permissions: [
+      'cash-drawer:view-expected',
+      'cash-drawer:pay-out',
+      'cash-drawer:pos-section',
+      'cash-drawer:open-no-sale',
+      'cash-registers:manage',
+    ],
   },
   CASH_MACHINE: {
     label: 'Máquina de efectivo',
@@ -223,7 +229,14 @@ export const PERMISSION_CATEGORIES = {
   },
   RESERVATIONS: {
     label: 'Reservations',
-    permissions: ['reservations:read', 'reservations:create', 'reservations:update', 'reservations:cancel', 'reservations:manage-passes'],
+    permissions: [
+      'reservations:read',
+      'reservations:create',
+      'reservations:update',
+      'reservations:cancel',
+      'reservations:configure',
+      'reservations:manage-passes',
+    ],
   },
   CLASS_SESSIONS: {
     label: 'Clases asignadas',
@@ -503,4 +516,4 @@ export const SUPER_CATEGORY_KEYS = {
 } as const satisfies Record<string, readonly PermissionCategoryKey[]>
 
 /** Huella del catálogo del servidor del que salió este archivo. */
-export const CATALOG_DIGEST = '18a0339c101de8f6'
+export const CATALOG_DIGEST = 'b9a16c1067830194'

@@ -223,7 +223,8 @@ export async function getUnreadCount(venueId?: string): Promise<{ count: number 
  * Mark notification as read
  */
 export async function markAsRead(notificationId: string): Promise<Notification> {
-  const response = await api.patch(`/api/v1/dashboard/notifications/${notificationId}/read`)
+  // `repetible`: pasa solo al abrir la campana o un aviso; si se pierde, no hay nada que decirle a la persona.
+  const response = await api.patch(`/api/v1/dashboard/notifications/${notificationId}/read`, undefined, { repetible: true })
   return response.data.data
 }
 
@@ -231,7 +232,10 @@ export async function markAsRead(notificationId: string): Promise<Notification> 
  * Mark all notifications as read
  */
 export async function markAllAsRead(venueId?: string): Promise<{ count: number }> {
-  const response = await api.patch('/api/v1/dashboard/notifications/mark-all-read', undefined, { headers: headerDeNegocio(venueId) })
+  const response = await api.patch('/api/v1/dashboard/notifications/mark-all-read', undefined, {
+    headers: headerDeNegocio(venueId),
+    repetible: true,
+  })
   return response.data.data
 }
 

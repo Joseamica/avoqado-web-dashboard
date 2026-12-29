@@ -7,6 +7,7 @@ import { LoadingButton } from '@/components/loading-button'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Form } from '@/components/ui/form'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import discountService from '@/services/discount.service'
 import type { CreateDiscountRequest, Discount } from '@/types/discount'
@@ -163,6 +164,7 @@ export function CreateDiscountDialog({ venueId, open, onOpenChange, onSuccess }:
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+        <NoCerrarMientras guarda={mutation.isPending} />
         <DialogHeader>
           <DialogTitle>{t('discounts.create.title')}</DialogTitle>
           <DialogDescription>{t('discounts.create.subtitle')}</DialogDescription>
@@ -180,7 +182,7 @@ export function CreateDiscountDialog({ venueId, open, onOpenChange, onSuccess }:
             />
 
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={mutation.isPending}>
                 {tCommon('cancel')}
               </Button>
               <LoadingButton loading={mutation.isPending} type="submit">

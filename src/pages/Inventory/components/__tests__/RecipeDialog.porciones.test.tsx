@@ -13,10 +13,11 @@ import { RecipeDialog } from '../RecipeDialog'
 const m = vi.hoisted(() => ({
   get: vi.fn(),
   patch: vi.fn(),
+  put: vi.fn(),
   t: (k: string, o?: string | { defaultValue?: string }) => (typeof o === 'string' ? o : (o?.defaultValue ?? k)),
   venue: { venueId: 'v1', venueSlug: 'mi-negocio', fullBasePath: '/venues/mi-negocio', venue: { id: 'v1', name: 'Mi negocio' } },
 }))
-vi.mock('@/api', () => ({ default: { get: m.get, patch: m.patch, put: vi.fn(), post: vi.fn(), delete: vi.fn() } }))
+vi.mock('@/api', () => ({ default: { get: m.get, patch: m.patch, put: m.put, post: vi.fn(), delete: vi.fn() } }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => m.venue }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => undefined }) }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: m.t, i18n: { language: 'es' } }), Trans: () => null }))
@@ -95,4 +96,17 @@ describe('Editar receta', () => {
     expect(renglon).toMatch(/7\.50/)
     expect(renglon).not.toMatch(/7,500/)
   })
+})
+
+// hz:fefe1a4f:D4 — la respuesta de «Guardar» cierra la receta y se llevaba el ingrediente que se empezaba a capturar.
+it('mientras se guarda la receta no deja abrir «Añadir ingrediente»', async () => {
+  m.put.mockReturnValue(new Promise(() => undefined))
+  montar(<RecipeDialog open onOpenChange={() => undefined} mode="edit" product={producto} />)
+  await waitFor(() => expect(porciones().value).toBe('24'))
+  const anadir = () => screen.getByRole('button', { name: 'recipes.addIngredient' })
+  expect(anadir()).toBeEnabled()
+  fireEvent.change(porciones(), { target: { value: '12' } })
+  fireEvent.submit(porciones().closest('form')!)
+  await waitFor(() => expect(m.put).toHaveBeenCalled())
+  await waitFor(() => expect(anadir()).toBeDisabled())
 })

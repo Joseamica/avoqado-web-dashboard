@@ -79,8 +79,8 @@ vi.mock('firebase/storage', () => ({
   uploadBytesResumable: () => {
     h.subidas++
     return {
-    snapshot: { ref: {} },
-    on: (_e: string, _p: unknown, _error: unknown, listo: () => void) => (h.subidaLista = listo),
+      snapshot: { ref: {} },
+      on: (_e: string, _p: unknown, _error: unknown, listo: () => void) => (h.subidaLista = listo),
     }
   },
 }))
@@ -158,7 +158,6 @@ beforeEach(() => {
 const cuerpo = (n: number) => h.put.mock.calls[n][1] as Record<string, unknown>
 
 describe('Contacto e imágenes · permisos (D31)', () => {
-
   it('🔴 un GERENTE con «Editar datos de la sucursal» edita y guarda, pero el correo va apagado y no se manda', async () => {
     const correo = await abrir(['venues:read', 'venues:edit-info'])
     expect(correo).toBeDisabled()
@@ -448,20 +447,27 @@ describe('Contacto e imágenes · permisos (D31)', () => {
   })
 
   // Codex r20 #1 y r21 #1: sin respuesta no se adivina; sale el error, la vista previa se cierra y se ve lo que tiene el SERVIDOR al releer.
-  it('🔴 respuesta perdida al guardar la portada que SÍ quedó: sale el error, la vista previa se cierra y se ve la que quedó', async () => {
-    const { container } = await abrirConContenedor(['venues:read', 'venues:edit-info'])
-    await userEvent.upload(container.querySelector('input[type="file"][accept]') as HTMLInputElement, archivo('portada.png'))
-    h.put.mockImplementationOnce(async () => {
-      h.portada = 'https://x/imagen-nueva.png' // el SERVIDOR sí la guardó
-      throw new Error('Network Error') // y la respuesta no llegó
-    })
-    await userEvent.click(await screen.findByRole('button', { name: 'edit.actions.saveHero' }))
-    await act(async () => h.subidaLista!())
-    await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive' })))
-    await waitFor(() => expect(screen.queryByText('edit.helpers.heroPending')).toBeNull())
-    await waitFor(() => expect(container.querySelector('img[src="https://x/imagen-nueva.png"]')).not.toBeNull())
-    expect(h.toast).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'edit.toast.heroSavedTitle' }))
-  })
+  // La segunda es como llega desde que el panel averigua solo si se guardó (hz:dffff673:D9).
+  it.each([
+    new Error('Network Error'),
+    { response: { status: 503, data: { code: 'GUARDADO_POR_CONFIRMAR', message: 'No pudimos confirmar si se guardó.' } } },
+  ])(
+    '🔴 respuesta perdida al guardar la portada que SÍ quedó: sale el error, la vista previa se cierra y se ve la que quedó',
+    async error => {
+      const { container } = await abrirConContenedor(['venues:read', 'venues:edit-info'])
+      await userEvent.upload(container.querySelector('input[type="file"][accept]') as HTMLInputElement, archivo('portada.png'))
+      h.put.mockImplementationOnce(async () => {
+        h.portada = 'https://x/imagen-nueva.png' // el SERVIDOR sí la guardó
+        throw error // y la respuesta no llegó
+      })
+      await userEvent.click(await screen.findByRole('button', { name: 'edit.actions.saveHero' }))
+      await act(async () => h.subidaLista!())
+      await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive' })))
+      await waitFor(() => expect(screen.queryByText('edit.helpers.heroPending')).toBeNull())
+      await waitFor(() => expect(container.querySelector('img[src="https://x/imagen-nueva.png"]')).not.toBeNull())
+      expect(h.toast).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'edit.toast.heroSavedTitle' }))
+    },
+  )
 
   it('🔴 respuesta perdida y la portada NO quedó: sale el error, la vista previa se cierra y se puede volver a subir', async () => {
     const { container } = await abrirConContenedor(['venues:read', 'venues:edit-info'])
@@ -664,7 +670,8 @@ describe('Contacto e imágenes · permisos (D31)', () => {
   // Codex r24 #3: tras «Cancelar» el recorte, otro archivo se sube aunque se parezca al anterior.
   it('🔴 logo rechazado, «Cancelar» y otro archivo: se sube el nuevo (no se reusa el anterior)', async () => {
     const { container } = await abrirConContenedor(['venues:read', 'venues:edit-info'])
-    const elegir = () => userEvent.upload(container.querySelector('input[type="file"]:not([accept])') as HTMLInputElement, archivo('logo.png'))
+    const elegir = () =>
+      userEvent.upload(container.querySelector('input[type="file"]:not([accept])') as HTMLInputElement, archivo('logo.png'))
     await elegir()
     h.put.mockImplementationOnce(async () => {
       throw Object.assign(new Error('Service Unavailable'), { response: { status: 503, data: {} } })
@@ -706,7 +713,6 @@ describe('Contacto e imágenes · permisos (D31)', () => {
     expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive' }))
     expect(h.put).not.toHaveBeenCalled()
   })
-
 
   it('🔴 una portada vieja con liga inválida (campo apagado) no frena al ADMIN sin la casilla (Codex r4 #3)', async () => {
     h.portada = 'portada-sin-https.png'

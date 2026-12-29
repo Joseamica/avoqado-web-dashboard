@@ -3,6 +3,7 @@
 // antes. Ahora cada botón que crea algo en Comisiones tiene un candado síncrono y manda `Idempotency-Key`. Aquí: dos clics en el
 // MISMO instante ⇒ una sola llamada, con clave; y la clave sigue a la operación, no al clic.
 import { createRef, type ReactNode } from 'react'
+import { AxiosError } from 'axios'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
@@ -23,9 +24,10 @@ const m = vi.hoisted(() => ({
   crearExcepcion: vi.fn(async (_input: unknown) => ({})),
   crearMeta: vi.fn(async (_input: unknown) => ({})),
   estadoDelPanel: null as null | CommissionSetupState,
+  toast: vi.fn(),
 }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k, i18n: { language: 'es' } }) }))
-vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: m.toast }) }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', fullBasePath: '/venues/x', venue: null }) }))
 vi.mock('@/hooks/use-role-config', () => {
   const valor = { activeRoles: [{ role: 'WAITER' }], getDisplayName: (r: string) => r }
@@ -49,7 +51,13 @@ vi.mock('@/services/commission.service', () => ({
 }))
 vi.mock('@/services/team.service', () => ({
   teamService: {
-    getTeamMembers: vi.fn(async () => ({ data: [{ id: 'sv-ana', staffId: 'staff-ana', firstName: 'Ana', lastName: 'Ruiz', role: 'WAITER' }] })),
+    getTeamMembers: vi.fn(async () => ({
+      data: [
+        { id: 'sv-ana', staffId: 'staff-ana', firstName: 'Ana', lastName: 'Ruiz', role: 'WAITER' },
+        { id: 'sv-beto', staffId: 'staff-beto', firstName: 'Beto', lastName: 'Lara', role: 'WAITER' },
+        { id: 'sv-caro', staffId: 'staff-caro', firstName: 'Caro', lastName: 'Gil', role: 'WAITER' },
+      ],
+    })),
   },
 }))
 vi.mock('@/services/menu.service', () => ({ getMenuCategories: vi.fn(async () => []) }))
@@ -172,5 +180,72 @@ describe('nivel, excepción y meta', () => {
     await waitFor(() => expect(m.crearMeta).toHaveBeenCalledTimes(2))
     const [primera, segunda] = m.crearMeta.mock.calls.map(c => (c[0] as { clave?: string }).clave)
     expect(segunda).toBe(primera)
+  })
+})
+
+// hz:fefe1a4f:D4 (Codex r7 #5 y #6): al vencer el plazo decía «Error al crear» de algo que quizá sí se creó, y en las metas cada persona esperaba otros 45 s.
+describe('si no se supo si quedó, se dice así', () => {
+  const vencido = () => new AxiosError('timeout of 45000ms exceeded', 'ECONNABORTED')
+  const dijo = () => m.toast.mock.calls.map(c => c[0] as { title?: string; description?: string })
+  const seDijoLaDuda = async () => {
+    await waitFor(() => expect(dijo()).toHaveLength(1))
+    expect(dijo()[0]).toMatchObject({ title: 'errors.uncertainTitle', description: 'errors.uncertain' })
+  }
+
+  it('🔴 panel de la sucursal', async () => {
+    m.crearAlta.mockRejectedValueOnce(vencido())
+    render(<CommissionSetupPanel open onOpenChange={() => {}} />, { wrapper: envolver })
+    fireEvent.click(screen.getByRole('button', { name: 'setup.createButton' }))
+    await seDijoLaDuda()
+  })
+
+  it('🔴 asistente', async () => {
+    m.crear.mockRejectedValueOnce(vencido())
+    const ref = createRef<WizardHandle>()
+    render(<CreateCommissionWizard ref={ref} onSuccess={() => {}} isOrgLevel hideNavigation />, { wrapper: envolver })
+    await act(async () => ref.current!.submit())
+    await seDijoLaDuda()
+  })
+
+  it('🔴 nivel', async () => {
+    m.crearNivel.mockRejectedValueOnce(vencido())
+    render(<CreateTierDialog open onOpenChange={() => {}} configId="c1" nextLevel={1} />, { wrapper: envolver })
+    fireEvent.change(screen.getAllByRole('textbox')[0], { target: { value: 'Bronce' } })
+    fireEvent.submit(document.querySelector('form')!)
+    await seDijoLaDuda()
+  })
+
+  it('🔴 excepción', async () => {
+    m.crearExcepcion.mockRejectedValueOnce(vencido())
+    render(<CreateOverrideDialog open onOpenChange={() => {}} configId="c1" calcType="PERCENTAGE" />, { wrapper: envolver })
+    fireEvent.click(screen.getByRole('combobox'))
+    fireEvent.click(await screen.findByText('Ana Ruiz'))
+    fireEvent.submit(document.querySelector('form')!)
+    await seDijoLaDuda()
+  })
+
+  it('🔴 metas de tres personas: a la primera duda se detiene, no sigue esperando por las demás; repetir manda las mismas llaves', async () => {
+    m.crearMeta.mockResolvedValueOnce({}).mockRejectedValueOnce(vencido())
+    const cerrar = vi.fn()
+    render(<CreateGoalDialog open onOpenChange={cerrar} />, { wrapper: envolver })
+    fireEvent.click(screen.getAllByRole('combobox')[0])
+    for (const nombre of ['Ana Ruiz', 'Beto Lara', 'Caro Gil']) fireEvent.click(await screen.findByText(nombre))
+    fireEvent.submit(document.querySelector('form')!)
+    await seDijoLaDuda()
+    expect(m.crearMeta).toHaveBeenCalledTimes(2)
+    expect(cerrar).not.toHaveBeenCalled()
+    fireEvent.submit(document.querySelector('form')!)
+    await waitFor(() => expect(cerrar).toHaveBeenCalledWith(false))
+    const envios = m.crearMeta.mock.calls.map(c => c[0] as { staffId: string; clave: string })
+    expect(envios.map(e => e.staffId)).toEqual(['staff-ana', 'staff-beto', 'staff-ana', 'staff-beto', 'staff-caro'])
+    expect(envios.slice(2, 4).map(e => e.clave)).toEqual(envios.slice(0, 2).map(e => e.clave))
+  })
+
+  it('un rechazo de verdad sigue diciendo que falló', async () => {
+    m.crearNivel.mockRejectedValueOnce(conEstado(400))
+    render(<CreateTierDialog open onOpenChange={() => {}} configId="c1" nextLevel={1} />, { wrapper: envolver })
+    fireEvent.change(screen.getAllByRole('textbox')[0], { target: { value: 'Bronce' } })
+    fireEvent.submit(document.querySelector('form')!)
+    await waitFor(() => expect(dijo()[0]).toMatchObject({ title: 'errors.createError', description: 'x' }))
   })
 })

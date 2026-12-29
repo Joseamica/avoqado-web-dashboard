@@ -424,7 +424,7 @@
     "alreadyClosed": "Este periodo ya estaba cerrado (total {{total}}).",
     "uncertainChecking": "No sabemos si se cerró; revisando…",
     "uncertainOffline": "No sabemos si se cerró. Cuando vuelva la conexión, revisa de nuevo: si ya se cerró, no se cierra dos veces.",
-    "uncertainNotClosed": "No se cerró: puedes volver a intentarlo.",
+    "uncertainNotClosed": "Por ahora no aparece cerrado. Vuelve a intentarlo: si ya se estaba cerrando, no se cierra dos veces.",
     "uncertainClosed": "Sí se cerró: el periodo quedó cerrado."
   },
   "closed": {

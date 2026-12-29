@@ -78,12 +78,16 @@ describe('storesAnalysis sales export service', () => {
     })
 
     expect(mockedApi.post).toHaveBeenCalledOnce()
-    expect(mockedApi.post).toHaveBeenCalledWith('/api/v1/dashboard/venues/venue-root/stores-analysis/sales-export-audit', {
-      format: 'excel',
-      startDate: '2026-08-01T00:00:00.000Z',
-      endDate: '2026-08-07T23:59:59.999Z',
-      filterVenueId: 'venue-branch',
-      rowCount: 742,
-    })
+    expect(mockedApi.post).toHaveBeenCalledWith(
+      '/api/v1/dashboard/venues/venue-root/stores-analysis/sales-export-audit',
+      {
+        format: 'excel',
+        startDate: '2026-08-01T00:00:00.000Z',
+        endDate: '2026-08-07T23:59:59.999Z',
+        filterVenueId: 'venue-branch',
+        rowCount: 742,
+      },
+      { deFondo: true }, // nadie lo pidió: si se pierde, no hay nada que decirle a la persona (hz:dffff673:D9)
+    )
   })
 })

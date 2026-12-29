@@ -1,14 +1,15 @@
 import api from '@/api'
+import type { ConfigDeLectura } from '@/lib/reintentoSinPermiso'
 import type { Asignacion, Pagina, Puesto, ResumenDePago, WorkRelation } from '@/types/rh'
 
 const base = (venueId: string) => `/api/v1/dashboard/venues/${venueId}/rh`
 
 export const rhService = {
-  async positions(venueId: string, p: { includeArchived?: boolean; limit?: number; offset?: number } = {}): Promise<Pagina<Puesto>> {
-    return (await api.get(`${base(venueId)}/positions`, { params: p })).data
+  async positions(venueId: string, p: { includeArchived?: boolean; limit?: number; offset?: number } = {}, config?: ConfigDeLectura): Promise<Pagina<Puesto>> {
+    return (await api.get(`${base(venueId)}/positions`, { params: p, ...config })).data
   },
-  async suggestions(venueId: string): Promise<{ data: Array<{ name: string; suggestedRole: string }> }> {
-    return (await api.get(`${base(venueId)}/positions/suggestions`)).data
+  async suggestions(venueId: string, config?: ConfigDeLectura): Promise<{ data: Array<{ name: string; suggestedRole: string }> }> {
+    return (await api.get(`${base(venueId)}/positions/suggestions`, config)).data
   },
   async createPosition(venueId: string, body: Partial<Puesto> & { name: string; suggestedRole: string }): Promise<Puesto> {
     return (await api.post(`${base(venueId)}/positions`, body)).data

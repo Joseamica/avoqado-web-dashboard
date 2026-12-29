@@ -298,7 +298,7 @@ export const getSalesExportRows = async (venueId: string, params: SalesExportRow
 
 /** Best-effort caller-side audit after a report has been generated successfully. */
 export const recordSalesExportAudit = async (venueId: string, input: SalesExportAuditInput): Promise<void> => {
-  await api.post(`/api/v1/dashboard/venues/${venueId}/stores-analysis/sales-export-audit`, input)
+  await api.post(`/api/v1/dashboard/venues/${venueId}/stores-analysis/sales-export-audit`, input, { deFondo: true })
 }
 
 // ===========================================

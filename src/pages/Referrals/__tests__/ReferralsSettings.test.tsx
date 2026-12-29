@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 
@@ -347,5 +347,25 @@ describe('ReferralsSettings', () => {
 
     const celda = (await screen.findByText('active.metrics.couponsEmitted')).parentElement!
     await waitFor(() => expect(celda).toHaveTextContent('2'))
+  })
+
+  it('«Pausar» se queda abierta hasta que contesta: antes se cerraba, y la respuesta borraba la razón que se volvía a escribir (hz:fefe1a4f:D4)', async () => {
+    mockGetConfig.mockResolvedValue({ ...pausedConfig, active: true })
+    let contestar: (v: unknown) => void = () => {}
+    mockDeactivate.mockImplementation(() => new Promise(r => (contestar = r)))
+    renderPage()
+    fireEvent.click(await screen.findByText('active.pauseButton'))
+    fireEvent.change(await screen.findByLabelText('active.pauseReasonLabel'), { target: { value: 'temporada baja' } })
+    const pausar = screen.getByRole('button', { name: 'active.pauseSubmit' })
+    act(() => {
+      pausar.click()
+      pausar.click() // dos toques en el mismo instante: un envío (Codex r2)
+    })
+    await waitFor(() => expect(mockDeactivate).toHaveBeenCalledWith('venue-1', 'temporada baja'))
+    expect(mockDeactivate).toHaveBeenCalledTimes(1)
+    expect(screen.getByLabelText('active.pauseReasonLabel')).toHaveValue('temporada baja')
+    expect(screen.getByLabelText('active.pauseReasonLabel')).toBeDisabled()
+    contestar({ ok: true })
+    await waitFor(() => expect(screen.queryByLabelText('active.pauseReasonLabel')).toBeNull())
   })
 })

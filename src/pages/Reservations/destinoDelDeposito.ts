@@ -66,6 +66,12 @@ export function palabraDelDeposito(
   return { Word, word: Word.toLowerCase() }
 }
 
+/** hz:0e9fdf20:D24: «en efectivo» o «por transferencia», si lo dejó en la caja del punto de venta y nadie ha dicho qué se hace con eso. */
+export const comoLoDejo = (t: TFunction<'reservations'>, r: Reservation): string | null =>
+  r.depositPaidWith && r.depositStatus === 'PAID' && !r.refundStatus && !r.depositSettledAt
+    ? t(`detail.prepayment.how.${r.depositPaidWith}`)
+    : null
+
 /** Cómo quedaron la cita y su dinero, según la respuesta del SERVIDOR. La de marcar y la de cancelar no traen nada de `yaContestada`. */
 export const comoQuedo = ({ status, depositStatus, refundStatus, refundFailedReason, depositSettledAt }: Reservation) => ({
   status,

@@ -143,6 +143,7 @@
       "new": "Nuevo invitado"
     },
     "noServicesAvailable": "No hay servicios creados. Puedes crear uno en Creador de menú.",
+    "noServicesAskManager": "No hay servicios creados. Pídele a tu gerente que dé de alta el primero.",
     "noTablesAvailable": "Sin mesas disponibles para este horario",
     "selectService": "Seleccionar servicio",
     "addService": "Añadir servicio",
@@ -156,7 +157,7 @@
     "staffNotEligible": "No elegible",
     "staffUnavailable": "No disponible",
     "staffMappingLoadError": "No pudimos cargar la elegibilidad de profesionistas para este servicio. Intenta de nuevo antes de asignar a alguien.",
-    "staffMappingRequired": "Este servicio no tiene profesionistas configurados. Asigna al menos uno en Configuración de reservas.",
+    "staffMappingRequired": "Este servicio no tiene profesionistas configurados. Se asignan en Reservaciones › Ajustes › General, pestaña «Citas». Si no te aparece, pídeselo a tu gerente.",
     "overCapacityTitle": "¿Sobre-agendar este horario?",
     "overCapacityDescription": "El límite de ritmo del negocio ya está lleno. El servidor volverá a validar elegibilidad y disponibilidad del profesionista antes de crear la cita.",
     "overCapacityCancel": "Elegir otro horario",
@@ -250,6 +251,16 @@
       "paid": "Pagado el {{date}}",
       "paidUpcoming": "Pagado el {{date}} · Se descuenta de su cuenta al marcar la llegada",
       "settled": "Ya se descontó en la caja",
+      "how": {
+        "CASH": "en efectivo",
+        "TRANSFER": "por transferencia"
+      },
+      "leftAtRegister": "Lo dejó {{how}} en la caja",
+      "leftAtRegisterUpcoming": "Lo dejó {{how}} en la caja · Se descuenta de su cuenta al marcar la llegada",
+      "returnedAtRegister": "Devolución registrada en la caja, {{how}}",
+      "receivedBy": "Lo recibió {{who}} el {{date}}, {{time}}",
+      "returnedBy": "Lo devolvió {{who}} el {{date}}, {{time}}",
+      "payBackAtRegister": "Para devolverlo: en el punto de venta, desde su cita, con «Devolver {{amount}}».",
       "refund": "Devolver anticipo",
       "refundDescription": "Se le regresan {{amount}} a su tarjeta. No se puede deshacer.",
       "refundReadError": "No pudimos leer la reservación.",
@@ -281,12 +292,14 @@
       "alreadyRefunding": "Ya habían contestado: se le devuelven.",
       "alreadySettled": "Ya habían contestado: ya se los descontaron en la caja.",
       "save": "Guardar respuesta",
+      "atRegister": "Dejó {{amount}} {{how}} en la caja. Después eliges si se le devuelven.",
       "came": "Sí vino",
       "back": "Regresar"
     },
     "depositQuestion": {
       "title": "{{Word}} sin usar: {{amount}} · ¿Qué pasó en la caja?",
       "discountFirst": "Descuéntale los {{amount}} en la caja y contesta aquí",
+      "atRegister": "Los dejó {{how}} en la caja. Si hay que devolvérselos, se hace en el punto de venta, desde su cita.",
       "askManager": "Pide a un gerente que conteste",
       "askManagerIfAll": "Si ya le cobraron todo, pide a un gerente que conteste.",
       "registering": "Registrando…",
@@ -441,6 +454,7 @@
     "newSession": "Nueva clase",
     "createSuccess": "Clase agendada exitosamente",
     "noClassProducts": "No hay clases creadas. Crea un producto tipo \"Clase\" primero.",
+    "noClassAskManager": "No hay clases creadas. Pídele a tu gerente que dé de alta la primera.",
     "fields": {
       "className": "Nombre de la clase",
       "classPlaceholder": "Selecciona una clase",
@@ -837,6 +851,7 @@
         "INVALID_HOURS": "La hora final debe ser posterior a la hora inicial."
       }
     },
+    "soloVer": "Puedes ver estas reglas; cambiarlas pide «Configurar reservaciones», que da el dueño en Roles y permisos.",
     "settingsTour": {
       "start": "Ver tour",
       "welcome": {
@@ -993,7 +1008,8 @@
       "manage": "Administrar",
       "missingUpfront": "Para cobrar por adelantado en línea necesitas conectar Stripe en Integraciones. Mientras no lo conectes, la reservación se confirma y el cliente paga al llegar. Si no quieres pedir prepago, elige «Pagar en el local».",
       "missingDeposits": "Para pedir depósito necesitas conectar Stripe en Integraciones. Sin Stripe, deja «Sin depósito»: la reservación se confirma y el cliente paga al llegar.",
-      "connect": "Conectar Stripe"
+      "connect": "Conectar Stripe",
+      "askAdmin": "Pídele a un administrador o al dueño que lo conecte."
     }
   },
   "toasts": {
@@ -1020,6 +1036,7 @@
     "title": "¿Deshacer la llegada de {{name}}?",
     "markedAt": "Se marcó a las {{time}} del {{date}}.",
     "description": "La reserva regresa a como estaba antes de marcarla. Si al llegar se abrió su cuenta y sigue sin cobrar, también se cancela.",
+    "depositKeptAtRegister": "El {{word}} que dejó en la caja se conserva en la reserva.",
     "depositKept": "El {{word}} pagado en línea se conserva en la reserva.",
     "success": "Llegada deshecha",
     "alreadyUndone": "Esta llegada ya estaba deshecha",

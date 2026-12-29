@@ -42,6 +42,7 @@ import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Textarea } from '@/components/ui/textarea'
 import { ToastAction } from '@/components/ui/toast'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useBreadcrumb } from '@/context/BreadcrumbContext'
 import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
@@ -1094,7 +1095,7 @@ function FichaDeReserva() {
               {t('undoCheckIn.description')}
               {(deshacerLlegadaDe ?? reservation).depositStatus === 'PAID' &&
                 !(deshacerLlegadaDe ?? reservation).refundStatus &&
-                ` ${t('undoCheckIn.depositKept', palabraDelDeposito(t, deshacerLlegadaDe ?? reservation))}`}
+                ` ${t((deshacerLlegadaDe ?? reservation).depositPaidWith ? 'undoCheckIn.depositKeptAtRegister' : 'undoCheckIn.depositKept', palabraDelDeposito(t, deshacerLlegadaDe ?? reservation))}`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -1138,6 +1139,7 @@ function FichaDeReserva() {
           </Button>
         }
       >
+        <NoCerrarMientras guarda={rescheduleMutation.isPending} />
         <div className="max-w-2xl mx-auto p-6 space-y-6">
           <div className="space-y-2">
             <Label>{t('detail.reschedule.newStartTime')}</Label>

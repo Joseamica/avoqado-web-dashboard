@@ -11,6 +11,7 @@ const m = vi.hoisted(() => ({
   reglas: { coverBonusHours: null, coverBonusAmount: null, lateCancelHours: null } as Record<string, number | null>,
   can: vi.fn(),
   access: vi.fn(),
+  viejas: { asignaciones: false, tablas: false },
 }))
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string, o?: any) => (o ? `${k}:${JSON.stringify(o)}` : k) }) }))
@@ -40,8 +41,8 @@ const PN_HC = [0, 430, 430, 430, 430, 460, 490, 530, 570, 610, 650]
 vi.mock('@/hooks/useStaffPay', () => ({
   useStaffPayAccess: () => ({ data: m.access() }),
   useStaffPayLevels: () => ({ data: [{ id: 'hc', name: 'Head Coach', sortOrder: 0, archivedAt: null }] }),
-  useStaffPayAssignments: () => ({ data: [] }),
-  useStaffPayTables: () => ({ data: [{ id: 't1', name: 'Todas', productIds: [], archivedFrom: null, vigente: { id: 'v', effectiveFrom: '2026-10-01', revision: 1, countMode: 'BOOKED', maxCount: 10, cells: PN_HC.map((amount, count) => ({ payLevelId: 'hc', count, amount })), reglas: m.reglas } }] }),
+  useStaffPayAssignments: () => ({ data: [], vieja: m.viejas.asignaciones }),
+  useStaffPayTables: () => ({ vieja: m.viejas.tablas, data: [{ id: 't1', name: 'Todas', productIds: [], archivedFrom: null, vigente: { id: 'v', effectiveFrom: '2026-10-01', revision: 1, countMode: 'BOOKED', maxCount: 10, cells: PN_HC.map((amount, count) => ({ payLevelId: 'hc', count, amount })), reglas: m.reglas } }] }),
   useCreateLevel: () => ({ mutate: vi.fn() }),
   useUpdateLevel: () => ({ mutate: m.update, isPending: false }),
   useAssignLevel: () => ({ mutate: m.assignMutate, mutateAsync: m.assign, isPending: false }),
@@ -57,10 +58,33 @@ describe('TablaDePagosTab', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     m.reglas = { ...APAGADAS }
+    m.viejas = { asignaciones: false, tablas: false }
     m.can.mockReturnValue(true)
     m.access.mockReturnValue({})
     m.publish.mockResolvedValue({ clasesQueCambian: 14 })
     m.assign.mockResolvedValue({ clasesQueCambian: 3 })
+  })
+  // hz:fefe1a4f:D4
+  it('🔴 recién asignado un nivel, el de cada persona no se cambia hasta que llega lo nuevo; la cuadrícula sí se puede seguir llenando', () => {
+    m.viejas.asignaciones = true
+    render(<TablaDePagosTab />)
+    expect(screen.getAllByRole('combobox')[0]).toBeDisabled()
+    expect(celda(8)).toBeEnabled()
+  })
+  it('🔴 recién publicada, la cuadrícula de antes no se edita ni se vuelve a publicar hasta que llega la nueva, y lo escrito no se borra', () => {
+    const { rerender } = render(<TablaDePagosTab />)
+    fireEvent.change(celda(8), { target: { value: '999' } })
+    m.viejas.tablas = true
+    rerender(<TablaDePagosTab />)
+    expect(celda(8)).toBeDisabled()
+    expect(celda(8)).toHaveValue(999)
+    expect(screen.getByLabelText('grid.ceiling')).toBeDisabled()
+    expect(screen.getByLabelText('grid.attended')).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'grid.publish' })).toBeDisabled()
+    m.viejas.tablas = false
+    rerender(<TablaDePagosTab />)
+    expect(celda(8)).toBeEnabled()
+    expect(celda(8)).toHaveValue(999)
   })
   it('el simulador dice 8 lugares Head Coach = $570', () => {
     render(<TablaDePagosTab />)

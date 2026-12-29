@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import { createTpvMessage, type CreateTpvMessageRequest } from '@/services/tpv-messages.service'
 import { getTpvs } from '@/services/tpv.service'
@@ -194,6 +195,7 @@ export function CreateMessageDialog({ open, onOpenChange, venueId }: CreateMessa
         </Button>
       }
     >
+      <NoCerrarMientras guarda={createMutation.isPending} />
       <div className="mx-auto w-full max-w-2xl px-4 py-8 space-y-6">
         {/* Section: Message Type */}
         <section className="rounded-2xl border border-border/50 bg-card p-6">

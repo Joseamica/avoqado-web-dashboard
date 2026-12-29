@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { PermissionGate } from '@/components/PermissionGate'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import marketingService, {
 	type CampaignAudience,
@@ -140,6 +141,7 @@ export function CampaignEditorModal({ venueId, campaignId, open, onClose }: Prop
 			}
 			contentClassName="bg-muted/30"
 		>
+			<NoCerrarMientras guarda={guardar.isPending} />
 			<div className="mx-auto max-w-2xl space-y-6 p-6">
 				<AvisoDeCarga query={campanaQuery} hayDatos deUnRegistro />
 				<div className="space-y-2">

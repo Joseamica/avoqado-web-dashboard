@@ -20,6 +20,7 @@ import { recipeCostBreakdown, recipeLineBatchCost } from '../recipeCost'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { TapTooltip, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { costoDelRenglon, enUnidadDelInsumo } from '../recipeUnits'
 
 interface ProductWithRecipe {
@@ -365,6 +366,7 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+          <NoCerrarMientras guarda={isLoading} />
           <DialogHeader>
             <DialogTitle>
               {mode === 'create' ? t('recipes.add') : t('recipes.edit')} - {product.name}
@@ -454,7 +456,14 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <Label>{t('recipes.ingredients.title')}</Label>
-                  <Button type="button" variant="ghost" size="sm" className="border border-border" onClick={() => setAddIngredientOpen(true)}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="border border-border"
+                    disabled={isLoading}
+                    onClick={() => setAddIngredientOpen(true)}
+                  >
                     <Plus className="h-4 w-4 mr-1" />
                     {t('recipes.addIngredient')}
                   </Button>

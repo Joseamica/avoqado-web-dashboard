@@ -110,8 +110,12 @@ describe('TableTimeColorsSetting', () => {
     expect(await screen.findByText('Alguien más cambió los colores. Recarga la página.')).toBeInTheDocument()
   })
 
-  it('error de red: no confirma y nunca dice Guardado', async () => {
-    mockPut.mockRejectedValue(new Error('Network Error'))
+  // La segunda es como llega desde que el panel averigua solo si se guardó (hz:dffff673:D9).
+  it.each([
+    new Error('Network Error'),
+    { response: { status: 503, data: { code: 'GUARDADO_POR_CONFIRMAR', message: 'No pudimos confirmar si se guardó.' } } },
+  ])('error de red: no confirma y nunca dice Guardado', async error => {
+    mockPut.mockRejectedValue(error)
     setup()
     save()
     expect(await screen.findByText(NO_GUARDADO)).toBeInTheDocument()

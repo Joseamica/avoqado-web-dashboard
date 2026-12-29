@@ -6,14 +6,15 @@ import { cn } from '@/lib/utils'
 import { useTranslation } from 'react-i18next'
 import { VisuallyHidden } from './visually-hidden'
 import { useIsInsideFullScreenModal } from './full-screen-modal'
+import { CerrarVentana, RaizDeVentana } from './no-cerrar-mientras'
 
-const Dialog = DialogPrimitive.Root
+const Dialog = RaizDeVentana
 
 const DialogTrigger = DialogPrimitive.Trigger
 
 const DialogPortal = DialogPrimitive.Portal
 
-const DialogClose = DialogPrimitive.Close
+const DialogClose = CerrarVentana
 
 const DialogOverlay = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Overlay>,
@@ -84,10 +85,10 @@ const DialogContent = React.forwardRef<React.ElementRef<typeof DialogPrimitive.C
             </VisuallyHidden>
           )}
           {children}
-          <DialogPrimitive.Close className="absolute right-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-accent-foreground">
+          <DialogClose className="absolute right-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-30 data-[state=open]:bg-accent data-[state=open]:text-accent-foreground">
             <X className="w-4 h-4" />
             <span className="sr-only">{t('common:close')}</span>
-          </DialogPrimitive.Close>
+          </DialogClose>
         </DialogPrimitive.Content>
       </DialogPortal>
     )

@@ -1218,22 +1218,19 @@ describe('la dirección guarda lo que el dueño estaba viendo', () => {
     const VER_TODAS = { name: 'Ver todas las sucursales' }
     const noSePudo = () => screen.findByText('No se pudo cargar', {}, { timeout: 5_000 })
 
-    // 403: una no es suya. 400: en la zona de las elegidas esas fechas todavía no empiezan.
-    it.each([
-      [403, ['id-centro,id-ajena']],
-      [400, Array(3).fill('id-centro,id-ajena')],
-    ])('lo elegido contesta %s: no se quita nada solo; «Ver todas las sucursales» lo quita', async (status, intentos) => {
+    // 403: una no es suya. 400: en la zona de las elegidas esas fechas todavía no empiezan. Ninguno cambia por volver a preguntar.
+    it.each([403, 400])('lo elegido contesta %s: no se quita nada solo; «Ver todas las sucursales» lo quita', async status => {
       m.get.mockRejectedValue({ response: { status } })
       montar(TODOS, undefined, '/my-businesses?venues=id-centro,id-ajena')
       await noSePudo()
       expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument()
       expect(document.body.textContent).not.toContain('$')
-      expect(pedidas()).toEqual(intentos)
+      expect(pedidas()).toEqual(['id-centro,id-ajena'])
 
       comoElServidor()
       await userEvent.click(screen.getByRole('button', VER_TODAS))
       expect(await screen.findByRole('button', { name: 'Sucursales Todas' })).toBeInTheDocument()
-      expect(pedidas()).toEqual([...intentos, undefined])
+      expect(pedidas()).toEqual(['id-centro,id-ajena', undefined])
     })
 
     it('si vuelve el acceso, «Reintentar» trae lo elegido', async () => {
@@ -1273,7 +1270,7 @@ describe('la dirección guarda lo que el dueño estaba viendo', () => {
         <RouterProvider router={router} />
       </QueryClientProvider>,
     )
-    // Los reintentos de la lectura tardan 1.5 s.
+    // Los reintentos de la lectura tardan 3 s.
     expect(await screen.findByText(destino === '/' ? 'Su sucursal' : 'No se pudo cargar', {}, { timeout: 5_000 })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe(destino)
   })

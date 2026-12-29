@@ -20,6 +20,7 @@ import { getModifierGroups } from '@/services/menu.service'
 import { Loader2, Search, RefreshCw, Plus, Package, ChevronDown, X, ArrowUpDown, ArrowUp, ArrowDown } from 'lucide-react'
 import { Currency } from '@/utils/currency'
 import { ScrollArea } from '@/components/ui/scroll-area'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { QuickCreateRawMaterialSheet } from './QuickCreateRawMaterialSheet'
 import { FilterPill } from '@/components/filters/FilterPill'
 import { CheckboxFilterContent } from '@/components/filters/CheckboxFilterContent'
@@ -334,6 +335,7 @@ export function AddIngredientDialog({ open, onOpenChange, product, mode, onAddTe
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="max-w-xl max-h-[85vh] flex flex-col">
+          <NoCerrarMientras guarda={addIngredientMutation.isPending} />
           <DialogHeader>
             <DialogTitle>{t('recipes.addIngredient')}</DialogTitle>
             <DialogDescription>{product.name}</DialogDescription>

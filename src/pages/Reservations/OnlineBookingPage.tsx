@@ -28,6 +28,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
+import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { getProducts } from '@/services/menu.service'
 import { htmlParaPegar } from '@/utils/htmlParaPegar'
@@ -74,7 +75,7 @@ interface PublicPageRowProps {
 	title: string
 	subtitle: string
 	url: string
-	editTo: string
+	editTo?: string
 	editLabel: string
 	showLabel: string
 	copyLabel: string
@@ -99,9 +100,11 @@ function PublicPageRow({
 				<p className="text-sm text-muted-foreground">{subtitle}</p>
 			</div>
 			<div className="flex items-center gap-1 sm:-mr-2">
-				<Button variant="ghost" size="sm" asChild>
-					<Link to={editTo}>{editLabel}</Link>
-				</Button>
+				{editTo ? (
+					<Button variant="ghost" size="sm" asChild>
+						<Link to={editTo}>{editLabel}</Link>
+					</Button>
+				) : null}
 				<Button variant="ghost" size="sm" asChild>
 					<a href={url} target="_blank" rel="noopener noreferrer">
 						{showLabel}
@@ -136,6 +139,7 @@ function PublicPageRow({
 export default function OnlineBookingPage() {
 	const { t } = useTranslation('reservations')
 	const { venue, fullBasePath, venueSlug } = useCurrentVenue()
+	const { can } = useAccess()
 
 	const [locale, setLocale] = useState<Locale>('es')
 	const [theme, setTheme] = useState<Theme>('auto')
@@ -168,15 +172,15 @@ export default function OnlineBookingPage() {
 	const { data: products } = useQuery({
 		queryKey: ['products', venueId, 'all'],
 		queryFn: () => getProducts(venueId!, { includeRecipe: false, includeModifiers: false }),
-		enabled: !!venueId,
+		enabled: !!venueId && can('menu:read'),
 		staleTime: 60_000,
 	})
 
 	const { appointmentCount, classCount } = useMemo(() => {
-		const list = products ?? []
+		if (!products) return {} // sin leer el catálogo no se dice «no tienes servicios»
 		const isActive = (p: { active?: boolean }) => p.active !== false
-		const appt = list.filter(p => isActive(p) && (p.type === 'APPOINTMENTS_SERVICE' || p.type === 'SERVICE')).length
-		const klass = list.filter(p => isActive(p) && p.type === 'CLASS').length
+		const appt = products.filter(p => isActive(p) && (p.type === 'APPOINTMENTS_SERVICE' || p.type === 'SERVICE')).length
+		const klass = products.filter(p => isActive(p) && p.type === 'CLASS').length
 		return { appointmentCount: appt, classCount: klass }
 	}, [products])
 
@@ -229,12 +233,14 @@ export default function OnlineBookingPage() {
 						<VenueIdentityRow
 							venueName={venue?.name ?? 'Tu negocio'}
 							venueType={venue?.type ?? null}
-							onEditIdentity={() => setBrandModalOpen(true)}
+							onEditIdentity={can('venues:edit-info') ? () => setBrandModalOpen(true) : undefined}
 						/>
 						<PublicPageRow
 							title={t('onlineBooking.publicPages.appointments.title')}
 							subtitle={
-								appointmentCount === 0
+								appointmentCount === undefined
+									? ''
+									: appointmentCount === 0
 									? t('onlineBooking.publicPages.appointments.empty')
 									: appointmentCount === 1
 										? t('onlineBooking.publicPages.appointments.one')
@@ -242,7 +248,7 @@ export default function OnlineBookingPage() {
 							}
 							url={appointmentsUrl}
 							// `menu` sólo existe en feature-registry, no en el router: daba 404 (18-nov). Los servicios viven en el creador de menú.
-							editTo={`${fullBasePath}/menumaker/services`}
+							editTo={can('menu:read') ? `${fullBasePath}/menumaker/services` : undefined}
 							editLabel={t('onlineBooking.publicPages.editService')}
 							showLabel={t('onlineBooking.publicPages.show')}
 							copyLabel={t('onlineBooking.publicPages.copyUrl')}
@@ -251,7 +257,9 @@ export default function OnlineBookingPage() {
 						<PublicPageRow
 							title={t('onlineBooking.publicPages.classes.title')}
 							subtitle={
-								classCount === 0
+								classCount === undefined
+									? ''
+									: classCount === 0
 									? t('onlineBooking.publicPages.classes.empty')
 									: classCount === 1
 										? t('onlineBooking.publicPages.classes.one')
@@ -469,7 +477,7 @@ export default function OnlineBookingPage() {
 interface VenueIdentityRowProps {
 	venueName: string
 	venueType: string | null
-	onEditIdentity: () => void
+	onEditIdentity?: () => void
 }
 
 function VenueIdentityRow({ venueName, venueType, onEditIdentity }: VenueIdentityRowProps) {
@@ -489,26 +497,28 @@ function VenueIdentityRow({ venueName, venueType, onEditIdentity }: VenueIdentit
 					<p className="truncate text-sm text-muted-foreground">{subtitle}</p>
 				</div>
 			</div>
-			<DropdownMenu>
-				<DropdownMenuTrigger asChild>
-					<Button
-						variant="ghost"
-						size="icon"
-						className="h-9 w-9 cursor-pointer"
-						aria-label={t('onlineBooking.brandIdentity.moreActions')}
-					>
-						<MoreHorizontal className="h-4 w-4" />
-					</Button>
-				</DropdownMenuTrigger>
-				<DropdownMenuContent align="end" className="w-64">
-					<DropdownMenuItem onSelect={onEditIdentity} className="cursor-pointer">
-						<span className="flex-1">
-							{t('onlineBooking.brandIdentity.editIdentity')}
-						</span>
-						<ArrowUpRight className="ml-2 h-4 w-4 text-muted-foreground" />
-					</DropdownMenuItem>
-				</DropdownMenuContent>
-			</DropdownMenu>
+			{onEditIdentity && (
+				<DropdownMenu>
+					<DropdownMenuTrigger asChild>
+						<Button
+							variant="ghost"
+							size="icon"
+							className="h-9 w-9 cursor-pointer"
+							aria-label={t('onlineBooking.brandIdentity.moreActions')}
+						>
+							<MoreHorizontal className="h-4 w-4" />
+						</Button>
+					</DropdownMenuTrigger>
+					<DropdownMenuContent align="end" className="w-64">
+						<DropdownMenuItem onSelect={onEditIdentity} className="cursor-pointer">
+							<span className="flex-1">
+								{t('onlineBooking.brandIdentity.editIdentity')}
+							</span>
+							<ArrowUpRight className="ml-2 h-4 w-4 text-muted-foreground" />
+						</DropdownMenuItem>
+					</DropdownMenuContent>
+				</DropdownMenu>
+			)}
 		</div>
 	)
 }

@@ -1,7 +1,7 @@
 // RH fase 1a · Tarea 12: la ficha de una persona en pestañas. Las secciones que ya existían (horario, nivel de pago,
 // expediente, comisiones) se fingen con un marcador: aquí se prueba DÓNDE aparecen y con qué candado, y lo nuevo de
 // «Puesto y pago» (asignar con relación, la oferta de rol que nunca se ejecuta sola y la marca blanca).
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import type { ReactNode } from 'react'
@@ -295,6 +295,29 @@ describe('Ficha de la persona en pestañas (RH 1a)', () => {
     expect(m.positions).toHaveBeenCalledWith(expect.not.objectContaining({ includeArchived: true }), true)
   })
 
+  // hz:fefe1a4f:D4 (Codex código r9 #4): elegir copia «checa entrada y salida»; con el catálogo de antes de editar el puesto se guardaba lo contrario.
+  it('🔴 recién editado un puesto, no se elige hasta que llega el catálogo nuevo; si falla, se puede volver a pedir', async () => {
+    const refetch = vi.fn()
+    m.positions.mockReturnValue({ ...consulta(pagina([puesto()])), vieja: true, isError: true, isFetching: false, refetch })
+    await montar()
+    abrirPestana('profile.tabs.positionAndPay')
+    fireEvent.click(screen.getByRole('button', { name: 'profile.assign' }))
+    expect(campo('positionId')).toBeDisabled()
+    expect(campo('relation')).toBeEnabled()
+    fireEvent.click(screen.getByRole('button', { name: 'retry' }))
+    expect(refetch).toHaveBeenCalledTimes(1)
+  })
+
+  // Codex código r10 #6.
+  it('🔴 recién creado el primer puesto, si el catálogo nuevo no llegó no dice que no hay puestos', async () => {
+    m.positions.mockReturnValue({ ...consulta(pagina([])), vieja: true, isError: true, isFetching: false, refetch: vi.fn() })
+    await montar()
+    abrirPestana('profile.tabs.positionAndPay')
+    fireEvent.click(screen.getByRole('button', { name: 'profile.assign' }))
+    expect(screen.getByText('positions.loadError')).toBeInTheDocument()
+    expect(screen.queryByText('profile.noPositions')).toBeNull()
+  })
+
   it.each([
     ['falla', { data: undefined, isError: true, fetchStatus: 'idle', refetch: vi.fn() }, 'positions.loadError'],
     ['sin red', { data: undefined, isError: false, fetchStatus: 'paused', refetch: vi.fn() }, 'profile.positionsOffline'],
@@ -348,6 +371,24 @@ describe('Ficha de la persona en pestañas (RH 1a)', () => {
     await waitFor(() => expect(m.quitarMiembro).toHaveBeenCalledWith('v1', 'sv1'))
     await waitFor(() => expect(cliente.getQueryState(['rh', 'v1', 'positions', {}])?.isInvalidated).toBe(true))
     expect(cliente.getQueryState(['rh', 'v2', 'positions', {}])?.isInvalidated).toBe(false)
+  })
+
+  // hz:fefe1a4f:D4 (Codex r8 #2): la ventana de «Cambiar» copia el puesto que se ve; con el de antes, guardar deshacía lo recién guardado.
+  it('🔴 recién guardado un puesto, el de antes se ve pero no se cambia ni se termina hasta que llega el nuevo', async () => {
+    conPuestos([asignacion()])
+    const cliente = await montar()
+    abrirPestana('profile.tabs.positionAndPay')
+    const botones = () =>
+      [/^profile\.assign$/, /^profile\.changeAria/, /^profile\.endAria/].map(name => screen.getByRole('button', { name }))
+    for (const b of botones()) expect(b).toBeEnabled()
+    let llega: (v: unknown) => void = () => undefined
+    m.getTeamMember.mockReturnValue(new Promise(r => (llega = r)))
+    act(() => void cliente.invalidateQueries({ queryKey: ['team-member', 'v1'] }))
+    await waitFor(() => botones().forEach(b => expect(b).toBeDisabled()))
+    expect(screen.getByText('Mesero')).toBeInTheDocument()
+    await act(async () => llega(miembro({ currentAssignments: [asignacion({ id: 'a2', positionName: 'Capitán' })] })))
+    expect(await screen.findByText('Capitán')).toBeInTheDocument()
+    for (const b of botones()) expect(b).toBeEnabled()
   })
 
   it('el 409/400 del servidor se muestra tal cual', async () => {

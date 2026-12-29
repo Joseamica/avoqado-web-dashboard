@@ -10,6 +10,7 @@ import { Switch } from '@/components/ui/switch'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { ScrollArea } from '@/components/ui/scroll-area'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import { useUnitTranslation } from '@/hooks/use-unit-translation'
 import { updateModifier } from '@/services/menu.service'
@@ -326,6 +327,7 @@ export default function EditModifier({
     <div className="space-y-6">
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+          <NoCerrarMientras guarda={updateModifierMutation.isPending} />
           {/* Basic Info Card */}
           <Card>
             <CardHeader>
@@ -706,7 +708,7 @@ export default function EditModifier({
           </Card>
 
           <div className="flex justify-end space-x-4">
-            <Button type="button" variant="outline" onClick={onBack}>
+            <Button type="button" variant="outline" onClick={onBack} disabled={updateModifierMutation.isPending}>
               {t('modifiers.editModifier.buttons.cancel')}
             </Button>
             {/* Tras un error se queda prendido: pudo entrar, y regresar todo a como se abrió también es un cambio (hz:1d0a395d:D2). */}

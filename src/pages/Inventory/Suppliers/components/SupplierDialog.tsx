@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { Loader2 } from 'lucide-react'
 import { motivoParaAviso } from '@/utils/apiError'
 
@@ -118,6 +119,7 @@ export function SupplierDialog({ open, onClose, supplier }: SupplierDialogProps)
   return (
     <Dialog open={open} onOpenChange={onClose}>
       <DialogContent className="max-w-xl">
+        <NoCerrarMientras guarda={mutation.isPending} />
         <DialogHeader>
           <DialogTitle>{supplier ? t('edit') : t('create')}</DialogTitle>
         </DialogHeader>
