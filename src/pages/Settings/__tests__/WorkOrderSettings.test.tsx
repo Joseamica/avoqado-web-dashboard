@@ -1,5 +1,6 @@
 // Configuración › Encargos. La página, el menú de Configuración, los hooks y el servicio son los de verdad; se fingen la sesión, los permisos
 // y la API, con respuestas del contrato. Textos reales de es/.
+import type { ReactNode } from 'react'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import i18next from 'i18next'
@@ -15,7 +16,7 @@ import type { AjustesVista, Plantilla, RespuestaDeAjustes } from '@/types/workOr
 const URL = '/api/v1/dashboard/venues/v1/work-orders/settings'
 const api = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn() }))
 const toast = vi.hoisted(() => vi.fn())
-const h = vi.hoisted(() => ({ denied: '' as string, moduleWL: false }))
+const h = vi.hoisted(() => ({ denied: '' as string, moduleWL: false, venue: { id: 'v1', name: 'Centro' } }))
 vi.mock('@/api', () => ({ default: api }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
 vi.mock('@/hooks/use-access', () => ({
@@ -27,7 +28,9 @@ vi.mock('@/hooks/use-access', () => ({
     canFeature: () => true,
   }),
 }))
-vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', fullBasePath: '/venues/demo' }) }))
+vi.mock('@/hooks/use-current-venue', () => ({
+  useCurrentVenue: () => ({ venue: h.venue, venueId: h.venue.id, fullBasePath: '/venues/demo' }),
+}))
 vi.mock('@/hooks/use-tier-feature-access', () => ({
   useVenueTier: () => ({ hasFeatureAccess: () => true }),
   useTierFeatureAccess: () => ({ hasAccess: false }),
@@ -96,6 +99,7 @@ function Menu() {
   return <p data-testid="en-el-menu">{String(useEncargosEnElMenu('v1').enElMenu)}</p>
 }
 let cliente: QueryClient
+/** Devuelve cómo ir a otra pantalla: el menú se queda y lo demás cambia, como en el panel. */
 function pintar(ui = <WorkOrderSettings />) {
   const i18n = i18next.createInstance()
   void i18n.use(initReactI18next).init({
@@ -105,21 +109,32 @@ function pintar(ui = <WorkOrderSettings />) {
     resources: { es: { common, settings, workOrders } },
   })
   cliente = new QueryClient({ defaultOptions: { queries: { retryDelay: 1 } } })
-  render(
+  const panel = (pantalla: ReactNode) => (
     <I18nextProvider i18n={i18n}>
       <QueryClientProvider client={cliente}>
         <MemoryRouter>
-          {ui}
+          {pantalla}
           <Menu />
         </MemoryRouter>
       </QueryClientProvider>
-    </I18nextProvider>,
+    </I18nextProvider>
   )
+  const { rerender } = render(panel(ui))
+  return (otra: ReactNode) => rerender(panel(otra))
 }
 async function abrir(respuesta: unknown = con()) {
   api.get.mockResolvedValue({ data: respuesta })
-  pintar()
+  const ir = pintar()
   await screen.findByLabelText('Etapa 1')
+  return ir
+}
+/** jsdom no anima: sin esto una ventana se quita al instante y no se vería qué dice mientras se desvanece. */
+function conDesvanecido() {
+  const estilo = window.getComputedStyle.bind(window)
+  vi.spyOn(window, 'getComputedStyle').mockImplementation((nodo, pseudo) => {
+    const animationName = (nodo as HTMLElement).dataset?.state === 'closed' ? 'salir' : 'entrar'
+    return new Proxy(estilo(nodo, pseudo), { get: (o, k) => (k === 'animationName' ? animationName : Reflect.get(o, k, o)) })
+  })
 }
 const escribir = (etiqueta: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(etiqueta), { target: { value } })
 const boton = (name: string | RegExp) => screen.getByRole('button', { name })
@@ -133,6 +148,7 @@ const loMandado = () => api.put.mock.lastCall![1]
 beforeEach(() => {
   h.denied = ''
   h.moduleWL = false
+  h.venue = { id: 'v1', name: 'Centro' }
   api.put.mockImplementation((_url: string, body: { enabled: boolean; expectedVersion: number }) =>
     Promise.resolve({ data: con({ enabled: body.enabled, version: body.expectedVersion + 1 }) }),
   )
@@ -177,6 +193,17 @@ describe('Configuración · la entrada «Encargos»', () => {
 })
 
 describe('Configuración › Encargos', () => {
+  it('se lee como cualquier pantalla: lo que el menú leyó de fondo no le quita el reintento ni «Servidor no disponible»', async () => {
+    api.get.mockRejectedValueOnce(new Error('Network Error'))
+    const ir = pintar(<p>Ventas</p>)
+    await waitFor(() => expect(cliente.getQueryState(workOrderKeys.settings('v1'))?.status).toBe('error'))
+    expect(api.get.mock.calls).toEqual([[URL, { deFondo: true }]])
+    api.get.mockResolvedValue({ data: con() })
+    ir(<WorkOrderSettings />)
+    await screen.findByLabelText('Etapa 1')
+    expect(api.get.mock.calls.slice(1)).toEqual([[URL, undefined]])
+  })
+
   it('nunca configurada: explica qué es, trae las etapas de la plantilla y prenderla manda todo y la pone en el menú', async () => {
     await abrir(con({}, DE_FABRICA))
     expect(screen.getByText(workOrders.settings.description)).toBeInTheDocument()
@@ -301,22 +328,103 @@ describe('Configuración › Encargos', () => {
     await waitFor(() => expect(loMandado()).toMatchObject({ expectedVersion: 3, depositPercent: 40 }))
   })
 
-  it('un rechazo del SERVIDOR dice su motivo y deja lo escrito; sin respuesta no dice que falló', async () => {
+  it('un rechazo se dice junto al botón, con su motivo, y deja lo escrito; sin respuesta no dice que falló', async () => {
     await abrir()
     escribir('Condiciones', 'Lo que escribí')
     api.put.mockRejectedValueOnce({ response: { status: 400, data: { message: 'Uno de los datos ya no existe. Recarga la página.' } } })
     guardar()
-    await waitFor(() =>
-      expect(toast).toHaveBeenLastCalledWith({
-        variant: 'destructive',
-        title: workOrders.settings.saveError,
-        description: 'Uno de los datos ya no existe. Recarga la página.',
-      }),
-    )
+    expect(await barra().findByRole('alert')).toHaveTextContent('No se guardóUno de los datos ya no existe. Recarga la página.')
+
     api.put.mockRejectedValueOnce(new Error('Network Error'))
     guardar()
-    await waitFor(() => expect(toast).toHaveBeenLastCalledWith(expect.objectContaining({ title: workOrders.settings.unconfirmed })))
+    expect(barra().queryByRole('alert')).not.toBeInTheDocument() // el de antes se quita mientras se intenta otra vez
+    expect(await barra().findByRole('alert')).toHaveTextContent('No sabemos si se guardó')
     expect(screen.getByLabelText('Condiciones')).toHaveValue('Lo que escribí')
+    expect(toast).not.toHaveBeenCalled() // uno flotante taparía «Guardar»
+
+    guardar()
+    await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: 'Ajustes guardados' }))
+    expect(barra().queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('sin respuesta, y al releer resulta que alguien más los cambió: queda sólo ese aviso', async () => {
+    await abrir()
+    escribir('Condiciones', 'Lo que escribí')
+    api.put.mockRejectedValue(new Error('Network Error'))
+    api.get.mockResolvedValue({ data: con({ version: 4, depositPercent: 25 }) })
+    guardar()
+    await barra().findByText(workOrders.settings.conflict)
+    expect(barra().getAllByRole('alert')).toHaveLength(1)
+  })
+
+  describe('se va de la pantalla mientras se guarda', () => {
+    async function guardarYSalir(a: 'otra pantalla' | 'otra sucursal') {
+      let contestar: (r: unknown) => void
+      let rechazar: (e: unknown) => void
+      api.put.mockImplementation(
+        () =>
+          new Promise((bien, mal) => {
+            contestar = bien
+            rechazar = mal
+          }),
+      )
+      const ir = await abrir()
+      escribir('Anticipo (%)', '30')
+      guardar()
+      await waitFor(() => expect(boton('Guardando…')).toBeDisabled())
+      if (a === 'otra sucursal') h.venue = { id: 'v2', name: 'Norte' }
+      ir(a === 'otra sucursal' ? <WorkOrderSettings /> : <p>Ventas</p>)
+      if (a === 'otra sucursal') await screen.findByLabelText('Etapa 1')
+      return { contestar: contestar!, rechazar: rechazar! }
+    }
+
+    it.each([
+      [
+        'alguien más los cambió (409)',
+        { response: { status: 409, data: { code: 'WORK_ORDER_SETTINGS_CHANGED', message: 'Alguien más cambió esta configuración.' } } },
+        'No se guardaron los ajustes de Encargos de «Centro»',
+        'Alguien más los cambió mientras tanto. Ábrelos otra vez para ver lo último y repetir tu cambio.',
+      ],
+      [
+        'el SERVIDOR los rechazó (400)',
+        { response: { status: 400, data: { message: 'El anticipo va de 0 a 100.' } } },
+        'No se guardaron los ajustes de Encargos de «Centro»',
+        'El anticipo va de 0 a 100.',
+      ],
+      [
+        'el SERVIDOR falló sin decir por qué (500)',
+        { response: { status: 500 } },
+        'No se guardaron los ajustes de Encargos de «Centro»',
+        'Ábrelos y revisa cómo quedaron antes de repetir tu cambio.',
+      ],
+      [
+        'no hubo respuesta',
+        new Error('Network Error'),
+        'No sabemos si se guardaron los ajustes de Encargos de «Centro»',
+        'Ábrelos y revisa cómo quedaron antes de repetir tu cambio.',
+      ],
+    ])('%s: se lo dice donde esté, con la sucursal', async (_caso, error, title, description) => {
+      const { rechazar } = await guardarYSalir('otra pantalla')
+      act(() => rechazar(error))
+      await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive', title, description })))
+      expect(toast).toHaveBeenCalledTimes(1)
+    })
+
+    it('sí se guardaron: también se lo dice', async () => {
+      const { contestar } = await guardarYSalir('otra pantalla')
+      act(() => contestar({ data: con({ version: 4, depositPercent: 30 }) }))
+      await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: 'Se guardaron los ajustes de Encargos de «Centro»' }))
+    })
+
+    it('cambió de sucursal: habla de la de antes y no toca la que está viendo', async () => {
+      const { rechazar } = await guardarYSalir('otra sucursal')
+      act(() => rechazar({ response: { status: 400, data: { message: 'El anticipo va de 0 a 100.' } } }))
+      await waitFor(() =>
+        expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'No se guardaron los ajustes de Encargos de «Centro»' })),
+      )
+      expect(barra().queryByRole('alert')).not.toBeInTheDocument()
+      expect(screen.getByLabelText('Anticipo (%)')).toHaveValue('50')
+    })
   })
 
   it('se perdió la respuesta pero sí se guardó: al releer queda guardado, sin culpar a alguien más', async () => {
@@ -362,6 +470,17 @@ describe('Configuración › Encargos', () => {
       expect(etapas()).toEqual(['Por empezar', 'Acabado'])
     })
 
+    it.each(['Cancelar', 'Quitar'])('con «%s» la ventana dice lo mismo mientras se desvanece', async nombre => {
+      conDesvanecido()
+      await abrir()
+      fireEvent.click(boton('Quitar «En taller»'))
+      const ventana = await screen.findByRole('alertdialog')
+      const decia = ventana.textContent
+      fireEvent.click(within(ventana).getByRole('button', { name: nombre }))
+      expect(ventana).toHaveAttribute('data-state', 'closed')
+      expect(ventana).toHaveTextContent(decia!)
+    })
+
     it('con una sola pieza lo dice en singular; sin piezas no pregunta', async () => {
       await abrir()
       fireEvent.click(boton('Quitar «Por empezar»'))
@@ -399,6 +518,17 @@ describe('Configuración › Encargos', () => {
       fireEvent.click(within(ventana).getByRole('button', { name: 'Cambiar' }))
       expect(etapas()).toEqual(['Por hornear', 'Horneado', 'Decorado'])
       expect(api.put).not.toHaveBeenCalled()
+    })
+
+    it.each(['Cancelar', 'Cambiar'])('con «%s» la ventana dice lo mismo mientras se desvanece', async nombre => {
+      conDesvanecido()
+      await abrir()
+      elegir('Pastelería')
+      const ventana = await screen.findByRole('alertdialog')
+      const decia = ventana.textContent
+      fireEvent.click(within(ventana).getByRole('button', { name: nombre }))
+      expect(ventana).toHaveAttribute('data-state', 'closed')
+      expect(ventana).toHaveTextContent(decia!)
     })
 
     it('nunca configurada pero con una etapa escrita, también pregunta', async () => {
@@ -455,7 +585,8 @@ describe('Configuración › Encargos', () => {
     ['Anticipo (%)', '100.01', 'Escribe un número de 0 a 100, con hasta 2 decimales.'],
     ['Anticipo (%)', '12.345', 'Escribe un número de 0 a 100, con hasta 2 decimales.'],
     ['Anticipo (%)', '-5', 'Escribe un número de 0 a 100, con hasta 2 decimales.'],
-    ['Ganancia (%)', '1000.5', 'Escribe un número de 0 a 1,000, con hasta 2 decimales.'],
+    ['Ganancia (%)', '1000.5', 'Escribe un número de 0 a 1000, con hasta 2 decimales.'],
+    ['Ganancia (%)', '1,000', 'Escribe un número de 0 a 1000, con hasta 2 decimales.'],
     ['Vigencia (días)', '366', 'Escribe un número entero de 1 a 365.'],
     ['Vigencia (días)', '0', 'Escribe un número entero de 1 a 365.'],
     ['Vigencia (días)', '2.5', 'Escribe un número entero de 1 a 365.'],
@@ -466,6 +597,8 @@ describe('Configuración › Encargos', () => {
     await abrir()
     escribir(etiqueta, valor)
     expect(screen.getAllByRole('alert')[0]).toHaveTextContent(texto)
+    expect(screen.getByLabelText(etiqueta)).toBeInvalid()
+    expect(screen.getByLabelText(etiqueta)).toHaveAccessibleDescription(texto)
     guardar()
     expect(screen.getByLabelText(etiqueta)).toHaveFocus()
     expect(api.put).not.toHaveBeenCalled()

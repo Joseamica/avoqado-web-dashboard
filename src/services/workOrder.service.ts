@@ -21,9 +21,9 @@ export interface FiltrosDeEncargos {
 }
 type Pagina = { page: number; pageSize: number }
 
-/** Lo escondido se contesta aquí, con 200 y `{ available: false }`; las demás rutas dan 404. */
-export async function getWorkOrderSettings(venueId: string): Promise<RespuestaDeAjustes> {
-  return (await api.get(`/api/v1/dashboard/venues/${venueId}/work-orders/settings`)).data
+/** Lo escondido se contesta aquí, con 200 y `{ available: false }`; las demás rutas dan 404. `deFondo` (ver `api.ts`): la que pide el menú. */
+export async function getWorkOrderSettings(venueId: string, opciones?: { deFondo: true }): Promise<RespuestaDeAjustes> {
+  return (await api.get(`/api/v1/dashboard/venues/${venueId}/work-orders/settings`, opciones)).data
 }
 
 export async function updateWorkOrderSettings(venueId: string, input: AjustesInput): Promise<RespuestaDeAjustes> {

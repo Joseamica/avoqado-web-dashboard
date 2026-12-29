@@ -106,6 +106,13 @@
     "saveError": "No se guardó",
     "unconfirmed": "No sabemos si se guardó",
     "unconfirmedHint": "Revisa tu conexión y vuelve a abrir esta página antes de repetirlo.",
+    "left": {
+      "saved": "Se guardaron los ajustes de Encargos de «{{venue}}»",
+      "notSaved": "No se guardaron los ajustes de Encargos de «{{venue}}»",
+      "unconfirmed": "No sabemos si se guardaron los ajustes de Encargos de «{{venue}}»",
+      "conflictHint": "Alguien más los cambió mientras tanto. Ábrelos otra vez para ver lo último y repetir tu cambio.",
+      "checkHint": "Ábrelos y revisa cómo quedaron antes de repetir tu cambio."
+    },
     "staleRead": "No pudimos traer los últimos ajustes. Hasta que carguen no se puede guardar.",
     "conflict": "Alguien más cambió estos ajustes. Recarga para ver lo último.",
     "conflictHint": "Lo que escribiste no se guardó y se quita al recargar.",

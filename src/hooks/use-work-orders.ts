@@ -59,12 +59,13 @@ export function useWorkOrderSettings(venueId: string | undefined) {
 /**
  * Lo que el menú y Configuración necesitan saber. `ofrecidos`: el SERVIDOR la ofrece. `enElMenu`: además está prendida o le quedan encargos vivos,
  * que hay que poder terminar aunque se haya apagado. Comparte la lectura con la pantalla de ajustes: al guardar, el menú cambia sin recargar.
+ * Va de fondo: nadie la pidió, así que un corte ahí ni se repite ni prende «Servidor no disponible». La pantalla de ajustes lee por su cuenta.
  */
 export function useEncargosEnElMenu(venueId: string | undefined): { ofrecidos: boolean; enElMenu: boolean } {
   const { enabled } = useLectura(venueId)
   const { data } = useQuery({
     queryKey: workOrderKeys.settings(venueId),
-    queryFn: () => getWorkOrderSettings(venueId!),
+    queryFn: () => getWorkOrderSettings(venueId!, { deFondo: true }),
     enabled,
     staleTime: 5 * 60_000,
     retry: false,
@@ -153,9 +154,11 @@ export function useSaveWorkOrderSettings(venueId: string) {
 }
 
 /**
- * Una acción sobre un encargo: `mutate(() => sendWorkOrder(venueId, id, version))`. La ficha que contesta el SERVIDOR (la de una foto viene en
- * `{ photoId, ficha }`) queda en `detail`; listas, tablero, historial y ajustes se vuelven a pedir, porque `hasLive` cambia al crear o cancelar.
- * Si falla, también la ficha: pudo hacerse, o alguien más la cambió.
+ * Una acción sobre un encargo: `await mutateAsync(() => sendWorkOrder(venueId, id, version))` con `try/catch`, y ahí los avisos. En las opciones de
+ * `mutate` se pierden si la persona ya se fue de la pantalla: TanStack sólo las llama mientras siga montada.
+ *
+ * La ficha que contesta el SERVIDOR (la de una foto viene en `{ photoId, ficha }`) queda en `detail`; listas, tablero, historial y ajustes se vuelven a
+ * pedir, porque `hasLive` cambia al crear o cancelar. Si falla, también la ficha: pudo hacerse, o alguien más la cambió.
  */
 export function useWorkOrderAction<R extends FichaVista | FotoSubida = FichaVista>(venueId: string) {
   const qc = useQueryClient()

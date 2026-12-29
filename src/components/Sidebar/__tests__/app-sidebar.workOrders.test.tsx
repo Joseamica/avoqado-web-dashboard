@@ -15,6 +15,7 @@ const m = vi.hoisted(() => ({
   whiteLabel: false,
   ajustes: (): Promise<unknown> => Promise.resolve({ data: { available: false } }),
   pedidas: [] as string[],
+  deFondo: [] as (boolean | undefined)[],
 }))
 
 vi.mock('react-i18next', async () => {
@@ -29,8 +30,9 @@ vi.mock('react-i18next', async () => {
 })
 vi.mock('@/api', () => ({
   default: {
-    get: (url: string) => {
+    get: (url: string, config?: { deFondo?: boolean }) => {
       m.pedidas.push(url)
+      if (url.endsWith('/work-orders/settings')) m.deFondo.push(config?.deFondo)
       return url.endsWith('/work-orders/settings') ? m.ajustes() : Promise.resolve({ data: { total: 0 } })
     },
   },
@@ -94,6 +96,7 @@ beforeEach(() => {
   m.denied = ''
   m.whiteLabel = false
   m.pedidas.length = 0
+  m.deFondo.length = 0
   contesta({ available: false })
 })
 
@@ -116,6 +119,12 @@ describe('Menú «Ventas» — Encargos', () => {
     await pintar()
     expect(encargos()).toBeUndefined()
     expect(m.pedidas.filter(url => url === AJUSTES)).toHaveLength(1)
+  })
+
+  // `retry: false` no basta: `api.ts` repite cualquier GET que se corta y prende «Servidor no disponible» (`api.de-fondo.test.ts`).
+  it('se lee de fondo: un corte ahí ni se repite ni avisa', async () => {
+    await pintar()
+    expect(m.deFondo).toEqual([true])
   })
 
   it('apagada y sin encargos vivos no sale', async () => {

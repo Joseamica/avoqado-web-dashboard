@@ -106,6 +106,13 @@
     "saveError": "It wasn't saved",
     "unconfirmed": "We don't know if it was saved",
     "unconfirmedHint": "Check your connection and open this page again before repeating it.",
+    "left": {
+      "saved": "Custom order settings saved for “{{venue}}”",
+      "notSaved": "Custom order settings weren't saved for “{{venue}}”",
+      "unconfirmed": "We don't know if custom order settings were saved for “{{venue}}”",
+      "conflictHint": "Someone else changed them in the meantime. Open them again to see the latest and repeat your change.",
+      "checkHint": "Open them and check how they ended up before repeating your change."
+    },
     "staleRead": "We couldn't load the latest settings. You can't save until they load.",
     "conflict": "Someone else changed these settings. Reload to see the latest.",
     "conflictHint": "What you typed wasn't saved and will be removed when you reload.",

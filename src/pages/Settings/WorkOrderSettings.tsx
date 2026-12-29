@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, Loader2, PencilRuler } from 'lucide-react'
 import { BotonReintentar } from '@/components/AvisoDeCarga'
@@ -51,7 +51,7 @@ type Consulta = ReturnType<typeof useWorkOrderSettings>
  */
 export default function WorkOrderSettings() {
   const { t } = useTranslation('workOrders')
-  const { venueId } = useCurrentVenue()
+  const { venue, venueId } = useCurrentVenue()
   const query = useWorkOrderSettings(venueId ?? undefined)
   const { data } = query
 
@@ -73,10 +73,10 @@ export default function WorkOrderSettings() {
     )
   }
   // `key`: lo que se está escribiendo no cruza a otra sucursal (cambiar de sucursal no desmonta la ruta).
-  return <Formulario key={venueId} venueId={venueId} ajustes={data} query={query} />
+  return <Formulario key={venueId} venueId={venueId} sucursal={venue?.name ?? ''} ajustes={data} query={query} />
 }
 
-function Formulario({ venueId, ajustes, query }: { venueId: string; ajustes: AjustesVista; query: Consulta }) {
+function Formulario({ venueId, sucursal, ajustes, query }: { venueId: string; sucursal: string; ajustes: AjustesVista; query: Consulta }) {
   const { t } = useTranslation('workOrders')
   const { toast } = useToast()
   const { hasAccess: factura } = useTierFeatureAccess('CFDI')
@@ -88,7 +88,11 @@ function Formulario({ venueId, ajustes, query }: { venueId: string; ajustes: Aju
   const [borrador, setBorrador] = useState(() => borradorDe(ajustes))
   const [intentado, setIntentado] = useState(false)
   const [choco, setChoco] = useState(false)
+  /** Con qué falló el último guardado. */
+  const [fallo, setFallo] = useState<unknown>(null)
+  // Aparte de `preguntar`: la ventana se sigue leyendo mientras se desvanece.
   const [plantillaPorPoner, setPlantillaPorPoner] = useState<Plantilla | null>(null)
+  const [preguntar, setPreguntar] = useState(false)
 
   const original = useMemo(() => JSON.stringify(borradorDe(base)), [base])
   const cambio = JSON.stringify(borrador) !== original
@@ -97,6 +101,7 @@ function Formulario({ venueId, ajustes, query }: { venueId: string; ajustes: Aju
     setBorrador(borradorDe(nuevos))
     setIntentado(false)
     setChoco(false)
+    setFallo(null)
   }
   // Sin nada escrito, sigue a lo que llegue; con algo escrito, lo respeta, salvo que ya sea lo guardado: se perdió la respuesta, pero entró.
   // Una versión anterior es una lectura que ya iba en camino al guardar.
@@ -129,8 +134,9 @@ function Formulario({ venueId, ajustes, query }: { venueId: string; ajustes: Aju
   const elegirPlantilla = (key: string) => {
     const plantilla = plantillaDe(ajustes, key as Plantilla['key'])
     if (!plantilla) return
-    if (tieneAlgoPropio(borrador, plantillaDe(ajustes, borrador.preset))) setPlantillaPorPoner(plantilla)
-    else setBorrador(b => conPlantilla(b, plantilla))
+    if (!tieneAlgoPropio(borrador, plantillaDe(ajustes, borrador.preset))) return setBorrador(b => conPlantilla(b, plantilla))
+    setPlantillaPorPoner(plantilla)
+    setPreguntar(true)
   }
   /** Las que se quedarían en etapas que la plantilla quita. */
   const piezasSueltas = (plantilla: Plantilla) => {
@@ -138,32 +144,40 @@ function Formulario({ venueId, ajustes, query }: { venueId: string; ajustes: Aju
     return ajustes.stages.reduce((suma, etapa) => (quedan.includes(etapa.id) ? suma : suma + etapa.pieces), 0)
   }
 
+  // Si ya se fue (otra pantalla, u otra sucursal), aquí no hay dónde decirle en qué quedó.
+  const enPantalla = useRef(true)
+  useEffect(() => {
+    enPantalla.current = true
+    return () => {
+      enPantalla.current = false
+    }
+  }, [])
   // Dos toques en el mismo instante llegan antes de que `isPending` apague el botón.
   const guardando = useRef(false)
-  const enviar = () => {
+  const enviar = async () => {
     if (guardando.current) return
     setIntentado(true)
     const [primero] = Object.keys(errores)
     if (primero) return document.getElementById(`wo-${primero}`)?.focus()
     guardando.current = true
-    guardar.mutate(input, {
-      onSuccess: respuesta => {
-        if (respuesta?.available === true) empezarDe(respuesta)
-        toast({ title: t('settings.saved') })
-      },
-      onError: e => {
-        if ((e as { response?: { data?: { code?: string } } }).response?.data?.code === 'WORK_ORDER_SETTINGS_CHANGED') return setChoco(true)
-        // Sin respuesta pudo guardarse: el título no dice que no.
-        toast({
-          variant: 'destructive',
-          title: t(guardadoSinConfirmar(e) ? 'settings.unconfirmed' : 'settings.saveError'),
-          description: motivoDelError(e, t('settings.unconfirmedHint')),
-        })
-      },
-      onSettled: () => {
-        guardando.current = false
-      },
-    })
+    setFallo(null)
+    try {
+      const respuesta = await guardar.mutateAsync(input)
+      if (respuesta?.available === true) empezarDe(respuesta)
+      toast({ title: enPantalla.current ? t('settings.saved') : t('settings.left.saved', { venue: sucursal }) })
+    } catch (e) {
+      const loCambiaron = (e as { response?: { data?: { code?: string } } }).response?.data?.code === 'WORK_ORDER_SETTINGS_CHANGED'
+      // En la barra y no flotante, que taparía «Guardar».
+      if (enPantalla.current) return loCambiaron ? setChoco(true) : setFallo(e)
+      toast({
+        variant: 'destructive',
+        title: t(guardadoSinConfirmar(e) ? 'settings.left.unconfirmed' : 'settings.left.notSaved', { venue: sucursal }),
+        description: loCambiaron ? t('settings.left.conflictHint') : motivoDelError(e, t('settings.left.checkHint')),
+        duration: 10_000, // llega cuando ya está en otra cosa
+      })
+    } finally {
+      guardando.current = false
+    }
   }
   const recargar = async () => {
     const { data, isError } = await query.refetch()
@@ -341,6 +355,7 @@ function Formulario({ venueId, ajustes, query }: { venueId: string; ajustes: Aju
                 value={borrador.contactPhone}
                 onChange={contactPhone => cambiar({ contactPhone })}
                 invalid={!!errorDe('contactPhone')}
+                aria-describedby={avisos.props('contactPhone')['aria-describedby']}
               />,
             )}
           </>,
@@ -369,6 +384,16 @@ function Formulario({ venueId, ajustes, query }: { venueId: string; ajustes: Aju
         className="sticky bottom-0 z-10 -mx-4 -mb-4 flex flex-col gap-3 border-t border-input bg-background px-4 py-3 md:-mx-6 md:-mb-6 md:px-6"
         data-tour="work-orders-settings-bar"
       >
+        {fallo !== null && !conflicto && (
+          <Alert variant="destructive">
+            <AlertTriangle className="h-4 w-4" />
+            {/* Sin respuesta pudo guardarse: el título no dice que no. */}
+            <AlertTitle className="line-clamp-none">
+              {t(guardadoSinConfirmar(fallo) ? 'settings.unconfirmed' : 'settings.saveError')}
+            </AlertTitle>
+            <AlertDescription>{motivoDelError(fallo, t('settings.unconfirmedHint'))}</AlertDescription>
+          </Alert>
+        )}
         {lecturaCaida && (
           <Alert variant="destructive">
             <AlertTriangle className="h-4 w-4" />
@@ -402,7 +427,7 @@ function Formulario({ venueId, ajustes, query }: { venueId: string; ajustes: Aju
           {cambio && !guardar.isPending && <p className="text-sm text-muted-foreground">{t('settings.unsaved')}</p>}
           <Button
             type="button"
-            onClick={enviar}
+            onClick={() => void enviar()}
             disabled={!cambio || guardar.isPending || conflicto || lecturaCaida}
             data-tour="work-orders-settings-save"
           >
@@ -412,7 +437,7 @@ function Formulario({ venueId, ajustes, query }: { venueId: string; ajustes: Aju
         </div>
       </div>
 
-      <AlertDialog open={plantillaPorPoner !== null} onOpenChange={abierta => !abierta && setPlantillaPorPoner(null)}>
+      <AlertDialog open={preguntar} onOpenChange={setPreguntar}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>

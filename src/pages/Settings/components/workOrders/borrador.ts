@@ -96,8 +96,9 @@ export function revisar(b: Borrador, ajustes: AjustesVista): { errores: Record<s
   const numero = (campo: string, valor: string, [min, max]: [number, number], decimales: number, mal: string) => {
     const escrito = normalizarNumero(valor)
     const n = escrito === null ? NaN : Number(escrito)
+    // `max` sin coma: en estos campos «1,000» no se entiende, y el aviso no puede pedirlo así.
     if (!(n >= min && n <= max) || decimalesDe(escrito!) > decimales)
-      errores[campo] = { texto: mal, datos: { max: conMiles(max) }, falta: valor.trim() === '' }
+      errores[campo] = { texto: mal, datos: { max }, falta: valor.trim() === '' }
     return n
   }
 

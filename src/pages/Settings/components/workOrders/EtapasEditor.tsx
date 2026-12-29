@@ -30,15 +30,21 @@ export function EtapasEditor({
   avisos: AvisosDeCampo
 }) {
   const { t } = useTranslation('workOrders')
-  const [porQuitar, setPorQuitar] = useState<number | null>(null)
-  const piezasDe = (etapa: EtapaDelBorrador | undefined) => guardadas.find(g => g.id === etapa?.id)?.pieces ?? 0
-  const quitar = (i: number) => onChange(etapas.filter((_, k) => k !== i))
+  // Aparte de `preguntar`: la ventana se sigue leyendo mientras se desvanece, cuando la etapa ya no está.
+  const [porQuitar, setPorQuitar] = useState({ id: '', name: '', count: 0 })
+  const [preguntar, setPreguntar] = useState(false)
+  const quitar = (i: number) => {
+    const { id, name } = etapas[i]
+    const count = guardadas.find(g => g.id === id)?.pieces ?? 0
+    if (!count) return onChange(etapas.filter((_, k) => k !== i))
+    setPorQuitar({ id: id!, name, count })
+    setPreguntar(true)
+  }
   const mover = (i: number, a: number) => {
     const copia = [...etapas]
     ;[copia[i], copia[a]] = [copia[a], copia[i]]
     onChange(copia)
   }
-  const enVentana = porQuitar === null ? undefined : etapas[porQuitar]
   const llena = etapas.length >= MAX_ETAPAS
 
   return (
@@ -47,11 +53,11 @@ export function EtapasEditor({
         const name = etapa.name.trim() || t('settings.stages.name', { n: i + 1 })
         return (
           <div key={i} className="flex flex-col gap-1.5">
-            <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center gap-1">
               <Input
                 aria-label={t('settings.stages.name', { n: i + 1 })}
                 autoComplete="off"
-                className="mr-1 min-w-0 flex-1"
+                className="min-w-0 flex-1 basis-full sm:mr-1 sm:basis-0"
                 value={etapa.name}
                 onChange={e => onChange(etapas.map((otra, k) => (k === i ? { ...otra, name: e.target.value } : otra)))}
                 data-tour={`work-orders-stage-${i + 1}`}
@@ -61,7 +67,7 @@ export function EtapasEditor({
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="shrink-0 cursor-pointer"
+                className="ml-auto shrink-0 cursor-pointer"
                 disabled={i === 0}
                 onClick={() => mover(i, i - 1)}
                 aria-label={t('settings.moveUp', { name })}
@@ -84,7 +90,7 @@ export function EtapasEditor({
                 variant="ghost"
                 size="icon"
                 className="shrink-0 cursor-pointer"
-                onClick={() => (piezasDe(etapa) > 0 ? setPorQuitar(i) : quitar(i))}
+                onClick={() => quitar(i)}
                 aria-label={t('settings.remove', { name })}
               >
                 <Trash2 className="h-4 w-4" />
@@ -110,15 +116,17 @@ export function EtapasEditor({
         {llena && <p className="text-sm text-muted-foreground">{t('settings.stages.full', { max: MAX_ETAPAS })}</p>}
       </div>
 
-      <AlertDialog open={porQuitar !== null} onOpenChange={abierta => !abierta && setPorQuitar(null)}>
+      <AlertDialog open={preguntar} onOpenChange={setPreguntar}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{t('settings.stages.removeTitle', { name: enVentana?.name })}</AlertDialogTitle>
-            <AlertDialogDescription>{t('settings.stages.removePieces', { count: piezasDe(enVentana) })}</AlertDialogDescription>
+            <AlertDialogTitle>{t('settings.stages.removeTitle', { name: porQuitar.name })}</AlertDialogTitle>
+            <AlertDialogDescription>{t('settings.stages.removePieces', { count: porQuitar.count })}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t('settings.cancel')}</AlertDialogCancel>
-            <AlertDialogAction onClick={() => porQuitar !== null && quitar(porQuitar)}>{t('settings.confirmRemove')}</AlertDialogAction>
+            <AlertDialogAction onClick={() => onChange(etapas.filter(e => e.id !== porQuitar.id))}>
+              {t('settings.confirmRemove')}
+            </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
