@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
  * hz:5c5a6715:D9: alguien cambia la zona horaria de la sucursal y OTRA pestaña ya estaba abierta. Al releer la sesión, esa pestaña ofrece
  * recargar. La sesión (`AuthProvider`) es la de verdad; sólo se finge el SERVIDOR.
  */
-const h = vi.hoisted(() => ({ zona: 'America/Mexico_City' as string | null, nombre: 'Centro', rol: 'OWNER' }))
+const h = vi.hoisted(() => ({ zona: 'America/Mexico_City' as string | null, nombre: 'Centro', rol: 'OWNER', persona: 'u1' }))
 vi.mock('@/services/auth.service', async () => ({
   ...(await vi.importActual<object>('@/services/auth.service')),
   getAuthStatus: async () => {
@@ -20,7 +20,7 @@ vi.mock('@/services/auth.service', async () => ({
     const global = h.rol === 'SUPERADMIN'
     return {
       authenticated: true,
-      user: { id: 'u1', email: 'a@b.c', emailVerified: true, role: h.rol, onboardingCompleted: true, venues: global ? [] : venues },
+      user: { id: h.persona, email: 'a@b.c', emailVerified: true, role: h.rol, onboardingCompleted: true, venues: global ? [] : venues },
       allVenues: global ? venues : [],
     }
   },
@@ -39,7 +39,7 @@ const ubicacionReal = window.location
 beforeEach(() => {
   Element.prototype.hasPointerCapture ??= () => false // jsdom no lo trae y el aviso de Radix lo llama
   recargar.mockReset()
-  Object.assign(h, { zona: 'America/Mexico_City', nombre: 'Centro', rol: 'OWNER' })
+  Object.assign(h, { zona: 'America/Mexico_City', nombre: 'Centro', rol: 'OWNER', persona: 'u1' })
   Object.defineProperty(window, 'location', { configurable: true, value: { ...ubicacionReal, reload: recargar } })
 })
 afterEach(() => Object.defineProperty(window, 'location', { configurable: true, value: ubicacionReal }))
@@ -117,6 +117,17 @@ describe('la zona horaria cambió con la pestaña abierta', () => {
 
     // … pero si la zona vuelve a cambiar, sí (Codex r1 #5).
     h.zona = 'America/Cancun'
+    await releer()
+    expect(aviso()).not.toBeNull()
+  })
+
+  it('si una persona lo cerró y entra otra en la misma pestaña, a la otra también le sale', async () => {
+    const releer = await abrir()
+    h.zona = 'America/Tijuana'
+    await releer()
+    await userEvent.click(document.querySelector('[toast-close]')!)
+    await waitFor(() => expect(aviso()).toBeNull())
+    h.persona = 'u2'
     await releer()
     expect(aviso()).not.toBeNull()
   })

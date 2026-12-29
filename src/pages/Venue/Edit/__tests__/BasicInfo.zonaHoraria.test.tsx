@@ -2,11 +2,11 @@ import * as React from 'react'
 // D5 (30-oct): al guardar otra zona horaria en Configuración, el panel seguía con la anterior hasta recargar, sin decir
 // nada. Ahora la zona guardada queda en la copia de la sesión y `AvisoDeZonaHoraria` ofrece recargar (hz:5c5a6715:D9). No recarga
 // sola: al terminar un guardado puede caer encima de algo a medio capturar.
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import BasicInfo from '../BasicInfo'
 
 const h = vi.hoisted(() => ({
@@ -131,34 +131,60 @@ async function abrir() {
 }
 
 describe('Guardar la información del local (D5)', () => {
-  it('al guardar otra zona manda sólo la zona, la deja en la sesión sin volver a pedirla (de ahí sale el aviso) y no recarga sola', async () => {
+  // De la zona que queda en la copia de la sesión sale el aviso de recargar (hz:5c5a6715:D9).
+  const sesionCon = (timezone: string) => ({
+    authenticated: true,
+    user: {
+      venues: [
+        { id: 'v1', timezone },
+        { id: 'v2', timezone: 'America/Cancun' },
+      ],
+    },
+    allVenues: [{ id: 'v1', timezone }],
+  })
+  const abrirConSesion = async (leer: () => Promise<unknown>) => {
     await abrir()
-    const invalidar = vi.spyOn(qc, 'invalidateQueries')
-    const sucursal = { id: 'v1', timezone: 'America/Cancun' }
-    qc.setQueryData(['status'], {
-      authenticated: true,
-      user: { venues: [sucursal, { id: 'v2', timezone: 'America/Cancun' }] },
-      allVenues: [sucursal],
-    })
+    qc.setQueryData(['status'], sesionCon('America/Cancun'), { updatedAt: 1 })
+    const dejar = new QueryObserver(qc, { queryKey: ['status'], queryFn: leer, staleTime: Infinity }).subscribe(() => {})
+    onTestFinished(dejar)
+  }
+  const enLaSesion = () => qc.getQueryData(['status'])
+
+  it('al guardar otra zona manda sólo la zona, la deja en la sesión aunque releerla falle, y no recarga sola', async () => {
+    const leer = vi.fn().mockRejectedValue(new Error('503'))
+    await abrirConSesion(leer)
     await userEvent.click(screen.getByRole('button', { name: 'zona-tijuana' }))
     await act(async () => h.acciones!.onSave())
 
-    // Si dependiera de releer la sesión y esa petición fallara, quien guarda no vería el aviso (Codex r1 #6).
-    await waitFor(() =>
-      expect(qc.getQueryData(['status'])).toEqual({
-        authenticated: true,
-        user: {
-          venues: [
-            { id: 'v1', timezone: 'America/Tijuana' },
-            { id: 'v2', timezone: 'America/Cancun' },
-          ],
-        },
-        allVenues: [{ id: 'v1', timezone: 'America/Tijuana' }],
-      }),
-    )
-    expect(invalidar).not.toHaveBeenCalledWith({ queryKey: ['status'] })
+    await waitFor(() => expect(leer).toHaveBeenCalledTimes(1))
+    expect(enLaSesion()).toEqual(sesionCon('America/Tijuana'))
     expect(h.put.mock.calls[0].slice(0, 2)).toEqual(['/api/v1/dashboard/venues/v1', { timezone: 'America/Tijuana' }])
     expect(recargar).not.toHaveBeenCalled()
+  })
+
+  it('una lectura de la sesión que ya venía con la zona de antes no pisa la guardada', async () => {
+    let llega!: (v: unknown) => void
+    const leer = vi.fn(async (): Promise<unknown> => sesionCon('America/Tijuana')).mockReturnValueOnce(new Promise(r => (llega = r)))
+    await abrirConSesion(leer)
+    void qc.refetchQueries({ queryKey: ['status'] }) // volvió a la pestaña
+    await userEvent.click(screen.getByRole('button', { name: 'zona-tijuana' }))
+    await act(async () => h.acciones!.onSave())
+    await waitFor(() => expect(leer).toHaveBeenCalledTimes(2))
+    await act(async () => llega(sesionCon('America/Cancun')))
+
+    expect(enLaSesion()).toEqual(sesionCon('America/Tijuana'))
+  })
+
+  it('si guardó otra cosa, la sesión ni se escribe ni se da por recién leída', async () => {
+    const leer = vi.fn()
+    await abrirConSesion(leer)
+    await userEvent.type(screen.getByDisplayValue('Smoke Shop'), ' 2')
+    await act(async () => h.acciones!.onSave())
+
+    await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'edit.toast.updateSuccess' })))
+    expect(h.put.mock.calls[0][1]).not.toHaveProperty('timezone')
+    expect(qc.getQueryState(['status'])?.dataUpdatedAt).toBe(1)
+    expect(leer).not.toHaveBeenCalled()
   })
 
   // hz:ddfcd1d0:D5 (Codex r11 #2): una pestaña abierta antes de que el DUEÑO apagara las ventas no las vuelve a prender al guardar otra cosa.

@@ -368,11 +368,11 @@ export default function BasicInfo() {
       title: t('edit.toast.updateSuccess'),
       description: t('edit.toast.updateSuccessDesc'),
     })
-    // La copia de la sesión toma la zona que quedó y `AvisoDeZonaHoraria` ofrece recargar. Sin pedirla otra vez al SERVIDOR: si esa petición
-    // fallaba, el aviso no salía (hz:5c5a6715:D9, Codex r1).
-    // hz:a3cf9914:D31 (Codex r16 #3): si la zona no viajó (no la cambió o ya no podía), la que ya estaba.
-    const timezone = guardado.timezone ?? venue?.timezone
-    queryClient.setQueryData(AUTH_STATUS_QUERY_KEY, conSucursalGuardada(venueId!, { timezone }))
+    // hz:5c5a6715:D9: si se guardó otra zona, `AvisoDeZonaHoraria` ofrece recargar. Se escribe en la copia de la sesión, para que salga aunque
+    // releerla falle, y se relee, para descartar una lectura que ya venía con la zona de antes. Si la zona no viajó, la sesión no se toca.
+    if (!guardado.timezone) return
+    queryClient.setQueryData(AUTH_STATUS_QUERY_KEY, conSucursalGuardada(venueId!, { timezone: guardado.timezone }))
+    queryClient.invalidateQueries({ queryKey: AUTH_STATUS_QUERY_KEY })
   }
   // hz:ddfcd1d0:D5 (rumbo A y Codex r13 #6): el SERVIDOR no apagó las ventas porque la sucursal ya vendió (sólo se apaga una sin
   // estrenar); su mensaje dice que escriba a soporte. Regresa sólo lo que puso el apagado: el interruptor y, si fue el paso «→ CEDIS»,
