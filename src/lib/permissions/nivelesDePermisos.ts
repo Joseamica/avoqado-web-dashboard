@@ -184,6 +184,7 @@ export const CLASIFICACION: Readonly<Record<string, Clase>> = {
   'reservations:create': 'ampliado',
   'reservations:update': 'ampliado',
   'reservations:cancel': 'ampliado',
+  'reservations:configure': 'ampliado',
   'reservations:manage-passes': 'completo',
   // Clases asignadas
   'class-sessions:read-assigned': 'ampliado',

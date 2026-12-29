@@ -667,17 +667,22 @@ export function createVenueRoutes(): RouteObject[] {
         { path: 'waitlist', element: <ReservationWaitlist /> },
         // Check-ins de pases (TotalPass · Wellhub). Plan Pro: el gate vive DENTRO de la página.
         { path: 'passes', element: <PassVisits /> },
+        // Las reglas del negocio las abre quien puede guardarlas, por permiso y no por puesto (hz:0e9fdf20:D25).
         {
           path: 'settings',
-          element: <AdminProtectedRoute requiredRole={AdminAccessLevel.ADMIN} />,
+          element: <PermissionProtectedRoute permission="reservations:configure" />,
           children: [{ index: true, element: <ReservationSettingsPage /> }],
         },
         {
           path: 'online-booking',
-          element: <AdminProtectedRoute requiredRole={AdminAccessLevel.ADMIN} />,
+          element: <PermissionProtectedRoute permission="reservations:configure" />,
           children: [{ index: true, element: <OnlineBookingPage /> }],
         },
-        { path: 'branding', element: <ReservationBranding /> },
+        {
+          path: 'branding',
+          element: <PermissionProtectedRoute permission="reservations:configure" />,
+          children: [{ index: true, element: <ReservationBranding /> }],
+        },
         { path: ':reservationId', element: <ReservationDetail /> },
       ],
     },

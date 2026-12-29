@@ -585,7 +585,7 @@ export default function ReservationSettings() {
   const { data: ecommerceMerchants = [] } = useQuery({
     queryKey: ['ecommerce-merchants', venueId, 'reservation-settings'],
     queryFn: () => ecommerceMerchantAPI.listByVenue(venueId),
-    enabled: !!venueId,
+    enabled: !!venueId && can('venues:manage'), // el gerente entra aquí y no la puede leer; manda `canChargeOnline`
   })
   const canChargeOnline =
     typeof settings?.canChargeOnline === 'boolean'

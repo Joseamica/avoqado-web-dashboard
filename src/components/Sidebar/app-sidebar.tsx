@@ -647,24 +647,25 @@ export function AppSidebar({
       {
         title: t('sidebar:reservationsMenu.onlineBookingGroup', { defaultValue: 'Reservas en línea' }),
         url: '#reservations-online',
+        permission: 'reservations:configure',
         items: [
           {
             title: t('sidebar:reservationsMenu.channels', { defaultValue: 'Canales' }),
             url: 'reservations/online-booking',
-            permission: 'reservations:read',
+            permission: 'reservations:configure',
             keywords: ['link', 'reservar', 'booking', 'embed', 'widget', 'wordpress', 'sitio web', 'codigo', 'snippet'],
           },
           {
             title: t('sidebar:reservationsMenu.advancedWidget', { defaultValue: 'Widget avanzado' }),
             url: 'reservations/widget-advanced',
-            permission: 'reservations:read',
+            permission: 'reservations:configure',
             comingSoon: true,
             keywords: ['widget avanzado', 'personalizar widget'],
           },
           {
             title: t('sidebar:reservationsMenu.inviteClients', { defaultValue: 'Invitar clientes' }),
             url: 'reservations/invite-clients',
-            permission: 'reservations:read',
+            permission: 'reservations:configure',
             comingSoon: true,
             keywords: ['invitar clientes', 'whatsapp', 'campaña'],
           },
@@ -673,22 +674,23 @@ export function AppSidebar({
       {
         title: t('sidebar:reservationsMenu.settingsGroup', { defaultValue: 'Ajustes' }),
         url: '#reservations-settings',
+        permission: 'reservations:configure',
         items: [
           {
             title: t('sidebar:reservationsMenu.general', { defaultValue: 'General' }),
             url: 'reservations/settings',
-            permission: 'reservations:read',
+            permission: 'reservations:configure',
           },
           {
             title: t('sidebar:reservationsMenu.branding', { defaultValue: 'Identidad de marca' }),
             url: 'reservations/branding',
-            permission: 'reservations:read',
+            permission: 'reservations:configure',
             keywords: ['marca', 'branding', 'color', 'logo', 'tipografía', 'apariencia', 'identidad'],
           },
           {
             title: t('sidebar:reservationsMenu.communications', { defaultValue: 'Comunicaciones' }),
             url: 'reservations/communications',
-            permission: 'reservations:read',
+            permission: 'reservations:configure',
             comingSoon: true,
           },
         ],
