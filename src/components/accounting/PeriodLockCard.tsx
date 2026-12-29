@@ -38,8 +38,8 @@ export function PeriodLockCard({ enabled = true }: PeriodLockCardProps) {
   const closeMutation = useClosePeriod()
   const reopenMutation = useReopenPeriod()
 
-  const [elegido, setPeriod] = useState<string | null>(null)
-  const period = elegido ?? mesFiscal(venue?.timezone)
+  // Se fija al abrir: si se recalculara, a medianoche cambiaría el mes con la confirmación abierta.
+  const [period, setPeriod] = useState(() => mesFiscal(venue?.timezone))
   // Cada mes y cada acción (cerrar o reabrir) tiene su motivo: no pasa de uno a otro ni se pierde al cambiar.
   const [motivos, setMotivos] = useState<Record<string, string>>({})
 

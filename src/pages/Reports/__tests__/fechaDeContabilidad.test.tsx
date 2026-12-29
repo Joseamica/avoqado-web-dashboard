@@ -71,7 +71,16 @@ const ENCABEZADOS: Array<[string, ComponentType, string]> = [
 const conLibro = () =>
   m.get.mockResolvedValue({ data: { needsFiscalSetup: false, rfc: 'EKU9003173C9', entries: [], accounts: [], locks: [] } })
 
-describe('31 de diciembre a las 7 p. m. en Ciudad de México', () => {
+// Las dos a la vez: con sólo Ciudad de México pasaría una pantalla que la trajera fija (Codex r2 #4).
+describe.each([
+  ['a las 7 p. m. en Ciudad de México', 'America/Mexico_City', '2027-01-01T01:00:00Z'],
+  ['a las 11 p. m. en Tijuana (en Ciudad de México ya es enero)', 'America/Tijuana', '2027-01-01T07:00:00Z'],
+])('31 de diciembre %s', (_hora, zona, ahora) => {
+  beforeEach(() => {
+    m.zona = zona
+    reloj(ahora)
+  })
+
   it.each(ENCABEZADOS)('%s abre en diciembre, no en enero', async (_, Pantalla, selector) => {
     if (Pantalla === Journal) conLibro()
     abrir(Pantalla)
@@ -123,6 +132,16 @@ describe('31 de diciembre a las 7 p. m. en Ciudad de México', () => {
     expect(await campo('input[type="date"]')).toHaveValue('2026-12-31')
   })
 
+  it('el mes que se está cerrando no cambia si pasa la medianoche con la confirmación abierta', async () => {
+    conLibro()
+    abrir(Journal)
+    fireEvent.click(await screen.findByRole('button', { name: 'periodLock.close' }))
+    reloj('2027-01-01T09:00:00Z') // ya es enero en las dos
+    fireEvent.change(await screen.findByPlaceholderText('periodLock.reasonPh'), { target: { value: 'Declaración presentada' } })
+    expect(screen.getByPlaceholderText('periodLock.reasonPh')).toHaveValue('Declaración presentada')
+    expect(document.querySelector('[data-tour="period-lock-month"]')).toHaveValue('2026-12')
+  })
+
   it('un activo nuevo y la baja de uno traen la fecha de hoy', async () => {
     const activo = {
       id: 'a1',
@@ -167,14 +186,6 @@ describe('manda la zona del negocio, no la de Ciudad de México ni la de la comp
     expect(await campo('#exp-period')).toHaveValue(mes)
     fireEvent.click(await screen.findByRole('button', { name: 'expenses.new' }))
     expect(await campo('input[type="date"]')).toHaveValue(dia)
-  })
-
-  it.each(ENCABEZADOS)('%s abre en diciembre a las 11 p. m. de Tijuana', async (_, Pantalla, selector) => {
-    m.zona = 'America/Tijuana'
-    reloj('2027-01-01T07:00:00Z')
-    if (Pantalla === Journal) conLibro()
-    abrir(Pantalla)
-    expect(await campo(selector)).toHaveValue(selector === '#ap-asof' ? '2026-12-31' : '2026-12')
   })
 
   it('es el día de CALENDARIO: a la 1 a. m. del 1 de enero ya es enero (la fecha fiscal no sigue el corte de las 4:00)', async () => {

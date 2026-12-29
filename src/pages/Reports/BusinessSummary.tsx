@@ -29,7 +29,7 @@ import { DateRangePicker } from '@/components/date-range-picker'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useBusinessSummary } from '@/hooks/useAccounting'
 import { Currency } from '@/utils/currency'
-import { getLast7Days } from '@/utils/datetime'
+import { getLast7Days, zonaValida } from '@/utils/datetime'
 import { cn } from '@/lib/utils'
 
 /** JS Date (picker) → YYYY-MM-DD en la zona del local, igual que las fronteras del backend. */
@@ -55,7 +55,7 @@ function SplitBar({ pct, leftClass, rightClass }: { pct: number; leftClass: stri
 export default function BusinessSummary() {
   const { t } = useTranslation('reports')
   const { venue, fullBasePath } = useCurrentVenue()
-  const tz = venue?.timezone ?? 'America/Mexico_City'
+  const tz = zonaValida(venue?.timezone)
 
   const [range, setRange] = useState<{ from: Date; to: Date }>(() => getLast7Days(tz))
   const from = toYmd(range.from, tz)
