@@ -1,6 +1,6 @@
 import { GOOGLE_RETURN_KEY, rutaDeRegresoDeGoogle } from '@/lib/googleSignupIntent'
 /* eslint-disable react-refresh/only-export-components */
-import React, { createContext, useContext, useState, useEffect, MutableRefObject, ReactNode, useCallback, useMemo, useRef } from 'react'
+import React, { createContext, useContext, useState, useEffect, ReactNode, useCallback, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams, useLocation } from 'react-router-dom'
@@ -11,6 +11,7 @@ import { LoadingScreen } from '@/components/spinner'
 import { useToast } from '@/hooks/use-toast'
 import { User, Venue, SessionVenue, StaffRole } from '@/types'
 import { soloTieneSuAltaAMedias } from '@/lib/altaAMedias'
+import { guardados } from '@/api'
 import { identifyUser, resetUser } from '@/lib/posthog'
 import { aceptacionEnviada, prepareInviteTokenForGoogle, resolvePostLoginRedirect } from '@/lib/pendingInvitation'
 import { FEATURE_ROUTE_MAP } from '@/hooks/useWhiteLabelConfig'
@@ -42,7 +43,6 @@ interface AuthContextType {
   user: User | null
   activeVenue: Venue | null
   isLoading: boolean
-  isLoggingOutRef: MutableRefObject<boolean> // tocó «Cerrar sesión» aquí; `ProtectedRoute` lo distingue de una sesión que terminó por fuera
   login: (data: LoginData) => void
   finishSignIn: (data?: { pendingInvitations?: authService.PendingInvitation[]; businessCreated?: boolean }) => Promise<boolean>
   signup: (data: SignupData) => Promise<void>
@@ -68,6 +68,8 @@ interface AuthContextType {
 export function selectAuthenticatedUser(statusData: authService.AuthStatusResponse | undefined): User | null {
   return statusData?.authenticated === true && statusData.user ? statusData.user : null
 }
+
+const PAGINAS_PUBLICAS = /^\/(login|signup|invite\/|auth\/|admin\/accept-invitation|terms|privacy)/
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
@@ -148,6 +150,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   // (avoqado.io) survives until signup/login, where identify() aliases those landing
   // events to this user. An unconditional reset here would orphan that journey.
   const hadIdentifiedUserRef = useRef(false)
+  // ¿En esta página ya se abrió el panel con alguien adentro? Una ruta nueva cuenta como panel mientras no se diga lo contrario.
+  const abrioElPanel = useRef(false)
+  const enElPanel = !!user && !PAGINAS_PUBLICAS.test(location.pathname)
+  useEffect(() => {
+    if (enElPanel) abrioElPanel.current = true
+  }, [enElPanel])
   useEffect(() => {
     if (user?.id) {
       identifyUser(user)
@@ -156,6 +164,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     } else if (hadIdentifiedUserRef.current) {
       resetUser()
       hadIdentifiedUserRef.current = false
+      // La sesión terminó por fuera (otra pestaña, o venció): se recarga, como con un 401. Cambiar sólo de pantalla dejaba viva la de antes: un
+      // lote mandaba el siguiente renglón y un «Guardando…» se quedaba pegado (hz:dffff673:D9). Una invitación o un registro que se abrieron
+      // directo no se recargan: ahí no hay nada de antes, y se borraría lo escrito.
+      if (abrioElPanel.current && statusData && !statusData.authenticated && !isLoggingOutRef.current) window.location.reload()
+      abrioElPanel.current = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- identify only when the user id changes, not on every refetch
   }, [user?.id])
@@ -752,6 +765,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         }
       }
 
+      // Lo que se estaba guardando se olvida aquí y no al tocar: mientras se cierra en todos los aparatos, el panel sigue abierto.
+      guardados.cerroSesion()
+
       // FLASH FIX: Set flag to prevent LoadingScreen from showing during logout
       isLoggingOutRef.current = true
       console.log('[AUTH] 🚪 Step 1: isLoggingOutRef = true')
@@ -1151,7 +1167,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     activeVenue,
     isLoading:
       isStatusLoading || isLiveDemoInitializing || loginMutation.isPending || signupMutation.isPending || switchVenueMutation.isPending,
-    isLoggingOutRef,
     login: loginMutation.mutate,
     finishSignIn,
     signup: async (data: SignupData) => {

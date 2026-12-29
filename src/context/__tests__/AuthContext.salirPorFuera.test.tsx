@@ -7,12 +7,15 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
  * La sesión terminó por fuera (otra pestaña, o venció): la página se recarga en la pantalla de entrar, como con un 401. Si sólo cambiaba de
  * pantalla, por debajo seguía viva: un lote mandaba el siguiente renglón y «Guardando…» se quedaba pegado (hz:dffff673:D9, Codex r19).
  */
-const h = vi.hoisted(() => ({ getAuthStatus: vi.fn(), logout: vi.fn() }))
+const h = vi.hoisted(() => ({ getAuthStatus: vi.fn(), logout: vi.fn(), switchVenue: vi.fn() }))
 vi.mock('@/services/auth.service', async () => ({
   ...(await vi.importActual<object>('@/services/auth.service')),
   getAuthStatus: () => h.getAuthStatus(),
   logout: () => h.logout(),
+  switchVenue: () => h.switchVenue(),
 }))
+vi.mock('@/services/impersonation.service', () => ({ default: { getStatus: async () => ({ isImpersonating: false }) } }))
+vi.mock('@/pages/Account/components/SupportWhatsappCard', () => ({ SupportWhatsappCard: () => <p>AYUDA</p> }))
 vi.mock('@/lib/posthog', () => ({ track: vi.fn(), identifyUser: vi.fn(), resetUser: vi.fn() }))
 vi.mock('@/services/liveDemo.service', () => ({ isLiveDemoEnvironment: () => false }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }), toast: vi.fn() }))
@@ -23,6 +26,8 @@ vi.mock('@/features/master-catalog/use-master-catalog-access', () => ({
 
 import { AuthProvider, useAuth } from '../AuthContext'
 import { ProtectedRoute } from '@/routes/ProtectedRoute'
+import SupportWhatsappPage from '@/pages/Account/SupportWhatsappPage'
+import { guardados } from '@/api'
 
 const SIN_SESION = { authenticated: false, user: null }
 const CENTRO = {
@@ -40,8 +45,14 @@ const persona = (id: string) => ({
   allVenues: [],
 })
 const Panel = () => {
-  const { logout } = useAuth()
-  return <button onClick={() => void logout()}>SALIR</button>
+  const { logout, switchVenue } = useAuth()
+  return (
+    <>
+      <button onClick={() => void logout()}>SALIR</button>
+      <button onClick={() => void logout(undefined, { allDevices: true })}>SALIR DE TODOS</button>
+      <button onClick={() => void switchVenue('centro')}>CAMBIAR</button>
+    </>
+  )
 }
 const recargar = vi.fn()
 const ubicacionReal = window.location
@@ -58,6 +69,7 @@ const abre = async (ruta = '/panel') => {
         ),
         children: [
           { path: '/login', element: <p>ENTRAR</p> },
+          { path: '/support/whatsapp', element: <SupportWhatsappPage /> },
           { path: '/invite/x', element: <input aria-label="PIN" /> },
           { element: <ProtectedRoute />, children: [{ path: '/panel', element: <Panel /> }] },
         ],
@@ -145,4 +157,39 @@ it('🔴 el «Cerrar sesión» de antes sigue en camino, ya entró otra y su ses
   await screen.findByText('SALIR')
   await vuelveAPreguntar(SIN_SESION)
   expect(recargar).toHaveBeenCalledTimes(1)
+})
+
+// Codex código r21 #2: la recarga vivía en `ProtectedRoute` y estas dos se le escapaban; lo de antes seguía mandando al volver a entrar.
+it('🔴 recarga también en la ayuda por WhatsApp, que cuida su propia entrada', async () => {
+  h.getAuthStatus.mockResolvedValue(persona('a'))
+  await abre('/support/whatsapp')
+  await screen.findByText('AYUDA')
+  await vuelveAPreguntar(SIN_SESION)
+  expect(recargar).toHaveBeenCalledTimes(1)
+})
+it('🔴 recarga también con un cambio de sucursal a medias', async () => {
+  h.getAuthStatus.mockResolvedValue(persona('a'))
+  h.switchVenue.mockReturnValue(new Promise(() => undefined))
+  await abre()
+  const cambiar = await screen.findByText('CAMBIAR')
+  await act(async () => cambiar.click())
+  await waitFor(() => expect(h.switchVenue).toHaveBeenCalled())
+  await vuelveAPreguntar(SIN_SESION)
+  expect(recargar).toHaveBeenCalledTimes(1)
+})
+
+// Codex código r21 #1
+it.each(['SALIR', 'SALIR DE TODOS'])('🔴 «%s» olvida lo pendiente al dejar la pantalla, no antes', async boton => {
+  let contesta = () => {}
+  h.logout.mockReturnValue(new Promise<void>(listo => (contesta = listo)))
+  h.getAuthStatus.mockResolvedValue(persona('a'))
+  const olvida = vi.spyOn(guardados, 'cerroSesion')
+  await abre()
+  const salir = await screen.findByText(boton)
+  await act(async () => salir.click())
+  if (boton === 'SALIR DE TODOS') expect(olvida).not.toHaveBeenCalled()
+  await act(async () => contesta())
+  await screen.findByText('ENTRAR')
+  expect(olvida).toHaveBeenCalledTimes(1)
+  expect(recargar).not.toHaveBeenCalled()
 })

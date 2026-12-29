@@ -208,6 +208,8 @@ const producto = (id: string) => `/api/v1/dashboard/venues/v1/products/${id}`
 const precio = (price: number, id = 'p1') => siguiendo(api.put(producto(id), { price }))
 const guardado = (price: number, id = 'p1') => `put ${producto(id)} {"price":${price}}`
 const preguntas = () => servidor.recibidas.filter(r => r.url === CERRAR).length
+/** Lo que hace el botón «Cerrar sesión» (`AuthContext`): lo avisa y luego se lo dice al SERVIDOR. */
+const cierraSesion = () => (seguro.cerroSesion(), api.post('/api/v1/dashboard/auth/logout', {}))
 const leer = () => void api.get('/api/v1/dashboard/venues/v1').catch(() => undefined)
 
 beforeEach(async () => {
@@ -565,7 +567,7 @@ describe('la repetición es al segundo, o ya no es', () => {
     servidor.guion = ['no-llega']
     precio(11)
     await pasan(0.1)
-    void api.post('/api/v1/dashboard/auth/logout', {})
+    void cierraSesion()
     await pasan(310)
     leer()
     await pasan(10)
@@ -676,7 +678,7 @@ describe('de quién es cada guardado', () => {
 
   // Codex código r19 #1A: ese 401 le contestaba a la pantalla, y un lote que sigue cuando uno falla mandaba el siguiente renglón.
   it.each([
-    ['tocó «Cerrar sesión»', () => void api.post('/api/v1/dashboard/auth/logout', {}), []],
+    ['tocó «Cerrar sesión»', () => void cierraSesion(), []],
     ['entró otra persona', () => ((servidor.sesion = 'sesion-b'), leer()), ['GUARDADO_OTRA_SESION']],
   ])('🔴 %s y llega un 401 atrasado: el lote para', async (_como, sale, recibe) => {
     servidor.guion = ['pierde-la-respuesta']
@@ -707,7 +709,7 @@ describe('de quién es cada guardado', () => {
     const lote = siguiendo(api.put(producto('p1'), { price: 11 }).then(() => api.put(producto('p2'), { price: 12 })))
     await pasan(1)
     servidor.sesion = null
-    void api.post('/api/v1/dashboard/auth/logout', {})
+    void cierraSesion()
     await pasan(1)
     expect(sessionStorage.length).toBe(0)
     servidor.sesion = 'sesion-a'
@@ -789,7 +791,7 @@ describe('entra otra persona mientras una pantalla espera', () => {
     servidor.guion = ['va-en-camino']
     precio(11)
     await pasan(1)
-    void api.post('/api/v1/dashboard/auth/logout', {})
+    void cierraSesion()
     await pasan(1)
     servidor.sesion = null
     await pasan(30)
@@ -834,7 +836,7 @@ describe('quién está', () => {
     crear()
     await pasan(0.5)
     leer() // ésta y la siguiente todavía salen con la sesión de antes
-    void api.post('/api/v1/dashboard/auth/logout', {})
+    void cierraSesion()
     leer()
     await pasan(0.001)
     expect(quitar).toHaveBeenCalledTimes(1)
@@ -857,7 +859,7 @@ it.each([
   servidor.guion = ['va-en-camino'] // tarda 12 s
   const g = precio(11)
   await pasan(1)
-  api.post('/api/v1/dashboard/auth/logout', {}).catch(() => undefined) // en el segundo caso también se rechaza
+  cierraSesion().catch(() => undefined) // en el segundo caso también se rechaza
   await pasan(1)
   servidor.sesion = 'sesion-b'
   leer()
@@ -870,7 +872,7 @@ it.each(['sesion-b', 'sesion-a'])(
   '🔴 el «Cerrar sesión» de antes termina tarde, con %s ya adentro y guardando: recibe su respuesta',
   async quien => {
     servidor.guion = ['atorada', 'va-en-camino'] // el cierre tarda 25 s; lo suyo, 12 s
-    void api.post('/api/v1/dashboard/auth/logout', {})
+    void cierraSesion()
     await pasan(1)
     servidor.sesion = quien
     leer()
@@ -882,6 +884,21 @@ it.each(['sesion-b', 'sesion-a'])(
     expect(g.valor?.status).toBe(201)
   },
 )
+
+// Codex código r21 #1: «Cerrar en todos» espera al SERVIDOR con el panel abierto; lo que se guardó en esa espera seguía mandando desde la pantalla de entrar.
+it('🔴 lo que se guardó mientras se cerraba en todos los aparatos se olvida al salir de aquí', async () => {
+  servidor.guion = ['atorada', 'va-en-camino']
+  void api.post('/api/v1/dashboard/auth/logout', { allDevices: true })
+  await pasan(1)
+  leer() // la misma persona sigue adentro
+  await pasan(1)
+  const g = precio(11)
+  await pasan(2)
+  expect(sessionStorage.length).toBe(1)
+  seguro.cerroSesion()
+  await pasan(60)
+  expect([g.lista, sessionStorage.length, sabidos, dudas, fallas, seguro.estado()]).toEqual([false, 0, [], [], [], NADA])
+})
 
 describe('recargar a medio guardado', () => {
   // Codex código r8 #4: a quien entraba después le salía «Tu cambio no llegó» de otra persona.
@@ -1106,7 +1123,7 @@ describe('la misma pestaña duplicada a medio guardado', () => {
     precio(11)
     await pasan(0.005)
     const copia = sessionStorage.getItem('guardados-pendientes')!
-    void api.post('/api/v1/dashboard/auth/logout', {})
+    void cierraSesion()
     await pasan(5)
     sessionStorage.setItem('guardados-pendientes', copia)
     abrirPanel({ otraPestana: true })

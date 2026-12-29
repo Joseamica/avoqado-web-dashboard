@@ -402,8 +402,6 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
     // Sin internet desde antes no sale nada y la pantalla lo dice al momento.
     if (avisa && sesion && sesion !== NADIE && navigator.onLine && esDeAqui(config, url.pathname)) return guardar(config, sesion)
     const salida = ++salidas
-    // «Cerrar sesión», conteste o no: este panel ya se va a la pantalla de entrar. Al terminar no se repite: ya puede haber entrado alguien.
-    if (url.pathname === `${PANEL}auth/logout`) cambiarSesion(NADIE, ++salidas)
     try {
       const r = await mandar(config)
       mirar(config, r, salida)
@@ -448,6 +446,8 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
       alCambiar.add(fn)
       return () => void alCambiar.delete(fn)
     },
+    /** Este panel se va a la pantalla de entrar porque tocaron «Cerrar sesión», aquí o en todos los aparatos: lo pendiente se olvida. */
+    cerroSesion: () => cambiarSesion(NADIE, ++salidas),
     /** Cambió la persona con esa pantalla a la vista: se le dice. */
     alFallar: (fn: (mensaje: string) => void) => {
       alFallar.add(fn)
