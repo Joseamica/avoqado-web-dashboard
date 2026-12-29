@@ -49,7 +49,8 @@
       "price": { "label": "Price", "description": "Selling price" },
       "category": { "label": "Category", "description": "Menu category" },
       "description": { "label": "Description", "description": "Item details" },
-      "type": { "label": "Type", "description": "FOOD, BEVERAGE, etc." },
+      "type": { "label": "Type", "description": "FOOD, REGULAR, APPOINTMENTS_SERVICE, CLASS, EVENT, etc." },
+      "duration": { "label": "Duration", "description": "Minutes the appointment or class takes. Empty = left unchanged" },
       "cost": { "label": "Cost", "description": "Item cost" },
       "brand": { "label": "Brand", "description": "Product brand, e.g. Sabritas (not the supplier). Empty = left unchanged" },
       "tags": { "label": "Tags", "description": "Pipe separated tags (|)" },
@@ -84,7 +85,30 @@
     "checking": "Validating CSV...",
     "valid": "✓ CSV is valid and ready to import",
     "invalid": "✗ CSV has errors. Please fix them before importing:",
-    "errors": "{{count}} errors found"
+    "errors": "{{count}} errors found",
+    "fila": {
+      "falta": "Row {{fila}}: “{{campo}}” is missing",
+      "skuRepetido": "Row {{fila}}: SKU “{{sku}}” is repeated (already in row {{otra}})",
+      "precio": "Row {{fila}}: price “{{valor}}” is not a number",
+      "costo": "Row {{fila}}: cost “{{valor}}” is not a number",
+      "existencia": "Row {{fila}}: stock “{{valor}}” is not a number",
+      "minimo": "Row {{fila}}: minimum stock “{{valor}}” is not a number",
+      "duracion": "Row {{fila}}: duration “{{valor}}” must be a whole number of minutes, from 1 to 1440"
+    }
+  },
+  "tipos": {
+    "APPOINTMENTS_SERVICE_one": "{{count}} appointment service",
+    "APPOINTMENTS_SERVICE_other": "{{count}} appointment services",
+    "CLASS_one": "{{count}} class",
+    "CLASS_other": "{{count}} classes",
+    "EVENT_one": "{{count}} event",
+    "EVENT_other": "{{count}} events",
+    "agenda": "These go to your calendar: {{lista}}",
+    "sinDuracion_one": "{{count}} appointment service has no duration. If it is new, it will use the default duration in your reservation settings.",
+    "sinDuracion_other": "{{count}} appointment services have no duration. New ones will use the default duration in your reservation settings.",
+    "noViaja": "The file does not include capacity, deposit, event date or whether they can only be booked with a package. For new ones, check them after importing.",
+    "desconocidos_one": "{{count}} product has a type we do not recognize ({{nombres}}) and will be imported as food. If it is an appointment, write APPOINTMENTS_SERVICE in its “Type” column; if it is a class, CLASS.",
+    "desconocidos_other": "{{count}} products have a type we do not recognize ({{nombres}}) and will be imported as food. If they are appointments, write APPOINTMENTS_SERVICE in their “Type” column; if they are classes, CLASS."
   },
   "actions": {
     "cancel": "Cancel",

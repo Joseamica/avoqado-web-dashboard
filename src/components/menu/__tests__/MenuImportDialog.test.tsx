@@ -142,4 +142,32 @@ describe('MenuImportDialog — familias de punta a punta', () => {
     fireEvent.click(screen.getByRole('button', { name: 'resumen.cerrar' }))
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
   })
+
+  it('«Reemplazar» o no, antes de importar dice qué entra a la agenda y qué tipo no existe; y lo manda con su tipo y su duración (hz:b195e782:D1)', async () => {
+    const conTipos = [
+      { name: 'Corte', sku: 'C-1', price: '350', category: 'Cabello', type: 'APPOINTMENTS_SERVICE', duration: '45' },
+      { name: 'Yoga', sku: 'Y-1', price: '200', category: 'Clases', type: 'CLASS', duration: '' },
+      { name: 'Blusa', sku: 'B-1', price: '300', category: 'Ropa', type: 'Blusas', duration: '' },
+    ]
+    importar.previewCSV.mockResolvedValue({ headers: Object.keys(conTipos[0]), data: conTipos })
+    importar.parseRawCSV.mockResolvedValue(conTipos)
+    importar.importMenu.mockClear().mockResolvedValue({ success: true, message: 'ok' })
+    await hastaVistaPrevia()
+    expect(screen.getByText('tipos.agenda:tipos.APPOINTMENTS_SERVICE:1, tipos.CLASS:1')).toBeInTheDocument()
+    expect(screen.getByText('tipos.desconocidos:1:Blusas')).toBeInTheDocument()
+    expect(screen.queryByText(/tipos\.sinDuracion/)).not.toBeInTheDocument()
+    fireEvent.click(botonImportar()!)
+    await waitFor(() => expect(importar.importMenu).toHaveBeenCalled())
+    const enviados = importar.importMenu.mock.calls[0][1].flatMap((c: { products: object[] }) => c.products)
+    expect(enviados.map((p: { type: string; duration?: number }) => [p.type, p.duration])).toEqual([
+      ['APPOINTMENTS_SERVICE', 45],
+      ['CLASS', undefined],
+      ['FOOD', undefined],
+    ])
+  })
+
+  it('un archivo de comida no enseña ningún aviso de tipos', async () => {
+    await hastaVistaPrevia()
+    expect(screen.queryByText(/^tipos\./)).not.toBeInTheDocument()
+  })
 })

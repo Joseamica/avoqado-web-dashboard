@@ -4,6 +4,21 @@ import api from '@/api'
 import { hoyParaArchivo } from '@/lib/diasDeNegocio'
 import Papa from 'papaparse'
 import { quitarEscapeCsv, textoSeguroCsv } from '@/utils/textoSeguroCsv'
+import { LEGACY_PRODUCT_TYPES, PRODUCT_TYPES_CANONICAL } from '@/lib/product-types'
+import type { ProductType } from '@/services/inventory.service'
+
+/** Los tipos que guarda el server: los de hoy y los viejos. */
+type TipoDeProducto = ProductType | (typeof LEGACY_PRODUCT_TYPES)[number]
+const TIPOS: readonly string[] = [...PRODUCT_TYPES_CANONICAL, ...LEGACY_PRODUCT_TYPES]
+/** Lo que entra a la agenda (hz:b195e782:D1). */
+const SE_AGENDAN = ['APPOINTMENTS_SERVICE', 'CLASS', 'EVENT'] as const
+/** `SERVICE` es el tipo viejo, que también se puede reservar. */
+const CON_DURACION: readonly string[] = [...SE_AGENDAN, 'SERVICE']
+/** El tipo de una fila; `null` = trae uno que no existe. Sin tipo es comida, como siempre. */
+const tipoDeLaFila = (type?: string): TipoDeProducto | null => {
+  const tipo = type?.trim().toUpperCase() || 'FOOD'
+  return TIPOS.includes(tipo) ? (tipo as TipoDeProducto) : null
+}
 
 export interface BasicCSVRow {
   name: string
@@ -12,6 +27,8 @@ export interface BasicCSVRow {
   category: string
   description?: string
   type?: string
+  /** Minutos de la cita, la clase o el evento. */
+  duration?: string
 }
 
 export interface AdvancedCSVRow extends BasicCSVRow {
@@ -50,7 +67,9 @@ export interface ParsedProduct {
   description?: string
   /** Marca (hz:5fad4f26:D18). Sin valor = la marca del producto no se toca. */
   brand?: string
-  type: 'FOOD' | 'BEVERAGE' | 'ALCOHOL' | 'RETAIL' | 'SERVICE'
+  type: TipoDeProducto
+  /** Minutos. Sin valor = la duración del producto no se toca. */
+  duration?: number
   tags?: string[]
   allergens?: string[]
   trackInventory?: boolean
@@ -203,7 +222,8 @@ export const SYSTEM_FIELDS = [
   { key: 'price', label: 'Price', required: true, description: 'Selling price' },
   { key: 'category', label: 'Category', required: true, description: 'Menu category' },
   { key: 'description', label: 'Description', required: false, description: 'Item details' },
-  { key: 'type', label: 'Type', required: false, description: 'FOOD, BEVERAGE, etc.' },
+  { key: 'type', label: 'Type', required: false, description: 'FOOD, REGULAR, APPOINTMENTS_SERVICE, CLASS, etc.' },
+  { key: 'duration', label: 'Duration', required: false, description: 'Minutes, for appointments and classes' },
   { key: 'cost', label: 'Cost', required: false, description: 'Item cost' },
   { key: 'brand', label: 'Brand', required: false, description: 'Product brand, e.g. Sabritas (not the supplier)' },
   { key: 'tags', label: 'Tags', required: false, description: 'Pipe separated tags' },
@@ -221,6 +241,7 @@ export const SYSTEM_FIELDS = [
 /** Los encabezados de familia de la plantilla en español, de Shopify («Option1 Name») y de Square («Option Name 1»). */
 const ALIAS: Partial<Record<(typeof SYSTEM_FIELDS)[number]['key'], string[]>> = {
   family: ['familia'],
+  duration: ['duracion'],
   // La «Marca» de la plantilla en español y el «Vendor» de Shopify (ahí es la marca, no el proveedor).
   brand: ['marca', 'vendor'],
   ...Object.fromEntries(
@@ -308,7 +329,10 @@ export function remapData(rawData: any[], mapping: Record<string, string>): Adva
 /**
  * Validate CSV structure
  */
-export function validateCSV(data: AdvancedCSVRow[]): { valid: boolean; errors: string[] } {
+export function validateCSV(
+  data: AdvancedCSVRow[],
+  t: (clave: string, datos?: Record<string, unknown>) => string,
+): { valid: boolean; errors: string[] } {
   const errors: string[] = []
 
   // Required fields for all templates
@@ -323,7 +347,7 @@ export function validateCSV(data: AdvancedCSVRow[]): { valid: boolean; errors: s
     // Check required fields
     requiredFields.forEach(field => {
       if (!row[field as keyof AdvancedCSVRow]) {
-        errors.push(`Row ${rowNum}: Missing required field '${field}'`)
+        errors.push(t('validation.fila.falta', { fila: rowNum, campo: t(`mapping.fields.${field}.label`) }))
       }
     })
 
@@ -331,7 +355,7 @@ export function validateCSV(data: AdvancedCSVRow[]): { valid: boolean; errors: s
     if (row.sku) {
       const sku = row.sku.trim()
       if (skuMap.has(sku)) {
-        errors.push(`Row ${rowNum}: Duplicate SKU '${sku}' (already found in row ${skuMap.get(sku)})`)
+        errors.push(t('validation.fila.skuRepetido', { fila: rowNum, sku, otra: skuMap.get(sku) }))
       } else {
         skuMap.set(sku, rowNum)
       }
@@ -339,21 +363,27 @@ export function validateCSV(data: AdvancedCSVRow[]): { valid: boolean; errors: s
 
     // Validate price is a number
     if (row.price && isNaN(parseFloat(row.price))) {
-      errors.push(`Row ${rowNum}: Invalid price '${row.price}'`)
+      errors.push(t('validation.fila.precio', { fila: rowNum, valor: row.price }))
     }
 
     // Validate cost if present
     if (row.cost && isNaN(parseFloat(row.cost))) {
-      errors.push(`Row ${rowNum}: Invalid cost '${row.cost}'`)
+      errors.push(t('validation.fila.costo', { fila: rowNum, valor: row.cost }))
+    }
+
+    // Minutos enteros, como los pide el server (1 a 1440): una mala rechazaría el archivo entero sin decir cuál.
+    const duracion = row.duration?.trim()
+    if (duracion && !(/^\d+$/.test(duracion) && Number(duracion) >= 1 && Number(duracion) <= 1440)) {
+      errors.push(t('validation.fila.duracion', { fila: rowNum, valor: duracion }))
     }
 
     // Validate stock if present
     if (row.current_stock && isNaN(parseInt(row.current_stock))) {
-      errors.push(`Row ${rowNum}: Invalid current_stock '${row.current_stock}'`)
+      errors.push(t('validation.fila.existencia', { fila: rowNum, valor: row.current_stock }))
     }
 
     if (row.min_stock && isNaN(parseInt(row.min_stock))) {
-      errors.push(`Row ${rowNum}: Invalid min_stock '${row.min_stock}'`)
+      errors.push(t('validation.fila.minimo', { fila: rowNum, valor: row.min_stock }))
     }
   })
 
@@ -361,6 +391,26 @@ export function validateCSV(data: AdvancedCSVRow[]): { valid: boolean; errors: s
     valid: errors.length === 0,
     errors,
   }
+}
+
+/**
+ * Lo que la vista previa dice de los tipos del archivo (hz:b195e782:D1): qué entra a la agenda, qué citas no traen duración y qué tipos no
+ * existen. Uno que no existe NO detiene el archivo: el «Type» de Shopify es texto libre («Blusas») y ese archivo sí se importa.
+ */
+export function resumenDeTipos(data: AdvancedCSVRow[]) {
+  const seAgendan = { APPOINTMENTS_SERVICE: 0, CLASS: 0, EVENT: 0 }
+  const nombres = new Set<string>()
+  let citasSinDuracion = 0
+  let desconocidos = 0
+  for (const row of data) {
+    const tipo = tipoDeLaFila(row.type)
+    if (tipo === null) {
+      desconocidos++
+      nombres.add(row.type!.trim())
+    } else if (tipo in seAgendan) seAgendan[tipo as (typeof SE_AGENDAN)[number]]++
+    if (tipo === 'APPOINTMENTS_SERVICE' && !row.duration?.trim()) citasSinDuracion++
+  }
+  return { seAgendan, citasSinDuracion, desconocidos: { total: desconocidos, nombres: [...nombres] } }
 }
 
 /**
@@ -421,19 +471,16 @@ export function transformCSVData(data: AdvancedCSVRow[], isAdvanced: boolean): P
 
     const category = categoriesMap.get(categorySlug)!
 
-    // Validate and parse product type
-    const validTypes = ['FOOD', 'BEVERAGE', 'ALCOHOL', 'RETAIL', 'SERVICE'] as const
-    const rawType = row.type?.trim().toUpperCase() || 'FOOD'
-    const productType = validTypes.includes(rawType as any) ? (rawType as typeof validTypes[number]) : 'FOOD'
-
     // Parse product
     const product: ParsedProduct = {
       name: row.name.trim(),
       sku: row.sku.trim(),
       price: parseFloat(row.price) || 0,
       description: row.description?.trim() || '',
-      type: productType,
+      // Uno que no existe entra como comida y la vista previa lo dice (`resumenDeTipos`).
+      type: tipoDeLaFila(row.type) ?? 'FOOD',
     }
+    if (row.duration?.trim()) product.duration = Number(row.duration)
 
     const family = familiaDe(row)
     if (family) product.family = family
@@ -515,10 +562,14 @@ export async function exportCurrentMenu(
   })
 
   const rows: string[][] = []
+  // La duración va en su columna sólo si algo de la agenda la trae; sin eso el archivo es el de siempre. `duration ?? durationMinutes`
+  // es como la lee la agenda.
+  const duracionDe = (p: any): string => (CON_DURACION.includes(p.type) ? String((p.duration ?? p.durationMinutes) || '') : '')
+  const conDuracion = products.some(p => duracionDe(p) !== '')
 
   if (type === 'basic') {
     // Basic template header
-    rows.push(['name', 'sku', 'price', 'category', 'description', 'type'])
+    rows.push(['name', 'sku', 'price', 'category', 'description', 'type', ...(conDuracion ? ['duration'] : [])])
 
     // Add products grouped by category
     categories.forEach(category => {
@@ -531,6 +582,7 @@ export async function exportCurrentMenu(
           category.name,
           product.description || '',
           product.type || 'FOOD',
+          ...(conDuracion ? [duracionDe(product)] : []),
         ])
       })
     })
@@ -555,6 +607,7 @@ export async function exportCurrentMenu(
       'modifier_groups',
       'modifiers',
       ...(conMarca ? ['brand'] : []),
+      ...(conDuracion ? ['duration'] : []),
     ])
 
     // Add products with full details
@@ -582,9 +635,7 @@ export async function exportCurrentMenu(
             .map((pmg: any) => {
               const group = modifierGroups.find(mg => mg.id === pmg.groupId)
               if (!group) return ''
-              const modifiersForGroup = group.modifiers
-                .map((mod: any) => `${mod.name}:${Number(mod.price).toFixed(2)}`)
-                .join('>')
+              const modifiersForGroup = group.modifiers.map((mod: any) => `${mod.name}:${Number(mod.price).toFixed(2)}`).join('>')
               return `${group.name}>${modifiersForGroup}`
             })
             .filter(Boolean)
@@ -609,6 +660,7 @@ export async function exportCurrentMenu(
           modifiersStr,
           // Texto que escribió alguien: si parece fórmula, con apóstrofo delante (Codex D18 #8). Re-importar lo quita.
           ...(conMarca ? [textoSeguroCsv(product.brand || '')] : []),
+          ...(conDuracion ? [duracionDe(product)] : []),
         ])
       })
     })
