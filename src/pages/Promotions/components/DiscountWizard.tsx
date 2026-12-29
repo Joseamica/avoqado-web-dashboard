@@ -388,32 +388,37 @@ export function DiscountWizard({ open, onOpenChange, venueId, editDiscount, onSu
       // Sólo lo que cambió frente a lo abierto (alcance, categorías, límites y lo demás): un campo sin tocar no pisa lo que otra
       // persona guardó en medio (Codex D14 v2 r1 #1 y r3).
       // D37: las fechas, aparte: va sólo la que la persona cambió, ya en el día del negocio (`vigenciaDelDescuento`).
-      const cambio: UpdateDiscountRequest = {
-        ...descuentoQueCambio(
-          {
-            ...completeData,
-            // Quitarle el alcance «Grupo de clientes» le quita también el grupo: si no, seguiría limitado a él sin que se vea.
-            ...(editDiscount.scope === 'CUSTOMER_GROUP' && step2Data.scope !== 'CUSTOMER_GROUP' && { customerGroupId: null }),
-            // Vaciar un campo lo quita: null, y los días []. Omitirlo dejaba el horario viejo con un «actualizado» (hz:3d4be3d8:D3).
-            description: step1Data.description || null,
-            // Sin productos elegidos es «todos»; en un 2×1, «cualquiera».
-            ...(step2Data.scope === 'ITEM' && { targetItemIds: cleanMultiSelect(step2Data.targetItemIds) ?? [] }),
-            ...(step2Data.scope === 'QUANTITY' && {
-              buyItemIds: cleanMultiSelect(step2Data.buyItemIds) ?? [],
-              getItemIds: cleanMultiSelect(step2Data.getItemIds) ?? [],
-            }),
-            daysOfWeek: cleanDaysOfWeek(step3Data.daysOfWeek) ?? [],
-            timeFrom: step3Data.timeFrom || null,
-            timeUntil: step3Data.timeUntil || null,
-            // El 0 va tal cual: un máximo de $0 no rebaja nada.
-            minPurchaseAmount: limiteParaGuardar(step3Data.minPurchaseAmount, true),
-            maxDiscountAmount: limiteParaGuardar(step3Data.maxDiscountAmount, true),
-            maxTotalUses: limiteParaGuardar(step3Data.maxTotalUses, true),
-            maxUsesPerCustomer: limiteParaGuardar(step3Data.maxUsesPerCustomer, true),
-          },
-          editDiscount,
-        ),
-        ...vigenciaDelDescuento(step3Data, venueTimezone, editDiscount),
+      const fechas = vigenciaDelDescuento(step3Data, venueTimezone, editDiscount)
+      const alEditar = {
+        ...completeData,
+        // Quitarle el alcance «Grupo de clientes» le quita también el grupo: si no, seguiría limitado a él sin que se vea.
+        ...(editDiscount.scope === 'CUSTOMER_GROUP' && step2Data.scope !== 'CUSTOMER_GROUP' && { customerGroupId: null }),
+        // Vaciar un campo lo quita: null, y los días []. Omitirlo dejaba el horario viejo con un «actualizado» (hz:3d4be3d8:D3).
+        description: step1Data.description || null,
+        // Sin productos elegidos es «todos»; en un 2×1, «cualquiera».
+        ...(step2Data.scope === 'ITEM' && { targetItemIds: cleanMultiSelect(step2Data.targetItemIds) ?? [] }),
+        ...(step2Data.scope === 'QUANTITY' && {
+          buyItemIds: cleanMultiSelect(step2Data.buyItemIds) ?? [],
+          getItemIds: cleanMultiSelect(step2Data.getItemIds) ?? [],
+        }),
+        daysOfWeek: cleanDaysOfWeek(step3Data.daysOfWeek) ?? [],
+        timeFrom: step3Data.timeFrom || null,
+        timeUntil: step3Data.timeUntil || null,
+        // El 0 va tal cual: un máximo de $0 no rebaja nada.
+        minPurchaseAmount: limiteParaGuardar(step3Data.minPurchaseAmount, true),
+        maxDiscountAmount: limiteParaGuardar(step3Data.maxDiscountAmount, true),
+        maxTotalUses: limiteParaGuardar(step3Data.maxTotalUses, true),
+        maxUsesPerCustomer: limiteParaGuardar(step3Data.maxUsesPerCustomer, true),
+      }
+      const cambio: UpdateDiscountRequest = { ...descuentoQueCambio(alEditar, editDiscount), ...fechas }
+      // La excepción: prender «Caja» manda completo a quién, cuánto y cuándo, como el dueño lo ve. Con sólo la casilla, si otra persona
+      // acababa de vaciar los productos, se prendía en todo el catálogo (hz:3d4be3d8:D3, CS-4).
+      if (alEditar.autoApplyInPos && !editDiscount.autoApplyInPos) {
+        const { type, value, scope, targetItemIds, targetCategoryIds, daysOfWeek, timeFrom, timeUntil } = alEditar
+        Object.assign(cambio, { type, value, scope, targetItemIds, targetCategoryIds, daysOfWeek, timeFrom, timeUntil })
+        // La fecha sin tocar va como está guardada: convertirla otra vez movería un día las de antes de D37.
+        if (fechas.validFrom === undefined) cambio.validFrom = editDiscount.validFrom ?? null
+        if (fechas.validUntil === undefined) cambio.validUntil = editDiscount.validUntil ?? null
       }
       // Lo que va undefined no viaja: sin nada que mandar no se anuncia un cambio.
       if (Object.values(cambio).every(valor => valor === undefined)) {

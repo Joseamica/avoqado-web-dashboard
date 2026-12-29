@@ -87,6 +87,19 @@ const GUARDADO: Discount = {
   updatedAt: '2026-12-01T12:00:00.000Z',
 }
 
+/** A quién, cuánto y cuándo, de `GUARDADO`: viaja completo al prender «Caja». */
+const REGLA_A_LA_VISTA = {
+  type: 'PERCENTAGE',
+  value: 20,
+  scope: 'ITEM',
+  targetItemIds: ['p1'],
+  daysOfWeek: [],
+  timeFrom: null,
+  timeUntil: null,
+  validFrom: null,
+  validUntil: null,
+}
+
 /** Abre el asistente con un descuento guardado y llega al último paso, tocando lo que se pida en cada uno. */
 const editar = async (
   cambio: Partial<Discount> = {},
@@ -234,7 +247,7 @@ describe('«¿Dónde se pone solo?» al editar (asistente)', () => {
     await guardarSinCambios()
   })
 
-  it('uno ya marcado sale marcado, y marcarlo o desmarcarlo manda sólo eso', async () => {
+  it('uno ya marcado sale marcado, y desmarcarlo manda sólo eso', async () => {
     await editar({ autoApplyInPos: true })
     expect(caja()).toBeChecked()
     fireEvent.click(caja())
@@ -267,7 +280,7 @@ describe('«¿Dónde se pone solo?» al editar (asistente)', () => {
     expect(caja()).toBeEnabled()
     expect(caja()).not.toBeChecked()
     fireEvent.click(caja())
-    expect(await guardarEdicion()).toEqual({ autoApplyInPos: true, [tope]: null })
+    expect(await guardarEdicion()).toEqual({ ...REGLA_A_LA_VISTA, autoApplyInPos: true, [tope]: null })
   })
 
   it.each(['maxDiscountAmount', 'minPurchaseAmount'] as const)('%s guardado en 0: guardar sin tocarlo no lo quita', async tope => {
@@ -284,7 +297,7 @@ describe('«¿Dónde se pone solo?» al editar (asistente)', () => {
     await editar({ scope: 'CUSTOMER_GROUP', customerGroupId: 'g1' }, { enAlcance: () => elegir('ITEM') })
     expect(caja()).toBeEnabled()
     fireEvent.click(caja())
-    expect(await guardarEdicion()).toEqual({ scope: 'ITEM', customerGroupId: null, autoApplyInPos: true })
+    expect(await guardarEdicion()).toEqual({ ...REGLA_A_LA_VISTA, customerGroupId: null, autoApplyInPos: true })
   })
 
   it('si se arrepiente y vuelve al grupo de clientes, el grupo se queda y «Caja» se apaga', async () => {
@@ -548,6 +561,77 @@ describe('Productos elegidos y «Caja» (asistente)', () => {
   ])('%s no lo dice', async (_caso, cambio, texto) => {
     await editar(cambio)
     expect(caja()).toHaveAccessibleDescription(texto)
+  })
+})
+
+// El dueño ve «un producto» y prende «Caja»; otra persona acababa de vaciar la lista (vacía = todos): mandando sólo la casilla se prendía en
+// todo el catálogo (hz:3d4be3d8:D3, CS-4).
+describe('Prender «Caja» en uno guardado manda la regla que el dueño tiene enfrente (asistente)', () => {
+  const HORA_FELIZ: Partial<Discount> = {
+    // El desde es de los de antes, a las 00:00 UTC: en México cae el día anterior, y convertirlo otra vez lo movería.
+    validFrom: '2026-12-01T00:00:00.000Z',
+    validUntil: '2026-12-21T05:59:59.999Z',
+    daysOfWeek: [2, 4],
+    timeFrom: '16:00',
+    timeUntil: '20:00',
+  }
+
+  it.each([
+    ['un producto, sin horario', {}, {}],
+    ['todos los productos', { targetItemIds: [] }, { targetItemIds: [] }],
+    ['con días, horas y fechas, tal como están guardadas', HORA_FELIZ, HORA_FELIZ],
+  ])('sin tocar lo demás: %s', async (_caso, guardado, enviado) => {
+    await editar(guardado)
+    fireEvent.click(caja())
+    expect(await guardarEdicion()).toEqual({ ...REGLA_A_LA_VISTA, ...enviado, autoApplyInPos: true })
+  })
+
+  it('por categorías manda sus categorías, no productos', async () => {
+    await editar({ scope: 'CATEGORY', targetItemIds: [], targetCategoryIds: ['c1'] })
+    fireEvent.click(caja())
+    const { targetItemIds: _sinProductos, ...regla } = REGLA_A_LA_VISTA
+    expect(await guardarEdicion()).toEqual({ ...regla, scope: 'CATEGORY', targetCategoryIds: ['c1'], autoApplyInPos: true })
+  })
+
+  it('cambiando una fecha y vaciando las horas, la otra fecha va como está guardada', async () => {
+    await editar(HORA_FELIZ, {
+      enReglas: () => {
+        escribir('validUntil', '2026-12-31')
+        for (const hora of ['timeFrom', 'timeUntil'] as const) escribir(hora, '')
+      },
+    })
+    fireEvent.click(caja())
+    expect(await guardarEdicion()).toEqual({
+      ...REGLA_A_LA_VISTA,
+      ...HORA_FELIZ,
+      validUntil: '2027-01-01T05:59:59.999Z',
+      timeFrom: null,
+      timeUntil: null,
+      autoApplyInPos: true,
+    })
+  })
+
+  it('vaciar una fecha la quita, no la regresa', async () => {
+    await editar(HORA_FELIZ, { enReglas: () => escribir('validUntil', '') })
+    fireEvent.click(caja())
+    expect(await guardarEdicion()).toEqual({ ...REGLA_A_LA_VISTA, ...HORA_FELIZ, validUntil: null, autoApplyInPos: true })
+  })
+
+  it('si ya estaba prendida, sólo viaja lo que cambió', async () => {
+    await editar({ ...HORA_FELIZ, autoApplyInPos: true }, { enDatos: () => escribir('value', '15') })
+    expect(caja()).toBeChecked()
+    expect(await guardarEdicion()).toEqual({ type: 'PERCENTAGE', value: 15 })
+  })
+
+  it('si alguien más lo guardó en ese instante, sale el mensaje del SERVIDOR y el asistente sigue abierto', async () => {
+    const CRUZADO = 'Alguien más lo cambió mientras lo editabas; vuelve a abrirlo e inténtalo otra vez'
+    svc.updateDiscount.mockRejectedValueOnce(rechazo(409, 'CONFLICT', CRUZADO))
+    await editar()
+    fireEvent.click(caja())
+    await guardarEdicion()
+    await waitFor(() => expect(svc.toast).toHaveBeenCalledWith(expect.objectContaining({ description: CRUZADO, variant: 'destructive' })))
+    expect(caja()).toHaveAccessibleDescription(ayuda)
+    expect(svc.alCerrar).not.toHaveBeenCalled()
   })
 })
 
