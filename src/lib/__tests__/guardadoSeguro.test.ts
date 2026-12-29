@@ -231,6 +231,22 @@ describe('cuando todo va bien', () => {
     expect(servidor.hechas).toHaveLength(2)
   })
 
+  it('dice qué se guardó y desde cuándo se pidió; un rechazo, no', async () => {
+    const guardadas: unknown[] = []
+    seguro.alGuardarse((...x) => guardadas.push(x))
+    const inicio = Date.now()
+    precio(11)
+    await pasan(1)
+    servidor.contesta = 400
+    precio(12)
+    await pasan(1)
+    expect(guardadas).toEqual([[guardado(11), inicio]])
+    servidor.guion = ['no-llega', 'no-llega']
+    precio(13)
+    await pasan(5)
+    expect(sabidos).toMatchObject([{ tipo: 'cerrado', que: guardado(13) }])
+  })
+
   it('un rechazo del SERVIDOR llega tal cual', async () => {
     servidor.contesta = 400
     const g = crear()

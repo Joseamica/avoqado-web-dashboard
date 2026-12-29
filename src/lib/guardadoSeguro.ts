@@ -69,9 +69,9 @@ type Veredicto = { tipo: 'hecho'; respuesta: AxiosResponse } | { tipo: 'cerrado'
 /**
  * Qué se sabe de un guardado que estuvo en duda: `por-confirmar` si ninguna pantalla lo espera, y luego en qué quedó (`olvidado`: era de otra persona,
  * a ésta no se le cuenta). `desde`: cuándo se tocó «Guardar». `enPantalla`: también se le contestó a la pantalla que lo esperaba, `pronto` o `tarde`
- * (ya se le había dicho «Seguimos guardando tu cambio»).
+ * (ya se le había dicho «Seguimos guardando tu cambio»). `que`: lo que se mandó, tal cual; no se sabe si es de antes de recargar.
  */
-export type Desenlace = { numero: string; desde: number; enPantalla?: 'pronto' | 'tarde' } &
+export type Desenlace = { numero: string; desde: number; enPantalla?: 'pronto' | 'tarde'; que?: string } &
   ({ tipo: 'hecho'; bien: boolean; mensaje?: string } | { tipo: 'cerrado' | 'sin-saber' | 'por-confirmar' | 'olvidado' })
 
 type Motivo = 'POR_CONFIRMAR' | 'NO_LLEGO' | 'SIN_SABER' | 'OTRA_SESION'
@@ -79,6 +79,7 @@ type Motivo = 'POR_CONFIRMAR' | 'NO_LLEGO' | 'SIN_SABER' | 'OTRA_SESION'
 interface Pendiente {
   numero: string
   desde: number
+  que?: string
   /** La huella de la sesión que lo pidió. */
   de: string | null
   /** Se perdió una respuesta: hay que averiguar. */
@@ -142,6 +143,7 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
   const interesados = new Set<(d: Desenlace) => void>()
   const alFallar = new Set<(mensaje: string) => void>()
   const alEntrarOtra = new Set<() => void>()
+  const alGuardarse = new Set<(que: string, desde: number) => void>()
   /** ¿El SERVIDOR sabe de números? Lo dice en cada respuesta de `/dashboard`. */
   let avisa = false
   /** La huella de la sesión con que contestó la última vez. Sus primeros 8 son la persona; los demás, la sucursal, el puesto y «Ver como». */
@@ -322,7 +324,7 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
     if (deOtra(p)) return
     // Una versión anterior contestó que no conoce esa dirección: no se guardó.
     const tipo = v.tipo === 'ajeno' ? 'olvidado' : v.tipo === 'version-anterior' ? 'cerrado' : v.tipo
-    const comun = { numero: p.numero, desde: p.desde, enPantalla }
+    const comun = { numero: p.numero, desde: p.desde, enPantalla, que: p.que }
     const d = (v.tipo === 'hecho' ? { ...comun, tipo, ...comoSalio(v.respuesta) } : { ...comun, tipo }) as Desenlace
     interesados.forEach(fn => fn(d))
   }
@@ -336,7 +338,8 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
 
   function guardar(config: InternalAxiosRequestConfig): Promise<AxiosResponse> {
     const de = sesion === NADIE ? null : sesion
-    const p = pendiente({ numero: `envio_${llaveNueva()}`, desde: Date.now(), de }, false)
+    const que = `${config.method!.toLowerCase()} ${config.url} ${config.data ?? ''}`.trim()
+    const p = Object.assign(pendiente({ numero: `envio_${llaveNueva()}`, desde: Date.now(), de }, false), { que })
     const reloj = setTimeout(notificar, TARDA_MS)
     // Se anota ya con el candado puesto: una copia de la pestaña nunca ve un número que nadie sostiene.
     const averiguado = conCandado(p.numero, () => {
@@ -355,6 +358,7 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
         if (p.soltado) return contar(p, v)
         const enPantalla = edad(p) >= TARDA_MS ? 'tarde' : 'pronto'
         if (v.tipo === 'hecho') {
+          if (comoSalio(v.respuesta).bien) alGuardarse.forEach(fn => fn(que, p.desde))
           // Se le había dicho «Seguimos guardando tu cambio», y quizá ya se fue a otra página.
           if (enPantalla === 'tarde') contar(p, v, enPantalla)
           return entregar(v.respuesta, config, ok, error => mal(p.perdido ? tardio(error) : error))
@@ -444,6 +448,11 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
     alEntrarOtra: (fn: () => void) => {
       alEntrarOtra.add(fn)
       return () => void alEntrarOtra.delete(fn)
+    },
+    /** Se guardó: qué, tal cual se mandó, y cuándo se tocó «Guardar». */
+    alGuardarse: (fn: (que: string, desde: number) => void) => {
+      alGuardarse.add(fn)
+      return () => void alGuardarse.delete(fn)
     },
     /** En qué quedó todo lo que estuvo en duda o tardó, menos el rechazo que llega pronto: ése lo dice su pantalla (`tardio`). */
     alSaberse: (fn: (d: Desenlace) => void) => {

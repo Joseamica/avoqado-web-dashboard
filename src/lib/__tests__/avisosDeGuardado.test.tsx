@@ -19,11 +19,13 @@ const m = vi.hoisted(() => ({
   falla: (_mensaje: string) => undefined as void,
   sabe: (_d: Desenlace) => undefined as void,
   entraOtra: () => undefined as void,
+  guarda: (_que: string, _desde: number) => undefined as void,
 }))
 vi.mock('@/api', () => ({
   guardados: {
     alFallar: (fn: typeof m.falla) => void (m.falla = fn),
     alEntrarOtra: (fn: typeof m.entraOtra) => void (m.entraOtra = fn),
+    alGuardarse: (fn: typeof m.guarda) => void (m.guarda = fn),
     subscribe: (fn: typeof m.cambia) => void (m.cambia = fn),
     estado: () => ({ tarda: m.tarda, pendiente: false }),
     alSaberse: (fn: typeof m.sabe) => void (m.sabe = fn),
@@ -302,6 +304,43 @@ describe('una pantalla lo estaba esperando', () => {
     for (const numero of ['a', 'b', 'c']) await saberse({ tipo: 'cerrado', enPantalla: 'pronto', numero })
     await pasan(1000)
     expect(avisos()).toEqual([expect.stringMatching(/^3 cambios no llegaron/)])
+  })
+
+  // Visto en el navegador (casos 6 y 14 de d9.mjs): salía «creado» junto a «Tu cambio no llegó».
+  it('lo guardó otra vez, igual: ese «no llegó» se quita solo; el de otro cambio, no', async () => {
+    await saberse(
+      { tipo: 'cerrado', enPantalla: 'tarde', numero: 'a', que: 'post /x {"n":"A"}' },
+      { tipo: 'cerrado', enPantalla: 'tarde', numero: 'b', que: 'post /x {"n":"B"}', desde: desde + 60_000 },
+    )
+    act(() => m.guarda('post /x {"n":"C"}', Date.now()))
+    expect(avisos()).toEqual([expect.stringMatching(/^2 cambios no llegaron/)])
+    act(() => m.guarda('post /x {"n":"A"}', Date.now()))
+    await pasan(1000)
+    expect(avisos()).toEqual([expect.stringMatching(/^Tu cambio no llegó \(0?3:43/)])
+  })
+
+  it('🔴 dos +10 a propósito que no llegaron: guardar uno quita uno', async () => {
+    const mas10 = { tipo: 'cerrado', enPantalla: 'tarde', que: 'post /puntos +10' }
+    await saberse({ ...mas10, numero: 'a' }, { ...mas10, numero: 'b' })
+    act(() => m.guarda('post /puntos +10', Date.now()))
+    await pasan(1000)
+    expect(avisos()).toEqual([expect.stringMatching(/^Tu cambio no llegó/)])
+  })
+
+  it('🔴 el otro +10 ya lo había tocado antes de saber que éste no llegó: el aviso sigue', async () => {
+    const toco = Date.now()
+    await pasan(200)
+    await saberse({ tipo: 'cerrado', enPantalla: 'tarde', que: 'post /puntos +10' })
+    act(() => m.guarda('post /puntos +10', toco))
+    await pasan(1000)
+    expect(avisos()).toEqual([expect.stringMatching(/^Tu cambio no llegó/)])
+  })
+
+  it('🔴 uno no llegó, se guardó otra vez y luego otro no llegó: no son dos', async () => {
+    await saberse({ tipo: 'cerrado', enPantalla: 'pronto', numero: 'a', que: 'put /a 1' })
+    act(() => m.guarda('put /a 1', Date.now()))
+    await saberse({ tipo: 'cerrado', enPantalla: 'pronto', numero: 'b', que: 'put /b 1' })
+    expect(avisos()).toEqual([])
   })
 
   it('no se sabe: se queda siempre, aunque haya sido pronto', async () => {
