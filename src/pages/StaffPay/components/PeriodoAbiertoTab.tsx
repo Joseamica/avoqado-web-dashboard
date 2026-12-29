@@ -5,6 +5,7 @@ import { AlertTriangle, ChevronLeft, ChevronRight, Info, Loader2, Lock, Plus } f
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Actualizando } from '@/components/AvisoDeCarga'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useVenueDateTime } from '@/utils/datetime'
@@ -34,11 +35,14 @@ export function PeriodoAbiertoTab({
   activa,
   fecha,
   etiqueta,
+  vieja: listaVieja,
   onYaCerrado,
 }: {
   activa: boolean
   fecha?: string
   etiqueta?: string
+  /** La lista de periodos es de antes de guardar: éste quizá ya se cerró. */
+  vieja?: boolean
   /** El reporte llegó CERRADO (otro usuario lo cerró): el padre refresca la lista y cambia a la vista cerrada. */
   onYaCerrado?: () => void
 }) {
@@ -59,6 +63,8 @@ export function PeriodoAbiertoTab({
   const { data, isLoading, error, refetch } = reportQuery
   // Sin internet la consulta se pausa sin marcar error: sin esto, esqueleto para siempre.
   const isError = falloDeCarga(reportQuery)
+  // Recién guardado un ajuste o un cierre, lo que se ve es de antes: no se empieza nada desde ahí hasta que se relee (hz:fefe1a4f:D4).
+  const vieja = listaVieja || reportQuery.vieja
 
   useEffect(() => {
     if (data && sede === undefined) setSedesConocidas(data.venueIds)
@@ -146,6 +152,7 @@ export function PeriodoAbiertoTab({
 
   return (
     <div className="space-y-4" data-tour="staffpay-period">
+      {!listaVieja && <Actualizando query={reportQuery} flotante />}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           {/* Ancla del foco: a donde vuelve al cerrar un modal cuyo botón ya no existe (QA defecto 12). */}
@@ -301,6 +308,7 @@ export function PeriodoAbiertoTab({
                       variant="ghost"
                       size="sm"
                       className="cursor-pointer"
+                      disabled={vieja}
                       onClick={() => setPersona({ staffId: p.staffId, staffName: nombre(p.staffName), clases: p.clases, total: p.total })}
                     >
                       {t('period.detail')}
@@ -347,6 +355,7 @@ export function PeriodoAbiertoTab({
                 variant="outline"
                 size="sm"
                 className="cursor-pointer"
+                disabled={vieja}
                 onClick={() => setAjusteAbierto(true)}
                 data-tour="staffpay-period-adjust"
               >
@@ -359,7 +368,7 @@ export function PeriodoAbiertoTab({
                   {t('period.closePartial')}
                 </p>
               ) : terminado ? (
-                <Button size="sm" className="cursor-pointer" onClick={() => setCerrarAbierto(true)} data-tour="staffpay-period-close">
+                <Button size="sm" className="cursor-pointer" disabled={vieja} onClick={() => setCerrarAbierto(true)} data-tour="staffpay-period-close">
                   <Lock className="mr-1 h-3.5 w-3.5" />
                   {t('period.close')}
                 </Button>

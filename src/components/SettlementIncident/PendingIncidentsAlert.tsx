@@ -14,6 +14,7 @@ import { useVenueDateTime } from '@/utils/datetime'
 import { getIntlLocale } from '@/utils/i18n-locale'
 import { useToast } from '@/hooks/use-toast'
 import { cn } from '@/lib/utils'
+import { motivoParaAviso } from '@/utils/apiError'
 
 interface PendingIncidentsAlertProps {
   venueId: string
@@ -65,7 +66,7 @@ export function PendingIncidentsAlert({ venueId }: PendingIncidentsAlertProps) {
     onError: (error: any) => {
       toast({
         title: t('bulkConfirm.error'),
-        description: error.message || t('common:error.unexpected'),
+        description: motivoParaAviso(error, t('common:error.unexpected')),
         variant: 'destructive',
       })
     },

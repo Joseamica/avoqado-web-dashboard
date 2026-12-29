@@ -23,6 +23,10 @@ import { Icons } from '@/components/icons'
 import { setupService } from '@/services/setup.service'
 import { leerLigaDelPlan } from '@/lib/ligaDelPlan'
 import { useToast } from '@/hooks/use-toast'
+import { useAuth } from '@/context/AuthContext'
+import { StaffRole } from '@/types'
+import type { AuthStatusResponse } from '@/services/auth.service'
+import { readTrialWelcome, saveTrialWelcome, trialWelcomeKey } from '@/lib/trialWelcome'
 import { track } from '@/lib/posthog'
 import { LEGAL_DOCS_VERSION } from '@/config/legal'
 import { capturarAtribucion, leerAtribucion } from '@/lib/acquisition'
@@ -69,6 +73,7 @@ function aplanarV2(raw: unknown): Partial<SetupData> {
 export default function ShortSetupWizard({ organizationId }: ShortSetupWizardProps) {
   const { t, i18n } = useTranslation('setup')
   const navigate = useNavigate()
+  const { user, getVenueBasePath, getVenueDefaultPage } = useAuth()
   const queryClient = useQueryClient()
   const { toast } = useToast()
 
@@ -81,13 +86,15 @@ export default function ShortSetupWizard({ organizationId }: ShortSetupWizardPro
   // Planes editables (b2-r3 #3): la prueba sin tarjeta terminó antes de cerrar el alta; el cierre lo dice.
   const [pruebaTerminada, setPruebaTerminada] = useState<string | null>(null)
 
+  const liga = organizationId ? leerLigaDelPlan(organizationId) : null
+  const progressKey = useMemo(() => ['onboarding-progress', organizationId, liga], [organizationId, liga])
   const {
     data: progressData,
     isLoading,
     refetch,
   } = useQuery({
     // Planes libres D2: la liga va en la llave (Codex D2 plan r1 #7) y la reclama esta alta (r2 #5).
-    queryKey: ['onboarding-progress', organizationId, organizationId ? leerLigaDelPlan(organizationId) : null],
+    queryKey: progressKey,
     queryFn: async () => {
       const response = await setupService.getProgress(organizationId, leerLigaDelPlan(organizationId))
       return response.data
@@ -193,14 +200,42 @@ export default function ShortSetupWizard({ organizationId }: ShortSetupWizardPro
     [avisarFallo, pantalla, refetch],
   )
 
+  const tarjetaQueCobrara = modalidadDirecta?.tarjeta ? modalidadDirecta.tarjeta.valor : planActivation?.tarjetaQueCobrara
+  const terminada = !!pruebaTerminada || !!planGuardado?.pruebaSinTarjetaTerminada
+
   const terminar = useCallback(async () => {
     setGuardando(true)
     setErrorFinal(null)
     try {
-      await setupService.completeSetup(organizationId, i18n.language?.startsWith('en') ? 'en' : 'es')
+      const { data: cierre } = await setupService.completeSetup(organizationId, i18n.language?.startsWith('en') ? 'en' : 'es')
       track('setup_completed', { flow: 'short', signup_org_id: organizationId })
+      const prevUpdates = queryClient.getQueryState(['status'])?.dataUpdateCount ?? 0
       await queryClient.refetchQueries({ queryKey: ['status'], type: 'active' })
-      navigate('/', { replace: true })
+      // Un refresco pausado, inactivo o fallido conserva la sesión vieja en caché. En ese caso decide la ruta habitual.
+      const status = queryClient.getQueryState<AuthStatusResponse>(['status'])
+      const session =
+        status?.status === 'success' && status.fetchStatus === 'idle' && status.dataUpdateCount > prevUpdates && status.data?.authenticated
+          ? status.data.user
+          : null
+      // La lectura de la tarjeta puede terminar mientras se cierra el alta o se renueva la sesión.
+      const actual = queryClient.getQueryData<{ progress?: typeof progress }>(progressKey)?.progress ?? progress
+      const sucursal = cierre?.venue?.id ?? actual?.venueId ?? venueId
+      const sinTarjeta =
+        cierre?.sinTarjeta ?? (!cierre?.trialModality && (modalidadDirecta?.sinTarjeta ?? actual?.planActivation?.sinTarjeta))
+      const tarjetaPrevia = actual?.planActivation?.tarjetaQueCobrara ?? tarjetaQueCobrara
+      const tarjeta = cierre?.tarjetaQueCobrara === undefined ? tarjetaPrevia : cierre.tarjetaQueCobrara
+      const local = actual?.pruebaLocal
+      const elegible =
+        !terminada &&
+        !actual?.v2SetupData?.plan?.pruebaSinTarjetaTerminada &&
+        (local ? local.conTarjeta === false : sinTarjeta === true && !tarjeta)
+      const bienvenida = elegible ? trialWelcomeKey(user?.id, sucursal) : null
+      if (bienvenida && !readTrialWelcome(bienvenida)) saveTrialWelcome(bienvenida, 'new')
+      const venue =
+        bienvenida && session && session.id === user?.id && session.venues?.length > 1
+          ? session.venues.find(v => v.id === sucursal && v.role === StaffRole.OWNER)
+          : undefined
+      navigate(venue ? getVenueBasePath(venue) + '/' + getVenueDefaultPage(venue) : '/', { replace: true })
     } catch (error) {
       const mensaje =
         (error as { response?: { data?: { message?: string } } })?.response?.data?.message ??
@@ -209,7 +244,22 @@ export default function ShortSetupWizard({ organizationId }: ShortSetupWizardPro
     } finally {
       setGuardando(false)
     }
-  }, [i18n.language, navigate, organizationId, queryClient, t])
+  }, [
+    getVenueBasePath,
+    getVenueDefaultPage,
+    i18n.language,
+    navigate,
+    organizationId,
+    modalidadDirecta?.sinTarjeta,
+    progress,
+    progressKey,
+    queryClient,
+    t,
+    tarjetaQueCobrara,
+    terminada,
+    user?.id,
+    venueId,
+  ])
 
   if (isLoading || pantalla === null) {
     return (
@@ -327,7 +377,7 @@ export default function ShortSetupWizard({ organizationId }: ShortSetupWizardPro
             trialEndsAt={modalidadDirecta?.trialEndsAt ?? progress?.planActivation?.trialEndsAt ?? undefined}
             // Planes editables (b2-r8 #9, b2-r9 #7): de la respuesta del cobro o, tras recargar o perder el 200, de `progress`.
             sinTarjeta={pruebaSinTarjeta}
-            tarjetaQueCobrara={modalidadDirecta?.tarjeta ? modalidadDirecta.tarjeta.valor : planActivation?.tarjetaQueCobrara}
+            tarjetaQueCobrara={tarjetaQueCobrara}
             noHabraCobro={modalidadDirecta?.noHabraCobro ?? planActivation?.noHabraCobro ?? undefined}
             planName={nombreDelPlan(planFinal)}
             // Planes libres D2 (r2 #2): la prueba local que concedió el SERVIDOR, también tras recargar.

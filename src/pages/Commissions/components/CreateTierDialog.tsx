@@ -5,6 +5,7 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import { useCreateCommissionTier, useUpdateCommissionTier } from '@/hooks/useCommissions'
 import type { CommissionTier, TierPeriod, TierType, ThresholdType } from '@/types/commission'
@@ -14,7 +15,7 @@ import { useEffect } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
-import { useEnvioUnico, type Paso } from '../envioUnico'
+import { noSeSupo, type Paso, useEnvioUnico } from '../envioUnico'
 
 const tierTypes: TierType[] = ['BY_QUANTITY', 'BY_AMOUNT']
 const tierPeriods: TierPeriod[] = ['DAILY', 'WEEKLY', 'BIWEEKLY', 'MONTHLY', 'QUARTERLY', 'YEARLY']
@@ -92,6 +93,7 @@ export default function CreateTierDialog({ open, onOpenChange, configId, tier, n
     try {
       await envio.enviar(`nivel:${configId}:${tier?.id ?? ''}:${JSON.stringify(data)}`, paso => guardar(data, paso))
     } catch (error: any) {
+      if (noSeSupo(error)) return void toast({ title: t('errors.uncertainTitle'), description: t('errors.uncertain'), variant: 'destructive' })
       toast({
         title: isEditing ? t('errors.updateError') : t('errors.createError'),
         description: error.response?.data?.message || tCommon('common.error'),
@@ -137,6 +139,7 @@ export default function CreateTierDialog({ open, onOpenChange, configId, tier, n
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[500px]">
+        <NoCerrarMientras guarda={isPending} />
         <DialogHeader>
           <DialogTitle>{isEditing ? t('tiers.edit') : t('tiers.create')}</DialogTitle>
           <DialogDescription>{isEditing ? t('tiers.editDescription') : t('tiers.createDescription')}</DialogDescription>

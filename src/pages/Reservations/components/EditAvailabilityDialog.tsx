@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/dialog'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { TimePicker } from '@/components/ui/time-picker'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { falloDeCarga } from '@/lib/falloDeCarga'
@@ -237,6 +238,7 @@ export function EditAvailabilityDialog({ open, onOpenChange }: EditAvailabilityD
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent className="flex max-h-[90dvh] flex-col sm:max-w-lg">
+				<NoCerrarMientras guarda={saveMutation.isPending} />
 				<DialogHeader>
 					<DialogTitle>{t('availability.title', { defaultValue: 'Editar disponibilidad' })}</DialogTitle>
 				</DialogHeader>

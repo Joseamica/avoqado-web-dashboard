@@ -14,6 +14,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { FeatureGate } from '@/components/billing/FeatureGate'
 import { AccountingErrorState } from '@/components/accounting/AccountingErrorState'
 import { useAccess } from '@/hooks/use-access'
@@ -239,6 +240,7 @@ function MarkPaidDialog({ expense, pending, onClose, onConfirm }: { expense: Exp
   return (
     <Dialog open onOpenChange={o => !o && onClose()}>
       <DialogContent className="sm:max-w-sm">
+        <NoCerrarMientras guarda={pending} />
         <DialogHeader>
           <DialogTitle>{t('expenses.markPaidTitle')}</DialogTitle>
         </DialogHeader>

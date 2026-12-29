@@ -9,6 +9,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { Loader2, CreditCard } from 'lucide-react'
 import { useToast } from '@/hooks/use-toast'
 import { useQuery } from '@tanstack/react-query'
@@ -73,6 +74,7 @@ export const OrgTerminalMerchantDialog: React.FC<OrgTerminalMerchantDialogProps>
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[500px] bg-background">
+        <NoCerrarMientras guarda={loading} />
         <DialogHeader>
           <div className="flex items-center gap-2">
             <CreditCard className="h-5 w-5 text-primary" />

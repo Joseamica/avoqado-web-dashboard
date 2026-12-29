@@ -18,6 +18,7 @@ import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { Button } from '@/components/ui/button'
 import { ColorPicker } from '@/components/ui/color-picker'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useAccess } from '@/hooks/use-access'
@@ -131,7 +132,7 @@ export function EditBrandIdentityModal({ open, onClose }: EditBrandIdentityModal
   const headerActions =
     step === 1 ? (
       <>
-        <Button variant="secondary" onClick={onClose} className="rounded-full">
+        <Button variant="secondary" onClick={onClose} className="rounded-full" disabled={saveMutation.isPending}>
           {t('onlineBooking.brandIdentity.skip')}
         </Button>
         <Button onClick={() => setStep(2)} disabled={!lecturaLista} className="rounded-full">
@@ -177,6 +178,7 @@ export function EditBrandIdentityModal({ open, onClose }: EditBrandIdentityModal
       actions={headerActions}
       contentClassName={step === 2 ? 'bg-muted/30' : ''}
     >
+      <NoCerrarMientras guarda={saveMutation.isPending} />
       {(!lecturaLista || falloDeCarga(venueQuery)) && (
         <div className="mx-auto max-w-2xl px-4 pt-6">
           <AvisoDeCarga query={venueQuery} hayDatos={lecturaLista} />

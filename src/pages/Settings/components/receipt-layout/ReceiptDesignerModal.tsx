@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useIsMobile } from '@/hooks/use-mobile'
 import {
@@ -355,6 +356,7 @@ export function ReceiptDesignerModal({
           </div>
         }
       >
+        <NoCerrarMientras guarda={guardar.isPending} />
         {esMovil ? (
           /* Teléfono: el papel pasa a una pestaña. Se ADAPTA, no se amputa. */
           <Tabs defaultValue="bloques" className="flex h-full flex-col">

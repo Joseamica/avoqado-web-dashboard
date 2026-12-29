@@ -30,7 +30,7 @@ export function LocationDialog({ entry, type, open, onClose }: LocationDialogPro
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-sm p-0 overflow-hidden">
+      <DialogContent className="max-w-sm p-0 overflow-x-hidden">
         {/* Header */}
         <div className="flex items-center gap-2 px-4 py-3 border-b border-border/50 bg-card">
           <MapPin className="w-4 h-4 text-primary" />

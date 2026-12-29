@@ -499,11 +499,6 @@ const InviteTeamMemberForm = forwardRef<InviteTeamMemberFormRef, InviteTeamMembe
       },
     })
 
-    // Notify parent of loading changes
-    useEffect(() => {
-      onLoadingChange?.(inviteMutation.isPending)
-    }, [inviteMutation.isPending, onLoadingChange])
-
     const resendInvitationMutation = useMutation({
       mutationFn: (invitationId: string) => teamService.resendInvitation(venueId, invitationId),
       onSuccess: () => {
@@ -528,6 +523,13 @@ const InviteTeamMemberForm = forwardRef<InviteTeamMemberFormRef, InviteTeamMembe
         setShowResendDialog(false)
       },
     })
+
+    // Notify parent of loading changes. Reenviar la pendiente también cierra la ventana al contestar.
+    const [buscandoPendiente, setBuscandoPendiente] = useState(false)
+    const ocupado = inviteMutation.isPending || buscandoPendiente || resendInvitationMutation.isPending
+    useEffect(() => {
+      onLoadingChange?.(ocupado)
+    }, [ocupado, onLoadingChange])
 
     const onSubmit = (data: InviteTeamMemberFormData) => {
       if (enviandoRef.current) return
@@ -604,6 +606,7 @@ const InviteTeamMemberForm = forwardRef<InviteTeamMemberFormRef, InviteTeamMembe
       if (pendingInvitationIdRef.current) {
         resendInvitationMutation.mutate(pendingInvitationIdRef.current)
       } else {
+        setBuscandoPendiente(true)
         try {
           const response = await teamService.getPendingInvitations(venueId)
           const email = pendingResendEmail || getValues('email')
@@ -626,6 +629,8 @@ const InviteTeamMemberForm = forwardRef<InviteTeamMemberFormRef, InviteTeamMembe
             variant: 'destructive',
           })
           setShowResendDialog(false)
+        } finally {
+          setBuscandoPendiente(false)
         }
       }
     }

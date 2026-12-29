@@ -23,7 +23,7 @@ import { AlertTriangle, ChevronDown, ChevronLeft, ChevronRight, ScrollText, Sear
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { iconFor, TONE_STYLES } from './activity-log/actionDisplay'
-import { accionesQueSeLlaman, actionLabel, actionTone, dateFilterToRange, formatEntityId, groupByDay, toDetailRows, detailValueWithPeopleOf } from './activity-log/formatActivity'
+import { accionesQueSeLlaman, actionLabel, actionTone, dateFilterToRange, formatEntityId, groupByDay, toDetailRows, detailValueWithPeopleOf, quienLoHizo } from './activity-log/formatActivity'
 
 // ── Pantalla ──────────────────────────────────────────────────────────────────
 
@@ -308,7 +308,7 @@ function ActivityRow({ log, personas }: { log: VenueActivityLogEntry; personas?:
   const entityId = formatEntityId(log.entityId)
   const entityLabel = log.entity ? t(`activityLog.entities.${log.entity}`, { defaultValue: log.entity }) : null
 
-  const who = log.staff ? `${log.staff.firstName} ${log.staff.lastName}`.trim() : null
+  const who = quienLoHizo(log)
 
   const detailRows = useMemo(
     () =>

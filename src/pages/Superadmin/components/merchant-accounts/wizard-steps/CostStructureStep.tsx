@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo } from 'react'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useQuery } from '@tanstack/react-query'
@@ -9,6 +10,7 @@ import {
   Loader2,
 } from 'lucide-react'
 import type { WizardState, CostStructureData } from '../PaymentSetupWizard'
+import { costoDe, vigente } from '../wizardDatos'
 
 interface CostStructureStepProps {
   state: WizardState
@@ -112,37 +114,31 @@ function MerchantCostCard({
   alCargar?: (merchantId: string, data: CostStructureData) => void
 }) {
   // Fetch existing cost structures for this merchant
-  const { data: existingCosts = [], isLoading: costsLoading } = useQuery({
+  const {
+    data: existingCosts = [],
+    isLoading: costsLoading,
+    isError: sinLeer,
+    refetch,
+  } = useQuery({
     queryKey: ['cost-structures', merchantId],
-    queryFn: () => paymentProviderAPI.getProviderCostStructures({ merchantAccountId: merchantId, active: true }),
+    queryFn: () => paymentProviderAPI.getProviderCostStructures({ merchantAccountId: merchantId, active: true, includeScheduled: true }),
     enabled: !!merchantId,
+    gcTime: 0, // al reabrir el asistente nunca se llena con una lectura vieja (Codex r5 #2)
   })
 
-  const hasExisting = existingCosts.length > 0
+  // El que rige hoy; uno programado para después no es el costo de hoy (na86e4ce).
+  const existing = vigente(existingCosts)
+  const hasExisting = !!existing
+  const programado = existingCosts.find(c => Date.parse(c.effectiveFrom) > Date.now())
   const currentData = state.costStructures[merchantId]
 
   // Initialize with existing data if available
   useEffect(() => {
-    if (costsLoading) return
-    if (hasExisting) {
-      const existing = existingCosts[0]
-      const round4 = (n: number) => Math.round(n * 10000) / 10000
+    if (costsLoading || sinLeer) return
+    if (existing) {
       // Only skip if already loaded from this same existing record
       if (currentData?.mode === 'existing' && currentData?.existingId === existing.id) return
-      const data: CostStructureData = {
-        mode: 'existing',
-        existingId: existing.id,
-        debitRate: round4(Number(existing.debitRate) * 100),
-        creditRate: round4(Number(existing.creditRate) * 100),
-        amexRate: round4(Number(existing.amexRate) * 100),
-        internationalRate: round4(Number(existing.internationalRate) * 100),
-        // Hidrata el flag desde la estructura cargada (null/true = no
-        // marcado; false = marcado).
-        includesTax: (existing as any).includesTax ?? null,
-        taxRate: (existing as any).taxRate != null ? Number((existing as any).taxRate) : undefined,
-        fixedCostPerTransaction: Number(existing.fixedCostPerTransaction || 0),
-        monthlyFee: Number(existing.monthlyFee || 0),
-      }
+      const data = costoDe(existing)
       dispatch({ type: 'SET_COST_STRUCTURE', merchantId, data })
       alCargar?.(merchantId, data)
     } else if (!currentData) {
@@ -162,7 +158,7 @@ function MerchantCostCard({
         },
       })
     }
-  }, [costsLoading, hasExisting, existingCosts, merchantId, dispatch]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [costsLoading, sinLeer, hasExisting, existingCosts, merchantId, dispatch]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleRateChange = (field: keyof CostStructureData, value: string) => {
     const numValue = value === '' ? 0 : parseFloat(value)
@@ -222,8 +218,24 @@ function MerchantCostCard({
         <div className="flex items-center justify-center py-8">
           <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
         </div>
+      ) : sinLeer && !currentData ? (
+        // Vacía parecería «sin costo», y capturar una tasa reemplazaría a las que sí tiene.
+        <div className="flex items-center justify-between gap-4 text-sm text-muted-foreground">
+          <p>No pudimos leer el costo de esta cuenta. «Guardar» no lo va a cambiar.</p>
+          <Button variant="outline" size="sm" onClick={() => refetch()}>
+            Reintentar
+          </Button>
+        </div>
       ) : (
         <div className="space-y-4">
+          {programado && (
+            <p className="text-xs text-amber-600 dark:text-amber-400">
+              Hay un costo programado que empieza el{' '}
+              {/* «Vigente desde» es un día que se elige y se guarda a medianoche UTC: en hora de México saldría el día anterior. */}
+              {new Date(programado.effectiveFrom).toLocaleDateString('es-MX', { dateStyle: 'long', timeZone: 'UTC' })}.{' '}
+              {hasExisting ? 'Aquí ves el de hoy.' : 'Hoy no rige ninguno.'}
+            </p>
+          )}
           {/* Rate inputs */}
           <div className="grid grid-cols-2 gap-4">
             {RATE_FIELDS.map(field => (

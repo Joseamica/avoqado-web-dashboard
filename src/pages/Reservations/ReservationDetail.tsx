@@ -42,6 +42,7 @@ import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Textarea } from '@/components/ui/textarea'
 import { ToastAction } from '@/components/ui/toast'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useBreadcrumb } from '@/context/BreadcrumbContext'
 import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
@@ -73,6 +74,7 @@ import { PreguntaDelAnticipo } from './components/PreguntaDelAnticipo'
 import { ReservationStatusBadge } from './components/ReservationStatusBadge'
 import { NoShowPendingBanner, UndoNoShowButton } from './components/UndoNoShow'
 import { claveDeCambio, claveDelAnticipo } from './useAccionDelAnticipo'
+import { motivoParaAviso } from '@/utils/apiError'
 
 /**
  * hz:ea4f509b:D2 (Codex r12 #4): la ruta `:reservationId` reusa el componente al pasar de una ficha a otra. Con `key` cada reserva es
@@ -443,7 +445,7 @@ function FichaDeReserva() {
       // same defensive shape detection as CreateReservation. See
       // avoqado-server `dashboard/reservation.dashboard.service.ts:886`.
       if (error?.mensajeLocal) {
-        toast({ title: tCommon('error'), description: error.message, variant: 'destructive' })
+        toast({ title: tCommon('error'), description: motivoParaAviso(error), variant: 'destructive' })
         return
       }
       if (esRespuestaDudosa(error)) return quedoEnDuda(reservationId!)
@@ -1093,7 +1095,7 @@ function FichaDeReserva() {
               {t('undoCheckIn.description')}
               {(deshacerLlegadaDe ?? reservation).depositStatus === 'PAID' &&
                 !(deshacerLlegadaDe ?? reservation).refundStatus &&
-                ` ${t('undoCheckIn.depositKept', palabraDelDeposito(t, deshacerLlegadaDe ?? reservation))}`}
+                ` ${t((deshacerLlegadaDe ?? reservation).depositPaidWith ? 'undoCheckIn.depositKeptAtRegister' : 'undoCheckIn.depositKept', palabraDelDeposito(t, deshacerLlegadaDe ?? reservation))}`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -1137,6 +1139,7 @@ function FichaDeReserva() {
           </Button>
         }
       >
+        <NoCerrarMientras guarda={rescheduleMutation.isPending} />
         <div className="max-w-2xl mx-auto p-6 space-y-6">
           <div className="space-y-2">
             <Label>{t('detail.reschedule.newStartTime')}</Label>

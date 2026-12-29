@@ -41,6 +41,8 @@ import { useToast } from '@/hooks/use-toast'
 import { useAuth } from '@/context/AuthContext'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { detalleNoCargo } from '@/lib/falloDeCarga'
+import { useConVieja } from '@/lib/lecturaVieja'
+import { leerConPlazoTotal } from '@/lib/reintentoSinPermiso'
 import { useBreadcrumb } from '@/context/BreadcrumbContext'
 import { useRoleConfig } from '@/hooks/use-role-config'
 import { StaffRole } from '@/types'
@@ -110,11 +112,16 @@ export default function TeamId() {
   const isSuperadmin = staffInfo?.role === StaffRole.SUPERADMIN
   const locale = getIntlLocale(i18n.language)
 
-  const memberQuery = useQuery({
-    queryKey: ['team-member', venueId, memberId],
-    queryFn: () => teamService.getTeamMember(venueId, memberId!),
-    enabled: !!memberId,
-  })
+  const memberKey = ['team-member', venueId, memberId]
+  const memberQuery = useConVieja(
+    useQuery({
+      queryKey: memberKey,
+      queryFn: leerConPlazoTotal(c => teamService.getTeamMember(venueId, memberId!, c)),
+      enabled: !!memberId,
+      retry: false, // los reintentos y el tope de 30 s son de `leerConPlazoTotal`
+    }),
+    memberKey,
+  )
   const { data: memberDetails, isLoading } = memberQuery
 
   // Deactivation impact: only fetched while the remove dialog is open — it's a
@@ -736,6 +743,7 @@ export default function TeamId() {
             <PuestoYPagoTab
               staffId={memberDetails.staffId}
               vigentes={memberDetails.currentAssignments ?? []}
+              lectura={memberQuery}
               sede={memberDetails.venue.name}
               rolActual={memberDetails.role}
               onCambiarRol={canEdit && can('teams:update') ? () => setShowEditDialog(true) : undefined}

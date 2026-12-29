@@ -9,6 +9,7 @@ import { getConnectionStatus, subscribeToConnection } from '@/api'
  * Shows at top of page when:
  * - Browser is offline (no internet)
  * - Server is unreachable (API calls failing)
+ * Si queda un guardado por confirmar (hz:dffff673:D9), dice qué va a pasar y no ofrece «Reintentar», que recarga la página.
  * Auto-hides when connection is restored
  * Sets --offline-banner-height CSS variable for layout adjustment
  *
@@ -77,13 +78,17 @@ export function OfflineBanner() {
             <ServerCrash className="h-4 w-4 text-destructive-foreground" />
           )}
           <span className="font-medium">{isOffline ? t('errors.offline') : t('errors.serverUnavailable')}</span>
-          <span className="opacity-90 hidden sm:inline">
-            {isOffline ? t('errors.offlineDescription') : t('errors.serverUnavailableDescription')}
-          </span>
+          {status.pendiente ? (
+            <span>{t('guardado.pendiente')}</span>
+          ) : (
+            <span className="opacity-90 hidden sm:inline">
+              {isOffline ? t('errors.offlineDescription') : t('errors.serverUnavailableDescription')}
+            </span>
+          )}
         </div>
         {/* Reloading the signup page loses the password and consent; reloading an invitation that was just accepted says it was
             already used. Retry from the form itself. */}
-        {!/^\/(signup|invite\/[^/]+)\/?$/.test(window.location.pathname) && (
+        {!status.pendiente && !/^\/(signup|invite\/[^/]+)\/?$/.test(window.location.pathname) && (
           <Button
             variant="ghost"
             size="sm"

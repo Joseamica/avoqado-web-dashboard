@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowDown, CheckCircle2, Circle } from 'lucide-react'
-import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { Actualizando, AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -186,6 +186,7 @@ export function TablaDePagosTab() {
 
       {/* 2. Quién es qué */}
       <section className="rounded-lg border border-input p-4 space-y-3">
+        <Actualizando query={qAsignaciones} flotante />
         <h3 className="font-semibold">{t('who.title')}</h3>
         <AvisoDeCarga query={qEquipo} hayDatos={qEquipo.data !== undefined} />
         {faltaParaQuien.length > 0 ? (
@@ -205,7 +206,7 @@ export function TablaDePagosTab() {
                   <Select
                     value={nivelDe(m.staffId)?.payLevelId ?? ''}
                     onValueChange={payLevelId => pedirAsignacion(m.staffId, `${m.firstName} ${m.lastName}`.trim(), payLevelId)}
-                    disabled={activos.length === 0 || !permisoNiveles.puede}
+                    disabled={activos.length === 0 || !permisoNiveles.puede || qAsignaciones.vieja}
                   >
                     <SelectTrigger className="w-48 cursor-pointer" aria-label={`${m.firstName} ${m.lastName}`}>
                       <SelectValue placeholder={t('who.noLevel')} />
@@ -234,6 +235,7 @@ export function TablaDePagosTab() {
 
       {/* 3. Cuadrícula */}
       <section className="rounded-lg border border-input p-4 space-y-4">
+        <Actualizando query={qTablas} flotante />
         <h3 className="font-semibold">{t('grid.title')}</h3>
 
         {faltaParaCuadricula && !falloDeCarga(faltaParaCuadricula) && <Skeleton className="h-64 w-full" />}
@@ -282,113 +284,116 @@ export function TablaDePagosTab() {
               </span>
             </div>
 
-            <fieldset className="space-y-2">
-              <legend className="text-sm font-medium">{t('grid.countMode')}</legend>
-              <label className="flex cursor-pointer items-start gap-2 text-sm">
-                <input
-                  type="radio"
-                  name="staffpay-count-mode"
-                  aria-label={t('grid.booked')}
-                  checked={modo === 'BOOKED'}
-                  onChange={() => setModo('BOOKED')}
-                  className="mt-1 cursor-pointer"
-                />
-                <span>{t('grid.booked')} <span className="block text-muted-foreground">{t('grid.bookedHelp')}</span></span>
-              </label>
-              <label className="flex cursor-pointer items-start gap-2 text-sm">
-                <input
-                  type="radio"
-                  name="staffpay-count-mode"
-                  aria-label={t('grid.attended')}
-                  checked={modo === 'ATTENDED'}
-                  onChange={() => setModo('ATTENDED')}
-                  className="mt-1 cursor-pointer"
-                />
-                <span>{t('grid.attended')} <span className="block text-muted-foreground">{t('grid.attendedHelp')}</span></span>
-              </label>
-            </fieldset>
+            {/* Recién publicada, lo que se ve es la de antes: apagada (sin borrar lo escrito) hasta que llega la nueva (hz:fefe1a4f:D4). */}
+            <fieldset disabled={qTablas.vieja} className="min-w-0 space-y-4">
+              <fieldset className="space-y-2">
+                <legend className="text-sm font-medium">{t('grid.countMode')}</legend>
+                <label className="flex cursor-pointer items-start gap-2 text-sm">
+                  <input
+                    type="radio"
+                    name="staffpay-count-mode"
+                    aria-label={t('grid.booked')}
+                    checked={modo === 'BOOKED'}
+                    onChange={() => setModo('BOOKED')}
+                    className="mt-1 cursor-pointer"
+                  />
+                  <span>{t('grid.booked')} <span className="block text-muted-foreground">{t('grid.bookedHelp')}</span></span>
+                </label>
+                <label className="flex cursor-pointer items-start gap-2 text-sm">
+                  <input
+                    type="radio"
+                    name="staffpay-count-mode"
+                    aria-label={t('grid.attended')}
+                    checked={modo === 'ATTENDED'}
+                    onChange={() => setModo('ATTENDED')}
+                    className="mt-1 cursor-pointer"
+                  />
+                  <span>{t('grid.attended')} <span className="block text-muted-foreground">{t('grid.attendedHelp')}</span></span>
+                </label>
+              </fieldset>
 
-            <ReglasDeClase
-              reglas={reglas}
-              errores={reglasDichas}
-              onChange={setReglas}
-              onTocar={campo => setTocados(prev => new Set(prev).add(campo))}
-            />
-
-            <div className="flex flex-wrap items-center gap-2 text-sm">
-              <Label htmlFor="staffpay-techo">{t('grid.ceiling')}</Label>
-              <Input
-                id="staffpay-techo"
-                type="number"
-                min={0}
-                max={TECHO_MAX}
-                className="w-24"
-                value={techoTexto ?? ''}
-                onChange={e => cambiarTecho(e.target.value)}
-                aria-invalid={techoInvalido}
+              <ReglasDeClase
+                reglas={reglas}
+                errores={reglasDichas}
+                onChange={setReglas}
+                onTocar={campo => setTocados(prev => new Set(prev).add(campo))}
               />
-              {techoInvalido && <span className="text-destructive">{t('grid.ceilingInvalid', { max: TECHO_MAX })}</span>}
-              {faltan > 0 && <span className="text-amber-600 dark:text-amber-400">{t('grid.missingCount', { count: faltan })}</span>}
-            </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-border">
-                    <th className="text-left py-2">{t('grid.row')}</th>
-                    {activos.map(n => <th key={n.id} className="text-right py-2">{n.name}</th>)}
-                  </tr>
-                </thead>
-                <tbody>
-                  {Array.from({ length: max + 1 }, (_, count) => (
-                    <tr key={count} className="border-b border-border/50">
-                      <td className="py-1">{count}</td>
-                      {activos.map(n => {
-                        const v = grid[n.id]?.[count]
-                        return (
-                          <td key={n.id} className="py-1 text-right">
-                            <div className="inline-flex items-center gap-1">
-                              <Input
-                                type="number"
-                                min={0}
-                                step="0.01"
-                                aria-label={t('grid.cellLabel', { level: n.name, count })}
-                                className={`w-28 text-right ${v === undefined ? 'border-amber-500/60 bg-amber-500/5 placeholder:text-amber-600 dark:placeholder:text-amber-400' : ''}`}
-                                placeholder={t('grid.missing')}
-                                value={v ?? ''}
-                                onChange={e => fijarCelda(n.id, count, e.target.value)}
-                              />
-                              {v !== undefined && count < max ? (
-                                <RellenarHaciaAbajo
-                                  desde={count}
-                                  max={max}
-                                  onAplicar={hasta => setGrid(g => rellenarHaciaAbajo(g, n.id, count, hasta))}
-                                />
-                              ) : (
-                                <span className="inline-block w-8" aria-hidden="true" />
-                              )}
-                            </div>
-                          </td>
-                        )
-                      })}
+              <div className="flex flex-wrap items-center gap-2 text-sm">
+                <Label htmlFor="staffpay-techo">{t('grid.ceiling')}</Label>
+                <Input
+                  id="staffpay-techo"
+                  type="number"
+                  min={0}
+                  max={TECHO_MAX}
+                  className="w-24"
+                  value={techoTexto ?? ''}
+                  onChange={e => cambiarTecho(e.target.value)}
+                  aria-invalid={techoInvalido}
+                />
+                {techoInvalido && <span className="text-destructive">{t('grid.ceilingInvalid', { max: TECHO_MAX })}</span>}
+                {faltan > 0 && <span className="text-amber-600 dark:text-amber-400">{t('grid.missingCount', { count: faltan })}</span>}
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-border">
+                      <th className="text-left py-2">{t('grid.row')}</th>
+                      {activos.map(n => <th key={n.id} className="text-right py-2">{n.name}</th>)}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <p className="text-xs text-muted-foreground">{t('grid.overCeiling', { max })}</p>
-            <PermissionGate permission="staffpay:manage">
-              <Button
-                className="cursor-pointer"
-                // Un error ya dicho apaga el botón; uno que todavía no se dice (regla recién prendida, sin tocar) deja pulsarlo
-                // para decirlo, sin abrir la publicación.
-                disabled={techoInvalido || reglasDichas.length > 0}
-                onClick={() => (erroresReglas.length > 0 ? setMostrarReglas(true) : setPublicar(true))}
-                data-tour="staffpay-publish"
-              >
-                {t('grid.publish')}
-              </Button>
-            </PermissionGate>
+                  </thead>
+                  <tbody>
+                    {Array.from({ length: max + 1 }, (_, count) => (
+                      <tr key={count} className="border-b border-border/50">
+                        <td className="py-1">{count}</td>
+                        {activos.map(n => {
+                          const v = grid[n.id]?.[count]
+                          return (
+                            <td key={n.id} className="py-1 text-right">
+                              <div className="inline-flex items-center gap-1">
+                                <Input
+                                  type="number"
+                                  min={0}
+                                  step="0.01"
+                                  aria-label={t('grid.cellLabel', { level: n.name, count })}
+                                  className={`w-28 text-right ${v === undefined ? 'border-amber-500/60 bg-amber-500/5 placeholder:text-amber-600 dark:placeholder:text-amber-400' : ''}`}
+                                  placeholder={t('grid.missing')}
+                                  value={v ?? ''}
+                                  onChange={e => fijarCelda(n.id, count, e.target.value)}
+                                />
+                                {v !== undefined && count < max ? (
+                                  <RellenarHaciaAbajo
+                                    desde={count}
+                                    max={max}
+                                    onAplicar={hasta => setGrid(g => rellenarHaciaAbajo(g, n.id, count, hasta))}
+                                  />
+                                ) : (
+                                  <span className="inline-block w-8" aria-hidden="true" />
+                                )}
+                              </div>
+                            </td>
+                          )
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="text-xs text-muted-foreground">{t('grid.overCeiling', { max })}</p>
+              <PermissionGate permission="staffpay:manage">
+                <Button
+                  className="cursor-pointer"
+                  // Un error ya dicho apaga el botón; uno que todavía no se dice (regla recién prendida, sin tocar) deja pulsarlo
+                  // para decirlo, sin abrir la publicación.
+                  disabled={techoInvalido || reglasDichas.length > 0}
+                  onClick={() => (erroresReglas.length > 0 ? setMostrarReglas(true) : setPublicar(true))}
+                  data-tour="staffpay-publish"
+                >
+                  {t('grid.publish')}
+                </Button>
+              </PermissionGate>
+            </fieldset>
             {publicar && (
               <PublicarTablaModal
                 open={publicar}

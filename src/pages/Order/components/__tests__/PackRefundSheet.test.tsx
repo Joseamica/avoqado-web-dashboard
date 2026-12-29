@@ -330,6 +330,16 @@ describe('PackRefundSheet · «Devolver paquete»', () => {
     expect(cuerpo(1).idempotencyKey).toBe(cuerpo(0).idempotencyKey)
   })
 
+  it('mientras devuelve no se pasa a «Ya se devolvió por fuera»: la respuesta borraba ese comprobante (hz:fefe1a4f:D4)', async () => {
+    api.post.mockReturnValue(new Promise(() => {}))
+    const { user } = montarHoja(estado({ paquetes: [paquete({ cobros: [{ ...EFECTIVO, porFuera: true }] })] }))
+    const porFuera = screen.getByRole('button', { name: 'Ya se devolvió por fuera' })
+    expect(porFuera).toBeEnabled()
+    await user.click(screen.getByRole('button', { name: 'Devolver $700.00 y retirar 7 clases' }))
+    await screen.findByRole('button', { name: 'Devolviendo…' })
+    expect(porFuera).toBeDisabled()
+  })
+
   it('con la respuesta lenta (3 s) el botón dice «Devolviendo…» y no se puede volver a tocar', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     api.post.mockImplementation(() => new Promise(r => setTimeout(() => r({ data: { refundPaymentId: 'r1', paquete: retirado() } }), 3000)))

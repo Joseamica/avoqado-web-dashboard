@@ -34,6 +34,8 @@ export function EstadoLista(p: {
   onLoadMore: () => void
   /** Falló «Cargar más» (página 2+): lo cargado se queda y el aviso va junto al botón, con «Reintentar». */
   errorAlCargarMas?: boolean
+  /** Lo cargado es de antes de guardar algo: la página siguiente se pide cuando llegue lo nuevo (hz:fefe1a4f:D4). */
+  vieja?: boolean
   children: ReactNode
 }) {
   const { t } = useTranslation('staffPay')
@@ -75,7 +77,12 @@ export function EstadoLista(p: {
         </div>
       ) : (
         p.hasNextPage && (
-          <Button variant="outline" className="mt-3 w-full cursor-pointer" disabled={p.isFetchingNextPage} onClick={p.onLoadMore}>
+          <Button
+            variant="outline"
+            className="mt-3 w-full cursor-pointer"
+            disabled={p.isFetchingNextPage || p.vieja}
+            onClick={p.onLoadMore}
+          >
             {t('period.loadMore')}
           </Button>
         )

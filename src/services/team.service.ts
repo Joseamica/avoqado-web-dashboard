@@ -1,4 +1,5 @@
 import api from '@/api'
+import type { ConfigDeLectura } from '@/lib/reintentoSinPermiso'
 import { StaffRole } from '@/types'
 import type { Asignacion } from '@/types/rh'
 
@@ -165,8 +166,8 @@ export const teamService = {
   },
 
   // Get specific team member details
-  async getTeamMember(venueId: string, teamMemberId: string): Promise<TeamMemberDetails> {
-    const response = await api.get(`/api/v1/dashboard/venues/${venueId}/team/${teamMemberId}`)
+  async getTeamMember(venueId: string, teamMemberId: string, config?: ConfigDeLectura): Promise<TeamMemberDetails> {
+    const response = await api.get(`/api/v1/dashboard/venues/${venueId}/team/${teamMemberId}`, config)
     return response.data
   },
 
@@ -222,7 +223,8 @@ export const teamService = {
 
   // Get pending invitations
   async getPendingInvitations(venueId: string): Promise<{ data: Invitation[] }> {
-    const response = await api.get(`/api/v1/dashboard/venues/${venueId}/team/invitations`)
+    // Con plazo: «Reenviar» busca aquí la invitación con la ventana sin poder cerrarse (hz:fefe1a4f:D4).
+    const response = await api.get(`/api/v1/dashboard/venues/${venueId}/team/invitations`, { timeout: 15_000 })
     return response.data
   },
 

@@ -177,6 +177,8 @@ const EN_OTRA_PANTALLA: Record<string, string> = {
   reason_Payment: 'payment:refund.reasons.*',
   method_Reservation: 'reservations:detail.checkInMethod.*',
   status_Reservation: 'reservations:status.*',
+  scope_Discount: 'promotions:discounts.form.scopes.*',
+  type_Discount: 'promotions:discounts.form.types.*',
   status_TerminalPaymentRequest: 'tpv:paymentRelease.status.*',
   previousStatus_TerminalPaymentRequest: 'tpv:paymentRelease.status.*',
   priorStatus: 'tpv:paymentRelease.status.*',
@@ -322,6 +324,16 @@ export function actionTone(action: string): ActionTone {
 /** Fallback legible para acciones históricas o nuevas sin llave i18n. */
 export function formatActionFallback(action: string): string {
   return action.replace(/_/g, ' ').toLowerCase().replace(/^./, c => c.toUpperCase())
+}
+
+/**
+ * Quién lo hizo. Sin ficha ligada es el sistema, salvo «Abrir cajón» de alguien cuya ficha ya se eliminó: el SERVIDOR manda su
+ * `staffName` en `data` y decir «Sistema» sería falso (hz:e255fb63:D1, Codex r2 #3).
+ */
+export function quienLoHizo(log: { action: string; data?: unknown; staff?: { firstName: string; lastName: string } | null }): string | null {
+  if (log.staff) return `${log.staff.firstName} ${log.staff.lastName}`.trim()
+  const nombre = log.action === 'CASH_DRAWER_OPENED_NO_SALE' ? (log.data as { staffName?: unknown } | null)?.staffName : null
+  return typeof nombre === 'string' && nombre ? nombre : null
 }
 
 /**

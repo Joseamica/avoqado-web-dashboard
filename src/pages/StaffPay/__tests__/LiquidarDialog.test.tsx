@@ -1,4 +1,4 @@
-import { render, screen, waitFor, fireEvent } from '@testing-library/react'
+import { act, render, screen, waitFor, fireEvent } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -83,5 +83,27 @@ describe('LiquidarDialog con el servicio real', () => {
       }),
     )
     expect(m.toast).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'differences.alreadySettledElsewhere' }))
+  })
+
+  // hz:fefe1a4f:D4 (Codex código r9 #1): se ajustó la clase a $600 y, si la relectura fallaba, se podía confirmar la diferencia de antes.
+  it('🔴 con la diferencia de antes de ajustar la clase no se confirma: se dice, y se puede volver a pedir', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <LiquidarDialog classVenueId="v1" sessionId="c1" onClose={vi.fn()} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    const confirmar = await screen.findByRole('button', { name: /differences\.settleIn/ })
+    await waitFor(() => expect(confirmar).toBeEnabled())
+    m.get.mockRejectedValue({ response: { status: 500 } })
+    await act(async () => qc.invalidateQueries())
+    const reintentar = await screen.findByRole('button', { name: 'retry' })
+    expect(confirmar).toBeDisabled()
+    m.get.mockResolvedValue({ data: { ...preview, total: '100.00', filas: [{ ...preview.filas[0], pendiente: '100.00' }] } })
+    fireEvent.click(reintentar)
+    await waitFor(() => expect(confirmar).toBeEnabled())
+    expect(screen.getByText('+$100.00')).toBeInTheDocument()
   })
 })

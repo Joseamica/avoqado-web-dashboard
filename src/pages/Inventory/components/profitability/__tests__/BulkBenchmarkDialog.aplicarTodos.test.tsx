@@ -24,6 +24,7 @@ await idiomas.use(initReactI18next).init({
 const m = vi.hoisted(() => ({
   guardados: [] as Array<[string, number]>,
   fallan: [] as string[],
+  otraCuenta: false,
   avisos: [] as any[],
   espera: null as null | Promise<void>,
   confianza: 'medium',
@@ -44,6 +45,7 @@ vi.mock('@/services/menu.service', () => ({
   updateProduct: async (_v: string, id: string, body: { price: number }) => {
     m.guardados.push([id, body.price])
     if (m.espera) await m.espera
+    if (m.otraCuenta) throw { response: { status: 503, data: { code: 'GUARDADO_OTRA_SESION' } } }
     if (m.fallan.includes(id)) throw new Error('Network Error')
   },
 }))
@@ -120,6 +122,7 @@ beforeEach(async () => {
   await idiomas.changeLanguage('es')
   m.guardados = []
   m.fallan = []
+  m.otraCuenta = false
   m.avisos = []
   m.espera = null
   m.confianza = 'medium'
@@ -169,6 +172,15 @@ describe('D2 · precios en lote: el aviso dice lo que de verdad se guardó', () 
     expect(m.avisos).toEqual([{ ...LISTO, title: '1 precio actualizado' }])
     await waitFor(() => expect(screen.getAllByText('Aplicado')).toHaveLength(3))
     expect(screen.queryByRole('button', { name: /Aplicar todos/ })).not.toBeInTheDocument()
+  })
+
+  // hz:dffff673:D9, Codex código r12 #2.
+  it('🔴 entró otra persona a medio lote: no sigue con el siguiente precio a su nombre', async () => {
+    m.otraCuenta = true
+    await analizar()
+    await aplicarTodos(3)
+    expect(m.guardados).toHaveLength(1)
+    expect(m.avisos).toMatchObject([{ title: 'No se confirmó ningún precio', description: 'Sin confirmar: 3. Siguen en la lista para que los reintentes.' }])
   })
 
   it('🔴 mientras se aplica un precio, los demás «Aplicar» esperan: no queda uno en camino con «Cerrar» libre', async () => {

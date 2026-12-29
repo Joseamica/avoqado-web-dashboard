@@ -1562,7 +1562,7 @@ export function SupervisorDashboard() {
           if (!o) setPhotoDialog(null)
         }}
       >
-        <DialogContent className="max-w-md p-0 overflow-hidden">
+        <DialogContent className="max-w-md p-0 overflow-x-hidden">
           {photoDialog && (
             <>
               <div className="flex items-center gap-2 pl-4 pr-14 py-3 border-b border-border/50 bg-card">
@@ -1613,7 +1613,7 @@ export function SupervisorDashboard() {
           }
         }}
       >
-        <DialogContent className="max-w-lg p-0 overflow-hidden">
+        <DialogContent className="max-w-lg p-0 overflow-x-hidden">
           {salePhotos && (
             <>
               <div className="flex items-center gap-2 pl-4 pr-14 py-3 border-b border-border/50 bg-card">
@@ -1669,7 +1669,7 @@ export function SupervisorDashboard() {
           if (!o) setLocationDialog(null)
         }}
       >
-        <DialogContent className="max-w-sm p-0 overflow-hidden">
+        <DialogContent className="max-w-sm p-0 overflow-x-hidden">
           {locationDialog && (
             <>
               <div className="flex items-center gap-2 px-4 py-3 border-b border-border/50 bg-card">

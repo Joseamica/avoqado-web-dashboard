@@ -26,6 +26,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import { createPrinter, deletePrinter, getPrinters, updatePrinter, type Printer } from '@/services/printStations.service'
 
@@ -280,6 +281,7 @@ function PrinterFormModal({ venueId, printer, onClose }: { venueId: string; prin
         </Button>
       }
     >
+      <NoCerrarMientras guarda={mutation.isPending} />
       <form id={FORM_ID} onSubmit={handleSubmit(values => mutation.mutate(values))} className="mx-auto max-w-xl space-y-6 p-4 md:p-6">
         <div className="space-y-5 rounded-2xl border border-border/50 bg-card p-6">
           <div className="space-y-2">

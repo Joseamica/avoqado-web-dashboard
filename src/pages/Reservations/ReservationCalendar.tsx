@@ -157,6 +157,7 @@ export default function ReservationCalendar() {
   // D107: sólo quien puede editar reservas las mueve arrastrando; quien sólo las ve, las abre. hz:0e9fdf20:D10: las clases, igual.
   const puedeMover = can('reservations:update')
   const puedeCrear = can('reservations:create')
+  const puedeConfigurar = can('reservations:configure')
   const navigate = useNavigate()
   const { t: tCommon } = useTranslation()
   const { t: tGcal } = useTranslation('googleCalendar')
@@ -1434,7 +1435,7 @@ export default function ReservationCalendar() {
             </Button>
 
             {/* Edit availability — clock icon like Square */}
-            {puedeMover && (
+            {puedeConfigurar && (
               <Button
                 variant="outline"
                 size="icon"

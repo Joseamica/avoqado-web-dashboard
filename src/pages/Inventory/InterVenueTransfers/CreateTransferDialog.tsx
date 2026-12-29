@@ -15,6 +15,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useAuth } from '@/context/AuthContext'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
@@ -242,6 +243,7 @@ export function CreateTransferDialog({ open, onClose, onCreated }: Props) {
         </Button>
       }
     >
+      <NoCerrarMientras guarda={createMutation.isPending} />
       <form id="inter-venue-transfer-form" onSubmit={submit} className="mx-auto max-w-5xl space-y-6 px-6 py-8">
         <Card data-tour="inter-venue-transfer-route-section">
           <CardHeader>

@@ -13,6 +13,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Button } from '@/components/ui/button'
 import { LoadingButton } from '@/components/ui/loading-button'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 
 import {
@@ -261,6 +262,7 @@ export function ManualPaymentDialog({ open, onClose, venueId }: ManualPaymentDia
       }}
     >
       <DialogContent className="sm:max-w-[560px]">
+        <NoCerrarMientras guarda={mutation.isPending} />
         <DialogHeader>
           <DialogTitle>{t('manualPayment.title', { defaultValue: 'Registrar pago manual' })}</DialogTitle>
           <DialogDescription>

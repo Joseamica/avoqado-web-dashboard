@@ -737,7 +737,7 @@ export const sendChatMessage = async (message: string, options?: SendChatMessage
     } else if (error.response?.status >= 500) {
       throw new Error('Error del servidor. Por favor, intenta más tarde.')
     } else if (error instanceof Error) {
-      throw new Error(error.message)
+      throw error // tal cual: la pantalla necesita saber si es de axios (motivoParaAviso)
     } else {
       throw new Error('Error desconocido al enviar el mensaje')
     }

@@ -39,13 +39,14 @@ vi.mock('@/services/paymentProvider.service', () => {
         },
         terminals: [
           { id: 't1', assignedMerchantIds: ['acc-1'] },
-          { id: 't2', assignedMerchantIds: ['acc-huerfana'] },
+          { id: 't2', assignedMerchantIds: ['acc-1', 'acc-huerfana'] },
         ],
         pricingStructures: [],
         venues: [],
         venuePricingStructures: [],
       }),
-      getMerchantAccountsList: async () => [{ id: 'acc-1', displayName: 'Cuenta 1' }],
+      getAllPaymentProviders: async () => [{ id: 'prov-blumon', code: 'BLUMON' }],
+      getMerchantAccountsList: async () => [{ id: 'acc-1', displayName: 'Cuenta 1', providerId: 'prov-blumon' }],
       batchAssignTerminals: anota('batchAssignTerminals'),
       removeMerchantFromTerminal: anota('removeMerchantFromTerminal'),
       updateProviderCostStructure: anota('updateProviderCostStructure'),
@@ -70,6 +71,7 @@ vi.mock('@/services/superadmin-organizations.service', () => ({
   },
 }))
 vi.mock('@/services/settlementConfiguration.service', () => ({
+  getSettlementConfigurations: async () => [],
   bulkCreateSettlementConfigurations: async (...args: unknown[]) => {
     red.llamadas.push(['bulkCreateSettlementConfigurations', ...args])
     return []

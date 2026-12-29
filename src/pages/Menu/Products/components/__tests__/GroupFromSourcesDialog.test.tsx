@@ -623,6 +623,24 @@ describe('GroupFromSourcesDialog — Desde Shopify', () => {
 })
 
 describe('GroupFromSourcesDialog — Agrupar todas, ronda de arreglos 1', () => {
+  // hz:dffff673:D9, Codex código r12 #2.
+  it('🔴 entró otra persona a medio lote: no manda el siguiente, y dice cuáles quedaron sin confirmar', async () => {
+    grupos.listShopifyProposals.mockResolvedValue({ items: [propuestaShopify(1)], total: 30, nextCursor: null })
+    grupos.previewAllShopifyProposals.mockResolvedValue({
+      items: Array.from({ length: 30 }, (_, i) => vistaDe(i + 1)),
+      blocked: [],
+      total: 30,
+      nextCursor: null,
+    })
+    grupos.applyShopifyProposalsBatch.mockRejectedValue({ response: { status: 503, data: { code: 'GUARDADO_OTRA_SESION' } } })
+    const { usuario } = pintar()
+    await abrirShopify(usuario)
+    await usuario.click(await screen.findByRole('button', { name: 'shopify.agruparTodas:30' }))
+    await usuario.click(await screen.findByRole('button', { name: 'shopify.todas.confirmar:30' }))
+    expect(await screen.findByText('shopify.todas.sinRespuesta:30', undefined, { timeout: 4000 })).toBeInTheDocument()
+    expect(grupos.applyShopifyProposalsBatch).toHaveBeenCalledTimes(1)
+  })
+
   it('🔴 el resumen sigue a la vista aunque la lista releída quede vacía; avisa las que no abriste; un lote sin respuesta va aparte, no como saltado', { timeout: 30_000 }, async () => {
     grupos.listShopifyProposals
       .mockResolvedValueOnce({ items: [propuestaShopify(1)], total: 60, nextCursor: null })

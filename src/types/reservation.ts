@@ -114,6 +114,17 @@ export interface Reservation {
   depositPaidAt?: string | null
   depositLinkSentAt?: string | null
   depositSettledAt?: string | null
+  /** hz:0e9fdf20:D24: lo dejó en la caja del punto de venta, y así se le devuelve; null, en línea. Opcional: un server previo no lo manda. */
+  depositPaidWith?: 'CASH' | 'TRANSFER' | null
+  /** Sólo en la ficha: quién lo recibió, si todavía se puede devolver ahí y quién lo devolvió. */
+  depositAtRegister?: {
+    paidWith: 'CASH' | 'TRANSFER'
+    receivedBy: string | null
+    receivedAt: string | null
+    canPayBack: boolean
+    returnedBy: string | null
+    returnedAt: string | null
+  } | null
   /** La liga para pagarlo; null si ya no se puede pagar. */
   depositPayUrl?: string | null
   /** Si el pedido todavía se puede pagar y, si no, por qué (código del SERVIDOR). */

@@ -32,7 +32,7 @@ export function AnticipoCard(props: PropsDelAnticipo) {
   const { venueId, reservation } = props
   const { t } = useTranslation('reservations')
   const { toast } = useToast()
-  const { can } = useAccess()
+  const { can, role } = useAccess()
   const { fullBasePath, venue } = useCurrentVenue()
   const { esComida } = useMesaDelGiro()
   const { formatDate, formatTime } = useVenueDateTime()
@@ -42,7 +42,7 @@ export function AnticipoCard(props: PropsDelAnticipo) {
   const [ligaEscrita, setLigaEscrita] = useState(false)
 
   const { id, status, depositRequestedAt, depositRequestable, depositStatus, depositPayUrl, depositLinkSentAt } = reservation
-  const { depositPaidAt, depositPayable, depositSettledAt, refundStatus } = reservation
+  const { depositPaidAt, depositPayable, depositSettledAt, refundStatus, depositAtRegister: enLaCaja } = reservation
   const puedeModificar = can('reservations:update')
   const porVenir = status === 'PENDING' || status === 'CONFIRMED'
 
@@ -103,8 +103,12 @@ export function AnticipoCard(props: PropsDelAnticipo) {
       if (esperandoPago) return t('detail.prepayment.unpaid')
       if (sinPagar && porVenir) return t(`detail.prepayment.notPayable.${depositPayable?.motivo}`, t('depositStatus.PENDING'))
       // Antes que «Ya se descontó en la caja»: si ahí le cobraron todo, trae las dos cosas y lo que importa es su devolución.
+      const how = enLaCaja && t(`detail.prepayment.how.${enLaCaja.paidWith}`)
+      if (how && refundStatus) return t('detail.prepayment.returnedAtRegister', { how })
       if (refundStatus) return avisoDeDevolucion(t, refundStatus).title
       if (depositSettledAt) return t('detail.prepayment.settled')
+      if (how && pagadoSinUsar)
+        return t(porVenir ? 'detail.prepayment.leftAtRegisterUpcoming' : 'detail.prepayment.leftAtRegister', { how })
       if (pagadoSinUsar && depositPaidAt)
         return t(porVenir ? 'detail.prepayment.paidUpcoming' : 'detail.prepayment.paid', { date: formatDate(depositPaidAt) })
       return t(`depositStatus.${depositStatus}`)
@@ -112,6 +116,29 @@ export function AnticipoCard(props: PropsDelAnticipo) {
     return (
       <Tarjeta titulo={t('detail.prepayment.titleAmount', { amount: Currency(reservation.depositAmount) })}>
         <p className={cn(refundStatus === 'FAILED' && 'text-destructive')}>{estado()}</p>
+        {enLaCaja?.receivedAt && (
+          <p className="text-muted-foreground">
+            {t('detail.prepayment.receivedBy', {
+              who: enLaCaja.receivedBy,
+              date: formatDate(enLaCaja.receivedAt),
+              time: formatTime(enLaCaja.receivedAt),
+            })}
+          </p>
+        )}
+        {enLaCaja?.returnedAt && (
+          <p className="text-muted-foreground">
+            {t('detail.prepayment.returnedBy', {
+              who: enLaCaja.returnedBy,
+              date: formatDate(enLaCaja.returnedAt),
+              time: formatTime(enLaCaja.returnedAt),
+            })}
+          </p>
+        )}
+        {enLaCaja?.canPayBack && (
+          <p className="text-muted-foreground">
+            {t('detail.prepayment.payBackAtRegister', { amount: Currency(reservation.depositAmount) })}
+          </p>
+        )}
         {esperandoPago && (
           <>
             <p className="text-muted-foreground">{t('detail.prepayment.notCancelled')}</p>
@@ -190,7 +217,8 @@ export function AnticipoCard(props: PropsDelAnticipo) {
         {t('detail.prepayment.request')}
       </Button>
       {!depositRequestable.ok && <p className="text-muted-foreground">{depositRequestable.motivo}</p>}
-      {depositRequestable.code === 'DEPOSIT_ONLINE_CHARGES_REQUIRED' && (
+      {/* Integraciones sólo la abren administrador y dueño: a los demás el enlace los regresaba al inicio (hz:0e9fdf20:D25). */}
+      {depositRequestable.code === 'DEPOSIT_ONLINE_CHARGES_REQUIRED' && ['ADMIN', 'OWNER', 'SUPERADMIN'].includes(role ?? '') && (
         <Link
           to={`${fullBasePath}/settings/integrations`}
           className="inline-block font-medium text-primary underline-offset-4 hover:underline"
