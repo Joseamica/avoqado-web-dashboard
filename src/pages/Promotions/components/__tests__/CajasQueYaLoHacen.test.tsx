@@ -65,7 +65,8 @@ const conAparatos = async (supporting: number, notSupporting: Aparato[] = []) =>
   return lineas.map(linea => linea.textContent)
 }
 
-const NINGUNA = 'Cuando registres una caja, aquí verás si ya lo hace.'
+// El SERVIDOR sólo cuenta las vistas en 30 días y no distingue «no hay» de «ninguna se ha conectado»: el texto es cierto en las dos.
+const NINGUNA = 'Ninguna caja se ha conectado en los últimos 30 días. Cuando se conecte una, aquí verás si ya lo hace.'
 const EN_LA_TERMINAL = 'En la terminal todavía no se pone solo: ahí tu equipo lo escoge.'
 const falta = (nombres: string) => `Falta actualizar: ${nombres}. Mientras, ahí tu equipo lo escoge al cobrar.`
 const todaviaNo = (nombres: string) => `En ${nombres} todavía no se pone solo: ahí tu equipo lo escoge al cobrar.`
@@ -113,11 +114,11 @@ describe('Qué cajas ya ponen solo el descuento', () => {
     ])
   })
 
-  it('con puros iPad no dice «listo» ni «registra una caja»', async () => {
+  it('con puros iPad no dice «listo» ni «ninguna caja»', async () => {
     expect(await conAparatos(0, [ipad])).toEqual([todaviaNo('iPad · POS iPad o iPhone')])
   })
 
-  it('sin cajas registradas: lo dice, y aparte lo de la terminal si la hay', async () => {
+  it('sin cajas vistas en 30 días: lo dice, y aparte lo de la terminal si la hay', async () => {
     expect(await conAparatos(0)).toEqual([NINGUNA])
     cleanup()
     expect(await conAparatos(0, [terminal])).toEqual([NINGUNA, EN_LA_TERMINAL])
@@ -128,7 +129,7 @@ describe('Qué cajas ya ponen solo el descuento', () => {
     pintar()
     await waitFor(() => expect(svc.getDiscountPosDevices).toHaveBeenCalled())
     expect(screen.queryByTestId('caja-que-ya-lo-hace')).toBeNull()
-    expect(screen.queryByText(/Listo|registres/)).toBeNull()
+    expect(screen.queryByText(/Listo|Ninguna/)).toBeNull()
   })
 
   it('si la consulta falla no estorba: ni «listo» ni hueco de carga, y «Caja» se sigue pudiendo tocar', async () => {
@@ -136,7 +137,7 @@ describe('Qué cajas ya ponen solo el descuento', () => {
     const { container } = pintar()
     await waitFor(() => expect(svc.getDiscountPosDevices).toHaveBeenCalled())
     await waitFor(() => expect(container.querySelector('.animate-pulse')).toBeNull())
-    expect(screen.queryByText(/Listo|registres/)).toBeNull()
+    expect(screen.queryByText(/Listo|Ninguna/)).toBeNull()
     expect(screen.getByRole('switch', { name: 'Caja' })).toBeEnabled()
   })
 

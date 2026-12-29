@@ -362,9 +362,9 @@ export function DiscountWizard({ open, onOpenChange, venueId, editDiscount, onSu
       getItemIds: step2Data.scope === 'QUANTITY' ? cleanMultiSelect(step2Data.getItemIds) : undefined,
       // Step 3
       minPurchaseAmount: step3Data.minPurchaseAmount || undefined,
-      maxDiscountAmount: step3Data.maxDiscountAmount || undefined,
       // D14 v2: el número tal cual (antes `0 || undefined` volvía «ilimitado» un 0 sin decirlo); vacío al editar = null
       // (sin límite; antes se omitía y el límite viejo se quedaba). Si 0 vale lo decide el SERVIDOR frente a lo guardado.
+      maxDiscountAmount: step3Data.maxDiscountAmount ?? undefined,
       maxTotalUses: step3Data.maxTotalUses ?? undefined,
       maxUsesPerCustomer: step3Data.maxUsesPerCustomer ?? undefined,
       ...vigenciaDelFormulario(step3Data, venueTimezone),

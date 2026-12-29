@@ -32,40 +32,47 @@ export function DondeSePoneSolo({ form, otrosPasos, guardado }: DondeSePoneSoloP
   const impide = motivo !== null && motivo !== 'APAGADO'
   const enTodos = valores.scope === 'ITEM' && !valores.targetItemIds?.length
 
-  // Si una edición ya no lo permite, se apaga de verdad: al deshacerla no se vuelve a marcar sola.
+  // Si una edición ya no lo permite, se apaga de verdad: al deshacerla no se vuelve a marcar sola, y queda dicho por qué hasta que toquen
+  // la casilla («0.5» pasa por «0» y la apagaba sin que se viera). Va en el formulario para que siga ahí al volver de otro paso.
   const sobra = impide && valores.autoApplyInPos === true
   useEffect(() => {
     if (!sobra) return
     form.setValue('autoApplyInPos', false, { shouldDirty: true })
-    form.clearErrors('autoApplyInPos')
-  }, [sobra, form])
+    form.setError('autoApplyInPos', {
+      type: 'apagada',
+      message: t('discounts.form.autoApply.turnedOff', { reason: t(`discounts.form.autoApply.reasons.${motivo}`) }),
+    })
+  }, [sobra, motivo, form, t])
 
   const casilla = (name: 'autoApplyInPos' | 'isAutomatic', explicacion: string, apagada = false, debajo?: ReactNode) => (
     <FormField
       control={form.control}
       name={name}
-      render={({ field }) => (
-        <FormItem className="flex items-start justify-between gap-4 space-y-0 rounded-lg border border-input p-4">
-          <div className="min-w-0 space-y-1">
-            <FormLabel>{t(`discounts.form.fields.${name}`)}</FormLabel>
-            <FormDescription aria-live="polite" className={cn(apagada && 'text-foreground')}>
-              {explicacion}
-            </FormDescription>
-            <FormMessage />
-            {debajo}
-          </div>
-          <FormControl>
-            <Switch
-              checked={field.value && !apagada}
-              disabled={apagada}
-              onCheckedChange={valor => {
-                form.clearErrors(name) // el rechazo del SERVIDOR era por lo que había
-                field.onChange(valor)
-              }}
-            />
-          </FormControl>
-        </FormItem>
-      )}
+      render={({ field, fieldState }) => {
+        const esAviso = fieldState.error?.type === 'apagada' // no es un error: así se puede guardar
+        return (
+          <FormItem className="flex items-start justify-between gap-4 space-y-0 rounded-lg border border-input p-4">
+            <div className="min-w-0 space-y-1">
+              <FormLabel className={cn(esAviso && 'text-foreground')}>{t(`discounts.form.fields.${name}`)}</FormLabel>
+              <FormDescription aria-live="polite" className={cn(apagada && 'text-foreground')}>
+                {explicacion}
+              </FormDescription>
+              {!apagada && <FormMessage className={cn(esAviso && 'text-foreground')} />}
+              {debajo}
+            </div>
+            <FormControl aria-invalid={fieldState.invalid && !esAviso}>
+              <Switch
+                checked={field.value && !apagada}
+                disabled={apagada}
+                onCheckedChange={valor => {
+                  form.clearErrors(name) // el rechazo del SERVIDOR era por lo que había
+                  field.onChange(valor)
+                }}
+              />
+            </FormControl>
+          </FormItem>
+        )
+      }}
     />
   )
 

@@ -190,13 +190,14 @@
           "missing": "Falta actualizar: {{names}}. Mientras, ahí tu equipo lo escoge al cobrar.",
           "terminals": "En la terminal todavía no se pone solo: ahí tu equipo lo escoge.",
           "notYet": "En {{names}} todavía no se pone solo: ahí tu equipo lo escoge al cobrar.",
-          "none": "Cuando registres una caja, aquí verás si ya lo hace.",
+          "none": "Ninguna caja se ha conectado en los últimos 30 días. Cuando se conecte una, aquí verás si ya lo hace.",
           "andMore": "{{names}} y {{n}} más"
         },
         "title": "¿Dónde se pone solo?",
         "help": "Donde no lo marques, no se pone solo.",
         "allProducts": "Sin productos elegidos, se pone solo en todos.",
         "none": "En ningún lado",
+        "turnedOff": "Se apagó sola. {{reason}} Ya la puedes prender otra vez.",
         "reasons": {
           "APAGADO": "El descuento está apagado.",
           "TIPO": "Por ahora sólo un descuento en porcentaje se pone solo en la caja: éste lo escoge tu equipo al cobrar.",

@@ -1,4 +1,4 @@
-/** hz:3d4be3d8:D3: en la lista y en la ficha se lee dónde se pone solo cada descuento. Antes un «Automático» no decía dónde. */
+/** hz:3d4be3d8:D3: lo que se lee de cada descuento en la lista y en la ficha: dónde se pone solo, a qué se aplica, cuándo y cuántas veces. */
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import i18next from 'i18next'
@@ -90,4 +90,57 @@ it.each(CASOS)('la ficha lo dice: $name', async (d, donde) => {
   fireEvent.click(await screen.findByRole('button', { name: es.discounts.detail.tabs.config }))
   const pregunta = await screen.findByText('¿Dónde se pone solo?')
   expect(pregunta.parentElement).toHaveTextContent(donde ?? 'En ningún lado')
+})
+
+const uno = (cambio: object) => ({ ...descuento('Martes', { isAutomatic: false }), targetItemIds: ['p1'], ...cambio })
+/** El renglón de la lista. */
+const enLaLista = async (cambio: object) => {
+  svc.getDiscounts.mockResolvedValue({ data: [uno(cambio)], meta: { totalCount: 1 } })
+  pintar('/')
+  return within((await screen.findByText('Martes')).closest('tr')!)
+}
+/** Una pestaña de la ficha. */
+const enLaFicha = async (cambio: object, pestana: keyof typeof es.discounts.detail.tabs) => {
+  svc.getDiscount.mockResolvedValue(uno(cambio))
+  pintar('/Martes')
+  fireEvent.click(await screen.findByRole('button', { name: es.discounts.detail.tabs[pestana] }))
+}
+
+// Sin productos elegidos rebaja todos: decir «Productos Específicos» era falso.
+it.each([
+  ['sin productos elegidos', { targetItemIds: [] }, 'Todos los productos', 'Productos Específicos'],
+  ['con productos elegidos', {}, 'Productos Específicos', 'Todos los productos'],
+])('a qué se aplica, %s: lo mismo en la lista y en la ficha', async (_caso, cambio, dice, noDice) => {
+  const fila = await enLaLista(cambio)
+  expect(fila.getByText(dice)).toBeInTheDocument()
+  expect(fila.queryByText(noDice)).toBeNull()
+  cleanup()
+  await enLaFicha(cambio, 'scope')
+  expect(screen.getByText(dice)).toBeInTheDocument()
+  expect(screen.queryByText(noDice)).toBeNull()
+})
+
+it.each([
+  ['nada', {}, 'Siempre válido'],
+  ['los siete días', { daysOfWeek: [0, 1, 2, 3, 4, 5, 6] }, 'Siempre válido'],
+  ['sólo días', { daysOfWeek: [4, 2] }, 'Mar, Jue'],
+  ['sólo horas', { timeFrom: '16:00', timeUntil: '20:00' }, '16:00 - 20:00'],
+  ['días y horas', { daysOfWeek: [2], timeFrom: '16:00', timeUntil: '20:00' }, 'Mar · 16:00 - 20:00'],
+  ['fecha y días', { validUntil: '2026-12-21T05:59:59.999Z', daysOfWeek: [2] }, 'Hasta 20/12/2026 · Mar'],
+])('la lista dice cuándo vale con %s', async (_caso, cambio, dice) => {
+  expect((await enLaLista(cambio)).getByText(dice)).toBeInTheDocument()
+})
+
+it.each([
+  [{ currentUses: 0 }, '0 usos'],
+  [{ currentUses: 1 }, '1 uso'],
+  [{ currentUses: 1, maxTotalUses: 5 }, '1 / 5 usos'],
+  [{ currentUses: 0, maxTotalUses: 1 }, '0 / 1 uso'],
+])('la lista cuenta los usos en singular o plural: %o', async (cambio, dice) => {
+  expect((await enLaLista(cambio)).getByText(dice)).toBeInTheDocument()
+})
+
+it('un máximo de $0 no rebaja nada: la ficha no dice «Sin límite»', async () => {
+  await enLaFicha({ maxDiscountAmount: 0 }, 'rules')
+  expect(screen.getByText(es.discounts.form.fields.maxDiscountAmount).parentElement).toHaveTextContent('$0.00')
 })

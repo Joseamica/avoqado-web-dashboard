@@ -72,3 +72,16 @@ export const lugaresDondeSePoneSolo = (d: Pick<Discount, 'autoApplyInPos' | 'isA
     .filter(campo => d[campo])
     .map(campo => t(`discounts.form.fields.${campo}`))
     .join(' · ')
+
+/** A qué se aplica. Por productos sin elegir ninguno es «Todos los productos»: así lo lee el SERVIDOR. */
+export const alcanceDelDescuento = (d: Pick<Discount, 'scope' | 'targetItemIds'>, t: (llave: string) => string) =>
+  t(d.scope === 'ITEM' && d.targetItemIds?.length === 0 ? 'discounts.detail.empty.targets' : `discounts.form.scopes.${d.scope}`)
+
+export const horasDelDescuento = (d: Pick<Discount, 'timeFrom' | 'timeUntil'>) =>
+  d.timeFrom || d.timeUntil ? `${d.timeFrom || '00:00'} - ${d.timeUntil || '23:59'}` : ''
+
+/** Sus días y sus horas, en corto: «Mar, Jue · 16:00 - 20:00». Vacío = todos los días a toda hora. */
+export const diasYHorasDelDescuento = (d: Pick<Discount, 'daysOfWeek' | 'timeFrom' | 'timeUntil'>, t: (llave: string) => string) => {
+  const dias = d.daysOfWeek?.length === 7 ? [] : [...(d.daysOfWeek ?? [])].sort()
+  return [dias.map(dia => t(`discounts.form.days.${dia}`)).join(', '), horasDelDescuento(d)].filter(Boolean).join(' · ')
+}

@@ -15,7 +15,7 @@ import { cn } from '@/lib/utils'
 import discountService from '@/services/discount.service'
 import type { Discount } from '@/types/discount'
 import { DiscountWizard } from '../components/DiscountWizard'
-import { lugaresDondeSePoneSolo } from '../components/motivoNoEntraSolo'
+import { alcanceDelDescuento, horasDelDescuento, lugaresDondeSePoneSolo } from '../components/motivoNoEntraSolo'
 import { useVenueDateTime, zonaValida } from '@/utils/datetime'
 import { useDiscountFormData } from '../hooks/useDiscountFormData'
 
@@ -68,14 +68,6 @@ function formatDiscountValue(discount: Discount, currencySymbol = '$'): string {
     default:
       return `${discount.value}`
   }
-}
-
-// Format time range
-function formatTimeRange(timeFrom?: string, timeUntil?: string, t?: (key: string) => string): string {
-  if (!timeFrom && !timeUntil) {
-    return t?.('discounts.detail.empty.allDay') || 'Todo el día'
-  }
-  return `${timeFrom || '00:00'} - ${timeUntil || '23:59'}`
 }
 
 // Format date
@@ -300,7 +292,7 @@ function ScopeTab({ discount, t, productNamesMap, categoryNamesMap, customerGrou
         <CardContent className="space-y-6">
           <InfoRow
             label={t('discounts.form.fields.scope')}
-            value={<Badge variant="outline">{t(`discounts.form.scopes.${discount.scope}`)}</Badge>}
+            value={<Badge variant="outline">{alcanceDelDescuento(discount, t)}</Badge>}
           />
 
           {/* Target Products */}
@@ -399,7 +391,7 @@ function RulesTab({ discount, t }: TabProps) {
           />
           <InfoRow
             label={t('discounts.form.fields.maxDiscountAmount')}
-            value={discount.maxDiscountAmount ? `$${discount.maxDiscountAmount.toFixed(2)}` : t('discounts.detail.empty.noLimit')}
+            value={discount.maxDiscountAmount != null ? `$${discount.maxDiscountAmount.toFixed(2)}` : t('discounts.detail.empty.noLimit')}
           />
           <InfoRow
             label={t('discounts.form.fields.maxTotalUses')}
@@ -421,7 +413,7 @@ function RulesTab({ discount, t }: TabProps) {
           <InfoRow label={t('discounts.form.fields.validFrom')} value={formatDate(discount.validFrom, t, venueTimezone)} />
           <InfoRow label={t('discounts.form.fields.validUntil')} value={formatDate(discount.validUntil, t, venueTimezone)} />
           <InfoRow label={t('discounts.form.fields.daysOfWeek')} value={<DaysOfWeekBadges days={discount.daysOfWeek} />} />
-          <InfoRow label={t('discounts.detail.fields.timeRange')} value={formatTimeRange(discount.timeFrom, discount.timeUntil, t)} />
+          <InfoRow label={t('discounts.detail.fields.timeRange')} value={horasDelDescuento(discount) || t('discounts.detail.empty.allDay')} />
         </CardContent>
       </Card>
     </div>

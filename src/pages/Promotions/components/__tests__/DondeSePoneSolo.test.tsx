@@ -49,6 +49,8 @@ const campos = es.discounts.form.fields
 const ayuda = es.discounts.form.hints.autoApplyInPos
 const razones = es.discounts.form.autoApply.reasons
 const EN_TODOS = 'Sin productos elegidos, se pone solo en todos.'
+/** Lo que queda junto a la casilla cuando un cambio la apagó y ya se puede prender otra vez. */
+const seApago = (razon: string) => `Se apagó sola. ${razon} Ya la puedes prender otra vez.`
 
 const pintar = (ui: ReactNode) =>
   render(
@@ -185,7 +187,7 @@ describe('«¿Dónde se pone solo?» al crear', () => {
     expect(svc.createDiscount.mock.lastCall![1]).toMatchObject({ autoApplyInPos: false, isAutomatic: false })
   })
 
-  it('poner compra mínima la apaga y enseña la razón; quitarla deja elegir otra vez, sin marcarla sola', async () => {
+  it('poner compra mínima la apaga y enseña la razón; quitarla deja elegir otra vez, sin marcarla sola, y dice por qué se apagó', async () => {
     await crearEnLaPagina()
     fireEvent.click(caja())
     expect(caja()).toBeChecked()
@@ -197,8 +199,13 @@ describe('«¿Dónde se pone solo?» al crear', () => {
 
     escribir('minPurchaseAmount', '')
     await waitFor(() => expect(caja()).toBeEnabled())
-    expect(caja()).toHaveAccessibleDescription(`${ayuda} ${EN_TODOS}`)
+    expect(caja()).toHaveAccessibleDescription(`${ayuda} ${EN_TODOS} ${seApago(razones.COMPRA_MINIMA)}`)
     expect(caja()).not.toBeChecked()
+
+    // Es un aviso, no un error: se puede guardar así.
+    guardarPagina()
+    await waitFor(() => expect(svc.createDiscount).toHaveBeenCalled())
+    expect(svc.createDiscount.mock.lastCall![1]).toMatchObject({ autoApplyInPos: false })
   })
 
   it('borrar el porcentaje para escribir otro no la apaga; dejarlo en 100 sí', async () => {
@@ -215,6 +222,24 @@ describe('«¿Dónde se pone solo?» al crear', () => {
     escribir('value', '15')
     await waitFor(() => expect(caja()).toBeEnabled())
     expect(caja()).not.toBeChecked()
+  })
+
+  // «0.5» pasa por «0», que no se puede: se apagaba en ese instante y al terminar de escribir no quedaba ninguna razón a la vista.
+  it('escribir «0.5» la apaga a medio camino y se queda dicho por qué, hasta que alguien toca la casilla', async () => {
+    await crearEnLaPagina()
+    fireEvent.click(caja())
+    escribir('value', '0')
+    await waitFor(() => expect(caja()).toHaveAccessibleDescription(razones.PORCENTAJE))
+    escribir('value', '0.5')
+    await waitFor(() => expect(caja()).toHaveAccessibleDescription(`${ayuda} ${EN_TODOS} ${seApago(razones.PORCENTAJE)}`))
+    expect(caja()).not.toBeChecked()
+    expect(caja()).not.toBeInvalid() // un aviso, no un error
+
+    fireEvent.click(caja())
+    expect(caja()).toBeChecked()
+    expect(caja()).toHaveAccessibleDescription(`${ayuda} ${EN_TODOS}`)
+    fireEvent.click(caja())
+    expect(caja()).toHaveAccessibleDescription(`${ayuda} ${EN_TODOS}`)
   })
 
   it('un descuento para un cupón no puede ir solo en la caja: se pone con su código', async () => {
@@ -291,6 +316,35 @@ describe('«¿Dónde se pone solo?» al editar (asistente)', () => {
   it('bajar el máximo a 0 manda 0 (no rebaja nada), no «sin máximo»', async () => {
     await editar({ maxDiscountAmount: 50 }, { enReglas: () => escribir('maxDiscountAmount', '0') })
     expect(await guardarEdicion()).toEqual({ maxDiscountAmount: 0 })
+  })
+
+  it('al crear, un máximo de 0 también viaja como 0', async () => {
+    pintar(<DiscountWizard open onOpenChange={svc.alCerrar} venueId="v1" />)
+    escribir('name', 'Martes')
+    escribir('value', '20')
+    await siguiente(es.discounts.wizard.step2.header)
+    await siguiente(es.discounts.wizard.step3.header)
+    escribir('maxDiscountAmount', '0')
+    await siguiente(es.discounts.wizard.step4.header)
+    fireEvent.click(screen.getByRole('button', { name: es.discounts.wizard.create }))
+    await waitFor(() => expect(svc.createDiscount).toHaveBeenCalled())
+    expect(svc.createDiscount.mock.lastCall![1]).toHaveProperty('maxDiscountAmount', 0)
+  })
+
+  it('si regresa a corregir lo que la apagó, al volver sigue dicho por qué está apagada', async () => {
+    await editar({ autoApplyInPos: true }, { enDatos: () => escribir('value', '100') })
+    expect(caja()).toHaveAccessibleDescription(razones.PORCENTAJE)
+    await atras(es.discounts.wizard.step3.header)
+    await atras(es.discounts.wizard.step2.header)
+    fireEvent.click(screen.getByRole('button', { name: comunes.back }))
+    await waitFor(() => expect(campo('value')).toHaveDisplayValue('100'))
+    escribir('value', '15')
+    await siguiente(es.discounts.wizard.step2.header)
+    await siguiente(es.discounts.wizard.step3.header)
+    await siguiente(es.discounts.wizard.step4.header)
+    expect(caja()).toBeEnabled()
+    expect(caja()).not.toBeChecked()
+    expect(caja()).toHaveAccessibleDescription(`${ayuda} ${seApago(razones.PORCENTAJE)}`)
   })
 
   it('pasarlo de un grupo de clientes a productos le quita el grupo y deja marcar «Caja»', async () => {
@@ -537,6 +591,53 @@ describe('«Grupo de Clientes» pide elegir el grupo (asistente)', () => {
     await siguiente(es.discounts.wizard.step3.header)
     await siguiente(es.discounts.wizard.step4.header)
     expect(await guardarEdicion()).toEqual(enviado)
+  })
+})
+
+// La página y la ventana del cupón son un solo formulario: las mismas dos reglas que el asistente.
+describe('El grupo y las dos horas también se piden en la página y en la ventana del cupón', () => {
+  const ELIGE_UNO = 'Selecciona un grupo de clientes.'
+  const LAS_DOS_O_NINGUNA = 'Pon las dos horas, o deja las dos vacías.'
+  const lista = (n: number) => screen.getAllByRole('combobox', { name: 'select' })[n]
+  const DONDE = [
+    ['la página', () => <DiscountForm />, es.discounts.actions.save],
+    [
+      'la ventana del cupón',
+      () => <CreateDiscountDialog venueId="v1" open onOpenChange={vi.fn()} onSuccess={vi.fn()} />,
+      es.discounts.actions.create,
+    ],
+  ] as const
+
+  it.each(DONDE)('%s: sin grupo no guarda y lo dice; al elegirlo se va el aviso y viaja', async (_donde, ui, boton) => {
+    pintar(ui())
+    escribir('name', 'Martes')
+    escribir('value', '20')
+    fireEvent.change(lista(1), { target: { value: 'CUSTOMER_GROUP' } })
+    fireEvent.click(screen.getByRole('button', { name: boton }))
+    expect(await screen.findByText(ELIGE_UNO)).toBeInTheDocument()
+    expect(svc.createDiscount).not.toHaveBeenCalled()
+
+    fireEvent.change(lista(2), { target: { value: 'g2' } })
+    await waitFor(() => expect(screen.queryByText(ELIGE_UNO)).toBeNull())
+    fireEvent.click(screen.getByRole('button', { name: boton }))
+    await waitFor(() => expect(svc.createDiscount).toHaveBeenCalled())
+    expect(svc.createDiscount.mock.lastCall![1]).toMatchObject({ scope: 'CUSTOMER_GROUP', customerGroupId: 'g2' })
+  })
+
+  it.each(DONDE)('%s: con una sola hora no guarda y lo dice; vaciarla lo resuelve ahí mismo', async (_donde, ui, boton) => {
+    pintar(ui())
+    escribir('name', 'Martes')
+    escribir('value', '20')
+    escribir('timeFrom', '16:00')
+    fireEvent.click(screen.getByRole('button', { name: boton }))
+    expect(await screen.findByText(LAS_DOS_O_NINGUNA)).toBeInTheDocument()
+    expect(campo('timeUntil')).toBeInvalid()
+    expect(svc.createDiscount).not.toHaveBeenCalled()
+
+    escribir('timeFrom', '')
+    await waitFor(() => expect(screen.queryByText(LAS_DOS_O_NINGUNA)).toBeNull())
+    fireEvent.click(screen.getByRole('button', { name: boton }))
+    await waitFor(() => expect(svc.createDiscount).toHaveBeenCalled())
   })
 })
 

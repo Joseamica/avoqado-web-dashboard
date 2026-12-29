@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 
+import { lasDosHorasONinguna } from '../paraGuardar'
 import { DondeSePoneSolo, type DondeSePoneSoloProps } from './DondeSePoneSolo'
 
 interface DiscountFormFieldsProps {
@@ -259,6 +260,8 @@ export function DiscountFormFields({
             <FormField
               control={form.control}
               name="customerGroupId"
+              // Sin grupo, el SERVIDOR lo aplica a todos.
+              rules={{ required: t('discounts.form.validation.customerGroupRequired') }}
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>{t('discounts.form.fields.customerGroup')}</FormLabel>
@@ -553,6 +556,7 @@ export function DiscountFormFields({
             <FormField
               control={form.control}
               name="timeFrom"
+              rules={lasDosHorasONinguna(form, 'timeUntil', t('discounts.form.validation.bothTimes'))}
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>{t('discounts.form.fields.timeFrom')}</FormLabel>
@@ -567,6 +571,7 @@ export function DiscountFormFields({
             <FormField
               control={form.control}
               name="timeUntil"
+              rules={lasDosHorasONinguna(form, 'timeFrom', t('discounts.form.validation.bothTimes'))}
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>{t('discounts.form.fields.timeUntil')}</FormLabel>

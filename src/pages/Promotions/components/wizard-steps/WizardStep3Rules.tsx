@@ -8,6 +8,8 @@ import { FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessa
 import { Input } from '@/components/ui/input'
 import { TapTooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 
+import { lasDosHorasONinguna } from '../../paraGuardar'
+
 interface WizardStep3RulesProps {
   form: UseFormReturn<any>
   dayOptions: Option[]
@@ -16,12 +18,6 @@ interface WizardStep3RulesProps {
 export function WizardStep3Rules({ form, dayOptions }: WizardStep3RulesProps) {
   const { t } = useTranslation('promotions')
   const { t: tCommon } = useTranslation('common')
-  // Las dos horas o ninguna: lo dice la que quedó vacía.
-  const faltaEstaHora = (otra: 'timeFrom' | 'timeUntil') => ({
-    validate: (hora: string, valores: Record<string, unknown>) =>
-      !!hora || !valores[otra] || t('discounts.form.validation.bothTimes'),
-    onChange: () => form.clearErrors(['timeFrom', 'timeUntil']),
-  })
 
   return (
     <div className="space-y-6">
@@ -247,7 +243,7 @@ export function WizardStep3Rules({ form, dayOptions }: WizardStep3RulesProps) {
             <FormField
               control={form.control}
               name="timeFrom"
-              rules={faltaEstaHora('timeUntil')}
+              rules={lasDosHorasONinguna(form, 'timeUntil', t('discounts.form.validation.bothTimes'))}
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>{t('discounts.form.fields.timeFrom')}</FormLabel>
@@ -262,7 +258,7 @@ export function WizardStep3Rules({ form, dayOptions }: WizardStep3RulesProps) {
             <FormField
               control={form.control}
               name="timeUntil"
-              rules={faltaEstaHora('timeFrom')}
+              rules={lasDosHorasONinguna(form, 'timeFrom', t('discounts.form.validation.bothTimes'))}
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>{t('discounts.form.fields.timeUntil')}</FormLabel>

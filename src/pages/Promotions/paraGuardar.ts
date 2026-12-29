@@ -1,4 +1,5 @@
 import { DateTime } from 'luxon'
+import type { UseFormReturn } from 'react-hook-form'
 
 /**
  * D14 v2: cómo manda el panel el alcance y los límites de un descuento o cupón. Sólo la forma: si el valor vale lo decide el
@@ -93,3 +94,9 @@ export function vigenciaDelDescuento(valores: Fechas, zona: string, abierto: Abi
   const una = (campo: keyof Fechas) => (!valores[campo] && vigenciaParaFormulario(abierto[campo], zona) ? null : cambio[campo])
   return { validFrom: una('validFrom'), validUntil: una('validUntil') }
 }
+
+/** Las dos horas o ninguna: lo dice la que quedó vacía, y se quita al tocar cualquiera. */
+export const lasDosHorasONinguna = (form: UseFormReturn<any>, otra: 'timeFrom' | 'timeUntil', aviso: string) => ({
+  validate: (hora: string, valores: Record<string, unknown>) => !!hora || !valores[otra] || aviso,
+  onChange: () => form.clearErrors(['timeFrom', 'timeUntil']),
+})
