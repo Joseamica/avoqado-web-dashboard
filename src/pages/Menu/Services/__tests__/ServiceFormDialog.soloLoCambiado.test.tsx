@@ -1,5 +1,5 @@
 /** hz:e8fc64b1:D1 · Editar un servicio manda sólo lo que cambió esa persona: antes regresaba el precio que otra acababa de cambiar. */
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ServiceFormDialog } from '../ServiceFormDialog'
@@ -92,11 +92,14 @@ const guardar = async () => {
   await waitFor(() => expect(screen.getByRole('button', { name: /^save$/ })).toBeEnabled())
 }
 const mandado = () => m.put.mock.calls.map(([, cuerpo]) => cuerpo)
-/** Otra persona guarda algo y esta ventana lo vuelve a leer (volver a la pestaña, reconectar). */
+/** Otra persona guarda algo y el panel se entera (volver a la pestaña, reconectar, otra pantalla que lo leyó). */
 const otraPersonaCambia = async (cambio: Record<string, unknown>) => {
   guardado = { ...guardado, ...cambio }
   await act(async () => {
     await qc.invalidateQueries({ queryKey: ['product', 'v1', 'p1'] })
+    focusManager.setFocused(false)
+    focusManager.setFocused(true)
+    qc.setQueryData(['product', 'v1', 'p1'], guardado)
     await new Promise(pintada => setTimeout(pintada, 0)) // TanStack avisa a la pantalla en el siguiente turno
   })
 }
@@ -184,14 +187,14 @@ describe('manda sólo lo que cambió esta persona', () => {
   })
 })
 
-describe('la ventana se vuelve a leer mientras alguien escribe', () => {
-  it('🔴 lo escrito se queda, lo que no tocó se pone al día y «Guardar» no lo regresa', async () => {
+describe('otra persona guarda mientras la ventana está abierta: se queda como abrió, como Square (founder, 29-dic)', () => {
+  it('🔴 nada se mueve en pantalla y «Guardar» no regresa lo que cambió la otra persona', async () => {
     await abrir(CORTE)
     escribir(DESCRIPCION, 'Con lavado y peinado')
     await otraPersonaCambia({ price: '400.00', imageUrl: 'https://cdn.example.com/nueva.jpg', active: false })
-    expect(screen.getByLabelText(PRECIO)).toHaveValue(400)
+    expect(screen.getByLabelText(PRECIO)).toHaveValue(350)
     expect(screen.getByLabelText(DESCRIPCION)).toHaveValue('Con lavado y peinado')
-    expect(document.querySelector('img')).toHaveAttribute('src', 'https://cdn.example.com/nueva.jpg')
+    expect(document.querySelector('img')).toHaveAttribute('src', CORTE.imageUrl)
     await guardar()
     expect(mandado()).toEqual([{ description: 'Con lavado y peinado' }])
   })
@@ -202,7 +205,6 @@ describe('la ventana se vuelve a leer mientras alguien escribe', () => {
     fireEvent.click(screen.getByRole('button', { name: 'products.create.delete' }))
     await otraPersonaCambia({ price: '400.00', name: 'Corte de dama' })
     expect(screen.getByLabelText(PRECIO)).toHaveValue(380)
-    expect(screen.getByLabelText(/nameLabel/)).toHaveValue('Corte de dama')
     expect(document.querySelector('img')).toBeNull()
     await guardar()
     expect(mandado()).toEqual([{ price: 380, imageUrl: null }])
@@ -221,7 +223,6 @@ describe('la ventana se vuelve a leer mientras alguien escribe', () => {
     await abrir(YOGA)
     fireEvent.click(screen.getByRole('button', { name: 'sin lugares' }))
     await otraPersonaCambia({ maxParticipants: 9 })
-    expect(screen.getByLabelText(/maxParticipantsLabel/)).toHaveValue(9)
     await guardar()
     expect(mandado()).toEqual([{ layoutConfig: null }])
   })
@@ -233,19 +234,9 @@ describe('la ventana se vuelve a leer mientras alguien escribe', () => {
     fireEvent.click(screen.getByRole('button', { name: 'sin lugares' }))
     expect(screen.getByLabelText(/maxParticipantsLabel/)).toHaveValue(15)
     await otraPersonaCambia({ maxParticipants: 9 })
-    expect(screen.getByLabelText(/maxParticipantsLabel/)).toHaveValue(9)
+    expect(screen.getByLabelText(/maxParticipantsLabel/)).toHaveValue(15)
     await guardar()
     expect(m.put).not.toHaveBeenCalled()
-  })
-
-  it('🔴 tener el cursor en el precio no lo vuelve un cambio: se pone al día y no viaja (Codex r3 #1)', async () => {
-    await abrir(CORTE)
-    escribir(DESCRIPCION, 'Con peinado')
-    screen.getByLabelText(PRECIO).focus()
-    await otraPersonaCambia({ price: '380.00' })
-    expect(screen.getByLabelText(PRECIO)).toHaveValue(380)
-    await guardar()
-    expect(mandado()).toEqual([{ description: 'Con peinado' }])
   })
 
   it.each(['350.0', '400'])('escribir «%s» y dejar el precio como se abrió no pisa el que puso otra persona', async escrito => {
@@ -288,7 +279,6 @@ describe('la ventana se vuelve a leer mientras alguien escribe', () => {
     escribir(PRECIO, '350.0')
     await otraPersonaCambia({ description: 'Con masaje', price: '380.00' })
     expect((screen.getByLabelText(PRECIO) as HTMLInputElement).value).toBe('350.0')
-    expect(screen.getByLabelText(DESCRIPCION)).toHaveValue('Con masaje')
     escribir(PRECIO, '350.05')
     await guardar()
     expect(mandado()).toEqual([{ price: 350.05 }])
@@ -317,7 +307,6 @@ describe('la ventana se vuelve a leer mientras alguien escribe', () => {
     await abrir(YOGA)
     fireEvent.click(screen.getByRole('button', { name: 'reiniciar' }))
     await otraPersonaCambia({ layoutConfig: salon(1), maxParticipants: 1 })
-    expect(screen.getByRole('button', { name: 'salón de 1' })).toBeInTheDocument()
     await guardar()
     expect(m.put).not.toHaveBeenCalled()
   })
@@ -325,7 +314,7 @@ describe('la ventana se vuelve a leer mientras alguien escribe', () => {
   it.each([
     [PRECIO, { price: '0.00' }, '', null],
     [/durationLabel/, { duration: null }, '0', 0],
-  ])('%s a medio escribir sigue ahí al quitar la foto o al releer, y no deja guardar (Codex r1 #3)', async (campo, over, valor, queda) => {
+  ])('%s a medio escribir sigue ahí al quitar la foto, y no deja guardar (Codex r1 #3)', async (campo, over, valor, queda) => {
     await abrir({ ...CORTE, ...over })
     escribir(campo, valor)
     fireEvent.click(screen.getByRole('button', { name: 'products.create.delete' }))
@@ -422,6 +411,32 @@ describe('la ventana se vuelve a leer mientras alguien escribe', () => {
   })
 })
 
+describe('volver a abrir', () => {
+  it('🔴 enseña lo de ahora, no la copia de la vez anterior', async () => {
+    const { rerender } = await abrir(CORTE)
+    rerender(arbol(false))
+    guardado = { ...CORTE, price: '380.00' }
+    rerender(arbol())
+    expect(screen.queryByLabelText(PRECIO)).toBeNull() // todavía no se sabe
+    expect(screen.getByRole('button', { name: /^save$/ })).toBeDisabled()
+    expect(await screen.findByLabelText(PRECIO)).toHaveValue(380)
+  })
+
+  it('si no se puede leer lo dice y ofrece «Reintentar»: no enseña lo de la vez anterior', async () => {
+    const { rerender } = await abrir(CORTE)
+    rerender(arbol(false))
+    const leer = m.get.getMockImplementation()!
+    m.get.mockImplementation(async (url: string) => (/products\/p1/.test(url) ? Promise.reject({ response: { status: 500 } }) : leer(url)))
+    rerender(arbol())
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(screen.queryByLabelText(PRECIO)).toBeNull()
+    guardado = { ...CORTE, price: '380.00' }
+    m.get.mockImplementation(leer)
+    fireEvent.click(screen.getByRole('button', { name: 'retry' }))
+    expect(await screen.findByLabelText(PRECIO)).toHaveValue(380)
+  })
+})
+
 describe('«Guardar» falla', () => {
   it('🔴 sin saberse si entró, regresar el precio a como estaba sí se manda', async () => {
     await abrir(CORTE)
@@ -433,7 +448,7 @@ describe('«Guardar» falla', () => {
     expect(mandado()).toEqual([{ price: 400 }, { price: 350 }])
   })
 
-  it('lo que quedó en duda y se regresó no lo cambia una lectura que llega después', async () => {
+  it('lo que quedó en duda y se regresó se manda aunque el panel ya se haya enterado de que sí entró', async () => {
     await abrir(CORTE)
     m.put.mockRejectedValueOnce(new Error('Network Error'))
     escribir(PRECIO, '400')

@@ -23,6 +23,7 @@ import { productWizardApi, type ProductType } from '@/services/inventory.service
 import { Currency } from '@/utils/currency'
 import { ClassLayoutEditor, type LayoutConfig } from './ClassLayoutEditor'
 import { includesNormalized } from '@/lib/utils'
+import { falloDeCarga } from '@/lib/falloDeCarga'
 import { esRespuestaDudosa } from '@/lib/respuestaDudosa'
 import { PaquetesQueDejanDeVenderse } from '@/pages/CreditPacks/PaquetesQueDejanDeVenderse'
 
@@ -60,7 +61,7 @@ const numero = (escrito: string | number | null) => (escrito === '' || escrito =
 function cuerpoDe(data: ServiceFormData, foto: string | null, tipo?: string): Cuerpo {
   return {
     name: data.name,
-    description: data.description.replace(/\r\n/g, '\n') || null, // la caja de texto los cambia sola al salir de ella
+    description: data.description.replace(/\r\n?/g, '\n') || null, // la caja de texto los cambia sola al salir de ella
     price: numero(data.price),
     categoryId: data.categoryId,
     active: data.active,
@@ -98,14 +99,17 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
   const { toast } = useToast()
 
   // Determine effective service type (from prop or from loaded product)
+  // Editando, la ventana enseña lo que leyó al abrirse y ya no se mueve, aunque otra persona lo cambie: como Square (founder, 29-dic:
+  // precedentes.md, hz:e8fc64b1:D1). «Guardar» manda sólo lo que difiere de esto.
+  const [enseñado, setEnseñado] = useState<ServiceFormData | null>(null)
   const productQuery = useQuery({
     queryKey: ['product', venueId, productId],
     queryFn: () => getProduct(venueId!, productId!),
-    enabled: !!venueId && !!productId && mode === 'edit' && open,
+    enabled: !!venueId && !!productId && mode === 'edit' && open && !enseñado,
   })
-  const { data: existingProduct, isLoading: isLoadingProduct } = productQuery
+  const { data: existingProduct } = productQuery
   // Editando, sin el servicio no hay formulario: guardar lo reemplazaría entero, con su acomodo de lugares.
-  const lecturaPendiente = mode === 'edit' && existingProduct === undefined
+  const lecturaPendiente = mode === 'edit' && !enseñado
 
   const effectiveType = mode === 'edit' ? (existingProduct?.type as ProductType | undefined) : serviceType
 
@@ -198,26 +202,23 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
     reset,
     watch,
     setValue,
-    getValues,
     formState: { errors, isSubmitting },
   } = form
 
-  const enseñado = useRef<ServiceFormData | null>(null) // cada dato como esta ventana lo puso en pantalla
   const cupoDelMapa = useRef(false) // el cupo lo puso el mapa de lugares, no esta persona
   const enDuda = useRef(new Set<string>())
 
-  // Editando: la primera lectura llena la ventana. Las siguientes (al volver a la pestaña, al reconectar) sólo ponen al día lo que esta
-  // persona no ha tocado: antes borraban lo que llevaba escrito.
   useEffect(() => {
     if (!open) {
-      enseñado.current = null
+      setEnseñado(null)
       cupoDelMapa.current = false
       enDuda.current.clear()
       eleccion.current++
       setCategorySearch('')
       return
     }
-    if (mode !== 'edit' || !existingProduct) return
+    // Se llena una vez, con la lectura de esta apertura: la copia de la vez anterior puede traer el precio de antes.
+    if (mode !== 'edit' || enseñado || !existingProduct || !productQuery.isSuccess || productQuery.fetchStatus !== 'idle') return
     const leido: ServiceFormData = {
       name: existingProduct.name,
       description: existingProduct.description || '',
@@ -233,34 +234,10 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
       requireCreditForBooking: (existingProduct as any).requireCreditForBooking ?? false,
       upfrontPolicy: (existingProduct as any).upfrontPolicy ?? 'inherit',
     }
-    if (!enseñado.current) {
-      reset(leido)
-      initializeWithExistingUrl(leido.imageUrl)
-      enseñado.current = leido
-      return
-    }
-    const antes = enseñado.current
-    const escrito = getValues()
-    const suyo = loSuyo(
-      cuerpoDe(antes, antes.imageUrl, existingProduct.type),
-      cuerpoDe(escrito, uploadedImageUrl, existingProduct.type),
-      enDuda.current,
-      cupoDelMapa.current,
-    )
-    const texto = (v: unknown) => String(v ?? '')
-    // Lo que no se pone en pantalla tampoco entra a `enseñado`: si no, el precio de otra persona contaría como cambio de ésta.
-    const alDia = (Object.keys(leido) as (keyof ServiceFormData)[]).filter(
-      // El texto también cuenta: «350.0» vale lo mismo que 350, pero iba a ser 350.05.
-      campo => !(campo in suyo) && texto(escrito[campo]) === texto(antes[campo]),
-    )
-    enseñado.current = { ...antes, ...Object.fromEntries(alDia.map(campo => [campo, leido[campo]])) }
-    for (const campo of alDia) {
-      if (campo === 'imageUrl') initializeWithExistingUrl(leido.imageUrl)
-      else setValue(campo, leido[campo])
-    }
-    // Sin `uploadedImageUrl`: corre por lo leído, no porque esta persona cambie la foto.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, existingProduct, open, reset, getValues, setValue, initializeWithExistingUrl])
+    reset(leido)
+    initializeWithExistingUrl(leido.imageUrl)
+    setEnseñado(leido)
+  }, [mode, existingProduct, productQuery.isSuccess, productQuery.fetchStatus, enseñado, open, reset, initializeWithExistingUrl])
 
   // Reset form when dialog opens in create mode
   useEffect(() => {
@@ -361,10 +338,9 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
     if (mode === 'create') {
       createMutation.mutate(data)
     } else {
-      const antes = enseñado.current!
       editMutation.mutate(
         loSuyo(
-          cuerpoDe(antes, antes.imageUrl, effectiveType!),
+          cuerpoDe(enseñado!, enseñado!.imageUrl, effectiveType!),
           cuerpoDe(data, uploadedImageUrl, effectiveType!),
           enDuda.current,
           cupoDelMapa.current,
@@ -374,7 +350,6 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
   })
 
   const isSaving = createMutation.isPending || editMutation.isPending || isSubmitting
-  const isLoading = mode === 'edit' && isLoadingProduct
 
   // File drop handler
   const handleDrop = useCallback(
@@ -411,17 +386,16 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
       }
     >
       <NoCerrarMientras guarda={isSaving} />
-      {isLoading ? (
-        <div className="flex items-center justify-center h-64">
-          <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-        </div>
-      ) : lecturaPendiente ? (
+      {lecturaPendiente && falloDeCarga(productQuery) ? (
         <div className="max-w-5xl mx-auto p-6">
           <AvisoDeCarga query={productQuery} hayDatos={false} deUnRegistro />
         </div>
+      ) : lecturaPendiente ? (
+        <div className="flex items-center justify-center h-64">
+          <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+        </div>
       ) : (
         <form onSubmit={onSubmit} className="max-w-5xl mx-auto p-6">
-          <AvisoDeCarga query={productQuery} hayDatos deUnRegistro />
           <div className="grid grid-cols-12 gap-6">
             {/* ─── Main Column (col-span-8) ─── */}
             <div className="col-span-12 lg:col-span-8 space-y-6">
@@ -563,14 +537,14 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
                             const lugares = layout?.spots.filter(s => s.enabled).length
                             const cambiaron = lugares !== field.value?.spots.filter(s => s.enabled).length
                             field.onChange(layout)
-                            const comoEstaba = !!enseñado.current && hashKey([layout]) === hashKey([enseñado.current.layoutConfig])
+                            const comoEstaba = !!enseñado && hashKey([layout]) === hashKey([enseñado.layoutConfig])
                             if (layout && !comoEstaba) {
                               if (!cambiaron) return // otro icono: el cupo no se mueve
                               setValue('maxParticipants', lugares!, { shouldDirty: true })
                               cupoDelMapa.current = true
-                            } else if (enseñado.current && cupoDelMapa.current) {
+                            } else if (enseñado && cupoDelMapa.current) {
                               // Sin lugares, o con los mismos de antes, el cupo que puso el mapa no es de nadie: vuelve el que se enseñó.
-                              setValue('maxParticipants', enseñado.current.maxParticipants)
+                              setValue('maxParticipants', enseñado.maxParticipants)
                               cupoDelMapa.current = false
                             }
                           }}
