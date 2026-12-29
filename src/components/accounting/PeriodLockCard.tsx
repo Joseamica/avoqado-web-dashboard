@@ -73,6 +73,9 @@ export function PeriodLockCard({ enabled = true, mesActual }: PeriodLockCardProp
     mut.mutate({ period, reason: reason.trim() || undefined }, { onSuccess: () => setMotivos(m => ({ ...m, [de]: '' })) })
   }
 
+  // Sin RFC no hay meses que cerrar: la página dice cómo configurarlo.
+  if (locksQuery.data?.needsFiscalSetup) return null
+
   return (
     <Card className="border-input">
       <CardContent className="space-y-3 py-4">

@@ -23,8 +23,10 @@ const m = vi.hoisted(() => ({
   espera: null as null | Promise<void>,
   lista: null as null | Promise<void>,
   listaFalla: false,
+  listaSinRfc: false,
+  sucursal: 'v1',
 }))
-vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', venue: { id: 'v1', timezone: 'America/Mexico_City' } }) }))
+vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: m.sucursal, venue: { id: m.sucursal, timezone: 'America/Mexico_City' } }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: (a: any) => void m.avisos.push(a) }) }))
 vi.mock('@/components/PermissionGate', () => ({ PermissionGate: ({ children }: any) => children }))
 vi.mock('@/api', () => ({
@@ -32,6 +34,7 @@ vi.mock('@/api', () => ({
     get: async () => {
       if (m.lista) await m.lista
       if (m.listaFalla) throw { response: { status: 500 } }
+      if (m.listaSinRfc) return { data: { needsFiscalSetup: true, rfc: null, locks: [] } }
       return { data: { needsFiscalSetup: false, rfc: 'XAXX010101000', locks: m.locks } }
     },
     post: async (url: string, body: any) => {
@@ -83,6 +86,8 @@ beforeEach(() => {
   m.espera = null
   m.lista = null
   m.listaFalla = false
+  m.listaSinRfc = false
+  m.sucursal = 'v1'
 })
 
 describe('D2 · el motivo del cierre de mes no se pierde si el guardado falla', () => {
@@ -224,5 +229,48 @@ describe('D10 · con red lenta, «Cerrar mes» no se vuelve «Reabrir» mientras
     fireEvent.click(screen.getByRole('button', { name: 'retry' }))
     expect(await screen.findByText(es.periodLock.statusClosed)).toBeInTheDocument()
     expect(boton(es.periodLock.reopen)).toBeEnabled()
+  })
+
+  it.each([
+    ['cerrar', [] as any[], es.periodLock.close, es.periodLock.statusClosed, es.periodLock.reopen],
+    ['reabrir', CERRADO, es.periodLock.reopen, es.periodLock.statusOpen, es.periodLock.close],
+  ])('🔴 %s quedó guardado y la lista ya no llega: la tarjeta dice lo que contestó el SERVIDOR, no lo de antes', async (_n, locks, accion, queda, sigue) => {
+    m.locks = locks
+    montar()
+    await abrir(accion)
+    m.listaFalla = true
+    await confirmar(accion)
+    expect(await screen.findByText(queda)).toBeInTheDocument()
+    expect(boton(sigue)).toBeEnabled()
+    expect(boton(accion)).toBeNull()
+    expect(await screen.findByText('loadFailure.partial')).toBeInTheDocument()
+    expect(m.posts).toHaveLength(1)
+  })
+
+  it('🔴 cambia de sucursal mientras se cierra: el mes no sale cerrado en la otra', async () => {
+    let soltar = () => {}
+    m.espera = new Promise(r => (soltar = r))
+    const cliente = montar()
+    await abrir(es.periodLock.close)
+    fireEvent.click(screen.getByRole('button', { name: es.periodLock.close }))
+    await waitFor(() => expect(m.posts).toHaveLength(1))
+    m.sucursal = 'v2'
+    fireEvent.change(document.querySelector('input[type="month"]')!, { target: { value: '2026-11' } })
+    fireEvent.change(document.querySelector('input[type="month"]')!, { target: { value: PERIODO } })
+    await waitFor(() => expect(cliente.getQueryData(['period-locks', 'v2'])).toBeTruthy())
+    m.listaFalla = true
+    soltar()
+    await waitFor(() => expect(m.avisos).toHaveLength(1))
+    const cerrados = (v: string) => (cliente.getQueryData<any>(['period-locks', v])?.locks ?? []).map((l: any) => [l.period, l.status])
+    expect(cerrados('v2')).toEqual([])
+    expect(cerrados('v1')).toEqual([[PERIODO, 'CLOSED']])
+  })
+
+  it('🔴 la sucursal no tiene RFC: no ofrece cerrar un mes', async () => {
+    m.listaSinRfc = true
+    montar()
+    await waitFor(() => expect(screen.queryByText('Cargando…')).toBeNull())
+    expect(screen.queryByText(es.periodLock.statusOpen)).toBeNull()
+    expect(boton(es.periodLock.close)).toBeNull()
   })
 })
