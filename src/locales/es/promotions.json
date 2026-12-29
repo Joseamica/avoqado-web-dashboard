@@ -137,6 +137,7 @@
         "valuePercentageRange": "El porcentaje debe estar entre 0 y 100",
         "valuePositive": "El valor debe ser positivo",
         "scopeRequired": "El alcance del descuento es requerido",
+        "customerGroupRequired": "Selecciona un grupo de clientes.",
         "bogoRequired": "La configuración BOGO es requerida para el alcance de cantidad",
         "timeRangeInvalid": "La hora de fin debe ser posterior a la hora de inicio",
         "bothTimes": "Pon las dos horas, o deja las dos vacías."

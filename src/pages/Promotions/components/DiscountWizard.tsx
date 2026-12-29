@@ -282,14 +282,16 @@ export function DiscountWizard({ open, onOpenChange, venueId, editDiscount, onSu
 
   const pasoRef = useRef<HTMLDivElement>(null)
 
+  /** Una fecha, hora o número a medio escribir llega vacío, y vacío lo quita: el navegador señala el campo y pide completarlo. */
+  const hayAlgoAMedias = () => {
+    const aMedias = Array.from(pasoRef.current?.querySelectorAll('input') ?? []).find(campo => campo.validity.badInput)
+    aMedias?.reportValidity()
+    return !!aMedias
+  }
+
   // Handle next step
   const handleNext = async () => {
-    // Una fecha, hora o número a medio escribir llega vacío, y vacío lo quita: el navegador señala el campo y pide completarlo.
-    const aMedias = Array.from(pasoRef.current?.querySelectorAll('input') ?? []).find(campo => campo.validity.badInput)
-    if (aMedias) {
-      aMedias.reportValidity()
-      return
-    }
+    if (hayAlgoAMedias()) return
 
     let isValid = false
 
@@ -321,7 +323,7 @@ export function DiscountWizard({ open, onOpenChange, venueId, editDiscount, onSu
 
   // Handle back
   const handleBack = () => {
-    if (currentStep > 1) {
+    if (currentStep > 1 && !hayAlgoAMedias()) {
       setCurrentStep(prev => (prev - 1) as WizardStep)
     }
   }
@@ -394,6 +396,11 @@ export function DiscountWizard({ open, onOpenChange, venueId, editDiscount, onSu
             ...(editDiscount.scope === 'CUSTOMER_GROUP' && step2Data.scope !== 'CUSTOMER_GROUP' && { customerGroupId: null }),
             // Vaciar un campo lo quita: null, y los días []. Omitirlo dejaba el horario viejo con un «actualizado» (hz:3d4be3d8:D3).
             description: step1Data.description || null,
+            // En un 2×1, sin productos es «cualquiera».
+            ...(step2Data.scope === 'QUANTITY' && {
+              buyItemIds: cleanMultiSelect(step2Data.buyItemIds) ?? [],
+              getItemIds: cleanMultiSelect(step2Data.getItemIds) ?? [],
+            }),
             daysOfWeek: cleanDaysOfWeek(step3Data.daysOfWeek) ?? [],
             timeFrom: step3Data.timeFrom || null,
             timeUntil: step3Data.timeUntil || null,

@@ -23,8 +23,12 @@ vi.mock('@/utils/datetime', async orig => ({
   useVenueDateTime: () => ({ venueTimezone: 'America/Mexico_City' }),
 }))
 vi.mock('@/components/ui/select', () => import('@/test/nativeSelectShim'))
+const GRUPOS = vi.hoisted(() => [
+  { value: 'g1', label: 'Frecuentes' },
+  { value: 'g2', label: 'Vecinos' },
+])
 vi.mock('../../hooks/useDiscountFormData', () => ({
-  useDiscountFormData: () => ({ products: [], categoryOptions: [], customerGroupOptions: [], dayOptions: [], isLoading: false }),
+  useDiscountFormData: () => ({ products: [], categoryOptions: [], customerGroupOptions: GRUPOS, dayOptions: [], isLoading: false }),
 }))
 vi.mock('@/services/discount.service', () => ({ default: svc }))
 
@@ -439,12 +443,12 @@ describe('Quitar el horario de un descuento (asistente)', () => {
   })
 
   // El navegador entrega vacía una fecha a medio escribir («dd/12/2026»), y ahora vacía la quita.
-  it('una fecha a medio escribir no cuenta como quitarla: el navegador pide completarla', async () => {
+  it.each(['next', 'back'] as const)('una fecha a medio escribir no cuenta como quitarla (%s): el navegador pide completarla', async boton => {
     await abrirEnReglas()
     escribir('validUntil', '')
     const avisa = vi.spyOn(campo('validUntil'), 'reportValidity')
     Object.defineProperty(campo('validUntil'), 'validity', { configurable: true, value: { badInput: true } })
-    clicSiguiente()
+    fireEvent.click(screen.getByRole('button', { name: comunes[boton] }))
     await waitFor(() => expect(avisa).toHaveBeenCalled())
     expect(screen.getByText(es.discounts.wizard.step3.header)).toBeInTheDocument()
   })
@@ -465,6 +469,88 @@ describe('Quitar el horario de un descuento (asistente)', () => {
     await waitFor(() => expect(svc.createDiscount).toHaveBeenCalled())
     const enviado = JSON.parse(JSON.stringify(svc.createDiscount.mock.lastCall![1]))
     for (const c of ['description', 'validFrom', 'validUntil', 'daysOfWeek', 'timeFrom', 'timeUntil']) expect(enviado).not.toHaveProperty(c)
+  })
+})
+
+// Sin grupo, el SERVIDOR lo aplica a todos: el alcance diría «Grupo de Clientes» y no limitaría a nadie.
+describe('«Grupo de Clientes» pide elegir el grupo (asistente)', () => {
+  const ELIGE_UNO = 'Selecciona un grupo de clientes.'
+  const clicSiguiente = () => fireEvent.click(screen.getByRole('button', { name: comunes.next }))
+  const elegirGrupo = (id: string) => fireEvent.change(screen.getByRole('combobox', { name: 'select' }), { target: { value: id } })
+  const abrirEnAlcance = async (editDiscount?: Partial<Discount>) => {
+    pintar(
+      <DiscountWizard open onOpenChange={svc.alCerrar} venueId="v1" editDiscount={editDiscount && { ...GUARDADO, ...editDiscount }} />,
+    )
+    if (!editDiscount) {
+      escribir('name', 'Martes')
+      escribir('value', '20')
+    }
+    await siguiente(es.discounts.wizard.step2.header)
+  }
+  const seQuedaYLoDice = async () => {
+    clicSiguiente()
+    expect(await screen.findByText(ELIGE_UNO)).toBeInTheDocument()
+    expect(screen.getByText(es.discounts.wizard.step2.header)).toBeInTheDocument()
+  }
+
+  it('al editar: sin grupo no avanza; al elegirlo se va el aviso y viaja con el alcance', async () => {
+    await abrirEnAlcance({})
+    elegir('CUSTOMER_GROUP')
+    await seQuedaYLoDice()
+    elegirGrupo('g2')
+    await waitFor(() => expect(screen.queryByText(ELIGE_UNO)).toBeNull())
+    await siguiente(es.discounts.wizard.step3.header)
+    await siguiente(es.discounts.wizard.step4.header)
+    expect(await guardarEdicion()).toEqual({ scope: 'CUSTOMER_GROUP', customerGroupId: 'g2' })
+  })
+
+  it('al crear: sin grupo no avanza; con otro alcance sí', async () => {
+    await abrirEnAlcance()
+    elegir('CUSTOMER_GROUP')
+    await seQuedaYLoDice()
+    elegir('ORDER')
+    await siguiente(es.discounts.wizard.step3.header)
+  })
+
+  // Al borrar un grupo, el SERVIDOR deja su descuento con el alcance y sin grupo.
+  it.each([
+    ['otro grupo', () => elegirGrupo('g2'), { customerGroupId: 'g2' }],
+    ['otro alcance', () => elegir('ORDER'), { scope: 'ORDER' }],
+  ])('uno guardado cuyo grupo se borró sale con %s', async (_caso, salir, enviado) => {
+    await abrirEnAlcance({ scope: 'CUSTOMER_GROUP', customerGroupId: undefined })
+    await seQuedaYLoDice()
+    salir()
+    await siguiente(es.discounts.wizard.step3.header)
+    await siguiente(es.discounts.wizard.step4.header)
+    expect(await guardarEdicion()).toEqual(enviado)
+  })
+})
+
+// En un 2×1, una lista vacía es «cualquier producto»: vaciarla es un cambio de verdad.
+describe('Vaciar las listas de un «Compra X, Lleva Y» (asistente)', () => {
+  const DOS_POR_UNO: Partial<Discount> = {
+    scope: 'QUANTITY',
+    targetItemIds: [],
+    buyQuantity: 1,
+    getQuantity: 1,
+    getDiscountPercent: 100,
+    buyItemIds: ['p1'],
+    getItemIds: ['p2'],
+  }
+  const quitar = (...productos: string[]) => productos.forEach(p => fireEvent.click(screen.getByText(p).querySelector('button')!))
+
+  it.each([
+    ['las dos', ['p1', 'p2'], { buyItemIds: [], getItemIds: [] }],
+    ['sólo la de compra', ['p1'], { buyItemIds: [] }],
+    ['sólo la de lo que se lleva', ['p2'], { getItemIds: [] }],
+  ])('%s', async (_caso, productos, enviado) => {
+    await editar(DOS_POR_UNO, { enAlcance: () => quitar(...productos) })
+    expect(await guardarEdicion()).toEqual(enviado)
+  })
+
+  it('sin tocarlas no hay cambios', async () => {
+    await editar(DOS_POR_UNO)
+    await guardarSinCambios()
   })
 })
 
