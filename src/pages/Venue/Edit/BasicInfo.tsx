@@ -35,6 +35,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import countryList from 'react-select-country-list'
 import { z } from 'zod'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { AUTH_STATUS_QUERY_KEY, conSucursalGuardada } from '@/services/auth.service'
 import { useTranslation } from 'react-i18next'
 import { TimezoneCombobox } from '@/components/timezone-combobox'
 import { useVenueEditActions } from '../VenueEditLayout'
@@ -337,7 +338,7 @@ export default function BasicInfo() {
         if (error?.response?.status < 500 && !error.config?._retry) throw error
         seSabe = false
         porConfirmar.current = leida => {
-          if (quedoGuardado(venueData, leida)) return avisarGuardado()
+          if (quedoGuardado(venueData, leida)) return avisarGuardado(venueData)
           const regresan = camposQueRegresan(error, data)
           for (const campo of Object.keys(venueData) as (keyof BasicInfoFormValues)[])
             if (!regresan.includes(campo)) form.setValue(campo, data[campo], { shouldDirty: true })
@@ -348,7 +349,7 @@ export default function BasicInfo() {
       void queryClient.resetQueries({ queryKey: ['get-venue-data', venueId] })
       return seSabe ? venueData : null
     },
-    onSuccess: guardado => guardado && avisarGuardado(),
+    onSuccess: guardado => guardado && avisarGuardado(guardado),
     onSettled: () => {
       // hz:f32fb920:D5: el candado del doble clic se abre cuando el guardado termina, bien o mal.
       guardando.current = false
@@ -362,13 +363,16 @@ export default function BasicInfo() {
       avisarError(error)
     },
   })
-  const avisarGuardado = () => {
+  const avisarGuardado = (guardado: Partial<BasicInfoFormValues>) => {
     toast({
       title: t('edit.toast.updateSuccess'),
       description: t('edit.toast.updateSuccessDesc'),
     })
-    // Si cambió la zona horaria, al releer la sesión `AvisoDeZonaHoraria` ofrece recargar.
-    queryClient.invalidateQueries({ queryKey: ['status'] })
+    // La copia de la sesión toma la zona que quedó y `AvisoDeZonaHoraria` ofrece recargar. Sin pedirla otra vez al SERVIDOR: si esa petición
+    // fallaba, el aviso no salía (hz:5c5a6715:D9, Codex r1).
+    // hz:a3cf9914:D31 (Codex r16 #3): si la zona no viajó (no la cambió o ya no podía), la que ya estaba.
+    const timezone = guardado.timezone ?? venue?.timezone
+    queryClient.setQueryData(AUTH_STATUS_QUERY_KEY, conSucursalGuardada(venueId!, { timezone }))
   }
   // hz:ddfcd1d0:D5 (rumbo A y Codex r13 #6): el SERVIDOR no apagó las ventas porque la sucursal ya vendió (sólo se apaga una sin
   // estrenar); su mensaje dice que escriba a soporte. Regresa sólo lo que puso el apagado: el interruptor y, si fue el paso «→ CEDIS»,

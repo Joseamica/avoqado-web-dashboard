@@ -1,6 +1,6 @@
 import * as React from 'react'
 // D5 (30-oct): al guardar otra zona horaria en Configuración, el panel seguía con la anterior hasta recargar, sin decir
-// nada. Ahora relee la sesión y `AvisoDeZonaHoraria` ofrece recargar en ésta y en las demás pestañas (hz:5c5a6715:D9). No recarga
+// nada. Ahora la zona guardada queda en la copia de la sesión y `AvisoDeZonaHoraria` ofrece recargar (hz:5c5a6715:D9). No recarga
 // sola: al terminar un guardado puede caer encima de algo a medio capturar.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, render, screen, waitFor } from '@testing-library/react'
@@ -131,13 +131,32 @@ async function abrir() {
 }
 
 describe('Guardar la información del local (D5)', () => {
-  it('al guardar otra zona manda sólo la zona, relee la sesión (de ahí sale el aviso) y no recarga sola', async () => {
+  it('al guardar otra zona manda sólo la zona, la deja en la sesión sin volver a pedirla (de ahí sale el aviso) y no recarga sola', async () => {
     await abrir()
     const invalidar = vi.spyOn(qc, 'invalidateQueries')
+    const sucursal = { id: 'v1', timezone: 'America/Cancun' }
+    qc.setQueryData(['status'], {
+      authenticated: true,
+      user: { venues: [sucursal, { id: 'v2', timezone: 'America/Cancun' }] },
+      allVenues: [sucursal],
+    })
     await userEvent.click(screen.getByRole('button', { name: 'zona-tijuana' }))
     await act(async () => h.acciones!.onSave())
 
-    await waitFor(() => expect(invalidar).toHaveBeenCalledWith({ queryKey: ['status'] }))
+    // Si dependiera de releer la sesión y esa petición fallara, quien guarda no vería el aviso (Codex r1 #6).
+    await waitFor(() =>
+      expect(qc.getQueryData(['status'])).toEqual({
+        authenticated: true,
+        user: {
+          venues: [
+            { id: 'v1', timezone: 'America/Tijuana' },
+            { id: 'v2', timezone: 'America/Cancun' },
+          ],
+        },
+        allVenues: [{ id: 'v1', timezone: 'America/Tijuana' }],
+      }),
+    )
+    expect(invalidar).not.toHaveBeenCalledWith({ queryKey: ['status'] })
     expect(h.put.mock.calls[0].slice(0, 2)).toEqual(['/api/v1/dashboard/venues/v1', { timezone: 'America/Tijuana' }])
     expect(recargar).not.toHaveBeenCalled()
   })

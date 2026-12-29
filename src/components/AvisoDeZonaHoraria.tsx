@@ -17,10 +17,12 @@ export function AvisoDeZonaHoraria() {
   const { t } = useTranslation('common')
   const { activeVenue, allVenues } = useAuth()
   const releida = allVenues.find(v => v.id === activeVenue?.id)
-  const cambio = !!releida && (releida.timezone || SIN_ZONA) !== (activeVenue?.timezone || SIN_ZONA)
+  const zona = releida?.timezone || SIN_ZONA
+  // La zona nueva, no un sí o no: si la vuelven a cambiar, se avisa otra vez aunque ya hayan cerrado el primer aviso.
+  const nueva = releida && zona !== (activeVenue?.timezone || SIN_ZONA) ? zona : null
 
   useEffect(() => {
-    if (!cambio) return
+    if (!nueva) return
     return toast({
       title: t('timezoneChanged.title'),
       description: t('timezoneChanged.description'),
@@ -32,7 +34,7 @@ export function AvisoDeZonaHoraria() {
         </ToastAction>
       ),
     }).dismiss
-  }, [cambio, t])
+  }, [nueva, t])
 
   return null
 }

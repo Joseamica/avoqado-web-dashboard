@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -113,6 +114,15 @@ describe('la zona horaria cambió con la pestaña abierta', () => {
     h.nombre = 'Centro Histórico'
     await releer()
     expect(aviso()).toBeNull()
+
+    // … pero si la zona vuelve a cambiar, sí (Codex r1 #5).
+    h.zona = 'America/Cancun'
+    await releer()
+    expect(aviso()).not.toBeNull()
+  })
+
+  it('está puesto en el marco del panel', () => {
+    expect(readFileSync('src/dashboard.tsx', 'utf8')).toMatch(/^\s*<AvisoDeZonaHoraria \/>$/m)
   })
 
   it('si cambió otro dato, no dice nada', async () => {

@@ -15,7 +15,7 @@ import { useState, useCallback, useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { AUTH_STATUS_QUERY_KEY, type AuthStatusResponse } from '@/services/auth.service'
+import { AUTH_STATUS_QUERY_KEY, conSucursalGuardada } from '@/services/auth.service'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { PorFuente } from '@/components/PorFuente'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
@@ -362,16 +362,7 @@ export function TpvConfiguration() {
       setCambios({})
       setCoordenadas(null)
       // La copia de la sesión toma ya lo guardado: hasta que llegara la relectura se enseñaba lo de antes.
-      const conLoGuardado = <V extends { id: string }>(v: V): V => (v.id === venueId ? { ...v, ...enviado } : v)
-      queryClient.setQueryData<AuthStatusResponse>(
-        AUTH_STATUS_QUERY_KEY,
-        sesion =>
-          sesion && {
-            ...sesion,
-            user: sesion.user && { ...sesion.user, venues: sesion.user.venues?.map(conLoGuardado) },
-            allVenues: sesion.allVenues?.map(conLoGuardado),
-          },
-      )
+      queryClient.setQueryData(AUTH_STATUS_QUERY_KEY, conSucursalGuardada(venueId!, enviado))
       // ['auth-status'] no lo leía nadie: así la lista de sucursales toma el nombre nuevo. Si cambió la zona horaria, `AvisoDeZonaHoraria` ofrece recargar.
       queryClient.invalidateQueries({ queryKey: AUTH_STATUS_QUERY_KEY })
       toast({ title: t('playtelecom:tpvConfig.venueInfoSaved', { defaultValue: 'Informacion de la tienda guardada' }) })
