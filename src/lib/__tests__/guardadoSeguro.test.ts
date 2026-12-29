@@ -905,6 +905,7 @@ it.each([
   ['tocó «Cerrar sesión»', false],
   ['entró otra persona', true],
 ])('🔴 %s mientras el navegador todavía no le daba su turno al guardado: ya no sale', async (_como, otra) => {
+  vi.spyOn(i18n, 't').mockImplementation(((llave: string) => llave) as never)
   leer()
   await pasan(1)
   let da = () => {}
