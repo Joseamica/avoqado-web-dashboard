@@ -24,7 +24,7 @@ const fila = (extra: Partial<AdvancedCSVRow>): AdvancedCSVRow => ({
   category: 'Cabello',
   ...extra,
 })
-const productos = (rows: AdvancedCSVRow[]) => transformCSVData(rows, false).flatMap(c => c.products)
+const productos = (rows: AdvancedCSVRow[]) => transformCSVData(rows).flatMap(c => c.products)
 const t = (k: string, o?: Record<string, unknown>) => [k, ...Object.values(o ?? {})].join(':')
 const errores = (row: Partial<AdvancedCSVRow>) => validateCSV([fila(row)], t).errors
 

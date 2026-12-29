@@ -20,7 +20,7 @@
     "basic": "Plantilla Básica",
     "basicDesc": "Menú simple con categorías y productos (nombre, SKU, precio, descripción)",
     "advanced": "Plantilla Avanzada",
-    "advancedDesc": "Menú completo con inventario, modificadores, alérgenos, etiquetas y más"
+    "advancedDesc": "Menú completo con costo, modificadores, alérgenos, etiquetas y más"
   },
   "download": {
     "button": "Descargar Plantilla",
@@ -49,12 +49,13 @@
       "sku": { "label": "SKU", "description": "Código identificador único" },
       "price": { "label": "Precio", "description": "Precio de venta" },
       "category": { "label": "Categoría", "description": "Categoría del menú" },
-      "description": { "label": "Descripción", "description": "Detalles del artículo" },
+      "description": { "label": "Descripción", "description": "Detalles del artículo. Vacía = no se cambia" },
       "type": { "label": "Tipo", "description": "FOOD, REGULAR, APPOINTMENTS_SERVICE (cita), CLASS (clase), EVENT (evento), etc." },
       "duration": { "label": "Duración", "description": "Minutos que dura la cita o la clase. Vacía = no se cambia" },
-      "cost": { "label": "Costo", "description": "Costo del artículo" },
+      "cost": { "label": "Costo", "description": "Costo del artículo. Vacío = no se cambia" },
       "brand": { "label": "Marca", "description": "Marca del producto, por ejemplo Sabritas (no el proveedor). Vacía = no se cambia" },
-      "tags": { "label": "Etiquetas", "description": "Etiquetas separadas por pipe (|)" },
+      "tags": { "label": "Etiquetas", "description": "Etiquetas separadas por una barra (|). Vacía = no se cambian" },
+      "allergens": { "label": "Alérgenos", "description": "Alérgenos separados por una barra (|). Vacía = no se cambian" },
       "modifier_groups": { "label": "Grupos de Modificadores", "description": "Configuración de grupos de modificadores" },
       "modifiers": { "label": "Modificadores", "description": "Configuración de modificadores individuales" },
       "family": {
@@ -85,6 +86,7 @@
     "products_other": "{{count}} productos",
     "modifiers_one": "{{count}} grupo de modificadores",
     "modifiers_other": "{{count}} grupos de modificadores",
+    "sinExistencias": "Tu archivo trae existencias, y ésas no se importan. Las de tus productos se quedan como están; cámbialas en Inventario › Resumen de existencias.",
     "noData": "No hay datos para previsualizar. Sube primero un archivo CSV."
   },
   "validation": {

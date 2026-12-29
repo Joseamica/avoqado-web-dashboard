@@ -168,6 +168,21 @@ describe('MenuImportDialog — familias de punta a punta', () => {
 
   it('un archivo de comida no enseña ningún aviso de tipos', async () => {
     await hastaVistaPrevia()
+    expect(screen.queryByText('preview.sinExistencias')).not.toBeInTheDocument()
     expect(screen.queryByText(/^tipos\./)).not.toBeInTheDocument()
+  })
+
+  it('un archivo con existencias dice que ésas no se importan, y manda sus alérgenos (hz:274c81db:D1)', async () => {
+    const conExistencias = [{ name: 'Latte', sku: 'LAT', price: '65', category: 'Bebidas', allergens: 'dairy', current_stock: '12' }]
+    importar.previewCSV.mockResolvedValue({ headers: Object.keys(conExistencias[0]), data: conExistencias })
+    importar.parseRawCSV.mockResolvedValue(conExistencias)
+    importar.importMenu.mockClear().mockResolvedValue({ success: true, message: 'ok' })
+    await hastaVistaPrevia()
+    expect(screen.getByText('preview.sinExistencias')).toBeInTheDocument()
+    fireEvent.click(botonImportar()!)
+    await waitFor(() => expect(importar.importMenu).toHaveBeenCalled())
+    expect(importar.importMenu.mock.calls[0][1][0].products).toEqual([
+      { name: 'Latte', sku: 'LAT', price: 65, type: 'FOOD', allergens: ['dairy'] },
+    ])
   })
 })

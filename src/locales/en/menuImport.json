@@ -20,7 +20,7 @@
     "basic": "Basic Template",
     "basicDesc": "Simple menu with categories and products (name, SKU, price, description)",
     "advanced": "Advanced Template",
-    "advancedDesc": "Complete menu with inventory, modifiers, allergens, tags, and more"
+    "advancedDesc": "Complete menu with cost, modifiers, allergens, tags, and more"
   },
   "download": {
     "button": "Download Template",
@@ -48,12 +48,13 @@
       "sku": { "label": "SKU", "description": "Unique identifier code" },
       "price": { "label": "Price", "description": "Selling price" },
       "category": { "label": "Category", "description": "Menu category" },
-      "description": { "label": "Description", "description": "Item details" },
+      "description": { "label": "Description", "description": "Item details. Empty = left unchanged" },
       "type": { "label": "Type", "description": "FOOD, REGULAR, APPOINTMENTS_SERVICE, CLASS, EVENT, etc." },
       "duration": { "label": "Duration", "description": "Minutes the appointment or class takes. Empty = left unchanged" },
-      "cost": { "label": "Cost", "description": "Item cost" },
+      "cost": { "label": "Cost", "description": "Item cost. Empty = left unchanged" },
       "brand": { "label": "Brand", "description": "Product brand, e.g. Sabritas (not the supplier). Empty = left unchanged" },
-      "tags": { "label": "Tags", "description": "Pipe separated tags (|)" },
+      "tags": { "label": "Tags", "description": "Tags separated by a bar (|). Empty = left unchanged" },
+      "allergens": { "label": "Allergens", "description": "Allergens separated by a bar (|). Empty = left unchanged" },
       "modifier_groups": { "label": "Modifier Groups", "description": "Modifier groups configuration" },
       "modifiers": { "label": "Modifiers", "description": "Individual modifiers configuration" },
       "family": { "label": "Family", "description": "Name of the product with variants this row belongs to (with the variants plan)" },
@@ -81,6 +82,7 @@
     "products_other": "{{count}} products",
     "modifiers_one": "{{count}} modifier group",
     "modifiers_other": "{{count}} modifier groups",
+    "sinExistencias": "Your file includes stock, which is not imported. Your products keep the stock they have; change it in Inventory › Stock Overview.",
     "noData": "No data to preview. Upload a CSV file first."
   },
   "validation": {

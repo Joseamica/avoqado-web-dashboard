@@ -25,6 +25,7 @@ import {
   CONTADORES_DE_FAMILIA,
   tieneFamilias,
   resumenDeTipos,
+  traeExistencias,
   type FilasDeFamiliaRechazadas,
   type ImportResult,
   type ParsedCategory,
@@ -158,6 +159,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
   const [columnMapping, setColumnMapping] = useState<Record<string, string>>({})
   const [resultado, setResultado] = useState<ImportStats | null>(null)
   const [tipos, setTipos] = useState<ReturnType<typeof resumenDeTipos> | null>(null)
+  const [conExistencias, setConExistencias] = useState(false)
 
   // Reset state when dialog closes
   useEffect(() => {
@@ -176,6 +178,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
         setColumnMapping({})
         setResultado(null)
         setTipos(null)
+        setConExistencias(false)
       }, 300) // Wait for dialog close animation
     }
   }, [open])
@@ -272,18 +275,16 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
       // 2. Remap data to our system fields
       const remappedData = remapData(rawData, columnMapping)
 
-      // 3. Detect if advanced based on mapped fields
-      const isAdvanced = !!(columnMapping['modifier_groups'] || columnMapping['modifiers'] || columnMapping['cost'])
-
-      // 4. Validate
+      // 3. Validate
       const validation = validateCSV(remappedData, traducir)
       setValidationErrors(validation.errors)
 
-      // 5. Transform
+      // 4. Transform
       if (validation.valid) {
-        const categories = transformCSVData(remappedData, isAdvanced)
+        const categories = transformCSVData(remappedData)
         setParsedData(categories)
         setTipos(resumenDeTipos(remappedData))
+        setConExistencias(traeExistencias(rawData))
         setStep('preview')
       } else {
         // Even if invalid, show errors in preview step
@@ -717,6 +718,12 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
                   </div>
 
                   {tipos && <AvisoDeTipos resumen={tipos} />}
+                  {conExistencias && (
+                    <Alert data-tour="menu-import-stock-ignored">
+                      <AlertCircle className="h-4 w-4" />
+                      <AlertDescription>{t('preview.sinExistencias')}</AlertDescription>
+                    </Alert>
+                  )}
 
                   {/* Import mode selection */}
                   <div className="space-y-4">

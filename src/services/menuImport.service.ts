@@ -96,10 +96,6 @@ export interface ParsedProduct {
   duration?: number
   tags?: string[]
   allergens?: string[]
-  trackInventory?: boolean
-  unit?: string
-  currentStock?: number
-  minStock?: number
   modifierGroups?: ParsedModifierGroup[]
   /** Con PRODUCT_VARIANTS la fila es una variante de esta familia; sin el plan, el server la ignora y la fila entra suelta. */
   family?: { name: string; options: Array<{ name: string; value: string }> }
@@ -251,6 +247,7 @@ export const SYSTEM_FIELDS = [
   { key: 'cost', label: 'Cost', required: false, description: 'Item cost' },
   { key: 'brand', label: 'Brand', required: false, description: 'Product brand, e.g. Sabritas (not the supplier)' },
   { key: 'tags', label: 'Tags', required: false, description: 'Pipe separated tags' },
+  { key: 'allergens', label: 'Allergens', required: false, description: 'Pipe separated allergens' },
   { key: 'modifier_groups', label: 'Modifier Groups', required: false, description: 'Complex modifier string' },
   { key: 'modifiers', label: 'Modifiers', required: false, description: 'Complex modifiers string' },
   { key: 'family', label: 'Family', required: false, description: 'Product with variants this row belongs to' },
@@ -265,6 +262,7 @@ export const SYSTEM_FIELDS = [
 /** Los encabezados de familia de la plantilla en español, de Shopify («Option1 Name») y de Square («Option Name 1»). */
 const ALIAS: Partial<Record<(typeof SYSTEM_FIELDS)[number]['key'], string[]>> = {
   family: ['familia'],
+  allergens: ['alergenos'],
   duration: ['duracion', 'duration (min)', 'duracion (min)', 'duration (minutes)', 'duracion (minutos)'],
   // La «Marca» de la plantilla en español y el «Vendor» de Shopify (ahí es la marca, no el proveedor).
   brand: ['marca', 'vendor'],
@@ -434,6 +432,17 @@ export function resumenDeTipos(data: AdvancedCSVRow[]) {
   return { seAgendan, citasSinDuracion, desconocidos: { total: desconocidos, nombres: [...nombres] } }
 }
 
+/** ¿El archivo trae existencias? No se importan (`SYSTEM_FIELDS` no las lee) y la vista previa lo dice (hz:274c81db:D1). */
+export const traeExistencias = (rawData: Array<Record<string, string>>) =>
+  rawData.some(row => !!(row.current_stock?.trim() || row.min_stock?.trim()))
+
+/** «a| b|» → ['a', 'b']. */
+const lista = (celda = '') =>
+  celda
+    .split('|')
+    .map(v => v.trim())
+    .filter(Boolean)
+
 /**
  * Parse modifier groups from Advanced CSV format
  * Format: "Size:required:false:1:1|Toppings:optional:true:0:5"
@@ -472,9 +481,10 @@ function parseModifierGroups(modifierGroupsStr: string, modifiersStr: string): P
 }
 
 /**
- * Transform CSV data to structured categories and products
+ * Transform CSV data to structured categories and products. Lo que la fila no trae (sin columna o celda vacía) no se manda, y el server
+ * deja lo que el producto ya tenía: volver a importar precios no borra costo, etiquetas, alérgenos ni descripción (hz:274c81db:D1).
  */
-export function transformCSVData(data: AdvancedCSVRow[], isAdvanced: boolean): ParsedCategory[] {
+export function transformCSVData(data: AdvancedCSVRow[]): ParsedCategory[] {
   const categoriesMap = new Map<string, ParsedCategory>()
 
   data.forEach(row => {
@@ -497,10 +507,11 @@ export function transformCSVData(data: AdvancedCSVRow[], isAdvanced: boolean): P
       name: row.name.trim(),
       sku: row.sku.trim(),
       price: parseFloat(row.price) || 0,
-      description: row.description?.trim() || '',
       // Uno que no existe entra como comida y la vista previa lo dice (`resumenDeTipos`).
       type: tipoDeLaFila(row.type) ?? 'FOOD',
     }
+    const description = row.description?.trim()
+    if (description) product.description = description
     const duracion = duracionDeLaFila(row)
     if (duracion) product.duration = Number(duracion)
 
@@ -511,21 +522,12 @@ export function transformCSVData(data: AdvancedCSVRow[], isAdvanced: boolean): P
     const brand = row.brand === undefined ? undefined : quitarEscapeCsv(row.brand.replace(/\s+/g, ' ').trim())
     if (brand) product.brand = brand
 
-    // Add advanced fields if present
-    if (isAdvanced) {
-      if (row.cost) product.cost = parseFloat(row.cost)
-      if (row.tags) product.tags = row.tags.split('|').map(t => t.trim())
-      if (row.allergens) product.allergens = row.allergens.split('|').map(a => a.trim())
-      if (row.track_inventory) product.trackInventory = row.track_inventory.toLowerCase() === 'true'
-      if (row.unit) product.unit = row.unit.trim()
-      if (row.current_stock) product.currentStock = parseInt(row.current_stock)
-      if (row.min_stock) product.minStock = parseInt(row.min_stock)
-
-      // Parse modifier groups
-      if (row.modifier_groups && row.modifiers) {
-        product.modifierGroups = parseModifierGroups(row.modifier_groups, row.modifiers)
-      }
-    }
+    if (row.cost?.trim()) product.cost = parseFloat(row.cost)
+    const tags = lista(row.tags)
+    if (tags.length) product.tags = tags
+    const allergens = lista(row.allergens)
+    if (allergens.length) product.allergens = allergens
+    if (row.modifier_groups && row.modifiers) product.modifierGroups = parseModifierGroups(row.modifier_groups, row.modifiers)
 
     category.products.push(product)
   })
