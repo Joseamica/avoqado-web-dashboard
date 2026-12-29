@@ -66,7 +66,11 @@ export function RetencionCard({ period, enabled, sociedad }: { period: string; e
   const { t } = useTranslation('reports')
   const { toast } = useToast()
   const query = useSalesRetention(period, { enabled })
-  const mutation = useSetSalesRetention()
+  const mutation = useSetSalesRetention(seGuardo => {
+    if (!seGuardo) return void toast({ title: t('isr.retencion.saveError'), variant: 'destructive' })
+    setTocado({})
+    toast({ title: t('isr.retencion.saved') })
+  })
   // Sólo lo que la persona tocó: es lo único que se manda, y el SERVIDOR conserva lo demás. Así una lectura de antes no borra lo que otra
   // sucursal del mismo RFC acaba de guardar.
   const [tocado, setTocado] = useState<{ isr?: string; iva?: string; note?: string }>({})
@@ -74,21 +78,12 @@ export function RetencionCard({ period, enabled, sociedad }: { period: string; e
 
   const onSave = () => {
     const { isr, iva, note } = tocado
-    mutation.mutate(
-      {
-        period,
-        ...(isr !== undefined && { isrRetenidoCents: enCentavos(isr) }),
-        ...(iva !== undefined && { ivaRetenidoCents: enCentavos(iva) }),
-        ...(note !== undefined && { note: note.trim() || null }),
-      },
-      {
-        onSuccess: () => {
-          setTocado({})
-          toast({ title: t('isr.retencion.saved') })
-        },
-        onError: () => toast({ title: t('isr.retencion.saveError'), variant: 'destructive' }),
-      },
-    )
+    mutation.mutate({
+      period,
+      ...(isr !== undefined && { isrRetenidoCents: enCentavos(isr) }),
+      ...(iva !== undefined && { ivaRetenidoCents: enCentavos(iva) }),
+      ...(note !== undefined && { note: note.trim() || null }),
+    })
   }
 
   return (
@@ -170,23 +165,21 @@ export function PerdidasCard({ enabled }: { enabled: boolean }) {
   const { t } = useTranslation('reports')
   const { toast } = useToast()
   const query = useFiscalLoss({ enabled })
-  const mutation = useSetFiscalLoss()
+  const mutation = useSetFiscalLoss(seGuardo => {
+    if (!seGuardo) return void toast({ title: t('isr.perdidas.saveError'), variant: 'destructive' })
+    setTocado({})
+    toast({ title: t('isr.perdidas.saved') })
+  })
   // Sólo lo que la persona tocó, igual que en `RetencionCard`.
   const [tocado, setTocado] = useState<{ saldo?: string; note?: string }>({})
   const lecturaLista = query.data !== undefined
 
   const onSave = () => {
     const { saldo, note } = tocado
-    mutation.mutate(
-      { ...(saldo !== undefined && { pendingCents: enCentavos(saldo) }), ...(note !== undefined && { note: note.trim() || null }) },
-      {
-        onSuccess: () => {
-          setTocado({})
-          toast({ title: t('isr.perdidas.saved') })
-        },
-        onError: () => toast({ title: t('isr.perdidas.saveError'), variant: 'destructive' }),
-      },
-    )
+    mutation.mutate({
+      ...(saldo !== undefined && { pendingCents: enCentavos(saldo) }),
+      ...(note !== undefined && { note: note.trim() || null }),
+    })
   }
 
   return (
@@ -584,7 +577,8 @@ function IsrInner() {
             </CardContent>
           </Card>
 
-          <RetencionCard key={period} period={period} enabled={!!hasAccess} sociedad={sociedad} />
+          {/* Su llave no puede ser la del coeficiente: con dos iguales, React dejaba en pantalla la tarjeta del mes anterior. */}
+          <RetencionCard key={`retencion-${period}`} period={period} enabled={!!hasAccess} sociedad={sociedad} />
           {sociedad && <CoeficienteCard key={period} period={period} enabled={!!hasAccess} />}
           {regime === 'GENERAL' && <PerdidasCard enabled={!!hasAccess} />}
         </>

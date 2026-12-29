@@ -297,6 +297,19 @@ describe('Isr · sociedad en régimen general (D18b)', () => {
     expect(estado.guardados).toEqual([{ period: expect.any(String), coeficiente: 0.15 }]) // sin PTU: el SERVIDOR conserva la vigente
   })
 
+  it('🔴 cambiar de mes y regresar deja UNA tarjeta de retención, y es la del mes que se ve (hz:45f9fb9c:D2, Codex r10 #1)', () => {
+    const consola = vi.spyOn(console, 'error').mockImplementation(() => {})
+    conRespuesta({ isError: false, error: null, data: SOCIEDAD })
+    pantalla()
+    aGeneral()
+    const mes = screen.getByLabelText('trialBalance.period')
+    for (const value of ['2026-12', '2026-11', '2026-12']) fireEvent.change(mes, { target: { value } })
+    expect(screen.getAllByText('isr.retencion.title')).toHaveLength(1)
+    expect(screen.getAllByText('isr.coeficiente.title')).toHaveLength(1)
+    expect(consola.mock.calls.filter(([m]) => /same key/.test(String(m)))).toEqual([])
+    consola.mockRestore()
+  })
+
   it('🔴 doble clic en «Guardar»: sale UN solo envío aunque `isPending` llegue tarde (full-testing D18b, F2)', () => {
     conRespuesta({ isError: false, error: null, data: SOCIEDAD })
     pantalla()

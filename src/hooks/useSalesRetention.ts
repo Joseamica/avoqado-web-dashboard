@@ -29,8 +29,11 @@ export function useSalesRetention(period: string, options?: { enabled?: boolean 
   return useConVieja(query, queryKey)
 }
 
-/** Alta/actualización de la retención del periodo. Vuelve a pedir ISR e IVA en flujo (ambos la restan). */
-export function useSetSalesRetention() {
+/**
+ * Alta/actualización de la retención del periodo. Vuelve a pedir ISR e IVA en flujo (ambos la restan). `alTerminar` se llama aunque la tarjeta ya
+ * no esté: quien salió mientras se guardaba también se entera de que no se guardó.
+ */
+export function useSetSalesRetention(alTerminar: (seGuardo: boolean) => void) {
   const { venueId } = useCurrentVenue()
   const qc = useQueryClient()
   const mutationKey = ['guardarRetencion', venueId]
@@ -39,10 +42,11 @@ export function useSetSalesRetention() {
     mutationKey,
     mutationFn: (input: SetSalesRetentionInput) => setSalesRetention(venueId!, input),
     // También si falla: se pudo perder sólo la respuesta.
-    onSettled: (guardada, _error, { period }) => {
+    onSettled: (guardada, error, { period }) => {
       marcarViejas(qc, { queryKey: salesRetentionKeys.all }, { queryKey: isrKeys.all }, { queryKey: ivaCashflowKeys.all })
       // Lo que contestó el SERVIDOR ya es la lectura nueva: la tarjeta no se espera a pedirla. Después de marcar, que cancela la que venía en camino.
       if (guardada) qc.setQueryData(salesRetentionKeys.byPeriod(venueId, period), guardada)
+      alTerminar(!error)
     },
   })
   // Cuenta también el guardado de la tarjeta de la que salió: al regresar es otra, y editaría sobre lo de antes.

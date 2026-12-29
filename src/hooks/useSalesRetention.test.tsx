@@ -24,7 +24,7 @@ it.each([
   const cliente = new QueryClient()
   let llega = (_: string) => {}
   void cliente.prefetchQuery({ queryKey: IVA, queryFn: () => new Promise<string>(r => (llega = r)) })
-  const { result } = renderHook(() => useSetSalesRetention(), {
+  const { result } = renderHook(() => useSetSalesRetention(() => undefined), {
     wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={cliente}>{children}</QueryClientProvider>,
   })
   await act(async () => void (await result.current.mutateAsync({} as never).catch(() => undefined)))

@@ -8,7 +8,8 @@ import { PerdidasCard } from './Isr'
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k, i18n: { language: 'es' } }) }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
-vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => undefined }) }))
+const avisos = vi.hoisted(() => [] as { title: string }[])
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: (a: { title: string }) => void avisos.push(a) }) }))
 vi.mock('@/services/fiscal/fiscalLoss.service', async original => ({
   ...(await original<typeof import('@/services/fiscal/fiscalLoss.service')>()),
   getFiscalLoss: vi.fn(),
@@ -43,7 +44,10 @@ async function guardaSoloLaNota() {
   await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'isr.perdidas.save' })))
   expect(vi.mocked(setFiscalLoss).mock.calls[1][1]).toEqual({ note: 'Según la anual' }) // el SERVIDOR conserva el saldo
 }
-beforeEach(() => void vi.mocked(setFiscalLoss).mockReset())
+beforeEach(() => {
+  avisos.length = 0
+  vi.mocked(setFiscalLoss).mockReset()
+})
 
 it('🔴 al volver con internet lento enseña el saldo guardado: escribir sólo la nota no lo deja en $0', async () => {
   vi.mocked(setFiscalLoss).mockResolvedValue(saldo(50_000_00) as never)
@@ -63,4 +67,12 @@ it('🔴 si sale y regresa mientras todavía se guarda, espera a que termine y e
   await act(async () => termina(saldo(50_000_00)))
   await waitFor(() => expect(campo('saldoLabel')).toHaveValue(50000))
   await guardaSoloLaNota()
+})
+
+it('🔴 si sale y regresa mientras se guarda y el SERVIDOR lo rechaza, se le dice (una vez)', async () => {
+  let rechaza = (_: unknown) => {}
+  vi.mocked(setFiscalLoss).mockImplementation(() => new Promise((_, r) => (rechaza = r)) as never)
+  await guardaSaleYRegresa()
+  await act(async () => rechaza(new Error('400')))
+  await waitFor(() => expect(avisos).toEqual([expect.objectContaining({ title: 'isr.perdidas.saveError' })]))
 })

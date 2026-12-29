@@ -339,6 +339,16 @@ describe('Registrar gasto · a qué tasa se compró', () => {
     expect(campo('IVA')).toHaveValue(iva)
   })
 
+  it('con más decimales que los seis de la factura, una sola tasa y «Varias tasas» sugieren lo mismo', async () => {
+    const user = await abrir('2050.3162499')
+    fireEvent.change(campo('Descuento'), { target: { value: '300.16' } })
+    fireEvent.change(campo('IEPS'), { target: { value: '20' } })
+    const una = campo('IVA').value
+    await elegir(user, 'Tasa de IVA', 'Varias tasas')
+    fireEvent.change(campo('Compra al 16 %'), { target: { value: '1770.1562499' } })
+    expect(campo('IVA').value).toBe(una)
+  })
+
   it('🔴 una base con tres decimales se redondea como en el XML', async () => {
     const user = await abrir('1993.48')
     await elegir(user, 'Tasa de IVA', 'Varias tasas')

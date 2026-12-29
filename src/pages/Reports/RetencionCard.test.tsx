@@ -8,7 +8,8 @@ import { RetencionCard } from './Isr'
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k, i18n: { language: 'es' } }) }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
-vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => undefined }) }))
+const avisos = vi.hoisted(() => [] as { title: string }[])
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: (a: { title: string }) => void avisos.push(a) }) }))
 vi.mock('@/services/fiscal/salesRetention.service', async original => ({
   ...(await original<typeof import('@/services/fiscal/salesRetention.service')>()),
   getSalesRetention: vi.fn(),
@@ -38,6 +39,7 @@ const abrir = () =>
     </QueryClientProvider>,
   )
 beforeEach(() => {
+  avisos.length = 0
   cliente = new QueryClient()
   vi.mocked(setSalesRetention)
     .mockReset()
@@ -100,4 +102,17 @@ it('🔴 si sale y regresa mientras todavía se guarda, la tarjeta espera a que 
   await act(async () => termina(lectura(0, 80_00)))
   await waitFor(() => expect(campo('iva')).toHaveValue(80))
   expect(campo('isr')).toBeEnabled()
+})
+
+it('🔴 si sale y regresa mientras se guarda y el SERVIDOR lo rechaza, se le dice (una vez)', async () => {
+  let rechaza = (_: unknown) => {}
+  vi.mocked(setSalesRetention).mockImplementation(() => new Promise((_, r) => (rechaza = r)) as never)
+  const pantalla = abrir()
+  await llega(lectura(0, 0))
+  escribe('iva', '-80')
+  await guarda()
+  pantalla.unmount()
+  abrir()
+  await act(async () => rechaza(new Error('400')))
+  await waitFor(() => expect(avisos).toEqual([expect.objectContaining({ title: 'isr.retencion.saveError' })]))
 })

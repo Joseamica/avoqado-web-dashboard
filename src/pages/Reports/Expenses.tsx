@@ -399,14 +399,13 @@ function NewExpenseModal({ onClose }: { onClose: () => void }) {
   const faltaIva8 = lasDosTasas && !iva8Escrito
   // Lo que ya copió sigue a la vista aunque luego corrija sus compras; lo que no se ve no cuenta.
   const diceIva8 = tasa === 'varias' && (lasDosTasas || !!iva8Escrito)
-  // Sale de lo que escribió: con más de dos decimales, la compra ya redondeada puede dar otro centavo. Los seis de la factura quitan el error
-  // de la resta (1770.1562499999998 por 1770.15625).
+  // Sale de lo que escribió: con más de dos decimales, la compra ya redondeada puede dar otro centavo. Con los seis de la factura se quita el
+  // error de la resta (1770.1562499999998 por 1770.15625).
   const num = (s: string) => parseFloat(s) || 0
   const sugiere = (parte: '16' | '8') => {
-    if (tasa === 'varias') return Math.round(num(partes[parte]) * Number(parte))
-    if (tasa !== parte) return 0
-    const compra = gasolina ? num(baseGasolina) : Number(Math.max(0, num(subtotal) - num(descuento) + num(ieps)).toFixed(6))
-    return Math.round(compra * Number(parte))
+    if (tasa !== 'varias' && tasa !== parte) return 0
+    const compra = tasa === 'varias' ? num(partes[parte]) : gasolina ? num(baseGasolina) : Math.max(0, num(subtotal) - num(descuento) + num(ieps))
+    return Math.round(Number(compra.toFixed(6)) * Number(parte))
   }
   const ivaSugerido = sugiere('16') + (diceIva8 && iva8Escrito ? peso(iva8Escrito) : sugiere('8'))
   const iva = sinIva ? '0.00' : (ivaEscrito ?? (ivaSugerido ? (ivaSugerido / 100).toFixed(2) : ''))
