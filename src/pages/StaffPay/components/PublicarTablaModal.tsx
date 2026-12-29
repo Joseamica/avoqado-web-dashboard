@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Loader2 } from 'lucide-react'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { Button } from '@/components/ui/button'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import { usePublishTable } from '@/hooks/useStaffPay'
 import { celdasDesdeCuadricula, type Cuadricula } from '../cuadricula'
@@ -84,6 +85,7 @@ export function PublicarTablaModal({ open, onOpenChange, tableId, maxCount, coun
         </Button>
       }
     >
+      <NoCerrarMientras guarda={guardando && !publicar.isPaused} />
       <div className="max-w-xl mx-auto space-y-4 p-6">
         {publicar.isPaused && <AvisoSinConexion texto={t('offline.willSendSaveClose')} dataTour="staffpay-publish-offline" />}
         <section className="rounded-2xl border border-border/50 bg-card p-6 space-y-4">

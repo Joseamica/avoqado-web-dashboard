@@ -10,6 +10,7 @@ import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import marketingService, { type PrivacyNoticeLanguage } from '@/services/marketing.service'
 import { tieneAvisoPublicado } from '@/lib/privacy-notice'
@@ -124,6 +125,7 @@ export function PrivacyNoticeModal({ venueId, open, onClose, onSaved }: PrivacyN
 			}
 			contentClassName="bg-muted/30"
 		>
+			<NoCerrarMientras guarda={saveMutation.isPending} />
 			<div className="mx-auto max-w-2xl space-y-4 p-6">
 				<AvisoDeCarga query={noticeQuery} hayDatos />
 				<p className="text-sm text-muted-foreground">{t('privacyNotice.description')}</p>

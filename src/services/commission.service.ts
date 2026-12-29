@@ -1,4 +1,5 @@
 import api from '@/api'
+import { PLAZO_CON_LLAVE } from '@/lib/respuestaDudosa'
 import type {
 	CommissionConfig,
 	CommissionTier,
@@ -30,7 +31,7 @@ const BASE_URL = '/api/v1/dashboard/commissions'
 
 // `Idempotency-Key` de lo que crea algo (ft-graves, D-D1): la misma clave + el mismo cuerpo devuelve lo ya creado, nunca un segundo.
 // Sin clave, la petición es la de siempre. El reintento de red de `api.ts` reenvía esta misma config, con la misma clave.
-const conClave = (clave?: string) => (clave ? { headers: { 'Idempotency-Key': clave } } : undefined)
+const conClave = (clave?: string) => (clave ? { headers: { 'Idempotency-Key': clave }, ...PLAZO_CON_LLAVE } : undefined)
 
 const normalizeArrayResponse = <T>(payload: unknown): T[] => {
 	if (Array.isArray(payload)) return (payload as T[]).filter(item => item != null)

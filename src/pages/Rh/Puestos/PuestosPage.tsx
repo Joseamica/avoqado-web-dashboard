@@ -11,6 +11,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { Actualizando, AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
@@ -22,7 +23,8 @@ import { useAccess } from '@/hooks/use-access'
 import { useRoleConfig } from '@/hooks/use-role-config'
 import { useToast } from '@/hooks/use-toast'
 import { textoDelServidor } from '@/utils/apiError'
-import { useArchivePosition, usePositions, usePositionSuggestions } from '@/hooks/useRh'
+import { falloDeCarga } from '@/lib/falloDeCarga'
+import { useArchivePosition, usePositions, usePositionSuggestions, useRhPorActualizar } from '@/hooks/useRh'
 import { useUltimoNoNulo } from '@/pages/StaffPay/alCerrar'
 import { AvisoSinConexion } from '@/pages/StaffPay/components/AvisoSinConexion'
 import type { Puesto } from '@/types/rh'
@@ -43,7 +45,7 @@ interface FilasProps {
   onArchivar: (p: Puesto) => void
 }
 
-function FilaDePuesto({ puesto: p, puedeEditar, archivando, nombreDeRol, onEditar, onArchivar }: Omit<FilasProps, 'verArchivados' | 'columnas'> & { puesto: Puesto }) {
+function FilaDePuesto({ puesto: p, vieja, puedeEditar, archivando, nombreDeRol, onEditar, onArchivar }: Omit<FilasProps, 'verArchivados' | 'columnas'> & { puesto: Puesto; vieja: boolean }) {
   const { t } = useTranslation('rh')
   return (
     <TableRow>
@@ -64,10 +66,10 @@ function FilaDePuesto({ puesto: p, puedeEditar, archivando, nombreDeRol, onEdita
         <TableCell>
           {!p.archivedAt && (
             <div className="flex justify-end gap-1">
-              <Button variant="ghost" size="icon" className="h-11 w-11 cursor-pointer" aria-label={t('positions.editAria', { name: p.name })} onClick={() => onEditar(p)}>
+              <Button variant="ghost" size="icon" className="h-11 w-11 cursor-pointer" aria-label={t('positions.editAria', { name: p.name })} disabled={vieja} onClick={() => onEditar(p)}>
                 <Pencil className="h-4 w-4" />
               </Button>
-              <Button variant="ghost" size="icon" className="h-11 w-11 cursor-pointer" aria-label={t('positions.archiveAria', { name: p.name })} disabled={archivando} onClick={() => onArchivar(p)}>
+              <Button variant="ghost" size="icon" className="h-11 w-11 cursor-pointer" aria-label={t('positions.archiveAria', { name: p.name })} disabled={archivando || vieja} onClick={() => onArchivar(p)}>
                 <Archive className="h-4 w-4" />
               </Button>
             </div>
@@ -82,29 +84,29 @@ function FilaDePuesto({ puesto: p, puedeEditar, archivando, nombreDeRol, onEdita
 function FilasDePagina({ offset, ...props }: FilasProps & { offset: number }) {
   const { t } = useTranslation('rh')
   const q = usePositions({ includeArchived: props.verArchivados, limit: LIMITE, offset })
-  if (!q.data) {
-    return (
-      <TableRow>
-        <TableCell colSpan={props.columnas}>
-          {q.isError ? (
-            <span role="alert" className="flex flex-wrap items-center gap-3 text-sm">
-              {t('positions.loadError')}
-              <Button variant="outline" className="h-11 cursor-pointer" onClick={() => void q.refetch()}>
-                {t('positions.retry')}
-              </Button>
-            </span>
-          ) : (
-            <Skeleton className="h-6 w-full" />
-          )}
-        </TableCell>
-      </TableRow>
-    )
-  }
+  const fallo = q.data ? falloDeCarga(q) : q.isError
   return (
     <>
-      {q.data.data.map(p => (
-        <FilaDePuesto key={p.id} puesto={p} {...props} />
+      {/* «Editar» copia el puesto que se ve: con el de antes de guardar, apagado hasta que se relee (hz:fefe1a4f:D4). */}
+      {q.data?.data.map(p => (
+        <FilaDePuesto key={p.id} puesto={p} vieja={!!q.vieja} {...props} />
       ))}
+      {(fallo || !q.data) && (
+        <TableRow>
+          <TableCell colSpan={props.columnas}>
+            {fallo ? (
+              <span role="alert" className="flex flex-wrap items-center gap-3 text-sm">
+                {t('positions.loadError')}
+                <Button variant="outline" className="h-11 cursor-pointer" onClick={() => void q.refetch()}>
+                  {t('positions.retry')}
+                </Button>
+              </span>
+            ) : (
+              <Skeleton className="h-6 w-full" />
+            )}
+          </TableCell>
+        </TableRow>
+      )}
     </>
   )
 }
@@ -117,6 +119,7 @@ export default function PuestosPage() {
   const puedeEditar = can('teams:update')
   const archivar = useArchivePosition()
   const sugeridos = usePositionSuggestions(puedeEditar)
+  const porActualizar = useRhPorActualizar()
 
   const [verArchivados, setVerArchivados] = useState(false)
   const [paginas, setPaginas] = useState(1)
@@ -133,6 +136,9 @@ export default function PuestosPage() {
   const primera = usePositions({ includeArchived: verArchivados, limit: LIMITE, offset: 0 })
   const ultima = usePositions({ includeArchived: verArchivados, limit: LIMITE, offset: (paginas - 1) * LIMITE })
   const total = primera.data?.total ?? 0
+  // Recién creado el primero, la lista de antes está vacía: no es «no hay puestos» (hz:fefe1a4f:D4).
+  const sinSaber = !primera.data || (total === 0 && !!primera.vieja)
+  const fallo = primera.data ? falloDeCarga(primera) : primera.isError
   const mostrados = Math.min((paginas - 1) * LIMITE + (ultima.data?.data.length ?? 0), total)
   const cargandoMas = paginas > 1 && ultima.isLoading
   const hayMas = !!ultima.data?.hasMore
@@ -180,6 +186,7 @@ export default function PuestosPage() {
 
   return (
     <div className="space-y-6 bg-background p-4 text-foreground">
+      <Actualizando query={porActualizar} flotante />
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold">{t('positions.title')}</h1>
@@ -212,16 +219,18 @@ export default function PuestosPage() {
         </div>
       )}
 
-      {puedeEditar && <SugeridosChips sugeridos={sugeridos.data?.data ?? []} onElegir={s => abrir({ name: s.name, suggestedRole: s.suggestedRole })} />}
+      {/* Si no se pudieron releer no se ofrecen: podría estar el que se acaba de crear. Si tampoco hay lista, basta el aviso de la lista. */}
+      {puedeEditar && sugeridos.vieja && !fallo && <AvisoDeCarga query={sugeridos} hayDatos />}
+      {puedeEditar && <SugeridosChips sugeridos={(sugeridos.vieja && !sugeridos.isFetching ? undefined : sugeridos.data?.data) ?? []} disabled={sugeridos.vieja} onElegir={s => abrir({ name: s.name, suggestedRole: s.suggestedRole })} />}
 
-      {!primera.data && !primera.isError ? (
+      {sinSaber && !fallo ? (
         // Cargando (o sin red / consulta apagada, que aún no es un fallo): esqueleto, nunca «no se pudo cargar».
         <div className="space-y-2" aria-busy="true">
           <Skeleton className="h-10 w-full" />
           <Skeleton className="h-10 w-full" />
           <Skeleton className="h-10 w-full" />
         </div>
-      ) : primera.isError && !primera.data ? (
+      ) : sinSaber ? (
         // Un fallo de verdad se dice como fallo, y no como «no hay puestos».
         <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-destructive/40 p-4 text-sm">
           {t('positions.loadError')}

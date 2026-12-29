@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { esConjuntoDesactualizado, esPanelDesactualizado, recargarElPanel, motivoDelRechazo } from '@/lib/permissions/editorDePermisos'
 import { Input } from '@/components/ui/input'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { PERMISSION_CATEGORIES } from '@/lib/permissions/roleHierarchy'
 import { DEFAULT_PERMISSIONS } from '@/lib/permissions/defaultPermissions'
 import { sinCasillasSinUso } from '@/lib/permissions/casillasSinUso'
@@ -397,6 +398,7 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
         </div>
       }
     >
+      <NoCerrarMientras guarda={isSaving} />
       {panelViejo && (
         <div className="max-w-2xl mx-auto px-4 pt-4">
           <Alert variant="destructive" className="flex items-center justify-between gap-4">

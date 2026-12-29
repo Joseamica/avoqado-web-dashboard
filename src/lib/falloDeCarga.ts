@@ -9,6 +9,8 @@ export type EstadoDeCarga = {
   refetch: () => unknown
   isFetchNextPageError?: boolean
   fetchNextPage?: () => unknown
+  /** Se guardó algo que la cambia y lo que se ve es de antes (`@/lib/lecturaVieja`). */
+  vieja?: boolean
 }
 
 /**

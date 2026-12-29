@@ -10,6 +10,8 @@ type ToasterToast = ToastProps & {
   title?: React.ReactNode
   description?: React.ReactNode
   action?: ToastActionElement
+  /** No cuenta para el tope ni lo borra el siguiente. Quien lo usa cuida que no se amontonen (`avisosDeGuardado.tsx`). */
+  fijo?: boolean
 }
 
 const actionTypes = {
@@ -70,11 +72,13 @@ const addToRemoveQueue = (toastId: string) => {
 
 export const reducer = (state: State, action: Action): State => {
   switch (action.type) {
-    case actionTypes.ADD_TOAST:
+    case actionTypes.ADD_TOAST: {
+      let deTope = 0
       return {
         ...state,
-        toasts: [action.toast, ...state.toasts].slice(0, TOAST_LIMIT),
+        toasts: [action.toast, ...state.toasts].filter(t => t.fijo || ++deTope <= TOAST_LIMIT),
       }
+    }
 
     case actionTypes.UPDATE_TOAST:
       return {
@@ -150,6 +154,7 @@ function toast({ ...props }: Toast) {
       open: true,
       onOpenChange: open => {
         if (!open) dismiss()
+        props.onOpenChange?.(open)
       },
       style: { marginBottom: '10px' }, // Add margin between toasts
     },

@@ -6,7 +6,7 @@ export interface PuestoSugerido {
 }
 
 /** Los puestos típicos del giro que todavía no existen. Un clic NO crea nada: sólo abre el diálogo ya llenado. */
-export function SugeridosChips({ sugeridos, onElegir }: { sugeridos: PuestoSugerido[]; onElegir: (s: PuestoSugerido) => void }) {
+export function SugeridosChips({ sugeridos, disabled, onElegir }: { sugeridos: PuestoSugerido[]; disabled?: boolean; onElegir: (s: PuestoSugerido) => void }) {
   const { t } = useTranslation('rh')
   if (sugeridos.length === 0) return null
   return (
@@ -17,7 +17,8 @@ export function SugeridosChips({ sugeridos, onElegir }: { sugeridos: PuestoSuger
           <button
             key={s.name}
             type="button"
-            className="min-h-11 cursor-pointer rounded-full border border-input px-4 text-sm font-medium transition-colors hover:bg-muted focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+            disabled={disabled}
+            className="min-h-11 cursor-pointer rounded-full border border-input px-4 text-sm font-medium transition-colors hover:bg-muted focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
             onClick={() => onElegir(s)}
           >
             {t('positions.add', { name: s.name })}

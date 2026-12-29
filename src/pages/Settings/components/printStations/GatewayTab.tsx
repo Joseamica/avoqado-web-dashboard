@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import { useVenueDateTime } from '@/utils/datetime'
 import { getGateway, updateGateway, type Gateway } from '@/services/printStations.service'
@@ -149,6 +150,7 @@ function GatewayFormModal({ venueId, gateway, onClose }: { venueId: string; gate
         </Button>
       }
     >
+      <NoCerrarMientras guarda={mutation.isPending} />
       <form
         id={FORM_ID}
         onSubmit={handleSubmit(values => mutation.mutate(values))}

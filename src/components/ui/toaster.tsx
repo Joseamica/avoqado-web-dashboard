@@ -8,6 +8,7 @@ import {
   ToastTitle,
   ToastViewport,
 } from "@/components/ui/toast"
+import { cn } from "@/lib/utils"
 import { sinInglesDeAxios } from "@/utils/apiError"
 
 export function Toaster() {
@@ -19,7 +20,7 @@ export function Toaster() {
 
   return (
     <ToastProvider>
-      {toasts.map(function ({ id, title, description, action, ...props }) {
+      {toasts.map(function ({ id, title, description, action, fijo, ...props }) {
         return (
           <Toast key={id} {...props}>
             <div className="grid gap-1">
@@ -27,15 +28,17 @@ export function Toaster() {
               {description && <ToastDescription>{sinInglesDeAxios(description)}</ToastDescription>}
             </div>
             {action}
-            <ToastClose />
+            {/* El que se queda se tiene que poder quitar con el dedo: su ✕ siempre se ve. */}
+            <ToastClose className={fijo ? "opacity-100 before:absolute before:-inset-2" : undefined} />
           </Toast>
         )
       })}
       <ToastViewport
-        className={isOnboarding
-          ? "sm:top-0 sm:bottom-auto"
-          : undefined
-        }
+        className={cn(
+          isOnboarding && "sm:top-0 sm:bottom-auto",
+          // En el celular los avisos salen arriba: uno que se queda taparía la ✕ y el «Guardar» de la ventana. Va debajo del encabezado (h-16).
+          toasts.some(t => t.fijo && t.open) && "max-sm:top-16",
+        )}
       />
     </ToastProvider>
   )

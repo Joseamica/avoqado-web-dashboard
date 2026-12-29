@@ -15,6 +15,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
@@ -261,7 +262,7 @@ export default function TenderTypes() {
         canManage && (
           <div className="flex shrink-0 items-center gap-2">
             {!tender.isSystem && (
-              <Button variant="ghost" size="icon" aria-label={t('form.editTitle')} onClick={() => openEdit(tender)}>
+              <Button variant="ghost" size="icon" aria-label={t('form.editTitle')} disabled={updateMutation.isPending} onClick={() => openEdit(tender)}>
                 <Pencil className="h-4 w-4" />
               </Button>
             )}
@@ -353,7 +354,8 @@ export default function TenderTypes() {
           <p className="mt-1 text-sm text-muted-foreground">{t('description')}</p>
         </div>
         {canManage && (
-          <Button onClick={openCreate} data-tour="tender-types-new">
+          // La respuesta de un interruptor cierra la ventana: mientras se guarda no se abre otra captura.
+          <Button onClick={openCreate} disabled={updateMutation.isPending} data-tour="tender-types-new">
             <Plus className="mr-1 h-4 w-4" />
             {t('newButton')}
           </Button>
@@ -395,6 +397,7 @@ export default function TenderTypes() {
           </Button>
         }
       >
+        <NoCerrarMientras guarda={createMutation.isPending || updateMutation.isPending} />
         <div className="mx-auto flex max-w-2xl flex-col gap-6 p-4 md:p-6">
           <div className="flex flex-col gap-4 rounded-2xl border border-border/50 bg-card p-6">
             <div className="flex flex-col gap-1.5">

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TenderType } from '@/services/tenderType.service'
 
@@ -106,4 +106,17 @@ describe('Tipos de pago — tender de sistema «Tarjeta de regalo» (R4, spec §
     fireEvent.click(fijo)
     expect(svc.updateTenderType).not.toHaveBeenCalled()
   })
+})
+
+it('mientras un interruptor se guarda no se abre otra captura: su respuesta la cerraba (hz:fefe1a4f:D4, Codex r1 #2)', async () => {
+  let contestar: (v: unknown) => void = () => {}
+  svc.updateTenderType.mockImplementation(() => new Promise(r => (contestar = r)))
+  pintar()
+  const nueva = await screen.findByRole('button', { name: 'newButton' })
+  const lapiz = await screen.findByRole('button', { name: 'form.editTitle' })
+  fireEvent.click(screen.getByRole('switch', { name: 'Uber Eats' }))
+  await waitFor(() => expect(nueva).toBeDisabled())
+  expect(lapiz).toBeDisabled()
+  contestar(UBER)
+  await waitFor(() => expect(nueva).toBeEnabled())
 })

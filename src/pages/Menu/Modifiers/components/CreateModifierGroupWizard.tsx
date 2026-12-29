@@ -37,6 +37,7 @@ import { Label } from '@/components/ui/label'
 import { Progress } from '@/components/ui/progress'
 import { Switch } from '@/components/ui/switch'
 import { TapTooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useAccess } from '@/hooks/use-access'
 import { useToast } from '@/hooks/use-toast'
@@ -476,6 +477,7 @@ export function CreateModifierGroupWizard({ onCancel, onSuccess, onAltaAMedias }
       <TooltipProvider delayDuration={0}>
         <Form {...form}>
           <form onSubmit={handleFormSubmit} className="space-y-6">
+            <NoCerrarMientras guarda={isLoading} />
             <div className="space-y-2">
               <div className="flex justify-between text-sm text-muted-foreground">
                 <span>{currentStepMeta?.title}</span>

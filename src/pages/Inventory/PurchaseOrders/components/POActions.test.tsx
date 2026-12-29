@@ -1,12 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { POActions } from './POActions'
 import { PurchaseOrderStatus, type PurchaseOrder } from '@/services/purchaseOrder.service'
 
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'venue', fullBasePath: '/venue' }) }))
-const { toastMock, dismissMock, generatePDFMock, updateMock } = vi.hoisted(() => ({
+const { toastMock, dismissMock, generatePDFMock, updateMock, cancelMock } = vi.hoisted(() => ({
+  cancelMock: vi.fn(),
   updateMock: vi.fn(),
   toastMock: vi.fn(),
   dismissMock: vi.fn(),
@@ -15,7 +16,7 @@ const { toastMock, dismissMock, generatePDFMock, updateMock } = vi.hoisted(() =>
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: toastMock }) }))
 vi.mock('@/services/purchaseOrder.service', async importOriginal => ({
   ...(await importOriginal<typeof import('@/services/purchaseOrder.service')>()),
-  purchaseOrderService: { generatePDF: generatePDFMock, updatePurchaseOrder: updateMock },
+  purchaseOrderService: { generatePDF: generatePDFMock, updatePurchaseOrder: updateMock, cancelPurchaseOrder: cancelMock },
 }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 vi.mock('./PurchaseOrderWizard', () => ({ PurchaseOrderWizard: () => null }))
@@ -209,6 +210,19 @@ it.each([
   await waitFor(() => expect(toastMock).toHaveBeenCalledWith({ description: aviso }))
   expect(updateMock).toHaveBeenCalledTimes(1)
   expect(updateMock).toHaveBeenCalledWith('venue', 'po', { status: nuevo, version: VISTA, operationId: expect.any(String) })
+})
+
+// hz:fefe1a4f:D4 — con la red caída justo después de cancelar, la ventana se quedaba esperando hasta que volviera.
+it('cancelar: la ventana se cierra en cuanto quedó; «Cancelar» sigue apagado hasta que la pantalla trae la orden', async () => {
+  cancelMock.mockResolvedValue({ success: true })
+  montarOrden({ status: PurchaseOrderStatus.SENT }).mockReturnValue(new Promise(() => undefined))
+  fireEvent.click(screen.getByRole('button', { name: 'actions.cancel' }))
+  const ventana = await screen.findByRole('alertdialog')
+  fireEvent.change(ventana.querySelector('textarea')!, { target: { value: 'Ya no la queremos' } })
+  fireEvent.click(within(ventana).getAllByRole('button').slice(-1)[0])
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  expect(cancelMock).toHaveBeenCalledTimes(1)
+  expect(screen.getByRole('button', { name: 'actions.cancel' })).toBeDisabled()
 })
 
 it('si alguien cambió el borrador mientras lo veías: dice por qué y vuelve a leer la orden', async () => {

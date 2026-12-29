@@ -49,13 +49,13 @@ export function useTarjetaPendiente(venueId: string, activo: boolean) {
   const [enDuda, setEnDuda] = useState<string | null>(null)
   const [revisando, setRevisando] = useState(false)
   const enVuelo = useRef(false)
-  const revisar = (setupIntentId: string) => {
+  const revisar = (setupIntentId: string, sola: boolean) => {
     // Candado síncrono: el segundo toque no llega al SERVIDOR.
     if (enVuelo.current) return
     enVuelo.current = true
     setRevisando(true)
     planesLibres
-      .confirmarTarjeta(venueId, setupIntentId)
+      .confirmarTarjeta(venueId, setupIntentId, sola)
       .then(r => {
         clearTarjetaPendiente(venueId, setupIntentId)
         setEnDuda(null)
@@ -77,7 +77,7 @@ export function useTarjetaPendiente(venueId: string, activo: boolean) {
     const pendiente = activo ? readTarjetaPendiente(venueId) : null
     if (!pendiente || revisada.current === pendiente.setupIntentId) return
     revisada.current = pendiente.setupIntentId
-    revisar(pendiente.setupIntentId)
+    revisar(pendiente.setupIntentId, true)
   }
   useEffect(() => {
     buscar()
@@ -90,7 +90,7 @@ export function useTarjetaPendiente(venueId: string, activo: boolean) {
     /** Codex d3b r3 #3: al cerrar el formulario con su tarjeta a medias, «Tu plan» la revisa sin esperar a recargar. */
     buscar,
     revisar: () => {
-      if (enDuda) revisar(enDuda)
+      if (enDuda) revisar(enDuda, false)
     },
   }
 }

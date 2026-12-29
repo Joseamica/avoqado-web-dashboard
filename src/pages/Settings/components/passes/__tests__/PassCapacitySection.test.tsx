@@ -289,6 +289,31 @@ describe('PassCapacitySection', () => {
 
   // el refetch tras aplicar una sugerencia trae OTRA respuesta y NO pisa el tope general a medio teclear
   // (con una respuesta idéntica TanStack conservaría la referencia y esto pasaría también con el defecto)
+  // hz:fefe1a4f:D4 — ya la rechazaron y lo que falta es sólo releer: si eso no contesta, la persona no se queda encerrada.
+  it('rechazada y con la relectura colgada ⇒ a los 10 s se puede cerrar', async () => {
+    renderSection()
+    fireEvent.click(await screen.findByRole('button', { name: 'capacity.weekly.add' }))
+    const dialogo = within(await screen.findByRole('dialog'))
+    fireEvent.change(dialogo.getByLabelText('capacity.dialog.time'), { target: { value: '18:30' } })
+    fireEvent.change(dialogo.getByLabelText('capacity.dialog.spots'), { target: { value: '2' } })
+    svc.getPassCapacity.mockReturnValue(new Promise(() => undefined))
+    svc.upsertWeeklyPassCap.mockRejectedValue({ response: { data: { message: TOO_MANY } } })
+    vi.useFakeTimers()
+    try {
+      fireEvent.click(dialogo.getByRole('button', { name: 'common:save' }))
+      await act(() => vi.advanceTimersByTimeAsync(9_900))
+      expect(dialogo.getByText(TOO_MANY)).toBeInTheDocument()
+      fireEvent.keyDown(document.body, { key: 'Escape' })
+      expect(screen.getByRole('dialog')).toBeInTheDocument()
+      await act(() => vi.advanceTimersByTimeAsync(200))
+      fireEvent.keyDown(document.body, { key: 'Escape' })
+      await act(() => vi.advanceTimersByTimeAsync(500))
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('aplicar una sugerencia no borra el tope general que el dueño tecleó y no guardó', async () => {
     const user = userEvent.setup()
     svc.getPassCapacity.mockResolvedValueOnce(CAPACITY).mockResolvedValueOnce(AFTER_APPLY)

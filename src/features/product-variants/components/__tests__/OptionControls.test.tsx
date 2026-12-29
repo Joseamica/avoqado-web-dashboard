@@ -1,5 +1,5 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -70,6 +70,70 @@ describe('OptionLibraryPicker', () => {
     await waitFor(() => expect(screen.queryByText('Color')).not.toBeInTheDocument())
   })
 
+  // hz:fefe1a4f:D4: elegir copia los valores; con la lista de antes entraba la talla ya corregida.
+  it('🔴 recién guardada una opción, la de antes no se puede elegir hasta que llega la nueva', async () => {
+    vi.mocked(svc.listOptionLibrary).mockResolvedValue(pagina([opcion('o1', 'Talla', ['S'])], 40))
+    const cliente = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } })
+    render(
+      <QueryClientProvider client={cliente}>
+        <OptionLibraryPicker venueId="v1" onPick={vi.fn()} />
+      </QueryClientProvider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'biblioteca.picker.usar' }))
+    expect(await screen.findByRole('button', { name: /Talla/ })).toBeEnabled()
+    let llega: (v: unknown) => void = () => undefined
+    vi.mocked(svc.listOptionLibrary).mockReturnValue(new Promise(r => (llega = r)) as never)
+    act(() => void cliente.invalidateQueries())
+    await waitFor(() => expect(screen.getByRole('button', { name: /Talla/ })).toBeDisabled())
+    expect(screen.getByRole('button', { name: /^biblioteca.picker.cargarMas/ })).toBeDisabled()
+    await act(async () => llega(pagina([opcion('o1', 'Talla', ['S', 'M'])])))
+    expect(await screen.findByRole('button', { name: /Talla/ })).toBeEnabled()
+  })
+
+  it('🔴 recién guardada una opción y sin internet: lo dice, en vez de una lista apagada sin razón (Codex código r9 #3)', async () => {
+    vi.mocked(svc.listOptionLibrary).mockResolvedValue(pagina([opcion('o1', 'Talla', ['S'])]))
+    const cliente = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } })
+    render(
+      <QueryClientProvider client={cliente}>
+        <OptionLibraryPicker venueId="v1" onPick={vi.fn()} />
+      </QueryClientProvider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'biblioteca.picker.usar' }))
+    await screen.findByRole('button', { name: /Talla/ })
+    onlineManager.setOnline(false)
+    try {
+      act(() => void cliente.invalidateQueries())
+      expect(await screen.findByRole('button', { name: 'biblioteca.picker.reintentar' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /Talla/ })).toBeDisabled()
+    } finally {
+      onlineManager.setOnline(true)
+    }
+  })
+
+  // Codex código r10 #6.
+  it.each([
+    ['todavía no llega', true],
+    ['se fue la red', false],
+  ])('🔴 recién creada la primera opción y la lista nueva %s: no dice que no hay ninguna', async (_como, enLinea) => {
+    vi.mocked(svc.listOptionLibrary).mockResolvedValueOnce(pagina([])).mockReturnValue(new Promise(() => undefined) as never)
+    const cliente = new QueryClient()
+    render(
+      <QueryClientProvider client={cliente}>
+        <OptionLibraryPicker venueId="v1" onPick={vi.fn()} />
+      </QueryClientProvider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'biblioteca.picker.usar' }))
+    await screen.findByText('biblioteca.picker.vacia')
+    onlineManager.setOnline(enLinea)
+    try {
+      act(() => void cliente.invalidateQueries())
+      expect(await screen.findByText(enLinea ? 'updating' : 'biblioteca.picker.error')).toBeInTheDocument()
+      expect(screen.queryByText('biblioteca.picker.vacia')).toBeNull()
+    } finally {
+      onlineManager.setOnline(true)
+    }
+  })
+
   it('vacío y error se distinguen; el error ofrece reintentar', async () => {
     vi.mocked(svc.listOptionLibrary).mockRejectedValue(new Error('boom'))
     montar()
@@ -99,7 +163,7 @@ describe('OptionLibraryPicker', () => {
     montar()
     fireEvent.click(await screen.findByRole('button', { name: 'biblioteca.picker.cargarMas:29' }))
     expect(await screen.findByText('biblioteca.picker.errorMas')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Talla/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Talla/ })).toBeEnabled() // lo que ya se veía no cambió
     expect(screen.queryByText('biblioteca.picker.error')).not.toBeInTheDocument()
     vi.mocked(svc.listOptionLibrary).mockResolvedValue(pagina([opcion('o2', 'Color', ['Rojo'])], 30, 2))
     fireEvent.click(screen.getByRole('button', { name: 'biblioteca.picker.reintentar' }))

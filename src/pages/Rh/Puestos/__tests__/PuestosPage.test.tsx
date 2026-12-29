@@ -1,7 +1,7 @@
 // RH fase 1a · Tarea 10: la página de Puestos. Los datos y las mutaciones se fingen (`useRh` tiene su propia prueba); aquí se
 // prueba lo que el dueño ve y toca: lista vacía, chips sugeridos que NO crean nada, guardar, archivar con confirmación,
 // permiso `teams:update`, paginación y el aviso del independiente.
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Puesto } from '@/types/rh'
@@ -13,6 +13,7 @@ const m = vi.hoisted(() => ({
   toast: vi.fn(),
   positions: vi.fn(),
   sugeridos: vi.fn(),
+  porActualizar: vi.fn(),
   crearHook: vi.fn(),
   actualizarHook: vi.fn(),
   archivarHook: vi.fn(),
@@ -26,6 +27,7 @@ vi.mock('@/hooks/use-role-config', () => ({ useRoleConfig: () => ({ getDisplayNa
 vi.mock('@/hooks/useRh', () => ({
   usePositions: (o: unknown) => m.positions(o),
   usePositionSuggestions: (enabled?: boolean) => m.sugeridos(enabled),
+  useRhPorActualizar: () => m.porActualizar(),
   useCreatePosition: () => m.crearHook(),
   useUpdatePosition: () => m.actualizarHook(),
   useArchivePosition: () => m.archivarHook(),
@@ -71,6 +73,7 @@ beforeEach(() => {
   m.can.mockImplementation(() => true)
   m.positions.mockReturnValue(pagina([puesto()]))
   m.sugeridos.mockReturnValue({ data: { data: [{ name: 'Recepcionista', suggestedRole: 'CASHIER' }] } })
+  m.porActualizar.mockReturnValue({ vieja: false, isFetching: false, isError: false, isPaused: false, error: null, refetch: vi.fn() })
   crear = mutacion()
   actualizar = mutacion()
   archivar = mutacion()
@@ -360,5 +363,63 @@ describe('PuestosPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'positions.add:{"name":"Recepcionista"}' }))
     fireEvent.click(screen.getByRole('button', { name: 'positions.save' }))
     expect(await screen.findByText('El nombre es obligatorio')).toBeInTheDocument()
+  })
+})
+
+// hz:fefe1a4f:D4: «Editar» copia el puesto de la lista; con la de antes, guardar deshacía lo recién guardado.
+describe('la lista de puestos de antes de guardar', () => {
+  it('🔴 se ve, pero no se edita, archiva ni toma un sugerido hasta que llega la nueva', () => {
+    m.positions.mockReturnValue({ ...pagina([puesto()]), vieja: true, isFetching: true })
+    m.sugeridos.mockReturnValue({ data: { data: [{ name: 'Recepcionista', suggestedRole: 'CASHIER' }] }, vieja: true, isFetching: true })
+    const { rerender } = render(<PuestosPage />)
+    const botones = () => [/^positions\.editAria/, /^positions\.archiveAria/, /^positions\.add:/].map(name => screen.getByRole('button', { name }))
+    for (const b of botones()) expect(b).toBeDisabled()
+    expect(screen.getByText('Mesero')).toBeInTheDocument()
+    m.positions.mockReturnValue(pagina([puesto()]))
+    m.sugeridos.mockReturnValue({ data: { data: [{ name: 'Recepcionista', suggestedRole: 'CASHIER' }] } })
+    rerender(<PuestosPage />)
+    for (const b of botones()) expect(b).toBeEnabled()
+  })
+  it('🔴 si no se pudo releer, los puestos siguen a la vista con el aviso y «Reintentar»', () => {
+    const refetch = vi.fn()
+    m.positions.mockReturnValue({ ...pagina([puesto()]), vieja: true, isError: true, refetch })
+    m.sugeridos.mockReturnValue({ data: { data: [{ name: 'Recepcionista', suggestedRole: 'CASHIER' }] }, vieja: true, isError: true, isFetching: false })
+    render(<PuestosPage />)
+    expect(screen.getByText('Mesero')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^positions\.add:/ })).toBeNull() // los sugeridos de antes ofrecían el que se acaba de crear
+    expect(screen.getByText('positions.loadError')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'positions.retry' }))
+    expect(refetch).toHaveBeenCalledTimes(1)
+  })
+
+  // Codex código r10 #2 y #6.
+  it('🔴 lo que todavía no llega es otra página o los sugeridos: también dice «Actualizando…»', () => {
+    vi.useFakeTimers()
+    try {
+      m.porActualizar.mockReturnValue({ vieja: true, isFetching: true, isError: false, isPaused: false, error: null, refetch: vi.fn() })
+      render(<PuestosPage />)
+      act(() => void vi.advanceTimersByTime(1_000))
+      expect(screen.getByRole('status')).toHaveTextContent('updating')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+  it('🔴 sólo fallaron los sugeridos: lo dice y se pueden volver a pedir', () => {
+    const refetch = vi.fn()
+    m.sugeridos.mockReturnValue({ data: { data: [{ name: 'Recepcionista', suggestedRole: 'CASHIER' }] }, vieja: true, isError: true, isFetching: false, refetch })
+    render(<PuestosPage />)
+    expect(screen.getByText('loadFailure.partial')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'retry' }))
+    expect(refetch).toHaveBeenCalledTimes(1)
+  })
+  it.each([
+    ['todavía no llega', { isFetching: true }, false],
+    ['no se pudo releer', { isError: true }, true],
+    ['se fue la red', { isPaused: true }, true],
+  ])('🔴 acaba de crear el primero y %s: no dice que no hay puestos', (_como, estado, avisa) => {
+    m.positions.mockReturnValue({ ...pagina([]), vieja: true, ...estado })
+    render(<PuestosPage />)
+    expect(screen.queryByText('positions.empty')).toBeNull()
+    expect(screen.queryAllByText('positions.loadError')).toHaveLength(avisa ? 1 : 0)
   })
 })

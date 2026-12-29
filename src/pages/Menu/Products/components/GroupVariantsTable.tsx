@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { Switch } from '@/components/ui/switch'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useMensajeDeVariantes } from '@/features/product-variants/useMensajeDeVariantes'
@@ -11,6 +12,7 @@ import { useInvalidarCatalogo } from '@/features/product-variants/hooks'
 import { useMasterCatalogError } from '@/features/master-catalog/use-master-catalog-error'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
+import { cambioLaCuenta } from '@/lib/sinRespuestaClara'
 import { updateProduct } from '@/services/menu.service'
 import type { ProductGroupDetail } from '@/types/productGroup'
 import { VariantRowActions } from './VariantRowActions'
@@ -75,7 +77,10 @@ export function GroupVariantsTable({
     return () => onCambios?.(false)
   }, [hayPendientes, onCambios])
 
+  // Sólo mientras se mandan: la relectura de después puede tardar, y ya no hay nada que perder.
+  const [mandando, setMandando] = useState(false)
   const guardar = useMutation({
+    onMutate: () => setMandando(true),
     mutationFn: async () => {
       const nuevasFallas: Record<string, string> = {}
       const guardadas: string[] = []
@@ -92,14 +97,16 @@ export function GroupVariantsTable({
           // El catálogo maestro ya mostró su aviso: se detiene aquí y NO se felicita (Codex R2).
           if (handleMasterCatalogError(error)) return { nuevasFallas, guardadas, detenido: true }
           nuevasFallas[v.id] = mensaje(error)
+          if (cambioLaCuenta(error)) return { nuevasFallas, guardadas, detenido: true } // ya lo dijo el aviso del panel
         }
       }
       return { nuevasFallas, guardadas, detenido: false }
     },
     onSuccess: async ({ nuevasFallas, guardadas, detenido }) => {
+      setMandando(false)
+      setFallas(nuevasFallas)
       // Primero el detalle nuevo y DESPUÉS se sueltan los renglones guardados: así adoptan lo guardado sin parpadear al valor viejo.
       await invalidar(venueId)
-      setFallas(nuevasFallas)
       setTocadas(prev => {
         const siguen = { ...prev }
         for (const id of guardadas) delete siguen[id]
@@ -115,6 +122,7 @@ export function GroupVariantsTable({
 
   return (
     <section className="space-y-4 rounded-2xl border border-border/50 bg-card p-6" data-tour="product-group-variants">
+      <NoCerrarMientras guarda={mandando} />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-lg font-semibold">{t('variantesTabla.titulo', { count: familia.variants.length })}</h3>
         {!familia.archived && (

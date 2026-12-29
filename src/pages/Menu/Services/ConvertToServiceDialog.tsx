@@ -13,6 +13,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { cn } from '@/lib/utils'
 import { useToast } from '@/hooks/use-toast'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
@@ -103,6 +104,7 @@ export function ConvertToServiceDialog({
       if (!isOpen) setSelectedType(null)
     }}>
       <AlertDialogContent className="sm:max-w-md">
+        <NoCerrarMientras guarda={convertMutation.isPending} />
         <AlertDialogHeader>
           <AlertDialogTitle>{t('services.convert.title')}</AlertDialogTitle>
           <AlertDialogDescription>

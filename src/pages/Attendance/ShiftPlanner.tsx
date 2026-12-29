@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import { attendanceService, type WorkShiftAssignment, type WorkShiftTemplate, type WorkShiftTemplateInput } from '@/services/attendance.service'
 import { LoadError } from './PunctualityReport'
@@ -334,6 +335,7 @@ export function ShiftPlanner({ venueId, todayIso, enabled, canManage, settingsPa
       {/* Editor de plantilla */}
       <Dialog open={!!editing} onOpenChange={open => !open && setEditing(null)}>
         <DialogContent>
+          <NoCerrarMientras guarda={saveTemplate.isPending} />
           <DialogHeader>
             <DialogTitle>{editing?.id ? t('shifts.templates.edit') : t('shifts.templates.new')}</DialogTitle>
           </DialogHeader>
@@ -378,7 +380,7 @@ export function ShiftPlanner({ venueId, todayIso, enabled, canManage, settingsPa
             </div>
           )}
           <DialogFooter>
-            <Button variant="outline" className="rounded-full" onClick={() => setEditing(null)}>
+            <Button variant="outline" className="rounded-full" onClick={() => setEditing(null)} disabled={saveTemplate.isPending}>
               {t('shifts.templates.cancel')}
             </Button>
             <Button

@@ -4,15 +4,16 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { rhKeys, useAssignPosition, useChangeAssignment, useInvalidarConteosDePuesto, usePositions } from '../useRh'
+import { rhKeys, useAssignPosition, useChangeAssignment, useInvalidarConteosDePuesto, usePositions, useUpdatePosition } from '../useRh'
 
-const m = vi.hoisted(() => ({ venueId: 'v1' as string | null, positions: vi.fn(), assign: vi.fn(), change: vi.fn() }))
+const m = vi.hoisted(() => ({ venueId: 'v1' as string | null, positions: vi.fn(), assign: vi.fn(), change: vi.fn(), update: vi.fn() }))
 vi.mock('../use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: m.venueId }) }))
 vi.mock('@/services/rh.service', () => ({
   rhService: {
     positions: (...a: unknown[]) => m.positions(...a),
     assign: (...a: unknown[]) => m.assign(...a),
     change: (...a: unknown[]) => m.change(...a),
+    updatePosition: (...a: unknown[]) => m.update(...a),
   },
 }))
 
@@ -55,6 +56,25 @@ describe('RH: capa de datos', () => {
     expect(cliente.getQueryState(['team-member', 'v2', 'sv1'])?.isInvalidated).toBe(false)
   })
 
+  // hz:fefe1a4f:D4 — la ventana se cierra en cuanto quedó guardado; lo de atrás se queda, marcado como viejo hasta que llega lo nuevo.
+  it.each([
+    ['asignar', () => useAssignPosition(), { staffId: 's1', body: { positionId: 'p1' } }, 'assign'],
+    ['editar un puesto', () => useUpdatePosition(), { id: 'p1', body: { name: 'Barista' } }, 'update'],
+  ] as const)('🔴 %s termina sin esperar a la lista, y la lista queda vieja hasta que contesta', async (_que, usar, datos, servicio) => {
+    m[servicio].mockResolvedValue({ id: 'a1' })
+    const con = (total: number) => ({ data: [], total, hasMore: false })
+    let llega: (v: unknown) => void = () => undefined
+    m.positions.mockResolvedValueOnce(con(1)).mockReturnValueOnce(new Promise(r => (llega = r)))
+    const { result, cliente } = montar(() => ({ lista: usePositions(), accion: usar() as { mutateAsync: (d: unknown) => Promise<unknown> } }))
+    cliente.setQueryData(['team-member', 'v1', 'sv1'], { id: 'sv1' })
+    await waitFor(() => expect(result.current.lista).toMatchObject({ data: con(1), vieja: false }))
+    await act(() => result.current.accion.mutateAsync(datos))
+    await waitFor(() => expect(result.current.lista).toMatchObject({ data: con(1), vieja: true }))
+    expect(cliente.getQueryState(['team-member', 'v1', 'sv1'])?.isInvalidated).toBe(true)
+    await act(async () => llega(con(2)))
+    await waitFor(() => expect(result.current.lista).toMatchObject({ data: con(2), vieja: false }))
+  })
+
   it('🔴 un choque (409 «Esta asignación cambió…») también refresca: la ficha deja de mostrar la versión vieja', async () => {
     m.change.mockRejectedValue({ response: { status: 409, data: { message: 'Esta asignación cambió mientras la editabas.' } } })
     const { result, cliente } = montar(() => useChangeAssignment())
@@ -86,6 +106,6 @@ describe('RH: capa de datos', () => {
     m.positions.mockResolvedValue({ data: [], total: 0, hasMore: false })
     const conSede = montar(() => usePositions({ includeArchived: true, limit: 50, offset: 0 }))
     await waitFor(() => expect(conSede.result.current.data?.total).toBe(0))
-    expect(m.positions).toHaveBeenCalledWith('v1', { includeArchived: true, limit: 50, offset: 0 })
+    expect(m.positions).toHaveBeenCalledWith('v1', { includeArchived: true, limit: 50, offset: 0 }, expect.anything())
   })
 })

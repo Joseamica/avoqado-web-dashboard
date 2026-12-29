@@ -112,7 +112,7 @@ export function RetencionCard({ period, enabled, sociedad }: { period: string; e
               min={0}
               step="0.01"
               placeholder="0.00"
-              disabled={!enabled || !lecturaLista}
+              disabled={!enabled || !lecturaLista || mutation.isPending}
               value={isr ?? ''}
               onChange={e => setIsr(parsePesos(e.target.value))}
               className="h-10"
@@ -127,7 +127,7 @@ export function RetencionCard({ period, enabled, sociedad }: { period: string; e
               min={0}
               step="0.01"
               placeholder="0.00"
-              disabled={!enabled || !lecturaLista}
+              disabled={!enabled || !lecturaLista || mutation.isPending}
               value={iva ?? ''}
               onChange={e => setIva(parsePesos(e.target.value))}
               className="h-10"
@@ -142,7 +142,7 @@ export function RetencionCard({ period, enabled, sociedad }: { period: string; e
             type="text"
             maxLength={300}
             placeholder={t('isr.retencion.notePlaceholder')}
-            disabled={!enabled || !lecturaLista}
+            disabled={!enabled || !lecturaLista || mutation.isPending}
             value={note}
             onChange={e => setNote(e.target.value)}
             className="h-10"
@@ -213,7 +213,7 @@ export function PerdidasCard({ enabled }: { enabled: boolean }) {
               min={0}
               step="0.01"
               placeholder="0.00"
-              disabled={!enabled || !lecturaLista}
+              disabled={!enabled || !lecturaLista || mutation.isPending}
               value={saldo ?? ''}
               onChange={e => setSaldo(parsePesos(e.target.value))}
               className="h-10"
@@ -228,7 +228,7 @@ export function PerdidasCard({ enabled }: { enabled: boolean }) {
               type="text"
               maxLength={300}
               placeholder={t('isr.perdidas.notePlaceholder')}
-              disabled={!enabled || !lecturaLista}
+              disabled={!enabled || !lecturaLista || mutation.isPending}
               value={note}
               onChange={e => setNote(e.target.value)}
               className="h-10"

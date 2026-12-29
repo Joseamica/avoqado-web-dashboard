@@ -24,11 +24,12 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Textarea } from '@/components/ui/textarea'
+import { NoCerrarMientras, useVentanaGuardando } from '@/components/ui/no-cerrar-mientras'
 import { useAccess } from '@/hooks/use-access'
 import { useToast } from '@/hooks/use-toast'
 import { useCandado, useLlaveDeLaVentana } from '@/lib/llaveDeEnvio'
@@ -155,9 +156,11 @@ export function PackRefundSheet({ venueId, orderId, orderItemId, estado, modo: m
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent hasTitle className="flex flex-col max-w-2xl p-0 gap-0 [&>button]:hidden overflow-x-hidden">
         <div className="flex items-center gap-3 px-6 py-4 border-b border-border/60">
-          <Button variant="secondary" size="icon" className="rounded-full h-9 w-9 cursor-pointer" onClick={() => onOpenChange(false)}>
-            <X className="h-4 w-4" />
-          </Button>
+          <DialogClose asChild>
+            <Button variant="secondary" size="icon" className="rounded-full h-9 w-9 cursor-pointer">
+              <X className="h-4 w-4" />
+            </Button>
+          </DialogClose>
           <DialogTitle className="flex-1 text-center text-lg font-semibold pr-9">{titulo}</DialogTitle>
         </div>
         <DialogDescription className="sr-only">
@@ -219,10 +222,11 @@ interface ComunProps {
 
 function Pie({ children, onCancel }: { children?: React.ReactNode; onCancel: () => void }) {
   const { t: tCommon } = useTranslation('common')
+  const guardando = useVentanaGuardando()
   return (
     <div className="flex flex-wrap items-center justify-end gap-3 px-6 py-4 border-t border-border/60">
       <div className="flex-1" />
-      <Button variant="secondary" className="rounded-full" onClick={onCancel}>
+      <Button variant="secondary" className="rounded-full" onClick={onCancel} disabled={guardando}>
         {tCommon('cancel')}
       </Button>
       {children}
@@ -376,6 +380,7 @@ function Devolver({
 
   return (
     <>
+      <NoCerrarMientras guarda={mutation.isPending} />
       <div className="px-6 py-6 space-y-5 max-h-[60vh] overflow-y-auto">
         {clases && (
           <p className="text-sm font-medium">
@@ -494,6 +499,7 @@ function Devolver({
           <Button
             variant="outline"
             className="rounded-full"
+            disabled={mutation.isPending}
             onClick={() => onPorFuera(hayPropinaPorFuera || !cobro ? null : cobro.paymentId)}
           >
             {t('pack.actions.external')}
@@ -658,6 +664,7 @@ function PorFuera({
   if (pasoActual === 'confirmar') {
     return (
       <>
+        <NoCerrarMientras guarda={mutation.isPending} />
         <div className="px-6 py-6">
           <p className="text-base font-medium">
             {cobro.last4

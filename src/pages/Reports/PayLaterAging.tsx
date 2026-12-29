@@ -1,5 +1,6 @@
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { falloDeCarga } from '@/lib/falloDeCarga'
+import { esRespuestaDudosa, PLAZO_CON_LLAVE } from '@/lib/respuestaDudosa'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -29,6 +30,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { StatusPulse } from '@/components/ui/status-pulse'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
@@ -198,7 +200,7 @@ export default function PayLaterAging() {
     mutationFn: async ({ orderId, notes }: { orderId: string; notes?: string }) => {
       const response = await api.post(`/api/v1/dashboard/venues/${venueId}/orders/${orderId}/settle`, {
         notes,
-      }, { repetible: true })
+      }, { ...PLAZO_CON_LLAVE, repetible: true })
       return response.data
     },
     onSuccess: () => {
@@ -213,6 +215,12 @@ export default function PayLaterAging() {
       setSettleNotes('')
     },
     onError: (error: any) => {
+      if (esRespuestaDudosa(error)) {
+        // Quizá sí quedó (hz:fefe1a4f:D4): se relee la lista y la ventana sigue con sus notas.
+        queryClient.invalidateQueries({ queryKey: ['pay-later-aging', venueId] })
+        toast({ title: t('payLaterAging.settle.uncertainTitle'), description: t('payLaterAging.settle.uncertainDesc'), variant: 'destructive' })
+        return
+      }
       toast({
         title: t('payLaterAging.settle.errorTitle'),
         description: error.response?.data?.message || t('payLaterAging.settle.errorDesc'),
@@ -622,6 +630,7 @@ export default function PayLaterAging() {
       {/* Settle Order Dialog */}
       <Dialog open={settleDialogOpen} onOpenChange={setSettleDialogOpen}>
         <DialogContent>
+          <NoCerrarMientras guarda={settleOrderMutation.isPending} />
           <DialogHeader>
             <DialogTitle>{t('payLaterAging.settle.dialogTitle')}</DialogTitle>
             <DialogDescription>
@@ -657,7 +666,7 @@ export default function PayLaterAging() {
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setSettleDialogOpen(false)}>
+            <Button variant="outline" onClick={() => setSettleDialogOpen(false)} disabled={settleOrderMutation.isPending}>
               {t('payLaterAging.settle.cancel')}
             </Button>
             <Button onClick={handleSettleConfirm} disabled={settleOrderMutation.isPending}>
