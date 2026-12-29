@@ -207,6 +207,7 @@ interface InventoryConfiguration {
   inventoryMethod: InventoryMethod
   simpleStock?: ExistenciasQueViajan
   recipe?: Step3RecipeFormData // completa, por si hay que crearla
+  pudoQuitarse?: boolean // esta ventana pidió pasar a cantidad (eso quita la receta) y no se supo si entró
   habiaReceta?: boolean // la que se enseñó al abrir: si ya no está, otra persona la quitó y no se vuelve a crear
   cambiosDeReceta?: Partial<RecetaComoViaja>
 }
@@ -311,6 +312,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
   const cargado = useRef<Step1FormData | null>(null)
   const enDuda = useRef<string[]>([])
   const llevabaInventario = useRef(false) // al abrir: con el control prendido o con un método puesto
+  const pudoQuitarReceta = useRef(false) // ver `pudoQuitarse`
   const recetaLeida = useRef<RecetaComoViaja | null>(null) // la que se enseñó al abrir; de una receta viaja sólo lo que cambió
   const sesionGuardando = useRef<number | null>(null) // de qué apertura es el guardado en camino (ver pedirCerrar)
   const inventarioLeido = useRef<Step3SimpleStockFormData | null>(null) // lo que el formulario enseñó al abrir: tocar = distinto de esto
@@ -738,14 +740,18 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
           ? productWizardApi.configureSimpleStock(targetVenueId, targetProductId, { ...data.simpleStock, expectedUpdatedAt: versionActivada }, SIN_REINTENTO)
           : productWizardApi.configureSimpleStock(targetVenueId, targetProductId, data.simpleStock)
         ).catch(error => {
-          // Pasar a cantidad quita la receta: si no se supo si entró, la que se leyó al abrir ya no sirve para comparar.
-          if (deEstaApertura() && esRespuestaDudosa(error) && !data.simpleStock.keepRecipe) recetaLeida.current = null
+          if (deEstaApertura() && esRespuestaDudosa(error) && !data.simpleStock.keepRecipe) pudoQuitarReceta.current = true
           return siQuedaEnDuda(data.simpleStock)(error)
         })
       } else if (data.inventoryMethod === 'RECIPE' && data.recipe) {
         // ✅ FIX: Try UPDATE first, fallback to CREATE if recipe doesn't exist
         // This is more robust than checking existence first (EAFP pattern)
-        const { recipe, habiaReceta, cambiosDeReceta = {} } = data
+        const { recipe, habiaReceta, pudoQuitarse, cambiosDeReceta = {} } = data
+        // Se pregunta si la receta sigue: si sigue, sólo viaja lo tocado (otra persona pudo corregirla); si no, se crea completa.
+        if (pudoQuitarse && !(await recipesApi.get(targetVenueId, targetProductId)).data?.data) {
+          if (superado()) return
+          return productWizardApi.configureRecipe(targetVenueId, targetProductId, recipe)
+        }
         if (superado() || Object.keys(cambiosDeReceta).length === 0) return // sólo había que prender el control
         return recipesApi
           .update(targetVenueId, targetProductId, cambiosDeReceta)
@@ -983,6 +989,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
     cargado.current = null
     enDuda.current = []
     recetaLeida.current = null
+    pudoQuitarReceta.current = false
     llevabaInventario.current = false
   }, [productId, step1Form, step2Form, step3SimpleForm, step3RecipeForm, resetImage, reiniciarVenderEn])
 
@@ -1631,7 +1638,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
               nombre: data.name,
               guardado: esteGuardado,
               version: guardado?.updatedAt,
-              configuration: { inventoryMethod: 'RECIPE', recipe: cleanedRecipe, cambiosDeReceta, habiaReceta: !!recetaLeida.current },
+              configuration: { inventoryMethod: 'RECIPE', recipe: cleanedRecipe, cambiosDeReceta, habiaReceta: !!recetaLeida.current, pudoQuitarse: pudoQuitarReceta.current },
             })
           })
           .catch(() => {

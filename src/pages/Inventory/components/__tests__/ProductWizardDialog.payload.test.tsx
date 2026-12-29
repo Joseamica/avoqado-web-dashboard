@@ -1375,7 +1375,7 @@ describe('ProductWizardDialog: guarda sólo lo que cambió esa persona', () => {
     expect(inventory.recipesApi.update.mock.calls[0][2]).toEqual({ notes: 'Fría' })
   })
 
-  it('si esta ventana la pasó a cantidad y no se supo si entró, regresar a receta la manda completa (el SERVIDOR pudo borrarla)', async () => {
+  const deRecetaACantidadConDuda = async () => {
     conReceta()
     inventory.productWizardApi.configureSimpleStock.mockRejectedValueOnce(falla(503))
     await abrir({ inventoryMethod: 'RECIPE', details: {} })
@@ -1387,9 +1387,34 @@ describe('ProductWizardDialog: guarda sólo lo que cambió esa persona', () => {
     expect(existencias()[0]).not.toHaveProperty('keepRecipe')
     await waitFor(() => expect(guardarBtn()).toBeEnabled())
     await aReceta()
+    await userEvent.click(screen.getByRole('button', { name: 'common:advancedOptions' }))
+    change(await screen.findByDisplayValue('Caliente'), 'Fría')
+  }
+
+  it('🔴 si el paso a cantidad no llegó, la receta sigue: al regresar viaja sólo lo tocado, no los ingredientes de antes (dirección D3)', async () => {
+    await deRecetaACantidadConDuda()
     await guardar(4)
     await waitFor(() => expect(inventory.recipesApi.update).toHaveBeenCalledTimes(1))
-    expect(inventory.recipesApi.update.mock.calls[0][2]).toMatchObject({ portionYield: 2, notes: 'Caliente', lines: [{ rawMaterialId: 'rm1' }] })
+    expect(inventory.recipesApi.update.mock.calls[0][2]).toEqual({ notes: 'Fría' })
+  })
+
+  it('si el paso a cantidad sí entró, el SERVIDOR ya la quitó: al regresar se crea completa', async () => {
+    await deRecetaACantidadConDuda()
+    inventory.recipesApi.get.mockResolvedValue({ data: { data: null } })
+    await guardar(4)
+    await waitFor(() => expect(inventory.productWizardApi.configureRecipe).toHaveBeenCalledTimes(1))
+    expect(inventory.productWizardApi.configureRecipe.mock.calls[0][2]).toMatchObject({ portionYield: 2, notes: 'Fría', ingredients: [{ rawMaterialId: 'rm1' }] })
+    expect(inventory.recipesApi.update).not.toHaveBeenCalled()
+  })
+
+  it('si no se puede preguntar si la receta sigue, no se guarda y se dice', async () => {
+    await deRecetaACantidadConDuda()
+    inventory.recipesApi.get.mockRejectedValue(falla(503))
+    toast.mockClear()
+    await guardar(4)
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive' })))
+    expect(inventory.recipesApi.update).not.toHaveBeenCalled()
+    expect(inventory.productWizardApi.configureRecipe).not.toHaveBeenCalled()
   })
 
   it('🔴 vaciar el código de barras lo quita; vaciar el SKU lo contesta el SERVIDOR (Codex r1 #7)', async () => {
