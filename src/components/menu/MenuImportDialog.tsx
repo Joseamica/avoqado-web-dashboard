@@ -12,7 +12,7 @@ import { Separator } from '@/components/ui/separator'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
 import { useToast } from '@/hooks/use-toast'
-import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { BotonReintentar } from '@/components/AvisoDeCarga'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import {
   validateCSV,
@@ -195,7 +195,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
   // Reset state when dialog closes
   useEffect(() => {
     if (!open) {
-      setTimeout(() => {
+      const reloj = setTimeout(() => {
         setStep('select')
         setTemplateType('basic')
         setImportMode('merge')
@@ -211,6 +211,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
         setTipos(null)
         setConExistencias(false)
       }, 300) // Wait for dialog close animation
+      return () => clearTimeout(reloj) // abierta otra vez antes de eso: borraba el archivo recién elegido
     }
   }, [open])
 
@@ -802,7 +803,13 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
                     </Alert>
                   )}
                   {sinPrecios ? (
-                    <AvisoDeCarga query={sinPrecios} hayDatos={false} />
+                    <Alert variant="destructive" data-tour="menu-import-prices-not-loaded">
+                      <AlertCircle className="h-4 w-4" />
+                      <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+                        {t('preview.sinPrecios')}
+                        <BotonReintentar query={sinPrecios} />
+                      </AlertDescription>
+                    </Alert>
                   ) : (
                     revisandoPrecios && <p className="text-sm text-muted-foreground">{t('preview.revisandoPrecios')}</p>
                   )}

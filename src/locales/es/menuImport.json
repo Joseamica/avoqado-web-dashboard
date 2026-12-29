@@ -89,6 +89,7 @@
     "modifiers_other": "{{count}} grupos de modificadores",
     "sinExistencias": "Tu archivo trae existencias, y ésas no se importan. Las de tus productos se quedan como están; cámbialas en Inventario › Resumen de existencias.",
     "revisandoPrecios": "Revisando los precios de tus modificadores…",
+    "sinPrecios": "No pudimos leer los precios que ya tienes. Sin ellos no podemos decirte cuáles cambian, así que todavía no se puede importar.",
     "precios_one": "Cambia el precio de {{count}} modificador que ya tienes",
     "precios_other": "Cambian los precios de {{count}} modificadores que ya tienes",
     "preciosDetalle": "Se cobra el precio nuevo en todos los productos que usan ese grupo, también en los que no vienen en tu archivo.",

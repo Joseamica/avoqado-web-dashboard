@@ -85,6 +85,7 @@
     "modifiers_other": "{{count}} modifier groups",
     "sinExistencias": "Your file includes stock, which is not imported. Your products keep the stock they have; change it in Inventory › Stock Overview.",
     "revisandoPrecios": "Checking your modifier prices…",
+    "sinPrecios": "We couldn’t read your current prices. Without them we can’t tell you which ones change, so you can’t import yet.",
     "precios_one": "The price of {{count}} modifier you already have changes",
     "precios_other": "The prices of {{count}} modifiers you already have change",
     "preciosDetalle": "The new price is charged on every product that uses the group, including those not in your file.",

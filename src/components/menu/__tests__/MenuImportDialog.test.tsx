@@ -245,6 +245,7 @@ describe('MenuImportDialog — familias de punta a punta', () => {
         menu[lectura].mockRejectedValueOnce(Object.assign(new Error('x'), { response: { status: 500 } })).mockResolvedValue(llega)
         await hastaVistaPrevia()
         const reintentar = await screen.findByRole('button', { name: 'retry' })
+        expect(screen.getByText('preview.sinPrecios')).toBeInTheDocument()
         expect(screen.queryByText(/preview\.precios/)).not.toBeInTheDocument()
         expect(botonImportar()).toBeDisabled()
         fireEvent.click(reintentar)
@@ -264,6 +265,22 @@ describe('MenuImportDialog — familias de punta a punta', () => {
       expect(screen.getByText('resumen.extra:$18.00:$20.00')).toBeInTheDocument()
       expect(onOpenChange).not.toHaveBeenCalled()
     })
+  })
+
+  it('🔴 abierta apenas carga la página, el reinicio de los 300 ms no borra el archivo recién elegido', async () => {
+    importar.previewCSV.mockResolvedValue({ headers: ['name'], data: [{ name: 'Latte' }] })
+    const ventana = (open: boolean) => (
+      <QueryClientProvider client={cliente}>
+        <MenuImportDialog open={open} onOpenChange={() => undefined} />
+      </QueryClientProvider>
+    )
+    const cliente = new QueryClient()
+    const { rerender } = render(ventana(false))
+    rerender(ventana(true))
+    fireEvent.change(document.querySelector('#csv-upload')!, { target: { files: [new File(['x'], 'menu.csv')] } })
+    await screen.findByRole('button', { name: 'actions.next' })
+    await new Promise(r => setTimeout(r, 350))
+    expect(screen.getByRole('button', { name: 'actions.next' })).toBeInTheDocument()
   })
 
   it('«Asignar Columnas» dice cuáles columnas del archivo no se importan (hz:274c81db:D1)', async () => {
