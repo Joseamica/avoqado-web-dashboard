@@ -775,10 +775,12 @@ export default function ProductId() {
                     // formulario todavía no se llena, y no de `field.value`.
                     const guardado = typeof data.type === 'string' ? data.type : ''
                     const fueraDeLista = guardado && !(PRODUCT_TYPES_EN_LA_FICHA as string[]).includes(guardado) ? guardado : null
+                    // Lo que se agenda ya no cambia de tipo (founder, 29-dic): hz:3b3000c9:D4. El SERVIDOR lo rechaza; aquí se dice antes.
+                    const tipoFijo = ['APPOINTMENTS_SERVICE', 'CLASS', 'EVENT', 'SERVICE'].includes(guardado)
                     return (
                       <FormItem className="max-w-96">
                         <FormLabel>{t('products.create.type')}</FormLabel>
-                        <Select onValueChange={field.onChange} value={field.value} disabled={esVariante}>
+                        <Select onValueChange={field.onChange} value={field.value} disabled={esVariante || tipoFijo}>
                           <FormControl>
                             <SelectTrigger>
                               <SelectValue placeholder={t('products.create.typePlaceholder')} />
@@ -804,7 +806,7 @@ export default function ProductId() {
                             </SelectGroup>
                           </SelectContent>
                         </Select>
-
+                        {tipoFijo && <FormDescription>{t('products.detail.tipoFijo')}</FormDescription>}
                         <FormMessage />
                       </FormItem>
                     )

@@ -44,9 +44,12 @@
   },
   "preview": {
     "title": "Aperçu",
-    "categories": "{{count}} catégories",
-    "products": "{{count}} produits",
-    "modifiers": "{{count}} groupes de modificateurs",
+    "categories_one": "{{count}} catégorie",
+    "categories_other": "{{count}} catégories",
+    "products_one": "{{count}} produit",
+    "products_other": "{{count}} produits",
+    "modifiers_one": "{{count}} groupe de modificateurs",
+    "modifiers_other": "{{count}} groupes de modificateurs",
     "noData": "Aucune donnée à prévisualiser. Téléchargez d'abord un fichier CSV."
   },
   "validation": {
@@ -54,7 +57,8 @@
     "checking": "Validation du CSV...",
     "valid": "✓ Le CSV est valide et prêt à être importé",
     "invalid": "✗ Le CSV contient des erreurs. Veuillez les corriger avant d'importer:",
-    "errors": "{{count}} erreurs trouvées"
+    "errors_one": "et {{count}} autre erreur",
+    "errors_other": "et {{count}} autres erreurs"
   },
   "actions": {
     "cancel": "Annuler",

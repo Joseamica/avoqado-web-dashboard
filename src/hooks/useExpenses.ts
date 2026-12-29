@@ -10,6 +10,7 @@ import {
   getExpenses,
   importExpenseXml,
   markExpensePaid,
+  porQueNoEsDeducible,
   expenseKeys,
   type DiotResponse,
   type ExpensePaymentStatus,
@@ -62,12 +63,20 @@ export function useImportExpenseXml() {
 
   return useMutation({
     mutationFn: (xml: string) => importExpenseXml(venueId!, xml),
-    onSuccess: () => {
+    onSuccess: gasto => {
       queryClient.invalidateQueries({ queryKey: expenseKeys.all })
-      toast({ title: t('expenses.toast.imported') })
+      const porQue = porQueNoEsDeducible(gasto.formaPago ?? '', gasto.categoria, gasto.totalCents)
+      const aviso =
+        gasto.paymentStatus === 'PAID' ? porQue && `expenses.formaPago.${porQue}` : gasto.metodoPago === 'PUE' && 'expenses.toast.importedUnpaid'
+      toast({ title: t('expenses.toast.imported'), description: aviso ? t(aviso) : undefined })
     },
     onError: (err: any) => {
-      toast({ title: t('expenses.toast.importError'), description: err?.response?.data?.message ?? err?.message ?? '', variant: 'destructive' })
+      toast({
+        title: t('expenses.toast.importError'),
+        description: err?.response?.data?.message ?? err?.message ?? '',
+        variant: 'destructive',
+        duration: 20000, // trae datos que hay que copiar (el tipo de cambio de una factura en otra moneda)
+      })
     },
   })
 }
@@ -106,13 +115,19 @@ export function useMarkExpensePaid() {
   const { t } = useTranslation('reports')
 
   return useMutation({
-    mutationFn: ({ expenseId, fechaPago }: { expenseId: string; fechaPago: string }) => markExpensePaid(venueId!, expenseId, fechaPago),
-    onSuccess: () => {
+    mutationFn: async ({ expenseId, fechaPago, formaPago }: { expenseId: string; fechaPago: string; formaPago: string }) => {
+      const r = await markExpensePaid(venueId!, expenseId, fechaPago, formaPago)
+      // El SERVIDOR contesta 200 aunque no lo haya marcado (falta la cuenta contable, o el gasto ya no está).
+      if (!r.marked && !r.alreadyPaid) throw new Error(r.missingMappings.length > 0 ? t('expenses.toast.generateMapping') : '')
+      return r
+    },
+    onSuccess: r => {
       queryClient.invalidateQueries({ queryKey: expenseKeys.all })
       queryClient.invalidateQueries({ queryKey: ['journal'] })
-      toast({ title: t('expenses.toast.markedPaid') })
+      toast({ title: t(r.marked ? 'expenses.toast.markedPaid' : 'expenses.toast.alreadyPaid') })
     },
     onError: (err: any) => {
+      queryClient.invalidateQueries({ queryKey: expenseKeys.all }) // pudo cambiarlo otra persona
       toast({ title: t('expenses.toast.markPaidError'), description: err?.response?.data?.message ?? err?.message ?? '', variant: 'destructive' })
     },
   })

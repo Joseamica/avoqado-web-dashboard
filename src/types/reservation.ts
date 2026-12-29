@@ -288,6 +288,8 @@ export interface ReservationSettings {
   scheduling: {
     slotIntervalMin: number
     defaultDurationMin: number
+    /** Cuánto dura una mesa reservada en línea; `null` = automática, según el grupo. Un SERVIDOR de antes no la manda. */
+    tableDurationMin?: number | null
     autoConfirm: boolean
     maxAdvanceDays: number
     minNoticeMin: number
@@ -365,6 +367,15 @@ export interface ReservationSettings {
     eventDetailLevel?: 'MINIMAL' | 'SERVICE' | 'FULL'
   }
   operatingHours: OperatingHours
+  /** Lo que topa las reservas de MESA en línea (hz:dfe25992:D22). Sólo en los giros que reciben mesas, y con un SERVIDOR que ya lo manda. */
+  mesasEnLinea?: {
+    mesas: number
+    lugares: number
+    /** Mesas activas que no dicen para cuántas personas son: no cuentan. */
+    sinPersonas: number
+    /** Tiene servicios, clases o eventos activos: su página ofrece eso y no mesas. */
+    ofreceServicios: boolean
+  }
   /**
    * Computed (read-only, backend-provided) capability flag: whether the venue can
    * actually collect money online (has a chargeable e-commerce merchant). Drives
