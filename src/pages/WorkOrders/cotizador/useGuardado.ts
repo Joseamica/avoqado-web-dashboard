@@ -1,0 +1,331 @@
+/**
+ * El guardado del Cotizador: deja en el SERVIDOR lo que se ve, sube las fotos, y manda o aprueba. Aquí vive en qué va, qué salió mal y qué quedó guardado;
+ * la pantalla sólo lo enseña.
+ */
+import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { toast } from '@/hooks/use-toast'
+import { useWorkOrderAction } from '@/hooks/use-work-orders'
+import { motivoDelError } from '@/lib/motivoDelError'
+import { cambioLaCuenta, sinRespuestaClara } from '@/lib/sinRespuestaClara'
+import {
+  approveWorkOrder,
+  createWorkOrder,
+  deleteWorkOrderPhoto,
+  getWorkOrder,
+  saveWorkOrderDraft,
+  sendWorkOrder,
+  uploadWorkOrderPhoto,
+} from '@/services/workOrder.service'
+import type { FichaVista, FotoSubida } from '@/types/workOrder'
+import { esLoMismo, loEscrito, nombreDelCliente, revisar, uuid, type Contexto, type Escrito, type FotoEscrita } from './borrador'
+
+/** Lo que sigue a guardar. */
+export type Despues = 'nada' | 'mandar' | 'aprobar'
+/** En qué va un guardado. `hecho`: el SERVIDOR ya hizo todo lo que se pidió. */
+type Fase = 'guardar' | 'foto' | 'fotosElegidas' | 'despues' | 'hecho'
+/** El encargo ya no es el que esta persona estaba editando. `hoy`: como está ahora, si se pudo leer. */
+class Cambio extends Error {
+  constructor(readonly hoy: FichaVista | null) {
+    super('WORK_ORDER_CHANGED')
+  }
+}
+/** La persona se fue a media operación: lo que ya salió se queda; lo que faltaba no sale. */
+class SeFue extends Error {}
+
+export const preparando = (e: Escrito) => e.pieces.some(p => p.photos.some(f => f.estado === 'preparando'))
+const codigoDe = (e: unknown) => (e as { response?: { data?: { code?: string } } }).response?.data?.code
+/** Pudo entrar. Con otra persona en el navegador se sabe que no. */
+const quienSabe = (e: unknown) => !(e instanceof Cambio) && sinRespuestaClara(e) && !cambioLaCuenta(e)
+
+/** Un estado con su valor de este instante: lo que corre entre respuestas no puede leer el del último render. */
+export function useAlDia<T extends object | null>(inicial: () => T) {
+  const [valor, pintar] = useState(inicial)
+  const ahora = useRef(valor)
+  const [poner] = useState(() => (cambio: (antes: T) => T) => {
+    ahora.current = cambio(ahora.current)
+    pintar(ahora.current)
+  })
+  return [valor, poner, ahora] as const
+}
+
+export function useGuardado({
+  venueId,
+  ficha,
+  contexto,
+  cambiar,
+  ahora,
+  clienteOcupado,
+  puede,
+}: {
+  venueId: string
+  /** La que se abrió; `null`, un encargo nuevo. */
+  ficha: FichaVista | null
+  contexto: Contexto
+  /** Lo que se escribe, de `useAlDia`. */
+  cambiar: (cambio: (antes: Escrito) => Escrito) => void
+  ahora: { readonly current: Escrito }
+  /** Se está dando de alta un cliente: guardar ahora se iría con otro. */
+  clienteOcupado: boolean
+  /** Enseña lo que falta y lleva a lo primero. `false`: así no se puede guardar. */
+  puede: (despues: Despues) => boolean
+}) {
+  const { t } = useTranslation('workOrders')
+  const accion = useWorkOrderAction<FichaVista>(venueId)
+  const subida = useWorkOrderAction<FotoSubida>(venueId)
+
+  /** Como lo dejó el último guardado de aquí. Su versión es la que se manda: si alguien más guardó después, el SERVIDOR lo rechaza. */
+  const [guardada, ponerGuardada, laGuardada] = useAlDia<FichaVista | null>(() => ficha)
+  const [limpio, setLimpio] = useState(() => loEscrito(ahora.current))
+  /** Nace al abrir y se queda: repetir un alta que se quedó sin respuesta contesta la misma. */
+  const [altaKey] = useState(uuid)
+  /** Un alta sin respuesta pudo nacer a nombre de este cliente. */
+  const [altaEnDuda, setAltaEnDuda] = useState(false)
+  /** Lo que se está esperando, en llano. */
+  const [paso, setPaso] = useState<string | null>(null)
+  /** `quedo`: no es un problema; se guardó, y lo que sigue lo toca la persona. */
+  const [problema, setProblema] = useState<{ titulo: string; detalle?: string; ver?: FichaVista; quedo?: boolean } | null>(null)
+  const [terminado, setTerminado] = useState<{ ficha: FichaVista; siguiente?: 'mandar' } | null>(null)
+
+  const vivo = useRef(true)
+  useEffect(() => {
+    vivo.current = true
+    return () => {
+      vivo.current = false
+    }
+  }, [])
+  // Dos toques en el mismo instante llegan antes de que la pantalla apague los botones.
+  const ocupado = useRef(false)
+  /** Lo que se pidió cuando una foto no se subió, y cómo estaba todo: «Reintentar» sólo lo retoma completo si sigue igual. */
+  const pendiente = useRef<{ despues: Despues; soloGuarda: boolean; como: string } | null>(null)
+
+  const enFoto = (id: string, cambio: Partial<FotoEscrita>) =>
+    cambiar(e => ({ ...e, pieces: e.pieces.map(p => ({ ...p, photos: p.photos.map(f => (f.id === id ? { ...f, ...cambio } : f)) })) }))
+
+  /** Nada nuevo sale si la persona ya no está para ver en qué quedó. */
+  const sigueAqui = () => {
+    if (!vivo.current) throw new SeFue()
+  }
+  const adoptar = (nueva: FichaVista) => {
+    ponerGuardada(() => nueva)
+    // Lo guardado viene en el mismo orden en que se mandó: por lugar y no por nombre, que se puede repetir.
+    cambiar(e => ({
+      ...e,
+      pieces: e.pieces.map((p, i) => ({
+        ...p,
+        itemId: nueva.draft?.pieces[i]?.itemId,
+        costosTocados: p.costosTocados && !contexto.veCostos,
+      })),
+    }))
+    setLimpio(loEscrito(ahora.current))
+  }
+
+  /**
+   * Deja en el SERVIDOR justo lo que se ve, o truena. Contesta si alguien más tocó el encargo en ese momento (sin cambiar lo nuestro). Si ya estaba
+   * igual, no escribe.
+   */
+  const asegurar = async (): Promise<boolean> => {
+    const { customer } = ahora.current
+    const { draft } = revisar(ahora.current, contexto)
+    const antes = laGuardada.current
+    const fotos = !ahora.current.pieces.some(p => p.photos.some(f => !f.photoId))
+    if (antes && esLoMismo(draft, antes.draft, { fotos })) {
+      adoptar(antes)
+      return false
+    }
+    sigueAqui()
+    if (!antes) {
+      let nueva: FichaVista
+      try {
+        nueva = await accion.mutateAsync(() => createWorkOrder(venueId, { altaKey, customerId: customer!.id, draft }))
+      } catch (e) {
+        if (quienSabe(e)) setAltaEnDuda(true)
+        throw e
+      }
+      if (esLoMismo(draft, nueva.draft)) {
+        adoptar(nueva)
+        return nueva.version !== 1
+      }
+      // Con la misma llave contesta el que nació en el intento anterior, con lo de entonces: lo de ahora se guarda encima, si nadie más lo ha tocado.
+      if (nueva.version !== 1) throw new Cambio(nueva)
+      ponerGuardada(() => nueva)
+      return asegurar()
+    }
+    let nueva: FichaVista
+    try {
+      nueva = await accion.mutateAsync(() => saveWorkOrderDraft(venueId, antes.id, { expectedVersion: antes.version, draft }))
+    } catch (e) {
+      if (codigoDe(e) !== 'WORK_ORDER_CHANGED') throw e
+      sigueAqui()
+      // ¿Lo cambió alguien más, o es nuestro guardado de hace rato, que entró y se quedó sin respuesta?
+      nueva = await getWorkOrder(venueId, antes.id).catch(() => {
+        throw new Cambio(null)
+      })
+    }
+    if (!esLoMismo(draft, nueva.draft)) throw new Cambio(nueva)
+    adoptar(nueva)
+    return nueva.version !== antes.version + 1
+  }
+
+  /** Todo lo que se ve y todo lo que se mandaría: también cambia si cambiaron los ajustes. */
+  const comoEsta = () => loEscrito(ahora.current) + JSON.stringify(revisar(ahora.current, contexto).draft)
+
+  /** `soloGuarda`: `despues` es lo que se había pedido, pero algo cambió desde entonces; se guarda y lo demás lo vuelve a tocar la persona. */
+  const guardar = async (despues: Despues, soloGuarda = false) => {
+    if (ocupado.current || clienteOcupado || preparando(ahora.current)) return
+    const revisa = soloGuarda ? 'nada' : despues
+    setProblema(null)
+    if (!puede(revisa)) return
+    ocupado.current = true
+    setPaso(t('quote.saving'))
+    let fase: Fase = 'guardar'
+    try {
+      let tocada = await asegurar()
+
+      const pendientes = ahora.current.pieces.flatMap(p => p.photos.filter(f => !f.photoId).map(foto => ({ foto, itemId: p.itemId! })))
+      fase = 'foto'
+      // De una en una: cada una ocupa hasta 8 MB del SERVIDOR mientras contesta.
+      for (const [i, { foto, itemId }] of pendientes.entries()) {
+        sigueAqui()
+        setPaso(t('quote.uploadingPhoto', { n: i + 1, total: pendientes.length }))
+        enFoto(foto.id, { estado: 'subiendo' })
+        try {
+          // Su ficha no se usa: subir no cambia la versión, y si trae otra es de alguien más.
+          const { photoId } = await subida.mutateAsync(() =>
+            uploadWorkOrderPhoto(venueId, laGuardada.current!.id, itemId, foto.archivo!, foto.id),
+          )
+          enFoto(foto.id, { photoId, estado: undefined })
+        } catch (e) {
+          enFoto(foto.id, { estado: 'fallo' })
+          throw e
+        }
+      }
+      fase = 'fotosElegidas'
+      setPaso(t('quote.saving'))
+      // Sólo escribe si alguna de las nuevas la verá el cliente.
+      if (pendientes.length) tocada = (await asegurar()) || tocada
+
+      let final = laGuardada.current!
+      if (despues !== 'nada') {
+        fase = 'despues'
+        sigueAqui()
+        if (tocada) throw new Cambio(final)
+        if (soloGuarda)
+          return setProblema({ titulo: t(`quote.problems.${despues === 'mandar' ? 'savedNowSend' : 'savedNowApprove'}`), quedo: true })
+        setPaso(t(despues === 'mandar' ? 'quote.sending' : 'quote.approving'))
+        final = await accion.mutateAsync(() =>
+          despues === 'mandar'
+            ? sendWorkOrder(venueId, final.id, final.version)
+            : approveWorkOrder(venueId, final.id, { expectedVersion: final.version, quoteNumber: final.draft!.number }),
+        )
+      }
+      fase = 'hecho'
+      if (despues === 'mandar') sigueAqui()
+      else toast({ title: t(despues === 'aprobar' ? 'quote.approved' : 'quote.saved') })
+      setTerminado({ ficha: final, siguiente: despues === 'mandar' ? 'mandar' : undefined })
+    } catch (e) {
+      const enDuda = quienSabe(e)
+      const motivo = enDuda || e instanceof Cambio ? undefined : motivoDelError(e)
+      if (fase === 'foto') pendiente.current = { despues, soloGuarda, como: comoEsta() }
+      if (!vivo.current) return avisarDeLejos(fase, e, enDuda, motivo)
+      if (fase === 'despues') {
+        const que = despues === 'mandar' ? 'Sent' : 'Approved'
+        toast({
+          variant: 'destructive',
+          title: t(`quote.problems.${enDuda ? 'savedMaybe' : 'savedNot'}${que}`),
+          description: motivo ?? t(enDuda ? 'quote.problems.checkHere' : 'quote.problems.someoneElse'),
+        })
+        setTerminado({ ficha: laGuardada.current! })
+      } else if (fase === 'foto') {
+        const y = { nada: '', mandar: 'NotSent', aprobar: 'NotApproved' }[despues]
+        setProblema({ titulo: t(`quote.problems.photoFailed${y}`), detalle: motivo })
+      } else if (e instanceof Cambio) {
+        setProblema({ titulo: t('quote.problems.changed'), detalle: t('quote.problems.changedHint'), ver: e.hoy ?? undefined })
+      } else if (enDuda) setProblema({ titulo: t('quote.problems.unconfirmed') })
+      else {
+        // El del SERVIDOR dice «Vuelve a abrir esta pantalla»: aquí no hace falta, y se perdería lo escrito.
+        const detalle = codigoDe(e) === 'WORK_ORDER_SETTINGS_CHANGED' ? t('quote.problems.settingsChanged') : motivo
+        setProblema({ titulo: t('quote.problems.notSaved'), detalle })
+      }
+    } finally {
+      ocupado.current = false
+      setPaso(null)
+    }
+  }
+  const reintentar = () => {
+    const { despues, soloGuarda, como } = pendiente.current!
+    void guardar(despues, soloGuarda || como !== comoEsta())
+  }
+
+  /** Ya no hay pantalla donde decirlo: un aviso flotante que se entienda desde cualquier lado. */
+  const avisarDeLejos = (fase: Fase | 'borrarFoto', e: unknown, enDuda: boolean, motivo?: string) => {
+    const folio = laGuardada.current?.folio
+    const suNombre = nombreDelCliente(ahora.current.customer)
+    const name = folio ? `${suNombre} (${folio})` : suNombre
+    const duration = 10_000 // llega cuando ya está en otra cosa
+    if (fase === 'hecho')
+      return toast({ title: t('quote.problems.awaySent', { name }), description: t('quote.problems.awaySentHint'), duration })
+    const que =
+      fase === 'borrarFoto'
+        ? enDuda
+          ? 'awayPhotoUnknown'
+          : 'awayPhoto'
+        : e instanceof SeFue || fase !== 'guardar'
+          ? 'awayHalf'
+          : enDuda
+            ? 'awayUnknown'
+            : 'awayNotSaved'
+    const description =
+      que === 'awayHalf' || enDuda ? t(`quote.problems.${que}Hint`) : e instanceof Cambio ? t('quote.problems.changed') : motivo
+    toast({ variant: 'destructive', title: t(`quote.problems.${que}`, { name }), description, duration })
+  }
+
+  /** Una foto que ya está en el SERVIDOR se borra en ese momento, y eso sí cambia la versión. */
+  const borrarFoto = async ({ photoId }: FotoEscrita) => {
+    if (ocupado.current) return
+    ocupado.current = true
+    setProblema(null)
+    setPaso(t('quote.removingPhoto'))
+    const antes = laGuardada.current!
+    const estabaLimpio = loEscrito(ahora.current) === limpio
+    try {
+      const nueva = await accion
+        .mutateAsync(() => deleteWorkOrderPhoto(venueId, antes.id, photoId!, antes.version))
+        .catch(async e => {
+          // Pudo borrarse y perderse la respuesta, o ya la había quitado alguien.
+          const hoy = await getWorkOrder(venueId, antes.id).catch(() => null)
+          if (hoy && !hoy.photos.some(f => f.id === photoId)) return hoy
+          throw codigoDe(e) === 'WORK_ORDER_CHANGED' ? new Cambio(hoy) : e
+        })
+      // Un paso y no más: si trae otros cambios, el siguiente guardado choca en vez de pisarlos.
+      ponerGuardada(() => ({ ...nueva, version: antes.version + 1 }))
+      cambiar(e => ({ ...e, pieces: e.pieces.map(p => ({ ...p, photos: p.photos.filter(f => f.photoId !== photoId) })) }))
+      if (estabaLimpio) setLimpio(loEscrito(ahora.current))
+    } catch (e) {
+      const enDuda = quienSabe(e)
+      const motivo = enDuda || e instanceof Cambio ? undefined : motivoDelError(e)
+      if (!vivo.current) avisarDeLejos('borrarFoto', e, enDuda, motivo)
+      else if (e instanceof Cambio)
+        setProblema({ titulo: t('quote.problems.changed'), detalle: t('quote.problems.changedHint'), ver: e.hoy ?? undefined })
+      else setProblema({ titulo: t('quote.photos.removeError'), detalle: motivo })
+    } finally {
+      ocupado.current = false
+      setPaso(null)
+    }
+  }
+
+  return {
+    guardada,
+    altaEnDuda,
+    paso,
+    problema,
+    terminado,
+    /** ¿Lo escrito es justo lo que quedó guardado? */
+    estaLimpio: (e: Escrito) => loEscrito(e) === limpio,
+    guardar,
+    reintentar,
+    borrarFoto,
+    /** Dejar lo escrito y abrir el encargo como está hoy. */
+    verActual: (hoy: FichaVista) => setTerminado({ ficha: hoy }),
+  }
+}

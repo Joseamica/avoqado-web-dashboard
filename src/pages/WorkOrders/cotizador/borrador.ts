@@ -363,6 +363,9 @@ export const loEscrito = (e: Escrito) =>
     ]),
   ])
 
+export const nombreDelCliente = (c: PaymentLinkCustomer | null) =>
+  [c?.firstName, c?.lastName].filter(Boolean).join(' ') || c?.email || c?.phone
+
 export const estaVacia = (p: PiezaEscrita) =>
   !p.title.trim() &&
   !p.costs.length &&
