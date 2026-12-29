@@ -140,9 +140,10 @@ export default function DiscountDetail() {
     { id: 'config', label: t('discounts.detail.tabs.config') },
   ]
 
-  const handleEditSuccess = () => {
-    setIsEditWizardOpen(false)
-    queryClient.invalidateQueries({ queryKey: ['discount', venueId, discountId] })
+  // Al cerrar se vuelve a leer, también si no se pudo guardar: quien leyó «Alguien más lo cambió…» lo abre otra vez y ya ve lo de hoy.
+  const abrirOCerrar = (abierto: boolean) => {
+    setIsEditWizardOpen(abierto)
+    if (!abierto) queryClient.invalidateQueries({ queryKey: ['discount', venueId, discountId] })
   }
 
   if (isLoading) {
@@ -226,13 +227,7 @@ export default function DiscountDetail() {
       </div>
 
       {/* Edit Wizard Dialog */}
-      <DiscountWizard
-        open={isEditWizardOpen}
-        onOpenChange={setIsEditWizardOpen}
-        venueId={venueId}
-        editDiscount={discount}
-        onSuccess={handleEditSuccess}
-      />
+      <DiscountWizard open={isEditWizardOpen} onOpenChange={abrirOCerrar} venueId={venueId} editDiscount={discount} />
     </>
   )
 }

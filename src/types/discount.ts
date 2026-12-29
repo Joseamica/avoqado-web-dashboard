@@ -31,6 +31,8 @@ export interface Discount {
 	isAutomatic: boolean
 	/** Se pone solo en la caja (hz:3d4be3d8:D3). Ausente = el SERVIDOR todavía no lo conoce. */
 	autoApplyInPos?: boolean
+	/** La versión de la regla que se abrió (sólo en el detalle). Ausente = el SERVIDOR todavía no la manda. */
+	fingerprint?: string
 	priority: number
 
 	// Rules
@@ -210,6 +212,9 @@ type SeQuitaConNull =
 
 export type UpdateDiscountRequest = Omit<Partial<CreateDiscountRequest>, SeQuitaConNull> & {
 	[Campo in SeQuitaConNull]?: CreateDiscountRequest[Campo] | null
+} & {
+	/** La `fingerprint` del descuento que se abrió: si la regla ya es otra, 409. */
+	expectedFingerprint?: string
 }
 
 export interface CreateCouponRequest {

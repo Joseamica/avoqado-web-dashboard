@@ -94,20 +94,7 @@ const GUARDADO: Discount = {
   active: true,
   createdAt: '2026-12-01T12:00:00.000Z',
   updatedAt: '2026-12-01T12:00:00.000Z',
-}
-
-/** A quién, cuánto, cuándo y cuál gana, de `GUARDADO`: viaja completo al prender «Caja» o «Activo». */
-const REGLA_A_LA_VISTA = {
-  type: 'PERCENTAGE',
-  value: 20,
-  scope: 'ITEM',
-  targetItemIds: ['p1'],
-  daysOfWeek: [],
-  timeFrom: null,
-  timeUntil: null,
-  validFrom: null,
-  validUntil: null,
-  priority: 0,
+  fingerprint: 'h1',
 }
 
 /** Abre el asistente con un descuento guardado y llega al último paso, tocando lo que se pida en cada uno. */
@@ -313,7 +300,7 @@ describe('«¿Dónde se pone solo?» al editar (asistente)', () => {
     expect(caja()).toBeEnabled()
     expect(caja()).not.toBeChecked()
     fireEvent.click(caja())
-    expect(await guardarEdicion()).toEqual({ ...REGLA_A_LA_VISTA, autoApplyInPos: true, [tope]: null })
+    expect(await guardarEdicion()).toEqual({ autoApplyInPos: true, [tope]: null, expectedFingerprint: 'h1' })
   })
 
   it.each(['maxDiscountAmount', 'minPurchaseAmount'] as const)('%s guardado en 0: guardar sin tocarlo no lo quita', async tope => {
@@ -369,7 +356,7 @@ describe('«¿Dónde se pone solo?» al editar (asistente)', () => {
     await editar({ scope: 'CUSTOMER_GROUP', customerGroupId: 'g1' }, { enAlcance: () => elegir('ITEM') })
     expect(caja()).toBeEnabled()
     fireEvent.click(caja())
-    expect(await guardarEdicion()).toEqual({ ...REGLA_A_LA_VISTA, customerGroupId: null, autoApplyInPos: true })
+    expect(await guardarEdicion()).toEqual({ scope: 'ITEM', customerGroupId: null, autoApplyInPos: true, expectedFingerprint: 'h1' })
   })
 
   it('si se arrepiente y vuelve al grupo de clientes, el grupo se queda y «Caja» se apaga', async () => {
@@ -700,9 +687,8 @@ describe('Productos elegidos y «Caja» (asistente)', () => {
   })
 })
 
-// El dueño ve «un producto» y prende un interruptor; otra persona acababa de vaciar la lista (vacía = todos), y quizá de prender el otro:
-// mandando sólo el suyo empezaba a rebajar todo el catálogo (hz:3d4be3d8:D3, CS-4, CS2-3 y CA3-3).
-describe('Prender «Caja» o «Activo» en uno guardado manda la regla que el dueño tiene enfrente (asistente)', () => {
+// Con dos personas a la vez: `dosPersonasEditanElDescuento.test.tsx` (hz:3d4be3d8:D3).
+describe('Editar manda sólo lo que cambió; quien prende «Caja» o «Activo», también la huella de lo que abrió (asistente)', () => {
   const HORA_FELIZ: Partial<Discount> = {
     // El desde es de los de antes, a las 00:00 UTC: en México cae el día anterior, y convertirlo otra vez lo movería.
     validFrom: '2026-12-01T00:00:00.000Z',
@@ -713,69 +699,25 @@ describe('Prender «Caja» o «Activo» en uno guardado manda la regla que el du
   }
 
   it.each([
-    ['un producto, sin horario', {}, {}],
-    ['todos los productos', { targetItemIds: [] }, { targetItemIds: [] }],
-    ['con días, horas y fechas, tal como están guardadas', HORA_FELIZ, HORA_FELIZ],
-  ])('sin tocar lo demás: %s', async (_caso, guardado, enviado) => {
-    await editar(guardado)
-    fireEvent.click(caja())
-    expect(await guardarEdicion()).toEqual({ ...REGLA_A_LA_VISTA, ...enviado, autoApplyInPos: true })
-  })
-
-  it('por categorías manda sus categorías, no productos', async () => {
-    await editar({ scope: 'CATEGORY', targetItemIds: [], targetCategoryIds: ['c1'] })
-    fireEvent.click(caja())
-    const { targetItemIds: _sinProductos, ...regla } = REGLA_A_LA_VISTA
-    expect(await guardarEdicion()).toEqual({ ...regla, scope: 'CATEGORY', targetCategoryIds: ['c1'], autoApplyInPos: true })
-  })
-
-  it('cambiando una fecha y vaciando las horas, la otra fecha va como está guardada', async () => {
-    await editar(HORA_FELIZ, {
-      enReglas: () => {
-        escribir('validUntil', '2026-12-31')
-        for (const hora of ['timeFrom', 'timeUntil'] as const) escribir(hora, '')
-      },
-    })
-    fireEvent.click(caja())
-    expect(await guardarEdicion()).toEqual({
-      ...REGLA_A_LA_VISTA,
-      ...HORA_FELIZ,
-      validUntil: '2027-01-01T05:59:59.999Z',
-      timeFrom: null,
-      timeUntil: null,
-      autoApplyInPos: true,
-    })
-  })
-
-  it('vaciar una fecha la quita, no la regresa', async () => {
-    await editar(HORA_FELIZ, { enReglas: () => escribir('validUntil', '') })
-    fireEvent.click(caja())
-    expect(await guardarEdicion()).toEqual({ ...REGLA_A_LA_VISTA, ...HORA_FELIZ, validUntil: null, autoApplyInPos: true })
-  })
-
-  it.each([
-    ['«Caja», con «Activo» apagado', {}, [caja], { autoApplyInPos: true }],
-    ['«Activo», con «Caja» apagada', {}, [activo], { active: true }],
-    ['«Activo», con «Caja» ya prendida', { autoApplyInPos: true }, [activo], { active: true }],
-    ['los dos a la vez', {}, [caja, activo], { autoApplyInPos: true, active: true }],
-  ])('%s: va la regla con su prioridad, sin el interruptor que no se tocó', async (_caso, guardado, interruptores, enviado) => {
-    await editar({ ...guardado, active: false, priority: 3 })
+    ['«Caja»', [caja], { autoApplyInPos: true }],
+    ['«Activo»', [activo], { active: true }],
+    ['los dos', [caja, activo], { autoApplyInPos: true, active: true }],
+  ])('%s, en uno con horario y prioridad', async (_caso, interruptores, enviado) => {
+    await editar({ ...HORA_FELIZ, active: false, priority: 3 })
     for (const interruptor of interruptores) fireEvent.click(interruptor())
-    expect(await guardarEdicion()).toEqual({ ...REGLA_A_LA_VISTA, priority: 3, ...enviado })
+    expect(await guardarEdicion()).toEqual({ ...enviado, expectedFingerprint: 'h1' })
   })
 
-  // Un alcance sin sus datos sería otra regla: «Grupo de clientes» sin grupo rebaja la cuenta de cualquiera.
-  it.each([
-    ['un grupo de clientes, con su grupo', { scope: 'CUSTOMER_GROUP', customerGroupId: 'g1' }],
-    [
-      'un «Compra X, Lleva Y», con sus cantidades y listas',
-      { scope: 'QUANTITY', buyQuantity: 2, getQuantity: 1, getDiscountPercent: 100, buyItemIds: ['p1'], getItemIds: [] },
-    ],
-  ] as [string, Partial<Discount>][])('«Activo» en %s', async (_caso, alcance) => {
-    await editar({ ...alcance, targetItemIds: [], active: false })
+  it('junto con otro cambio, viajan los dos', async () => {
+    await editar(HORA_FELIZ, { enReglas: () => escribir('validUntil', '2026-12-31') })
+    fireEvent.click(caja())
+    expect(await guardarEdicion()).toEqual({ validUntil: '2027-01-01T05:59:59.999Z', autoApplyInPos: true, expectedFingerprint: 'h1' })
+  })
+
+  it('con un SERVIDOR que todavía no la manda, sólo viaja el interruptor', async () => {
+    await editar({ active: false, fingerprint: undefined })
     fireEvent.click(activo())
-    const { targetItemIds: _sinProductos, ...regla } = REGLA_A_LA_VISTA
-    expect(await guardarEdicion()).toEqual({ ...regla, ...alcance, active: true })
+    expect(await guardarEdicion()).toEqual({ active: true })
   })
 
   it.each([

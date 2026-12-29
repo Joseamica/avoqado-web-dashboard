@@ -130,9 +130,11 @@ export default function DiscountForm() {
   const mutation = useMutation({
     mutationFn: async (data: CreateDiscountRequest & { active: boolean }) => {
       if (isEditing) {
+        const prende = (['autoApplyInPos', 'active'] as const).some(campo => data[campo] && !existingDiscount?.[campo])
         return discountService.updateDiscount(venueId, discountId!, {
           ...data,
           ...vigenciaDelFormulario(data, venueTimezone, existingDiscount),
+          ...(prende && { expectedFingerprint: existingDiscount?.fingerprint }),
         })
       }
       return discountService.createDiscount(venueId, { ...data, ...vigenciaDelFormulario(data, venueTimezone) })
