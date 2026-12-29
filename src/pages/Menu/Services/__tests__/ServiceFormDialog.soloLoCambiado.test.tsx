@@ -1,0 +1,234 @@
+/** hz:e8fc64b1:D1 · Editar un servicio manda sólo lo que cambió esa persona: antes regresaba el precio que otra acababa de cambiar. */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ServiceFormDialog } from '../ServiceFormDialog'
+
+const m = vi.hoisted(() => ({
+  get: vi.fn(),
+  put: vi.fn(),
+  toast: vi.fn(),
+  cerrar: vi.fn(),
+  t: (k: string, o?: { defaultValue?: string }) => o?.defaultValue ?? k,
+}))
+vi.mock('@/api', () => ({ default: { get: m.get, put: m.put, post: vi.fn(), patch: vi.fn(), delete: vi.fn() } }))
+vi.mock('@/firebase', () => ({ storage: {} }))
+vi.mock('@/hooks/use-current-venue', () => ({
+  useCurrentVenue: () => ({ venueId: 'v1', venue: { id: 'v1' }, fullBasePath: '/venues/negocio' }),
+}))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: m.toast }), toast: m.toast }))
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: m.t, i18n: { language: 'es' } }),
+  Trans: () => null,
+  initReactI18next: { type: '3rdParty', init: () => {} },
+}))
+vi.mock('@/pages/CreditPacks/PaquetesQueDejanDeVenderse', () => ({ PaquetesQueDejanDeVenderse: () => null }))
+vi.mock('../ClassLayoutEditor', () => ({
+  ClassLayoutEditor: ({ value, onChange }: { value: { rows: number } | null; onChange: (l: unknown) => void }) => (
+    <button type="button" onClick={() => onChange(salon(3))}>
+      {`salón de ${value?.rows ?? 0}`}
+    </button>
+  ),
+}))
+
+/** Un salón de una columna con `n` lugares. */
+const salon = (n: number) => ({
+  iconType: 'mat',
+  rows: n,
+  cols: 1,
+  spots: Array.from({ length: n }, (_, i) => ({ id: `s${i}`, row: i, col: 0, label: `${i + 1}`, enabled: true })),
+})
+const CORTE = {
+  id: 'p1',
+  name: 'Corte',
+  type: 'APPOINTMENTS_SERVICE',
+  price: '350.00',
+  description: 'Con lavado',
+  categoryId: 'cat1',
+  active: true,
+  imageUrl: 'https://cdn.example.com/corte.jpg',
+  duration: 45,
+  bufferAfterMin: null,
+  allowCreditRedemption: true,
+  requireCreditForBooking: false,
+  upfrontPolicy: 'inherit',
+}
+const YOGA = { ...CORTE, name: 'Yoga', type: 'CLASS', duration: null, maxParticipants: 2, layoutConfig: salon(2) }
+
+let guardado: Record<string, unknown> // lo que tiene el SERVIDOR
+let qc: QueryClient
+const arbol = (open = true, id = 'p1') => (
+  <QueryClientProvider client={qc}>
+    <ServiceFormDialog open={open} onOpenChange={m.cerrar} mode="edit" productId={id} />
+  </QueryClientProvider>
+)
+const abrir = async (servicio: Record<string, unknown>) => {
+  guardado = servicio
+  const r = render(arbol())
+  await screen.findByDisplayValue(String(servicio.name))
+  return r
+}
+const escribir = (campo: RegExp, value: string) => fireEvent.change(screen.getByLabelText(campo), { target: { value } })
+const PRECIO = /priceLabel/
+const DESCRIPCION = /descriptionLabel/
+const guardar = async () => {
+  await act(async () => void fireEvent.click(screen.getByRole('button', { name: /^save$/ })))
+  await waitFor(() => expect(screen.getByRole('button', { name: /^save$/ })).toBeEnabled())
+}
+const mandado = () => m.put.mock.calls.map(([, cuerpo]) => cuerpo)
+/** Otra persona guarda algo y esta ventana lo vuelve a leer (volver a la pestaña, reconectar). */
+const otraPersonaCambia = async (cambio: Record<string, unknown>) => {
+  guardado = { ...guardado, ...cambio }
+  await act(async () => {
+    await qc.invalidateQueries({ queryKey: ['product', 'v1', 'p1'] })
+    await new Promise(pintada => setTimeout(pintada, 0)) // TanStack avisa a la pantalla en el siguiente turno
+  })
+}
+
+beforeEach(() => {
+  qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  m.get.mockImplementation(async (url: string) => ({
+    data: /products\/p1/.test(url) ? guardado : /products\/p2/.test(url) ? { ...CORTE, id: 'p2', name: 'Tinte', price: '900.00' } : [],
+  }))
+  m.put.mockResolvedValue({ data: {} })
+})
+afterEach(() => {
+  cleanup()
+  vi.clearAllMocks()
+})
+
+describe('manda sólo lo que cambió esta persona', () => {
+  it('🔴 cambiar la descripción no lleva el precio ni nada más', async () => {
+    await abrir(CORTE)
+    escribir(DESCRIPCION, 'Con lavado y peinado')
+    await guardar()
+    expect(mandado()).toEqual([{ description: 'Con lavado y peinado' }])
+    expect(m.cerrar).toHaveBeenCalledWith(false)
+  })
+
+  it.each([
+    [PRECIO, '400', { price: 400 }],
+    [/nameLabel/, 'Corte y barba', { name: 'Corte y barba' }],
+    [DESCRIPCION, '', { description: null }],
+    [/durationLabel/, '60', { duration: 60 }],
+    [/durationLabel/, '', { duration: null }],
+    [/bufferAfterLabel/, '10', { bufferAfterMin: 10 }],
+    [/Política de pago anticipado/, 'required', { upfrontPolicy: 'required' }],
+  ])('%s → «%s» viaja solo', async (campo, valor, cuerpo) => {
+    await abrir(CORTE)
+    escribir(campo, valor)
+    await guardar()
+    expect(mandado()).toEqual([cuerpo])
+  })
+
+  it('escribir el mismo precio de otra forma no cuenta como cambio; sin cambios no manda nada y cierra', async () => {
+    await abrir(CORTE)
+    escribir(PRECIO, '350')
+    await guardar()
+    expect(m.put).not.toHaveBeenCalled()
+    expect(m.cerrar).toHaveBeenCalledWith(false)
+  })
+
+  it('la foto viaja sólo si se quitó', async () => {
+    await abrir(CORTE)
+    fireEvent.click(screen.getByRole('button', { name: 'products.create.delete' }))
+    await guardar()
+    expect(mandado()).toEqual([{ imageUrl: null }])
+  })
+
+  it('una clase: los lugares viajan con su cupo; cambiar sólo el cupo no lleva los lugares', async () => {
+    await abrir(YOGA)
+    fireEvent.click(screen.getByRole('button', { name: 'salón de 2' }))
+    await guardar()
+    expect(mandado()).toEqual([{ layoutConfig: salon(3), maxParticipants: 3 }])
+    cleanup()
+    m.put.mockClear()
+    qc.clear()
+    await abrir(YOGA)
+    escribir(/maxParticipantsLabel/, '5')
+    await guardar()
+    expect(mandado()).toEqual([{ maxParticipants: 5 }])
+  })
+})
+
+describe('la ventana se vuelve a leer mientras alguien escribe', () => {
+  it('🔴 lo escrito se queda, lo que no tocó se pone al día y «Guardar» no lo regresa', async () => {
+    await abrir(CORTE)
+    escribir(DESCRIPCION, 'Con lavado y peinado')
+    await otraPersonaCambia({ price: '400.00', imageUrl: 'https://cdn.example.com/nueva.jpg', active: false })
+    expect(screen.getByLabelText(PRECIO)).toHaveValue(400)
+    expect(screen.getByLabelText(DESCRIPCION)).toHaveValue('Con lavado y peinado')
+    expect(document.querySelector('img')).toHaveAttribute('src', 'https://cdn.example.com/nueva.jpg')
+    await guardar()
+    expect(mandado()).toEqual([{ description: 'Con lavado y peinado' }])
+  })
+
+  it('un precio escrito y una foto quitada no regresan', async () => {
+    await abrir(CORTE)
+    escribir(PRECIO, '380')
+    fireEvent.click(screen.getByRole('button', { name: 'products.create.delete' }))
+    await otraPersonaCambia({ price: '400.00', name: 'Corte de dama' })
+    expect(screen.getByLabelText(PRECIO)).toHaveValue(380)
+    expect(screen.getByLabelText(/nameLabel/)).toHaveValue('Corte de dama')
+    expect(document.querySelector('img')).toBeNull()
+    await guardar()
+    expect(mandado()).toEqual([{ price: 380, imageUrl: null }])
+  })
+
+  it('los lugares movidos conservan su cupo aunque otra persona cambie el cupo', async () => {
+    await abrir({ ...YOGA, maxParticipants: 3 }) // el cupo ya decía 3: moverlos no lo cambia, y aun así es suyo
+    fireEvent.click(screen.getByRole('button', { name: 'salón de 2' }))
+    await otraPersonaCambia({ maxParticipants: 9 })
+    expect(screen.getByLabelText(/maxParticipantsLabel/)).toHaveValue(3)
+    await guardar()
+    expect(mandado()).toEqual([{ layoutConfig: salon(3), maxParticipants: 3 }])
+  })
+
+  it('al cerrar se olvida lo escrito: el siguiente servicio abre con lo suyo', async () => {
+    const { rerender } = await abrir(CORTE)
+    escribir(PRECIO, '1')
+    rerender(arbol(false))
+    rerender(arbol(true, 'p2'))
+    await screen.findByDisplayValue('Tinte')
+    expect(screen.getByLabelText(PRECIO)).toHaveValue(900)
+    rerender(arbol(false))
+    rerender(arbol())
+    await screen.findByDisplayValue('Corte')
+    expect(screen.getByLabelText(PRECIO)).toHaveValue(350)
+  })
+})
+
+describe('«Guardar» falla', () => {
+  it('🔴 sin saberse si entró, regresar el precio a como estaba sí se manda', async () => {
+    await abrir(CORTE)
+    m.put.mockRejectedValueOnce(new Error('Network Error'))
+    escribir(PRECIO, '400')
+    await guardar()
+    escribir(PRECIO, '350')
+    await guardar()
+    expect(mandado()).toEqual([{ price: 400 }, { price: 350 }])
+  })
+
+  it('lo que quedó en duda y se regresó no lo cambia una lectura que llega después', async () => {
+    await abrir(CORTE)
+    m.put.mockRejectedValueOnce(new Error('Network Error'))
+    escribir(PRECIO, '400')
+    await guardar()
+    escribir(PRECIO, '350')
+    await otraPersonaCambia({ price: '400.00' }) // sí había entrado
+    expect(screen.getByLabelText(PRECIO)).toHaveValue(350)
+    await guardar()
+    expect(mandado()).toEqual([{ price: 400 }, { price: 350 }])
+  })
+
+  it('con un rechazo claro no entró nada: lo que se regresó no se manda', async () => {
+    await abrir(CORTE)
+    m.put.mockRejectedValueOnce({ response: { status: 400, data: { message: 'no' } } })
+    escribir(PRECIO, '400')
+    await guardar()
+    escribir(PRECIO, '350')
+    escribir(DESCRIPCION, 'Otra')
+    await guardar()
+    expect(mandado()).toEqual([{ price: 400 }, { description: 'Otra' }])
+  })
+})

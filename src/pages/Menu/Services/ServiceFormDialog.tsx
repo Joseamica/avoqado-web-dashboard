@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useCallback, useState } from 'react'
+import { useEffect, useMemo, useCallback, useRef, useState } from 'react'
 import { useForm, Controller } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -23,6 +23,7 @@ import { productWizardApi, type ProductType } from '@/services/inventory.service
 import { Currency } from '@/utils/currency'
 import { ClassLayoutEditor, type LayoutConfig } from './ClassLayoutEditor'
 import { includesNormalized } from '@/lib/utils'
+import { esRespuestaDudosa } from '@/lib/respuestaDudosa'
 import { PaquetesQueDejanDeVenderse } from '@/pages/CreditPacks/PaquetesQueDejanDeVenderse'
 
 interface ServiceFormData {
@@ -49,6 +50,43 @@ interface ServiceFormDialogProps {
   mode: 'create' | 'edit'
   productId?: string
   serviceType?: ProductType | null
+}
+
+type Cuerpo = Record<string, unknown>
+
+/** Lo que se manda al editar. Se compara en esta forma: «350» y «350.00» viajan igual. */
+function cuerpoDe(data: ServiceFormData, foto: string | null, tipo?: string): Cuerpo {
+  return {
+    name: data.name,
+    description: data.description || null,
+    price: Number(data.price),
+    categoryId: data.categoryId,
+    active: data.active,
+    imageUrl: foto || null,
+    ...(tipo === 'APPOINTMENTS_SERVICE' && {
+      duration: data.duration ? Number(data.duration) : null,
+      bufferAfterMin: data.bufferAfterMin ? Number(data.bufferAfterMin) : null,
+    }),
+    ...(tipo === 'CLASS' && {
+      maxParticipants: data.maxParticipants ? Number(data.maxParticipants) : null,
+      layoutConfig: data.layoutConfig,
+    }),
+    allowCreditRedemption: data.allowCreditRedemption,
+    requireCreditForBooking: data.requireCreditForBooking,
+    upfrontPolicy: data.upfrontPolicy,
+  }
+}
+
+/**
+ * hz:e8fc64b1:D1 · Lo que esta persona cambió frente a lo último que enseñó el SERVIDOR (`base`), más lo que un «Guardar» sin respuesta dejó en
+ * duda: regresarlo a como estaba también es un cambio, porque quizá sí entró. Lo demás no viaja: pisaba lo que otra persona acababa de guardar.
+ */
+function loSuyo(base: Cuerpo, enPantalla: Cuerpo, enDuda: Set<string>): Cuerpo {
+  const suyo = (campo: string) => enDuda.has(campo) || JSON.stringify(base[campo]) !== JSON.stringify(enPantalla[campo])
+  return Object.fromEntries(
+    // El cupo sale de los lugares: si los movió, van juntos.
+    Object.entries(enPantalla).filter(([campo]) => suyo(campo) || (campo === 'maxParticipants' && suyo('layoutConfig'))),
+  )
 }
 
 export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, productId, serviceType }: ServiceFormDialogProps) {
@@ -152,30 +190,50 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
     reset,
     watch,
     setValue,
+    getValues,
     formState: { errors, isSubmitting },
   } = form
 
-  // Initialize form with existing product data in edit mode
+  const base = useRef<Cuerpo | null>(null)
+  const enDuda = useRef(new Set<string>())
+
+  // Editando: la primera lectura llena la ventana. Las siguientes (al volver a la pestaña, al reconectar) sólo ponen al día lo que esta
+  // persona no ha tocado: antes borraban lo que llevaba escrito.
   useEffect(() => {
-    if (mode === 'edit' && existingProduct && open) {
-      reset({
-        name: existingProduct.name,
-        description: existingProduct.description || '',
-        price: existingProduct.price,
-        categoryId: existingProduct.categoryId,
-        duration: existingProduct.duration ?? '',
-        bufferAfterMin: (existingProduct as any).bufferAfterMin ?? '',
-        maxParticipants: existingProduct.maxParticipants ?? '',
-        active: existingProduct.active,
-        imageUrl: existingProduct.imageUrl,
-        layoutConfig: (existingProduct as any).layoutConfig ?? null,
-        allowCreditRedemption: (existingProduct as any).allowCreditRedemption ?? true,
-        requireCreditForBooking: (existingProduct as any).requireCreditForBooking ?? false,
-        upfrontPolicy: (existingProduct as any).upfrontPolicy ?? 'inherit',
-      })
-      initializeWithExistingUrl(existingProduct.imageUrl)
+    if (!open) {
+      base.current = null
+      enDuda.current.clear()
+      return
     }
-  }, [mode, existingProduct, open, reset, initializeWithExistingUrl])
+    if (mode !== 'edit' || !existingProduct) return
+    const leido: ServiceFormData = {
+      name: existingProduct.name,
+      description: existingProduct.description || '',
+      price: existingProduct.price,
+      categoryId: existingProduct.categoryId,
+      duration: existingProduct.duration ?? '',
+      bufferAfterMin: (existingProduct as any).bufferAfterMin ?? '',
+      maxParticipants: existingProduct.maxParticipants ?? '',
+      active: existingProduct.active,
+      imageUrl: existingProduct.imageUrl,
+      layoutConfig: (existingProduct as any).layoutConfig ?? null,
+      allowCreditRedemption: (existingProduct as any).allowCreditRedemption ?? true,
+      requireCreditForBooking: (existingProduct as any).requireCreditForBooking ?? false,
+      upfrontPolicy: (existingProduct as any).upfrontPolicy ?? 'inherit',
+    }
+    if (!base.current) {
+      reset(leido)
+      initializeWithExistingUrl(leido.imageUrl)
+    } else {
+      const suyo = loSuyo(base.current, cuerpoDe(getValues(), uploadedImageUrl, existingProduct.type), enDuda.current)
+      for (const campo of Object.keys(leido) as (keyof ServiceFormData)[]) {
+        if (campo in suyo) continue
+        if (campo === 'imageUrl') initializeWithExistingUrl(leido.imageUrl)
+        else setValue(campo, leido[campo])
+      }
+    }
+    base.current = cuerpoDe(leido, leido.imageUrl, existingProduct.type)
+  }, [mode, existingProduct, open, reset, getValues, setValue, uploadedImageUrl, initializeWithExistingUrl])
 
   // Reset form when dialog opens in create mode
   useEffect(() => {
@@ -248,27 +306,9 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
 
   // Edit mutation
   const editMutation = useMutation({
-    mutationFn: async (data: ServiceFormData) => {
-      const payload: Record<string, unknown> = {
-        name: data.name,
-        description: data.description || null,
-        price: Number(data.price),
-        categoryId: data.categoryId,
-        active: data.active,
-        imageUrl: uploadedImageUrl || null,
-      }
-      if (isAppointment) {
-        payload.duration = data.duration ? Number(data.duration) : null
-        payload.bufferAfterMin = data.bufferAfterMin ? Number(data.bufferAfterMin) : null
-      }
-      if (isClass) {
-        payload.maxParticipants = data.maxParticipants ? Number(data.maxParticipants) : null
-        payload.layoutConfig = data.layoutConfig
-      }
-      payload.allowCreditRedemption = data.allowCreditRedemption
-      payload.requireCreditForBooking = data.requireCreditForBooking
-      payload.upfrontPolicy = data.upfrontPolicy
-      return updateProduct(venueId!, productId!, payload)
+    // Sin cambios no hay nada que mandar: se cierra como siempre.
+    mutationFn: async (cambios: Cuerpo) => {
+      if (Object.keys(cambios).length) await updateProduct(venueId!, productId!, cambios)
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['products', venueId] })
@@ -280,7 +320,8 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
       onOpenChange(false)
       onSuccess?.(productId!)
     },
-    onError: () => {
+    onError: (error, cambios) => {
+      if (esRespuestaDudosa(error)) Object.keys(cambios).forEach(campo => enDuda.current.add(campo))
       toast({
         title: tCommon('error'),
         description: t('services.toasts.errorDesc'),
@@ -293,7 +334,7 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
     if (mode === 'create') {
       createMutation.mutate(data)
     } else {
-      editMutation.mutate(data)
+      editMutation.mutate(loSuyo(base.current!, cuerpoDe(data, uploadedImageUrl, effectiveType!), enDuda.current))
     }
   })
 
