@@ -69,8 +69,10 @@ const DialogContent = React.forwardRef<React.ElementRef<typeof DialogPrimitive.C
         <DialogOverlay className={cn(aboveModalZIndex, overlayClassName)} />
         <DialogPrimitive.Content
           ref={ref}
+          // Nunca más alta que la pantalla: lo que no cabe se recorre adentro (en un teléfono el botón de guardar quedaba fuera, hz:fefe1a4f:D6).
+          // Una lista flotante sin portal se recorta: esa ventana lleva `sm:max-h-none sm:overflow-visible`. Con `p-0`, `overflow-x-hidden`.
           className={cn(
-            'fixed left-[50%] top-[50%] z-50 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 border border-border bg-card p-6 text-card-foreground shadow-lg duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 sm:rounded-2xl',
+            'fixed left-[50%] top-[50%] z-50 grid max-h-[calc(100dvh-2rem)] w-full grid-cols-1 max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 overflow-y-auto border border-border bg-card p-6 text-card-foreground shadow-lg duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 sm:rounded-2xl',
             aboveModalZIndex,
             className,
           )}

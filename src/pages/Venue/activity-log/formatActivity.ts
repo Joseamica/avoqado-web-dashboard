@@ -177,6 +177,8 @@ const EN_OTRA_PANTALLA: Record<string, string> = {
   reason_Payment: 'payment:refund.reasons.*',
   method_Reservation: 'reservations:detail.checkInMethod.*',
   status_Reservation: 'reservations:status.*',
+  scope_Discount: 'promotions:discounts.form.scopes.*',
+  type_Discount: 'promotions:discounts.form.types.*',
   status_TerminalPaymentRequest: 'tpv:paymentRelease.status.*',
   previousStatus_TerminalPaymentRequest: 'tpv:paymentRelease.status.*',
   priorStatus: 'tpv:paymentRelease.status.*',

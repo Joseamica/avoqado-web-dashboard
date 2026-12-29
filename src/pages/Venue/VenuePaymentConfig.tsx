@@ -35,6 +35,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useParams } from 'react-router-dom'
 import { PaymentSetupWizard } from '../Superadmin/components/merchant-accounts/PaymentSetupWizard'
+import { estadosDeVersiones, useFechaDeVigencia } from '../Superadmin/components/merchant-accounts/vigencia'
+import { vigente } from '../Superadmin/components/merchant-accounts/wizardDatos'
 import { usePositionConfirm } from '../Superadmin/components/position-lock/PositionConfirmDialog'
 import {
   isPositionConfirmCancel,
@@ -452,8 +454,7 @@ const VenuePaymentConfig: React.FC = () => {
   const [configDialogOpen, setConfigDialogOpen] = useState(false)
   const [wizardOpen, setWizardOpen] = useState(false)
   const [pricingDialogOpen, setPricingDialogOpen] = useState(false)
-  const [selectedPricing, setSelectedPricing] = useState<VenuePricingStructure | null>(null)
-  const [selectedAccountType, setSelectedAccountType] = useState<'PRIMARY' | 'SECONDARY' | 'TERTIARY'>('PRIMARY')
+  const [selectedPricing, setSelectedPricing] = useState<string | null>(null)
   const [advancedOpen, setAdvancedOpen] = useState(false)
 
   const venue = getVenueBySlug(slug!)
@@ -470,7 +471,8 @@ const VenuePaymentConfig: React.FC = () => {
   const configLoading = !!venue?.id && paymentConfig === undefined && !falloDeCarga(paymentConfigQuery)
 
   const costQuery = useQuery({
-    queryKey: ['venue-cost-structures', venue?.id],
+    // Con la cuenta: al cambiarla, el costo de la anterior ya no es el de esta comparación.
+    queryKey: ['venue-cost-structures', venue?.id, paymentConfig?.primaryAccountId],
     queryFn: () => paymentProviderAPI.getVenueCostStructuresByVenueId(venue!.id),
     enabled: !!venue?.id && !!paymentConfig,
   })
@@ -483,13 +485,26 @@ const VenuePaymentConfig: React.FC = () => {
   })
   const { data: pricingStructures = [] } = pricingQuery
 
+  // La de arriba sólo trae la que rige: la programada se pide aparte, para que programarla no parezca que no se guardó (hz:a2645786:D4).
+  const versionesQuery = useQuery({
+    queryKey: ['venue-pricing-structures', venue?.id, 'versiones'],
+    queryFn: () =>
+      paymentProviderAPI.getVenuePricingStructures({ venueId: venue!.id, accountType: 'PRIMARY', active: true, includeScheduled: true }),
+    enabled: isSuperadmin && !!venue?.id && !!paymentConfig,
+  })
+  const { data: versiones = [] } = versionesQuery
+  const fechaDeVigencia = useFechaDeVigencia()
+  const estados = estadosDeVersiones(versiones, () => 'PRIMARY')
+  // De la próxima a la última.
+  const programadas = versiones.filter(v => estados.get(v.id) === 'programada').reverse()
+
   // Sin estas dos lecturas no se sabe si ya hay tarifa: «Configurar Tarifas» reemplazaría la vigente.
   const tarifasSinLeer = costQuery.data === undefined || pricingQuery.data === undefined
 
   // === COMPUTED VALUES ===
 
   const primaryCost = useMemo(() => costStructures.find(c => c.accountType === 'PRIMARY'), [costStructures])
-  const primaryPricing = useMemo(() => pricingStructures.find(p => p.accountType === 'PRIMARY' && p.active), [pricingStructures])
+  const primaryPricing = useMemo(() => vigente(pricingStructures.filter(p => p.accountType === 'PRIMARY' && p.active)), [pricingStructures])
 
   const margins = useMemo(() => {
     if (!primaryCost || !primaryPricing) return null
@@ -501,6 +516,7 @@ const VenuePaymentConfig: React.FC = () => {
     }
   }, [primaryCost, primaryPricing])
 
+  const porcentaje = (tasa: number) => `${(Number(tasa) * 100).toFixed(2)}%`
   const averageMargin = margins ? ((margins.debit + margins.credit + margins.amex + margins.international) / 4) * 100 : 0
 
   const marginsHealthy = margins && margins.debit >= 0 && margins.credit >= 0
@@ -568,32 +584,6 @@ const VenuePaymentConfig: React.FC = () => {
     onError: error => configErrorToast(error, t('venuePaymentConfig.deleteError')),
   })
 
-  const createPricingMutation = useMutation({
-    mutationFn: (data: any) => paymentProviderAPI.createVenuePricingStructure(data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['venue-pricing-structures', venue?.id] })
-      queryClient.invalidateQueries({ queryKey: ['payment-readiness', venue?.id] })
-      toast({ title: t('common:success'), description: t('venuePaymentConfig.createSuccess') })
-      setPricingDialogOpen(false)
-    },
-    onError: () => {
-      toast({ title: t('common:error'), description: t('venuePaymentConfig.createError'), variant: 'destructive' })
-    },
-  })
-
-  const updatePricingMutation = useMutation({
-    mutationFn: ({ id, data }: { id: string; data: any }) => paymentProviderAPI.updateVenuePricingStructure(id, data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['venue-pricing-structures', venue?.id] })
-      queryClient.invalidateQueries({ queryKey: ['payment-readiness', venue?.id] })
-      toast({ title: t('common:success'), description: t('venuePaymentConfig.updateSuccess') })
-      setPricingDialogOpen(false)
-    },
-    onError: () => {
-      toast({ title: t('common:error'), description: t('venuePaymentConfig.updateError'), variant: 'destructive' })
-    },
-  })
-
   // === HANDLERS ===
 
   const handleSaveConfig = async (data: any) => {
@@ -611,24 +601,10 @@ const VenuePaymentConfig: React.FC = () => {
     }
   }
 
-  const handleEditPricing = (pricing: VenuePricingStructure) => {
-    setSelectedPricing(pricing)
-    setSelectedAccountType(pricing.accountType)
+  /** `'hoy'`, el id de una programada o `null` = programar otra (o la primera). */
+  const abrirTarifas = (editar: string | null) => {
+    setSelectedPricing(editar)
     setPricingDialogOpen(true)
-  }
-
-  const handleCreatePricing = (accountType: 'PRIMARY' | 'SECONDARY' | 'TERTIARY') => {
-    setSelectedPricing(null)
-    setSelectedAccountType(accountType)
-    setPricingDialogOpen(true)
-  }
-
-  const handleSavePricing = async (data: any) => {
-    if (selectedPricing) {
-      await updatePricingMutation.mutateAsync({ id: selectedPricing.id, data })
-    } else {
-      await createPricingMutation.mutateAsync(data)
-    }
   }
 
   // === LOADING STATE ===
@@ -847,10 +823,10 @@ const VenuePaymentConfig: React.FC = () => {
           <div className="col-span-12 lg:col-span-4 grid grid-cols-2 gap-4">
             <MetricCard
               label="Margen Promedio"
-              value={tarifasSinLeer ? '—' : `${averageMargin.toFixed(2)}%`}
+              value={margins ? `${averageMargin.toFixed(2)}%` : '—'}
               icon={<TrendingUp className="w-4 h-4" />}
-              accent={averageMargin >= 0 ? 'green' : 'orange'}
-              trend={tarifasSinLeer ? 'neutral' : averageMargin >= 0 ? 'up' : 'down'}
+              accent={!margins ? 'blue' : averageMargin >= 0 ? 'green' : 'orange'}
+              trend={!margins ? 'neutral' : averageMargin >= 0 ? 'up' : 'down'}
               tooltip="Promedio de tu margen en todos los tipos de tarjeta"
             />
             <MetricCard
@@ -866,7 +842,7 @@ const VenuePaymentConfig: React.FC = () => {
 
         {/* === RATE COMPARISON CARD === */}
         <GlassCard className="p-6">
-          <div className="flex items-center justify-between mb-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
             <div className="flex items-center gap-3">
               <div className="p-2 rounded-xl bg-linear-to-br from-blue-500/20 to-blue-500/5">
                 <TrendingUp className="w-5 h-5 text-blue-600 dark:text-blue-400" />
@@ -874,26 +850,58 @@ const VenuePaymentConfig: React.FC = () => {
               <div>
                 <h3 className="font-semibold">Comparación de Tarifas</h3>
                 <p className="text-sm text-muted-foreground">Lo que cobras vs lo que te cobran</p>
+                {programadas.map(programada => (
+                  <p key={programada.id} className="text-sm font-medium">
+                    {t(`venuePaymentConfig.${primaryPricing || tarifasSinLeer ? 'scheduledFrom' : 'startsOn'}`, {
+                      fecha: fechaDeVigencia(programada.effectiveFrom),
+                    })}{' '}
+                    <Button variant="link" size="sm" className="h-auto p-0 underline" onClick={() => abrirTarifas(programada.id)}>
+                      {t('venuePaymentConfig.editScheduled')}
+                    </Button>
+                  </p>
+                ))}
               </div>
             </div>
             {primaryPricing && (
-              <Button variant="outline" size="sm" onClick={() => handleEditPricing(primaryPricing)}>
-                Editar Tarifas
-              </Button>
+              <div className="flex gap-2">
+                <Button variant="outline" size="sm" onClick={() => abrirTarifas('hoy')}>
+                  {t('venuePaymentConfig.edit')}
+                </Button>
+                <Button variant="outline" size="sm" onClick={() => abrirTarifas(null)}>
+                  {t('venuePaymentConfig.scheduleAnother')}
+                </Button>
+              </div>
             )}
           </div>
 
-          <AvisoDeCarga query={falloDeCarga(pricingQuery) ? pricingQuery : costQuery} hayDatos={!tarifasSinLeer} />
-          {tarifasSinLeer ? null : !primaryPricing || !primaryCost ? (
+          <AvisoDeCarga query={[pricingQuery, costQuery, versionesQuery].find(falloDeCarga) ?? null} hayDatos={!tarifasSinLeer} />
+          {tarifasSinLeer ? null : primaryPricing && !primaryCost ? (
+            // Sin costo de hoy no hay margen, pero la tarifa existe: «Configurar Tarifas» la reemplazaría.
+            <div className="flex flex-col items-center py-8 text-center">
+              <h4 className="font-medium">{t('venuePaymentConfig.noCostToday')}</h4>
+              <p className="text-sm text-muted-foreground mt-1 max-w-md">
+                {t('venuePaymentConfig.noCostTodayHelp', {
+                  debito: porcentaje(primaryPricing.debitRate),
+                  credito: porcentaje(primaryPricing.creditRate),
+                  amex: porcentaje(primaryPricing.amexRate),
+                  internacional: porcentaje(primaryPricing.internationalRate),
+                })}
+              </p>
+            </div>
+          ) : !primaryPricing || !primaryCost ? (
             <div className="flex flex-col items-center py-8 text-center">
               <div className="p-4 rounded-full bg-yellow-500/10 mb-4">
                 <AlertCircle className="w-8 h-8 text-yellow-500" />
               </div>
-              <h4 className="font-medium">Tarifas no configuradas</h4>
+              <h4 className="font-medium">
+                {programadas.length
+                  ? t('venuePaymentConfig.noPricingToday', { fecha: fechaDeVigencia(programadas[0].effectiveFrom) })
+                  : 'Tarifas no configuradas'}
+              </h4>
               <p className="text-sm text-muted-foreground mt-1 max-w-sm">
                 Define las tarifas que cobrarás a este venue para calcular tus márgenes
               </p>
-              <Button onClick={() => handleCreatePricing('PRIMARY')} className="mt-4" size="sm">
+              <Button onClick={() => abrirTarifas(null)} className="mt-4" size="sm">
                 <Plus className="w-4 h-4 mr-1" />
                 Configurar Tarifas
               </Button>
@@ -1023,10 +1031,9 @@ const VenuePaymentConfig: React.FC = () => {
         <VenuePricingDialog
           open={pricingDialogOpen}
           onOpenChange={setPricingDialogOpen}
-          pricing={selectedPricing}
-          accountType={selectedAccountType}
           venueId={venue!.id}
-          onSave={handleSavePricing}
+          accountType="PRIMARY"
+          editar={selectedPricing}
         />
         {positionConfirmDialog}
       </div>

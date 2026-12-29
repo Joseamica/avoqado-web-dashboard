@@ -5,17 +5,24 @@
  * apagado un botón son dos cosas distintas, y una terminal inactiva o sin activar puede estar conectada.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { AxiosError, type AxiosResponse } from 'axios'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import i18n from '@/i18n'
 import TpvId from '../TpvId'
 
-const { apiGet, sesion } = vi.hoisted(() => ({ apiGet: vi.fn(), sesion: { role: 'OWNER' } }))
+const { apiGet, apiPost, avisos, sesion, mudanza } = vi.hoisted(() => ({
+  mudanza: { leer: undefined as (() => Promise<object>) | undefined },
+  apiGet: vi.fn(),
+  apiPost: vi.fn(),
+  avisos: [] as { title?: string; description?: string; variant?: string }[],
+  sesion: { role: 'OWNER' },
+}))
 
-vi.mock('@/api', () => ({ default: { get: apiGet, post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() } }))
+vi.mock('@/api', () => ({ default: { get: apiGet, post: apiPost, put: vi.fn(), patch: vi.fn(), delete: vi.fn() } }))
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: { role: sesion.role } }) }))
 vi.mock('@/context/BreadcrumbContext', () => ({
   useBreadcrumb: () => ({ setCustomSegment: () => undefined, clearCustomSegment: () => undefined }),
@@ -32,6 +39,7 @@ vi.mock('@/hooks/use-current-venue', () => ({
     fullBasePath: '/venues/test-venue',
   }),
 }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: (aviso: object) => avisos.push(aviso) }) }))
 vi.mock('../components/CommandHistoryTable', () => ({ CommandHistoryTable: () => <div /> }))
 vi.mock('../components/DisplayModeRequestControl', () => ({
   DisplayModeRequestControl: () => <div />,
@@ -49,7 +57,11 @@ const APAGADA = 'Terminal offline — se ejecutará al reconectarse'
 const ENCIENDELA = 'La terminal debe estar encendida y conectada'
 const ESCRIBE = 'Está inactiva: escribe a soporte de Avoqado'
 
-async function abrirPanel(role: string, aparato: object, haceMinutos: number) {
+const abrirPanel = async (...args: Parameters<typeof abrirPanelConCliente>) => (await abrirPanelConCliente(...args)).panel
+
+async function abrirPanelConCliente(role: string, aparato: object, haceMinutos: number, fichaDeSuperadmin?: object, deAntes?: object) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  if (deAntes) client.setQueryData(['superadmin-terminal', 'device-1'], deAntes)
   sesion.role = role
   apiGet.mockImplementation(async (ruta: string) =>
     ruta.includes('/tpv/')
@@ -65,7 +77,7 @@ async function abrirPanel(role: string, aparato: object, haceMinutos: number) {
             lastHeartbeat: new Date(Date.now() - haceMinutos * 60_000).toISOString(),
             capabilities: {
               requiresActivation: true,
-              canManagePaymentConfiguration: false,
+              canManagePaymentConfiguration: !!fichaDeSuperadmin,
               canAcceptTerminalPaymentRequests: true,
               customerDisplay: {
                 presence: 'UNSUPPORTED',
@@ -89,10 +101,10 @@ async function abrirPanel(role: string, aparato: object, haceMinutos: number) {
             ...aparato,
           },
         }
-      : { data: { data: [] } },
+      : { data: { data: (ruta.includes('/superadmin/terminals/') && (await (mudanza.leer?.() ?? fichaDeSuperadmin))) || [] } },
   )
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={['/venues/test-venue/devices/device-1']}>
         <Routes>
           <Route path="/venues/:slug/devices/:tpvId" element={<TpvId />} />
@@ -101,13 +113,19 @@ async function abrirPanel(role: string, aparato: object, haceMinutos: number) {
     </QueryClientProvider>,
   )
   await userEvent.click(await screen.findByRole('button', { name: 'Comandos Remotos' }))
-  return within((await screen.findByRole('button', { name: 'Forzar Actualización' })).closest<HTMLElement>('[data-state=active]')!)
+  const panel = within((await screen.findByRole('button', { name: 'Forzar Actualización' })).closest<HTMLElement>('[data-state=active]')!)
+  return { panel, client }
 }
+
+const fallo = (status: number, data: object) =>
+  new AxiosError(`Request failed with status code ${status}`, undefined, undefined, undefined, { status, data } as AxiosResponse)
 
 const boton = (name: string | RegExp) => screen.getByRole('button', { name })
 
 describe('«Comandos Remotos» separa «no conecta» de «está inactiva» (hz:4c6cc82a:D7)', () => {
   beforeEach(async () => {
+    avisos.length = 0
+    mudanza.leer = undefined
     await i18n.changeLanguage('es')
   })
 
@@ -149,12 +167,116 @@ describe('«Comandos Remotos» separa «no conecta» de «está inactiva» (hz:4
     expect(screen.queryByRole('button', { name: /Activar Remotamente|Instalar Versión/ })).not.toBeInTheDocument()
   })
 
-  it('SUPERADMIN · por activar y sin conexión: «Activar Remotamente» apagado y dice que la enciendan', async () => {
-    const panel = await abrirPanel('SUPERADMIN', POR_ACTIVAR, 60)
+  it('SUPERADMIN · por activar y sin número de serie: el botón queda apagado y dice qué le falta', async () => {
+    await abrirPanel('SUPERADMIN', { ...POR_ACTIVAR, serialNumber: null }, 60)
     expect(boton(/Activar Remotamente/)).toBeDisabled()
-    expect(boton(/Activar Remotamente/)).toHaveTextContent(ENCIENDELA)
+    expect(boton(/Activar Remotamente/)).toHaveTextContent('Le falta su número de serie')
+  })
+
+  it.each([
+    ['sigue en la de origen: apagado, y dice por qué', 'venue-1', 'venue-2', true],
+    ['ya está en la de destino: se puede', 'venue-2', 'venue-1', false],
+  ])('🔴 SUPERADMIN · por activar mientras cambia de sucursal, %s (hz:4c6cc82a:D13)', async (_caso, fromVenueId, toVenueId, apagado) => {
+    await abrirPanel('SUPERADMIN', POR_ACTIVAR, 60, {
+      id: 'device-1',
+      venueId: 'venue-1',
+      assignedMerchantIds: [],
+      migration: { inProgress: true, commandId: 'c1', fromVenueId, toVenueId },
+    })
+    await waitFor(() => expect((boton(/Activar Remotamente/) as HTMLButtonElement).disabled).toBe(apagado))
+    if (apagado) expect(boton(/Activar Remotamente/)).toHaveTextContent('cuando termine de migrarse')
+  })
+
+  describe('🔴 SUPERADMIN · la mudanza se lee aparte, después de la ficha (hz:4c6cc82a:D13)', () => {
+    const ficha = (inProgress: boolean) => ({
+      id: 'device-1',
+      venueId: 'venue-1',
+      assignedMerchantIds: [],
+      migration: { inProgress, commandId: 'c1', fromVenueId: 'venue-1', toVenueId: 'venue-2' },
+    })
+
+    it('mientras no llega, se puede tocar; si al llegar se está mudando, se apaga y dice por qué', async () => {
+      let llega!: (ficha: object) => void
+      mudanza.leer = () => new Promise(resolve => (llega = resolve))
+      await abrirPanel('SUPERADMIN', POR_ACTIVAR, 60, ficha(true))
+      expect(boton(/Activar Remotamente/)).toBeEnabled()
+      llega(ficha(true))
+      await waitFor(() => expect(boton(/Activar Remotamente/)).toBeDisabled())
+      expect(boton(/Activar Remotamente/)).toHaveTextContent('cuando termine de migrarse')
+    })
+
+    it('si la lectura falla, la mudanza que se vio en una visita anterior ya no lo apaga: pudo cancelarse', async () => {
+      mudanza.leer = () => Promise.reject(fallo(500, {}))
+      await abrirPanelConCliente('SUPERADMIN', POR_ACTIVAR, 60, ficha(true), ficha(true))
+      await waitFor(() => expect(boton(/Activar Remotamente/)).toBeEnabled())
+    })
+
+    it('si no se pudo leer, se puede tocar: el SERVIDOR decide y dice por qué', async () => {
+      mudanza.leer = () => Promise.reject(fallo(500, {}))
+      await abrirPanel('SUPERADMIN', POR_ACTIVAR, 60, ficha(false))
+      await waitFor(() => expect(boton(/Activar Remotamente/)).toBeEnabled())
+    })
+
+    it('si empieza a mudarse con la pregunta abierta, «Activar Ahora» se apaga y dice por qué', async () => {
+      const { client } = await abrirPanelConCliente('SUPERADMIN', POR_ACTIVAR, 60, ficha(false))
+      await waitFor(() => expect(boton(/Activar Remotamente/)).toBeEnabled())
+      await userEvent.click(boton(/Activar Remotamente/))
+      expect(boton('Activar Ahora')).toBeEnabled()
+      mudanza.leer = async () => ficha(true)
+      await act(() => client.invalidateQueries({ queryKey: ['superadmin-terminal', 'device-1'] }))
+      await waitFor(() => expect(boton('Activar Ahora')).toBeDisabled())
+      expect(screen.getByRole('alertdialog')).toHaveTextContent('cuando termine de migrarse')
+    })
+  })
+
+  // Una que nunca se ha activado no late: pedir que conecte dejaba el botón apagado justo en las que lo necesitan (hz:4c6cc82a:D13).
+  it.each([
+    ['nunca se ha encendido', { ...POR_ACTIVAR, lastHeartbeat: null }],
+    ['registrada a mano', { status: 'INACTIVE', activatedAt: null }],
+  ])('🔴 SUPERADMIN · por activar y sin conexión (%s): «Activar Remotamente» se puede tocar', async (_caso, aparato) => {
+    const panel = await abrirPanel('SUPERADMIN', aparato, 60)
+    expect(boton(/Activar Remotamente/)).toBeEnabled()
+    expect(boton(/Activar Remotamente/)).not.toHaveTextContent(ENCIENDELA)
+    expect(boton('Forzar Actualización')).toBeDisabled()
     expect(boton(/Instalar Versión/)).toHaveTextContent(APAGADA)
     expect(panel.getByText('Sin conexión')).toBeInTheDocument()
+  })
+
+  describe('🔴 «Activar Remotamente» dice lo que de verdad pasó (hz:4c6cc82a:D13)', () => {
+    const activar = async () => {
+      await abrirPanel('SUPERADMIN', POR_ACTIVAR, 60)
+      apiGet.mockClear()
+      await userEvent.click(boton(/Activar Remotamente/))
+      expect(screen.getByRole('alertdialog')).not.toHaveTextContent(ENCIENDELA)
+      await userEvent.click(boton('Activar Ahora'))
+      await waitFor(() => expect(avisos).toHaveLength(1))
+    }
+    const releida = () => apiGet.mock.calls.some(([ruta]) => ruta.includes('/tpv/device-1'))
+
+    it('contestó: su mensaje, tal cual', async () => {
+      apiPost.mockResolvedValue({ data: { data: { message: 'Terminal activada. En cuanto se encienda con internet, pide el PIN.' } } })
+      await activar()
+      expect(avisos[0]).toMatchObject({ description: 'Terminal activada. En cuanto se encienda con internet, pide el PIN.' })
+      expect(releida()).toBe(true)
+    })
+
+    it.each([
+      ['sin respuesta', new AxiosError('Network Error')],
+      ['con un 500', fallo(500, { message: 'Internal Server Error' })],
+    ])('%s: no se sabe si quedó, y la ficha se vuelve a leer', async (_caso, error) => {
+      apiPost.mockRejectedValue(error)
+      await activar()
+      expect(avisos[0].title).toBe('No sabemos si quedó activada')
+      expect(avisos[0].description).toMatch(/a menos que alguien la haya retirado.*no se activa dos veces/)
+      expect(releida()).toBe(true)
+    })
+
+    it('la rechazó: su motivo, y la ficha se vuelve a leer', async () => {
+      apiPost.mockRejectedValue(fallo(400, { message: 'Esta terminal ya está activada.' }))
+      await activar()
+      expect(avisos[0]).toMatchObject({ description: 'Esta terminal ya está activada.', variant: 'destructive' })
+      expect(releida()).toBe(true)
+    })
   })
 
   it.each([

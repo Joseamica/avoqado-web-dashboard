@@ -67,6 +67,19 @@ export function canOfferActivation(
   return isActivationPending(device?.capabilities, device?.activatedAt) && device?.status !== 'RETIRED'
 }
 
+/**
+ * Why the server would reject activating it remotely: no serial number, or a move to another venue it hasn't carried out yet (it is still in
+ * the origin venue). Once in the destination venue it can be activated, even if its wipe is pending (hz:4c6cc82a:D13).
+ */
+export function remoteActivationBlock(
+  serialNumber: string | null | undefined,
+  venueId: string | null | undefined,
+  migration: { inProgress: boolean; fromVenueId: string } | null | undefined,
+): 'NoSerial' | 'Moving' | null {
+  if (!serialNumber) return 'NoSerial'
+  return migration?.inProgress && migration.fromVenueId === venueId ? 'Moving' : null
+}
+
 export function canDeactivate(capabilities: DeviceCapabilitiesInput, activatedAt?: string | null): boolean {
   return canActivate(capabilities) && Boolean(activatedAt)
 }

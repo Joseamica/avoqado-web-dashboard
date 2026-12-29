@@ -154,7 +154,7 @@ export function PackRefundSheet({ venueId, orderId, orderItemId, estado, modo: m
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent hasTitle className="max-w-2xl p-0 gap-0 [&>button]:hidden overflow-hidden">
+      <DialogContent hasTitle className="flex flex-col max-w-2xl p-0 gap-0 [&>button]:hidden overflow-x-hidden">
         <div className="flex items-center gap-3 px-6 py-4 border-b border-border/60">
           <DialogClose asChild>
             <Button variant="secondary" size="icon" className="rounded-full h-9 w-9 cursor-pointer">

@@ -92,6 +92,7 @@ import {
   type AssistantActionFormField,
   type VisualizationResult,
 } from '../../services/chatService'
+import { motivoParaAviso } from '@/utils/apiError'
 
 const isDevEnvironment = import.meta.env.DEV
 const devLog = (...args: unknown[]) => {
@@ -414,7 +415,7 @@ function ChatInterface({ onClose, initialMessage }: { onClose: () => void; initi
         toast({
           variant: 'destructive',
           title: t('chat.errors.assistantTitle'),
-          description: error.message || t('chat.errors.sendFailed'),
+          description: motivoParaAviso(error, t('chat.errors.sendFailed')),
         })
         // Clear debounce after 2 seconds
         setTimeout(() => {

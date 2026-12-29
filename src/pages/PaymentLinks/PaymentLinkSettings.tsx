@@ -15,6 +15,7 @@ import {
   type PaymentLinkSettings as Settings,
   type TippingConfig,
 } from '@/services/paymentLink.service'
+import { motivoParaAviso } from '@/utils/apiError'
 
 // ─── Card brand icons ──────────────────────────────────────────────────────
 function VisaIcon() {
@@ -237,7 +238,7 @@ export default function PaymentLinkSettings() {
       toast({ title: t('settings.saved'), description: t('settings.savedDesc') })
     },
     onError: (err: any) => {
-      toast({ title: t('settings.saveError'), description: err?.message ?? '', variant: 'destructive' })
+      toast({ title: t('settings.saveError'), description: motivoParaAviso(err), variant: 'destructive' })
     },
   })
 

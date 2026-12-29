@@ -20,6 +20,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { Loader2 } from 'lucide-react'
+import { motivoParaAviso } from '@/utils/apiError'
 
 interface SupplierDialogProps {
   open: boolean
@@ -93,7 +94,7 @@ export function SupplierDialog({ open, onClose, supplier }: SupplierDialogProps)
     onError: (error: Error) => {
       toast({
         title: supplier ? t('updateMessages.error') : t('createMessages.error'),
-        description: error.message,
+        description: motivoParaAviso(error),
         variant: 'destructive',
       })
     },

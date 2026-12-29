@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import i18n from '@/i18n'
-import { apiErrorDescription, mensajeDelServidor4xx, textoDelServidor } from '../apiError'
+import { AxiosError, type AxiosResponse } from 'axios'
+import { apiErrorDescription, mensajeDelServidor4xx, motivoParaAviso, textoDelServidor } from '../apiError'
 
 // Caso real (2026-09-01): el server respondía el motivo exacto del 409 en
 // { error: '...' }, el toast leía sólo data.message y el founder vio el
@@ -81,5 +82,43 @@ describe('el 403 de falta de permiso se dice en palabras, y sólo ése', () => {
   it('el mismo cuerpo con otro status no es falta de permiso: va el texto del servidor', () => {
     const data = { error: 'Forbidden', message: 'x', required: 'menu:update' }
     expect(textoDelServidor({ response: { status: 400, data } })).toBe('x')
+  })
+})
+
+// hz:9934d7f6:D1: el aviso rojo decía «Request failed with status code 500» (el `message` de axios, en inglés).
+describe('motivoParaAviso', () => {
+  beforeAll(() => i18n.changeLanguage('es'))
+  const deAxios = (status: number, data: unknown) =>
+    new AxiosError(`Request failed with status code ${status}`, 'ERR_BAD_RESPONSE', undefined, undefined, {
+      status,
+      data,
+    } as AxiosResponse)
+
+  it('el texto que mandó el servidor, venga en `message` o en `error`', () => {
+    expect(motivoParaAviso(deAxios(409, { message: 'Ya existe' }), 'respaldo')).toBe('Ya existe')
+    expect(motivoParaAviso(deAxios(400, { error: 'Falta el RFC' }), 'respaldo')).toBe('Falta el RFC')
+  })
+
+  it.each([
+    ['500 sin cuerpo útil', deAxios(500, {})],
+    ['cuerpo HTML', deAxios(502, '<html>Bad gateway</html>')],
+  ])('%s → el respaldo, nunca el mensaje de axios', (_, err) => {
+    expect(motivoParaAviso(err, 'respaldo')).toBe('respaldo')
+  })
+
+  it('sin respuesta del servidor (sin internet) → «revisa tu conexión», no el respaldo', () => {
+    expect(motivoParaAviso(new AxiosError('Network Error', 'ERR_NETWORK'), 'respaldo')).toBe(
+      'Por favor revisa tu conexión e intenta de nuevo.',
+    )
+  })
+
+  it('un `throw new Error` de la pantalla conserva su texto', () => {
+    expect(motivoParaAviso(new Error('El mensaje no puede estar vacío'), 'respaldo')).toBe('El mensaje no puede estar vacío')
+  })
+
+  it('sin respaldo propio pone el genérico traducido', () => {
+    const generico = 'Algo inesperado sucedió. Por favor intenta de nuevo más tarde.'
+    expect(motivoParaAviso(deAxios(500, {}))).toBe(generico)
+    expect(motivoParaAviso(undefined)).toBe(generico)
   })
 })
