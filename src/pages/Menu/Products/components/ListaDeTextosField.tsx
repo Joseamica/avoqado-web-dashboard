@@ -15,22 +15,29 @@ interface ListaDeTextosFieldProps {
   placeholder: string
   value: string[]
   onChange: (valores: string[]) => void
+  /** ¿Hay algo escrito sin agregar? La ficha prende «Guardar» desde ahí: apagado, ese primer toque se perdía. */
+  onEscribiendo: (hay: boolean) => void
 }
 
 /**
  * Lista de textos cortos de la ficha del producto (alérgenos, etiquetas; hz:2cf27d4c:D1). Enter, coma o salir del campo agregan lo
  * escrito, así «Guardar» nunca pierde lo que quedó a medias. «|» también separa: es el separador del archivo del menú.
  */
-export function ListaDeTextosField({ label, help, placeholder, value, onChange }: ListaDeTextosFieldProps) {
+export function ListaDeTextosField({ label, help, placeholder, value, onChange, onEscribiendo }: ListaDeTextosFieldProps) {
   const { t } = useTranslation('menu')
   const id = useId()
   const [texto, setTexto] = useState('')
+
+  const escribir = (nuevo: string) => {
+    setTexto(nuevo)
+    onEscribiendo(nuevo.trim() !== '')
+  }
 
   const agregar = (escrito: string) => {
     const lista = [...value]
     for (const v of escrito.split(/[,|]/).map(v => v.trim())) if (v && !lista.some(x => igual(x, v))) lista.push(v)
     if (lista.length > value.length) onChange(lista)
-    setTexto('')
+    escribir('')
   }
 
   return (
@@ -60,7 +67,7 @@ export function ListaDeTextosField({ label, help, placeholder, value, onChange }
         aria-describedby={`${id}-ayuda`}
         placeholder={placeholder}
         value={texto}
-        onChange={e => (/[,|]/.test(e.target.value) ? agregar(e.target.value) : setTexto(e.target.value))}
+        onChange={e => (/[,|]/.test(e.target.value) ? agregar(e.target.value) : escribir(e.target.value))}
         onKeyDown={e => {
           if (e.key !== 'Enter') return
           e.preventDefault() // agrega; no guarda la ficha

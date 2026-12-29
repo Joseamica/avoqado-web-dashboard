@@ -129,6 +129,7 @@ export default function ProductId() {
   const { data, isLoading, dataUpdatedAt } = productQuery
   // Una variante (talla/color): nombre, descripción, categoría, tipo, foto, IVA y extras son del padre — se ven, no se editan ni se mandan.
   const esVariante = !!data?.productGroupId
+  const [listaAMedias, setListaAMedias] = useState(false)
   // «Alérgenos» en giros de comida; en los demás, sólo si el producto es de comida o ya trae alguno (para poder quitarlo).
   const conAlergenos =
     deriveBusinessCategory(venue?.type) === 'FOOD_SERVICE' ||
@@ -594,7 +595,7 @@ export default function ProductId() {
             variant="default"
             size="sm"
             disabled={
-              !(form.formState.isDirty || ivaCambio || venderEn.cambio || fotoPorGuardar) ||
+              !(form.formState.isDirty || listaAMedias || ivaCambio || venderEn.cambio || fotoPorGuardar) ||
               saveProduct.isPending ||
               deleteImage.isPending || // una a la vez: si las respuestas se cruzan, la pantalla enseñaría otra foto
               guardandoCanales ||
@@ -763,6 +764,7 @@ export default function ProductId() {
                             placeholder={t(`products.${lista}.placeholder`)}
                             value={field.value ?? []}
                             onChange={valores => form.setValue(lista, valores, { shouldDirty: true })}
+                            onEscribiendo={setListaAMedias}
                           />
                         </FormItem>
                       )}

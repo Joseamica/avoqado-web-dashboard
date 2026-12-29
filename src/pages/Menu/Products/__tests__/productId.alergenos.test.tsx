@@ -143,6 +143,16 @@ describe('ficha de producto: alérgenos y etiquetas', () => {
     expect(await guardado()).toMatchObject({ allergens: ['leche', 'nuez', 'huevo', 'soya'] })
   })
 
+  it('«Guardar» se prende al escribir, y un solo toque guarda lo que quedó sin Enter', async () => {
+    svc.getProduct.mockResolvedValue(producto({ allergens: [], tags: [] }))
+    renderFicha()
+    const etiquetas = await campo('tags')
+    expect(guardarBtn()).toBeDisabled()
+    await userEvent.type(etiquetas, 'temporada')
+    expect(guardarBtn()).toBeEnabled()
+    expect((await guardado()).tags).toEqual(['temporada'])
+  })
+
   it('no repite uno que ya está, con otras mayúsculas o acentos, y separa lo que trae «|»', async () => {
     svc.getProduct.mockResolvedValue(producto({ allergens: [], tags: ['Orgánico'] }))
     renderFicha()
