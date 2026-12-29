@@ -901,7 +901,10 @@ it('🔴 lo que se guardó mientras se cerraba en todos los aparatos se olvida a
 })
 
 // Codex código r22 #1: el guardado contaba como pendiente hasta que el navegador le daba su candado; si salía antes, nadie lo olvidaba.
-it('🔴 tocó «Cerrar sesión» mientras el navegador todavía no le daba su turno al guardado: ya no sale', async () => {
+it.each([
+  ['tocó «Cerrar sesión»', false],
+  ['entró otra persona', true],
+])('🔴 %s mientras el navegador todavía no le daba su turno al guardado: ya no sale', async (_como, otra) => {
   leer()
   await pasan(1)
   let da = () => {}
@@ -910,10 +913,15 @@ it('🔴 tocó «Cerrar sesión» mientras el navegador todavía no le daba su t
   const g = precio(11)
   await pasan(1)
   expect(sessionStorage.length).toBe(0) // todavía no lo sostiene nadie: una copia de la pestaña no debe verlo
-  seguro.cerroSesion()
+  if (otra) {
+    servidor.sesion = 'sesion-b'
+    leer()
+    await pasan(1)
+  } else seguro.cerroSesion()
   da()
   await pasan(60)
-  expect([servidor.hechas.filter(h => h.startsWith('put')), g.lista, sessionStorage.length, seguro.estado()]).toEqual([[], false, 0, NADA])
+  expect([servidor.hechas.filter(h => h.startsWith('put')), sessionStorage.length, seguro.estado()]).toEqual([[], 0, NADA])
+  expect([g.lista, fallas]).toEqual(otra ? [true, ['guardado.OTRA_SESION_NO']] : [false, []]) // a quien sigue viendo su pantalla se le dice que no se guardó
 })
 
 describe('recargar a medio guardado', () => {

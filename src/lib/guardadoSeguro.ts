@@ -362,7 +362,7 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
     const p = Object.assign(pendiente({ numero: `envio_${llaveNueva()}_${de.slice(0, 8)}`, desde, hasta, de }, false), { que })
     const reloj = setTimeout(notificar, TARDA_MS)
     pendientes.add(p)
-    const averiguado = conCandado(p.numero, async () => {
+    const averiguado = conCandado(p.numero, async (): Promise<Veredicto | null> => {
       if (p.sinDueno) return { tipo: 'cerrado' } // cerró su sesión, o entró otra persona, mientras le daban su turno: no sale
       p.sostenido = true
       anotar()
