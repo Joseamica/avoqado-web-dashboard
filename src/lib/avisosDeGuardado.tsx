@@ -15,7 +15,7 @@ const queDecir = (d: Desenlace): Texto | undefined => {
 /**
  * Los avisos de `guardadoSeguro.ts`, en un solo lugar para todas las pantallas (hz:dffff673:D9).
  *
- * Si una pantalla lleva esperando más de lo normal, dice por qué. Todo lo que hubo que averiguar, o que tardó, dice cómo acabó, y sólo se cuenta aquí:
+ * Si una pantalla lleva esperando más de lo normal, dice por qué. Todo lo que se cortó, o que tardó, dice cómo acabó, y sólo se cuenta aquí:
  * nunca se mira si la pantalla ya lo dijo, porque dos avisos verdaderos valen más que ninguno. Dice «sí llegó» y no «se guardó»: el SERVIDOR puede
  * contestar bien y no haber aplicado nada, y eso lo dice su pantalla. No se relee ni se recarga nada por la persona: pisaría lo que está escribiendo.
  * Un «no llegó» se queda hasta que ella lo cierre, o hasta que después de leerlo mande exactamente lo mismo y llegue. Lo que digan las pantallas no se
