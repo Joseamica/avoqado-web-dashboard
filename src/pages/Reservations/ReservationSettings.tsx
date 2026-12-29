@@ -869,6 +869,17 @@ export default function ReservationSettings() {
     )
   }
 
+  // Sin «Configurar reservaciones» no hay nada que guardar en las reglas; horarios y servicios del equipo tienen sus propios permisos.
+  if (!can('reservations:configure')) {
+    return (
+      <div className="max-w-4xl space-y-4 p-4">
+        <PageTitleWithInfo title={t('settings.title')} className="text-2xl font-bold" />
+        <p className="text-sm text-muted-foreground">{t('settings.soloProfesionistas')}</p>
+        {venueId ? <ReservationStaffConfiguration venueId={venueId} venueHours={operatingHours} /> : null}
+      </div>
+    )
+  }
+
   // Cast helpers — RHF's PathValue<K> generic can't unify with `number` here,
   // so we widen via `as any` at the call boundary. Schema validation still
   // enforces the actual numeric ranges at submit time.

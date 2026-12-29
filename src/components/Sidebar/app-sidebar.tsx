@@ -626,6 +626,9 @@ export function AppSidebar({
     }) as any[]
 
     // ── Reservaciones ──
+    // Los mismos tres permisos que abren su página: sin «Configurar reservaciones», ahí sólo sale Profesionistas (hz:0e9fdf20:D25).
+    const abreAjustesDeReservas =
+      ['reservations:configure', 'teams:update', 'menu:update'].find(p => can('reservations:read') && can(p)) ?? 'reservations:configure'
     const reservationsSubItems = [
       { title: t('sidebar:reservationsMenu.overview'), url: 'reservations', permission: 'reservations:read' },
       { title: t('sidebar:reservationsMenu.calendar'), url: 'reservations/calendar', permission: 'reservations:read' },
@@ -674,12 +677,12 @@ export function AppSidebar({
       {
         title: t('sidebar:reservationsMenu.settingsGroup', { defaultValue: 'Ajustes' }),
         url: '#reservations-settings',
-        permission: 'reservations:configure',
+        permission: abreAjustesDeReservas,
         items: [
           {
             title: t('sidebar:reservationsMenu.general', { defaultValue: 'General' }),
             url: 'reservations/settings',
-            permission: 'reservations:configure',
+            permission: abreAjustesDeReservas,
           },
           {
             title: t('sidebar:reservationsMenu.branding', { defaultValue: 'Identidad de marca' }),

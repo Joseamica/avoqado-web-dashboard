@@ -285,47 +285,52 @@ export default function CustomerForm({ venueId, customer, groups, onSuccess }: C
 				)}
 			</div>
 
-			<div className="space-y-2">
-				<Label htmlFor="customerGroupId">{t('form.fields.group')}</Label>
-				<Select
-					value={watchedGroupId || ''}
-					onValueChange={(value) => setValue('customerGroupId', value === 'none' ? '' : value)}
-				>
-					<SelectTrigger>
-						<SelectValue placeholder={t('form.placeholders.selectGroup')} />
-					</SelectTrigger>
-					<SelectContent>
-						<SelectItem value="none">{t('list.filters.noGroup')}</SelectItem>
-						{groups.map((group) => (
-							<SelectItem key={group.id} value={group.id}>
-								<div className="flex items-center gap-2">
-									<div
-										className="w-3 h-3 rounded-full"
-										style={{ backgroundColor: group.color }}
-									/>
-									{group.name}
+			{/* Quien no puede ver los grupos leería «Sin grupo» aunque existan. */}
+			<PermissionGate permission="customer-groups:read">
+				<div className="space-y-2">
+					<Label htmlFor="customerGroupId">{t('form.fields.group')}</Label>
+					<Select
+						value={watchedGroupId || ''}
+						onValueChange={(value) => setValue('customerGroupId', value === 'none' ? '' : value)}
+					>
+						<SelectTrigger>
+							<SelectValue placeholder={t('form.placeholders.selectGroup')} />
+						</SelectTrigger>
+						<SelectContent>
+							<SelectItem value="none">{t('list.filters.noGroup')}</SelectItem>
+							{groups.map((group) => (
+								<SelectItem key={group.id} value={group.id}>
+									<div className="flex items-center gap-2">
+										<div
+											className="w-3 h-3 rounded-full"
+											style={{ backgroundColor: group.color }}
+										/>
+										{group.name}
+									</div>
+								</SelectItem>
+							))}
+							<PermissionGate permission="customer-groups:create">
+								<SelectSeparator />
+								<div className="p-1">
+									<Button
+										type="button"
+										variant="ghost"
+										className="w-full justify-start text-primary hover:text-primary hover:bg-primary/10"
+										onClick={(e) => {
+											e.preventDefault()
+											e.stopPropagation()
+											setShowCreateGroupDialog(true)
+										}}
+									>
+										<Plus className="h-4 w-4 mr-2" />
+										{t('groups.form.createTitle')}
+									</Button>
 								</div>
-							</SelectItem>
-						))}
-						<SelectSeparator />
-						<div className="p-1">
-							<Button
-								type="button"
-								variant="ghost"
-								className="w-full justify-start text-primary hover:text-primary hover:bg-primary/10"
-								onClick={(e) => {
-									e.preventDefault()
-									e.stopPropagation()
-									setShowCreateGroupDialog(true)
-								}}
-							>
-								<Plus className="h-4 w-4 mr-2" />
-								{t('groups.form.createTitle')}
-							</Button>
-						</div>
-					</SelectContent>
-				</Select>
-			</div>
+							</PermissionGate>
+						</SelectContent>
+					</Select>
+				</div>
+			</PermissionGate>
 
 			{/* Consentimiento de marketing (fase 0 de campañas de correo).
 			    🔴 Apagado se VE y se EXPLICA: sin aviso de privacidad, el checkbox va

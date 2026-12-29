@@ -156,7 +156,7 @@
     "staffNotEligible": "No elegible",
     "staffUnavailable": "No disponible",
     "staffMappingLoadError": "No pudimos cargar la elegibilidad de profesionistas para este servicio. Intenta de nuevo antes de asignar a alguien.",
-    "staffMappingRequired": "Este servicio no tiene profesionistas configurados. Asigna al menos uno en Configuración de reservas.",
+    "staffMappingRequired": "Este servicio no tiene profesionistas configurados. Quien administra el equipo los asigna en Reservaciones › Ajustes › General, pestaña «Citas».",
     "overCapacityTitle": "¿Sobre-agendar este horario?",
     "overCapacityDescription": "El límite de ritmo del negocio ya está lleno. El servidor volverá a validar elegibilidad y disponibilidad del profesionista antes de crear la cita.",
     "overCapacityCancel": "Elegir otro horario",
@@ -837,6 +837,7 @@
         "INVALID_HOURS": "La hora final debe ser posterior a la hora inicial."
       }
     },
+    "soloProfesionistas": "Aquí ajustas quién da cada servicio y su horario. Las demás reglas de reservaciones las cambia quien tiene «Configurar reservaciones».",
     "settingsTour": {
       "start": "Ver tour",
       "welcome": {

@@ -16,7 +16,7 @@ type Item = {
 
 const m = vi.hoisted(() => ({
   captured: null as null | { items: Item[]; subSidebarSections: Record<string, Item[]> },
-  denied: '' as string,
+  denied: [] as string[],
   whiteLabel: false,
   planCompleto: true,
 }))
@@ -45,7 +45,7 @@ vi.mock('@/context/AuthContext', () => ({
     activeVenue: { id: 'v1', slug: 'demo', status: 'ACTIVE', kycStatus: 'VERIFIED', settings: { enableShifts: true } },
   }),
 }))
-vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => p !== m.denied, canFeature: () => true }) }))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => !m.denied.includes(p), canFeature: () => true }) }))
 vi.mock('@/hooks/use-tier-feature-access', () => ({ useVenueTier: () => ({ hasFeatureAccess: () => m.planCompleto }) }))
 vi.mock('@/hooks/useWhiteLabelConfig', () => ({
   useWhiteLabelConfig: () => ({ isWhiteLabelEnabled: m.whiteLabel, navigation: [], isFeatureEnabled: () => true }),
@@ -79,13 +79,18 @@ const AGENDA = ['reservations', 'reservations/calendar', 'reservations/waitlist'
 
 beforeEach(() => {
   m.captured = null
-  m.denied = ''
+  m.denied = []
 })
 
 describe('Menú «Reservaciones»', () => {
   it('🔴 sin «Configurar reservaciones» quedan la agenda y la lista de espera, sin «Reservas en línea» ni «Ajustes»', () => {
-    m.denied = 'reservations:configure'
+    m.denied = ['reservations:configure', 'teams:update', 'menu:update']
     expect(reservas()).toEqual(AGENDA)
+  })
+
+  it.each(['teams:update', 'menu:update'])('🔴 sin la casilla pero con %s, «Ajustes» se queda: ahí se edita Profesionistas', permiso => {
+    m.denied = ['reservations:configure', 'teams:update', 'menu:update'].filter(p => p !== permiso)
+    expect(reservas()).toEqual([...AGENDA, '#reservations-settings'])
   })
 
   it('con la casilla salen también los dos grupos', () => {

@@ -274,7 +274,7 @@ export function CreateReservationForm({
   const { data: customerGroupsData } = useQuery({
     queryKey: ['customer-groups', venueId],
     queryFn: () => customerService.getCustomerGroups(venueId!, {}),
-    enabled: !!venueId,
+    enabled: !!venueId && can('customer-groups:read'),
     staleTime: 60_000,
   })
 

@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { format, type Locale } from 'date-fns'
 import { es, enUS, fr } from 'date-fns/locale'
+import { PermissionGate } from '@/components/PermissionGate'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { esSinPermiso } from '@/lib/reintentoSinPermiso'
@@ -268,26 +269,31 @@ function DeadLetterModal({
                           </TooltipProvider>
                         </TableCell>
                         <TableCell className="text-right">
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            disabled={isRetrying || retryMutation.isPending}
-                            onClick={() => retryMutation.mutate(row.id)}
-                            className="h-8 gap-1"
+                          <PermissionGate
+                            permission="calendar:manage_venue"
+                            fallback={<span className="text-xs text-muted-foreground">{t('askAdmin')}</span>}
                           >
-                            {isRetrying ? (
-                              <>
-                                <Loader2 className="h-3 w-3 animate-spin" />
-                                {t('deadLetter.actions.retrying')}
-                              </>
-                            ) : (
-                              <>
-                                <RefreshCw className="h-3 w-3" />
-                                {t('deadLetter.actions.retry')}
-                              </>
-                            )}
-                          </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={isRetrying || retryMutation.isPending}
+                              onClick={() => retryMutation.mutate(row.id)}
+                              className="h-8 gap-1"
+                            >
+                              {isRetrying ? (
+                                <>
+                                  <Loader2 className="h-3 w-3 animate-spin" />
+                                  {t('deadLetter.actions.retrying')}
+                                </>
+                              ) : (
+                                <>
+                                  <RefreshCw className="h-3 w-3" />
+                                  {t('deadLetter.actions.retry')}
+                                </>
+                              )}
+                            </Button>
+                          </PermissionGate>
                         </TableCell>
                       </TableRow>
                     )

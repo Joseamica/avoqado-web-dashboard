@@ -670,7 +670,8 @@ export function createVenueRoutes(): RouteObject[] {
         // Las reglas del negocio las abre quien puede guardarlas, por permiso y no por puesto (hz:0e9fdf20:D25).
         {
           path: 'settings',
-          element: <PermissionProtectedRoute permission="reservations:configure" />,
+          // Quien edita equipo o servicios entra a Profesionistas, que se guarda con su propio permiso.
+          element: <PermissionProtectedRoute permissions={['reservations:configure', 'teams:update', 'menu:update']} />,
           children: [{ index: true, element: <ReservationSettingsPage /> }],
         },
         {

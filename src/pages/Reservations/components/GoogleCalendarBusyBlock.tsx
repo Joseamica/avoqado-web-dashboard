@@ -54,8 +54,11 @@ export function GoogleCalendarBusyBlock({ block, top, height }: GoogleCalendarBu
   const blockStart = DateTime.fromISO(block.startsAt)
   const googleCalendarDayUrl = `https://calendar.google.com/calendar/u/0/r/day/${blockStart.year}/${blockStart.month}/${blockStart.day}`
 
+  // Quien no puede ver la conexión sólo sabe que está ocupado: abrirle Google lo llevaría a SU calendario, no a éste.
+  const cuenta = block.connection?.googleAccountEmail
   const handleOpenInGoogle = (e: React.MouseEvent) => {
     e.stopPropagation()
+    if (!cuenta) return
     window.open(googleCalendarDayUrl, '_blank', 'noopener,noreferrer')
   }
 
@@ -69,8 +72,8 @@ export function GoogleCalendarBusyBlock({ block, top, height }: GoogleCalendarBu
             // block to count as a "create reservation here" intent).
             data-gcal-overlay="true"
             onClick={handleOpenInGoogle}
-            role="button"
-            tabIndex={0}
+            role={cuenta ? 'button' : undefined}
+            tabIndex={cuenta ? 0 : undefined}
             onKeyDown={e => {
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault()
@@ -80,7 +83,7 @@ export function GoogleCalendarBusyBlock({ block, top, height }: GoogleCalendarBu
             // z-index sits BELOW reservation blocks (which use z-30 during
             // drag). 5 keeps it above grid hour lines (z-default) but well
             // below real reservation blocks.
-            className="absolute left-1 right-1 rounded-md border border-input bg-muted/90 px-2 py-1 text-xs text-foreground overflow-hidden cursor-pointer select-none shadow-sm transition-colors hover:bg-muted hover:border-foreground/30 focus:outline-none focus:ring-2 focus:ring-ring"
+            className={`absolute left-1 right-1 rounded-md border border-input bg-muted/90 px-2 py-1 text-xs text-foreground overflow-hidden select-none shadow-sm transition-colors focus:outline-none focus:ring-2 focus:ring-ring ${cuenta ? 'cursor-pointer hover:bg-muted hover:border-foreground/30' : 'cursor-default'}`}
             style={{
               top: `${top}px`,
               height: `${height}px`,
@@ -117,12 +120,12 @@ export function GoogleCalendarBusyBlock({ block, top, height }: GoogleCalendarBu
             <div className="text-muted-foreground">
               {startFmt} – {endFmt}
             </div>
-            <div className="text-muted-foreground">
-              {t('overlay.account', { email: block.connection.googleAccountEmail })}
-            </div>
-            <div className="text-foreground/80 pt-1 border-t border-border/50 mt-1">
-              {t('overlay.clickToOpen')}
-            </div>
+            {cuenta ? (
+              <>
+                <div className="text-muted-foreground">{t('overlay.account', { email: cuenta })}</div>
+                <div className="text-foreground/80 pt-1 border-t border-border/50 mt-1">{t('overlay.clickToOpen')}</div>
+              </>
+            ) : null}
           </div>
         </TooltipContent>
       </Tooltip>
