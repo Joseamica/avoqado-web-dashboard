@@ -726,12 +726,9 @@ export interface ProductWizardStep2Data {
 }
 
 export interface ProductWizardStep3SimpleStockData {
-  // Lo que no viaja, el SERVIDOR lo deja como esté.
   initialStock?: number
-  reorderPoint?: number
-  costPerUnit?: number
-  expectedUpdatedAt?: string // versión del producto del paso anterior: si cambió en medio, 409 PRODUCT_CHANGED
-  keepRecipe?: boolean // el producto ya iba por cantidad: una receta guardada aparte no se quita
+  reorderPoint: number
+  costPerUnit: number
 }
 
 export interface ProductWizardStep3RecipeData {
@@ -753,6 +750,50 @@ export interface CreateProductWithInventoryDto {
   inventory: ProductWizardStep2Data
   simpleStock?: ProductWizardStep3SimpleStockData
   recipe?: ProductWizardStep3RecipeData
+}
+
+/** La receta que la ventana leyó, completa: el SERVIDOR comprueba que siga siendo ésa antes de reemplazarla o quitarla. */
+export interface RecetaVista {
+  id: string
+  portionYield: number
+  prepTime: number | null
+  cookTime: number | null
+  notes: string | null
+  lines: Array<{
+    rawMaterialId: string
+    quantity: number
+    unit: string
+    isOptional: boolean
+    substituteNotes: string | null
+    isVariable: boolean
+    linkedModifierGroupId: string | null
+  }>
+}
+
+/** Editar un producto y, en la misma petición, sus existencias o su receta. Lo que no viaja, el SERVIDOR lo deja como esté. */
+export interface EditProductWithInventoryDto {
+  product: Record<string, unknown>
+  inventory:
+    | { method: 'QUANTITY'; initialStock?: number; reorderPoint?: number }
+    | {
+        method: 'RECIPE'
+        recipe: {
+          portionYield?: number
+          prepTime?: number | null
+          cookTime?: number | null
+          notes?: string | null
+          lines?: Array<{
+            rawMaterialId: string
+            quantity: number
+            unit: string
+            isOptional: boolean
+            substituteNotes?: string
+            isVariable?: boolean
+            linkedModifierGroupId?: string | null
+          }>
+        }
+      }
+  expectedRecipe: RecetaVista | null
 }
 
 export const productWizardApi = {
@@ -781,12 +822,9 @@ export const productWizardApi = {
   // All-in-one: Create product with inventory in single call
   createProductWithInventory: (venueId: string, data: CreateProductWithInventoryDto) => api.post(`/api/v1/dashboard/venues/${venueId}/inventory/wizard/complete`, data),
 
-  // Convenience methods for edit mode (configure inventory on existing product)
-  configureSimpleStock: (venueId: string, productId: string, data: ProductWizardStep3SimpleStockData, config?: AxiosRequestConfig) =>
-    api.post(`/api/v1/dashboard/venues/${venueId}/inventory/products/${productId}/wizard/step3-simple`, data, config),
-
-  configureRecipe: (venueId: string, productId: string, data: ProductWizardStep3RecipeData) =>
-    api.post(`/api/v1/dashboard/venues/${venueId}/inventory/products/${productId}/wizard/step3-recipe`, data),
+  // Todo o nada; lo que otra persona cambió mientras tanto contesta 409 PRODUCT_CHANGED (hz:2cf27d4c:D3).
+  editProduct: (venueId: string, productId: string, data: EditProductWithInventoryDto) =>
+    api.put(`/api/v1/dashboard/venues/${venueId}/inventory/products/${productId}/wizard`, data),
 }
 
 // ===========================================

@@ -418,6 +418,8 @@
       "substituteNotes": "Notas de Sustitución",
       "variableIngredient": "Ingrediente Variable",
       "variableIngredientDesc": "Permite a los clientes sustituir este ingrediente mediante la selección de modificadores",
+      "optionalNotVariable": "Un ingrediente opcional no se descuenta del inventario, así que no puede sustituirse. Quita «Opcional» para usarlo.",
+      "variableNotOptional": "Un ingrediente que se puede sustituir siempre se descuenta, así que no puede ser opcional.",
       "linkedModifierGroup": "Grupo de Modificadores Vinculado",
       "linkedModifierGroupRequired": "Elige el grupo de modificadores que puede sustituirlo, o apaga «Ingrediente Variable».",
       "linkedModifierGroupDesc": "Cuando un cliente selecciona un modificador de este grupo, reemplazará este ingrediente",
@@ -746,10 +748,14 @@
     }
   },
   "wizard": {
-    "savingPrevious": "Guardando el cambio anterior de este producto…",
-    "inventoryNotSavedAfterClose": "«{{name}}» se guardó, pero su inventario no. Ábrelo y vuelve a guardar.",
-    "recipeRemoved": "Otra persona quitó la receta de este producto mientras lo editabas. No se volvió a crear. Ábrelo de nuevo para ver cómo quedó.",
-    "productNotSavedAfterClose": "«{{name}}» no se guardó. Ábrelo y vuelve a intentarlo.",
+    "offline": {
+      "title": "Sin internet: no se guardó",
+      "description": "Lo que escribiste sigue aquí. Vuelve a tocar «Guardar» cuando regrese la conexión."
+    },
+    "saveUnknown": {
+      "title": "No sabemos si «{{name}}» se guardó",
+      "description": "Ábrelo otra vez y revisa cómo quedó antes de repetir el cambio."
+    },
     "title": "Asistente de Productos",
     "subtitle": "Crea un nuevo producto con seguimiento de inventario opcional",
     "progress": "Paso {{current}} de {{total}}",
@@ -981,9 +987,7 @@
       "title": "¿Cambiar a Cantidad?",
       "message": "Para usar seguimiento por cantidad, vamos a actualizar tu configuración. La receta actual y sus ingredientes se eliminarán y se cambiará a seguimiento por unidades.",
       "confirm": "Sí, cambiar",
-      "cancel": "Cancelar",
-      "success": "Configuración actualizada a cantidad",
-      "error": "Error al cambiar la configuración"
+      "cancel": "Cancelar"
     },
     "confirmationNeeded": "Confirmación Requerida",
     "convertNow": "Convertir Ahora"

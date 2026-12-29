@@ -12,7 +12,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
 import { useUnitTranslation } from '@/hooks/use-unit-translation'
-import { recipesApi, rawMaterialsApi, type Recipe, type CreateRecipeDto } from '@/services/inventory.service'
+import { recipesApi, rawMaterialsApi, type Recipe, type CreateRecipeDto, type UpdateRecipeDto } from '@/services/inventory.service'
 import { Loader2, Plus, Trash2, Package, Info, RefreshCw, Pencil, Check, X } from 'lucide-react'
 import { Currency } from '@/utils/currency'
 import { AddIngredientDialog } from './AddIngredientDialog'
@@ -70,7 +70,7 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
     handleSubmit,
     reset,
     watch,
-    formState: { errors },
+    formState: { errors, dirtyFields },
   } = useForm<Omit<CreateRecipeDto, 'lines'>>({
     defaultValues: {
       portionYield: 1,
@@ -91,7 +91,7 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
     enabled: !!venueId && !!product && mode === 'edit' && open,
   })
   const { data: recipe, isLoading: recipeLoading } = recipeQuery
-  // Crear no lee nada. Al editar, sin la lectura el SERVIDOR borraría todos los ingredientes: reemplaza la lista con la que reciba.
+  // Crear no lee nada. Al editar, sin la lectura no hay qué enseñar ni con qué comparar lo que se cambió.
   const lecturaLista = mode !== 'edit' || recipe !== undefined
 
   // Fetch raw materials to show names in create mode (use same cache as AddIngredientDialog)
@@ -179,7 +179,7 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
 
   // Update mutation
   const updateMutation = useMutation({
-    mutationFn: (data: CreateRecipeDto) => recipesApi.update(venueId, product!.id, data),
+    mutationFn: (data: UpdateRecipeDto) => recipesApi.update(venueId, product!.id, data),
     onSuccess: () => {
       // Invalidate all products-with-recipes queries (includes all filter combinations)
       queryClient.invalidateQueries({
@@ -323,21 +323,8 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
       createMutation.mutate(payload)
     } else {
       if (!recipe) return
-      // For edit mode, we update the recipe metadata
-      // Lines are managed separately via add/remove ingredient
-      const payload: CreateRecipeDto = {
-        ...data,
-        lines: recipe.lines.map(line => ({
-          rawMaterialId: line.rawMaterialId,
-          quantity: Number(line.quantity),
-          unit: line.unit,
-          isOptional: line.isOptional,
-          substituteNotes: line.substituteNotes || undefined,
-          isVariable: line.isVariable,
-          linkedModifierGroupId: line.linkedModifierGroupId,
-        })),
-      }
-      updateMutation.mutate(payload)
+      // Sólo lo que se tocó: lo demás regresaría lo que otra persona acaba de cambiar (hz:2cf27d4c:D3). Los ingredientes se guardan uno por uno.
+      updateMutation.mutate(Object.fromEntries(Object.entries(data).filter(([campo]) => dirtyFields[campo as keyof typeof dirtyFields])))
     }
   }
 

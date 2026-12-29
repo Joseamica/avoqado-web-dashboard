@@ -577,12 +577,19 @@ export function AddIngredientDialog({ open, onOpenChange, product, mode, onAddTe
                     id="isOptional"
                     checked={isOptional}
                     onCheckedChange={checked => setValue('isOptional', checked as boolean)}
+                    disabled={isVariable}
+                    aria-describedby={isVariable ? 'isOptional-porque' : undefined}
                     className="cursor-pointer"
                   />
                   <Label htmlFor="isOptional" className="cursor-pointer text-sm">
                     {t('recipes.ingredients.optional')}
                   </Label>
                 </div>
+                {isVariable && (
+                  <p id="isOptional-porque" className="text-xs text-muted-foreground">
+                    {t('recipes.ingredients.variableNotOptional')}
+                  </p>
+                )}
 
                 {/* Substitute Notes */}
                 <div className="space-y-2">
@@ -614,13 +621,16 @@ export function AddIngredientDialog({ open, onOpenChange, product, mode, onAddTe
                       <div className="space-y-0.5">
                         <p className="text-sm font-medium">{t('recipes.ingredients.variableIngredient', 'Ingrediente Variable')}</p>
                         <p className="text-xs text-muted-foreground">
-                          {t('recipes.ingredients.variableIngredientDesc', 'Permite a los clientes sustituir este ingrediente')}
+                          {isOptional
+                            ? t('recipes.ingredients.optionalNotVariable')
+                            : t('recipes.ingredients.variableIngredientDesc', 'Permite a los clientes sustituir este ingrediente')}
                         </p>
                       </div>
                       <Switch
                         id="isVariable"
                         aria-label={t('recipes.ingredients.variableIngredient')}
                         checked={isVariable}
+                        disabled={isOptional}
                         onCheckedChange={checked => {
                           setValue('isVariable', checked)
                           setFaltaGrupo(false)

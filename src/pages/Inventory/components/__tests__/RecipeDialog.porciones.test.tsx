@@ -110,3 +110,14 @@ it('mientras se guarda la receta no deja abrir «Añadir ingrediente»', async (
   await waitFor(() => expect(m.put).toHaveBeenCalled())
   await waitFor(() => expect(anadir()).toBeDisabled())
 })
+
+// hz:e8fc64b1:D5 y hz:2cf27d4c:D3 — mandaba la receta entera, con los ingredientes que leyó al abrir.
+it('🔴 «Guardar» manda sólo lo que se cambió: ni los ingredientes ni las notas que otra persona pudo cambiar', async () => {
+  m.put.mockResolvedValue({ data: {} })
+  montar(<RecipeDialog open onOpenChange={() => undefined} mode="edit" product={producto} />)
+  await waitFor(() => expect(porciones().value).toBe('24'))
+  fireEvent.change(porciones(), { target: { value: '12' } })
+  fireEvent.submit(porciones().closest('form')!)
+  await waitFor(() => expect(m.put).toHaveBeenCalledTimes(1))
+  expect(m.put.mock.calls[0][1]).toEqual({ portionYield: 12 })
+})

@@ -418,6 +418,8 @@
       "substituteNotes": "Substitute Notes",
       "variableIngredient": "Variable Ingredient",
       "variableIngredientDesc": "Allow customers to substitute this ingredient via modifier selection",
+      "optionalNotVariable": "An optional ingredient isn’t deducted from inventory, so it can’t be substituted. Turn off “Optional” to use it.",
+      "variableNotOptional": "An ingredient that can be substituted is always deducted, so it can’t be optional.",
       "linkedModifierGroup": "Linked Modifier Group",
       "linkedModifierGroupRequired": "Choose the modifier group that can replace it, or turn off “Variable Ingredient”.",
       "linkedModifierGroupDesc": "When a customer selects a modifier from this group, it will replace this ingredient",
@@ -746,10 +748,14 @@
     }
   },
   "wizard": {
-    "savingPrevious": "Saving the previous change to this product…",
-    "inventoryNotSavedAfterClose": "“{{name}}” was saved, but its inventory wasn't. Open it and save again.",
-    "recipeRemoved": "Someone else removed this product’s recipe while you were editing it. It was not created again. Reopen the product to see how it looks now.",
-    "productNotSavedAfterClose": "“{{name}}” wasn't saved. Open it and try again.",
+    "offline": {
+      "title": "No internet: it wasn’t saved",
+      "description": "What you typed is still here. Tap “Save” again when the connection is back."
+    },
+    "saveUnknown": {
+      "title": "We don’t know if “{{name}}” was saved",
+      "description": "Open it again and check how it looks before repeating the change."
+    },
     "title": "Product Wizard",
     "subtitle": "Create a new product with optional inventory tracking",
     "progress": "Step {{current}} of {{total}}",
@@ -981,9 +987,7 @@
       "title": "Switch to Quantity Tracking?",
       "message": "To use quantity tracking, we'll update your configuration. Your current recipe and its ingredients will be removed and switched to unit tracking.",
       "confirm": "Yes, switch",
-      "cancel": "Cancel",
-      "success": "Configuration updated to quantity tracking",
-      "error": "Failed to change configuration"
+      "cancel": "Cancel"
     },
     "confirmationNeeded": "Confirmation Required",
     "convertNow": "Convert Now"

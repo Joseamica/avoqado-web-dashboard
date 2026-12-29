@@ -29,12 +29,10 @@ const inv = vi.hoisted(() => ({
     shouldUseInventory: vi.fn(),
     getWizardProgress: vi.fn(),
     createProductWithInventory: vi.fn(),
-    configureSimpleStock: vi.fn(),
-    configureRecipe: vi.fn(),
+    editProduct: vi.fn(),
   },
   rawMaterialsApi: { getAll: vi.fn() },
-  recipesApi: { get: vi.fn(), update: vi.fn() },
-  productInventoryApi: { switchInventoryMethod: vi.fn() },
+  recipesApi: { get: vi.fn() },
 }))
 vi.mock('@/services/inventory.service', () => inv)
 
@@ -133,7 +131,7 @@ beforeEach(() => {
   svc.getModifierGroups.mockResolvedValue([])
   inv.productWizardApi.shouldUseInventory.mockResolvedValue({ data: { data: {} } })
   inv.productWizardApi.getWizardProgress.mockResolvedValue({ data: { data: { inventoryMethod: null, details: null } } })
-  inv.productWizardApi.configureSimpleStock.mockResolvedValue({})
+  inv.productWizardApi.editProduct.mockResolvedValue({ data: {} })
   inv.recipesApi.get.mockResolvedValue({ data: { data: null } })
   http.get.mockResolvedValue({ data: { data: producto() } })
   http.put.mockResolvedValue({ data: {} })
@@ -161,7 +159,7 @@ describe('asistente de producto (modo edición): el IVA (6b)', () => {
     expect(puts()[0][1]).not.toHaveProperty('ivaTratamiento')
   })
 
-  it('con inventario, el IVA viaja en UN solo PUT (el del producto), nunca en el de inventario', async () => {
+  it('con inventario, el IVA viaja con el producto, en la misma petición', async () => {
     svc.getIvaPorProducto.mockResolvedValue(estado({ encendido: true }))
     inv.productWizardApi.getWizardProgress.mockResolvedValue({
       data: { data: { inventoryMethod: 'QUANTITY', details: { currentStock: 5, costPerUnit: 2, reorderPoint: 3 } } },
@@ -171,29 +169,12 @@ describe('asistente de producto (modo edición): el IVA (6b)', () => {
     fireEvent.change(await screen.findByDisplayValue('5'), { target: { value: '6' } })
     await guardar()
 
-    await waitFor(() => expect(inv.productWizardApi.configureSimpleStock).toHaveBeenCalled())
-    const conIva = puts().filter(([, cuerpo]) => 'ivaTratamiento' in cuerpo)
-    expect(conIva).toHaveLength(1)
-    expect(conIva[0][1]).toEqual({ ivaTratamiento: 'IVA_0', expectedSoldByWeight: false, expectedInventoryMethod: 'QUANTITY' })
-    const deInventario = puts().find(([, cuerpo]) => cuerpo.inventoryMethod === 'QUANTITY')
-    expect(deInventario?.[1]).not.toHaveProperty('ivaTratamiento')
-  })
-
-  it('🔴 si el IVA ya entró y falló el inventario, regresarlo al de antes también viaja (hz:2cf27d4c:D3, Codex r1 #6)', async () => {
-    svc.getIvaPorProducto.mockResolvedValue(estado({ encendido: true }))
-    inv.productWizardApi.getWizardProgress.mockResolvedValue({
-      data: { data: { inventoryMethod: 'QUANTITY', details: { currentStock: 5, costPerUnit: 2, reorderPoint: 3 } } },
+    await waitFor(() => expect(inv.productWizardApi.editProduct).toHaveBeenCalledTimes(1))
+    expect(inv.productWizardApi.editProduct.mock.calls[0][2]).toMatchObject({
+      product: { ivaTratamiento: 'IVA_0', expectedSoldByWeight: false, expectedInventoryMethod: 'QUANTITY' },
+      inventory: { method: 'QUANTITY', initialStock: 6 },
     })
-    inv.productWizardApi.configureSimpleStock.mockRejectedValueOnce({ response: { status: 400, data: { message: 'No' } } })
-    montar()
-    await elegirIva('EXENTO')
-    fireEvent.change(await screen.findByDisplayValue('5'), { target: { value: '6' } })
-    await guardar()
-    await waitFor(() => expect(inv.productWizardApi.configureSimpleStock).toHaveBeenCalledTimes(1))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'save' })).toBeEnabled())
-    await elegirIva('IVA_16')
-    await guardar()
-    await waitFor(() => expect(puts().filter(([, c]) => 'ivaTratamiento' in c).map(([, c]) => c.ivaTratamiento)).toEqual(['EXENTO', 'IVA_16']))
+    expect(puts()).toEqual([])
   })
 
   it.each([
@@ -278,7 +259,7 @@ describe('asistente de producto (modo edición): el IVA (6b)', () => {
     await guardar()
     expect(await screen.findByText(/Caja 2 imprime el IVA mal/)).toBeInTheDocument() // la lista de junto al selector
     expect(toastMock).toHaveBeenCalledWith(expect.objectContaining({ description: 'iva.bloqueos.toast', variant: 'default' }))
-    expect(inv.productWizardApi.configureSimpleStock).not.toHaveBeenCalled()
+    expect(inv.productWizardApi.editProduct).not.toHaveBeenCalled()
   })
 
   // Pulido 6b (QA 14-oct): el selector medía 36 x 384 px contra 48 px de sus vecinos. Misma altura (h-12) y sin tope de ancho (el campo de precio
