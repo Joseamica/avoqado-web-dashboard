@@ -1,7 +1,7 @@
 import * as React from 'react'
 // D5 (30-oct): al guardar otra zona horaria en Configuración, el panel seguía con la anterior hasta recargar, sin decir
-// nada. Casi todas las pantallas arman su rango con la zona al abrirse: si la zona guardada no es la que usa el panel, se
-// ofrece recargar con un botón. No recarga sola: al terminar un guardado puede caer encima de algo a medio capturar.
+// nada. Ahora relee la sesión y `AvisoDeZonaHoraria` ofrece recargar en ésta y en las demás pestañas (hz:5c5a6715:D9). No recarga
+// sola: al terminar un guardado puede caer encima de algo a medio capturar.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -131,30 +131,14 @@ async function abrir() {
 }
 
 describe('Guardar la información del local (D5)', () => {
-  it('si la zona guardada no es la que usa el panel, avisa con un botón que recarga (no recarga sola)', async () => {
+  it('al guardar otra zona manda sólo la zona, relee la sesión (de ahí sale el aviso) y no recarga sola', async () => {
     await abrir()
+    const invalidar = vi.spyOn(qc, 'invalidateQueries')
     await userEvent.click(screen.getByRole('button', { name: 'zona-tijuana' }))
     await act(async () => h.acciones!.onSave())
 
-    await waitFor(() =>
-      expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'edit.toast.timezoneReloadPending', duration: Infinity })),
-    )
+    await waitFor(() => expect(invalidar).toHaveBeenCalledWith({ queryKey: ['status'] }))
     expect(h.put.mock.calls[0].slice(0, 2)).toEqual(['/api/v1/dashboard/venues/v1', { timezone: 'America/Tijuana' }])
-    expect(recargar).not.toHaveBeenCalled()
-
-    const aviso = h.toast.mock.calls.find(([a]) => a.title === 'edit.toast.timezoneReloadPending')![0]
-    render(aviso.action)
-    await userEvent.click(screen.getByText('edit.toast.reload'))
-    expect(recargar).toHaveBeenCalledTimes(1)
-  })
-
-  it('si la zona es la misma (cambió otro dato), no avisa ni recarga', async () => {
-    await abrir()
-    await act(async () => h.acciones!.onSave())
-
-    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1))
-    await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'edit.toast.updateSuccess' })))
-    expect(h.toast).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'edit.toast.timezoneReloadPending' }))
     expect(recargar).not.toHaveBeenCalled()
   })
 

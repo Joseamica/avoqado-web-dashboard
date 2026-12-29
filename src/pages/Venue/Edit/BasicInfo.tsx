@@ -19,7 +19,6 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { SuspendedPlanNote } from '@/components/billing/SuspendedPlanNote'
 import { Textarea } from '@/components/ui/textarea'
 import { Switch } from '@/components/ui/switch'
-import { ToastAction } from '@/components/ui/toast'
 import { AddressAutocomplete, type PlaceDetails } from '@/components/address-autocomplete'
 import { useToast } from '@/hooks/use-toast'
 import { useAccess } from '@/hooks/use-access'
@@ -36,7 +35,6 @@ import { Link, useNavigate } from 'react-router-dom'
 import countryList from 'react-select-country-list'
 import { z } from 'zod'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
-import { useAuth } from '@/context/AuthContext'
 import { useTranslation } from 'react-i18next'
 import { TimezoneCombobox } from '@/components/timezone-combobox'
 import { useVenueEditActions } from '../VenueEditLayout'
@@ -180,7 +178,6 @@ export default function BasicInfo() {
   // (Codex r2 #7: un GERENTE con la casilla lo veía y el botón lo mandaba a «acceso denegado»).
   const veDocumentacion = role === 'ADMIN' || role === 'OWNER' || role === 'SUPERADMIN'
   const { setActions } = useVenueEditActions()
-  const { activeVenue } = useAuth()
 
   const countries = useMemo(() => {
     const list = countryList().getData()
@@ -340,7 +337,7 @@ export default function BasicInfo() {
         if (error?.response?.status < 500 && !error.config?._retry) throw error
         seSabe = false
         porConfirmar.current = leida => {
-          if (quedoGuardado(venueData, leida)) return avisarGuardado(venueData)
+          if (quedoGuardado(venueData, leida)) return avisarGuardado()
           const regresan = camposQueRegresan(error, data)
           for (const campo of Object.keys(venueData) as (keyof BasicInfoFormValues)[])
             if (!regresan.includes(campo)) form.setValue(campo, data[campo], { shouldDirty: true })
@@ -351,7 +348,7 @@ export default function BasicInfo() {
       void queryClient.resetQueries({ queryKey: ['get-venue-data', venueId] })
       return seSabe ? venueData : null
     },
-    onSuccess: guardado => guardado && avisarGuardado(guardado),
+    onSuccess: guardado => guardado && avisarGuardado(),
     onSettled: () => {
       // hz:f32fb920:D5: el candado del doble clic se abre cuando el guardado termina, bien o mal.
       guardando.current = false
@@ -365,26 +362,13 @@ export default function BasicInfo() {
       avisarError(error)
     },
   })
-  const avisarGuardado = (guardado: Record<string, unknown>) => {
+  const avisarGuardado = () => {
     toast({
       title: t('edit.toast.updateSuccess'),
       description: t('edit.toast.updateSuccessDesc'),
     })
-    // Casi todas las pantallas arman su rango con la zona al abrirse: si la guardada no es la que usa el panel, hay que
-    // recargar para que todas tomen la nueva (D5). Se ofrece y no se hace sola: una recarga al terminar el guardado
-    // puede caer encima de algo a medio capturar (Codex r1-r5).
-    // hz:a3cf9914:D31 (Codex r16 #3): la zona que se guardó es la que viajó; si no viajó (no la cambió o ya no podía), la que ya estaba.
-    const zonaGuardada = 'timezone' in guardado ? guardado.timezone : venue?.timezone || 'America/Mexico_City'
-    if (zonaGuardada === (activeVenue?.timezone || 'America/Mexico_City')) return
-    toast({
-      title: t('edit.toast.timezoneReloadPending'),
-      duration: Infinity, // se queda hasta que la persona recargue o lo cierre: no debe pasar de largo
-      action: (
-        <ToastAction altText={t('edit.toast.reload')} onClick={() => window.location.reload()}>
-          {t('edit.toast.reload')}
-        </ToastAction>
-      ),
-    })
+    // Si cambió la zona horaria, al releer la sesión `AvisoDeZonaHoraria` ofrece recargar.
+    queryClient.invalidateQueries({ queryKey: ['status'] })
   }
   // hz:ddfcd1d0:D5 (rumbo A y Codex r13 #6): el SERVIDOR no apagó las ventas porque la sucursal ya vendió (sólo se apaga una sin
   // estrenar); su mensaje dice que escriba a soporte. Regresa sólo lo que puso el apagado: el interruptor y, si fue el paso «→ CEDIS»,
