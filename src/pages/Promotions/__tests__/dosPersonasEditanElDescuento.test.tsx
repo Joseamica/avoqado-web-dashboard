@@ -180,6 +180,35 @@ describe('con mi pantalla abierta, otra persona guarda y yo prendo un interrupto
   })
 })
 
+// El asistente se llena con lo que trae esa lectura: si llega con él abierto, lo que la persona escribió se borra (Codex r5, CA5-4).
+describe('volver a leer el descuento no borra lo que se escribe', () => {
+  it('🔴 tras cerrar, «Editar» espera a que llegue lo de hoy', async () => {
+    hay({})
+    pintar('/d1')
+    await abrir()
+    let llega = (_d: Discount) => {}
+    svc.getDiscount.mockReturnValueOnce(new Promise<Discount>(ok => (llega = ok)))
+    tocar(comunes.cancel)
+    const editar = await screen.findByRole('button', { name: comunes.edit })
+    expect(editar).toBeDisabled()
+    llega(guardado)
+    await waitFor(() => expect(editar).toBeEnabled())
+  })
+
+  it('🔴 con el asistente abierto, regresar a la pestaña tras una venta no lo regresa al primer paso', async () => {
+    hay({})
+    pintar('/d1')
+    await abrir()
+    fireEvent.click(caja())
+    guardado = { ...guardado, currentUses: 1 }
+    window.dispatchEvent(new Event('visibilitychange'))
+    await new Promise(listo => setTimeout(listo, 50))
+    expect(caja()).toBeChecked()
+    tocar(comunes.cancel)
+    await waitFor(() => expect(svc.getDiscount).toHaveBeenCalledTimes(2))
+  })
+})
+
 // La página manda el formulario entero, así que con una pantalla vieja pisaría todo.
 describe('en la página de editar', () => {
   const abrirPagina = async (cambio: Partial<Discount>) => {

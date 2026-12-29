@@ -92,10 +92,15 @@ export default function DiscountDetail() {
   const { setCustomSegment, clearCustomSegment } = useBreadcrumb()
 
   // Fetch discount data
-  const { data: discount, isLoading } = useQuery({
+  const {
+    data: discount,
+    isLoading,
+    isFetching,
+  } = useQuery({
     queryKey: ['discount', venueId, discountId],
     queryFn: () => discountService.getDiscount(venueId, discountId!),
-    enabled: !!venueId && !!discountId,
+    // Con el asistente abierto no se vuelve a leer, ni «Editar» lo abre a media lectura: al llegar borraría lo escrito (hz:3d4be3d8:D3).
+    enabled: !!venueId && !!discountId && !isEditWizardOpen,
   })
 
   // Set breadcrumb to show discount name instead of ID
@@ -184,7 +189,7 @@ export default function DiscountDetail() {
             <Badge variant="outline">{t(`discounts.form.types.${discount.type}`)}</Badge>
           </div>
           <PermissionGate permission="discounts:update">
-            <Button onClick={() => setIsEditWizardOpen(true)}>
+            <Button onClick={() => setIsEditWizardOpen(true)} disabled={isFetching}>
               <Pencil className="mr-2 h-4 w-4" />
               {tCommon('edit')}
             </Button>
