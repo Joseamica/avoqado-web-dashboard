@@ -1318,7 +1318,7 @@
     "exportCsv": "Export CSV",
     "byPeriod": "How it moved over time",
     "footnote": "Each promotion counts as one line. The products inside it appear separately in Sales by Item, tagged with the combo name: two views of the same money — do not add them together.",
-    "needsReview": "{{n}} sale(s) were flagged for review: the promotion was archived or out of schedule when it synced, so they went in at list price.",
+    "needsReview": "{{n}} sale(s) were flagged for review. Each sale's detail says why.",
     "rowNeedsReview": "{{n}} to review",
     "periods": {
       "summary": "Total",

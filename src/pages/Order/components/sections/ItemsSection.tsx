@@ -248,9 +248,8 @@ const PromotionBlock = ({
       </div>
       {promotion.needsReview && (
         <p className="pl-6 pt-1 text-xs text-amber-600 dark:text-amber-400">
-          {t('drawer.items.promotionNeedsReview', {
-            defaultValue: 'Esta promoción se registró fuera de vigencia: los productos entraron a precio de lista.',
-          })}
+          {/* El rótulo va en el idioma del panel; el motivo lo escribe el servidor. */}
+          {[t('drawer.items.promotionNeedsReview'), promotion.reviewReason?.trim()].filter(Boolean).join(': ')}
         </p>
       )}
       <div className="pl-6">
