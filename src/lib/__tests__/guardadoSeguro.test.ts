@@ -204,11 +204,40 @@ const producto = (id: string) => `/api/v1/dashboard/venues/v1/products/${id}`
 const precio = (price: number, id = 'p1') => siguiendo(api.put(producto(id), { price }))
 const guardado = (price: number, id = 'p1') => `put ${producto(id)} {"price":${price}}`
 const preguntas = () => servidor.recibidas.filter(r => r.url === CERRAR).length
+/** El de `src/test/setup.ts` no guarda nada. */
+const ponerAlmacen = (deja = true) => {
+  const guardado = new Map<string, string>()
+  const almacen = () => {
+    if (!deja) throw new Error('SecurityError')
+    return guardado
+  }
+  vi.mocked(localStorage.getItem).mockImplementation(k => almacen().get(k) ?? null)
+  vi.mocked(localStorage.setItem).mockImplementation((k, v) => void almacen().set(k, v))
+  vi.mocked(localStorage.removeItem).mockImplementation(k => void almacen().delete(k))
+}
+/** En otra pestaña de este navegador cambia quién está: es otro panel, con las mismas cookies y el mismo almacén. A ésta sólo le llega el aviso del navegador. */
+const enOtraPestana = async (quien: string | null, { avisa = true } = {}) => {
+  const mio = sessionStorage.getItem('guardados-pendientes')
+  sessionStorage.clear() // cada pestaña trae el suyo
+  const otra = crearGuardadoSeguro({
+    mandar: servidor.mandar,
+    base: {},
+    traeProteccion: () => false,
+    alcanzable: vi.fn(),
+    sinSesion: vi.fn(),
+  })
+  if (mio) sessionStorage.setItem('guardados-pendientes', mio)
+  servidor.sesion = quien
+  void axios.create({ adapter: otra.adaptador }).get(ESTADO)
+  await pasan(0.02)
+  if (avisa) window.dispatchEvent(new StorageEvent('storage', { key: 'quien-esta', newValue: localStorage.getItem('quien-esta') }))
+}
 const leer = () => void api.get('/api/v1/dashboard/venues/v1').catch(() => undefined)
 
 beforeEach(async () => {
   vi.useFakeTimers()
   sessionStorage.clear()
+  ponerAlmacen()
   vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true)
   servidor = new Servidor()
   abrirPanel()
@@ -682,72 +711,103 @@ describe('de quién es cada guardado', () => {
     expect(sabidos).toMatchObject([{ tipo: 'hecho', bien: true }])
   })
 
-  // Codex código r15 #1: el panel recuerda quién está durante un minuto. Quien volvía a la pestaña antes de eso recibía lo de la anterior.
-  describe('se fue a otra pestaña y ahí pudo entrar otra persona', () => {
-    const pestana = (escondida: boolean) => {
-      vi.spyOn(document, 'hidden', 'get').mockReturnValue(escondida)
-      document.dispatchEvent(new Event('visibilitychange'))
-    }
-    afterEach(() => vi.spyOn(document, 'hidden', 'get').mockReturnValue(false))
-
+  // Codex código r15 #1 y r16 #2 y #3: la sesión es del navegador, no de la pestaña. Cada una adivinaba por su cuenta quién estaba.
+  describe('en otra pestaña del mismo navegador entra otra persona, y ésta no ha pedido nada desde entonces', () => {
     it.each([
-      ['entró otra persona: a ella nada, y a quien lo pidió cuando vuelva', 'sesion-b'],
-      ['nadie más entró: se le dice en cuanto regresa', 'sesion-a'],
-    ])('🔴 se supo con la pestaña escondida y %s', async (_como, quien) => {
-      servidor.guion = ['pierde-la-respuesta']
-      const g = crear()
-      await pasan(0.1)
-      pestana(true)
-      await pasan(30)
-      expect([g.lista, sabidos]).toEqual([false, []])
-      servidor.sesion = quien
-      pestana(false)
+      ['se cortó y se supo', ['se-corta-y-sigue-haciendolo'], 201, true],
+      ['tardó 12 s, sin cortarse, y salió bien', ['va-en-camino'], 201, true],
+      ['tardó 12 s, sin cortarse, y la rechazó', ['va-en-camino'], 422, false],
+    ] as const)('🔴 %s: a ella no se le cuenta nada; a quien lo pidió, cuando vuelva', async (_como, guion, contesta, bien) => {
+      servidor.contesta = contesta
+      servidor.guion = [...guion]
+      const g = precio(11)
       await pasan(0.5)
-      if (quien === 'sesion-a') return expect([g.valor?.status, sabidos.length]).toEqual([201, 1])
-      expect([g.error.response.data.code, sabidos]).toEqual(['GUARDADO_OTRA_SESION', []])
-      servidor.sesion = 'sesion-a'
-      leer()
+      await enOtraPestana(null) // la primera cierra su sesión
+      await enOtraPestana('sesion-b')
+      servidor.terminar.forEach(fn => fn())
+      await pasan(30)
+      expect([g.lista, sabidos, dudas, fallas, seguro.estado()]).toEqual([false, [], [], [], NADA])
+      await enOtraPestana(null)
+      await enOtraPestana('sesion-a')
       await pasan(6)
-      expect(sabidos).toMatchObject([{ tipo: 'hecho', bien: true }])
+      expect(sabidos).toMatchObject([{ tipo: 'hecho', bien }])
     })
 
-    it('🔴 regresa y todavía no contestan quién está: no se cuenta nada hasta saberlo', async () => {
+    it('🔴 aunque el aviso del navegador no llegue: se lee antes de contar algo', async () => {
+      servidor.guion = ['va-en-camino']
+      const g = precio(11)
+      await pasan(0.5)
+      await enOtraPestana('sesion-b', { avisa: false })
+      await pasan(20)
+      expect([g.error.response.data.code, sabidos]).toEqual(['GUARDADO_OTRA_SESION', []])
+    })
+
+    it('🔴 lo que ya se le había dicho a la anterior se quita al momento, y el panel vuelve a preguntar quién está', async () => {
+      const cambio = vi.fn()
+      seguro.alEntrarOtra(cambio)
+      await enOtraPestana('sesion-a, sucursal 2') // la misma, en otra sucursal
+      expect(cambio).not.toHaveBeenCalled()
+      await enOtraPestana(null)
+      expect(cambio.mock.calls).toEqual([[true]])
+      servidor.sesion = 'sesion-b'
+      leer()
+      await pasan(1)
+      expect(cambio.mock.calls).toEqual([[true], [false]]) // esta vez lo supo por su propia respuesta
+    })
+
+    it('🔴 una lectura lenta de la anterior, que salió antes, no la regresa', async () => {
+      servidor.guion = ['va-en-camino']
+      void crear('de a')
+      await pasan(1)
+      await enOtraPestana('sesion-b')
+      const cambio = vi.fn()
+      seguro.alEntrarOtra(cambio)
+      await pasan(20)
+      expect(cambio).not.toHaveBeenCalled()
+    })
+
+    it('🔴 la computadora corrigió su hora hacia atrás: igual se entera de quién está', async () => {
+      vi.setSystemTime(Date.now() - 3_600_000)
       servidor.guion = ['pierde-la-respuesta']
-      crear()
+      precio(11)
       await pasan(0.1)
-      pestana(true)
-      await pasan(5)
-      servidor.red = false
-      pestana(false)
+      servidor.sesion = 'sesion-b'
+      leer()
       await pasan(10)
       expect(sabidos).toEqual([])
-      servidor.red = true
-      await pasan(6)
-      expect(sabidos).toMatchObject([{ tipo: 'hecho', bien: true }])
     })
+  })
 
-    it('🔴 ya se le había dicho algo a la anterior: al volver a la pestaña se revisa quién está y se quita', async () => {
-      const quitar = vi.fn()
-      seguro.alEntrarOtra(quitar)
-      servidor.guion = ['pierde-la-respuesta']
-      crear()
-      await pasan(5)
-      expect(sabidos).toHaveLength(1)
-      pestana(true)
-      servidor.sesion = 'sesion-b'
-      pestana(false)
-      await pasan(0.1)
-      expect(quitar).toHaveBeenCalledTimes(1)
-    })
+  it('el navegador no deja usar su almacén: cada pestaña lo sabe por sus propias respuestas', async () => {
+    ponerAlmacen(false)
+    abrirPanel()
+    leer()
+    await pasan(1)
+    servidor.guion = ['pierde-la-respuesta']
+    precio(11)
+    await pasan(0.1)
+    servidor.sesion = 'sesion-b'
+    leer()
+    await pasan(10)
+    expect([servidor.hechas.length, sabidos]).toEqual([1, []])
+    servidor.sesion = 'sesion-a'
+    leer()
+    await pasan(6)
+    expect(sabidos).toMatchObject([{ tipo: 'hecho', bien: true }])
+  })
 
-    it('si nada se cortó, ni se pregunta ni se detiene nada', async () => {
-      pestana(true)
-      const g = crear()
-      await pasan(1)
-      pestana(false)
-      await pasan(5)
-      expect([g.valor?.status, preguntas()]).toEqual([201, 0])
-    })
+  // Codex código r16 #1: al traer la copia al frente, preguntaba por el que todavía iba en camino, y así lo cerraba.
+  it('🔴 volver a una pestaña no pregunta por nada', async () => {
+    servidor.guion = ['atorada'] // tarda 25 s en llegar
+    const corregido = precio(113)
+    await pasan(0.1)
+    abrirPanel({ otraPestana: true })
+    leer()
+    await pasan(9)
+    expect(dudas).toHaveLength(1)
+    document.dispatchEvent(new Event('visibilitychange'))
+    await pasan(20)
+    expect([corregido.valor?.status, servidor.hechas]).toEqual([201, [guardado(113)]])
   })
 
   it('la misma persona cambió de sucursal en otra pestaña: se guarda, como siempre', async () => {
