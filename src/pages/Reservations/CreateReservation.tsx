@@ -43,7 +43,7 @@ import reservationService from '@/services/reservation.service'
 import { customerService } from '@/services/customer.service'
 import { getProducts } from '@/services/menu.service'
 import { teamService } from '@/services/team.service'
-import { ProductType } from '@/types'
+import { ProductType, VenueType } from '@/types'
 import type { AvailableSlot } from '@/types/reservation'
 import CustomerForm from '@/pages/Customers/components/CustomerForm'
 import { ServiceTypeSelectorDialog } from '@/pages/Menu/Services/ServiceTypeSelectorDialog'
@@ -410,12 +410,15 @@ export function CreateReservationForm({
   // Se ofrecen las que faltan; una que ya pasó se elige en «Hora» (quien llegó sin cita).
   const horariosPorTocar = availableSlots.filter(slot => slot === selectedSlot || DateTime.fromISO(slot.startsAt) > DateTime.now())
   const mesasDeLaHora = (selectedSlot?.availableTables ?? []).filter(table => table.capacity >= Number(watchPartySize || 1))
+  // hz:49549896:D1: el masaje o la clase de un hotel no necesita una mesa de su restaurante. En un restaurante sí la trae puesta: ahí la
+  // «Reservación» se vende como cita.
+  const empiezaSinMesa = venue?.type === VenueType.HOTEL_RESTAURANT && (isAppointmentProduct || selectedProduct?.type === ProductType.CLASS)
   // Sin escoger, la primera libre. La escogida que ya no está libre no se cambia por otra: se dice.
   const mesaElegida = enDuda
     ? enDuda.mesa
     : mesaPedida === 'ninguna'
       ? null
-      : ((mesaPedida ? mesasDeLaHora.find(table => table.id === mesaPedida.id) : mesasDeLaHora[0]) ?? null)
+      : ((mesaPedida ? mesasDeLaHora.find(table => table.id === mesaPedida.id) : empiezaSinMesa ? null : mesasDeLaHora[0]) ?? null)
   // La mandada se enseña aunque la lista ya no la traiga.
   const mesasAElegir =
     mesaElegida && !mesasDeLaHora.some(table => table.id === mesaElegida.id) ? [mesaElegida, ...mesasDeLaHora] : mesasDeLaHora
@@ -428,11 +431,12 @@ export function CreateReservationForm({
     await queryClient.invalidateQueries({ queryKey: ['reservation-availability', venueId] })
   }
   const mesaPerdida = mesaPedida && mesaPedida !== 'ninguna' && !mesaElegida ? mesaPedida : null
-  const sinMesa = mesaElegida
-    ? ''
-    : mesaPerdida || (availableSlots.length === 0 ? mesa.esComida : availableSlots.some(slot => slot.availableTables.length > 0))
-      ? ` ${t('form.savedWithoutTable', { table: mesa.palabra.toLowerCase() })}`
-      : ''
+  const sinMesa =
+    mesaElegida || (empiezaSinMesa && !mesaPedida)
+      ? ''
+      : mesaPerdida || (availableSlots.length === 0 ? mesa.esComida : availableSlots.some(slot => slot.availableTables.length > 0))
+        ? ` ${t('form.savedWithoutTable', { table: mesa.palabra.toLowerCase() })}`
+        : ''
   const avisoDeMesa =
     selectedSlot && listaAlDia && mesaPerdida ? t('form.tableNotFree', { table: mesa.nombre(mesaPerdida.number) }) + sinMesa : ''
   const avisoDeHora =
