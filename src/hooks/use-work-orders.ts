@@ -1,0 +1,173 @@
+/**
+ * Encargos: lecturas y acciones del panel.
+ *
+ * Sale escondida y lo decide sólo el SERVIDOR: sin `available === true` en `GET /settings` no hay menú, Configuración ni pantallas. Un error, `{}` o
+ * cualquier otra cosa cuentan como que no se ofrece.
+ */
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useAccess } from '@/hooks/use-access'
+import { marcarViejas } from '@/lib/lecturaVieja'
+import {
+  getWorkOrder,
+  getWorkOrderBoard,
+  getWorkOrderColumn,
+  getWorkOrderHistory,
+  getWorkOrderSettings,
+  listWorkOrders,
+  updateWorkOrderSettings,
+  type FiltrosDeEncargos,
+} from '@/services/workOrder.service'
+import type { AjustesInput, FichaVista, FotoSubida } from '@/types/workOrder'
+
+export const workOrderKeys = {
+  all: (venueId: string | undefined) => ['work-orders', venueId] as const,
+  settings: (venueId: string | undefined) => ['work-orders', venueId, 'settings'] as const,
+  list: (venueId: string | undefined, filtros: FiltrosDeEncargos) => ['work-orders', venueId, 'list', filtros] as const,
+  board: (venueId: string | undefined) => ['work-orders', venueId, 'board'] as const,
+  column: (venueId: string | undefined, key: string) => ['work-orders', venueId, 'column', key] as const,
+  detail: (venueId: string | undefined, id: string) => ['work-orders', venueId, 'detail', id] as const,
+  history: (venueId: string | undefined, id: string) => ['work-orders', venueId, 'history', id] as const,
+}
+
+/** Tarjetas por columna y renglones por página: lo que contesta `GET /board` en cada columna. */
+export const WORK_ORDERS_PAGE_SIZE = 20
+const LISTAS = { staleTime: 30_000, retry: 1, refetchOnWindowFocus: false } as const
+
+/** Sin `work-orders:read` no sale ni una petición. Con los permisos en camino la lectura cuenta como cargando: apagada parecería vacía. */
+function useLectura(venueId: string | undefined) {
+  const { can, isLoading } = useAccess()
+  return {
+    enabled: !!venueId && can('work-orders:read'),
+    cargando: <Q extends { isLoading: boolean; data: unknown }>(query: Q): Q =>
+      isLoading && query.data === undefined ? { ...query, isLoading: true } : query,
+  }
+}
+
+export function useWorkOrderSettings(venueId: string | undefined) {
+  const { enabled, cargando } = useLectura(venueId)
+  return cargando(
+    useQuery({
+      queryKey: workOrderKeys.settings(venueId),
+      queryFn: () => getWorkOrderSettings(venueId!),
+      enabled,
+      retry: 1,
+      refetchOnWindowFocus: false,
+    }),
+  )
+}
+
+/**
+ * Lo que el menú y Configuración necesitan saber. `ofrecidos`: el SERVIDOR la ofrece. `enElMenu`: además está prendida o le quedan encargos vivos,
+ * que hay que poder terminar aunque se haya apagado. Comparte la lectura con la pantalla de ajustes: al guardar, el menú cambia sin recargar.
+ */
+export function useEncargosEnElMenu(venueId: string | undefined): { ofrecidos: boolean; enElMenu: boolean } {
+  const { enabled } = useLectura(venueId)
+  const { data } = useQuery({
+    queryKey: workOrderKeys.settings(venueId),
+    queryFn: () => getWorkOrderSettings(venueId!),
+    enabled,
+    staleTime: 5 * 60_000,
+    retry: false,
+    refetchOnWindowFocus: false,
+  })
+  if (data?.available !== true) return { ofrecidos: false, enElMenu: false }
+  return { ofrecidos: true, enElMenu: data.enabled === true || data.hasLive === true }
+}
+
+/** La búsqueda y los filtros van en la llave: `keepPreviousData` para que teclear no desmonte la lista. */
+export function useWorkOrderList(venueId: string | undefined, filtros: FiltrosDeEncargos) {
+  const { enabled, cargando } = useLectura(venueId)
+  return cargando(
+    useInfiniteQuery({
+      queryKey: workOrderKeys.list(venueId, filtros),
+      queryFn: ({ pageParam, signal }) =>
+        listWorkOrders(venueId!, { ...filtros, page: pageParam, pageSize: WORK_ORDERS_PAGE_SIZE }, signal),
+      initialPageParam: 1,
+      getNextPageParam: ultima => (ultima.page * ultima.pageSize < ultima.total ? ultima.page + 1 : undefined),
+      enabled,
+      placeholderData: keepPreviousData,
+      ...LISTAS,
+    }),
+  )
+}
+
+export function useWorkOrderBoard(venueId: string | undefined) {
+  const { enabled, cargando } = useLectura(venueId)
+  return cargando(useQuery({ queryKey: workOrderKeys.board(venueId), queryFn: () => getWorkOrderBoard(venueId!), enabled, ...LISTAS }))
+}
+
+/** De la segunda página en adelante: la primera ya viene en el tablero. `pedida`: alguien tocó «Cargar más» en esta columna. */
+export function useWorkOrderColumn(venueId: string | undefined, key: string, pedida: boolean) {
+  const { enabled } = useLectura(venueId)
+  return useInfiniteQuery({
+    queryKey: workOrderKeys.column(venueId, key),
+    queryFn: ({ pageParam }) => getWorkOrderColumn(venueId!, key, { page: pageParam, pageSize: WORK_ORDERS_PAGE_SIZE }),
+    initialPageParam: 2,
+    getNextPageParam: ultima => (ultima.page * ultima.pageSize < ultima.total ? ultima.page + 1 : undefined),
+    enabled: enabled && pedida,
+    ...LISTAS,
+  })
+}
+
+export function useWorkOrderDetail(venueId: string | undefined, id: string | undefined) {
+  const { enabled, cargando } = useLectura(venueId)
+  return cargando(
+    useQuery({
+      queryKey: workOrderKeys.detail(venueId, id ?? ''),
+      queryFn: () => getWorkOrder(venueId!, id!),
+      enabled: enabled && !!id,
+      retry: 1,
+      refetchOnWindowFocus: false,
+    }),
+  )
+}
+
+export function useWorkOrderHistory(venueId: string | undefined, id: string | undefined) {
+  const { enabled, cargando } = useLectura(venueId)
+  return cargando(
+    useInfiniteQuery({
+      queryKey: workOrderKeys.history(venueId, id ?? ''),
+      queryFn: ({ pageParam }) => getWorkOrderHistory(venueId!, id!, { page: pageParam, pageSize: WORK_ORDERS_PAGE_SIZE }),
+      initialPageParam: 1,
+      getNextPageParam: (ultima, _paginas, pagina) => (pagina * WORK_ORDERS_PAGE_SIZE < ultima.total ? pagina + 1 : undefined),
+      enabled: enabled && !!id,
+      ...LISTAS,
+    }),
+  )
+}
+
+/** Guarda los ajustes y deja lo que contestó el SERVIDOR a la vista. Si falla se vuelve a leer: pudo guardarse, o alguien más los cambió. */
+export function useSaveWorkOrderSettings(venueId: string) {
+  const qc = useQueryClient()
+  const queryKey = workOrderKeys.settings(venueId)
+  return useMutation({
+    mutationFn: (input: AjustesInput) => updateWorkOrderSettings(venueId, input),
+    onSuccess: async respuesta => {
+      // Una lectura que salió antes de guardar llegaría después con lo viejo.
+      await qc.cancelQueries({ queryKey })
+      qc.setQueryData(queryKey, respuesta)
+      marcarViejas(qc, { queryKey: workOrderKeys.board(venueId) }, { queryKey: [...workOrderKeys.all(venueId), 'column'] })
+    },
+    onError: () => marcarViejas(qc, { queryKey }),
+  })
+}
+
+/**
+ * Una acción sobre un encargo: `mutate(() => sendWorkOrder(venueId, id, version))`. La ficha que contesta el SERVIDOR (la de una foto viene en
+ * `{ photoId, ficha }`) queda en `detail`; listas, tablero, historial y ajustes se vuelven a pedir, porque `hasLive` cambia al crear o cancelar.
+ * Si falla, también la ficha: pudo hacerse, o alguien más la cambió.
+ */
+export function useWorkOrderAction<R extends FichaVista | FotoSubida = FichaVista>(venueId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (accion: () => Promise<R>) => accion(),
+    onSuccess: async respuesta => {
+      const ficha = 'ficha' in respuesta ? respuesta.ficha : (respuesta as FichaVista)
+      const queryKey = workOrderKeys.detail(venueId, ficha.id)
+      await qc.cancelQueries({ queryKey })
+      qc.setQueryData(queryKey, ficha)
+      marcarViejas(qc, { queryKey: workOrderKeys.all(venueId), predicate: q => q.queryKey[2] !== 'detail' })
+    },
+    onError: () => marcarViejas(qc, { queryKey: workOrderKeys.all(venueId) }),
+  })
+}

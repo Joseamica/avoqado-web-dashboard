@@ -173,6 +173,7 @@ export const FloorPlanSettings = lazyWithRetry(() => import('@/pages/Settings/Fl
 export const ReceiptLayout = lazyWithRetry(() => import('@/pages/Settings/ReceiptLayout'))
 export const TenderTypes = lazyWithRetry(() => import('@/pages/Settings/TenderTypes'))
 export const ServiceCharges = lazyWithRetry(() => import('@/pages/Settings/ServiceCharges'))
+export const WorkOrderSettings = lazyWithRetry(() => import('@/pages/Settings/WorkOrderSettings'))
 export const AreaTickets = lazyWithRetry(() => import('@/pages/Settings/AreaTickets'))
 // Colas de sólo lectura de la ruta externa (§caja externa fase 1, Task 15) — vive en
 // su propia carpeta (no en Settings/) porque es trabajo operativo del día a día, no

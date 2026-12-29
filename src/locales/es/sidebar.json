@@ -54,7 +54,8 @@
     "back": "Ventas",
     "ecommerce": "E-commerce",
     "delivery": "Delivery",
-    "onlineOrdering": "Pedidos en línea"
+    "onlineOrdering": "Pedidos en línea",
+    "workOrders": "Encargos"
   },
   "growth": "Crecimiento",
   "paymentProviders": "Proveedores de pago",

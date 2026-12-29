@@ -9,6 +9,7 @@ import {
   Clock,
   Link2,
   Lock,
+  PencilRuler,
   Printer,
   Receipt,
   ScrollText,
@@ -27,6 +28,7 @@ import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useAccess } from '@/hooks/use-access'
 import { useVenueTier } from '@/hooks/use-tier-feature-access'
 import { useWhiteLabelConfig } from '@/hooks/useWhiteLabelConfig'
+import { useEncargosEnElMenu } from '@/hooks/use-work-orders'
 import { cn } from '@/lib/utils'
 import { verTarjetasEnAjustes } from '@/pages/GiftCards/vista'
 import { usePestanasDeFacturacion } from '@/pages/Settings/Billing/pestanasDeFacturacion'
@@ -59,12 +61,13 @@ function HubNavLink({ item }: { item: HubItem }) {
 
 export default function SettingsLayout() {
   const { t } = useTranslation('settings')
-  const { fullBasePath } = useCurrentVenue()
+  const { fullBasePath, venueId } = useCurrentVenue()
   const navigate = useNavigate()
   const { can, role, isWhiteLabelEnabled, canFeature } = useAccess()
   const { hasFeatureAccess } = useVenueTier()
   // La entrada de tarjetas sigue la MISMA señal de marca blanca que el menú lateral (el módulo de la sede), no la de `/access` (lote ⭐).
   const { isWhiteLabelEnabled: menuEnMarcaBlanca } = useWhiteLabelConfig()
+  const { ofrecidos: encargosOfrecidos } = useEncargosEnElMenu(venueId ?? undefined)
 
   const isAdmin = ADMIN_ROLES.includes(role ?? '')
   const { pestanas: pestanasDeFacturacion } = usePestanasDeFacturacion()
@@ -139,6 +142,10 @@ export default function SettingsLayout() {
                 premiumLocked: !hasFeatureAccess('TABLE_SERVICE'),
               },
             ]
+          : []),
+        // Apagada también sale: aquí se prende. Lo que decide es si el SERVIDOR la ofrece.
+        ...(encargosOfrecidos && !menuEnMarcaBlanca && can('work-orders:configure')
+          ? [{ to: 'work-orders', label: t('hub.items.workOrders'), icon: PencilRuler, dataTour: 'settings-nav-work-orders' }]
           : []),
         ...(can('receipt-layout:read')
           ? [{ to: 'receipt-layout', label: t('hub.items.receiptLayout'), icon: Receipt, dataTour: 'settings-nav-receipt-layout' }]

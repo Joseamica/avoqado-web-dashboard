@@ -1,0 +1,114 @@
+{
+  "unavailable": {
+    "title": "Esta página no está disponible",
+    "description": "Puede que la dirección haya cambiado. Vuelve a Configuración para seguir.",
+    "loadError": "No pudimos abrirla. Revisa tu conexión y vuelve a intentarlo."
+  },
+  "settings": {
+    "title": "Encargos",
+    "description": "Para lo que haces a la medida: mandas la cotización, tu cliente la aprueba desde una liga y sigues cada pieza por etapas hasta que está lista.",
+    "loading": "Cargando…",
+    "enabled": {
+      "label": "Usar Encargos en esta sucursal",
+      "on": "Sale en el menú, dentro de Ventas.",
+      "off": "Apagada no sale en el menú ni se crean encargos.",
+      "offWithLive": "Te quedan encargos sin terminar: el menú los sigue mostrando, pero ya no se crean nuevos."
+    },
+    "template": {
+      "title": "Plantilla",
+      "description": "Un punto de partida para tus etapas y los datos que pides. Después cambias lo que quieras.",
+      "options": {
+        "general": "General",
+        "jewelry": "Joyería",
+        "bakery": "Pastelería",
+        "auto": "Taller de autos"
+      },
+      "confirmTitle": "¿Cambiar etapas y datos por los de «{{name}}»?",
+      "confirmDescription": "También cambia cómo le llamas a cada pieza. Nada se guarda hasta que toques «Guardar».",
+      "confirmPieces_one": "Hay {{count}} pieza en las etapas que se quitan. Seguirá ahí hasta que la muevas.",
+      "confirmPieces_other": "Hay {{count}} piezas en las etapas que se quitan. Seguirán ahí hasta que las muevas.",
+      "confirm": "Cambiar"
+    },
+    "itemNoun": {
+      "label": "¿Cómo le llamas a cada pieza?",
+      "hint": "Así sale en tus encargos y en la liga de tu cliente. Por ejemplo: pieza, pastel, vehículo o traje.",
+      "required": "Escribe cómo le llamas a cada pieza."
+    },
+    "stages": {
+      "title": "Etapas",
+      "description": "Los pasos por los que pasa cada pieza, en orden. Al final siempre está «Listo».",
+      "name": "Etapa {{n}}",
+      "add": "Agregar etapa",
+      "full": "Puedes tener hasta {{max}} etapas.",
+      "required": "Escribe el nombre de la etapa.",
+      "repeated": "Hay dos etapas con el mismo nombre.",
+      "none": "Deja al menos una etapa.",
+      "removeTitle": "¿Quitar la etapa «{{name}}»?",
+      "removePieces_one": "Hay {{count}} pieza en esta etapa. Seguirá ahí hasta que la muevas.",
+      "removePieces_other": "Hay {{count}} piezas en esta etapa. Seguirán ahí hasta que las muevas."
+    },
+    "fields": {
+      "title": "Datos que pides",
+      "description": "Lo que anotas de cada pieza al cotizar. Prende los que quieras que tu cliente vea en su liga.",
+      "name": "Dato {{n}}",
+      "visible": "Lo ve tu cliente",
+      "visibleLabel": "Tu cliente ve «{{name}}»",
+      "add": "Agregar dato",
+      "full": "Puedes pedir hasta {{max}} datos.",
+      "required": "Escribe el nombre del dato."
+    },
+    "quote": {
+      "title": "Cotización",
+      "description": "Con esto empieza cada cotización nueva. Ahí lo puedes cambiar.",
+      "deposit": "Anticipo (%)",
+      "depositHint": "Lo que le pides a tu cliente para empezar, sobre el total.",
+      "markup": "Ganancia (%)",
+      "markupHint": "Sobre lo que te cuesta: con 30, lo que te cuesta $100 se cotiza en $130 más IVA. Tu cliente no la ve.",
+      "validity": "Vigencia (días)",
+      "validityHint": "Pasados esos días tu cliente ya no la puede aprobar, hasta que la renueves.",
+      "tax": "IVA",
+      "taxOptions": {
+        "IVA_16": "16 %",
+        "IVA_8": "8 % (frontera)",
+        "IVA_0": "0 %",
+        "EXENTO": "Exento"
+      }
+    },
+    "customer": {
+      "title": "Lo que lee tu cliente",
+      "description": "Sale en la liga de cada encargo.",
+      "terms": "Condiciones",
+      "termsHint": "Las lee antes de aprobar. Por ejemplo: qué pasa si cancela o si no recoge.",
+      "howToPay": "Cómo pagar",
+      "howToPayHint": "Por ejemplo: a qué cuenta te transfiere y qué pone de concepto.",
+      "phone": "Teléfono de WhatsApp",
+      "phoneHint": "En la liga, «Pedir un cambio» le abre un chat contigo."
+    },
+    "invoice": {
+      "title": "Factura",
+      "description": "Las claves del SAT con las que se facturan tus encargos."
+    },
+    "errors": {
+      "tooLong": "Usa hasta {{max}} caracteres. Llevas {{n}}.",
+      "percent": "Escribe un número de 0 a {{max}}, con hasta 2 decimales.",
+      "days": "Escribe un número entero de 1 a {{max}}.",
+      "phone": "Escribe un teléfono de 10 dígitos."
+    },
+    "moveUp": "Subir «{{name}}»",
+    "moveDown": "Bajar «{{name}}»",
+    "remove": "Quitar «{{name}}»",
+    "confirmRemove": "Quitar",
+    "cancel": "Cancelar",
+    "unsaved": "Tienes cambios sin guardar.",
+    "save": "Guardar",
+    "saving": "Guardando…",
+    "saved": "Ajustes guardados",
+    "saveError": "No se guardó",
+    "unconfirmed": "No sabemos si se guardó",
+    "unconfirmedHint": "Revisa tu conexión y vuelve a abrir esta página antes de repetirlo.",
+    "staleRead": "No pudimos traer los últimos ajustes. Hasta que carguen no se puede guardar.",
+    "conflict": "Alguien más cambió estos ajustes. Recarga para ver lo último.",
+    "conflictHint": "Lo que escribiste no se guardó y se quita al recargar.",
+    "reload": "Recargar"
+  }
+}

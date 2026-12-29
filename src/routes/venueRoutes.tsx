@@ -123,6 +123,7 @@ import {
   VenueServiceCourses,
   TenderTypes,
   ServiceCharges,
+  WorkOrderSettings,
   AreaTickets,
   ExternalSettlements,
   SalesByItem,
@@ -1007,6 +1008,12 @@ export function createVenueRoutes(): RouteObject[] {
           path: 'service-charges',
           element: <PermissionProtectedRoute permission="service-charges:read" />,
           children: [{ index: true, element: <ServiceCharges /> }],
+        },
+        // Encargos: mientras el SERVIDOR no la ofrezca, la página dice que no está disponible.
+        {
+          path: 'work-orders',
+          element: <PermissionProtectedRoute permission="work-orders:configure" />,
+          children: [{ index: true, element: <WorkOrderSettings /> }],
         },
         // Tarjetas de regalo — el switch canónico (apagado de fábrica), los términos y las reglas de venta. Por PERMISO y no
         // por rol: con giftCards:read se ve en sólo lectura; cambiar pide giftCards:manage (lo exige el server).

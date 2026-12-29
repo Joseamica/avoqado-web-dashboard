@@ -1,0 +1,524 @@
+// Configuración › Encargos. La página, el menú de Configuración, los hooks y el servicio son los de verdad; se fingen la sesión, los permisos
+// y la API, con respuestas del contrato. Textos reales de es/.
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import i18next from 'i18next'
+import { I18nextProvider, initReactI18next } from 'react-i18next'
+import { MemoryRouter } from 'react-router-dom'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import common from '@/locales/es/common.json'
+import settings from '@/locales/es/settings.json'
+import workOrders from '@/locales/es/workOrders.json'
+import { useEncargosEnElMenu, workOrderKeys } from '@/hooks/use-work-orders'
+import type { AjustesVista, Plantilla, RespuestaDeAjustes } from '@/types/workOrder'
+
+const URL = '/api/v1/dashboard/venues/v1/work-orders/settings'
+const api = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn() }))
+const toast = vi.hoisted(() => vi.fn())
+const h = vi.hoisted(() => ({ denied: '' as string, moduleWL: false }))
+vi.mock('@/api', () => ({ default: api }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
+vi.mock('@/hooks/use-access', () => ({
+  useAccess: () => ({
+    can: (p: string) => p !== h.denied,
+    role: 'OWNER',
+    isLoading: false,
+    isWhiteLabelEnabled: false,
+    canFeature: () => true,
+  }),
+}))
+vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', fullBasePath: '/venues/demo' }) }))
+vi.mock('@/hooks/use-tier-feature-access', () => ({
+  useVenueTier: () => ({ hasFeatureAccess: () => true }),
+  useTierFeatureAccess: () => ({ hasAccess: false }),
+}))
+vi.mock('@/hooks/useWhiteLabelConfig', () => ({ useWhiteLabelConfig: () => ({ isWhiteLabelEnabled: h.moduleWL }) }))
+vi.mock('@/pages/Settings/Billing/pestanasDeFacturacion', () => ({ usePestanasDeFacturacion: () => ({ pestanas: [] }) }))
+
+import SettingsLayout from '../SettingsLayout'
+import WorkOrderSettings from '../WorkOrderSettings'
+
+const privados = (...labels: string[]) => labels.map(label => ({ label, visibleToCustomer: false }))
+const presets: Plantilla[] = [
+  { key: 'general', itemNoun: 'pieza', stages: ['Por empezar', 'En proceso', 'Terminado'], fields: privados('Medidas', 'Color') },
+  {
+    key: 'jewelry',
+    itemNoun: 'pieza',
+    stages: ['Diseño', 'Material', 'En taller', 'Acabado'],
+    fields: privados('Talla', 'Metal', 'Piedra'),
+  },
+  { key: 'bakery', itemNoun: 'pastel', stages: ['Por hornear', 'Horneado', 'Decorado'], fields: privados('Personas', 'Sabor') },
+  { key: 'auto', itemNoun: 'vehículo', stages: ['Por revisar', 'En reparación', 'Prueba'], fields: privados('Placas') },
+]
+/** Como la contesta el SERVIDOR cuando nadie la ha guardado: sin etapas y con versión 0. */
+const DE_FABRICA: AjustesVista = {
+  configured: false,
+  enabled: false,
+  hasLive: false,
+  version: 0,
+  preset: 'general',
+  itemNoun: 'pieza',
+  depositPercent: 50,
+  markupPercent: 30,
+  validityDays: 7,
+  ivaTratamiento: 'IVA_16',
+  terms: null,
+  howToPay: null,
+  contactPhone: null,
+  satProductKey: null,
+  satUnitKey: null,
+  fields: [
+    { key: 'medidas', label: 'Medidas', visibleToCustomer: false },
+    { key: 'color', label: 'Color', visibleToCustomer: false },
+  ],
+  stages: [],
+  presets,
+}
+const GUARDADOS: AjustesVista = {
+  ...DE_FABRICA,
+  configured: true,
+  enabled: true,
+  version: 3,
+  terms: 'Sin cambios después de aprobar.',
+  contactPhone: '+525512345678',
+  satProductKey: '54101600',
+  satUnitKey: 'H87',
+  stages: [
+    { id: 'e1', name: 'Por empezar', position: 0, pieces: 0 },
+    { id: 'e2', name: 'En taller', position: 1, pieces: 3 },
+    { id: 'e3', name: 'Acabado', position: 2, pieces: 1 },
+  ],
+}
+const con = (cambio: Partial<AjustesVista> = {}, base = GUARDADOS): RespuestaDeAjustes => ({ available: true, ...base, ...cambio })
+
+const enElMenu = () => screen.getByTestId('en-el-menu').textContent
+function Menu() {
+  return <p data-testid="en-el-menu">{String(useEncargosEnElMenu('v1').enElMenu)}</p>
+}
+let cliente: QueryClient
+function pintar(ui = <WorkOrderSettings />) {
+  const i18n = i18next.createInstance()
+  void i18n.use(initReactI18next).init({
+    lng: 'es',
+    defaultNS: 'common',
+    interpolation: { escapeValue: false },
+    resources: { es: { common, settings, workOrders } },
+  })
+  cliente = new QueryClient({ defaultOptions: { queries: { retryDelay: 1 } } })
+  render(
+    <I18nextProvider i18n={i18n}>
+      <QueryClientProvider client={cliente}>
+        <MemoryRouter>
+          {ui}
+          <Menu />
+        </MemoryRouter>
+      </QueryClientProvider>
+    </I18nextProvider>,
+  )
+}
+async function abrir(respuesta: unknown = con()) {
+  api.get.mockResolvedValue({ data: respuesta })
+  pintar()
+  await screen.findByLabelText('Etapa 1')
+}
+const escribir = (etiqueta: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(etiqueta), { target: { value } })
+const boton = (name: string | RegExp) => screen.getByRole('button', { name })
+const guardar = () => fireEvent.click(boton(/^Guard/))
+const etapas = () => screen.getAllByLabelText(/^Etapa \d+$/).map(i => (i as HTMLInputElement).value)
+const datos = () => screen.queryAllByLabelText(/^Dato \d+$/).map(i => (i as HTMLInputElement).value)
+/** La página es larga: lo que explica por qué no se puede guardar va en la barra fija, junto al botón. */
+const barra = () => within(document.querySelector<HTMLElement>('[data-tour="work-orders-settings-bar"]')!)
+const loMandado = () => api.put.mock.lastCall![1]
+
+beforeEach(() => {
+  h.denied = ''
+  h.moduleWL = false
+  api.put.mockImplementation((_url: string, body: { enabled: boolean; expectedVersion: number }) =>
+    Promise.resolve({ data: con({ enabled: body.enabled, version: body.expectedVersion + 1 }) }),
+  )
+})
+
+describe('Configuración · la entrada «Encargos»', () => {
+  const entrada = () => document.querySelector('[data-tour="settings-nav-work-orders"]')
+  async function hub(respuesta: () => Promise<unknown>) {
+    api.get.mockImplementation(respuesta)
+    pintar(<SettingsLayout />)
+    if (h.denied !== 'work-orders:read') {
+      await waitFor(() => expect(cliente.getQueryState(workOrderKeys.settings('v1'))?.status).toMatch(/success|error/))
+    }
+  }
+
+  it.each([
+    ['escondida', () => Promise.resolve({ data: { available: false } })],
+    ['una respuesta vacía', () => Promise.resolve({ data: {} })],
+    ['el SERVIDOR caído', () => Promise.reject({ response: { status: 500 } })],
+  ])('%s: no sale, y lo demás sigue igual', async (_caso, respuesta) => {
+    await hub(respuesta)
+    expect(entrada()).toBeNull()
+    expect(document.querySelector('[data-tour="settings-nav-notifications"]')).not.toBeNull()
+  })
+
+  it('se ofrece: sale aunque esté apagada', async () => {
+    await hub(() => Promise.resolve({ data: con({}, DE_FABRICA) }))
+    await waitFor(() => expect(entrada()).toHaveTextContent('Encargos'))
+  })
+
+  it.each(['work-orders:configure', 'work-orders:read'])('sin %s no sale', async permiso => {
+    h.denied = permiso
+    await hub(() => Promise.resolve({ data: con() }))
+    expect(entrada()).toBeNull()
+  })
+
+  it('en marca blanca no sale, igual que en el menú', async () => {
+    h.moduleWL = true
+    await hub(() => Promise.resolve({ data: con() }))
+    expect(entrada()).toBeNull()
+  })
+})
+
+describe('Configuración › Encargos', () => {
+  it('nunca configurada: explica qué es, trae las etapas de la plantilla y prenderla manda todo y la pone en el menú', async () => {
+    await abrir(con({}, DE_FABRICA))
+    expect(screen.getByText(workOrders.settings.description)).toBeInTheDocument()
+    expect(etapas()).toEqual(['Por empezar', 'En proceso', 'Terminado'])
+    expect(boton('Guardar')).toBeDisabled()
+    expect(enElMenu()).toBe('false')
+
+    fireEvent.click(screen.getByRole('switch', { name: 'Usar Encargos en esta sucursal' }))
+    guardar()
+    await waitFor(() => expect(enElMenu()).toBe('true'))
+    expect(api.put).toHaveBeenCalledWith(URL, {
+      enabled: true,
+      preset: 'general',
+      itemNoun: 'pieza',
+      depositPercent: 50,
+      markupPercent: 30,
+      validityDays: 7,
+      ivaTratamiento: 'IVA_16',
+      terms: null,
+      howToPay: null,
+      contactPhone: null,
+      satProductKey: null,
+      satUnitKey: null,
+      fields: [
+        { key: 'medidas', label: 'Medidas', visibleToCustomer: false },
+        { key: 'color', label: 'Color', visibleToCustomer: false },
+      ],
+      stages: [{ name: 'Por empezar' }, { name: 'En proceso' }, { name: 'Terminado' }],
+      expectedVersion: 0,
+    })
+    expect(toast).toHaveBeenCalledWith({ title: workOrders.settings.saved })
+    await waitFor(() => expect(boton('Guardar')).toBeDisabled())
+  })
+
+  it('conserva lo que no se tocó (también las claves del SAT que este negocio no ve) y manda cada etapa con su id, en orden', async () => {
+    await abrir()
+    escribir('Anticipo (%)', '33.5')
+    escribir('Etapa 2', 'Taller')
+    fireEvent.click(boton('Subir «Taller»'))
+    fireEvent.click(boton('Agregar etapa'))
+    escribir('Etapa 4', '  Entrega  ')
+    fireEvent.click(boton('Agregar dato'))
+    escribir('Dato 3', 'Grabado')
+    fireEvent.click(screen.getByRole('switch', { name: 'Tu cliente ve «Grabado»' }))
+    guardar()
+    await waitFor(() => expect(api.put).toHaveBeenCalled())
+    expect(loMandado()).toMatchObject({
+      depositPercent: 33.5,
+      contactPhone: '+525512345678',
+      satProductKey: '54101600',
+      satUnitKey: 'H87',
+      expectedVersion: 3,
+      stages: [{ id: 'e2', name: 'Taller' }, { id: 'e1', name: 'Por empezar' }, { id: 'e3', name: 'Acabado' }, { name: 'Entrega' }],
+    })
+    expect(loMandado().fields[2]).toEqual({ label: 'Grabado', visibleToCustomer: true })
+  })
+
+  it('dos toques seguidos en «Guardar» mandan una sola petición, y mientras tanto no se edita', async () => {
+    let contestar: (r: unknown) => void
+    api.put.mockImplementation(() => new Promise(r => (contestar = r)))
+    await abrir()
+    escribir('Anticipo (%)', '40')
+    act(() => {
+      boton('Guardar').click()
+      boton('Guardar').click()
+    })
+    await waitFor(() => expect(boton('Guardando…')).toBeDisabled())
+    expect(screen.getByLabelText('Etapa 1')).toBeDisabled()
+    act(() => contestar({ data: con({ depositPercent: 40, version: 4 }) }))
+    await waitFor(() => expect(boton('Guardar')).toBeDisabled())
+    expect(api.put).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText(workOrders.settings.conflict)).not.toBeInTheDocument()
+  })
+
+  describe('alguien más los cambió', () => {
+    const AVISO = 'Alguien más cambió estos ajustes. Recarga para ver lo último.'
+    const choque = {
+      response: {
+        status: 409,
+        data: { code: 'WORK_ORDER_SETTINGS_CHANGED', message: 'Alguien más cambió esta configuración. Recarga la página.' },
+      },
+    }
+
+    it('409: deja lo escrito, lo dice con el texto del panel y «Recargar» trae lo último', async () => {
+      await abrir()
+      api.put.mockRejectedValue(choque)
+      api.get.mockResolvedValue({ data: con({ version: 4, depositPercent: 25 }) })
+      escribir('Condiciones', 'Lo que escribí')
+      guardar()
+      expect(await screen.findByText(AVISO)).toBeInTheDocument()
+      expect(barra().getByText(AVISO)).toBeInTheDocument()
+      expect(screen.getByLabelText('Condiciones')).toHaveValue('Lo que escribí')
+      expect(screen.getByLabelText('Anticipo (%)')).toHaveValue('50')
+      expect(boton('Guardar')).toBeDisabled()
+      expect(toast).not.toHaveBeenCalled()
+
+      fireEvent.click(boton('Recargar'))
+      await waitFor(() => expect(screen.getByLabelText('Anticipo (%)')).toHaveValue('25'))
+      expect(screen.getByLabelText('Condiciones')).toHaveValue('Sin cambios después de aprobar.')
+      expect(screen.queryByText(AVISO)).not.toBeInTheDocument()
+    })
+
+    it('una relectura no pisa lo escrito ni deja guardar encima de lo ajeno; sin nada escrito, sí se pone al día', async () => {
+      await abrir()
+      act(() => void cliente.setQueryData(workOrderKeys.settings('v1'), con({ version: 4, depositPercent: 25 })))
+      await waitFor(() => expect(screen.getByLabelText('Anticipo (%)')).toHaveValue('25'))
+      escribir('Condiciones', 'Lo que escribí')
+      act(() => void cliente.setQueryData(workOrderKeys.settings('v1'), con({ version: 5, depositPercent: 60 })))
+      expect(await screen.findByText(AVISO)).toBeInTheDocument()
+      expect(screen.getByLabelText('Condiciones')).toHaveValue('Lo que escribí')
+      expect(boton('Guardar')).toBeDisabled()
+    })
+  })
+
+  it('una lectura de antes que llega tarde ni regresa lo guardado ni manda su versión', async () => {
+    await abrir()
+    act(() => void cliente.setQueryData(workOrderKeys.settings('v1'), con({ version: 2, depositPercent: 10, enabled: false })))
+    await waitFor(() => expect(enElMenu()).toBe('false')) // ya llegó a la pantalla
+    expect(screen.getByLabelText('Anticipo (%)')).toHaveValue('50')
+    escribir('Anticipo (%)', '40')
+    guardar()
+    await waitFor(() => expect(loMandado()).toMatchObject({ expectedVersion: 3, depositPercent: 40 }))
+  })
+
+  it('un rechazo del SERVIDOR dice su motivo y deja lo escrito; sin respuesta no dice que falló', async () => {
+    await abrir()
+    escribir('Condiciones', 'Lo que escribí')
+    api.put.mockRejectedValueOnce({ response: { status: 400, data: { message: 'Uno de los datos ya no existe. Recarga la página.' } } })
+    guardar()
+    await waitFor(() =>
+      expect(toast).toHaveBeenLastCalledWith({
+        variant: 'destructive',
+        title: workOrders.settings.saveError,
+        description: 'Uno de los datos ya no existe. Recarga la página.',
+      }),
+    )
+    api.put.mockRejectedValueOnce(new Error('Network Error'))
+    guardar()
+    await waitFor(() => expect(toast).toHaveBeenLastCalledWith(expect.objectContaining({ title: workOrders.settings.unconfirmed })))
+    expect(screen.getByLabelText('Condiciones')).toHaveValue('Lo que escribí')
+  })
+
+  it('se perdió la respuesta pero sí se guardó: al releer queda guardado, sin culpar a alguien más', async () => {
+    await abrir()
+    fireEvent.click(boton('Agregar etapa'))
+    escribir('Etapa 4', ' Entrega ')
+    api.put.mockRejectedValue(new Error('Network Error'))
+    api.get.mockResolvedValue({
+      data: con({ version: 4, stages: [...GUARDADOS.stages, { id: 'e4', name: 'Entrega', position: 3, pieces: 0 }] }),
+    })
+    guardar()
+    await waitFor(() => expect(screen.getByLabelText('Etapa 4')).toHaveValue('Entrega'))
+    expect(screen.queryByText(workOrders.settings.conflict)).not.toBeInTheDocument()
+    expect(screen.queryByText(workOrders.settings.unsaved)).not.toBeInTheDocument()
+    expect(boton('Guardar')).toBeDisabled()
+  })
+
+  it('una lectura caída no deja guardar: avisa, conserva lo escrito y «Reintentar» lo destraba', async () => {
+    await abrir()
+    escribir('Anticipo (%)', '40')
+    expect(boton('Guardar')).toBeEnabled()
+    api.get.mockRejectedValue({ response: { status: 500 } })
+    await act(() => cliente.refetchQueries({ queryKey: workOrderKeys.settings('v1') }))
+    expect(await screen.findByText(workOrders.settings.staleRead)).toBeInTheDocument()
+    expect(barra().getByText(workOrders.settings.staleRead)).toBeInTheDocument()
+    expect(boton('Guardar')).toBeDisabled()
+    api.get.mockResolvedValue({ data: con() })
+    fireEvent.click(boton('Reintentar'))
+    await waitFor(() => expect(boton('Guardar')).toBeEnabled())
+    expect(screen.getByLabelText('Anticipo (%)')).toHaveValue('40')
+  })
+
+  describe('quitar una etapa', () => {
+    it('con piezas avisa cuántas y se puede uno arrepentir', async () => {
+      await abrir()
+      fireEvent.click(boton('Quitar «En taller»'))
+      const ventana = await screen.findByRole('alertdialog')
+      expect(ventana).toHaveTextContent('Hay 3 piezas en esta etapa. Seguirán ahí hasta que las muevas.')
+      fireEvent.click(within(ventana).getByRole('button', { name: 'Cancelar' }))
+      expect(etapas()).toEqual(['Por empezar', 'En taller', 'Acabado'])
+      fireEvent.click(boton('Quitar «En taller»'))
+      fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Quitar' }))
+      expect(etapas()).toEqual(['Por empezar', 'Acabado'])
+    })
+
+    it('con una sola pieza lo dice en singular; sin piezas no pregunta', async () => {
+      await abrir()
+      fireEvent.click(boton('Quitar «Por empezar»'))
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+      expect(etapas()).toEqual(['En taller', 'Acabado'])
+      fireEvent.click(boton('Quitar «Acabado»'))
+      expect(await screen.findByRole('alertdialog')).toHaveTextContent('Hay 1 pieza en esta etapa. Seguirá ahí hasta que la muevas.')
+    })
+  })
+
+  describe('plantilla', () => {
+    const elegir = (nombre: string) => fireEvent.click(screen.getByRole('radio', { name: nombre }))
+
+    it('sin nada propio la cambia de una vez', async () => {
+      await abrir(con({}, DE_FABRICA))
+      elegir('Pastelería')
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+      expect(etapas()).toEqual(['Por hornear', 'Horneado', 'Decorado'])
+      expect(datos()).toEqual(['Personas', 'Sabor'])
+      expect(screen.getByLabelText('¿Cómo le llamas a cada pieza?')).toHaveValue('pastel')
+    })
+
+    it('con algo ya escrito pregunta; «Cancelar» no toca nada y «Cambiar» dice cuántas piezas se quedan', async () => {
+      await abrir()
+      elegir('Pastelería')
+      let ventana = await screen.findByRole('alertdialog')
+      expect(ventana).toHaveTextContent('¿Cambiar etapas y datos por los de «Pastelería»?')
+      expect(ventana).toHaveTextContent('Hay 4 piezas en las etapas que se quitan. Seguirán ahí hasta que las muevas.')
+      fireEvent.click(within(ventana).getByRole('button', { name: 'Cancelar' }))
+      expect(etapas()).toEqual(['Por empezar', 'En taller', 'Acabado'])
+      expect(screen.getByRole('radio', { name: 'General' })).toBeChecked()
+
+      elegir('Pastelería')
+      ventana = await screen.findByRole('alertdialog')
+      fireEvent.click(within(ventana).getByRole('button', { name: 'Cambiar' }))
+      expect(etapas()).toEqual(['Por hornear', 'Horneado', 'Decorado'])
+      expect(api.put).not.toHaveBeenCalled()
+    })
+
+    it('nunca configurada pero con una etapa escrita, también pregunta', async () => {
+      await abrir(con({}, DE_FABRICA))
+      escribir('Etapa 1', 'La mía')
+      elegir('Joyería')
+      expect(await screen.findByRole('alertdialog')).toBeInTheDocument()
+      expect(etapas()[0]).toBe('La mía')
+    })
+
+    it('una etapa y un dato que ya existen con ese nombre siguen siendo los mismos', async () => {
+      await abrir(con({ fields: [{ key: 'metal', label: 'Metal', visibleToCustomer: true }] }))
+      elegir('Joyería')
+      const ventana = await screen.findByRole('alertdialog')
+      expect(ventana).not.toHaveTextContent('Hay 4 piezas')
+      fireEvent.click(within(ventana).getByRole('button', { name: 'Cambiar' }))
+      guardar()
+      await waitFor(() => expect(api.put).toHaveBeenCalled())
+      expect(loMandado().stages).toEqual([
+        { name: 'Diseño' },
+        { name: 'Material' },
+        { id: 'e2', name: 'En taller' },
+        { id: 'e3', name: 'Acabado' },
+      ])
+      expect(loMandado().fields).toEqual([
+        { label: 'Talla', visibleToCustomer: false },
+        { key: 'metal', label: 'Metal', visibleToCustomer: true },
+        { label: 'Piedra', visibleToCustomer: false },
+      ])
+    })
+  })
+
+  it('quien no ve costos no ve «Ganancia» ni la manda', async () => {
+    await abrir(con({ markupPercent: null }))
+    expect(screen.queryByText(/ganancia/i)).not.toBeInTheDocument()
+    escribir('Anticipo (%)', '40')
+    guardar()
+    await waitFor(() => expect(api.put).toHaveBeenCalled())
+    expect(loMandado()).not.toHaveProperty('markupPercent')
+  })
+
+  it('quien sí los ve la puede cambiar', async () => {
+    await abrir()
+    escribir('Ganancia (%)', '1000')
+    guardar()
+    await waitFor(() => expect(loMandado().markupPercent).toBe(1000))
+  })
+
+  it.each([
+    ['¿Cómo le llamas a cada pieza?', 'x'.repeat(41), 'Usa hasta 40 caracteres. Llevas 41.'],
+    ['Etapa 1', 'x'.repeat(61), 'Usa hasta 60 caracteres. Llevas 61.'],
+    ['Etapa 1', 'én TALLER', 'Hay dos etapas con el mismo nombre.'],
+    ['Dato 1', 'x'.repeat(61), 'Usa hasta 60 caracteres. Llevas 61.'],
+    ['Anticipo (%)', '100.01', 'Escribe un número de 0 a 100, con hasta 2 decimales.'],
+    ['Anticipo (%)', '12.345', 'Escribe un número de 0 a 100, con hasta 2 decimales.'],
+    ['Anticipo (%)', '-5', 'Escribe un número de 0 a 100, con hasta 2 decimales.'],
+    ['Ganancia (%)', '1000.5', 'Escribe un número de 0 a 1,000, con hasta 2 decimales.'],
+    ['Vigencia (días)', '366', 'Escribe un número entero de 1 a 365.'],
+    ['Vigencia (días)', '0', 'Escribe un número entero de 1 a 365.'],
+    ['Vigencia (días)', '2.5', 'Escribe un número entero de 1 a 365.'],
+    ['Condiciones', 'x'.repeat(3001), 'Usa hasta 3,000 caracteres. Llevas 3,001.'],
+    ['Cómo pagar', 'x'.repeat(2001), 'Usa hasta 2,000 caracteres. Llevas 2,001.'],
+    ['Teléfono de WhatsApp', '55123', 'Escribe un teléfono de 10 dígitos.'],
+  ])('«%s» con algo que no cabe lo dice junto al campo y no se manda', async (etiqueta, valor, texto) => {
+    await abrir()
+    escribir(etiqueta, valor)
+    expect(screen.getAllByRole('alert')[0]).toHaveTextContent(texto)
+    guardar()
+    expect(screen.getByLabelText(etiqueta)).toHaveFocus()
+    expect(api.put).not.toHaveBeenCalled()
+  })
+
+  it('lo que falta se dice al guardar, no mientras se borra', async () => {
+    await abrir()
+    for (const [etiqueta, texto] of [
+      ['¿Cómo le llamas a cada pieza?', 'Escribe cómo le llamas a cada pieza.'],
+      ['Etapa 1', 'Escribe el nombre de la etapa.'],
+      ['Dato 1', 'Escribe el nombre del dato.'],
+      ['Anticipo (%)', 'Escribe un número de 0 a 100, con hasta 2 decimales.'],
+    ] as const) {
+      const antes = (screen.getByLabelText(etiqueta) as HTMLInputElement).value
+      escribir(etiqueta, '')
+      if (etiqueta.startsWith('¿')) expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      guardar()
+      expect(screen.getByRole('alert')).toHaveTextContent(texto)
+      escribir(etiqueta, antes)
+    }
+    expect(api.put).not.toHaveBeenCalled()
+  })
+
+  it('prendida pide al menos una etapa; apagada y sin encargos vivos se guarda sin ninguna', async () => {
+    await abrir(con({ stages: [GUARDADOS.stages[0]] }))
+    fireEvent.click(boton('Quitar «Por empezar»'))
+    guardar()
+    expect(screen.getByRole('alert')).toHaveTextContent('Deja al menos una etapa.')
+    expect(api.put).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('switch', { name: 'Usar Encargos en esta sucursal' }))
+    guardar()
+    await waitFor(() => expect(loMandado()).toMatchObject({ enabled: false, stages: [] }))
+  })
+
+  it('hasta 10 etapas y 12 datos: al llegar, ya no deja agregar y dice por qué', async () => {
+    const muchos = (n: number) => Array.from({ length: n }, (_, i) => i)
+    await abrir(
+      con({
+        stages: muchos(9).map(i => ({ id: `s${i}`, name: `Paso ${i}`, position: i, pieces: 0 })),
+        fields: muchos(11).map(i => ({ key: `k${i}`, label: `Cosa ${i}`, visibleToCustomer: false })),
+      }),
+    )
+    fireEvent.click(boton('Agregar etapa'))
+    fireEvent.click(boton('Agregar dato'))
+    expect(boton('Agregar etapa')).toBeDisabled()
+    expect(boton('Agregar dato')).toBeDisabled()
+    expect(screen.getByText('Puedes tener hasta 10 etapas.')).toBeInTheDocument()
+    expect(screen.getByText('Puedes pedir hasta 12 datos.')).toBeInTheDocument()
+  })
+
+  it('apagarla con encargos vivos dice que el menú los sigue mostrando', async () => {
+    await abrir(con({ hasLive: true }))
+    fireEvent.click(screen.getByRole('switch', { name: 'Usar Encargos en esta sucursal' }))
+    expect(screen.getByText(workOrders.settings.enabled.offWithLive)).toBeInTheDocument()
+  })
+})

@@ -175,6 +175,7 @@ const resolveVenueTitle = ({ sidebarT, commonT, menuT }: RouteTitleTranslators, 
     shifts: sidebarT('routes.shifts', { defaultValue: 'Shifts' }),
     payments: sidebarT('salesMenu.transactions', { defaultValue: 'Transactions' }),
     orders: sidebarT('salesMenu.orders', { defaultValue: 'Orders' }),
+    'work-orders': sidebarT('salesMenu.workOrders', { defaultValue: 'Custom orders' }),
     analytics: sidebarT('analytics', { defaultValue: 'Analytics' }),
     'available-balance': sidebarT('availableBalance', { defaultValue: 'Available Balance' }),
     edit: sidebarT('routes.editvenue', { defaultValue: 'Edit Venue' }),
@@ -252,6 +253,10 @@ const resolveVenueTitle = ({ sidebarT, commonT, menuT }: RouteTitleTranslators, 
   if (section === 'settings') {
     if (subsection === 'gift-cards') {
       return sidebarT('customersMenu.giftCards', { defaultValue: 'Gift cards' })
+    }
+
+    if (subsection === 'work-orders') {
+      return sidebarT('salesMenu.workOrders', { defaultValue: 'Custom orders' })
     }
 
     if (subsection === 'role-permissions') {

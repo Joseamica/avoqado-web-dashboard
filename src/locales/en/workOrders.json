@@ -1,0 +1,114 @@
+{
+  "unavailable": {
+    "title": "This page isn't available",
+    "description": "The address may have changed. Go back to Settings to continue.",
+    "loadError": "We couldn't open it. Check your connection and try again."
+  },
+  "settings": {
+    "title": "Custom orders",
+    "description": "For what you make to order: you send the quote, your customer approves it from a link, and you follow each piece through its stages until it's ready.",
+    "loading": "Loading…",
+    "enabled": {
+      "label": "Use custom orders at this location",
+      "on": "It shows in the menu, under Sales.",
+      "off": "While it's off, it doesn't show in the menu and no custom orders can be created.",
+      "offWithLive": "You still have unfinished custom orders: the menu keeps showing them, but no new ones can be created."
+    },
+    "template": {
+      "title": "Template",
+      "description": "A starting point for your stages and the details you ask for. You can change anything afterwards.",
+      "options": {
+        "general": "General",
+        "jewelry": "Jewelry",
+        "bakery": "Bakery",
+        "auto": "Auto shop"
+      },
+      "confirmTitle": "Replace your stages and details with those from “{{name}}”?",
+      "confirmDescription": "It also changes what you call each piece. Nothing is saved until you tap “Save”.",
+      "confirmPieces_one": "There is {{count}} piece in the stages being removed. It will stay there until you move it.",
+      "confirmPieces_other": "There are {{count}} pieces in the stages being removed. They will stay there until you move them.",
+      "confirm": "Replace"
+    },
+    "itemNoun": {
+      "label": "What do you call each piece?",
+      "hint": "This is how it shows in your custom orders and in your customer's link. For example: piece, cake, vehicle or suit.",
+      "required": "Write what you call each piece."
+    },
+    "stages": {
+      "title": "Stages",
+      "description": "The steps each piece goes through, in order. “Ready” is always the last one.",
+      "name": "Stage {{n}}",
+      "add": "Add stage",
+      "full": "You can have up to {{max}} stages.",
+      "required": "Write the stage name.",
+      "repeated": "Two stages have the same name.",
+      "none": "Keep at least one stage.",
+      "removeTitle": "Remove the stage “{{name}}”?",
+      "removePieces_one": "There is {{count}} piece in this stage. It will stay there until you move it.",
+      "removePieces_other": "There are {{count}} pieces in this stage. They will stay there until you move them."
+    },
+    "fields": {
+      "title": "Details you ask for",
+      "description": "What you write down about each piece when you quote. Turn on the ones you want your customer to see in the link.",
+      "name": "Detail {{n}}",
+      "visible": "Your customer sees it",
+      "visibleLabel": "Your customer sees “{{name}}”",
+      "add": "Add detail",
+      "full": "You can ask for up to {{max}} details.",
+      "required": "Write the name of the detail."
+    },
+    "quote": {
+      "title": "Quote",
+      "description": "Every new quote starts with this. You can change it there.",
+      "deposit": "Deposit (%)",
+      "depositHint": "What you ask your customer for to get started, based on the total.",
+      "markup": "Markup (%)",
+      "markupHint": "On top of your cost: with 30, something that costs you $100 is quoted at $130 plus VAT. Your customer doesn't see it.",
+      "validity": "Valid for (days)",
+      "validityHint": "After that many days your customer can no longer approve it, until you renew it.",
+      "tax": "VAT",
+      "taxOptions": {
+        "IVA_16": "16%",
+        "IVA_8": "8% (border region)",
+        "IVA_0": "0%",
+        "EXENTO": "Exempt"
+      }
+    },
+    "customer": {
+      "title": "What your customer reads",
+      "description": "It shows in the link of every custom order.",
+      "terms": "Terms",
+      "termsHint": "Read before approving. For example: what happens if they cancel or don't pick up.",
+      "howToPay": "How to pay",
+      "howToPayHint": "For example: which account to transfer to and what to write as the reference.",
+      "phone": "WhatsApp phone",
+      "phoneHint": "In the link, asking for a change opens a chat with you."
+    },
+    "invoice": {
+      "title": "Invoice",
+      "description": "The SAT codes used to invoice your custom orders."
+    },
+    "errors": {
+      "tooLong": "Use up to {{max}} characters. You have {{n}}.",
+      "percent": "Write a number from 0 to {{max}}, with up to 2 decimals.",
+      "days": "Write a whole number from 1 to {{max}}.",
+      "phone": "Write a 10-digit phone number."
+    },
+    "moveUp": "Move “{{name}}” up",
+    "moveDown": "Move “{{name}}” down",
+    "remove": "Remove “{{name}}”",
+    "confirmRemove": "Remove",
+    "cancel": "Cancel",
+    "unsaved": "You have unsaved changes.",
+    "save": "Save",
+    "saving": "Saving…",
+    "saved": "Settings saved",
+    "saveError": "It wasn't saved",
+    "unconfirmed": "We don't know if it was saved",
+    "unconfirmedHint": "Check your connection and open this page again before repeating it.",
+    "staleRead": "We couldn't load the latest settings. You can't save until they load.",
+    "conflict": "Someone else changed these settings. Reload to see the latest.",
+    "conflictHint": "What you typed wasn't saved and will be removed when you reload.",
+    "reload": "Reload"
+  }
+}
