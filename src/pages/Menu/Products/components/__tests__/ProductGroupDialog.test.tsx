@@ -198,6 +198,7 @@ describe('ProductGroupDialog', () => {
     expect(await screen.findByText('Cambió la cuenta en este navegador.')).toBeInTheDocument()
     expect(menu.updateProduct).toHaveBeenCalledTimes(1)
     expect(screen.getAllByLabelText('variantesTabla.precio')[1]).toHaveValue(249)
+    expect(avisos.toast).not.toHaveBeenCalled() // el del panel ya dijo que no se sabe; «no se guardó» sería falso
   })
 
   it('🔴 si la relectura tarda, el motivo del renglón que falló se ve de una vez (hz:fefe1a4f:D4, Codex código r9 #5)', async () => {

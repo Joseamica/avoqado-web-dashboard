@@ -97,7 +97,7 @@ export function GroupVariantsTable({
           // El catálogo maestro ya mostró su aviso: se detiene aquí y NO se felicita (Codex R2).
           if (handleMasterCatalogError(error)) return { nuevasFallas, guardadas, detenido: true }
           nuevasFallas[v.id] = mensaje(error)
-          if (cambioLaCuenta(error)) break
+          if (cambioLaCuenta(error)) return { nuevasFallas, guardadas, detenido: true } // ya lo dijo el aviso del panel
         }
       }
       return { nuevasFallas, guardadas, detenido: false }
