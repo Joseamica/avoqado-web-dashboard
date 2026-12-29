@@ -277,7 +277,9 @@
       "CFDI": "CFDI",
       "COGS": "Cost",
       "ADJUSTMENT": "Adjustment",
-      "OPENING": "Opening"
+      "OPENING": "Opening",
+      "EXPENSE": "Expense",
+      "DEPRECIATION": "Fixed asset"
     },
     "disclosureBalance": "Every entry balances by design: total debits always equal total credits (double-entry).",
     "disclosureAuto": "Use \"Generate entries\" to have the system create the postings on its own, from your payments, using your accounting setup. It is idempotent: re-generating never duplicates.",
@@ -380,12 +382,16 @@
     "ivaRetenidoTerceros": "VAT withheld from suppliers (to remit)",
     "ivaRetenidoTercerosHint": "The VAT YOU withheld from suppliers; remitted SEPARATELY, it does not reduce the VAT you owe.",
     "retencionesHint": "VAT a client may have withheld from you on sales (not captured yet).",
+    "diotProviders_one": "{{count}} supplier",
     "diotProviders": "{{count}} suppliers",
     "diotEmpty": "No paid expenses this period. Register your supplier CFDIs in the inbox and mark them paid.",
     "diotProvider": "Supplier",
     "diotTipo": "Party",
     "diotIvaAcred": "Creditable VAT",
     "diotTotal": "Total creditable VAT",
+    "diotIvaNoAcred": "Non-creditable VAT",
+    "diotTotalNoAcred": "Total non-creditable VAT",
+    "diotNoAcredHint": "You paid it, but it does not reduce the VAT you owe; for example, a cash payment over $2,000. It still goes in your DIOT.",
     "diotMismatch": "⚠ DIOT VAT does not match the cash-basis VAT; check the per-rate breakdown."
   },
   "payLaterAging": {

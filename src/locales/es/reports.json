@@ -277,7 +277,9 @@
       "CFDI": "CFDI",
       "COGS": "Costo",
       "ADJUSTMENT": "Ajuste",
-      "OPENING": "Apertura"
+      "OPENING": "Apertura",
+      "EXPENSE": "Gasto",
+      "DEPRECIATION": "Activo fijo"
     },
     "disclosureBalance": "Toda póliza cuadra por diseño: la suma de cargos siempre es igual a la suma de abonos (doble partida).",
     "disclosureAuto": "Usa \"Generar pólizas\" para que el sistema cree los asientos solo, desde tus pagos, usando tu configuración contable. Es idempotente: re-generar no duplica.",
@@ -380,12 +382,16 @@
     "ivaRetenidoTerceros": "IVA retenido a proveedores (a enterar)",
     "ivaRetenidoTercerosHint": "El IVA que TÚ retuviste a proveedores; se entera APARTE, no resta a tu IVA a cargo.",
     "retencionesHint": "Retención de IVA que un cliente te haya hecho en ventas (aún no capturado).",
+    "diotProviders_one": "{{count}} proveedor",
     "diotProviders": "{{count}} proveedores",
     "diotEmpty": "Sin gastos pagados este periodo. Registra tus CFDIs de proveedores en el Buzón y márcalos pagados.",
     "diotProvider": "Proveedor",
     "diotTipo": "Tercero",
     "diotIvaAcred": "IVA acreditable",
     "diotTotal": "Total IVA acreditable",
+    "diotIvaNoAcred": "IVA no acreditable",
+    "diotTotalNoAcred": "Total IVA no acreditable",
+    "diotNoAcredHint": "Lo pagaste, pero no lo restas del IVA que debes; por ejemplo, un pago en efectivo de más de $2,000. También va en tu DIOT.",
     "diotMismatch": "⚠ El IVA de la DIOT no cuadra con el IVA-flujo; revisa el desglose por tasa."
   },
   "payLaterAging": {
