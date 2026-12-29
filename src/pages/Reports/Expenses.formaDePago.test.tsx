@@ -144,6 +144,15 @@ describe('Registrar gasto · con qué se pagó', () => {
 describe('Marcar pagado · con qué se pagó', () => {
   const confirmar = () => screen.getByRole('button', { name: 'Confirmar pago' })
 
+  it.each([
+    ['🔴 si su IVA no se acredita, no lo promete (hz:f2a864fc:D2, Codex código r3 #2)', { ivaAcreditable: false }, 'El IVA de este gasto no se acredita.'],
+    ['si se acredita, dice en qué mes', {}, 'la parte que le hayas retenido, en el siguiente.'],
+  ])('%s', async (_caso, cambios, texto) => {
+    const user = await abrir([{ ...GASTO, ...cambios }])
+    await user.click(screen.getByRole('button', { name: 'Marcar pagado' }))
+    expect(screen.getByText(/^Registra el pago a Taller Ruiz\./)).toHaveTextContent(texto)
+  })
+
   it('pregunta con qué, avisa si ya no es deducible y lo manda', async () => {
     vi.mocked(api.post).mockResolvedValue({ data: { marked: true, missingMappings: [], deducible: false } })
     const user = await abrir([GASTO])

@@ -313,7 +313,7 @@ function MarkPaidDialog({ expense, pending, onClose, onConfirm }: { expense: Exp
           <DialogTitle>{t('expenses.markPaidTitle')}</DialogTitle>
         </DialogHeader>
         <div className="space-y-3">
-          <p className="text-sm text-muted-foreground">{t('expenses.markPaidBody', { name: expense.proveedorNombre })}</p>
+          <p className="text-sm text-muted-foreground">{t(expense.deducible && expense.ivaAcreditable ? 'expenses.markPaidBody' : 'expenses.markPaidBodySinIva', { name: expense.proveedorNombre })}</p>
           <div className="space-y-1">
             <Label htmlFor="pay-date">{t('expenses.markPaidDate')}</Label>
             <Input id="pay-date" type="date" value={fechaPago} onChange={e => setFechaPago(e.target.value)} className="h-11" />
