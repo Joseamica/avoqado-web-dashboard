@@ -370,7 +370,7 @@
     "ivaAcreditableHint": "VAT from your supplier CFDIs PAID this month (cash-basis). Reduces the VAT you owe.",
     "retenidoMesAnterior": "Includes {{importe}} you withheld from suppliers last month; it counts if you already paid it to the SAT, by the 17th of this month at the latest.",
     "retenidoPorAcreditar": "The {{importe}} you withheld from them this month is subtracted next month, once you have paid it to the SAT.",
-    "diotRetenido": "This total has all the VAT from your invoices. In “Cash-basis VAT”, what you withheld is subtracted one month later, so the two may differ.",
+    "diotRetenido": "This total, like your journal, has all the VAT from your invoices. In “Cash-basis VAT”, what you withheld is subtracted one month later, so the two may differ.",
     "sinCapturar": "Not entered",
     "retenciones": "VAT withholdings",
     "ivaAPagar": "VAT to pay (preliminary)",
