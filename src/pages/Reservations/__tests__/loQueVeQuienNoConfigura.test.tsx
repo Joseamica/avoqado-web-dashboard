@@ -13,6 +13,7 @@ import { GoogleCalendarConnectionCard } from '@/pages/GoogleCalendar/components/
 import CustomerForm from '@/pages/Customers/components/CustomerForm'
 import { GoogleCalendarDeadLetterBanner } from '../components/GoogleCalendarDeadLetterBanner'
 import { GoogleCalendarBusyBlock } from '../components/GoogleCalendarBusyBlock'
+import { CreateClassSessionDialog } from '../components/CreateClassSessionDialog'
 import OnlineBookingPage from '../OnlineBookingPage'
 import ReservationBranding from '../ReservationBranding'
 import { SETTINGS_PATH, renderSettings, savedSettings } from './reservationSettingsHarness'
@@ -43,7 +44,12 @@ vi.mock('@/hooks/use-access', () => {
 })
 vi.mock('@/utils/datetime', async original => ({
   ...(await original<object>()),
-  useVenueDateTime: () => ({ formatDateTime: () => '', formatDate: () => '', venueTimezone: 'America/Mexico_City' }),
+  useVenueDateTime: () => ({
+    formatDateTime: () => '',
+    formatDate: () => '',
+    formatDateISO: () => '2030-01-15',
+    venueTimezone: 'America/Mexico_City',
+  }),
 }))
 vi.mock('@/services/reservation.service', () => ({ default: { getSettings: vi.fn(), updateSettings: vi.fn() } }))
 vi.mock('../../PaymentLinks/fonts-eager', () => ({}))
@@ -66,6 +72,8 @@ vi.mock('@/services/googleCalendar.service', () => ({
     ),
   },
 }))
+vi.mock('@/services/team.service', () => ({ teamService: { getTeamMembers: async () => ({ data: [] }) } }))
+vi.mock('@/pages/Menu/Services/ServiceFormDialog', () => ({ ServiceFormDialog: () => null }))
 vi.mock('../components/EditBrandIdentityModal', () => ({ EditBrandIdentityModal: () => null }))
 vi.mock('../components/ReservationStaffConfiguration', () => ({ ReservationStaffConfiguration: () => <p>PROFESIONISTAS</p> }))
 vi.setConfig({ testTimeout: 20_000 })
@@ -172,6 +180,18 @@ describe('Google Calendar', () => {
   })
 })
 
+describe('Crear clase desde el calendario', () => {
+  it.each([
+    [['inventory:update'], 'classSession.noClassAskManager', false],
+    [[], 'classSession.noClassProducts', true],
+  ])('🔴 sin %j y sin clases dadas de alta: sale «%s»; el botón para crearla: %s', async (sin, texto, boton) => {
+    m.sin = sin
+    pintar(<CreateClassSessionDialog open onOpenChange={() => {}} />)
+    expect(await screen.findByText(texto)).toBeInTheDocument()
+    expect(screen.queryByText('classSession.createClass') !== null).toBe(boton)
+  })
+})
+
 describe('Crear cliente desde una cita', () => {
   const forma = () => pintar(<CustomerForm venueId="v1" groups={[]} onSuccess={() => {}} />)
 
@@ -180,6 +200,12 @@ describe('Crear cliente desde una cita', () => {
     forma()
     expect(screen.queryByText('form.fields.group')).toBeNull()
     expect(screen.queryByText('groups.form.createTitle')).toBeNull()
+  })
+
+  it('🔴 quien puede crearlos conserva el campo aunque no vea los que hay (Codex r4)', () => {
+    m.sin = ['customer-groups:read']
+    forma()
+    expect(screen.getByText('form.fields.group')).toBeInTheDocument()
   })
 
   it('quien ve los grupos los sigue eligiendo; crear uno pide su permiso', () => {

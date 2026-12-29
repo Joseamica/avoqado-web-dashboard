@@ -16,6 +16,7 @@ import type { Reservation } from '@/types/reservation'
 const red = vi.hoisted(() => ({
   t: {} as Record<string, unknown>,
   permisos: [] as string[],
+  puesto: 'OWNER',
   reserva: {} as Record<string, unknown>,
   giro: '',
   abierto: true,
@@ -37,7 +38,7 @@ vi.mock('../../pedirAnticipo', () => ({
 }))
 vi.mock('@/services/classSession.service', () => ({ default: {} }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
-vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => red.permisos.includes(p) }) }))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => red.permisos.includes(p), role: red.puesto }) }))
 vi.mock('@/hooks/use-current-venue', () => ({
   useCurrentVenue: () => ({ venueId: 'v1', fullBasePath: '/venues/mi-negocio', venue: { type: red.giro } }),
 }))
@@ -148,6 +149,15 @@ describe('Anticipo — antes de pedirlo', () => {
       )
     },
   )
+
+  it.each(['CASHIER', 'MANAGER'])('🔴 %s lee el motivo pero no una liga que lo regresa al inicio (hz:0e9fdf20:D25)', async puesto => {
+    red.puesto = puesto
+    const motivo = 'Este negocio todavía no recibe pagos por internet.'
+    await abrirFicha(cita({ depositRequestable: { ok: false, motivo, code: 'DEPOSIT_ONLINE_CHARGES_REQUIRED', max: null } }))
+    red.puesto = 'OWNER'
+    expect(screen.getByText(motivo)).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'Conectar cobros en línea' })).toBeNull()
+  })
 
   it('otro motivo: se enseña tal cual, sin la liga a los cobros', async () => {
     const motivo = 'Agrega un servicio con precio: esto no tiene que ver con tus cobros en línea.'

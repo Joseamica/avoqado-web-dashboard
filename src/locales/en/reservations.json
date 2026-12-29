@@ -142,6 +142,7 @@
       "new": "New guest"
     },
     "noServicesAvailable": "No services created. You can create one in Menu Maker.",
+    "noServicesAskManager": "No services created. Ask your manager to add the first one.",
     "noTablesAvailable": "No tables available for this time",
     "selectService": "Select service",
     "addService": "Add service",
@@ -440,6 +441,7 @@
     "newSession": "New class",
     "createSuccess": "Class scheduled successfully",
     "noClassProducts": "No classes created. Create a product of type \"Class\" first.",
+    "noClassAskManager": "No classes created. Ask your manager to add the first one.",
     "fields": {
       "className": "Class name",
       "classPlaceholder": "Select a class",

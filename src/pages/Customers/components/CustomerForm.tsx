@@ -285,8 +285,8 @@ export default function CustomerForm({ venueId, customer, groups, onSuccess }: C
 				)}
 			</div>
 
-			{/* Quien no puede ver los grupos leería «Sin grupo» aunque existan. */}
-			<PermissionGate permission="customer-groups:read">
+			{/* Quien no puede ver los grupos leería «Sin grupo» aunque existan; quien puede crearlos sí conserva el campo. */}
+			<PermissionGate permissions={['customer-groups:read', 'customer-groups:create']}>
 				<div className="space-y-2">
 					<Label htmlFor="customerGroupId">{t('form.fields.group')}</Label>
 					<Select

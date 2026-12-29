@@ -143,6 +143,7 @@
       "new": "Nuevo invitado"
     },
     "noServicesAvailable": "No hay servicios creados. Puedes crear uno en Creador de menú.",
+    "noServicesAskManager": "No hay servicios creados. Pídele a tu gerente que dé de alta el primero.",
     "noTablesAvailable": "Sin mesas disponibles para este horario",
     "selectService": "Seleccionar servicio",
     "addService": "Añadir servicio",
@@ -441,6 +442,7 @@
     "newSession": "Nueva clase",
     "createSuccess": "Clase agendada exitosamente",
     "noClassProducts": "No hay clases creadas. Crea un producto tipo \"Clase\" primero.",
+    "noClassAskManager": "No hay clases creadas. Pídele a tu gerente que dé de alta la primera.",
     "fields": {
       "className": "Nombre de la clase",
       "classPlaceholder": "Selecciona una clase",
