@@ -20,7 +20,7 @@ interface RecentMovementsSectionProps {
   unit?: string
 }
 
-export function RecentMovementsSection({ movements, isLoading, hasRecentMovements, unit = 'units' }: RecentMovementsSectionProps) {
+export function RecentMovementsSection({ movements, isLoading, hasRecentMovements, unit = '' }: RecentMovementsSectionProps) {
   const { t, i18n } = useTranslation('inventory')
   const { t: tCommon } = useTranslation('common')
   const { staffInfo } = useAuth()
