@@ -47,7 +47,7 @@ const FORMAS_DE_PAGO = ['01', '03', '28', '04', '02', '05']
 const PARTES = ['16', '8', '0', 'exento', 'noCausa'] as const
 type Parte = (typeof PARTES)[number]
 type TasaDeIva = Parte | 'varias'
-/** La DIOT va en pesos enteros: menos de un peso entre las partes y la compra es redondeo (de la factura o del tipo de cambio). */
+/** Una factura en dólares pasada a pesos se desvía centavos entre sus partes y la compra: se confirma. Un peso o más es una compra que falta. */
 const UN_PESO = 100
 
 const peso = (s: string) => Math.round((parseFloat(s) || 0) * 100)
@@ -385,8 +385,7 @@ function NewExpenseModal({ onClose }: { onClose: () => void }) {
     return gasolina ? peso(baseGasolina) : comprado
   }
   const porRepartir = comprado - PARTES.reduce((suma, parte) => suma + base(parte), 0)
-  const faltaRepartir = porRepartir >= UN_PESO
-  const repartioDeMas = porRepartir <= -UN_PESO
+  const malRepartido = Math.abs(porRepartir) >= UN_PESO
 
   // Cada tasa se redondea por separado, como en la factura.
   const [toca16, toca8] = [Math.round(base('16') * 0.16), Math.round(base('8') * 0.08)]
@@ -394,15 +393,16 @@ function NewExpenseModal({ onClose }: { onClose: () => void }) {
   // Con compras a las dos tasas, cuánto IVA fue a cada una sólo lo dice la factura: se copia, no se rellena.
   const lasDosTasas = base('16') > 0 && base('8') > 0
   const faltaIva8 = lasDosTasas && !iva8Escrito
-  const iva8 = lasDosTasas ? peso(iva8Escrito) : toca8
-  // El que ya copió cuenta en el total sugerido.
-  const ivaSugerido = toca16 + (faltaIva8 ? toca8 : iva8)
+  // El que ya copió manda en el total sugerido, aunque luego corrija la compra al 16 %.
+  const ivaSugerido = toca16 + (base('8') > 0 && iva8Escrito ? peso(iva8Escrito) : toca8)
   const iva = sinIva ? '0.00' : (ivaEscrito ?? (ivaSugerido ? (ivaSugerido / 100).toFixed(2) : ''))
+  const iva8 = lasDosTasas ? peso(iva8Escrito) : base('8') > 0 ? peso(iva) : 0
   // El total y cada tasa: un centavo en cada una pueden ser dos en el total, y al revés.
   const diferencias = [peso(iva) - ivaQueToca, iva8 - toca8, peso(iva) - iva8 - toca16]
-  const ivaNoCuadra = !faltaRepartir && !repartioDeMas && !faltaIva8 && diferencias.some(d => Math.abs(d) > 1)
-  // Un gasto guardado no se corrige: si el IVA no sale de lo comprado, lo confirma. Vale para estos importes; si cambian, se vuelve a pedir.
-  const loQueConfirma = [peso(iva), iva8, ...PARTES.map(base)].join()
+  const ivaNoCuadra = !malRepartido && !faltaIva8 && diferencias.some(d => Math.abs(d) > 1)
+  // Un gasto guardado no se corrige: si algo no cuadra con la factura, lo confirma. Vale para estos importes; si cambian, se vuelve a pedir.
+  const porConfirmar = ivaNoCuadra || (porRepartir !== 0 && !malRepartido && !faltaIva8)
+  const loQueConfirma = [comprado, peso(iva), iva8, ...PARTES.map(base)].join()
   const asiVieneEnLaFactura = ivaConfirmado === loQueConfirma
 
   const totalCents = peso(subtotal) - peso(descuento) + peso(iva) + peso(ieps) - peso(ivaRet) - peso(isrRet)
@@ -414,10 +414,9 @@ function NewExpenseModal({ onClose }: { onClose: () => void }) {
     totalCents > 0 &&
     (!yaPagado || !!formaPago) &&
     (!gasolina || peso(baseGasolina) > 0) &&
-    !faltaRepartir &&
-    !repartioDeMas &&
+    !malRepartido &&
     !faltaIva8 &&
-    (!ivaNoCuadra || asiVieneEnLaFactura) &&
+    (!porConfirmar || asiVieneEnLaFactura) &&
     !guardando
 
   const submit = () => {
@@ -432,7 +431,7 @@ function NewExpenseModal({ onClose }: { onClose: () => void }) {
         subtotalCents: peso(subtotal),
         ivaCents: peso(iva),
         ...(lasDosTasas && { iva8Cents: iva8 }),
-        ...(ivaNoCuadra && { ivaComoEnLaFactura: true }),
+        ...(porConfirmar && { ivaComoEnLaFactura: true }),
         iva16BaseCents: base('16'),
         iva8BaseCents: base('8'),
         iva0BaseCents: base('0'),
@@ -481,7 +480,8 @@ function NewExpenseModal({ onClose }: { onClose: () => void }) {
       }
     >
       <NoCerrarMientras guarda={guardando} />
-      <fieldset disabled={guardando} className="mx-auto min-w-0 max-w-2xl space-y-4 p-4">
+      {/* `inert`: una lista de Radix se abre con el ratón aunque el fieldset esté apagado (radix-ui/primitives#2417). */}
+      <fieldset disabled={guardando} {...(guardando ? { inert: '' } : {})} className="mx-auto min-w-0 max-w-2xl space-y-4 p-4">
         {/* Proveedor */}
         <div className="rounded-2xl border border-input bg-card p-4 space-y-3">
           <h3 className="text-sm font-semibold text-foreground">{t('expenses.modal.supplier')}</h3>
@@ -553,10 +553,10 @@ function NewExpenseModal({ onClose }: { onClose: () => void }) {
                 {PARTES.map(p => money(t(`expenses.modal.compra.${p}`), partes[p], v => setPartes(x => ({ ...x, [p]: v }))))}
                 {lasDosTasas && money(t('expenses.modal.iva8'), iva8Escrito, setIva8Escrito)}
               </div>
-              {faltaRepartir && (
+              {porRepartir > 0 && (
                 <p className="text-xs text-muted-foreground">{t('expenses.modal.faltaRepartir', { importe: Currency(porRepartir, true) })}</p>
               )}
-              {faltaIva8 && !faltaRepartir && <p className="text-xs text-muted-foreground">{t('expenses.modal.faltaIva8')}</p>}
+              {faltaIva8 && porRepartir <= 0 && <p className="text-xs text-muted-foreground">{t('expenses.modal.faltaIva8')}</p>}
             </div>
           )}
           {gasolina && (
@@ -565,16 +565,18 @@ function NewExpenseModal({ onClose }: { onClose: () => void }) {
               {money(t('expenses.modal.baseGasolina'), baseGasolina, setBaseGasolina)}
             </div>
           )}
-          {repartioDeMas && (
+          {porRepartir < 0 && (
             <p className="text-xs text-amber-600 dark:text-amber-400">{t('expenses.modal.repartioDeMas', { importe: Currency(-porRepartir, true) })}</p>
           )}
-          {ivaNoCuadra && (
+          {porConfirmar && (
             <div className="space-y-2">
-              <p className="text-xs text-amber-600 dark:text-amber-400">
-                {lasDosTasas
-                  ? t('expenses.modal.ivaNoCuadraDos', { al16: Currency(toca16, true), al8: Currency(toca8, true) })
-                  : t(tasa === 'varias' ? 'expenses.modal.ivaNoCuadraVarias' : 'expenses.modal.ivaNoCuadra', { tasa, importe: Currency(ivaQueToca, true) })}
-              </p>
+              {ivaNoCuadra && (
+                <p className="text-xs text-amber-600 dark:text-amber-400">
+                  {lasDosTasas
+                    ? t('expenses.modal.ivaNoCuadraDos', { al16: Currency(toca16, true), al8: Currency(toca8, true) })
+                    : t(tasa === 'varias' ? 'expenses.modal.ivaNoCuadraVarias' : 'expenses.modal.ivaNoCuadra', { tasa, importe: Currency(ivaQueToca, true) })}
+                </p>
+              )}
               <label className="flex items-center gap-2 text-sm text-foreground">
                 <input
                   type="checkbox"

@@ -234,13 +234,49 @@ describe('Registrar gasto · a qué tasa se compró', () => {
     expect(guardar()).toBeDisabled()
   })
 
-  it('una diferencia de menos de un peso en el reparto no estorba: la DIOT va en pesos', async () => {
+  it('🔴 si las partes no suman la compra por centavos (una factura en dólares), lo dice y pide confirmar', async () => {
     const user = await abrir('2000.20')
     await elegir(user, 'Tasa de IVA', 'Varias tasas')
     await user.type(campo('Compra al 16 %'), '1000.20')
     await user.type(campo('Compra al 0 %'), '1000.20')
-    expect(screen.queryByText(/de más/)).not.toBeInTheDocument()
+    expect(screen.getByText(/de más/)).toHaveTextContent('$0.20')
+    expect(guardar()).toBeDisabled()
+    await user.click(asiViene())
     expect(guardar()).toBeEnabled()
+    // Con otro subtotal, ya no es lo que confirmó.
+    await user.clear(campo('Subtotal'))
+    await user.type(campo('Subtotal'), '2000.10')
+    expect(asiViene()).not.toBeChecked()
+  })
+
+  it('🔴 borrar 50¢ de una compra no pasa por redondeo', async () => {
+    const user = await abrir('1724.21')
+    await elegir(user, 'Tasa de IVA', 'Varias tasas')
+    await user.type(campo('Compra al 16 %'), '1723.71')
+    expect(screen.getByText(/por repartir/)).toHaveTextContent('$0.50')
+    expect(guardar()).toBeDisabled()
+  })
+
+  it('🔴 si la compra al 16 % era al 0 %, no se pierde el IVA al 8 % que ya copió', async () => {
+    const user = await abrir('890')
+    await elegir(user, 'Tasa de IVA', 'Varias tasas')
+    await user.type(campo('Compra al 16 %'), '500')
+    await user.type(campo('Compra al 8 %'), '390')
+    await user.type(campo('IVA al 8 %'), '30')
+    await user.clear(campo('Compra al 16 %'))
+    await user.type(campo('Compra al 0 %'), '500')
+    expect(campo('IVA')).toHaveValue(30)
+    expect(screen.getByText('Con esas compras serían $31.20 de IVA.')).toBeInTheDocument()
+    expect(guardar()).toBeDisabled()
+  })
+
+  it('🔴 mientras guarda, nada de la ventana se puede tocar, tampoco las listas', async () => {
+    vi.mocked(api.post).mockReturnValue(new Promise(() => {}))
+    const user = await abrir('1000')
+    const campos = campo('Subtotal').closest('fieldset')
+    expect(campos).not.toHaveAttribute('inert')
+    await user.click(guardar())
+    await waitFor(() => expect(campos).toHaveAttribute('inert')) // una lista de Radix se abre con el ratón aunque el fieldset esté apagado
   })
 
   it('🔴 repartir de más tampoco deja guardar', async () => {
