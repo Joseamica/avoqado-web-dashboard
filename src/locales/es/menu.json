@@ -690,7 +690,8 @@
       },
       "soldByWeight": "Se vende por peso",
       "soldByWeightDesc": "El precio es por kilogramo; el punto de venta captura el peso con la báscula al cobrar.",
-      "pricePerKgHint": "Precio por kilogramo (kg)"
+      "pricePerKgHint": "Precio por kilogramo (kg)",
+      "tipoFijo": "A un servicio, una clase o un evento ya no se le puede cambiar el tipo. Si no es el correcto, crea otro producto."
     },
     "brand": {
       "label": "Marca",
@@ -960,7 +961,7 @@
     "convert": {
       "title": "Convertir a servicio",
       "description": "Elige el tipo de servicio al que quieres convertir este producto.",
-      "warning": "Al convertir, el seguimiento de inventario se desactivará. Los datos de ventas se conservan.",
+      "warning": "Al convertir, el seguimiento de inventario se desactivará. Los datos de ventas se conservan. Después ya no se le puede cambiar el tipo.",
       "confirm": "Convertir",
       "converting": "Convirtiendo...",
       "success": "Producto convertido a servicio",
