@@ -183,6 +183,8 @@ export default function ProductId() {
 
   const from = (location.state as any)?.from || '/'
   const listasGuardadas = useRef<{ allergens?: string[]; tags?: string[] }>({})
+  const cambioLaLista = (lista: 'allergens' | 'tags', valor?: string[]) =>
+    JSON.stringify(valor ?? []) !== JSON.stringify(listasGuardadas.current[lista] ?? [])
 
   const saveProduct = useMutation({
     mutationFn: async (formValues: any) => {
@@ -217,9 +219,7 @@ export default function ProductId() {
       }
       // Alérgenos y etiquetas (hz:2cf27d4c:D1): sólo la lista que cambió, completa; vacía = se quitan todos. Se compara con lo último
       // que esta ficha guardó o leyó: con `data`, reponer uno recién quitado no se mandaba si la recarga aún no llegaba.
-      for (const lista of ['allergens', 'tags'] as const)
-        if (JSON.stringify(formValues[lista] ?? []) !== JSON.stringify(listasGuardadas.current[lista] ?? []))
-          payload[lista] = formValues[lista]
+      for (const lista of ['allergens', 'tags'] as const) if (cambioLaLista(lista, formValues[lista])) payload[lista] = formValues[lista]
 
       // El costo por cantidad viaja si cambió. hz:7dc9092c:D19: al cambiar la forma de venta se pide de nuevo (pieza ↔ kilo), y
       // hz:fadcb147:D29: entonces viaja SIEMPRE, aunque sea el mismo número (sin él, el SERVIDOR vacía el costo viejo).
@@ -243,13 +243,6 @@ export default function ProductId() {
     },
     onSuccess: async (_data, formValues: any) => {
       listasGuardadas.current = formValues
-      // Y para el formulario: si no, volver a poner el que se acaba de quitar no prendía «Guardar» hasta que llegaba la recarga. Lo
-      // escrito mientras se guardaba se queda.
-      for (const lista of ['allergens', 'tags'] as const) {
-        const ahora = form.getValues(lista)
-        form.resetField(lista, { defaultValue: formValues[lista] ?? [] })
-        form.setValue(lista, ahora, { shouldDirty: true })
-      }
       toast({
         title: t('products.detail.toasts.saved'),
         description: t('products.detail.toasts.savedDesc'),
@@ -551,7 +544,10 @@ export default function ProductId() {
   }
 
   // Sólo cambió «Vender en»: el producto no se toca (ni se valida), sólo sus canales.
-  const soloCanales = venderEn.cambio && !form.formState.isDirty && !ivaCambio && !fotoPorGuardar
+  // `isDirty` compara con la ficha que se leyó: volver a poner el alérgeno recién quitado no contaba hasta que llegaba la recarga.
+  const porGuardar =
+    form.formState.isDirty || cambioLaLista('allergens', form.watch('allergens')) || cambioLaLista('tags', form.watch('tags'))
+  const soloCanales = venderEn.cambio && !porGuardar && !ivaCambio && !fotoPorGuardar
   async function guardarSoloCanales() {
     setGuardandoCanales(true)
     const quedo = await venderEn.aplicar(productId!, { ...venderEn.envio(), alta: false, soloCanales: true })
@@ -617,7 +613,7 @@ export default function ProductId() {
             variant="default"
             size="sm"
             disabled={
-              !(form.formState.isDirty || listaAMedias || ivaCambio || venderEn.cambio || fotoPorGuardar) ||
+              !(porGuardar || listaAMedias || ivaCambio || venderEn.cambio || fotoPorGuardar) ||
               saveProduct.isPending ||
               deleteImage.isPending || // una a la vez: si las respuestas se cruzan, la pantalla enseñaría otra foto
               guardandoCanales ||

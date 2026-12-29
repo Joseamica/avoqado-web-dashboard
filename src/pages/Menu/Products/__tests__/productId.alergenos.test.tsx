@@ -184,6 +184,26 @@ describe('ficha de producto: alérgenos y etiquetas', () => {
     expect(segundo).not.toHaveProperty('tags')
   })
 
+  it('🔴 precio mal escrito y un alérgeno en el mismo guardado: corregir el precio antes de la recarga sí se manda', async () => {
+    svc.getProduct.mockResolvedValueOnce(producto({ allergens: ['leche'], tags: [] }))
+    renderFicha()
+    await screen.findByText('leche')
+    svc.getProduct.mockReturnValue(new Promise(() => undefined))
+    let responde: (v: unknown) => void = () => undefined
+    svc.updateProduct.mockReturnValueOnce(new Promise(r => (responde = r)))
+    await userEvent.click(screen.getByRole('button', { name: 'products.listas.quitar:leche' }))
+    const precio = screen.getByDisplayValue('250')
+    await userEvent.type(precio, '0')
+    expect((await guardado()).price).toBe(2500)
+    await userEvent.type(precio, '{Backspace}') // lo corrige mientras dice «Guardando...»
+    responde({})
+    await waitFor(() => expect(guardarBtn()).toBeEnabled())
+    svc.updateProduct.mockClear()
+    const segundo = await guardado()
+    expect(segundo.price).toBe(250)
+    expect(segundo).not.toHaveProperty('allergens')
+  })
+
   it('🔴 lo escrito no se borra cuando llegan los modificadores, que llenaban la ficha otra vez', async () => {
     let llegan: (v: unknown[]) => void = () => undefined
     svc.getModifierGroups.mockReturnValue(new Promise(r => (llegan = r)))
