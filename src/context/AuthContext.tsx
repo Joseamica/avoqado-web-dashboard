@@ -154,6 +154,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     } else if (hadIdentifiedUserRef.current) {
       resetUser()
       hadIdentifiedUserRef.current = false
+      // La sesión terminó por fuera (otra pestaña, o venció): se recarga, como con un 401. Cambiar sólo de pantalla dejaba viva la de antes:
+      // un lote mandaba el siguiente renglón y un «Guardando…» se quedaba pegado (hz:dffff673:D9).
+      if (statusData && !statusData.authenticated && !isLoggingOutRef.current) window.location.reload()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- identify only when the user id changes, not on every refetch
   }, [user?.id])

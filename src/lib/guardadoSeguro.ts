@@ -15,8 +15,9 @@
  * - Va por `/dashboard/una-vez/…`: una versión anterior del SERVIDOR contesta 404 en vez de hacerlo sin mirar su número, y entonces sale como antes.
  * - El número lleva a la persona que tocó «Guardar» y el SERVIDOR no lo hace a nombre de otra. Mientras no se sabe quién es (el panel apenas abre), se
  *   guarda como antes, sin número.
- * - 🔴 Si cierra su sesión o entra otra persona, lo que faltaba por saberse se olvida: ni a la que entra ni, después, a la que lo pidió. Es lo mismo que si la
- *   respuesta hubiera llegado un segundo antes: el aviso salió y ya no se repite. Guardárselo para cuando volviera costó siete rondas de Codex (r11 a r18).
+ * - 🔴 Si toca «Cerrar sesión» o entra otra persona, lo que faltaba por saberse se olvida: ni a la que entra ni, después, a la que lo pidió. Es lo mismo que
+ *   si la respuesta hubiera llegado un segundo antes. Si la sesión terminó por fuera (otra pestaña, o venció), `AuthContext` recarga la página, como con
+ *   un 401: nada de la de antes sigue vivo, y si vuelve la misma persona se le dice, como tras cualquier recarga (Codex r11 a r19).
  * - Lo que ya trae su propia protección (llave, plazo, señal, `repetible`, `deFondo`) no pasa por aquí. Tampoco los archivos.
  *
  * Es un adaptador de axios: va debajo de los interceptores de `api.ts`, que ven el resultado final y nada más.
@@ -35,8 +36,6 @@ import { llaveNueva } from './llaveDeEnvio'
 
 const PANEL = '/api/v1/dashboard/'
 const CERRAR = `${PANEL}envios/cerrar`
-/** Quién está. La pide el panel al abrir y al regresar a la pestaña. */
-const ESTADO = `${PANEL}auth/status`
 /**
  * Ponen cookies, son del asistente, sólo leen o calculan, o salen sin que nadie los pida (el borrador de una respuesta). Si de una misma dirección
  * unos los pide la persona y otros no, ésos llevan `deFondo`. Censo de los 546 POST del panel, 28-dic. `envioUnicoGuard.test.ts` del SERVIDOR vigila que lo demás pase por el número.
@@ -94,7 +93,7 @@ interface Pendiente {
   duda: boolean
   /** Ninguna pantalla lo espera: es de antes de recargar, o la sesión venció. */
   soltado: boolean
-  /** Quien lo pidió ya no está en este panel: `nadie` si cerró su sesión, `otra` si entró otra persona. Ya no se le cuenta a nadie. */
+  /** Quien lo pidió ya no está en este panel: `nadie` si tocó «Cerrar sesión», `otra` si entró otra persona. Ya no se le cuenta a nadie. */
   sinDueno?: 'nadie' | 'otra'
   /** Ya se le dijo a la persona que falta confirmarlo. */
   dicho: boolean
@@ -196,13 +195,12 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
     sesionDesde = salida
     const antes = sesion
     sesion = huella
-    // El panel abre en la pantalla de entrar: lo de antes de recargar espera a saber quién entra.
-    if (huella === NADIE && !antes) return
-    for (const p of pendientes) if (otraPersona(p.de, huella)) p.sinDueno ??= huella === NADIE ? 'nadie' : 'otra'
-    if (!otraPersona(antes, huella)) return
-    alEntrarOtra.forEach(fn => fn())
+    if (otraPersona(antes, huella)) alEntrarOtra.forEach(fn => fn())
+    const olvidados = [...pendientes].filter(p => !p.sinDueno && otraPersona(p.de, huella))
+    if (olvidados.length === 0) return
+    olvidados.forEach(p => (p.sinDueno = huella === NADIE ? 'nadie' : 'otra'))
     anotar()
-    pendientes.forEach(p => p.despertar())
+    olvidados.forEach(p => p.despertar())
   }
 
   function mirar(config: AxiosRequestConfig, r: AxiosResponse, salida: number) {
@@ -214,8 +212,6 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
     avisa = !!aviso && !aviso.startsWith(APAGADO)
     const huella = aviso?.replace(APAGADO, '')
     if (huella && huella !== '1') cambiarSesion(huella, salida)
-    // Cerró su sesión en otra pestaña, o venció.
-    else if (ruta === ESTADO && leido(r)?.authenticated === false) cambiarSesion(NADIE, salida)
     // Sin huella (una versión anterior) basta con que conteste bien: si no, lo de antes de recargar nunca se averiguaría.
     if (huella ? huella !== '1' : r.status < 300 && !FUERA.test(ruta)) conSesion()
     // Un rechazo no despierta a nadie: dos en duda con «demasiadas peticiones» se despertarían uno al otro sin parar.
@@ -266,7 +262,7 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
   /** Qué se sabe con esta respuesta. Si nada, queda en duda. */
   function entender(p: Pendiente, r: AxiosResponse | 'corte' | 'plazo', mando: Mando): Veredicto | null {
     const v = veredicto(p, r, mando)
-    if (v) return v
+    if (v || p.sinDueno) return v
     p.perdido ||= p.duda
     notificar()
     // La sesión venció: no dice nada del guardado, pero la pantalla tiene que recibirlo para mandar a iniciar sesión.
@@ -493,7 +489,7 @@ const plazo = ({ data }: InternalAxiosRequestConfig) => PLAZO_DEL_INTENTO_MS + (
 const esHtml = (r: AxiosResponse) => /text\/html/i.test(encabezado(r, 'content-type') ?? '')
 
 /** El cuerpo, si es JSON. */
-function leido(r: AxiosResponse): { message?: unknown; success?: unknown; authenticated?: unknown } | null {
+function leido(r: AxiosResponse): { message?: unknown; success?: unknown } | null {
   try {
     return JSON.parse(String(r.data)) as ReturnType<typeof leido>
   } catch {

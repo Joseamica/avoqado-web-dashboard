@@ -7,7 +7,7 @@ import axios, { AxiosError, AxiosHeaders, type AxiosResponse, type InternalAxios
 import i18n from 'i18next'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { crearGuardadoSeguro, type Desenlace } from '../guardadoSeguro'
-import { guardadoSinConfirmar } from '../sinRespuestaClara'
+import { cambioLaCuenta, guardadoSinConfirmar } from '../sinRespuestaClara'
 
 const DESCUENTOS = '/api/v1/dashboard/venues/v1/discounts'
 const ESTADO = '/api/v1/dashboard/auth/status'
@@ -37,6 +37,7 @@ class Servidor {
   contesta = 201
   lecturas = 200
   vencida = false // la sesión venció: 401 a todo, sin huella
+  tarda = 10 // lo que tarda ese 401
   noDejaPreguntar = false // un intermediario tampoco deja pasar la pregunta
   soloLectura = false // «Ver como»: 403 del propio SERVIDOR a todo lo que no sea leer
   anterior = false // una versión que no conoce ni los números ni `/una-vez`
@@ -67,7 +68,10 @@ class Servidor {
       if (this.vencida) {
         const response = { status: 401, statusText: '', headers: { 'x-envio-unico': '1' }, config, data: '{"message":"Sesión vencida"}' }
         const vale = config.validateStatus?.(401)
-        return void setTimeout(() => (vale ? ok(response) : mal(new AxiosError('401', 'ERR_BAD_REQUEST', config, {}, response as any))), 10)
+        return void setTimeout(
+          () => (vale ? ok(response) : mal(new AxiosError('401', 'ERR_BAD_REQUEST', config, {}, response as any))),
+          this.tarda,
+        )
       }
       if (this.soloLectura && config.method !== 'get') return responder(403, '{"message":"Sólo lectura"}')
       if (this.anterior && unaVez) return responder(404, 'Cannot POST', undefined, 'text/html')
@@ -650,28 +654,60 @@ describe('de quién es cada guardado', () => {
     expect(sabidos).toEqual([])
   })
 
-  it('🔴 cerró su sesión en otra pestaña: aquí también se quita lo que se le dijo', async () => {
-    const quitar = vi.fn()
-    seguro.alEntrarOtra(quitar)
-    void api.get(ESTADO)
-    await pasan(1)
-    expect(quitar).not.toHaveBeenCalled()
-    servidor.sesion = null
-    void api.get(ESTADO)
-    await pasan(1)
-    expect(quitar).toHaveBeenCalledTimes(1)
+  // Codex código r19 #2: la segunda consulta sin sesión (volvió a la pestaña de iniciar sesión) lo borraba.
+  it.each([1, 2])(
+    '🔴 su sesión terminó por fuera y la página se recargó: tras %i consultas sin sesión vuelve ella, y se le dice',
+    async veces => {
+      servidor.guion = ['pierde-la-respuesta']
+      crear()
+      await pasan(0.5)
+      servidor.sesion = null
+      abrirPanel() // la recarga `AuthContext`
+      for (let i = 0; i < veces; i++) {
+        void api.get(ESTADO)
+        await pasan(1)
+      }
+      servidor.sesion = 'sesion-a'
+      leer()
+      await pasan(6)
+      expect(sabidos).toMatchObject([{ tipo: 'hecho', bien: true }])
+    },
+  )
+
+  // Codex código r19 #1A: ese 401 le contestaba a la pantalla, y un lote que sigue cuando uno falla mandaba el siguiente renglón.
+  it.each([
+    ['tocó «Cerrar sesión»', () => void api.post('/api/v1/dashboard/auth/logout', {}), []],
+    ['entró otra persona', () => ((servidor.sesion = 'sesion-b'), leer()), ['GUARDADO_OTRA_SESION']],
+  ])('🔴 %s y llega un 401 atrasado: el lote para', async (_como, sale, recibe) => {
+    servidor.guion = ['pierde-la-respuesta']
+    servidor.tarda = 5000
+    const codigos: unknown[] = []
+    const lote = siguiendo(
+      api
+        .put(producto('p1'), { price: 11 })
+        .catch(error => {
+          codigos.push(error.response.data.code)
+          if (cambioLaCuenta(error)) throw error
+        })
+        .then(() => api.put(producto('p2'), { price: 12 })),
+    )
+    await pasan(0.5)
+    servidor.vencida = true // la pregunta sale ahora y contesta 401 a los 5 s
+    await pasan(2)
+    servidor.vencida = false
+    sale()
+    await pasan(20)
+    expect([servidor.hechas.filter(h => h.startsWith('put')), codigos, sinSesion.mock.calls]).toEqual([[guardado(11)], recibe, []])
+    void lote
   })
 
   // Codex código r15 #2, r17 #1 y r18 #1: al volver, su pantalla ya no existe. Contestarle entonces mandaba solo el siguiente paso de algo que ya dejó.
-  it.each([
-    ['cerró su sesión en otra pestaña', () => void api.get(ESTADO)],
-    ['tocó «Cerrar sesión» aquí', () => void api.post('/api/v1/dashboard/auth/logout', {})],
-  ])('🔴 %s a medio lote y volvió a entrar: el siguiente paso no sale y no se dice nada', async (_como, cierra) => {
+  it('🔴 tocó «Cerrar sesión» a medio lote y volvió a entrar: el siguiente paso no sale y no se dice nada', async () => {
     servidor.guion = ['va-en-camino'] // tarda 12 s
     const lote = siguiendo(api.put(producto('p1'), { price: 11 }).then(() => api.put(producto('p2'), { price: 12 })))
     await pasan(1)
     servidor.sesion = null
-    cierra()
+    void api.post('/api/v1/dashboard/auth/logout', {})
     await pasan(1)
     expect(sessionStorage.length).toBe(0)
     servidor.sesion = 'sesion-a'
@@ -1104,6 +1140,19 @@ describe('la misma pestaña duplicada a medio guardado', () => {
     expect([g.valor?.status, servidor.hechas]).toEqual([201, [guardado(113)]])
     await pasan(70)
     expect(sabidos).toMatchObject([{ tipo: 'hecho' }])
+  })
+
+  // Codex código r19 #4: al recargar la copia, volvía lo que ya se había olvidado.
+  it('la copia todavía espera a la original y entra otra persona: se olvida en ese momento', async () => {
+    ponerCandados(false)
+    servidor.guion = ['se-traga']
+    precio(11)
+    await pasan(0.1)
+    abrirPanel({ otraPestana: true })
+    servidor.sesion = 'sesion-b'
+    leer()
+    await pasan(1)
+    expect(sessionStorage.length).toBe(0)
   })
 
   it('el navegador no deja sostener candados: se guarda igual', async () => {
