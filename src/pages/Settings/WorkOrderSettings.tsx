@@ -25,9 +25,9 @@ import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
 import { useToast } from '@/hooks/use-toast'
 import { useSaveWorkOrderSettings, useWorkOrderSettings } from '@/hooks/use-work-orders'
-import { falloDeCarga, reintentarSirve } from '@/lib/falloDeCarga'
 import { motivoDelError } from '@/lib/motivoDelError'
 import { guardadoSinConfirmar } from '@/lib/sinRespuestaClara'
+import { PaginaNoDisponible } from '@/pages/WorkOrders/components/PaginaNoDisponible'
 import type { AjustesVista, Plantilla, TasaDeEncargo } from '@/types/workOrder'
 import {
   borradorDe,
@@ -62,16 +62,7 @@ export default function WorkOrderSettings() {
       </div>
     )
   }
-  if (data?.available !== true) {
-    const seCayo = falloDeCarga(query) && reintentarSirve(query.error)
-    return (
-      <div className="mx-auto flex max-w-md flex-col items-center gap-3 px-4 py-16 text-center">
-        <h1 className="text-xl font-semibold">{t('unavailable.title')}</h1>
-        <p className="text-sm text-muted-foreground">{t(seCayo ? 'unavailable.loadError' : 'unavailable.description')}</p>
-        {seCayo && <BotonReintentar query={query} />}
-      </div>
-    )
-  }
+  if (data?.available !== true) return <PaginaNoDisponible query={query} detalle={t('unavailable.description')} />
   // `key`: lo que se está escribiendo no cruza a otra sucursal (cambiar de sucursal no desmonta la ruta).
   return <Formulario key={venueId} venueId={venueId} sucursal={venue?.name ?? ''} ajustes={data} query={query} />
 }

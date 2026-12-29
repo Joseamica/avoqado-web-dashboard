@@ -12,6 +12,7 @@ import settings from '@/locales/es/settings.json'
 import workOrders from '@/locales/es/workOrders.json'
 import { useEncargosEnElMenu, workOrderKeys } from '@/hooks/use-work-orders'
 import type { AjustesVista, Plantilla, RespuestaDeAjustes } from '@/types/workOrder'
+import { simularAnimacionDeSalida } from '@/test/animacionDeSalida'
 
 const URL = '/api/v1/dashboard/venues/v1/work-orders/settings'
 const api = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn() }))
@@ -127,14 +128,6 @@ async function abrir(respuesta: unknown = con()) {
   const ir = pintar()
   await screen.findByLabelText('Etapa 1')
   return ir
-}
-/** jsdom no anima: sin esto una ventana se quita al instante y no se vería qué dice mientras se desvanece. */
-function conDesvanecido() {
-  const estilo = window.getComputedStyle.bind(window)
-  vi.spyOn(window, 'getComputedStyle').mockImplementation((nodo, pseudo) => {
-    const animationName = (nodo as HTMLElement).dataset?.state === 'closed' ? 'salir' : 'entrar'
-    return new Proxy(estilo(nodo, pseudo), { get: (o, k) => (k === 'animationName' ? animationName : Reflect.get(o, k, o)) })
-  })
 }
 const escribir = (etiqueta: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(etiqueta), { target: { value } })
 const boton = (name: string | RegExp) => screen.getByRole('button', { name })
@@ -471,7 +464,7 @@ describe('Configuración › Encargos', () => {
     })
 
     it.each(['Cancelar', 'Quitar'])('con «%s» la ventana dice lo mismo mientras se desvanece', async nombre => {
-      conDesvanecido()
+      simularAnimacionDeSalida()
       await abrir()
       fireEvent.click(boton('Quitar «En taller»'))
       const ventana = await screen.findByRole('alertdialog')
@@ -521,7 +514,7 @@ describe('Configuración › Encargos', () => {
     })
 
     it.each(['Cancelar', 'Cambiar'])('con «%s» la ventana dice lo mismo mientras se desvanece', async nombre => {
-      conDesvanecido()
+      simularAnimacionDeSalida()
       await abrir()
       elegir('Pastelería')
       const ventana = await screen.findByRole('alertdialog')

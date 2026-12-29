@@ -1,0 +1,1026 @@
+// La ficha completa: lo que la persona ve y lo que se manda. Se fingen la sesión, los permisos, el Cotizador (tiene sus pruebas) y las funciones del
+// servicio, con un SERVIDOR chico que guarda y contesta como el de verdad. Textos reales de es/.
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import i18next from 'i18next'
+import { I18nextProvider, initReactI18next } from 'react-i18next'
+import { createMemoryRouter, RouterProvider } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import common from '@/locales/es/common.json'
+import workOrders from '@/locales/es/workOrders.json'
+import { BreadcrumbProvider, useBreadcrumb } from '@/context/BreadcrumbContext'
+import { simularAnimacionDeSalida } from '@/test/animacionDeSalida'
+import type { AjustesVista, CotizacionVista, EventoDeEncargo, FichaVista, PiezaVista } from '@/types/workOrder'
+
+const srv = vi.hoisted(() => ({
+  getWorkOrderSettings: vi.fn(),
+  getWorkOrder: vi.fn(),
+  getWorkOrderHistory: vi.fn(),
+  sendWorkOrder: vi.fn(),
+  approveWorkOrder: vi.fn(),
+  discardWorkOrderChange: vi.fn(),
+  moveWorkOrderDate: vi.fn(),
+  renewWorkOrderLink: vi.fn(),
+  cancelWorkOrder: vi.fn(),
+}))
+const h = vi.hoisted(() => ({ sin: [] as string[], zona: 'America/Mexico_City', guardada: null as unknown }))
+const toast = vi.hoisted(() => vi.fn())
+vi.mock('@/services/workOrder.service', async original => ({ ...(await original<object>()), ...srv }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }), toast }))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => !h.sin.includes(p), isLoading: false }) }))
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ activeVenue: { timezone: h.zona } }) }))
+vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', fullBasePath: '/venues/demo' }) }))
+vi.mock('./cotizador/CotizadorModal', () => ({
+  CotizadorModal: (p: {
+    ficha: FichaVista | null
+    open: boolean
+    onClose: () => void
+    onGuardada: (f: FichaVista, siguiente?: 'mandar') => void
+  }) =>
+    p.open ? (
+      <div role="dialog" aria-label="Cotizador">
+        <p>Editando la {p.ficha?.version}</p>
+        <button onClick={() => p.onGuardada(h.guardada as FichaVista)}>Arnés: guardada</button>
+        <button onClick={() => p.onGuardada(h.guardada as FichaVista, 'mandar')}>Arnés: guardada y mandada</button>
+        <button onClick={p.onClose}>Arnés: salir</button>
+      </div>
+    ) : null,
+}))
+
+import WorkOrderDetailPage from './WorkOrderDetailPage'
+
+const AJUSTES = {
+  enabled: true,
+  itemNoun: 'pieza',
+  markupPercent: 30,
+  stages: [
+    { id: 's1', name: 'Por empezar', position: 0, pieces: 1 },
+    { id: 's2', name: 'En taller', position: 1, pieces: 0 },
+  ],
+} as AjustesVista
+const LIGA = 'https://pay.example.test/encargo/abc'
+
+const pieza = (itemId: string, title: string, total: number, mas: Partial<PiezaVista> = {}): PiezaVista => ({
+  itemId,
+  title,
+  fields: [
+    { key: 'medidas', label: 'Medidas', value: '60 cm', visibleToCustomer: true },
+    { key: 'color', label: 'Color', value: 'Nogal', visibleToCustomer: false },
+  ],
+  photoIds: [],
+  lines: [{ concept: 'Hechura', quantity: 1, unitPrice: total, satProductKey: null, satUnitKey: null, amount: total }],
+  total,
+  ...mas,
+})
+const MESA = pieza('i-mesa', 'Mesa', 10_000)
+const cotizacion = (number: number, mas: Partial<CotizacionVista> = {}): CotizacionVista => {
+  const pieces = mas.pieces ?? [MESA]
+  return {
+    number,
+    state: 'DRAFT',
+    expired: false,
+    ivaTratamiento: 'IVA_16',
+    total: pieces.reduce((s, p) => s + p.total, 0),
+    depositAmount: 4000,
+    validUntil: '2027-01-20',
+    promisedOn: '2027-02-14',
+    promisedTime: null,
+    terms: 'Sin cambios después de aprobar.',
+    sentAt: null,
+    acceptedAt: null,
+    acceptedVia: null,
+    acceptedByName: null,
+    ...mas,
+    pieces,
+  }
+}
+const mandada = (n: number, mas: Partial<CotizacionVista> = {}) =>
+  cotizacion(n, { state: 'SENT', sentAt: '2027-01-08T18:00:00.000Z', ...mas })
+const aprobada = (n: number, mas: Partial<CotizacionVista> = {}) =>
+  mandada(n, { state: 'ACCEPTED', acceptedAt: '2027-01-09T18:00:00.000Z', acceptedVia: 'LINK', acceptedByName: 'Ana', ...mas })
+const encargo = (mas: Partial<FichaVista> = {}): FichaVista => ({
+  id: 'e1',
+  folio: 'E-0142',
+  status: 'QUOTED',
+  version: 5,
+  createdAt: '2027-01-07T18:00:00.000Z',
+  customer: { id: 'c1', name: 'Ana', phone: '+525500000001' },
+  seller: { id: 'st1', name: 'María' },
+  ivaTratamiento: 'IVA_16',
+  promisedOn: null,
+  promisedTime: null,
+  link: null,
+  agreed: null,
+  pending: null,
+  draft: null,
+  items: [],
+  photos: [],
+  cancelledAt: null,
+  cancelReason: null,
+  ...mas,
+})
+const COTIZADA = encargo({ draft: cotizacion(1) })
+const MANDADA = encargo({ link: LIGA, pending: mandada(1) })
+const APROBADA = encargo({
+  status: 'ACCEPTED',
+  link: LIGA,
+  agreed: aprobada(1),
+  promisedOn: '2027-02-14',
+  items: [{ id: 'i-mesa', title: 'Mesa', stageId: 's1', ready: false }],
+})
+const CON_CAMBIO = { ...APROBADA, pending: mandada(2, { pieces: [pieza('i-mesa', 'Mesa', 12_000)] }) }
+
+// ---------- El SERVIDOR chico ----------
+let guardado: FichaVista
+let pasos: EventoDeEncargo[]
+const rechazo = (status: number, code: string, message: string) => ({ response: { status, data: { code, message } } })
+const CAMBIO = rechazo(409, 'WORK_ORDER_CHANGED', 'Este encargo cambió mientras lo editabas. Vuelve a abrirlo.')
+const CERRADO = rechazo(409, 'WORK_ORDER_CLOSED', 'Este encargo ya se entregó o se canceló.')
+const NO_EXISTE = rechazo(404, 'WORK_ORDER_NOT_FOUND', 'No encontramos este encargo.')
+const SIN_RED = new Error('Network Error')
+/** Una lectura a la que se le acabó el tiempo: no se repite sola. */
+const SIN_LECTURA = Object.assign(new Error('timeout'), { code: 'ECONNABORTED' })
+const escribir =
+  (cambio: (f: FichaVista) => Partial<FichaVista>) => (_v: string, _id: string, input: number | { expectedVersion: number }) => {
+    if ((typeof input === 'number' ? input : input.expectedVersion) !== guardado.version) return Promise.reject(CAMBIO)
+    return Promise.resolve((guardado = { ...guardado, version: guardado.version + 1, ...cambio(guardado) }))
+  }
+/** Contesta cuando la prueba lo diga. */
+function aplazada<T>() {
+  let contestar!: (v: T) => void
+  let fallar!: (e: unknown) => void
+  const promesa = new Promise<T>((si, no) => ((contestar = si), (fallar = no)))
+  return { promesa, contestar, fallar }
+}
+/** Entra al SERVIDOR, pero la respuesta se pierde. */
+function seLePierdeLaRespuestaA(funcion: (typeof srv)[keyof typeof srv]) {
+  const deVerdad = funcion.getMockImplementation()!
+  funcion.mockImplementationOnce(async (...a: unknown[]) => {
+    await deVerdad(...a)
+    throw SIN_RED
+  })
+}
+
+const Migas = () => <p data-testid="migas">{JSON.stringify(useBreadcrumb().customSegments)}</p>
+function pintar(ficha: FichaVista = COTIZADA) {
+  guardado = ficha
+  const i18n = i18next.createInstance()
+  void i18n.use(initReactI18next).init({
+    lng: 'es',
+    defaultNS: 'common',
+    interpolation: { escapeValue: false },
+    resources: { es: { common, workOrders } },
+  })
+  const cliente = new QueryClient({ defaultOptions: { queries: { retryDelay: 1 } } })
+  const router = createMemoryRouter(
+    [
+      { path: '/venues/demo/work-orders/:workOrderId', element: <WorkOrderDetailPage /> },
+      { path: '/venues/demo/work-orders', element: <p>La lista</p> },
+    ],
+    { initialEntries: ['/venues/demo/work-orders/e1'] },
+  )
+  render(
+    <I18nextProvider i18n={i18n}>
+      <QueryClientProvider client={cliente}>
+        <BreadcrumbProvider>
+          <RouterProvider router={router} />
+          <Migas />
+        </BreadcrumbProvider>
+      </QueryClientProvider>
+    </I18nextProvider>,
+  )
+  return { router, cliente }
+}
+async function abrir(ficha?: FichaVista) {
+  const vista = pintar(ficha)
+  await screen.findByRole('heading', { level: 1, name: 'E-0142' })
+  await waitFor(() => expect(srv.getWorkOrderHistory).toHaveBeenCalled())
+  return vista
+}
+const boton = (name: string | RegExp) => screen.getByRole('button', { name })
+const tocar = (name: string | RegExp) => fireEvent.click(boton(name))
+/** Lo que no cabe a la vista vive en «Más acciones». */
+async function deLasDemas(name: string) {
+  fireEvent.keyDown(boton('Más acciones'), { key: 'Enter' })
+  fireEvent.click(await screen.findByRole('menuitem', { name }))
+}
+const pregunta = async () => within(await screen.findByRole('alertdialog'))
+const ventanaDeMandar = async () => within(await screen.findByRole('dialog', { name: /Ana$|^Mandar|^Avisar/ }))
+const region = (name: string | RegExp) => within(screen.getByRole('region', { name }))
+const aviso = async () => within(await screen.findByRole('alert'))
+const mensajeDe = (enlace: HTMLElement) => new URL(enlace.getAttribute('href')!)
+const reposo = () => act(() => new Promise<void>(listo => setTimeout(listo, 20)))
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-10T18:00:00Z') })
+  h.sin = []
+  h.zona = 'America/Mexico_City'
+  pasos = []
+  srv.getWorkOrderSettings.mockResolvedValue({ available: true, ...AJUSTES })
+  srv.getWorkOrder.mockImplementation(async () => guardado)
+  srv.getWorkOrderHistory.mockImplementation(async (_v, _id, { page, pageSize }) => ({
+    events: pasos.slice((page - 1) * pageSize, page * pageSize),
+    total: pasos.length,
+  }))
+  srv.sendWorkOrder.mockImplementation(
+    escribir(f => ({ link: LIGA, pending: { ...f.draft!, state: 'SENT', sentAt: '2027-01-10T18:00:00.000Z' }, draft: null })),
+  )
+  srv.approveWorkOrder.mockImplementation(
+    escribir(f => ({
+      status: 'ACCEPTED',
+      link: LIGA,
+      agreed: { ...(f.draft ?? f.pending)!, state: 'ACCEPTED' },
+      pending: null,
+      draft: null,
+    })),
+  )
+  srv.discardWorkOrderChange.mockImplementation(escribir(f => ({ draft: null, pending: f.agreed ? null : f.pending })))
+  srv.renewWorkOrderLink.mockImplementation(escribir(() => ({ link: `${LIGA}-nueva` })))
+  srv.moveWorkOrderDate.mockImplementation((v, id, input) =>
+    escribir(() => ({ promisedOn: input.promisedOn, promisedTime: input.promisedTime }))(v, id, input),
+  )
+  srv.cancelWorkOrder.mockImplementation((v, id, input) =>
+    escribir(() => ({ status: 'CANCELLED', cancelledAt: '2027-01-10T18:00:00.000Z', cancelReason: input.reason }))(v, id, input),
+  )
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: vi.fn(async () => undefined) } })
+})
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
+
+describe('Ficha · lo que se lee', () => {
+  it('cotizada: folio, cliente, quién atiende y su borrador con total, anticipo, vigencia, entrega y condiciones', async () => {
+    await abrir()
+    expect(screen.getByText('Sin mandar')).toBeInTheDocument()
+    expect(screen.getByText('Ana')).toBeInTheDocument()
+    expect(screen.getByText(/Lo atiende María/)).toBeInTheDocument()
+    const borrador = region(/Tu borrador, sin mandar/)
+    expect(borrador.getByText('Versión 1')).toBeInTheDocument()
+    for (const dato of ['$4,000.00', '20 ene', '14 feb', '16 %', 'Sin cambios después de aprobar.', 'Mesa', 'Hechura'])
+      expect(borrador.getAllByText(dato).length, dato).toBeGreaterThan(0)
+    expect(borrador.getAllByText('$10,000.00').length).toBeGreaterThan(0)
+    expect(borrador.getByText('60 cm').closest('div')).not.toHaveTextContent('No lo ve tu cliente')
+    expect(borrador.getByText('Nogal').closest('div')).toHaveTextContent('No lo ve tu cliente')
+    expect(screen.queryByRole('region', { name: 'Avance' })).toBeNull() // sin aprobar no hay piezas en marcha
+  })
+
+  it('aprobada con un cambio mandado y otro en borrador: las tres versiones, cada una con su total', async () => {
+    await abrir({ ...CON_CAMBIO, draft: cotizacion(3, { pieces: [pieza('i-mesa', 'Mesa', 13_000)] }) })
+    expect(screen.getByText('Aprobado, con un cambio pendiente')).toBeInTheDocument()
+    expect(region(/Lo aprobado/).getAllByText('$10,000.00').length).toBeGreaterThan(0)
+    expect(region(/Lo aprobado/).getByText(/La aprobó Ana desde su liga el 9 ene 2027/)).toBeInTheDocument()
+    expect(region(/falta que la apruebe/).getAllByText('$12,000.00').length).toBeGreaterThan(0)
+    expect(region(/Tu borrador/).getAllByText('$13,000.00').length).toBeGreaterThan(0)
+  })
+
+  it('la que aprobó el negocio no inventa quién: eso lo dice el historial', async () => {
+    await abrir({ ...APROBADA, agreed: aprobada(1, { acceptedVia: 'STAFF', acceptedByName: null }) })
+    expect(region(/Lo aprobado/).getByText(/Se aprobó por el cliente el 9 ene 2027/)).toBeInTheDocument()
+  })
+
+  it('mandada y vencida: lo dice con su día', async () => {
+    await abrir({ ...MANDADA, pending: mandada(1, { expired: true, validUntil: '2027-01-05' }) })
+    expect(screen.getByText('Cotización vencida')).toBeInTheDocument()
+    expect(region(/ya venció/).getByText('Venció el')).toBeInTheDocument()
+    expect(region(/ya venció/).getByText('5 ene')).toBeInTheDocument()
+  })
+
+  it('las piezas dicen en qué etapa van, «Listo» o que su etapa se archivó', async () => {
+    await abrir({
+      ...APROBADA,
+      items: [
+        { id: 'a', title: 'Mesa', stageId: 's2', ready: false },
+        { id: 'b', title: 'Silla', stageId: 's2', ready: true },
+        { id: 'c', title: 'Banco', stageId: 'vieja', ready: false },
+      ],
+    })
+    const etapaDe = (titulo: string) => region('Avance').getByText(titulo).closest('li')
+    expect(etapaDe('Mesa')).toHaveTextContent('En taller')
+    expect(etapaDe('Silla')).toHaveTextContent('Listo')
+    expect(etapaDe('Silla')).not.toHaveTextContent('En taller')
+    expect(etapaDe('Banco')).toHaveTextContent('Etapa archivada')
+    expect(region('Avance').getByText('1 de 3 en «Listo»')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /mover/i })).toBeNull()
+  })
+
+  it('la fecha movida enseña la acordada y la de ahora; sin mover, sólo una; quitada, «sin fecha»', async () => {
+    await abrir({ ...APROBADA, promisedOn: '2027-02-20' })
+    expect(screen.getByText('Acordada: 14 feb · Ahora: 20 feb')).toBeInTheDocument()
+  })
+  it.each([
+    [{ promisedOn: '2027-02-14' }, '14 feb'],
+    [{ promisedOn: '2027-02-14', promisedTime: '17:30' }, 'Acordada: 14 feb · Ahora: 14 feb, 5:30 p.m.'],
+    [{ promisedOn: null }, 'Acordada: 14 feb · Ahora: sin fecha'],
+    [{ promisedOn: '2028-02-14' }, 'Acordada: 14 feb · Ahora: 14 feb 2028'],
+  ])('entrega de hoy %j → «%s»', async (mas, texto) => {
+    await abrir({ ...APROBADA, ...mas })
+    expect(region('Entrega').getByText(texto)).toBeInTheDocument()
+  })
+
+  it('los instantes van en la zona de la sucursal y los días de calendario no se corren', async () => {
+    h.zona = 'America/Tijuana'
+    await abrir({ ...APROBADA, agreed: aprobada(1, { acceptedAt: '2027-01-09T06:30:00.000Z' }) }) // en Tijuana todavía es 8
+    expect(screen.getByText(/La aprobó Ana desde su liga el 8 ene 2027/)).toBeInTheDocument()
+    expect(region('Entrega').getByText('14 feb')).toBeInTheDocument()
+  })
+
+  it('los costos y la ganancia salen sólo si vienen en la respuesta', async () => {
+    const costs = { markupPercent: 30, lines: [{ concept: 'Material', quantity: 5, unit: 'g', unitCost: 1000, extraPercent: 10 }] }
+    await abrir(encargo({ draft: cotizacion(1, { pieces: [pieza('i-mesa', 'Mesa', 8294, { costs })] }) }))
+    const borrador = region(/Tu borrador/)
+    expect(borrador.getByText('Material').closest('li')).toHaveTextContent('5 g a $1,000.00 · 10 % extra')
+    expect(borrador.getByText('Ganancia: $1,650.00 (30 % sobre el costo)')).toBeInTheDocument()
+  })
+  it('sin permiso de costos nada insinúa que existen', async () => {
+    await abrir()
+    expect(document.body.textContent).not.toMatch(/cuesta|costo|ganancia/i)
+  })
+
+  it('sin `:manage` no hay acciones y se lee todo', async () => {
+    h.sin = ['work-orders:manage']
+    pasos = [{ action: 'WORK_ORDER_CREATED', at: '2027-01-07T18:00:00.000Z', by: 'María', data: {} }]
+    await abrir(CON_CAMBIO)
+    expect(screen.queryAllByRole('button')).toEqual([])
+    expect(region(/Lo aprobado/).getAllByText('$10,000.00').length).toBeGreaterThan(0)
+    expect(region('Avance').getByText('Mesa')).toBeInTheDocument()
+    expect(await screen.findByText('María creó el encargo')).toBeInTheDocument()
+  })
+
+  it('cancelada: cuándo y por qué, sin acciones', async () => {
+    await abrir({ ...APROBADA, status: 'CANCELLED', cancelledAt: '2027-01-10T18:00:00.000Z', cancelReason: 'Ya no lo quiso' })
+    expect(screen.getByText('Cancelado')).toBeInTheDocument()
+    expect(screen.getByText(/Se canceló el 10 ene 2027/)).toBeInTheDocument()
+    expect(screen.getByText('Motivo: Ya no lo quiso')).toBeInTheDocument()
+    expect(screen.queryAllByRole('button')).toEqual([])
+  })
+
+  it('entregada: se lee, sin acciones', async () => {
+    await abrir({ ...APROBADA, status: 'DELIVERED' })
+    expect(screen.getByText('Entregado')).toBeInTheDocument()
+    expect(screen.queryAllByRole('button')).toEqual([])
+  })
+
+  it('apagada en la sucursal, el encargo que ya existe se abre y se trabaja', async () => {
+    srv.getWorkOrderSettings.mockResolvedValue({ available: true, ...AJUSTES, enabled: false })
+    await abrir()
+    expect(boton('Mandar cotización')).toBeEnabled()
+  })
+
+  it('la miga lleva el folio y se quita al salir', async () => {
+    const { router } = await abrir()
+    expect(screen.getByTestId('migas')).toHaveTextContent('{"e1":"E-0142"}')
+    fireEvent.click(screen.getByRole('link', { name: 'Encargos' }))
+    expect(router.state.location.pathname).toBe('/venues/demo/work-orders')
+    expect(await screen.findByText('La lista')).toBeInTheDocument()
+    expect(screen.getByTestId('migas')).toHaveTextContent('{}')
+  })
+})
+
+describe('Ficha · cuando no se puede leer', () => {
+  it.each([[{ available: false }], [{}], ['<html></html>']])(
+    'no se ofrece (%j): «no está disponible», sin nombrarla ni pedir el encargo',
+    async datos => {
+      srv.getWorkOrderSettings.mockResolvedValue(datos)
+      pintar()
+      expect(await screen.findByRole('heading', { name: 'Esta página no está disponible' })).toBeInTheDocument()
+      expect(document.body.textContent).not.toMatch(/encargo|configuración/i)
+      expect(srv.getWorkOrder).not.toHaveBeenCalled()
+    },
+  )
+
+  it('no existe: lo dice, con salida a la lista y sin «Reintentar»', async () => {
+    srv.getWorkOrder.mockRejectedValue(NO_EXISTE)
+    pintar()
+    expect(await screen.findByRole('heading', { name: 'Este encargo no existe' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Reintentar' })).toBeNull()
+    expect(screen.getByRole('link', { name: 'Encargos' })).toHaveAttribute('href', '/venues/demo/work-orders')
+  })
+
+  it('no cargó: no dice que no existe, y «Reintentar» lo trae', async () => {
+    srv.getWorkOrder.mockRejectedValueOnce(SIN_LECTURA)
+    pintar()
+    fireEvent.click(await screen.findByRole('button', { name: 'Reintentar' }))
+    expect(await screen.findByRole('heading', { name: 'E-0142' })).toBeInTheDocument()
+    expect(screen.queryByText('Este encargo no existe')).toBeNull()
+  })
+
+  it('se cae con datos a la vista: siguen ahí, y no se ofrece nada sobre lo viejo hasta leerlo bien', async () => {
+    const { cliente } = await abrir()
+    srv.getWorkOrder.mockRejectedValue(SIN_LECTURA)
+    await act(() => cliente.invalidateQueries({ queryKey: ['work-orders', 'v1', 'detail', 'e1'] }))
+    expect(await screen.findByRole('button', { name: 'Reintentar' })).toBeInTheDocument()
+    expect(region(/Tu borrador/).getAllByText('$10,000.00').length).toBeGreaterThan(0)
+    expect(boton('Mandar cotización')).toBeDisabled()
+    srv.getWorkOrder.mockImplementation(async () => guardado)
+    tocar('Reintentar')
+    await waitFor(() => expect(boton('Mandar cotización')).toBeEnabled())
+  })
+})
+
+describe('Ficha · mandar', () => {
+  it('un borrador: primero se manda en el SERVIDOR y luego sale la liga, con el mensaje escrito para su teléfono', async () => {
+    await abrir()
+    tocar('Mandar cotización')
+    const ventana = await ventanaDeMandar()
+    expect(srv.sendWorkOrder.mock.calls).toEqual([['v1', 'e1', 5]])
+    const enlace = ventana.getByRole('link', { name: 'Abrir WhatsApp' })
+    expect(mensajeDe(enlace).origin + mensajeDe(enlace).pathname).toBe('https://wa.me/525500000001')
+    expect(mensajeDe(enlace).searchParams.get('text')).toBe(`Hola Ana, aquí está tu cotización E-0142: ${LIGA}`)
+    expect(enlace).toHaveAttribute('target', '_blank')
+    expect(ventana.getByText(`Hola Ana, aquí está tu cotización E-0142: ${LIGA}`)).toBeInTheDocument()
+    expect(screen.getByText('Por aprobar', { ignore: '[aria-hidden]' })).toBeInTheDocument()
+  })
+
+  it.each([
+    ['Mandar otra vez', MANDADA, `Hola Ana, aquí está tu cotización E-0142: ${LIGA}`],
+    ['Mandar liga', APROBADA, `Hola Ana, aquí puedes ver tu encargo E-0142: ${LIGA}`],
+    [
+      'Avisar que está listo',
+      { ...APROBADA, items: [{ id: 'i-mesa', title: 'Mesa', stageId: null, ready: true }] },
+      `Hola Ana, tu encargo E-0142 ya está listo. Aquí lo puedes ver: ${LIGA}`,
+    ],
+  ])('«%s» sólo abre la ventana, con su propio mensaje', async (nombre, ficha, mensaje) => {
+    await abrir(ficha)
+    tocar(nombre)
+    expect(mensajeDe((await ventanaDeMandar()).getByRole('link', { name: 'Abrir WhatsApp' })).searchParams.get('text')).toBe(mensaje)
+    for (const [cual, fn] of Object.entries(srv)) if (!cual.startsWith('get')) expect(fn, cual).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [null, 'https://wa.me/', true],
+    ['55 0000 0001', 'https://wa.me/525500000001', false],
+    ['+1 (555) 010-0001', 'https://wa.me/15550100001', false],
+    ['12345', 'https://wa.me/', true],
+  ])('teléfono %j → %s', async (phone, destino, avisa) => {
+    await abrir({ ...MANDADA, customer: { ...MANDADA.customer, phone } })
+    tocar('Mandar otra vez')
+    const ventana = await ventanaDeMandar()
+    const enlace = mensajeDe(ventana.getByRole('link', { name: 'Abrir WhatsApp' }))
+    expect(enlace.origin + enlace.pathname).toBe(destino)
+    expect(!!ventana.queryByText(/No tiene teléfono guardado/)).toBe(avisa)
+  })
+
+  it('«Copiar liga» copia sólo la liga y lo dice', async () => {
+    await abrir(MANDADA)
+    tocar('Mandar otra vez')
+    const ventana = await ventanaDeMandar()
+    fireEvent.click(ventana.getByRole('button', { name: 'Copiar liga' }))
+    expect(await ventana.findByText('Liga copiada')).toBeInTheDocument()
+    expect(navigator.clipboard.writeText).toHaveBeenCalledWith(LIGA)
+  })
+
+  it.each([
+    ['falla', { writeText: () => Promise.reject(new Error('NotAllowed')) }],
+    ['no existe', undefined],
+  ])('si el portapapeles %s, enseña la liga seleccionada', async (_caso, value) => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value })
+    await abrir(MANDADA)
+    tocar('Mandar otra vez')
+    const ventana = await ventanaDeMandar()
+    fireEvent.click(ventana.getByRole('button', { name: 'Copiar liga' }))
+    const campo = (await ventana.findByLabelText(/No se pudo copiar sola/)) as HTMLInputElement
+    expect(campo).toHaveValue(LIGA)
+    expect(campo).toHaveFocus()
+    expect(campo.value.slice(campo.selectionStart!, campo.selectionEnd!)).toBe(LIGA)
+  })
+})
+
+describe('Ficha · aprobar, quitar y otra liga', () => {
+  it('aprobar pregunta antes, con la versión y el total, y manda los dos números', async () => {
+    await abrir(MANDADA)
+    tocar('Aprobar por el cliente')
+    const ventana = await pregunta()
+    expect(ventana.getByText('¿Aprobar la versión 1 por el cliente?')).toBeInTheDocument()
+    expect(ventana.getByText(/Queda aprobada por \$10,000\.00/)).toBeInTheDocument()
+    expect(ventana.queryByText(/Sale|Entra|entrega cambia/)).toBeNull()
+    expect(srv.approveWorkOrder).not.toHaveBeenCalled()
+    fireEvent.click(ventana.getByRole('button', { name: 'Aprobar por el cliente' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(srv.approveWorkOrder.mock.calls).toEqual([['v1', 'e1', { expectedVersion: 5, quoteNumber: 1 }]])
+    expect(boton('Mandar liga')).toBeEnabled()
+  })
+
+  it('«Cancelar» en la pregunta no aprueba nada', async () => {
+    await abrir(MANDADA)
+    tocar('Aprobar por el cliente')
+    fireEvent.click((await pregunta()).getByRole('button', { name: 'Cancelar' }))
+    expect(srv.approveWorkOrder).not.toHaveBeenCalled()
+  })
+
+  it('un cambio que saca unas piezas, mete otras y trae otra entrega: lo dice antes', async () => {
+    await abrir({
+      ...APROBADA,
+      promisedOn: '2027-02-20',
+      agreed: aprobada(1, { pieces: [MESA, pieza('i-silla', 'Silla', 500)] }),
+      draft: cotizacion(2, { pieces: [MESA, pieza('i-banco', 'Banco', 700), pieza('i-repisa', 'Repisa', 300)] }),
+    })
+    tocar('Aprobar por el cliente')
+    const ventana = await pregunta()
+    expect(ventana.getByText('¿Aprobar la versión 2 por el cliente?')).toBeInTheDocument()
+    expect(ventana.getByText(/Queda aprobada por \$11,000\.00/)).toBeInTheDocument()
+    expect(ventana.getByText('Sale del encargo: Silla.')).toBeInTheDocument()
+    expect(ventana.getByText('Entran: Banco, Repisa.')).toBeInTheDocument()
+    expect(ventana.getByText('La entrega cambia: 20 feb → 14 feb')).toBeInTheDocument()
+  })
+
+  it.each(['Cancelar', 'Quitar el cambio'])('con «%s» la pregunta dice lo mismo mientras se desvanece', async nombre => {
+    simularAnimacionDeSalida()
+    await abrir({ ...CON_CAMBIO, draft: cotizacion(3) })
+    await deLasDemas('Quitar el cambio')
+    const ventana = await pregunta()
+    const texto = ventana.getByText(/Se quitan la versión 2/)
+    fireEvent.click(ventana.getByRole('button', { name: nombre }))
+    await waitFor(() => expect(texto.closest('[role="alertdialog"]')).toHaveAttribute('data-state', 'closed'))
+    expect(texto).toHaveTextContent('Se quitan la versión 2, que ya mandaste, y tu borrador. Queda lo aprobado: $10,000.00.')
+  })
+
+  it.each([
+    [
+      'el cambio, mandado y con borrador',
+      { ...CON_CAMBIO, draft: cotizacion(3) },
+      'Quitar el cambio',
+      'Se quitan la versión 2, que ya mandaste, y tu borrador. Queda lo aprobado: $10,000.00.',
+    ],
+    ['el cambio mandado', CON_CAMBIO, 'Quitar el cambio', 'Se quita la versión 2, que ya mandaste. Queda lo aprobado: $10,000.00.'],
+    [
+      'el cambio en borrador',
+      { ...APROBADA, draft: cotizacion(2) },
+      'Quitar el cambio',
+      'Se quita tu borrador. Queda lo aprobado: $10,000.00.',
+    ],
+    [
+      'el borrador de una mandada',
+      { ...MANDADA, draft: cotizacion(2) },
+      'Quitar borrador',
+      'Se quita tu borrador. Queda la versión 1, que ya mandaste: $10,000.00.',
+    ],
+  ])('quitar %s dice qué se va y qué queda', async (_caso, ficha, nombre, texto) => {
+    await abrir(ficha)
+    await deLasDemas(nombre)
+    const ventana = await pregunta()
+    expect(ventana.getByText(texto)).toBeInTheDocument()
+    expect(srv.discardWorkOrderChange).not.toHaveBeenCalled()
+    fireEvent.click(ventana.getByRole('button', { name: nombre }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(srv.discardWorkOrderChange.mock.calls).toEqual([['v1', 'e1', 5]])
+  })
+
+  it('otra liga: avisa que la anterior dejará de abrir y al hacerla enseña la nueva para mandarla', async () => {
+    await abrir(MANDADA)
+    await deLasDemas('Hacer otra liga')
+    const ventana = await pregunta()
+    expect(ventana.getByText('La liga anterior dejará de abrir.')).toBeInTheDocument()
+    fireEvent.click(ventana.getByRole('button', { name: 'Hacer otra liga' }))
+    const mandar = await ventanaDeMandar()
+    expect(srv.renewWorkOrderLink.mock.calls).toEqual([['v1', 'e1', 5]])
+    expect(mandar.getByText(`Hola Ana, aquí está tu cotización E-0142: ${LIGA}-nueva`)).toBeInTheDocument()
+  })
+})
+
+describe('Ficha · la fecha', () => {
+  const abrirFecha = async (ficha: FichaVista = APROBADA) => {
+    await abrir(ficha)
+    tocar('Cambiar fecha')
+    return pregunta()
+  }
+  const poner = (campo: HTMLElement, value: string) => fireEvent.change(campo, { target: { value } })
+
+  it('sale con la de hoy y manda la nueva; sin tocar nada no hay qué guardar', async () => {
+    const ventana = await abrirFecha({ ...APROBADA, promisedOn: '2027-02-20', promisedTime: '10:00' })
+    expect(ventana.getByLabelText('Día de entrega')).toHaveValue('2027-02-20')
+    expect(ventana.getByLabelText('Hora de entrega (opcional)')).toHaveValue('10:00')
+    expect(ventana.getByRole('button', { name: 'Guardar fecha' })).toBeDisabled()
+    poner(ventana.getByLabelText('Día de entrega'), '2027-02-25')
+    fireEvent.click(ventana.getByRole('button', { name: 'Guardar fecha' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(srv.moveWorkOrderDate.mock.calls).toEqual([
+      ['v1', 'e1', { expectedVersion: 5, promisedOn: '2027-02-25', promisedTime: '10:00' }],
+    ])
+    expect(screen.getByText('Acordada: 14 feb · Ahora: 25 feb, 10:00 a.m.')).toBeInTheDocument()
+  })
+
+  it('se puede quitar: manda nulos', async () => {
+    const ventana = await abrirFecha({ ...APROBADA, promisedTime: '10:00' })
+    fireEvent.click(ventana.getByRole('button', { name: 'Dejar sin fecha' }))
+    fireEvent.click(ventana.getByRole('button', { name: 'Guardar fecha' }))
+    await waitFor(() => expect(srv.moveWorkOrderDate).toHaveBeenCalled())
+    expect(srv.moveWorkOrderDate.mock.lastCall![2]).toEqual({ expectedVersion: 5, promisedOn: null, promisedTime: null })
+  })
+
+  it('un día que ya pasó avisa, con el «hoy» de la sucursal, y no frena', async () => {
+    vi.setSystemTime(new Date('2027-01-11T04:00:00Z')) // en la sucursal todavía es 10
+    const ventana = await abrirFecha()
+    poner(ventana.getByLabelText('Día de entrega'), '2027-01-10')
+    expect(ventana.queryByText(/Ese día ya pasó/)).toBeNull()
+    poner(ventana.getByLabelText('Día de entrega'), '2027-01-09')
+    expect(ventana.getByText(/Ese día ya pasó/)).toBeInTheDocument()
+    fireEvent.click(ventana.getByRole('button', { name: 'Guardar fecha' }))
+    await waitFor(() => expect(srv.moveWorkOrderDate).toHaveBeenCalled())
+  })
+
+  it('una hora sin día no se manda: dice qué falta', async () => {
+    const ventana = await abrirFecha({ ...APROBADA, promisedTime: '10:00' })
+    poner(ventana.getByLabelText('Día de entrega'), '')
+    expect(ventana.getByText('Elige también el día de entrega.')).toBeInTheDocument()
+    expect(ventana.getByRole('button', { name: 'Guardar fecha' })).toBeDisabled()
+  })
+
+  it('alguien lo cambió antes: lo dice ahí mismo, lo escrito sigue y se puede repetir con lo último', async () => {
+    const ventana = await abrirFecha()
+    poner(ventana.getByLabelText('Día de entrega'), '2027-02-25')
+    guardado = { ...guardado, version: 9 }
+    fireEvent.click(ventana.getByRole('button', { name: 'Guardar fecha' }))
+    expect(await ventana.findByText(/Este encargo cambió mientras lo tenías abierto/)).toBeInTheDocument()
+    expect(ventana.getByLabelText('Día de entrega')).toHaveValue('2027-02-25')
+    await waitFor(() => expect(ventana.getByRole('button', { name: 'Guardar fecha' })).toBeEnabled())
+    fireEvent.click(ventana.getByRole('button', { name: 'Guardar fecha' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(srv.moveWorkOrderDate.mock.lastCall![2]).toMatchObject({ expectedVersion: 9, promisedOn: '2027-02-25' })
+  })
+
+  it('mientras tanto llegó un cambio: dice el motivo del SERVIDOR y ya no deja guardarla aparte', async () => {
+    const ventana = await abrirFecha()
+    poner(ventana.getByLabelText('Día de entrega'), '2027-02-25')
+    srv.moveWorkOrderDate.mockRejectedValueOnce(
+      rechazo(409, 'WORK_ORDER_CHANGE_PENDING', 'Hay un cambio sin aprobar. Cambia la fecha en la cotización.'),
+    )
+    guardado = { ...CON_CAMBIO, version: 9 }
+    fireEvent.click(ventana.getByRole('button', { name: 'Guardar fecha' }))
+    expect(await ventana.findByText(/Hay un cambio sin aprobar\. Cambia la fecha en la cotización\./)).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByText('Aprobado, con un cambio pendiente')).toBeInTheDocument())
+    expect(ventana.getByLabelText('Día de entrega')).toHaveValue('2027-02-25')
+    expect(ventana.getByRole('button', { name: 'Guardar fecha' })).toBeDisabled()
+  })
+})
+
+describe('Ficha · cancelar', () => {
+  const abrirCancelar = async (ficha: FichaVista = MANDADA) => {
+    await abrir(ficha)
+    await deLasDemas('Cancelar encargo')
+    return pregunta()
+  }
+  const motivo = (v: Awaited<ReturnType<typeof abrirCancelar>>) => v.getByLabelText('¿Por qué se cancela?')
+  const confirmar = (v: Awaited<ReturnType<typeof abrirCancelar>>) => fireEvent.click(v.getByRole('button', { name: 'Cancelar encargo' }))
+
+  it('dice lo que verá el cliente, pide el motivo y lo manda sin espacios de más', async () => {
+    const ventana = await abrirCancelar()
+    expect(ventana.getByText(/Tu cliente verá en su liga que se canceló/)).toBeInTheDocument()
+    confirmar(ventana)
+    expect(ventana.getByText('Escribe por qué se cancela.')).toBeInTheDocument()
+    expect(motivo(ventana)).toHaveFocus()
+    fireEvent.change(motivo(ventana), { target: { value: '   ' } })
+    confirmar(ventana)
+    expect(srv.cancelWorkOrder).not.toHaveBeenCalled()
+    fireEvent.change(motivo(ventana), { target: { value: '  Ya no lo quiso ' } })
+    confirmar(ventana)
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(srv.cancelWorkOrder.mock.calls).toEqual([['v1', 'e1', { expectedVersion: 5, reason: 'Ya no lo quiso' }]])
+    expect(screen.getByText('Motivo: Ya no lo quiso')).toBeInTheDocument()
+  })
+
+  it('sin haberla mandado, el cliente no tiene liga: no se le promete nada', async () => {
+    expect((await abrirCancelar(COTIZADA)).queryByText(/Tu cliente verá/)).toBeNull()
+  })
+
+  it('500 caracteres sí; 501 no, y dice cuántos lleva', async () => {
+    const ventana = await abrirCancelar()
+    fireEvent.change(motivo(ventana), { target: { value: 'a'.repeat(501) } })
+    confirmar(ventana)
+    expect(ventana.getByText('Usa hasta 500 caracteres. Llevas 501.')).toBeInTheDocument()
+    expect(srv.cancelWorkOrder).not.toHaveBeenCalled()
+    fireEvent.change(motivo(ventana), { target: { value: 'a'.repeat(500) } })
+    confirmar(ventana)
+    await waitFor(() => expect(srv.cancelWorkOrder).toHaveBeenCalled())
+  })
+
+  it('alguien lo cambió: el motivo escrito no se pierde', async () => {
+    const ventana = await abrirCancelar()
+    fireEvent.change(motivo(ventana), { target: { value: 'Ya no lo quiso' } })
+    guardado = { ...guardado, version: 9 }
+    confirmar(ventana)
+    expect(await ventana.findByText(/Este encargo cambió mientras lo tenías abierto/)).toBeInTheDocument()
+    expect(motivo(ventana)).toHaveValue('Ya no lo quiso')
+    await waitFor(() => expect(ventana.getByRole('button', { name: 'Cancelar encargo' })).toBeEnabled())
+    confirmar(ventana)
+    await waitFor(() => expect(srv.cancelWorkOrder.mock.lastCall![2]).toEqual({ expectedVersion: 9, reason: 'Ya no lo quiso' }))
+  })
+
+  it('ya lo había cancelado alguien más: el motivo del SERVIDOR, y no se ofrece otra vez', async () => {
+    const ventana = await abrirCancelar()
+    fireEvent.change(motivo(ventana), { target: { value: 'Ya no lo quiso' } })
+    srv.cancelWorkOrder.mockRejectedValueOnce(CERRADO)
+    guardado = { ...guardado, version: 9, status: 'CANCELLED', cancelReason: 'Otro motivo' }
+    confirmar(ventana)
+    expect(await ventana.findByText(/Este encargo ya se entregó o se canceló/)).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByText('Motivo: Otro motivo')).toBeInTheDocument())
+    expect(motivo(ventana)).toHaveValue('Ya no lo quiso')
+    expect(ventana.getByRole('button', { name: 'Cancelar encargo' })).toBeDisabled()
+  })
+})
+
+describe('Ficha · dinero y dudas: una sola vez y sin mentir', () => {
+  it('dos toques en el mismo instante mandan una vez', async () => {
+    await abrir()
+    const mandar = boton('Mandar cotización')
+    act(() => {
+      mandar.click()
+      mandar.click()
+    })
+    await ventanaDeMandar()
+    expect(srv.sendWorkOrder).toHaveBeenCalledTimes(1)
+  })
+  it('y en una pregunta, también', async () => {
+    await abrir(MANDADA)
+    tocar('Aprobar por el cliente')
+    const aprobar = (await pregunta()).getByRole('button', { name: 'Aprobar por el cliente' })
+    act(() => {
+      aprobar.click()
+      aprobar.click()
+    })
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(srv.approveWorkOrder).toHaveBeenCalledTimes(1)
+  })
+
+  it('mientras se manda dice qué espera y no deja hacer otra cosa', async () => {
+    const lenta = aplazada<FichaVista>()
+    srv.sendWorkOrder.mockReturnValueOnce(lenta.promesa)
+    await abrir()
+    tocar('Mandar cotización')
+    expect(await screen.findByRole('button', { name: 'Preparando la liga…' })).toBeDisabled()
+    expect(boton('Aprobar por el cliente')).toBeDisabled()
+    expect(boton('Más acciones')).toBeDisabled()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await act(async () => lenta.contestar({ ...MANDADA, version: 6 }))
+    await ventanaDeMandar()
+  })
+
+  it('una pregunta no se cierra a medias: ni «Cancelar» ni Escape', async () => {
+    const lenta = aplazada<FichaVista>()
+    srv.approveWorkOrder.mockReturnValueOnce(lenta.promesa)
+    await abrir(MANDADA)
+    tocar('Aprobar por el cliente')
+    const ventana = await pregunta()
+    fireEvent.click(ventana.getByRole('button', { name: 'Aprobar por el cliente' }))
+    expect(await ventana.findByRole('button', { name: 'Aprobando…' })).toBeDisabled()
+    expect(ventana.getByRole('button', { name: 'Cancelar' })).toBeDisabled()
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument()
+    await act(async () => lenta.contestar({ ...APROBADA, version: 6 }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  })
+
+  it('sin respuesta, pero sí entró: lo averigua leyendo el encargo y sigue como si nada', async () => {
+    await abrir()
+    seLePierdeLaRespuestaA(srv.sendWorkOrder)
+    tocar('Mandar cotización')
+    expect((await ventanaDeMandar()).getByRole('link', { name: 'Abrir WhatsApp' })).toBeInTheDocument()
+    expect(screen.queryByText(/No sabemos/)).toBeNull()
+    expect(srv.sendWorkOrder).toHaveBeenCalledTimes(1)
+  })
+
+  it('sin respuesta y sin rastro de que entrara: dice que no se sabe, nunca que falló', async () => {
+    await abrir()
+    srv.sendWorkOrder.mockRejectedValueOnce(SIN_RED)
+    tocar('Mandar cotización')
+    const dicho = await aviso()
+    expect(dicho.getByText('No sabemos si se mandó E-0142')).toBeInTheDocument()
+    expect(dicho.getByText('Revisa aquí cómo quedó antes de repetirlo.')).toBeInTheDocument()
+    expect(document.body.textContent).not.toMatch(/No se mandó|Network/)
+    await waitFor(() => expect(boton('Mandar cotización')).toBeEnabled())
+  })
+
+  it('sin respuesta y tampoco se puede leer: no se vuelve a ofrecer hasta leerlo', async () => {
+    await abrir()
+    srv.sendWorkOrder.mockRejectedValueOnce(SIN_RED)
+    srv.getWorkOrder.mockRejectedValue(SIN_LECTURA)
+    tocar('Mandar cotización')
+    expect(await screen.findByText('No sabemos si se mandó E-0142')).toBeInTheDocument()
+    expect(boton('Mandar cotización')).toBeDisabled()
+    expect(boton('Más acciones')).toBeDisabled()
+    srv.getWorkOrder.mockImplementation(async () => guardado)
+    tocar('Reintentar')
+    await waitFor(() => expect(boton('Mandar cotización')).toBeEnabled())
+  })
+
+  it('cancelar sin respuesta, pero sí entró: la ventana se cierra y se ve cancelado', async () => {
+    await abrir(MANDADA)
+    await deLasDemas('Cancelar encargo')
+    const ventana = await pregunta()
+    fireEvent.change(ventana.getByLabelText('¿Por qué se cancela?'), { target: { value: 'Ya no lo quiso' } })
+    seLePierdeLaRespuestaA(srv.cancelWorkOrder)
+    fireEvent.click(ventana.getByRole('button', { name: 'Cancelar encargo' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(screen.getByText('Cancelado')).toBeInTheDocument()
+  })
+
+  it('un choque enseña su motivo y trae lo último', async () => {
+    await abrir()
+    srv.sendWorkOrder.mockRejectedValueOnce(CERRADO)
+    guardado = { ...COTIZADA, version: 9, status: 'CANCELLED', cancelReason: 'Otro motivo' }
+    tocar('Mandar cotización')
+    const dicho = await aviso()
+    expect(dicho.getByText('No se mandó E-0142')).toBeInTheDocument()
+    expect(dicho.getByText('Este encargo ya se entregó o se canceló.')).toBeInTheDocument()
+    expect(await screen.findByText('Motivo: Otro motivo')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Mandar cotización' })).toBeNull()
+  })
+
+  it('entró otra persona en este navegador: eso sí es un no, y se dice así', async () => {
+    await abrir()
+    srv.sendWorkOrder.mockRejectedValueOnce(rechazo(503, 'GUARDADO_OTRA_SESION', 'Entró otra persona en este navegador.'))
+    tocar('Mandar cotización')
+    const dicho = await aviso()
+    expect(dicho.getByText('No se mandó E-0142')).toBeInTheDocument()
+    expect(dicho.getByText('Entró otra persona en este navegador.')).toBeInTheDocument()
+  })
+
+  it('aprobar algo que cambió: se cierra la pregunta, porque ya no dice la verdad, y no se aprueba lo que no se leyó', async () => {
+    await abrir(MANDADA)
+    tocar('Aprobar por el cliente')
+    guardado = { ...MANDADA, version: 9, draft: cotizacion(2) }
+    fireEvent.click((await pregunta()).getByRole('button', { name: 'Aprobar por el cliente' }))
+    expect(await screen.findByText(/Este encargo cambió mientras lo tenías abierto/)).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(srv.approveWorkOrder.mock.calls).toEqual([['v1', 'e1', { expectedVersion: 5, quoteNumber: 1 }]])
+    expect(await screen.findByRole('button', { name: 'Mandar la nueva' })).toBeEnabled()
+  })
+
+  it.each([
+    ['se rechazó', CERRADO, 'No se mandó E-0142', 'Este encargo ya se entregó o se canceló.'],
+    ['no contestó', SIN_RED, 'No sabemos si se mandó E-0142', 'Ábrelo y revisa cómo quedó antes de repetirlo.'],
+  ])('si ya se fue y %s, un aviso flotante lo dice con el folio', async (_caso, error, title, description) => {
+    const lenta = aplazada<FichaVista>()
+    srv.sendWorkOrder.mockReturnValueOnce(lenta.promesa)
+    const { router } = await abrir()
+    tocar('Mandar cotización')
+    await waitFor(() => expect(srv.sendWorkOrder).toHaveBeenCalled())
+    await act(() => router.navigate('/venues/demo/work-orders'))
+    await act(async () => lenta.fallar(error))
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title, description })))
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('si ya se fue y sí se mandó, avisa que falta pasarle la liga', async () => {
+    const lenta = aplazada<FichaVista>()
+    srv.sendWorkOrder.mockReturnValueOnce(lenta.promesa)
+    const { router } = await abrir()
+    tocar('Mandar cotización')
+    await waitFor(() => expect(srv.sendWorkOrder).toHaveBeenCalled())
+    await act(() => router.navigate('/venues/demo/work-orders'))
+    await act(async () => lenta.contestar({ ...MANDADA, version: 6 }))
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'E-0142 ya se puede mandar', description: expect.stringMatching(/Falta pasarle la liga/) }),
+      ),
+    )
+  })
+})
+
+describe('Ficha · el Cotizador', () => {
+  it('«Editar» y «Renovar» lo abren con el mismo encargo', async () => {
+    await abrir({ ...MANDADA, pending: mandada(1, { expired: true }) })
+    tocar('Renovar')
+    expect(await screen.findByText('Editando la 5')).toBeInTheDocument()
+    tocar('Arnés: salir')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await deLasDemas('Editar')
+    expect(await screen.findByText('Editando la 5')).toBeInTheDocument()
+  })
+
+  it('guardada y mandada: se cierra y sigue «Mandar», sin mandarla otra vez', async () => {
+    await abrir()
+    await deLasDemas('Editar')
+    guardado = { ...MANDADA, version: 7 }
+    h.guardada = guardado
+    tocar('Arnés: guardada y mandada')
+    expect((await ventanaDeMandar()).getByRole('link', { name: 'Abrir WhatsApp' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'Cotizador' })).toBeNull()
+    expect(srv.sendWorkOrder).not.toHaveBeenCalled()
+  })
+
+  it('sólo guardada: se cierra y no agrega otro aviso', async () => {
+    await abrir(MANDADA)
+    await deLasDemas('Editar')
+    h.guardada = { ...MANDADA, version: 6, draft: cotizacion(2) }
+    tocar('Arnés: guardada')
+    await reposo()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(toast).not.toHaveBeenCalled()
+  })
+})
+
+describe('Ficha · el historial', () => {
+  const paso = (action: string, by: string | null, data: Record<string, unknown> = {}) => ({
+    action: `WORK_ORDER_${action}`,
+    at: '2027-01-09T18:00:00.000Z',
+    by,
+    data,
+  })
+  const fechas = { before: { promisedOn: '2027-02-14', promisedTime: null }, after: { promisedOn: '2027-02-20', promisedTime: '17:30' } }
+
+  it.each([
+    [paso('CREATED', 'María', { quoteNumber: 1 }), 'María creó el encargo'],
+    [paso('CREATED', null, { quoteNumber: 1 }), 'Se creó el encargo'],
+    [paso('DRAFT_SAVED', 'María', { quoteNumber: 2 }), 'María guardó el borrador de la versión 2'],
+    [paso('DRAFT_SAVED', null, { quoteNumber: 2 }), 'Se guardó el borrador de la versión 2'],
+    [paso('QUOTE_SENT', 'María', { quoteNumber: 2 }), 'María mandó la versión 2'],
+    [paso('QUOTE_SENT', null, { quoteNumber: 2 }), 'Se mandó la versión 2'],
+    [paso('APPROVED', 'Cliente', { quoteNumber: 2, via: 'LINK', name: 'Ana' }), 'Ana aprobó la versión 2 desde la liga'],
+    [paso('APPROVED', 'María', { quoteNumber: 2, via: 'STAFF' }), 'María aprobó la versión 2 por el cliente'],
+    [paso('APPROVED', null, { quoteNumber: 2, via: 'STAFF' }), 'Se aprobó la versión 2 por el cliente'],
+    [paso('CHANGE_DISCARDED', 'María', { quoteNumber: 2 }), 'María quitó la versión 2'],
+    [paso('CHANGE_DISCARDED', 'María', { quoteNumber: 2, draftNumber: 3 }), 'María quitó la versión 2 y el borrador 3'],
+    [paso('CHANGE_DISCARDED', null, { quoteNumber: 2, draftNumber: 3 }), 'Se quitó la versión 2 y el borrador 3'],
+    [paso('DATE_CHANGED', 'María', fechas), 'María cambió la entrega: 14 feb → 20 feb, 5:30 p.m.'],
+    [
+      paso('DATE_CHANGED', null, { before: fechas.before, after: { promisedOn: null, promisedTime: null } }),
+      'Cambió la entrega: 14 feb → sin fecha',
+    ],
+    [paso('LINK_RENEWED', 'María', { quoteNumber: 2 }), 'María hizo otra liga; la anterior dejó de abrir'],
+    [paso('CANCELLED', 'María', { quoteNumber: 2 }), 'María canceló el encargo'],
+    [paso('PHOTO_ADDED', 'María', { photoId: 'f1', piece: 'Mesa' }), 'María agregó una foto'],
+    [paso('PHOTO_DELETED', null, { photoId: 'f1', piece: 'Mesa' }), 'Se quitó una foto'],
+    [paso('PIECE_MOVED', 'María', { piece: 'Mesa', from: 'Por empezar', to: 'En taller' }), 'María la movió a «En taller»'],
+    [paso('PIECE_MOVED', 'María', { piece: 'Mesa', from: 'En taller', to: null }), 'María la movió a «Listo»'],
+    [paso('PIECE_MOVED', null, { piece: 'Mesa', from: null, to: 'En taller' }), 'Se movió a «En taller»'],
+    [paso('ALGO_QUE_TODAVIA_NO_EXISTE', 'María'), 'Hubo un cambio en el encargo'],
+    [paso('toString', 'María'), 'Hubo un cambio en el encargo'],
+  ])('%j → «%s»', async (evento, frase) => {
+    pasos = [evento]
+    await abrir(APROBADA)
+    const renglon = (await region('Historial').findByText(frase)).closest('li')!
+    expect(renglon).toHaveTextContent(/9 ene 2027/)
+    if (evento.data.piece) expect(renglon).toHaveTextContent('Mesa')
+    expect(screen.getByRole('region', { name: 'Historial' }).textContent).not.toMatch(/WORK_ORDER|undefined|null|{{/)
+  })
+
+  it('va de 50 en 50 y «Cargar más» trae los que siguen', async () => {
+    pasos = Array.from({ length: 60 }, (_, i) => paso('DRAFT_SAVED', 'María', { quoteNumber: 60 - i }))
+    await abrir()
+    expect(await region('Historial').findAllByRole('listitem')).toHaveLength(50)
+    expect(srv.getWorkOrderHistory).toHaveBeenLastCalledWith('v1', 'e1', { page: 1, pageSize: 50 })
+    fireEvent.click(region('Historial').getByRole('button', { name: 'Cargar más' }))
+    await waitFor(() => expect(region('Historial').getAllByRole('listitem')).toHaveLength(60))
+    expect(srv.getWorkOrderHistory).toHaveBeenLastCalledWith('v1', 'e1', { page: 2, pageSize: 50 })
+    expect(region('Historial').queryByRole('button', { name: 'Cargar más' })).toBeNull()
+  })
+
+  it('si no carga, el resto de la ficha sigue y lo dice', async () => {
+    srv.getWorkOrderHistory.mockRejectedValue(rechazo(500, '', ''))
+    await abrir()
+    expect(await region('Historial').findByRole('button', { name: 'Reintentar' })).toBeInTheDocument()
+    expect(boton('Mandar cotización')).toBeEnabled()
+  })
+})
+
+describe('Ficha · las fotos', () => {
+  const foto = (id: string, previewUrl: string) => ({ id, itemId: 'i-mesa', previewUrl, locked: false })
+  const conFotos = (...photos: FichaVista['photos']) =>
+    encargo({ draft: cotizacion(1, { pieces: [{ ...MESA, photoIds: ['f1'] }] }), photos })
+  const img = (n: number) => region('Fotos').getByRole('img', { name: `Foto ${n} de Mesa` })
+
+  it('una foto vencida se vuelve a pedir una vez; si tampoco abre, queda un lugar neutro y no se pide sin fin', async () => {
+    await abrir(conFotos(foto('f1', 'https://fotos.example.test/f1?v=1')))
+    expect(srv.getWorkOrder).toHaveBeenCalledTimes(1)
+    guardado = conFotos(foto('f1', 'https://fotos.example.test/f1?v=2'))
+    fireEvent.error(img(1))
+    await waitFor(() => expect(img(1)).toHaveAttribute('src', 'https://fotos.example.test/f1?v=2'))
+    expect(srv.getWorkOrder).toHaveBeenCalledTimes(2)
+    fireEvent.error(img(1))
+    expect(await region('Fotos').findByText('No se pudo mostrar')).toBeInTheDocument()
+    await reposo()
+    expect(srv.getWorkOrder).toHaveBeenCalledTimes(2)
+  })
+
+  it('la que sí abrió y vence más tarde tiene otra oportunidad', async () => {
+    await abrir(conFotos(foto('f1', 'https://fotos.example.test/f1?v=1')))
+    guardado = conFotos(foto('f1', 'https://fotos.example.test/f1?v=2'))
+    fireEvent.error(img(1))
+    await waitFor(() => expect(img(1)).toHaveAttribute('src', 'https://fotos.example.test/f1?v=2'))
+    fireEvent.load(img(1))
+    guardado = conFotos(foto('f1', 'https://fotos.example.test/f1?v=3'))
+    fireEvent.error(img(1))
+    await waitFor(() => expect(img(1)).toHaveAttribute('src', 'https://fotos.example.test/f1?v=3'))
+  })
+
+  it('dos que vencen juntas se piden una sola vez', async () => {
+    const dos = (v: number) =>
+      conFotos(foto('f1', `https://fotos.example.test/f1?v=${v}`), foto('f2', `https://fotos.example.test/f2?v=${v}`))
+    await abrir(dos(1))
+    guardado = dos(2)
+    fireEvent.error(img(1))
+    fireEvent.error(img(2))
+    await waitFor(() => expect(img(2)).toHaveAttribute('src', 'https://fotos.example.test/f2?v=2'))
+    expect(srv.getWorkOrder).toHaveBeenCalledTimes(2)
+  })
+
+  it('sin liga firmada: el lugar neutro desde el principio, sin pedir nada; y dice cuál ve el cliente', async () => {
+    await abrir(conFotos(foto('f1', ''), foto('f2', 'https://fotos.example.test/f2')))
+    expect(region('Fotos').getByText('No se pudo mostrar').closest('li')).toHaveTextContent('La ve tu cliente')
+    expect(img(2).closest('li')).not.toHaveTextContent('La ve tu cliente')
+    await reposo()
+    expect(srv.getWorkOrder).toHaveBeenCalledTimes(1)
+  })
+})

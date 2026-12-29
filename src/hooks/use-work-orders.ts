@@ -7,6 +7,7 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAccess } from '@/hooks/use-access'
 import { marcarViejas } from '@/lib/lecturaVieja'
+import { leerConPlazoTotal } from '@/lib/reintentoSinPermiso'
 import {
   getWorkOrder,
   getWorkOrderBoard,
@@ -31,6 +32,8 @@ export const workOrderKeys = {
 
 /** Tarjetas por columna y renglones por página: lo que contesta `GET /board` en cada columna. */
 export const WORK_ORDERS_PAGE_SIZE = 20
+/** Pasos del historial por página. */
+const PASOS = 50
 const LISTAS = { staleTime: 30_000, retry: 1, refetchOnWindowFocus: false } as const
 
 /** Sin `work-orders:read` no sale ni una petición. Con los permisos en camino la lectura cuenta como cargando: apagada parecería vacía. */
@@ -115,9 +118,10 @@ export function useWorkOrderDetail(venueId: string | undefined, id: string | und
   return cargando(
     useQuery({
       queryKey: workOrderKeys.detail(venueId, id ?? ''),
-      queryFn: () => getWorkOrder(venueId!, id!),
+      // Mientras se relee, la ficha no ofrece acciones: una lectura que nunca contesta se rinde a los 30 s y deja reintentar.
+      queryFn: leerConPlazoTotal(config => getWorkOrder(venueId!, id!, config)),
       enabled: enabled && !!id,
-      retry: 1,
+      retry: false,
       refetchOnWindowFocus: false,
     }),
   )
@@ -128,9 +132,9 @@ export function useWorkOrderHistory(venueId: string | undefined, id: string | un
   return cargando(
     useInfiniteQuery({
       queryKey: workOrderKeys.history(venueId, id ?? ''),
-      queryFn: ({ pageParam }) => getWorkOrderHistory(venueId!, id!, { page: pageParam, pageSize: WORK_ORDERS_PAGE_SIZE }),
+      queryFn: ({ pageParam }) => getWorkOrderHistory(venueId!, id!, { page: pageParam, pageSize: PASOS }),
       initialPageParam: 1,
-      getNextPageParam: (ultima, _paginas, pagina) => (pagina * WORK_ORDERS_PAGE_SIZE < ultima.total ? pagina + 1 : undefined),
+      getNextPageParam: (ultima, _paginas, pagina) => (pagina * PASOS < ultima.total ? pagina + 1 : undefined),
       enabled: enabled && !!id,
       ...LISTAS,
     }),

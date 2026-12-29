@@ -282,5 +282,231 @@
       "stay": "Stay here",
       "go": "Leave without saving"
     }
+  },
+  "detail": {
+    "loading": "Loading…",
+    "back": "Custom orders",
+    "unavailable": "The address may have changed.",
+    "notFound": {
+      "title": "This order doesn't exist",
+      "description": "The address may be mistyped, or the order may belong to another location."
+    },
+    "created": "Created {{date}}",
+    "seller": "Handled by {{name}}",
+    "status": {
+      "draft": "Not sent",
+      "sent": "Waiting for approval",
+      "expired": "Quote expired",
+      "approved": "Approved",
+      "changePending": "Approved, with a pending change",
+      "ready": "Ready",
+      "delivered": "Delivered",
+      "cancelled": "Cancelled"
+    },
+    "cancelledOn": "Cancelled {{date}}",
+    "cancelReason": "Reason: {{reason}}",
+    "delivery": {
+      "title": "Delivery",
+      "dayTime": "{{day}}, {{time}}",
+      "none": "no date",
+      "noDate": "No delivery date",
+      "moved": "Agreed: {{agreed}} · Now: {{now}}"
+    },
+    "actions": {
+      "more": "More actions",
+      "sendQuote": "Send quote",
+      "sendChange": "Send the change",
+      "sendNew": "Send the new one",
+      "sendAgain": "Send again",
+      "sendLink": "Send link",
+      "notifyReady": "Let them know it's ready",
+      "renew": "Renew",
+      "approve": "Approve for the customer",
+      "moveDate": "Change date",
+      "edit": "Edit",
+      "newLink": "Make a new link",
+      "discardDraft": "Discard draft",
+      "discardChange": "Discard the change",
+      "cancel": "Cancel order"
+    },
+    "doing": {
+      "send": "Getting the link ready…",
+      "approve": "Approving…",
+      "discard": "Discarding…",
+      "newLink": "Making a new link…",
+      "moveDate": "Saving…",
+      "cancel": "Cancelling…",
+      "checking": "Checking how it ended up…"
+    },
+    "done": {
+      "send": "{{folio}} is ready to send",
+      "approve": "{{folio}} is approved",
+      "discard": "What was waiting for approval in {{folio}} was discarded",
+      "newLink": "{{folio}} has a new link",
+      "moveDate": "The delivery of {{folio}} was changed",
+      "cancel": "{{folio}} was cancelled",
+      "stillToShare": "Your customer still needs the link. Open the order to send it."
+    },
+    "failed": {
+      "send": "{{folio}} wasn't sent",
+      "approve": "{{folio}} wasn't approved",
+      "discard": "Nothing was discarded from {{folio}}",
+      "newLink": "{{folio}} didn't get a new link",
+      "moveDate": "The delivery of {{folio}} wasn't changed",
+      "cancel": "{{folio}} wasn't cancelled"
+    },
+    "unknown": {
+      "send": "We don't know if {{folio}} was sent",
+      "approve": "We don't know if {{folio}} was approved",
+      "discard": "We don't know if the change in {{folio}} was discarded",
+      "newLink": "We don't know if {{folio}} got a new link",
+      "moveDate": "We don't know if the delivery of {{folio}} was changed",
+      "cancel": "We don't know if {{folio}} was cancelled"
+    },
+    "changed": "This order changed while you had it open.",
+    "checkHere": "Check here how it ended up before doing it again.",
+    "checkThere": "Open it and check how it ended up before doing it again.",
+    "share": {
+      "title": "Send to {{name}}",
+      "titleReady": "Let {{name}} know",
+      "description": "WhatsApp opens with this message written. You send it.",
+      "noPhone": "There's no phone number saved: you choose who to send it to in WhatsApp.",
+      "whatsapp": "Open WhatsApp",
+      "copy": "Copy link",
+      "copied": "Link copied",
+      "copyFailed": "It couldn't be copied for you. Here it is, already selected:",
+      "message": {
+        "quote": "Hi {{name}}, here is your quote {{folio}}: {{link}}",
+        "order": "Hi {{name}}, you can see your order {{folio}} here: {{link}}",
+        "ready": "Hi {{name}}, your order {{folio}} is ready. You can see it here: {{link}}"
+      }
+    },
+    "approve": {
+      "title": "Approve version {{n}} for the customer?",
+      "description": "It will be approved for {{total}}. Only do it if your customer already said yes.",
+      "out_one": "Leaves the order: {{pieces}}.",
+      "out_other": "Leave the order: {{pieces}}.",
+      "in_one": "Comes in: {{pieces}}.",
+      "in_other": "Come in: {{pieces}}.",
+      "delivery": "The delivery changes: {{now}} → {{next}}"
+    },
+    "discard": {
+      "titleDraft": "Discard your draft?",
+      "titleChange": "Discard the change?",
+      "sentAndDraft": "Version {{n}}, which you already sent, and your draft are discarded. What was approved stays: {{total}}.",
+      "sent": "Version {{n}}, which you already sent, is discarded. What was approved stays: {{total}}.",
+      "draft": "Your draft is discarded. What was approved stays: {{total}}.",
+      "draftKeepsSent": "Your draft is discarded. Version {{n}}, which you already sent, stays: {{total}}."
+    },
+    "newLink": {
+      "title": "Make a new link?",
+      "description": "The previous link will stop opening."
+    },
+    "date": {
+      "title": "Change the delivery date",
+      "description": "Your customer will see the new date in their link.",
+      "day": "Delivery day",
+      "time": "Delivery time (optional)",
+      "clear": "Leave without a date",
+      "past": "That day has already passed. You can save it anyway.",
+      "dayMissing": "Choose the delivery day too.",
+      "save": "Save date"
+    },
+    "cancel": {
+      "title": "Cancel {{folio}}?",
+      "description": "This can't be undone.",
+      "customerSees": "Your customer will see in their link that it was cancelled. Only your team sees the reason.",
+      "reason": "Why is it cancelled?",
+      "required": "Write why it is cancelled.",
+      "tooLong": "Use up to {{max}} characters. You have {{n}}.",
+      "back": "Go back"
+    },
+    "versions": {
+      "title": "Quotes",
+      "agreed": "What was approved",
+      "pending": "Sent, waiting for approval",
+      "pendingExpired": "Sent, already expired",
+      "draft": "Your draft, not sent",
+      "number": "Version {{n}}",
+      "sentOn": "Sent {{date}}",
+      "approvedByLink": "Approved by {{name}} from their link, {{date}}",
+      "approvedByStaff": "Approved for the customer, {{date}}",
+      "total": "Total",
+      "deposit": "Deposit",
+      "validUntil": "Valid until",
+      "expiredOn": "Expired on",
+      "tax": "Tax",
+      "terms": "Terms",
+      "private": "Your customer doesn't see it",
+      "costLine": "{{quantity}} {{unit}} at {{price}}",
+      "costExtra": "{{percent}}% extra"
+    },
+    "pieces": {
+      "title": "Progress",
+      "progress": "{{ready}} of {{total}} in “Ready”",
+      "ready": "Ready",
+      "archived": "Archived stage",
+      "noStage": "No stage"
+    },
+    "photos": {
+      "title": "Photos",
+      "alt": "Photo {{n}} of {{piece}}",
+      "missing": "It couldn't be shown",
+      "visible": "Your customer sees it"
+    },
+    "history": {
+      "title": "History",
+      "more": "Load more",
+      "someone": "Something changed in the order",
+      "created": {
+        "by": "{{by}} created the order",
+        "nobody": "The order was created"
+      },
+      "draftSaved": {
+        "by": "{{by}} saved the draft of version {{n}}",
+        "nobody": "The draft of version {{n}} was saved"
+      },
+      "sent": {
+        "by": "{{by}} sent version {{n}}",
+        "nobody": "Version {{n}} was sent"
+      },
+      "approvedByLink": "{{name}} approved version {{n}} from the link",
+      "approved": {
+        "by": "{{by}} approved version {{n}} for the customer",
+        "nobody": "Version {{n}} was approved for the customer"
+      },
+      "discarded": {
+        "by": "{{by}} discarded version {{n}}",
+        "nobody": "Version {{n}} was discarded"
+      },
+      "discardedBoth": {
+        "by": "{{by}} discarded version {{n}} and draft {{draft}}",
+        "nobody": "Version {{n}} and draft {{draft}} were discarded"
+      },
+      "dateMoved": {
+        "by": "{{by}} changed the delivery: {{before}} → {{after}}",
+        "nobody": "The delivery changed: {{before}} → {{after}}"
+      },
+      "linkRenewed": {
+        "by": "{{by}} made a new link; the previous one stopped opening",
+        "nobody": "A new link was made; the previous one stopped opening"
+      },
+      "cancelled": {
+        "by": "{{by}} cancelled the order",
+        "nobody": "The order was cancelled"
+      },
+      "photoAdded": {
+        "by": "{{by}} added a photo",
+        "nobody": "A photo was added"
+      },
+      "photoDeleted": {
+        "by": "{{by}} removed a photo",
+        "nobody": "A photo was removed"
+      },
+      "pieceMoved": {
+        "by": "{{by}} moved it to “{{to}}”",
+        "nobody": "It was moved to “{{to}}”"
+      }
+    }
   }
 }

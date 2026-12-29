@@ -1,5 +1,6 @@
 /** Encargos: API del panel (`/api/v1/dashboard/venues/:venueId/work-orders`). El SERVIDOR contesta el objeto directo, sin `{ success, data }`. */
 import api from '@/api'
+import type { ConfigDeLectura } from '@/lib/reintentoSinPermiso'
 import type {
   AjustesInput,
   BorradorInput,
@@ -52,8 +53,8 @@ export async function createWorkOrder(venueId: string, input: CrearInput): Promi
   return (await api.post(`/api/v1/dashboard/venues/${venueId}/work-orders`, input)).data
 }
 
-export async function getWorkOrder(venueId: string, id: string): Promise<FichaVista> {
-  return (await api.get(`/api/v1/dashboard/venues/${venueId}/work-orders/${id}`)).data
+export async function getWorkOrder(venueId: string, id: string, config?: ConfigDeLectura): Promise<FichaVista> {
+  return (await api.get(`/api/v1/dashboard/venues/${venueId}/work-orders/${id}`, config)).data
 }
 
 export async function getWorkOrderHistory(

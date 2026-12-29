@@ -282,5 +282,231 @@
       "stay": "Seguir aquí",
       "go": "Salir sin guardar"
     }
+  },
+  "detail": {
+    "loading": "Cargando…",
+    "back": "Encargos",
+    "unavailable": "Puede que la dirección haya cambiado.",
+    "notFound": {
+      "title": "Este encargo no existe",
+      "description": "Puede que la dirección esté mal escrita o que sea de otra sucursal."
+    },
+    "created": "Creado el {{date}}",
+    "seller": "Lo atiende {{name}}",
+    "status": {
+      "draft": "Sin mandar",
+      "sent": "Por aprobar",
+      "expired": "Cotización vencida",
+      "approved": "Aprobado",
+      "changePending": "Aprobado, con un cambio pendiente",
+      "ready": "Listo",
+      "delivered": "Entregado",
+      "cancelled": "Cancelado"
+    },
+    "cancelledOn": "Se canceló el {{date}}",
+    "cancelReason": "Motivo: {{reason}}",
+    "delivery": {
+      "title": "Entrega",
+      "dayTime": "{{day}}, {{time}}",
+      "none": "sin fecha",
+      "noDate": "Sin fecha de entrega",
+      "moved": "Acordada: {{agreed}} · Ahora: {{now}}"
+    },
+    "actions": {
+      "more": "Más acciones",
+      "sendQuote": "Mandar cotización",
+      "sendChange": "Mandar el cambio",
+      "sendNew": "Mandar la nueva",
+      "sendAgain": "Mandar otra vez",
+      "sendLink": "Mandar liga",
+      "notifyReady": "Avisar que está listo",
+      "renew": "Renovar",
+      "approve": "Aprobar por el cliente",
+      "moveDate": "Cambiar fecha",
+      "edit": "Editar",
+      "newLink": "Hacer otra liga",
+      "discardDraft": "Quitar borrador",
+      "discardChange": "Quitar el cambio",
+      "cancel": "Cancelar encargo"
+    },
+    "doing": {
+      "send": "Preparando la liga…",
+      "approve": "Aprobando…",
+      "discard": "Quitando…",
+      "newLink": "Haciendo otra liga…",
+      "moveDate": "Guardando…",
+      "cancel": "Cancelando…",
+      "checking": "Revisando cómo quedó…"
+    },
+    "done": {
+      "send": "{{folio}} ya se puede mandar",
+      "approve": "{{folio}} quedó aprobado",
+      "discard": "Se quitó lo que faltaba aprobar de {{folio}}",
+      "newLink": "{{folio}} ya tiene otra liga",
+      "moveDate": "Se cambió la entrega de {{folio}}",
+      "cancel": "Se canceló {{folio}}",
+      "stillToShare": "Falta pasarle la liga a tu cliente. Ábrelo para mandársela."
+    },
+    "failed": {
+      "send": "No se mandó {{folio}}",
+      "approve": "No se aprobó {{folio}}",
+      "discard": "No se quitó nada de {{folio}}",
+      "newLink": "No se hizo otra liga para {{folio}}",
+      "moveDate": "No se cambió la entrega de {{folio}}",
+      "cancel": "No se canceló {{folio}}"
+    },
+    "unknown": {
+      "send": "No sabemos si se mandó {{folio}}",
+      "approve": "No sabemos si se aprobó {{folio}}",
+      "discard": "No sabemos si se quitó el cambio de {{folio}}",
+      "newLink": "No sabemos si se hizo otra liga para {{folio}}",
+      "moveDate": "No sabemos si se cambió la entrega de {{folio}}",
+      "cancel": "No sabemos si se canceló {{folio}}"
+    },
+    "changed": "Este encargo cambió mientras lo tenías abierto.",
+    "checkHere": "Revisa aquí cómo quedó antes de repetirlo.",
+    "checkThere": "Ábrelo y revisa cómo quedó antes de repetirlo.",
+    "share": {
+      "title": "Mandar a {{name}}",
+      "titleReady": "Avisar a {{name}}",
+      "description": "Se abre WhatsApp con este mensaje escrito. Tú lo mandas.",
+      "noPhone": "No tiene teléfono guardado: en WhatsApp eliges a quién mandárselo.",
+      "whatsapp": "Abrir WhatsApp",
+      "copy": "Copiar liga",
+      "copied": "Liga copiada",
+      "copyFailed": "No se pudo copiar sola. Aquí está, ya seleccionada:",
+      "message": {
+        "quote": "Hola {{name}}, aquí está tu cotización {{folio}}: {{link}}",
+        "order": "Hola {{name}}, aquí puedes ver tu encargo {{folio}}: {{link}}",
+        "ready": "Hola {{name}}, tu encargo {{folio}} ya está listo. Aquí lo puedes ver: {{link}}"
+      }
+    },
+    "approve": {
+      "title": "¿Aprobar la versión {{n}} por el cliente?",
+      "description": "Queda aprobada por {{total}}. Hazlo sólo si tu cliente ya te dijo que sí.",
+      "out_one": "Sale del encargo: {{pieces}}.",
+      "out_other": "Salen del encargo: {{pieces}}.",
+      "in_one": "Entra: {{pieces}}.",
+      "in_other": "Entran: {{pieces}}.",
+      "delivery": "La entrega cambia: {{now}} → {{next}}"
+    },
+    "discard": {
+      "titleDraft": "¿Quitar tu borrador?",
+      "titleChange": "¿Quitar el cambio?",
+      "sentAndDraft": "Se quitan la versión {{n}}, que ya mandaste, y tu borrador. Queda lo aprobado: {{total}}.",
+      "sent": "Se quita la versión {{n}}, que ya mandaste. Queda lo aprobado: {{total}}.",
+      "draft": "Se quita tu borrador. Queda lo aprobado: {{total}}.",
+      "draftKeepsSent": "Se quita tu borrador. Queda la versión {{n}}, que ya mandaste: {{total}}."
+    },
+    "newLink": {
+      "title": "¿Hacer otra liga?",
+      "description": "La liga anterior dejará de abrir."
+    },
+    "date": {
+      "title": "Cambiar fecha de entrega",
+      "description": "Tu cliente verá la fecha nueva en su liga.",
+      "day": "Día de entrega",
+      "time": "Hora de entrega (opcional)",
+      "clear": "Dejar sin fecha",
+      "past": "Ese día ya pasó. Puedes guardarlo así.",
+      "dayMissing": "Elige también el día de entrega.",
+      "save": "Guardar fecha"
+    },
+    "cancel": {
+      "title": "¿Cancelar {{folio}}?",
+      "description": "No se puede deshacer.",
+      "customerSees": "Tu cliente verá en su liga que se canceló. El motivo sólo lo ve tu equipo.",
+      "reason": "¿Por qué se cancela?",
+      "required": "Escribe por qué se cancela.",
+      "tooLong": "Usa hasta {{max}} caracteres. Llevas {{n}}.",
+      "back": "Volver"
+    },
+    "versions": {
+      "title": "Cotizaciones",
+      "agreed": "Lo aprobado",
+      "pending": "Mandada, falta que la apruebe",
+      "pendingExpired": "Mandada, ya venció",
+      "draft": "Tu borrador, sin mandar",
+      "number": "Versión {{n}}",
+      "sentOn": "Se mandó el {{date}}",
+      "approvedByLink": "La aprobó {{name}} desde su liga el {{date}}",
+      "approvedByStaff": "Se aprobó por el cliente el {{date}}",
+      "total": "Total",
+      "deposit": "Anticipo",
+      "validUntil": "Vigente hasta",
+      "expiredOn": "Venció el",
+      "tax": "IVA",
+      "terms": "Condiciones",
+      "private": "No lo ve tu cliente",
+      "costLine": "{{quantity}} {{unit}} a {{price}}",
+      "costExtra": "{{percent}} % extra"
+    },
+    "pieces": {
+      "title": "Avance",
+      "progress": "{{ready}} de {{total}} en «Listo»",
+      "ready": "Listo",
+      "archived": "Etapa archivada",
+      "noStage": "Sin etapa"
+    },
+    "photos": {
+      "title": "Fotos",
+      "alt": "Foto {{n}} de {{piece}}",
+      "missing": "No se pudo mostrar",
+      "visible": "La ve tu cliente"
+    },
+    "history": {
+      "title": "Historial",
+      "more": "Cargar más",
+      "someone": "Hubo un cambio en el encargo",
+      "created": {
+        "by": "{{by}} creó el encargo",
+        "nobody": "Se creó el encargo"
+      },
+      "draftSaved": {
+        "by": "{{by}} guardó el borrador de la versión {{n}}",
+        "nobody": "Se guardó el borrador de la versión {{n}}"
+      },
+      "sent": {
+        "by": "{{by}} mandó la versión {{n}}",
+        "nobody": "Se mandó la versión {{n}}"
+      },
+      "approvedByLink": "{{name}} aprobó la versión {{n}} desde la liga",
+      "approved": {
+        "by": "{{by}} aprobó la versión {{n}} por el cliente",
+        "nobody": "Se aprobó la versión {{n}} por el cliente"
+      },
+      "discarded": {
+        "by": "{{by}} quitó la versión {{n}}",
+        "nobody": "Se quitó la versión {{n}}"
+      },
+      "discardedBoth": {
+        "by": "{{by}} quitó la versión {{n}} y el borrador {{draft}}",
+        "nobody": "Se quitó la versión {{n}} y el borrador {{draft}}"
+      },
+      "dateMoved": {
+        "by": "{{by}} cambió la entrega: {{before}} → {{after}}",
+        "nobody": "Cambió la entrega: {{before}} → {{after}}"
+      },
+      "linkRenewed": {
+        "by": "{{by}} hizo otra liga; la anterior dejó de abrir",
+        "nobody": "Se hizo otra liga; la anterior dejó de abrir"
+      },
+      "cancelled": {
+        "by": "{{by}} canceló el encargo",
+        "nobody": "Se canceló el encargo"
+      },
+      "photoAdded": {
+        "by": "{{by}} agregó una foto",
+        "nobody": "Se agregó una foto"
+      },
+      "photoDeleted": {
+        "by": "{{by}} quitó una foto",
+        "nobody": "Se quitó una foto"
+      },
+      "pieceMoved": {
+        "by": "{{by}} la movió a «{{to}}»",
+        "nobody": "Se movió a «{{to}}»"
+      }
+    }
   }
 }

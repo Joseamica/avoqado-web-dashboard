@@ -1,0 +1,59 @@
+import { useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { ImageOff } from 'lucide-react'
+import type { FichaVista } from '@/types/workOrder'
+
+/** Las fotos del encargo, cada una con su pieza. `releer`: la liga de cada foto dura 10 minutos; con la ficha llegan otras. */
+export function Fotos({ ficha: { photos, pending, agreed, draft }, releer }: { ficha: FichaVista; releer: () => void }) {
+  const { t } = useTranslation('workOrders')
+  const piezas = [draft, pending, agreed].flatMap(v => v?.pieces ?? [])
+  // Las que lleva la versión que el cliente tiene enfrente; antes de mandar la primera, las del borrador.
+  const lasQueVe = (pending ?? agreed ?? draft)?.pieces.flatMap(p => p.photoIds)
+  return (
+    <section aria-label={t('detail.photos.title')} className="rounded-2xl border border-input bg-card p-4 md:p-6">
+      <h2 className="text-base font-semibold">{t('detail.photos.title')}</h2>
+      <ul className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-3">
+        {photos.map((f, i) => {
+          const pieza = piezas.find(p => p.itemId === f.itemId)?.title ?? ''
+          return (
+            <li key={f.id} className="flex min-w-0 flex-col gap-1 text-sm">
+              <Foto url={f.previewUrl} alt={t('detail.photos.alt', { n: i + 1, piece: pieza })} releer={releer} />
+              <span className="break-words">{pieza}</span>
+              {lasQueVe?.includes(f.id) && <span className="text-muted-foreground">{t('detail.photos.visible')}</span>}
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}
+
+function Foto({ url, alt, releer }: { url: string; alt: string; releer: () => void }) {
+  const { t } = useTranslation('workOrders')
+  const [rota, setRota] = useState('')
+  // Vencida se vuelve a pedir una vez, no sin fin. Si abre, la próxima vez que venza tiene otra.
+  const yaSePidio = useRef(false)
+  const marco = 'aspect-square w-full rounded-lg border border-input'
+  if (!url || rota === url)
+    return (
+      <div className={`${marco} flex flex-col items-center justify-center gap-2 bg-muted p-2 text-center text-muted-foreground`}>
+        <ImageOff className="h-6 w-6" aria-hidden="true" />
+        <span className="text-xs">{t('detail.photos.missing')}</span>
+      </div>
+    )
+  return (
+    <img
+      src={url}
+      alt={alt}
+      loading="lazy"
+      className={`${marco} bg-muted object-cover`}
+      onLoad={() => (yaSePidio.current = false)}
+      onError={() => {
+        setRota(url)
+        if (yaSePidio.current) return
+        yaSePidio.current = true
+        releer()
+      }}
+    />
+  )
+}

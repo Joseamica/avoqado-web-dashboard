@@ -124,6 +124,7 @@ import {
   TenderTypes,
   ServiceCharges,
   WorkOrderSettings,
+  WorkOrderDetailPage,
   AreaTickets,
   ExternalSettlements,
   SalesByItem,
@@ -749,6 +750,13 @@ export function createVenueRoutes(): RouteObject[] {
       path: 'gift-cards',
       element: <PermissionProtectedRoute permission="giftCards:read" />,
       children: [{ index: true, element: <GiftCardsPage /> }],
+    },
+
+    // Encargos: la ficha de uno. Mientras el SERVIDOR no la ofrezca, la página dice que no está disponible.
+    {
+      path: 'work-orders/:workOrderId',
+      element: <PermissionProtectedRoute permission="work-orders:read" />,
+      children: [{ index: true, element: <WorkOrderDetailPage /> }],
     },
 
     // Facturación (CFDI) — VISIBLE TEASER, no FeatureProtectedRoute wrapper.
