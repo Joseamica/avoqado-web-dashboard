@@ -277,7 +277,9 @@
       "CFDI": "CFDI",
       "COGS": "Costo",
       "ADJUSTMENT": "Ajuste",
-      "OPENING": "Apertura"
+      "OPENING": "Apertura",
+      "EXPENSE": "Gasto",
+      "DEPRECIATION": "Activo fijo"
     },
     "disclosureBalance": "Toda póliza cuadra por diseño: la suma de cargos siempre es igual a la suma de abonos (doble partida).",
     "disclosureAuto": "Usa \"Generar pólizas\" para que el sistema cree los asientos solo, desde tus pagos, usando tu configuración contable. Es idempotente: re-generar no duplica.",

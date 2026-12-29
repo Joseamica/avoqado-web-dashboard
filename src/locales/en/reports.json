@@ -277,7 +277,9 @@
       "CFDI": "CFDI",
       "COGS": "Cost",
       "ADJUSTMENT": "Adjustment",
-      "OPENING": "Opening"
+      "OPENING": "Opening",
+      "EXPENSE": "Expense",
+      "DEPRECIATION": "Fixed asset"
     },
     "disclosureBalance": "Every entry balances by design: total debits always equal total credits (double-entry).",
     "disclosureAuto": "Use \"Generate entries\" to have the system create the postings on its own, from your payments, using your accounting setup. It is idempotent: re-generating never duplicates.",
