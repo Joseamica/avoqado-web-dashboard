@@ -394,6 +394,8 @@
     "diotNoAcredHint": "You paid it, but it does not reduce the VAT you owe; for example, a cash payment over $2,000. It still goes in your DIOT.",
     "diotComprado": "Purchases (before VAT)",
     "diotCompra": {"16": "{{importe}} at 16%", "8": "{{importe}} at 8%", "0": "{{importe}} at 0%", "exento": "{{importe}} exempt"},
+    "diotSinTasa_one": "⚠ {{count}} invoice doesn't say how much was bought at each rate: we worked it out from its VAT, at 16% if the rate is missing too.",
+    "diotSinTasa": "⚠ {{count}} invoices don't say how much was bought at each rate: we worked it out from their VAT, at 16% if the rate is missing too.",
     "diotMismatch": "⚠ DIOT VAT does not match the cash-basis VAT; check the per-rate breakdown."
   },
   "payLaterAging": {
@@ -1446,12 +1448,14 @@
         "noCausa": "Not subject to VAT"
       },
       "iva8": "VAT at 8%",
+      "faltaIva8": "Also copy how much VAT was at 8%, as shown on your invoice.",
       "variasHint": "How much did you buy at each rate? Before VAT, as shown on your invoice.",
       "faltaRepartir": "{{importe}} still to split.",
       "repartioDeMas": "You split {{importe}} too much.",
       "ivaGasolina": "On fuel, part of the excise is not subject to VAT. Copy the VAT base shown on your invoice.",
       "baseGasolina": "VAT base",
       "ivaNoCuadra": "At {{tasa}}% the VAT would be {{importe}}. If part of it was bought at another rate, choose “Several rates”.",
+      "ivaNoCuadraDos": "With those purchases the VAT would be {{al16}} at 16% and {{al8}} at 8%.",
       "ivaNoCuadraVarias": "With those purchases the VAT would be {{importe}}.",
       "subtotal": "Subtotal",
       "descuento": "Discount",

@@ -141,20 +141,34 @@ describe('Registrar gasto · a qué tasa se compró', () => {
     })
   })
 
-  it('con 16 % y 8 % en la misma factura pide también el IVA al 8 %', async () => {
+  it('🔴 con 16 % y 8 % en la misma factura pide también el IVA al 8 %, y no lo rellena solo', async () => {
     const user = await abrir('585')
     await elegir(user, 'Tasa de IVA', 'Varias tasas')
     await user.type(campo('Compra al 16 %'), '195')
     expect(screen.queryByLabelText('IVA al 8 %')).not.toBeInTheDocument()
     await user.type(campo('Compra al 8 %'), '390')
     expect(campo('IVA')).toHaveValue(62.4)
-    expect(campo('IVA al 8 %')).toHaveValue(31.2)
-    await user.clear(campo('IVA'))
-    await user.type(campo('IVA'), '61.20')
+    expect(campo('IVA al 8 %')).toHaveValue(null)
+    expect(screen.getByText('Copia también cuánto IVA fue al 8 %, como viene en tu factura.')).toBeInTheDocument()
+    expect(guardar()).toBeDisabled()
+    await user.type(campo('IVA al 8 %'), '31.20')
+    expect(screen.queryByText(/serían/)).not.toBeInTheDocument()
+    // El total coincide y el reparto no: también lo dice.
     await user.clear(campo('IVA al 8 %'))
     await user.type(campo('IVA al 8 %'), '30')
+    expect(screen.getByText('Con esas compras serían $31.20 al 16 % y $31.20 al 8 %.')).toBeInTheDocument()
+    await user.clear(campo('IVA'))
+    await user.type(campo('IVA'), '61.20')
     await user.click(guardar())
     expect(await mandado()).toMatchObject({ ivaCents: 61_20, iva8Cents: 30_00, iva16BaseCents: 195_00, iva8BaseCents: 390_00 })
+  })
+
+  it('🔴 el IVA de cada tasa se redondea por separado: $144.11 + $70.76, no $214.86', async () => {
+    const user = await abrir('1785.14')
+    await elegir(user, 'Tasa de IVA', 'Varias tasas')
+    await user.type(campo('Compra al 16 %'), '900.67')
+    await user.type(campo('Compra al 8 %'), '884.47')
+    expect(campo('IVA')).toHaveValue(214.87)
   })
 
   it('🔴 repartir de más tampoco deja guardar', async () => {

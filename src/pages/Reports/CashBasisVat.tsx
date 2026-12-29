@@ -258,6 +258,11 @@ function CashBasisVatInner() {
                       <span className="text-muted-foreground">{t('cashBasisVat.diotComprado')}</span>
                       <div className="text-right"><CompradoPorTasa de={diot.totals} /></div>
                     </div>
+                    {!!diot.totals.comprobantesSinTasa && (
+                      <p className="text-[11px] text-amber-600 dark:text-amber-400">
+                        {t('cashBasisVat.diotSinTasa', { count: diot.totals.comprobantesSinTasa })}
+                      </p>
+                    )}
                     <div className="flex items-center justify-between text-sm">
                       <span className="font-medium text-foreground">{t('cashBasisVat.diotTotal')}</span>
                       <span className="font-semibold tabular-nums text-foreground">{Currency(diot.totals.ivaAcreditableCents, true)}</span>

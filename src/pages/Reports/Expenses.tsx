@@ -359,7 +359,7 @@ function NewExpenseModal({ onClose }: { onClose: () => void }) {
   const [partes, setPartes] = useState<Record<Parte, string>>({ '16': '', '8': '', '0': '', exento: '', noCausa: '' })
   const [baseGasolina, setBaseGasolina] = useState('')
   const [ivaEscrito, setIvaEscrito] = useState<string | null>(null)
-  const [iva8Escrito, setIva8Escrito] = useState<string | null>(null)
+  const [iva8Escrito, setIva8Escrito] = useState('')
   const [descuento, setDescuento] = useState('')
   const [ieps, setIeps] = useState('')
   const [ivaRet, setIvaRet] = useState('')
@@ -387,12 +387,16 @@ function NewExpenseModal({ onClose }: { onClose: () => void }) {
   const faltaRepartir = porRepartir > REDONDEO_CENTS
   const repartioDeMas = porRepartir < -REDONDEO_CENTS
 
-  const ivaQueToca = Math.round(base('16') * 0.16 + base('8') * 0.08)
+  // Cada tasa se redondea por separado, como en la factura.
+  const [toca16, toca8] = [Math.round(base('16') * 0.16), Math.round(base('8') * 0.08)]
+  const ivaQueToca = toca16 + toca8
   const iva = sinIva ? '0.00' : (ivaEscrito ?? (ivaQueToca ? (ivaQueToca / 100).toFixed(2) : ''))
-  // Con compras a las dos tasas, cuánto IVA fue a cada una sólo lo dice la factura.
+  // Con compras a las dos tasas, cuánto IVA fue a cada una sólo lo dice la factura: se copia, no se rellena.
   const lasDosTasas = base('16') > 0 && base('8') > 0
-  const iva8 = iva8Escrito ?? (base('8') * 0.0008).toFixed(2)
-  const ivaNoCuadra = !faltaRepartir && !repartioDeMas && Math.abs(peso(iva) - ivaQueToca) > 1
+  const faltaIva8 = lasDosTasas && !iva8Escrito
+  const iva8 = lasDosTasas ? peso(iva8Escrito) : toca8 && peso(iva)
+  const ivaNoCuadra =
+    !faltaRepartir && !repartioDeMas && !faltaIva8 && (Math.abs(iva8 - toca8) > 1 || Math.abs(peso(iva) - iva8 - toca16) > 1)
 
   const totalCents = peso(subtotal) - peso(descuento) + peso(iva) + peso(ieps) - peso(ivaRet) - peso(isrRet)
   const canSubmit =
@@ -405,6 +409,7 @@ function NewExpenseModal({ onClose }: { onClose: () => void }) {
     (!gasolina || peso(baseGasolina) > 0) &&
     !faltaRepartir &&
     !repartioDeMas &&
+    !faltaIva8 &&
     !guardando
 
   const submit = () => {
@@ -418,7 +423,7 @@ function NewExpenseModal({ onClose }: { onClose: () => void }) {
         metodoPago,
         subtotalCents: peso(subtotal),
         ivaCents: peso(iva),
-        ...(lasDosTasas && { iva8Cents: peso(iva8) }),
+        ...(lasDosTasas && { iva8Cents: iva8 }),
         iva16BaseCents: base('16'),
         iva8BaseCents: base('8'),
         iva0BaseCents: base('0'),
@@ -537,11 +542,12 @@ function NewExpenseModal({ onClose }: { onClose: () => void }) {
               <p className="text-xs text-muted-foreground">{t('expenses.modal.variasHint')}</p>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                 {PARTES.map(p => money(t(`expenses.modal.compra.${p}`), partes[p], v => setPartes(x => ({ ...x, [p]: v }))))}
-                {lasDosTasas && money(t('expenses.modal.iva8'), iva8, setIva8Escrito)}
+                {lasDosTasas && money(t('expenses.modal.iva8'), iva8Escrito, setIva8Escrito)}
               </div>
               {faltaRepartir && (
                 <p className="text-xs text-muted-foreground">{t('expenses.modal.faltaRepartir', { importe: Currency(porRepartir, true) })}</p>
               )}
+              {faltaIva8 && !faltaRepartir && <p className="text-xs text-muted-foreground">{t('expenses.modal.faltaIva8')}</p>}
             </div>
           )}
           {gasolina && (
@@ -555,7 +561,9 @@ function NewExpenseModal({ onClose }: { onClose: () => void }) {
           )}
           {ivaNoCuadra && (
             <p className="text-xs text-amber-600 dark:text-amber-400">
-              {t(tasa === 'varias' ? 'expenses.modal.ivaNoCuadraVarias' : 'expenses.modal.ivaNoCuadra', { tasa, importe: Currency(ivaQueToca, true) })}
+              {lasDosTasas
+                ? t('expenses.modal.ivaNoCuadraDos', { al16: Currency(toca16, true), al8: Currency(toca8, true) })
+                : t(tasa === 'varias' ? 'expenses.modal.ivaNoCuadraVarias' : 'expenses.modal.ivaNoCuadra', { tasa, importe: Currency(ivaQueToca, true) })}
             </p>
           )}
           <div className="flex items-center justify-between rounded-lg border border-input bg-muted/40 p-3">

@@ -394,6 +394,8 @@
     "diotNoAcredHint": "Lo pagaste, pero no lo restas del IVA que debes; por ejemplo, un pago en efectivo de más de $2,000. También va en tu DIOT.",
     "diotComprado": "Compraste (sin IVA)",
     "diotCompra": {"16": "{{importe}} al 16 %", "8": "{{importe}} al 8 %", "0": "{{importe}} al 0 %", "exento": "{{importe}} exento"},
+    "diotSinTasa_one": "⚠ {{count}} comprobante no dice cuánto se compró a cada tasa: lo calculamos de su IVA, al 16 % si tampoco dice la tasa.",
+    "diotSinTasa": "⚠ {{count}} comprobantes no dicen cuánto se compró a cada tasa: lo calculamos de su IVA, al 16 % si tampoco dicen la tasa.",
     "diotMismatch": "⚠ El IVA de la DIOT no cuadra con el IVA-flujo; revisa el desglose por tasa."
   },
   "payLaterAging": {
@@ -1446,12 +1448,14 @@
         "noCausa": "No causa IVA"
       },
       "iva8": "IVA al 8 %",
+      "faltaIva8": "Copia también cuánto IVA fue al 8 %, como viene en tu factura.",
       "variasHint": "¿Cuánto compraste a cada tasa? Sin IVA, como viene en tu factura.",
       "faltaRepartir": "Te faltan {{importe}} por repartir.",
       "repartioDeMas": "Repartiste {{importe}} de más.",
       "ivaGasolina": "En gasolina, parte del IEPS no causa IVA. Copia la base del IVA que trae tu factura.",
       "baseGasolina": "Base del IVA",
       "ivaNoCuadra": "Al {{tasa}} % serían {{importe}} de IVA. Si una parte fue a otra tasa, elige «Varias tasas».",
+      "ivaNoCuadraDos": "Con esas compras serían {{al16}} al 16 % y {{al8}} al 8 %.",
       "ivaNoCuadraVarias": "Con esas compras serían {{importe}} de IVA.",
       "subtotal": "Subtotal",
       "descuento": "Descuento",

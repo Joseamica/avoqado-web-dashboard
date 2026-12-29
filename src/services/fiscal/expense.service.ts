@@ -141,6 +141,8 @@ export interface DiotResponse {
     ivaRetenidoCents: number
     ivaAcreditableCents: number
     ivaNoAcreditableCents?: number
+    /** Con IVA y sin decir cuánto se compró a esa tasa: ese importe se calculó. Ausente con un SERVIDOR anterior a hz:45f9fb9c:D1. */
+    comprobantesSinTasa?: number
   }
   cuadraConIvaFlujo: boolean
 }

@@ -179,6 +179,11 @@ describe('CashBasisVat · DIOT: lo pagado que no se acredita (hz:5c5a6715:D1)', 
     expect(screen.getByText(`cashBasisVat.diotCompra.16 $2,000.00 · ${partes}`)).toBeInTheDocument()
   })
 
+  it('🔴 si un comprobante no dice sus tasas, avisa que ese importe es calculado', () => {
+    conDiot([fila], { ivaAcreditableCents: 16000, comprobantesSinTasa: 1 })
+    expect(screen.getByText('cashBasisVat.diotSinTasa 1')).toBeInTheDocument()
+  })
+
   it.each([
     ['no hay nada que no se acredite', { ivaNoAcreditableCents: 0 }],
     ['el SERVIDOR todavía no manda el dato', {}],
@@ -187,5 +192,6 @@ describe('CashBasisVat · DIOT: lo pagado que no se acredita (hz:5c5a6715:D1)', 
     expect(screen.getByText('Café del Centro SA')).toBeInTheDocument()
     expect(screen.queryByText('cashBasisVat.diotIvaNoAcred')).not.toBeInTheDocument()
     expect(screen.queryByText('cashBasisVat.diotTotalNoAcred')).not.toBeInTheDocument()
+    expect(screen.queryByText(/diotSinTasa/)).not.toBeInTheDocument()
   })
 })
