@@ -400,7 +400,7 @@ describe('ProductWizardDialog: observed request contracts before the visual move
     `)
   })
 
-  it('edits an unchanged product without inventing an IVA change', async () => {
+  it('saving without changing anything sends no product data (hz:2cf27d4c:D3)', async () => {
     access.cfdi = true
     mount({ mode: 'edit' })
     await screen.findByDisplayValue('Café en grano')
@@ -411,19 +411,6 @@ describe('ProductWizardDialog: observed request contracts before the visual move
         [
           "/api/v1/dashboard/venues/v1/products/p1",
           {
-            "categoryId": "c1",
-            "description": "Tueste medio",
-            "gtin": "7501234567893",
-            "modifierGroupIds": [
-              "m1",
-            ],
-            "name": "Café en grano",
-            "price": 250,
-            "printStationId": "station1",
-            "satProductKey": "50201706",
-            "satUnitKey": "H87",
-            "sku": "CAFE-001",
-            "soldByWeight": false,
             "trackInventory": false,
           },
         ],
@@ -450,7 +437,7 @@ describe('ProductWizardDialog: observed request contracts before the visual move
     await screen.findByDisplayValue('7')
     await userEvent.click(screen.getByRole('button', { name: 'save' }))
     await waitFor(() => expect(http.put).toHaveBeenCalledTimes(1))
-    expect(http.put.mock.calls[0][1]).toMatchObject({ name: 'Café en grano', price: 250 })
+    expect(http.put.mock.calls[0][1]).toEqual({})
     await new Promise(resolve => setTimeout(resolve, 0))
     expect(http.put).toHaveBeenCalledTimes(1)
     expect(inventory.productWizardApi.configureSimpleStock).not.toHaveBeenCalled()
@@ -653,6 +640,8 @@ describe('ProductWizardDialog: observed request contracts before the visual move
     http.put.mockResolvedValueOnce({ data: { data: { updatedAt: '2026-11-05T18:00:00.001Z' } } })
     mount({ mode: 'edit' })
     await screen.findByDisplayValue('Café en grano')
+    await screen.findAllByText('Café molido', { selector: 'p' })
+    change(document.getElementById('portionYield')!, '2')
     await waitFor(() => expect(screen.getByRole('button', { name: 'save' })).toBeEnabled())
     await userEvent.click(screen.getByRole('button', { name: 'save' }))
     await waitFor(() => expect(inventory.recipesApi.update).toHaveBeenCalledTimes(1))
@@ -721,7 +710,7 @@ describe('ProductWizardDialog: observed request contracts before the visual move
     expect(screen.getByLabelText(/wizard\.step3\.costPerUnit/)).toHaveValue(null)
     await userEvent.click(screen.getByRole('button', { name: 'save' }))
     await waitFor(() => expect(http.put).toHaveBeenCalledTimes(1))
-    expect(http.put.mock.calls[0][1]).toMatchObject({ name: 'Café en grano', price: 250 })
+    expect(http.put.mock.calls[0][1]).toEqual({})
     await new Promise(resolve => setTimeout(resolve, 0))
     expect(http.put).toHaveBeenCalledTimes(1)
     expect(inventory.productWizardApi.configureSimpleStock).not.toHaveBeenCalled()
@@ -774,25 +763,14 @@ describe('ProductWizardDialog: observed request contracts before the visual move
     mount({ mode: 'edit', productType: 'FOOD_AND_BEV' })
     await screen.findByDisplayValue('Café en grano')
     await screen.findAllByText('Café molido', { selector: 'p' })
+    change(document.getElementById('portionYield')!, '3')
     await userEvent.click(screen.getByRole('button', { name: 'save' }))
     await waitFor(() => expect(inventory.recipesApi.update).toHaveBeenCalledTimes(1))
     expect(http.put.mock.calls).toMatchInlineSnapshot(`
       [
         [
           "/api/v1/dashboard/venues/v1/products/p1",
-          {
-            "categoryId": "c1",
-            "description": "Tueste medio",
-            "gtin": "7501234567893",
-            "modifierGroupIds": [
-              "m1",
-            ],
-            "name": "Café en grano",
-            "price": 250,
-            "printStationId": "station1",
-            "sku": "CAFE-001",
-            "soldByWeight": false,
-          },
+          {},
         ],
         [
           "/api/v1/dashboard/venues/v1/products/p1",
@@ -827,7 +805,7 @@ describe('ProductWizardDialog: observed request contracts before the visual move
               },
             ],
             "notes": "Servir caliente",
-            "portionYield": 2,
+            "portionYield": 3,
             "prepTime": 5,
           },
         ],
@@ -983,13 +961,24 @@ describe('ProductWizardDialog: un solo guardado por clic', () => {
       stock: 0,
       receta: 1,
     },
+    'receta sin tocarla': {
+      preparar: () => {
+        inventory.productWizardApi.getWizardProgress.mockResolvedValue({ data: { data: { inventoryMethod: 'RECIPE', details: {} } } })
+        inventory.recipesApi.get.mockResolvedValue(receta)
+      },
+      listo: 'Café en grano',
+      puts: 1,
+      stock: 0,
+      receta: 0,
+    },
   }
   const abrirEdicion = async (camino: keyof typeof caminos) => {
     caminos[camino].preparar()
-    mount({ mode: 'edit', productType: camino === 'receta' ? 'FOOD_AND_BEV' : 'REGULAR' })
+    mount({ mode: 'edit', productType: camino.startsWith('receta') ? 'FOOD_AND_BEV' : 'REGULAR' })
     await screen.findByDisplayValue('Café en grano')
     await screen.findByDisplayValue(caminos[camino].listo)
-    if (camino === 'receta') await screen.findAllByText('Café molido', { selector: 'p' })
+    if (camino.startsWith('receta')) await screen.findAllByText('Café molido', { selector: 'p' })
+    if (camino === 'receta') change(document.getElementById('portionYield')!, '2')
     if (camino === 'por cantidad con existencias tocadas') change(screen.getByDisplayValue('7'), '8')
     await waitFor(() => expect(guardarBtn()).toBeEnabled())
   }
@@ -1109,5 +1098,96 @@ describe('D19: el costo de un producto por peso es por kilo', () => {
     await userEvent.click(screen.getByRole('button', { name: 'save' }))
     await waitFor(() => expect(http.put).toHaveBeenCalledTimes(1))
     expect(http.put.mock.calls[0][1]).toMatchObject({ soldByWeight: true, unit: 'KILOGRAM', cost: 40 })
+  })
+})
+
+// hz:2cf27d4c:D3: «Guardar» mandaba la ficha completa y regresaba el precio que otra persona acababa de cambiar.
+describe('ProductWizardDialog: guarda sólo lo que cambió esa persona', () => {
+  const abrir = async (progreso?: Record<string, unknown>) => {
+    if (progreso) inventory.productWizardApi.getWizardProgress.mockResolvedValue({ data: { data: progreso } })
+    mount({ mode: 'edit' })
+    await screen.findByDisplayValue('250')
+  }
+  const cantidad = { inventoryMethod: 'QUANTITY', details: { currentStock: 7, minimumStock: 3, reservedStock: 0, costPerUnit: 20 } }
+  const guardarBtn = () => screen.getByRole('button', { name: 'save' })
+  const guardar = async (veces = 1) => {
+    await waitFor(() => expect(guardarBtn()).toBeEnabled())
+    await userEvent.click(guardarBtn())
+    await waitFor(() => expect(http.put).toHaveBeenCalledTimes(veces))
+    return http.put.mock.calls[veces - 1][1]
+  }
+  const falla = (status: number, code?: string) => Object.assign(new Error('x'), { response: { status, data: { code, message: 'No' } } })
+
+  it('🔴 cambiar el nombre no manda el precio, la categoría, los extras ni el código', async () => {
+    http.get.mockResolvedValue({ data: { data: { ...existingProduct, trackInventory: false } } })
+    await abrir()
+    change(screen.getByDisplayValue('Café en grano'), 'Café molido')
+    expect(await guardar()).toEqual({ name: 'Café molido' })
+  })
+
+  it('🔴 el precio viaja con la forma de venta con que se vio', async () => {
+    await abrir(cantidad)
+    change(screen.getByDisplayValue('250'), '25')
+    expect(await guardar()).toEqual({ price: 25, expectedSoldByWeight: false })
+  })
+
+  it('🔴 si no se supo si entró, regresar el precio al de antes también se manda', async () => {
+    http.put.mockRejectedValueOnce(falla(503, 'GUARDADO_SIN_SABER'))
+    await abrir(cantidad)
+    change(screen.getByDisplayValue('250'), '2500')
+    await guardar(1)
+    change(await screen.findByDisplayValue('2500'), '250')
+    expect(await guardar(2)).toEqual({ price: 250, expectedSoldByWeight: false })
+  })
+
+  it('🔴 si otra persona lo cambió, relee el producto (al volver a abrir se ve lo de ahora) y no borra lo escrito', async () => {
+    http.put.mockRejectedValueOnce(falla(409, 'PRODUCT_CHANGED'))
+    await abrir(cantidad)
+    const lecturas = () => http.get.mock.calls.filter(([url]) => /\/products\/[^/]+$/.test(url)).length
+    change(screen.getByDisplayValue('250'), '25')
+    const antes = lecturas()
+    http.get.mockResolvedValue({ data: { data: { ...existingProduct, price: 400, soldByWeight: true } } })
+    await guardar(1)
+    await waitFor(() => expect(lecturas()).toBeGreaterThan(antes))
+    expect(screen.getByDisplayValue('25')).toBeInTheDocument()
+  })
+
+  it('un rechazo claro no deja nada en duda', async () => {
+    http.put.mockRejectedValueOnce(falla(400))
+    await abrir(cantidad)
+    change(screen.getByDisplayValue('250'), '2500')
+    await guardar(1)
+    change(await screen.findByDisplayValue('2500'), '250')
+    expect(await guardar(2)).toEqual({})
+  })
+
+  it('🔴 si falla el inventario, regresar el precio ya guardado también se manda', async () => {
+    http.put.mockResolvedValueOnce({ data: {} }).mockRejectedValueOnce(falla(500))
+    await abrir(cantidad)
+    change(screen.getByDisplayValue('250'), '2500')
+    change(await screen.findByDisplayValue('7'), '9')
+    await guardar(2)
+    change(await screen.findByDisplayValue('2500'), '250')
+    await guardar(4) // el producto y, otra vez, su inventario
+    expect(http.put.mock.calls[2][1]).toEqual({ price: 250, expectedSoldByWeight: false })
+  })
+
+  it('🔴 cambiar sólo el mínimo no regresa el costo que otro acaba de cambiar', async () => {
+    http.put.mockResolvedValueOnce({ data: { data: { cost: '35' } } })
+    await abrir(cantidad)
+    change(await screen.findByLabelText(/^wizard\.step3\.reorderPoint/), '5')
+    expect(await guardar(2)).toEqual({ inventoryMethod: 'QUANTITY', trackInventory: true })
+    expect(http.put.mock.calls[0][1]).toEqual({ expectedSoldByWeight: false })
+    await waitFor(() => expect(inventory.productWizardApi.configureSimpleStock).toHaveBeenCalledTimes(1))
+    expect(inventory.productWizardApi.configureSimpleStock.mock.calls[0][2]).toEqual({ unit: 'UNIT', reorderPoint: 5, costPerUnit: 35 })
+  })
+
+  it('pasar a kilo manda el precio que esta persona vio por kilo', async () => {
+    await abrir(cantidad)
+    await openOptional('weight')
+    await userEvent.click(await screen.findByRole('switch', { name: /soldByWeight/ }))
+    change(await screen.findByLabelText(/^wizard\.step3\.costPerKg/), '90')
+    expect(await guardar(2)).toBeTruthy()
+    expect(http.put.mock.calls[0][1]).toEqual({ soldByWeight: true, unit: 'KILOGRAM', price: 250, cost: 90 })
   })
 })

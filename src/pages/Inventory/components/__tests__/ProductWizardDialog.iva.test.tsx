@@ -174,7 +174,7 @@ describe('asistente de producto (modo edición): el IVA (6b)', () => {
     await waitFor(() => expect(inv.productWizardApi.configureSimpleStock).toHaveBeenCalled())
     const conIva = puts().filter(([, cuerpo]) => 'ivaTratamiento' in cuerpo)
     expect(conIva).toHaveLength(1)
-    expect(conIva[0][1]).toMatchObject({ ivaTratamiento: 'IVA_0', name: 'Café en grano' })
+    expect(conIva[0][1]).toEqual({ ivaTratamiento: 'IVA_0', expectedSoldByWeight: false })
     const deInventario = puts().find(([, cuerpo]) => cuerpo.inventoryMethod === 'QUANTITY')
     expect(deInventario?.[1]).not.toHaveProperty('ivaTratamiento')
   })

@@ -213,9 +213,7 @@ describe('ficha de producto: el IVA junto al precio (6b)', () => {
     await userEvent.click(await screen.findByRole('option', { name: 'iva.opciones.EXENTO' }))
     expect(guardar).toBeEnabled()
     await userEvent.click(guardar)
-    await waitFor(() =>
-      expect(svc.updateProduct.mock.calls[0][2]).toMatchObject({ ivaTratamiento: 'EXENTO', price: 250, name: 'Café en grano' }),
-    )
+    await waitFor(() => expect(svc.updateProduct.mock.calls[0][2]).toEqual({ ivaTratamiento: 'EXENTO' }))
   })
 
   it('primer encendido: Guardar pide confirmación y sin «Continuar» no guarda (decisión del founder, 12-oct)', async () => {

@@ -679,13 +679,16 @@ describe('asistente de producto: editar una variante (Tarea 13)', () => {
     expect(http.put.mock.calls[0][1]).not.toHaveProperty('name')
   })
 
-  it('🔴 regresión: un producto suelto se sigue editando y mandando como hoy (sin aviso, con nombre y categoría)', async () => {
+  it('🔴 regresión: un producto suelto sí deja cambiar el nombre y lo manda (sin aviso de variante)', async () => {
     pintar({ mode: 'edit' })
-    expect(await screen.findByDisplayValue('Café en grano')).toBeEnabled()
+    const nombre = await screen.findByDisplayValue('Café en grano')
+    expect(nombre).toBeEnabled()
     expect(screen.queryByText('variante.aviso')).not.toBeInTheDocument()
+    fireEvent.change(nombre, { target: { value: 'Café molido' } })
     fireEvent.click(screen.getByRole('button', { name: 'save' }))
     await waitFor(() => expect(http.put).toHaveBeenCalledTimes(1))
-    expect(http.put.mock.calls[0][1]).toMatchObject({ name: 'Café en grano', categoryId: 'c1', modifierGroupIds: [] })
+    expect(http.put.mock.calls[0][1]).toMatchObject({ name: 'Café molido' })
+    expect(http.put.mock.calls[0][1]).not.toHaveProperty('categoryId') // sólo lo que cambió (hz:2cf27d4c:D3)
   })
 })
 

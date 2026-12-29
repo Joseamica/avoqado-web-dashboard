@@ -726,6 +726,7 @@ describe('asistente — respuestas y fotos entre aperturas', () => {
     const vista = montar()
     await screen.findByDisplayValue('Producto a')
     await screen.findAllByText('Insumo', { selector: 'p' })
+    fireEvent.change(document.getElementById('portionYield')!, { target: { value: '2' } }) // sin tocarla no se manda (hz:2cf27d4c:D3)
     await guardar()
     await waitFor(() => expect(http.put).toHaveBeenCalledTimes(1))
     vista.abrir(false)
