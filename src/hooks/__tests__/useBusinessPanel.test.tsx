@@ -130,7 +130,7 @@ describe('useBusinessPanel', () => {
     expect(result.current.estado).toBe('cargando')
     await pasan(2_000)
     expect(result.current).toMatchObject({ panel: null, estado: 'caido', noSeActualizo: false })
-    expect(m.get).toHaveBeenCalledTimes(3)
+    expect(m.get).toHaveBeenCalledTimes(4)
 
     m.get.mockResolvedValue(respuesta('a'))
     act(() => result.current.reintentar())

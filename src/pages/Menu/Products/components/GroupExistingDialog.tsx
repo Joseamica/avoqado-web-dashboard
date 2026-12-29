@@ -153,7 +153,8 @@ function DialogoAbierto({ onClose, venueId, inicial, avisos, onDone }: Props) {
   const aplicar = useMutation({
     mutationFn: (v: Vista) => applyGroupExisting(venueId, v.body, v.preview.fingerprint),
     onSuccess: async (r, v) => {
-      await esperar(() => toast({ title: t('agrupar.listo', { count: r.productIds.length, name: v.body.name }) }))
+      await esperar()
+      toast({ title: t('agrupar.listo', { count: r.productIds.length, name: v.body.name }) })
       onDone(r.groupId)
     },
     onError: (error: unknown) => {
@@ -223,6 +224,7 @@ function DialogoAbierto({ onClose, venueId, inicial, avisos, onDone }: Props) {
     >
       <NoCerrarMientras guarda={aplicar.isPending && !salir} />
       <div className="mx-auto max-w-5xl space-y-6 p-4 md:p-6" data-tour="group-existing-dialog">
+        {salir && vista && <YaQuedo count={vista.preview.members.length} name={vista.body.name} />}
         {avisos && avisos.length > 0 && (
           <ul className="list-disc space-y-1 rounded-xl border border-input bg-muted p-4 pl-8 text-sm">
             {avisos.map((a, i) => (
@@ -377,6 +379,17 @@ function DialogoAbierto({ onClose, venueId, inicial, avisos, onDone }: Props) {
       </div>
       <ConfirmarDescartar open={preguntarCierre} onOpenChange={setPreguntarCierre} onDescartar={onClose} />
     </FullScreenModal>
+  )
+}
+
+/** La lista de atrás lleva 30 s sin llegar: lo que se confirmó ya quedó y la ventana ya se puede cerrar. Aquí y no en un aviso flotante, que se queda con
+ *  el Escape y en el celular tapa la ✕. */
+function YaQuedo(p: { count: number; name: string }) {
+  const { t } = useTranslation(['variants', 'common'])
+  return (
+    <p role="status" className="sticky top-4 z-10 rounded-xl border border-input bg-background p-4 text-sm shadow-sm">
+      {t('agrupar.listo', p)} {t('common:updating')}
+    </p>
   )
 }
 
@@ -544,7 +557,8 @@ function DialogoShopify({ onClose, venueId, inicial, shopify, onDone }: Props & 
     mutationFn: (v: { choices: ShopifyChoices; fingerprint: string }) =>
       applyShopifyProposal(venueId, shopify.shopifyProductId, v.choices, v.fingerprint),
     onSuccess: async r => {
-      await esperar(() => toast({ title: t('agrupar.listo', { count: r.productIds.length, name: vista.data?.parent.name ?? inicial.name }) }))
+      await esperar()
+      toast({ title: t('agrupar.listo', { count: r.productIds.length, name: vista.data?.parent.name ?? inicial.name }) })
       onDone(r.groupId)
     },
     onError: (error: unknown) => {
@@ -587,6 +601,7 @@ function DialogoShopify({ onClose, venueId, inicial, shopify, onDone }: Props & 
       }
     >
       <div className="mx-auto max-w-5xl space-y-6 p-4 md:p-6" data-tour="group-existing-dialog">
+        {salir && preview && <YaQuedo count={preview.members.length} name={preview.parent.name} />}
         <section className="grid gap-4 rounded-2xl border border-border/50 bg-card p-6 md:grid-cols-2">
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">

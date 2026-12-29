@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query'
 import { useCallback, useState } from 'react'
-import { useConVieja } from '@/lib/lecturaVieja'
+import { invalidarLecturas, useConVieja } from '@/lib/lecturaVieja'
 import { leerConPlazoTotal } from '@/lib/reintentoSinPermiso'
 import * as svc from '@/services/productGroups.service'
 import type { Paged } from '@/types/productGroup'
@@ -108,41 +108,24 @@ export const lectoresDelCatalogo = (venueId: string) => [
 export function useInvalidarCatalogo() {
   const qc = useQueryClient()
   return useCallback(
-    (venueId: string) =>
-      Promise.all(
-        lectoresDelCatalogo(venueId).map(queryKey => {
-          void qc.cancelQueries({ queryKey }) // una primera lectura que salió antes de guardar llegaría con lo de antes y pasaría por nueva
-          return qc.invalidateQueries({ queryKey })
-        }),
-      ),
+    (venueId: string) => Promise.all(lectoresDelCatalogo(venueId).map(queryKey => invalidarLecturas(qc, { queryKey }))),
     [qc],
   )
 }
 
 /**
  * Agrupar es de lo poco que NO se cierra en cuanto guardó: espera a que la lista de atrás ya enseñe la familia, tarde lo que tarde. Cerrarla antes, con
- * la lista vieja a la vista, dejaba volver a elegir los mismos productos (hz:fefe1a4f:D4, Codex código r11 a r16). A los 30 s dice que ya quedó y da
- * `salir`, para no encerrar a nadie: quien la cierra sigue igual que si la lista hubiera llegado. `avisar` sale una vez.
+ * la lista vieja a la vista, dejaba volver a elegir los mismos productos (hz:fefe1a4f:D4, Codex código r11 a r17). A los 30 s da `salir`, para no
+ * encerrar a nadie: la ventana dice que ya quedó (`YaQuedo`) y quien la cierra sigue igual que si la lista hubiera llegado.
  */
 export function useEsperarCatalogo(venueId: string) {
   const invalidar = useInvalidarCatalogo()
   const [salir, setSalir] = useState<(() => void) | null>(null)
-  const esperar = useCallback(
-    async (avisar: () => void) => {
-      let reloj: ReturnType<typeof setTimeout> | undefined
-      let avisado = false
-      const laCierran = new Promise<void>(cerrar => {
-        reloj = setTimeout(() => {
-          avisado = true
-          avisar()
-          setSalir(() => cerrar)
-        }, 30_000)
-      })
-      await Promise.race([invalidar(venueId), laCierran])
-      clearTimeout(reloj)
-      if (!avisado) avisar()
-    },
-    [venueId, invalidar],
-  )
+  const esperar = useCallback(async () => {
+    let reloj: ReturnType<typeof setTimeout> | undefined
+    const laCierran = new Promise<void>(cerrar => (reloj = setTimeout(() => setSalir(() => cerrar), 30_000)))
+    await Promise.race([invalidar(venueId), laCierran])
+    clearTimeout(reloj)
+  }, [venueId, invalidar])
   return { esperar, salir }
 }

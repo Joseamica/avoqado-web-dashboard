@@ -83,7 +83,7 @@ describe('leerConPlazoTotal (Codex r17 #7: 30 s en total, no por intento)', () =
 })
 
 // Codex código r13 #3: con 0, 0.5 y 1.5 s se rendía ante una caída de 2 s que el panel siempre había superado solo.
-it('🔴 insiste hasta los 3 s, como antes: a los 0, 1 y 3 s', async () => {
+it('🔴 insiste hasta pasados los 3 s, como antes: a los 0, 0.5, 1.5 y 3.5 s', async () => {
   vi.useFakeTimers()
   try {
     const t0 = Date.now()
@@ -94,17 +94,19 @@ it('🔴 insiste hasta los 3 s, como antes: a los 0, 1 y 3 s', async () => {
     })().catch(e => e)
     await vi.runAllTimersAsync()
     expect(await p).toEqual({ response: { status: 503 } })
-    expect(cuando).toEqual([0, 1_000, 3_000])
+    expect(cuando).toEqual([0, 500, 1_500, 3_500])
   } finally {
     vi.useRealTimers()
   }
 })
 
-// Codex código r14 #5, r15 #4 y r16 #4: con esperas más largas, un error que contestaba casi al final ya no alcanzaba su reintento, o le quedaba 1 s para contestar.
+// Codex código r14 #5, r15 #4, r16 #4 y r17 #3: con esperas más largas, un error que contestaba casi al final ya no alcanzaba su reintento, o le quedaba 1 s para contestar.
 it.each([
   ['un 503 a los 28 s', [28_000], 1_200],
   ['dos errores de 13.4 s', [13_400, 13_400], 1_200],
   ['un 503 a los 27 s', [27_000], 2_400],
+  ['un 503 a los 24 s', [24_000], 5_250],
+  ['dos errores de 10 s', [10_000, 10_000], 8_000],
 ])('🔴 %s: el reintento sale y le da tiempo de contestar, sin pasar de 30 s', async (_que, tardan, contesta) => {
   vi.useFakeTimers()
   try {
