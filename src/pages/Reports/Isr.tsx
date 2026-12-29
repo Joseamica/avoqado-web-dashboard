@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { AlertTriangle, HandCoins, Info, Landmark, Percent, Receipt, TrendingDown } from 'lucide-react'
 
-import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { Actualizando, AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -20,7 +20,8 @@ import { avisoDeTarjetasDelIsr } from './avisoTarjetasIsr'
 import { useSalesRetention, useSetSalesRetention } from '@/hooks/useSalesRetention'
 import { useFiscalLoss, useSetFiscalLoss } from '@/hooks/useFiscalLoss'
 import { useToast } from '@/hooks/use-toast'
-import { codigoSinNumero, periodoSinCoeficiente, type IsrProvisionalResponse, type IsrRegime } from '@/services/fiscal/isr.service'
+import { useLecturasViejas } from '@/lib/lecturaVieja'
+import { codigoSinNumero, isrKeys, periodoSinCoeficiente, type IsrProvisionalResponse, type IsrRegime } from '@/services/fiscal/isr.service'
 import { mesFiscal } from '@/lib/diasDeNegocio'
 import { Currency } from '@/utils/currency'
 import { cn } from '@/lib/utils'
@@ -54,43 +55,36 @@ const parsePesos = (v: string): number | undefined => {
   const n = parseFloat(v)
   return Number.isNaN(n) ? undefined : n
 }
+const enPesos = (cents: number | undefined) => (cents ? cents / 100 : '')
+const enCentavos = (v: string) => Math.round((parsePesos(v) ?? 0) * 100)
 
 /**
  * Captura manual de la retención en ventas del periodo (ISR/IVA que clientes MORALES nos retuvieron).
  * En pesos en la UI; se envía en centavos. Reduce el ISR a pagar y el IVA en flujo. Requiere accounting:manage.
  */
 export function RetencionCard({ period, enabled, sociedad }: { period: string; enabled: boolean; sociedad?: boolean }) {
-  const { t } = useTranslation('reports')
+  const { t, i18n } = useTranslation('reports')
   const { toast } = useToast()
   const query = useSalesRetention(period, { enabled })
-  const mutation = useSetSalesRetention()
-  const [isr, setIsr] = useState<number | undefined>(undefined)
-  const [iva, setIva] = useState<number | undefined>(undefined)
-  const [note, setNote] = useState('')
-  // Sin la lectura, lo que se guarde serían ceros encima de lo real: el SERVIDOR reemplaza.
+  // El aviso dice de qué mes: puede llegar cuando ya se abrió otro.
+  const mes = nombreDelMes(period, i18n.language)
+  const mutation = useSetSalesRetention(period, seGuardo => {
+    if (!seGuardo) return void toast({ title: t('isr.retencion.saveError', { mes }), variant: 'destructive' })
+    setTocado({})
+    toast({ title: t('isr.retencion.saved', { mes }) })
+  })
+  // Sólo lo que la persona tocó: es lo único que se manda, y el SERVIDOR conserva lo demás. Así una lectura de antes no borra lo que otra
+  // sucursal del mismo RFC acaba de guardar.
+  const [tocado, setTocado] = useState<{ isr?: string; iva?: string; note?: string }>({})
   const lecturaLista = query.data !== undefined
 
-  // Hidrata desde el servidor al llegar el dato / cambiar de periodo.
-  useEffect(() => {
-    const d = query.data
-    setIsr(d?.isrRetenidoCents ? d.isrRetenidoCents / 100 : undefined)
-    setIva(d?.ivaRetenidoCents ? d.ivaRetenidoCents / 100 : undefined)
-    setNote(d?.note ?? '')
-  }, [query.data])
-
   const onSave = () => {
-    mutation.mutate(
-      {
-        period,
-        isrRetenidoCents: Math.round((isr ?? 0) * 100),
-        ivaRetenidoCents: Math.round((iva ?? 0) * 100),
-        note: note.trim() || null,
-      },
-      {
-        onSuccess: () => toast({ title: t('isr.retencion.saved') }),
-        onError: () => toast({ title: t('isr.retencion.saveError'), variant: 'destructive' }),
-      },
-    )
+    const { isr, iva, note } = tocado
+    mutation.mutate({
+      ...(isr !== undefined && { isrRetenidoCents: enCentavos(isr) }),
+      ...(iva !== undefined && { ivaRetenidoCents: enCentavos(iva) }),
+      ...(note !== undefined && { note: note.trim() || null }),
+    })
   }
 
   return (
@@ -101,7 +95,8 @@ export function RetencionCard({ period, enabled, sociedad }: { period: string; e
           <h2 className="text-sm font-semibold text-foreground">{t('isr.retencion.title')}</h2>
         </div>
         <p className="text-xs text-muted-foreground">{t(sociedad ? 'isr.retencion.descriptionSociedad' : 'isr.retencion.description')}</p>
-        <AvisoDeCarga query={query} hayDatos={lecturaLista} />
+        <Actualizando query={query} />
+        <AvisoDeCarga query={query} hayDatos={query.data !== undefined} />
 
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1">
@@ -114,8 +109,8 @@ export function RetencionCard({ period, enabled, sociedad }: { period: string; e
               step="0.01"
               placeholder="0.00"
               disabled={!enabled || !lecturaLista || mutation.isPending}
-              value={isr ?? ''}
-              onChange={e => setIsr(parsePesos(e.target.value))}
+              value={tocado.isr ?? enPesos(query.data?.isrRetenidoCents)}
+              onChange={e => setTocado({ ...tocado, isr: e.target.value })}
               className="h-10"
             />
           </div>
@@ -129,8 +124,8 @@ export function RetencionCard({ period, enabled, sociedad }: { period: string; e
               step="0.01"
               placeholder="0.00"
               disabled={!enabled || !lecturaLista || mutation.isPending}
-              value={iva ?? ''}
-              onChange={e => setIva(parsePesos(e.target.value))}
+              value={tocado.iva ?? enPesos(query.data?.ivaRetenidoCents)}
+              onChange={e => setTocado({ ...tocado, iva: e.target.value })}
               className="h-10"
             />
           </div>
@@ -144,8 +139,8 @@ export function RetencionCard({ period, enabled, sociedad }: { period: string; e
             maxLength={300}
             placeholder={t('isr.retencion.notePlaceholder')}
             disabled={!enabled || !lecturaLista || mutation.isPending}
-            value={note}
-            onChange={e => setNote(e.target.value)}
+            value={tocado.note ?? query.data?.note ?? ''}
+            onChange={e => setTocado({ ...tocado, note: e.target.value })}
             className="h-10"
           />
         </div>
@@ -171,26 +166,21 @@ export function PerdidasCard({ enabled }: { enabled: boolean }) {
   const { t } = useTranslation('reports')
   const { toast } = useToast()
   const query = useFiscalLoss({ enabled })
-  const mutation = useSetFiscalLoss()
-  const [saldo, setSaldo] = useState<number | undefined>(undefined)
-  const [note, setNote] = useState('')
-  // Sin la lectura, lo que se guarde sería un saldo en cero encima del real: el SERVIDOR reemplaza.
+  const mutation = useSetFiscalLoss(seGuardo => {
+    if (!seGuardo) return void toast({ title: t('isr.perdidas.saveError'), variant: 'destructive' })
+    setTocado({})
+    toast({ title: t('isr.perdidas.saved') })
+  })
+  // Sólo lo que la persona tocó, igual que en `RetencionCard`.
+  const [tocado, setTocado] = useState<{ saldo?: string; note?: string }>({})
   const lecturaLista = query.data !== undefined
 
-  useEffect(() => {
-    const d = query.data
-    setSaldo(d?.pendingCents ? d.pendingCents / 100 : undefined)
-    setNote(d?.note ?? '')
-  }, [query.data])
-
   const onSave = () => {
-    mutation.mutate(
-      { pendingCents: Math.round((saldo ?? 0) * 100), note: note.trim() || null },
-      {
-        onSuccess: () => toast({ title: t('isr.perdidas.saved') }),
-        onError: () => toast({ title: t('isr.perdidas.saveError'), variant: 'destructive' }),
-      },
-    )
+    const { saldo, note } = tocado
+    mutation.mutate({
+      ...(saldo !== undefined && { pendingCents: enCentavos(saldo) }),
+      ...(note !== undefined && { note: note.trim() || null }),
+    })
   }
 
   return (
@@ -215,8 +205,8 @@ export function PerdidasCard({ enabled }: { enabled: boolean }) {
               step="0.01"
               placeholder="0.00"
               disabled={!enabled || !lecturaLista || mutation.isPending}
-              value={saldo ?? ''}
-              onChange={e => setSaldo(parsePesos(e.target.value))}
+              value={tocado.saldo ?? enPesos(query.data?.pendingCents)}
+              onChange={e => setTocado({ ...tocado, saldo: e.target.value })}
               className="h-10"
             />
           </div>
@@ -230,8 +220,8 @@ export function PerdidasCard({ enabled }: { enabled: boolean }) {
               maxLength={300}
               placeholder={t('isr.perdidas.notePlaceholder')}
               disabled={!enabled || !lecturaLista || mutation.isPending}
-              value={note}
-              onChange={e => setNote(e.target.value)}
+              value={tocado.note ?? query.data?.note ?? ''}
+              onChange={e => setTocado({ ...tocado, note: e.target.value })}
               className="h-10"
             />
           </div>
@@ -388,6 +378,7 @@ function IsrInner() {
   const [regime, setRegime] = useState<IsrRegime>('RESICO')
 
   const query = useIsrProvisional(period, regime, { enabled: hasAccess })
+  const isrViejo = useLecturasViejas(isrKeys.all)
   const data = hasAccess ? query.data : SAMPLE
   const avisoTarjetas = data ? avisoDeTarjetasDelIsr(data, t) : undefined
   const needsFiscalSetup = hasAccess && query.data?.needsFiscalSetup
@@ -433,6 +424,7 @@ function IsrInner() {
         ))}
       </div>
 
+      <Actualizando query={isrViejo} />
       {query.data !== undefined && !sinNumero && <AvisoDeCarga query={query} hayDatos />}
 
       {sinNumero ? (
@@ -586,7 +578,8 @@ function IsrInner() {
             </CardContent>
           </Card>
 
-          <RetencionCard period={period} enabled={!!hasAccess} sociedad={sociedad} />
+          {/* Su llave no puede ser la del coeficiente: con dos iguales, React dejaba en pantalla la tarjeta del mes anterior. */}
+          <RetencionCard key={`retencion-${period}`} period={period} enabled={!!hasAccess} sociedad={sociedad} />
           {sociedad && <CoeficienteCard key={period} period={period} enabled={!!hasAccess} />}
           {regime === 'GENERAL' && <PerdidasCard enabled={!!hasAccess} />}
         </>

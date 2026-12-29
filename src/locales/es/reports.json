@@ -1622,8 +1622,8 @@
       "notePlaceholder": "Ej. retención de Cliente S.A. según CFDI…",
       "save": "Guardar retención",
       "saving": "Guardando…",
-      "saved": "Retención guardada",
-      "saveError": "No se pudo guardar la retención",
+      "saved": "Retención de {{mes}} guardada",
+      "saveError": "No se pudo guardar la retención de {{mes}}",
       "captured": "Capturada para este periodo.",
       "notCaptured": "Aún no capturada para este periodo."
     },

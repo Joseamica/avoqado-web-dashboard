@@ -1,10 +1,13 @@
-import { render, screen } from '@testing-library/react'
+import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query'
+import { act, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useIvaCashflow } from '@/hooks/useIvaCashflow'
 import CashBasisVat from './CashBasisVat'
 import { useDiot } from '@/hooks/useExpenses'
+import { expenseKeys } from '@/services/fiscal/expense.service'
+import { ivaCashflowKeys } from '@/services/fiscal/ivaFlujo.service'
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -27,11 +30,14 @@ vi.mock('@/hooks/usePlanOffer', () => ({ usePlanOffer: () => ({ estado: 'cargand
 vi.mock('@/hooks/use-feature-price', () => ({ useFeaturePrice: () => ({ price: null, canSeePrices: false, canPurchase: false }) }))
 vi.mock('@/hooks/useExpenses', () => ({ useDiot: vi.fn() }))
 
+const cliente = new QueryClient()
 const pantalla = () =>
   render(
-    <MemoryRouter>
-      <CashBasisVat />
-    </MemoryRouter>,
+    <QueryClientProvider client={cliente}>
+      <MemoryRouter>
+        <CashBasisVat />
+      </MemoryRouter>
+    </QueryClientProvider>,
   )
 
 describe('CashBasisVat · el error del mes y la línea de las devoluciones (Codex r5 R5-8, R5-10; fallo 6)', () => {
@@ -221,4 +227,19 @@ describe('CashBasisVat · DIOT: lo pagado que no se acredita (hz:5c5a6715:D1)', 
     expect(screen.queryByText('cashBasisVat.diotTotalNoAcred')).not.toBeInTheDocument()
     expect(screen.queryByText(/diotSinTasa/)).not.toBeInTheDocument()
   })
+})
+
+it.each([
+  ['el IVA', ivaCashflowKeys.byPeriod('v1', '2026-12')],
+  ['la DIOT', expenseKeys.diot('v1', '2026-12')],
+])('🔴 si se guardó algo y %s todavía es lo de antes, dice «Actualizando…»', async (_cual, queryKey) => {
+  vi.mocked(useIvaCashflow).mockReturnValue({ data: { needsFiscalSetup: false, ivaTrasladadoPorTasaCents: {} } } as never)
+  vi.mocked(useDiot).mockReturnValue({ data: undefined } as never)
+  cliente.setQueryData(queryKey, {})
+  const soltar = new QueryObserver(cliente, { queryKey, queryFn: () => new Promise(() => {}), staleTime: Infinity }).subscribe(() => {})
+  pantalla()
+  expect(screen.queryByText('updating')).not.toBeInTheDocument()
+  act(() => void cliente.invalidateQueries({ queryKey }))
+  expect(await screen.findByText('updating', {}, { timeout: 2000 })).toBeInTheDocument()
+  soltar()
 })

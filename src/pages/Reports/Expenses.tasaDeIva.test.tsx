@@ -3,7 +3,7 @@
  * Los textos son los reales de `es`, para que la prueba lea lo mismo que el dueño.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -266,7 +266,96 @@ describe('Registrar gasto · a qué tasa se compró', () => {
     await user.clear(campo('Compra al 16 %'))
     await user.type(campo('Compra al 0 %'), '500')
     expect(campo('IVA')).toHaveValue(30)
+    expect(campo('IVA al 8 %')).toHaveValue(30)
     expect(screen.getByText('Con esas compras serían $31.20 de IVA.')).toBeInTheDocument()
+    expect(guardar()).toBeDisabled()
+    await user.click(asiViene())
+    await user.click(guardar())
+    expect(await mandado()).toMatchObject({ ivaCents: 30_00, iva8Cents: 30_00, iva8BaseCents: 390_00, iva16BaseCents: 0 })
+  })
+
+  it('🔴 …y si también había escrito el IVA total, dice que no coinciden y no deja guardar', async () => {
+    const user = await abrir('890')
+    await elegir(user, 'Tasa de IVA', 'Varias tasas')
+    await user.type(campo('Compra al 16 %'), '7.5')
+    await user.type(campo('Compra al 8 %'), '390')
+    await user.type(campo('Compra al 0 %'), '492.5')
+    await user.clear(campo('IVA'))
+    await user.type(campo('IVA'), '31.20')
+    await user.type(campo('IVA al 8 %'), '30')
+    await user.clear(campo('Compra al 16 %'))
+    await user.clear(campo('Compra al 0 %'))
+    await user.type(campo('Compra al 0 %'), '500')
+    expect(campo('IVA al 8 %')).toHaveValue(30)
+    expect(screen.getByText('Con esas compras serían $0.00 al 16 % y $31.20 al 8 %.')).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: 'Así viene en mi factura' })).not.toBeInTheDocument()
+    expect(guardar()).toBeDisabled()
+    await user.clear(campo('IVA al 8 %')) // ya no lo dice: todo el IVA es de su única tasa
+    expect(guardar()).toBeEnabled()
+  })
+
+  it('🔴 lo escrito en «Varias tasas» no cuenta al elegir una sola', async () => {
+    const user = await abrir('1851.86')
+    await elegir(user, 'Tasa de IVA', 'Varias tasas')
+    await user.type(campo('Compra al 16 %'), '0.06')
+    await user.type(campo('Compra al 8 %'), '1851.80')
+    await user.type(campo('IVA al 8 %'), '148.14')
+    await elegir(user, 'Tasa de IVA', '8 % (frontera)')
+    expect(campo('IVA')).toHaveValue(148.15)
+    await user.click(guardar())
+    expect(await mandado()).toMatchObject({ ivaCents: 148_15, totalCents: 2000_01, iva8BaseCents: 1851_86 })
+  })
+
+  it.each([
+    ['1790.29', '1310.715', '479.574', 209.71], // $1,310.72 × 16 % daría $209.72
+    ['1760', '1500.034', '259.966', 240.01], // $1,500.03 × 16 % daría $240.00
+  ])('🔴 el IVA sugerido sale de lo que escribió, no de la compra ya redondeada: %s', async (subtotal, al16, al0, iva) => {
+    const user = await abrir(subtotal)
+    await elegir(user, 'Tasa de IVA', 'Varias tasas')
+    await user.type(campo('Compra al 16 %'), al16)
+    await user.type(campo('Compra al 0 %'), al0)
+    expect(campo('IVA')).toHaveValue(iva)
+    expect(guardar()).toBeEnabled()
+  })
+
+  it.each([
+    ['16 %', '1500.034', 240.01],
+    ['8 % (frontera)', '1000.064', 80.01],
+  ])('🔴 …igual con una sola tasa: %s', async (tasa, subtotal, iva) => {
+    const user = await abrir(subtotal)
+    if (tasa !== '16 %') await elegir(user, 'Tasa de IVA', tasa)
+    expect(campo('IVA')).toHaveValue(iva)
+    expect(guardar()).toBeEnabled()
+  })
+
+  it.each([
+    ['16 %', '2050.31625', '20', 283.23],
+    ['8 % (frontera)', '2155.3475', '', 148.42],
+  ])('🔴 …también con descuento e IEPS, sin el error de la resta: %s', async (tasa, subtotal, ieps, iva) => {
+    const user = await abrir(subtotal)
+    if (tasa !== '16 %') await elegir(user, 'Tasa de IVA', tasa)
+    fireEvent.change(campo('Descuento'), { target: { value: '300.16' } })
+    fireEvent.change(campo('IEPS'), { target: { value: ieps } })
+    expect(campo('IVA')).toHaveValue(iva)
+  })
+
+  it('con más decimales que los seis de la factura, una sola tasa y «Varias tasas» sugieren lo mismo', async () => {
+    const user = await abrir('2050.3162499')
+    fireEvent.change(campo('Descuento'), { target: { value: '300.16' } })
+    fireEvent.change(campo('IEPS'), { target: { value: '20' } })
+    const una = campo('IVA').value
+    await elegir(user, 'Tasa de IVA', 'Varias tasas')
+    fireEvent.change(campo('Compra al 16 %'), { target: { value: '1770.1562499' } })
+    expect(campo('IVA').value).toBe(una)
+  })
+
+  it('🔴 una base con tres decimales se redondea como en el XML', async () => {
+    const user = await abrir('1993.48')
+    await elegir(user, 'Tasa de IVA', 'Varias tasas')
+    await user.type(campo('Compra al 16 %'), '40.785')
+    await user.type(campo('Compra al 0 %'), '1952.695')
+    expect(campo('IVA')).toHaveValue(6.53)
+    expect(screen.getByText(/de más/)).toHaveTextContent('$0.01')
     expect(guardar()).toBeDisabled()
   })
 
