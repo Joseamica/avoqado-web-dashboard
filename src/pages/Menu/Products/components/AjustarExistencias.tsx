@@ -12,6 +12,7 @@ import type { Product } from '@/types'
 interface Props {
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** Como estaba al abrir, no el que se relee solo: contra esa cantidad se cuenta. */
   product: Product | null
 }
 
@@ -49,9 +50,17 @@ export function AjustarExistencias({ open, onOpenChange, product }: Props) {
       queryClient.invalidateQueries({ queryKey: ['products', venueId] })
       queryClient.invalidateQueries({ queryKey: ['product', venueId, product.id] })
     },
-    onSuccess: respuesta => {
+    onSuccess: (respuesta, { product }) => {
       onOpenChange(false)
       if (!respuesta) return
+      // La página enseña ya lo que contestó el SERVIDOR: si la relectura falla, se quedaba con la cantidad de antes. Lo demás sigue como se leyó.
+      const llave = ['product', venueId, product.id]
+      queryClient.setQueryData<Product>(
+        llave,
+        leido =>
+          leido?.inventory ? { ...leido, inventory: { ...leido.inventory, currentStock: respuesta.data.data.currentStock } } : leido,
+        { updatedAt: queryClient.getQueryState(llave)?.dataUpdatedAt },
+      )
       // Sólo el ajuste: en la página del producto puede haber otros cambios sin guardar.
       toast({ title: t('inventory:rawMaterials.messages.stockAdjusted') })
     },

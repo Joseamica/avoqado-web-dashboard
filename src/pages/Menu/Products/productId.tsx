@@ -47,6 +47,7 @@ import {
   getTypeValidationRules,
   transformSkuToUppercase,
 } from '@/lib/validators/product'
+import type { Product } from '@/types'
 import { isCanonicalProductType, isLegacyProductType, PRODUCT_TYPES_EN_LA_FICHA, productTypeLabel } from '@/lib/product-types'
 import { AvisoAparatosIva } from '@/pages/Menu/Products/components/AvisoAparatosIva'
 import {
@@ -113,7 +114,8 @@ function Ficha() {
   // State to handle broken images
   const [imageError, setImageError] = useState(false)
   const [wizardOpen, setWizardOpen] = useState(false)
-  const [ajustando, setAjustando] = useState(false)
+  // El producto como estaba al abrir «Ajustar Stock»: si otra lectura moviera la cuenta, un reconteo sumaría dos veces.
+  const [ajustando, setAjustando] = useState<Product | null>(null)
 
   // Lo último que el SERVIDOR enseñó o confirmó. Contra esto se decide qué cambió esta persona (hz:2cf27d4c:D3).
   const [base, setBase] = useState(FICHA_VACIA)
@@ -1164,7 +1166,7 @@ function Ficha() {
                             <p className="text-sm font-medium">{t('products.detail.inventory.currentStock')}</p>
                             <p className="text-lg font-semibold">{existencia(Number(data.inventory?.currentStock ?? 0))}</p>
                             <PermissionGate permission="menu:update">
-                              <Button type="button" variant="outline" size="sm" onClick={() => setAjustando(true)}>
+                              <Button type="button" variant="outline" size="sm" onClick={() => setAjustando(data)}>
                                 {t('products.actions.adjustStock')}
                               </Button>
                             </PermissionGate>
@@ -1280,7 +1282,7 @@ function Ficha() {
         onCancelar={() => setPorConfirmarIva(null)}
       />
 
-      <AjustarExistencias open={ajustando} onOpenChange={setAjustando} product={data} />
+      <AjustarExistencias open={!!ajustando} onOpenChange={() => setAjustando(null)} product={ajustando} />
 
       {/* Product Wizard Dialog */}
       <ProductWizardDialog

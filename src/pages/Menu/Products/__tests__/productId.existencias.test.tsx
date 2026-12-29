@@ -3,7 +3,7 @@
  * datos: las existencias se cambian con «Ajustar Stock», que deja su movimiento.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, expect, it, vi } from 'vitest'
@@ -51,6 +51,7 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: m.t, i18n: { langu
 import ProductId from '../productId'
 
 let guardado: Record<string, unknown>
+let qc: QueryClient
 const cafe = {
   id: 'p1',
   venueId: 'v1',
@@ -74,8 +75,9 @@ const cafe = {
 }
 const abrir = async (over = {}) => {
   guardado = { ...cafe, ...over }
+  qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={qc}>
       <MemoryRouter initialEntries={['/p1#inventory']}>
         <Routes>
           <Route path="/:productId" element={<ProductId />} />
@@ -122,6 +124,33 @@ it('«Ajustar Stock» suma, enseña la cantidad nueva y no borra lo que iba escr
   expect(m.updateProduct).not.toHaveBeenCalled()
   // El costo sigue sin guardar: el aviso no puede decir que «los cambios» se guardaron.
   expect(m.toast.mock.calls).toEqual([[{ title: 'inventory:rawMaterials.messages.stockAdjusted' }]])
+})
+
+it('🔴 con la ventana abierta, otra lectura no mueve la cuenta: el reconteo dice contra cuánto se contó (Codex r1 #1)', async () => {
+  await abrir()
+  m.adjustStock.mockResolvedValue({ data: { success: true, data: { currentStock: 25 } } })
+  await userEvent.click(ajustar()!)
+  await userEvent.type(screen.getByLabelText(/adjustStockDialog.adjustment/), '5')
+  guardado = { ...guardado, inventory: { currentStock: '25', minimumStock: '3' } } // otra persona ya registró las mismas 25
+  await act(() => qc.invalidateQueries({ queryKey: ['product', 'v1', 'p1'] }))
+  await waitFor(() => expect(dato('currentStock')).toHaveTextContent('25'))
+  await userEvent.click(screen.getByRole('button', { name: 'products.actions.adjustStockDialog.save' }))
+  await waitFor(() => expect(m.adjustStock).toHaveBeenCalled())
+  expect(m.adjustStock.mock.calls[0][2]).toMatchObject({ quantity: 5, expectedStock: 20 })
+})
+
+it('🔴 si la página no se puede volver a leer, enseña la cantidad que contestó el SERVIDOR (Codex r1 #2)', async () => {
+  await abrir()
+  m.adjustStock.mockImplementation(async () => {
+    m.getProduct.mockRejectedValue(new Error('Network Error'))
+    return { data: { success: true, data: { currentStock: 25 } } }
+  })
+  await userEvent.click(ajustar()!)
+  await userEvent.type(screen.getByLabelText(/adjustStockDialog.adjustment/), '5')
+  await userEvent.click(screen.getByRole('button', { name: 'products.actions.adjustStockDialog.save' }))
+  await waitFor(() => expect(m.toast).toHaveBeenCalled())
+  await waitFor(() => expect(m.getProduct).toHaveBeenCalledTimes(2))
+  expect(dato('currentStock')).toHaveTextContent('25')
 })
 
 it('apenas elegido «por cantidad», sin guardar, no enseña un número inventado ni deja ajustar: dice que se guarde primero', async () => {
