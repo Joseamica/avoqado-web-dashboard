@@ -54,6 +54,8 @@ interface ServiceFormDialogProps {
 
 type Cuerpo = Record<string, unknown>
 
+const lugaresPrendidos = (salon: LayoutConfig) => salon.spots.filter(s => s.enabled).length
+
 const numero = (escrito: string | number | null) => (escrito === '' || escrito === null ? null : Number(escrito))
 
 /** Lo que se manda al editar. Se compara en esta forma: «350» y «350.00» viajan igual, y un campo vacío no es un 0. */
@@ -70,7 +72,7 @@ function cuerpoDe(data: ServiceFormData, foto: string | null, tipo?: string): Cu
       bufferAfterMin: numero(data.bufferAfterMin),
     }),
     ...(tipo === 'CLASS' && {
-      maxParticipants: numero(data.maxParticipants),
+      maxParticipants: Number(data.maxParticipants) || null, // 0 lugares = sin cupo; el SERVIDOR no acepta 0
       layoutConfig: data.layoutConfig,
     }),
     allowCreditRedemption: data.allowCreditRedemption,
@@ -131,14 +133,13 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
   )
 
   // Inline category creation
-  const apertura = useRef(0)
+  const eleccion = useRef(0) // sube al elegir otra categoría y al cerrar: la que se estaba creando ya no se pone
   const createCategoryMutation = useMutation({
     mutationFn: (name: string) => createMenuCategory(venueId!, { name }),
-    onMutate: () => apertura.current,
+    onMutate: () => eleccion.current,
     onSuccess: (newCat, _nombre, pedidaEn) => {
       queryClient.invalidateQueries({ queryKey: ['menu-categories', venueId] })
-      // Si ya cerró y abrió otro servicio, la categoría queda creada pero no se le pone a ése.
-      if (pedidaEn === apertura.current) {
+      if (pedidaEn === eleccion.current) {
         setValue('categoryId', newCat.id, { shouldValidate: true })
         setCategorySearch('')
       }
@@ -148,6 +149,9 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
       toast({ title: tCommon('error'), variant: 'destructive' })
     },
   })
+
+  // Guardar antes de que conteste diría «guardado» sin la categoría nueva.
+  const esperaCategoria = createCategoryMutation.isPending && createCategoryMutation.context === eleccion.current
 
   // Image uploader
   const {
@@ -213,7 +217,8 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
     if (!open) {
       base.current = null
       enDuda.current.clear()
-      apertura.current++
+      eleccion.current++
+      setCategorySearch('')
       return
     }
     if (mode !== 'edit' || !existingProduct) return
@@ -238,7 +243,8 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
     } else {
       const suyo = loSuyo(base.current, cuerpoDe(getValues(), uploadedImageUrl, existingProduct.type), enDuda.current)
       for (const campo of Object.keys(leido) as (keyof ServiceFormData)[]) {
-        if (campo in suyo) continue
+        // Donde está escribiendo tampoco: «350.0» vale lo mismo que 350, pero iba a ser 350.05.
+        if (campo in suyo || document.activeElement?.getAttribute('name') === campo) continue
         if (campo === 'imageUrl') initializeWithExistingUrl(leido.imageUrl)
         else setValue(campo, leido[campo])
       }
@@ -382,7 +388,7 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
       onClose={() => onOpenChange(false)}
       title={title}
       actions={
-        <Button onClick={onSubmit} disabled={isSaving || lecturaPendiente || uploading || !!imageForCrop}>
+        <Button onClick={onSubmit} disabled={isSaving || lecturaPendiente || uploading || !!imageForCrop || esperaCategoria}>
           {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
           {isSaving ? t('services.form.saving') : mode === 'edit' ? tCommon('save') : tCommon('create')}
         </Button>
@@ -537,11 +543,14 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
                         <ClassLayoutEditor
                           value={field.value}
                           onChange={layout => {
+                            const deLosLugares = field.value && lugaresPrendidos(field.value)
                             field.onChange(layout)
                             // Auto-sync maxParticipants from enabled spot count
                             if (layout) {
-                              const enabledCount = layout.spots.filter(s => s.enabled).length
-                              setValue('maxParticipants', enabledCount, { shouldDirty: true })
+                              setValue('maxParticipants', lugaresPrendidos(layout), { shouldDirty: true })
+                            } else if (base.current && Number(getValues('maxParticipants')) === deLosLugares) {
+                              // Sin lugares, el cupo que pusieron ellos no es de nadie: vuelve el guardado.
+                              setValue('maxParticipants', (base.current.maxParticipants as number | null) ?? '')
                             }
                           }}
                         />
@@ -747,6 +756,7 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
                           if (!val) field.onChange('')
                         }}
                         onSelect={item => {
+                          eleccion.current++
                           field.onChange(item.id)
                           setCategorySearch('')
                         }}

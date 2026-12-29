@@ -37,6 +37,9 @@ vi.mock('../ClassLayoutEditor', () => ({
       <button type="button" onClick={() => onChange(Object.fromEntries(Object.entries(value!).reverse()))}>
         reiniciar
       </button>
+      <button type="button" onClick={() => onChange({ ...value, spots: salon(value!.rows).spots.map(l => ({ ...l, enabled: false })) })}>
+        apagar lugares
+      </button>
     </>
   ),
 }))
@@ -98,7 +101,16 @@ const otraPersonaCambia = async (cambio: Record<string, unknown>) => {
 beforeEach(() => {
   qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   m.get.mockImplementation(async (url: string) => ({
-    data: /products\/p1/.test(url) ? guardado : /products\/p2/.test(url) ? { ...CORTE, id: 'p2', name: 'Tinte', price: '900.00' } : [],
+    data: /products\/p1/.test(url)
+      ? guardado
+      : /products\/p2/.test(url)
+        ? { ...CORTE, id: 'p2', name: 'Tinte', price: '900.00', categoryId: 'cat2' }
+        : /menucategories/.test(url)
+          ? [
+              { id: 'cat1', name: 'Cabello' },
+              { id: 'cat2', name: 'Facial' },
+            ]
+          : [],
   }))
   m.put.mockResolvedValue({ data: {} })
 })
@@ -203,6 +215,47 @@ describe('la ventana se vuelve a leer mientras alguien escribe', () => {
     expect(mandado()).toEqual([{ layoutConfig: null }])
   })
 
+  it('🔴 poner y quitar los lugares regresa el cupo guardado, y el que ponga otra persona se queda (Codex r2 #1)', async () => {
+    await abrir({ ...YOGA, layoutConfig: null, maxParticipants: 15 })
+    fireEvent.click(screen.getByRole('button', { name: 'salón de 0' }))
+    expect(screen.getByLabelText(/maxParticipantsLabel/)).toHaveValue(3)
+    fireEvent.click(screen.getByRole('button', { name: 'sin lugares' }))
+    expect(screen.getByLabelText(/maxParticipantsLabel/)).toHaveValue(15)
+    await otraPersonaCambia({ maxParticipants: 9 })
+    expect(screen.getByLabelText(/maxParticipantsLabel/)).toHaveValue(9)
+    await guardar()
+    expect(m.put).not.toHaveBeenCalled()
+  })
+
+  it('quitar los lugares respeta el cupo que esta persona escribió', async () => {
+    await abrir(YOGA)
+    escribir(/maxParticipantsLabel/, '20')
+    fireEvent.click(screen.getByRole('button', { name: 'sin lugares' }))
+    await guardar()
+    expect(mandado()).toEqual([{ maxParticipants: 20, layoutConfig: null }])
+  })
+
+  it('apagar el último lugar nunca manda un cupo de 0: el SERVIDOR rechaza todo (Codex r2 #2)', async () => {
+    await abrir({ ...YOGA, layoutConfig: salon(1), maxParticipants: 1 })
+    fireEvent.click(screen.getByRole('button', { name: 'apagar lugares' }))
+    await guardar()
+    fireEvent.click(screen.getByRole('button', { name: 'sin lugares' }))
+    await guardar()
+    expect(mandado()).toEqual([expect.objectContaining({ maxParticipants: null }), { layoutConfig: null }])
+  })
+
+  it('🔴 un precio a medio escribir no se reescribe solo (Codex r2 #3)', async () => {
+    await abrir(CORTE)
+    screen.getByLabelText(PRECIO).focus()
+    escribir(PRECIO, '350.0')
+    await otraPersonaCambia({ description: 'Con masaje', price: '380.00' })
+    expect((screen.getByLabelText(PRECIO) as HTMLInputElement).value).toBe('350.0')
+    expect(screen.getByLabelText(DESCRIPCION)).toHaveValue('Con masaje')
+    escribir(PRECIO, '350.05')
+    await guardar()
+    expect(mandado()).toEqual([{ price: 350.05 }])
+  })
+
   it('los mismos lugares en otro orden no son un cambio (Codex r1 #2)', async () => {
     await abrir(YOGA)
     fireEvent.click(screen.getByRole('button', { name: 'reiniciar' }))
@@ -239,6 +292,37 @@ describe('la ventana se vuelve a leer mientras alguien escribe', () => {
     escribir(DESCRIPCION, 'Con decoloración')
     await guardar()
     expect(mandado()).toEqual([{ description: 'Con decoloración' }])
+  })
+
+  it('🔴 al abrir otro servicio se ve SU categoría, no la que se estaba creando (Codex r2 #4)', async () => {
+    let contesta = (_r: unknown) => {}
+    m.post.mockReturnValue(new Promise(r => (contesta = r)))
+    const { rerender } = await abrir(CORTE)
+    fireEvent.change(screen.getByPlaceholderText('products.create.categoryPlaceholder'), { target: { value: 'Barba' } })
+    fireEvent.click(await screen.findByRole('button', { name: /^Barba/ }))
+    rerender(arbol(false))
+    await act(async () => contesta({ data: { id: 'cat9', name: 'Barba' } }))
+    rerender(arbol(true, 'p2'))
+    await screen.findByDisplayValue('Tinte')
+    expect(screen.getByPlaceholderText('products.create.categoryPlaceholder')).toHaveValue('Facial')
+  })
+
+  it('mientras se crea la categoría no se guarda, y si se elige otra gana la última (Codex r2 #5)', async () => {
+    let contesta = (_r: unknown) => {}
+    m.post.mockReturnValue(new Promise(r => (contesta = r)))
+    await abrir(CORTE)
+    const categoria = screen.getByPlaceholderText('products.create.categoryPlaceholder')
+    fireEvent.change(categoria, { target: { value: 'Barba' } })
+    fireEvent.click(await screen.findByRole('button', { name: /^Barba/ }))
+    await waitFor(() => expect(screen.getByRole('button', { name: /^save$/ })).toBeDisabled())
+    // Elegir otra ya no espera a la que se está creando.
+    fireEvent.change(categoria, { target: { value: 'Faci' } })
+    fireEvent.click(await screen.findByText('Facial'))
+    expect(screen.getByRole('button', { name: /^save$/ })).toBeEnabled()
+    await act(async () => contesta({ data: { id: 'cat9', name: 'Barba' } }))
+    expect(categoria).toHaveValue('Facial')
+    await guardar()
+    expect(mandado()).toEqual([{ categoryId: 'cat2' }])
   })
 
   it('la categoría creada en el servicio abierto sí queda elegida', async () => {
