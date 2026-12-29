@@ -510,7 +510,7 @@ export interface OrderPromotionSummary {
   gross: number
   discount: number
   net: number
-  /** La promo estaba archivada o fuera de vigencia al registrarse la venta. */
+  /** La promo ya no estaba vigente, estaba archivada o había cambiado al venderse; el porqué va en `reviewReason`. */
   needsReview: boolean
   reviewReason?: string | null
   /** Ids de las líneas que forman la promoción. */

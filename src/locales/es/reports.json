@@ -661,7 +661,7 @@
       "giftCardLoads": "Saldo que vendiste en tarjetas de regalo, menos las cancelaciones. No es venta todavía: cuenta como venta cuando el cliente lo usa.",
       "paidWithGiftCardBalance": "Parte de las ventas y propinas que se pagó con saldo de tarjetas de regalo, menos lo devuelto al saldo. Ese dinero entró cuando se vendió la tarjeta.",
       "packagesSoldOnline": "Paquetes de clases que tus clientes compraron en línea en el periodo, por el día en que Avoqado confirmó el cobro. No es venta todavía ni entra a «Neto cobrado»: lo cobraste por adelantado y se usa en sus clases. Los paquetes vendidos en la caja ya están en las ventas.",
-      "reservationDeposits": "Depósitos que tus clientes pagaron en línea para apartar una reserva, por el día en que Avoqado confirmó el cobro, menos los que reembolsaste en el periodo. No es venta ni entra a «Neto cobrado»: es un anticipo.",
+      "reservationDeposits": "Depósitos y anticipos que tus clientes pagaron por su reserva, en línea o en la caja, por el día en que se registró el cobro, menos los que reembolsaste en el periodo. No es venta ni entra a «Neto cobrado»: es un anticipo.",
       "totalCollectedVsStatement": "Puede no dar lo mismo que «Te queda» del estado del periodo: aquí cuentan las ventas ya cobradas, en el día de la venta; allá, cada cobro y cada reembolso en el día en que pasó (también los abonos de cuentas abiertas).",
       "chargedAmount": "Los cobros de este filtro en el periodo, con propina, sin los reembolsos. Cobrado − reembolsos − comisiones = Neto cobrado",
       "tipsMovements": "Las propinas de estos cobros, menos las reembolsadas. Ya vienen dentro de «Cobrado» y de «Reembolsos»: no se suman otra vez",
@@ -1320,7 +1320,7 @@
     "exportCsv": "Exportar CSV",
     "byPeriod": "Cómo se movió en el tiempo",
     "footnote": "Cada promoción cuenta como un renglón. Los productos que la integran aparecen por separado en Ventas por producto, marcados con el nombre del combo: son dos vistas del mismo dinero, no se suman.",
-    "needsReview": "{{n}} venta(s) quedaron marcadas para revisión: la promoción estaba archivada o fuera de vigencia al registrarse, así que entraron a precio de lista.",
+    "needsReview": "{{n}} venta(s) quedaron marcadas para revisión. El detalle de cada venta dice por qué.",
     "rowNeedsReview": "{{n}} para revisión",
     "periods": {
       "summary": "Total",

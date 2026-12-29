@@ -1306,7 +1306,7 @@
     "whoTitle": "Quién lo puede cambiar",
     "whoBody": "Administradores, propietarios y superadmin. Los demás lo ven sin poder moverlo.",
     "howTitle": "Cómo se entra",
-    "howBody": "Cada quien con su propio PIN: el sistema reconoce quién es y entra con su nombre y sus permisos. Sin internet, sólo quien tiene la sesión en ese aparato.",
+    "howBody": "Cada quien con su propio PIN: el sistema reconoce quién es y entra con su nombre y sus permisos. Sin internet, quien ya había entrado con su PIN en ese aparato (con la app 2.25.88 o más; con una anterior, sólo quien tiene la sesión).",
     "savedOn": "Bloqueo de pantalla prendido",
     "savedOff": "Bloqueo de pantalla apagado",
     "savedMinutes": "Se bloquea después de {{minutes}}",

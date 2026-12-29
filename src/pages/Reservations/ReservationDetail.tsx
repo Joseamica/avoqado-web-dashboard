@@ -1095,7 +1095,7 @@ function FichaDeReserva() {
               {t('undoCheckIn.description')}
               {(deshacerLlegadaDe ?? reservation).depositStatus === 'PAID' &&
                 !(deshacerLlegadaDe ?? reservation).refundStatus &&
-                ` ${t('undoCheckIn.depositKept', palabraDelDeposito(t, deshacerLlegadaDe ?? reservation))}`}
+                ` ${t((deshacerLlegadaDe ?? reservation).depositPaidWith ? 'undoCheckIn.depositKeptAtRegister' : 'undoCheckIn.depositKept', palabraDelDeposito(t, deshacerLlegadaDe ?? reservation))}`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

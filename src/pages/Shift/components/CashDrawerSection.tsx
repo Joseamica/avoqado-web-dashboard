@@ -14,6 +14,7 @@ import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { conSigno, redondeoDe } from '@/lib/redondeoDeEfectivo'
 import { Currency } from '@/utils/currency'
 import { useVenueDateTime } from '@/utils/datetime'
+import { CajonSinVenta } from './CajonSinVenta'
 import { EfectivoSinCorte } from './EfectivoSinCorte'
 import { LlegoDespues, type LoQueLlegoDespues } from './LlegoDespues'
 import { sesionDeLaUrl } from './cajaDespuesDelCorte'
@@ -87,7 +88,8 @@ export function CashDrawerSection() {
   const history = useQuery({
     queryKey: ['cash-drawer', 'sessions', venueId, page],
     queryFn: async () =>
-      (await api.get<DrawerSessions>(`/api/v1/dashboard/venues/${venueId}/cash-drawer/sessions`, { params: { page, pageSize: PAGE_SIZE } })).data,
+      (await api.get<DrawerSessions>(`/api/v1/dashboard/venues/${venueId}/cash-drawer/sessions`, { params: { page, pageSize: PAGE_SIZE } }))
+        .data,
     enabled: !!venueId,
   })
 
@@ -225,9 +227,7 @@ export function CashDrawerSection() {
           )}
           {totalPages > 1 && (
             <div className="flex items-center justify-end gap-2 border-t border-border p-3 text-sm">
-              <span className="text-muted-foreground">
-                {t('drawer.page', { page, total: totalPages })}
-              </span>
+              <span className="text-muted-foreground">{t('drawer.page', { page, total: totalPages })}</span>
               <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>
                 ‹
               </Button>
@@ -238,6 +238,8 @@ export function CashDrawerSection() {
           )}
         </CardContent>
       </Card>
+
+      <CajonSinVenta />
 
       <EfectivoSinCorte />
     </section>
@@ -293,7 +295,9 @@ function TablaDeCortes({ sessions }: { sessions: DrawerSession[] }) {
                   </td>
                 )}
                 <td className="px-4 py-2 text-right tabular-nums">{Currency(s.expectedAmount)}</td>
-                <td className="px-4 py-2 text-right tabular-nums">{s.counted && s.actualAmount !== null ? Currency(s.actualAmount) : '—'}</td>
+                <td className="px-4 py-2 text-right tabular-nums">
+                  {s.counted && s.actualAmount !== null ? Currency(s.actualAmount) : '—'}
+                </td>
                 <td className="px-4 py-2">{s.status === 'OPEN' ? '' : diffBadge(s)}</td>
               </tr>
               {/* La nota que se escribió al cerrar (y desde hz:38821b26:D6, el fondo y el retiro que calculó el POS). */}
