@@ -22,8 +22,14 @@ vi.mock('@/components/billing/FeatureGate', () => ({ FeatureGate: ({ children }:
 
 const gasto = (id: string) => ({ id, proveedorNombre: `Proveedor ${id}`, proveedorRfc: 'AAA010101AAA', paymentStatus: 'UNPAID', totalCents: 100, ivaCents: 0, deducible: true })
 const RESUMEN = { count: 3, totalCents: 987_654_00, ivaCents: 0, deducibleCents: 0 }
-const pagina = (ids: string[], nextCursor?: string | null) => ({
-  data: { needsFiscalSetup: false, rfc: 'EKU9003173C9', expenses: ids.map(gasto), summary: RESUMEN, nextCursor },
+const pagina = (ids: string[], nextCursor?: string | null, cambios: { count?: number; rfc?: string } = {}) => ({
+  data: {
+    needsFiscalSetup: false,
+    rfc: cambios.rfc ?? 'EKU9003173C9',
+    expenses: ids.map(gasto),
+    summary: { ...RESUMEN, count: cambios.count ?? RESUMEN.count },
+    nextCursor,
+  },
 })
 const pedidos = () => vi.mocked(api.get).mock.calls.map(c => (c[1]?.params as { cursor?: string }).cursor)
 const cargarMas = () => screen.findByRole('button', { name: 'infiniteScroll.loadMore' })
@@ -44,9 +50,11 @@ beforeEach(() => {
   )
 })
 
+let cliente: QueryClient
 async function abrir() {
+  cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={cliente}>
       <MemoryRouter>
         <Expenses />
       </MemoryRouter>
@@ -83,7 +91,44 @@ it('si una página falla, lo que ya se veía sigue, no la pide sola y «Cargar m
 })
 
 it('con un SERVIDOR de antes (sin nextCursor) no ofrece más', async () => {
-  vi.mocked(api.get).mockResolvedValueOnce(pagina(['a', 'b']))
+  vi.mocked(api.get).mockResolvedValueOnce(pagina(['a', 'b'], undefined, { count: 2 }))
   await abrir()
   expect(screen.queryByRole('button', { name: 'infiniteScroll.loadMore' })).not.toBeInTheDocument()
+})
+
+it('mientras se relee la lista tras un pago no deja pedir otra página: cancelaría esa relectura', async () => {
+  vi.mocked(api.get).mockResolvedValueOnce(pagina(['a', 'b'], 'c1'))
+  await abrir()
+  let soltar!: (v: unknown) => void
+  vi.mocked(api.get).mockReturnValueOnce(new Promise(r => (soltar = r)))
+  void cliente.invalidateQueries()
+  await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2))
+  expect(screen.queryByRole('button', { name: 'infiniteScroll.loadMore' })).not.toBeInTheDocument()
+  soltar(pagina(['a2', 'b'], 'c1'))
+  await screen.findByText('Proveedor a2')
+})
+
+it('si entró una factura más nueva mientras bajaba, «Cargar más» vuelve a leer y aparece', async () => {
+  vi.mocked(api.get)
+    .mockResolvedValueOnce(pagina(['a', 'b'], 'c1'))
+    .mockResolvedValueOnce(pagina(['c'], null, { count: 4 }))
+    .mockResolvedValueOnce(pagina(['nueva', 'a'], 'c2', { count: 4 }))
+    .mockResolvedValueOnce(pagina(['b', 'c'], null, { count: 4 }))
+  const user = await abrir()
+  alBajar()
+  await screen.findByText('Proveedor c')
+  expect(screen.getByText('infiniteScroll.showingOf 3/4')).toBeInTheDocument()
+  await user.click(await cargarMas())
+  await screen.findByText('Proveedor nueva')
+  expect(screen.getByText('infiniteScroll.showingOf 4/4')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'infiniteScroll.loadMore' })).not.toBeInTheDocument()
+})
+
+it('si cambian el RFC a media lista, no mezcla facturas de los dos', async () => {
+  vi.mocked(api.get).mockResolvedValueOnce(pagina(['a', 'b'], 'c1')).mockResolvedValueOnce(pagina(['z'], null, { count: 5, rfc: 'OTRO010101AAA' }))
+  await abrir()
+  alBajar()
+  await screen.findByText('Proveedor z')
+  expect(screen.queryByText('Proveedor a')).not.toBeInTheDocument()
+  expect(await cargarMas()).toBeInTheDocument()
 })

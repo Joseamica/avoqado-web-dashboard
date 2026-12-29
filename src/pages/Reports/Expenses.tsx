@@ -108,9 +108,12 @@ function ExpensesInner() {
     const xml = await file.text()
     importMutation.mutate(xml)
   }
-  const expenses = hasAccess ? paginas?.flatMap(p => p.expenses) ?? [] : SAMPLE
+  // Si alguien cambió el RFC a media lista, no se mezclan facturas de dos.
+  const expenses = hasAccess ? paginas?.filter(p => p.rfc === data?.rfc).flatMap(p => p.expenses) ?? [] : SAMPLE
   const summary = hasAccess ? data?.summary : { count: 1, totalCents: 116000, ivaCents: 16000, deducibleCents: 100000 }
   const needsFiscalSetup = hasAccess && data?.needsFiscalSetup
+  // Se acabaron las páginas y faltan: entró una factura más nueva mientras se bajaba. «Cargar más» vuelve a leer la lista.
+  const faltan = !query.hasNextPage && expenses.length < (summary?.count ?? 0)
   // Sin leer los gastos no hay tarjetas en $0. Sin acceso la consulta nunca corre y se ve la muestra.
   const sinLeer = hasAccess && data === undefined
 
@@ -252,11 +255,11 @@ function ExpensesInner() {
             <InfiniteScrollFooter
               loadedCount={expenses.length}
               totalCount={summary?.count}
-              hasMore={!query.isPaused && query.hasNextPage}
-              isFetching={query.isFetchingNextPage}
-              // Si una página falló, sólo a mano: sola la pediría sin parar.
-              onLoadMore={() => (query.isError ? reintentarCarga(query) : void query.fetchNextPage())}
-              softCap={query.isError ? 0 : undefined}
+              hasMore={!query.isPaused && (query.hasNextPage || faltan)}
+              isFetching={query.isFetching} // pedir otra página cancelaría la relectura de lo que se acaba de pagar
+              // Si una página falló o hay que releer, sólo a mano: sola lo haría sin parar.
+              onLoadMore={() => (query.isError || faltan ? reintentarCarga(query) : void query.fetchNextPage())}
+              softCap={query.isError || faltan ? 0 : undefined}
               hardCap={Infinity} // aquí no hay Exportar: se puede llegar hasta la última
             />
           )}
