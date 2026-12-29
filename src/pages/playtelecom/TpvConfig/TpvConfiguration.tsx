@@ -19,6 +19,7 @@ import { AUTH_STATUS_QUERY_KEY, type AuthStatusResponse } from '@/services/auth.
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { PorFuente } from '@/components/PorFuente'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
+import { ToastAction } from '@/components/ui/toast'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import {
@@ -53,7 +54,6 @@ import OrgCategoryConfigSection from './components/OrgCategoryConfigSection'
 import { resumenDeSincronizacion } from './resumenDeSincronizacion'
 import { getTpvMessages } from '@/services/tpv-messages.service'
 import { useToast } from '@/hooks/use-toast'
-import { useAvisoDeZona } from '@/hooks/useAvisoDeZona'
 import { useStoresStorePerformance } from '@/hooks/useStoresAnalysis'
 import { ModuleToggles, CategoryEditor, PhonePreview, TerminalManagement, MessagesSection, type ModuleToggleState } from './components'
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
@@ -104,7 +104,6 @@ export function TpvConfiguration() {
   const venueId = activeVenue?.id
   const queryClient = useQueryClient()
   const { toast } = useToast()
-  const avisarDeZona = useAvisoDeZona()
   const location = useLocation()
   const navigate = useNavigate()
 
@@ -377,8 +376,24 @@ export function TpvConfiguration() {
       // ['auth-status'] no lo leía nadie: así la lista de sucursales toma el nombre nuevo.
       queryClient.invalidateQueries({ queryKey: AUTH_STATUS_QUERY_KEY })
       toast({ title: t('playtelecom:tpvConfig.venueInfoSaved', { defaultValue: 'Informacion de la tienda guardada' }) })
-      // Si la que se guardó no es la que usa el panel, se ofrece recargar (D5). Codex r16 #3: si no viajó, no hay zona nueva que avisar.
-      if (enviado.timezone) avisarDeZona(enviado.timezone)
+      // Casi todas las pantallas arman su rango con la zona al abrirse: si la que se guardó no es la que usa el panel, hay
+      // que recargar (D5). Se ofrece y no se hace sola, igual que en «Información del local»: una recarga al terminar el
+      // guardado puede caer encima de algo a medio capturar.
+      // Codex r16 #3: si la zona no viajó, no hay zona nueva que avisar.
+      const zonaEnviada = enviado.timezone
+      if (zonaEnviada && zonaEnviada !== (activeVenue?.timezone || 'America/Mexico_City')) {
+        toast({
+          title: t('playtelecom:tpvConfig.timezoneReloadPending', {
+            defaultValue: 'Guardaste otra zona horaria. Recarga la página para que todo el panel la use.',
+          }),
+          duration: Infinity, // se queda hasta que la persona recargue o lo cierre: no debe pasar de largo
+          action: (
+            <ToastAction altText={t('playtelecom:tpvConfig.reload', { defaultValue: 'Recargar' })} onClick={() => window.location.reload()}>
+              {t('playtelecom:tpvConfig.reload', { defaultValue: 'Recargar' })}
+            </ToastAction>
+          ),
+        })
+      }
     },
     onError: (error: any) => {
       const msg =

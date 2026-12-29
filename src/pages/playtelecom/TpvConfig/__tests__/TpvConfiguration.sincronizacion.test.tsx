@@ -148,7 +148,7 @@ describe('TpvConfiguration — datos de la tienda (D5)', () => {
     return invalidar
   }
   const avisoDeRecarga = expect.objectContaining({
-    title: 'timezoneChanged.title',
+    title: 'playtelecom:tpvConfig.timezoneReloadPending',
     duration: Infinity,
     action: expect.anything(),
   })

@@ -198,7 +198,7 @@ describe('Editar sucursal: cada parte pide el permiso de su ruta (D6)', () => {
     await waitFor(() => expect(h.put).toHaveBeenCalled())
     expect(h.put.mock.calls[0][1]).toEqual({ name: 'Otro nombre' })
     await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'edit.toast.updateSuccess' })))
-    expect(h.toast).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'timezoneChanged.title' }))
+    expect(h.toast).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'edit.toast.timezoneReloadPending' }))
   })
 
   it('🔴 sin código postal guardado, el ADMIN sin la casilla igual cambia la zona horaria (Codex r3 #4)', async () => {

@@ -19,9 +19,9 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { SuspendedPlanNote } from '@/components/billing/SuspendedPlanNote'
 import { Textarea } from '@/components/ui/textarea'
 import { Switch } from '@/components/ui/switch'
+import { ToastAction } from '@/components/ui/toast'
 import { AddressAutocomplete, type PlaceDetails } from '@/components/address-autocomplete'
 import { useToast } from '@/hooks/use-toast'
-import { useAvisoDeZona } from '@/hooks/useAvisoDeZona'
 import { useAccess } from '@/hooks/use-access'
 import { isDemoVenueStatus } from '@/types/superadmin'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -181,7 +181,6 @@ export default function BasicInfo() {
   const veDocumentacion = role === 'ADMIN' || role === 'OWNER' || role === 'SUPERADMIN'
   const { setActions } = useVenueEditActions()
   const { activeVenue } = useAuth()
-  const avisarDeZona = useAvisoDeZona()
 
   const countries = useMemo(() => {
     const list = countryList().getData()
@@ -371,12 +370,21 @@ export default function BasicInfo() {
       title: t('edit.toast.updateSuccess'),
       description: t('edit.toast.updateSuccessDesc'),
     })
-    // Si la guardada no es la que usa el panel, se ofrece recargar (D5). Directo, sin pasar por la sesión: releerla puede fallar o traer la de
-    // antes (hz:5c5a6715:D9). hz:a3cf9914:D31 (Codex r16 #3): la zona que se guardó es la que viajó; si no viajó, la que ya estaba, y ésa
-    // sólo para avisar: la ficha puede ser vieja y no debe quitar un aviso bueno.
-    const zonaDeLaFicha = venue?.timezone !== activeVenue?.timezone ? venue?.timezone : undefined
-    const zona = (guardado.timezone as string | undefined) ?? zonaDeLaFicha
-    if (zona) avisarDeZona(zona)
+    // Casi todas las pantallas arman su rango con la zona al abrirse: si la guardada no es la que usa el panel, hay que
+    // recargar para que todas tomen la nueva (D5). Se ofrece y no se hace sola: una recarga al terminar el guardado
+    // puede caer encima de algo a medio capturar (Codex r1-r5).
+    // hz:a3cf9914:D31 (Codex r16 #3): la zona que se guardó es la que viajó; si no viajó (no la cambió o ya no podía), la que ya estaba.
+    const zonaGuardada = 'timezone' in guardado ? guardado.timezone : venue?.timezone || 'America/Mexico_City'
+    if (zonaGuardada === (activeVenue?.timezone || 'America/Mexico_City')) return
+    toast({
+      title: t('edit.toast.timezoneReloadPending'),
+      duration: Infinity, // se queda hasta que la persona recargue o lo cierre: no debe pasar de largo
+      action: (
+        <ToastAction altText={t('edit.toast.reload')} onClick={() => window.location.reload()}>
+          {t('edit.toast.reload')}
+        </ToastAction>
+      ),
+    })
   }
   // hz:ddfcd1d0:D5 (rumbo A y Codex r13 #6): el SERVIDOR no apagó las ventas porque la sucursal ya vendió (sólo se apaga una sin
   // estrenar); su mensaje dice que escriba a soporte. Regresa sólo lo que puso el apagado: el interruptor y, si fue el paso «→ CEDIS»,

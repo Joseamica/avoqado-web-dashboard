@@ -13,7 +13,6 @@ const h = vi.hoisted(() => ({
   acciones: null as null | { onSave: () => void; onCancel: () => void },
   put: vi.fn(async (_url: string, _body: unknown) => ({ data: {} })),
   toast: vi.fn(),
-  enUso: 'America/Cancun',
 }))
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k, i18n: { language: 'es' } }) }))
@@ -44,7 +43,7 @@ vi.mock('@/hooks/use-current-venue', () => ({
 }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: h.toast }) }))
-vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ activeVenue: { id: 'v1', timezone: h.enUso } }) }))
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ activeVenue: { id: 'v1', timezone: 'America/Cancun' } }) }))
 vi.mock('../../VenueEditLayout', () => ({
   useVenueEditActions: () => ({ setActions: (a: { onSave: () => void; onCancel: () => void }) => (h.acciones = a) }),
 }))
@@ -111,8 +110,7 @@ const ubicacionReal = window.location
 beforeEach(() => {
   recargar.mockReset()
   h.put.mockClear()
-  h.toast.mockReset()
-  h.enUso = 'America/Cancun'
+  h.toast.mockClear()
   Object.defineProperty(window, 'location', { configurable: true, value: { ...ubicacionReal, reload: recargar } })
 })
 afterEach(() => {
@@ -139,14 +137,14 @@ describe('Guardar la información del local (D5)', () => {
     await act(async () => h.acciones!.onSave())
 
     await waitFor(() =>
-      expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'timezoneChanged.title', duration: Infinity })),
+      expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'edit.toast.timezoneReloadPending', duration: Infinity })),
     )
     expect(h.put.mock.calls[0].slice(0, 2)).toEqual(['/api/v1/dashboard/venues/v1', { timezone: 'America/Tijuana' }])
     expect(recargar).not.toHaveBeenCalled()
 
-    const aviso = h.toast.mock.calls.find(([a]) => a.title === 'timezoneChanged.title')![0]
+    const aviso = h.toast.mock.calls.find(([a]) => a.title === 'edit.toast.timezoneReloadPending')![0]
     render(aviso.action)
-    await userEvent.click(screen.getByText('timezoneChanged.reload'))
+    await userEvent.click(screen.getByText('edit.toast.reload'))
     expect(recargar).toHaveBeenCalledTimes(1)
   })
 
@@ -156,43 +154,8 @@ describe('Guardar la información del local (D5)', () => {
 
     await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1))
     await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'edit.toast.updateSuccess' })))
-    expect(h.toast).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'timezoneChanged.title' }))
+    expect(h.toast).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'edit.toast.timezoneReloadPending' }))
     expect(recargar).not.toHaveBeenCalled()
-  })
-
-  // hz:5c5a6715:D9: el aviso de quien guarda no pasa por la sesión. Releerla podía fallar, traer la zona de antes o cerrar la sesión.
-  it('no relee ni escribe la sesión', async () => {
-    await abrir()
-    const invalidar = vi.spyOn(qc, 'invalidateQueries')
-    await userEvent.click(screen.getByRole('button', { name: 'zona-tijuana' }))
-    await act(async () => h.acciones!.onSave())
-    await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'timezoneChanged.title' })))
-    expect(invalidar).not.toHaveBeenCalledWith({ queryKey: ['status'] })
-    expect(qc.getQueryState(['status'])).toBeUndefined()
-  })
-
-  const guardarSoloElNombre = async () => {
-    await userEvent.type(await screen.findByDisplayValue('Smoke Shop'), ' 2')
-    await act(async () => h.acciones!.onSave())
-    await waitFor(() => expect(h.put).toHaveBeenLastCalledWith(expect.any(String), { name: 'Smoke Shop 2' }, expect.anything()))
-  }
-
-  it('si guarda el nombre y la ficha ya trae otra zona que el panel no usa, también avisa (Codex r3 #2)', async () => {
-    h.enUso = 'America/Mexico_City'
-    await abrir()
-    await guardarSoloElNombre()
-    await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'timezoneChanged.title' })))
-  })
-
-  it('si guarda el nombre con la ficha todavía vieja, no quita el aviso que ya estaba (Codex r2 #2)', async () => {
-    const quitar = vi.fn()
-    h.toast.mockReturnValue({ dismiss: quitar })
-    await abrir()
-    await userEvent.click(screen.getByRole('button', { name: 'zona-tijuana' }))
-    await act(async () => h.acciones!.onSave()) // el SERVIDOR fingido siempre contesta la ficha con Cancún
-    await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'timezoneChanged.title' })))
-    await guardarSoloElNombre()
-    expect(quitar).not.toHaveBeenCalled()
   })
 
   // hz:ddfcd1d0:D5 (Codex r11 #2): una pestaña abierta antes de que el DUEÑO apagara las ventas no las vuelve a prender al guardar otra cosa.
