@@ -50,7 +50,8 @@ type TasaDeIva = Parte | 'varias'
 /** Una factura en dólares pasada a pesos se desvía centavos entre sus partes y la compra: se confirma. Un peso o más es una compra que falta. */
 const UN_PESO = 100
 
-const peso = (s: string) => Math.round((parseFloat(s) || 0) * 100)
+// Por texto y no `* 100`: con eso 40.785 da 4078.4999… y se va un centavo.
+const peso = (s: string) => Math.round(Number(`${parseFloat(s) || 0}e2`)) || 0
 
 function PayBadge({ status }: { status: ExpenseDTO['paymentStatus'] }) {
   const { t } = useTranslation('reports')
@@ -393,13 +394,16 @@ function NewExpenseModal({ onClose }: { onClose: () => void }) {
   // Con compras a las dos tasas, cuánto IVA fue a cada una sólo lo dice la factura: se copia, no se rellena.
   const lasDosTasas = base('16') > 0 && base('8') > 0
   const faltaIva8 = lasDosTasas && !iva8Escrito
-  // El que ya copió manda en el total sugerido, aunque luego corrija la compra al 16 %.
-  const ivaSugerido = toca16 + (base('8') > 0 && iva8Escrito ? peso(iva8Escrito) : toca8)
+  // Lo que ya copió sigue a la vista aunque luego corrija sus compras; lo que no se ve no cuenta.
+  const diceIva8 = tasa === 'varias' && (lasDosTasas || !!iva8Escrito)
+  const ivaSugerido = toca16 + (diceIva8 && iva8Escrito ? peso(iva8Escrito) : toca8)
   const iva = sinIva ? '0.00' : (ivaEscrito ?? (ivaSugerido ? (ivaSugerido / 100).toFixed(2) : ''))
-  const iva8 = lasDosTasas ? peso(iva8Escrito) : base('8') > 0 ? peso(iva) : 0
+  const iva8 = diceIva8 ? peso(iva8Escrito) : base('8') > 0 ? peso(iva) : 0
+  const iva16 = peso(iva) - iva8
+  const ivaSinCompra = iva16 < 0 || (iva16 > 0 && !base('16')) || (iva8 > 0 && !base('8'))
   // El total y cada tasa: un centavo en cada una pueden ser dos en el total, y al revés.
-  const diferencias = [peso(iva) - ivaQueToca, iva8 - toca8, peso(iva) - iva8 - toca16]
-  const ivaNoCuadra = !malRepartido && !faltaIva8 && diferencias.some(d => Math.abs(d) > 1)
+  const diferencias = [peso(iva) - ivaQueToca, iva8 - toca8, iva16 - toca16]
+  const ivaNoCuadra = !malRepartido && !faltaIva8 && (ivaSinCompra || diferencias.some(d => Math.abs(d) > 1))
   // Un gasto guardado no se corrige: si algo no cuadra con la factura, lo confirma. Vale para estos importes; si cambian, se vuelve a pedir.
   const porConfirmar = ivaNoCuadra || (porRepartir !== 0 && !malRepartido && !faltaIva8)
   const loQueConfirma = [comprado, peso(iva), iva8, ...PARTES.map(base)].join()
@@ -416,6 +420,7 @@ function NewExpenseModal({ onClose }: { onClose: () => void }) {
     (!gasolina || peso(baseGasolina) > 0) &&
     !malRepartido &&
     !faltaIva8 &&
+    !ivaSinCompra &&
     (!porConfirmar || asiVieneEnLaFactura) &&
     !guardando
 
@@ -430,7 +435,7 @@ function NewExpenseModal({ onClose }: { onClose: () => void }) {
         metodoPago,
         subtotalCents: peso(subtotal),
         ivaCents: peso(iva),
-        ...(lasDosTasas && { iva8Cents: iva8 }),
+        ...(diceIva8 && { iva8Cents: iva8 }),
         ...(porConfirmar && { ivaComoEnLaFactura: true }),
         iva16BaseCents: base('16'),
         iva8BaseCents: base('8'),
@@ -551,7 +556,7 @@ function NewExpenseModal({ onClose }: { onClose: () => void }) {
               <p className="text-xs text-muted-foreground">{t('expenses.modal.variasHint')}</p>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                 {PARTES.map(p => money(t(`expenses.modal.compra.${p}`), partes[p], v => setPartes(x => ({ ...x, [p]: v }))))}
-                {lasDosTasas && money(t('expenses.modal.iva8'), iva8Escrito, setIva8Escrito)}
+                {diceIva8 && money(t('expenses.modal.iva8'), iva8Escrito, setIva8Escrito)}
               </div>
               {porRepartir > 0 && (
                 <p className="text-xs text-muted-foreground">{t('expenses.modal.faltaRepartir', { importe: Currency(porRepartir, true) })}</p>
@@ -572,20 +577,22 @@ function NewExpenseModal({ onClose }: { onClose: () => void }) {
             <div className="space-y-2">
               {ivaNoCuadra && (
                 <p className="text-xs text-amber-600 dark:text-amber-400">
-                  {lasDosTasas
+                  {tasa === 'varias' && (lasDosTasas || ivaSinCompra)
                     ? t('expenses.modal.ivaNoCuadraDos', { al16: Currency(toca16, true), al8: Currency(toca8, true) })
                     : t(tasa === 'varias' ? 'expenses.modal.ivaNoCuadraVarias' : 'expenses.modal.ivaNoCuadra', { tasa, importe: Currency(ivaQueToca, true) })}
                 </p>
               )}
-              <label className="flex items-center gap-2 text-sm text-foreground">
-                <input
-                  type="checkbox"
-                  checked={asiVieneEnLaFactura}
-                  onChange={e => setIvaConfirmado(e.target.checked ? loQueConfirma : '')}
-                  className="h-4 w-4 rounded border-input"
-                />
-                {t('expenses.modal.asiViene')}
-              </label>
+              {!ivaSinCompra && (
+                <label className="flex items-center gap-2 text-sm text-foreground">
+                  <input
+                    type="checkbox"
+                    checked={asiVieneEnLaFactura}
+                    onChange={e => setIvaConfirmado(e.target.checked ? loQueConfirma : '')}
+                    className="h-4 w-4 rounded border-input"
+                  />
+                  {t('expenses.modal.asiViene')}
+                </label>
+              )}
             </div>
           )}
           <div className="flex items-center justify-between rounded-lg border border-input bg-muted/40 p-3">
