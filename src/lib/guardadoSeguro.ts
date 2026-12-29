@@ -89,6 +89,8 @@ interface Pendiente {
   de: string
   /** Se perdió una respuesta: hay que averiguar. */
   perdido: boolean
+  /** El navegador ya le dio su turno (`conCandado`). Antes no se anota: una copia de la pestaña nunca ve un número que nadie sostiene. */
+  sostenido: boolean
   /** Lo último no tuvo respuesta: ni siquiera se sabe si se está haciendo. */
   duda: boolean
   /** Ninguna pantalla lo espera: es de antes de recargar, o la sesión venció. */
@@ -181,7 +183,9 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
 
   function anotar() {
     try {
-      const quedan = [...pendientes].filter(p => !p.sinDueno).map(({ numero, desde, hasta, de }) => ({ numero, desde, hasta, de }))
+      const quedan = [...pendientes]
+        .filter(p => p.sostenido && !p.sinDueno)
+        .map(({ numero, desde, hasta, de }) => ({ numero, desde, hasta, de }))
       if (quedan.length === 0) sessionStorage.removeItem(ANOTADOS)
       else sessionStorage.setItem(ANOTADOS, JSON.stringify(quedan))
     } catch {
@@ -328,7 +332,7 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
 
   function pendiente(datos: Anotado, soltado: boolean): Pendiente {
     const nada = () => undefined
-    return { ...datos, soltado, perdido: soltado, dicho: false, duda: soltado, soltar: nada, despertar: nada }
+    return { ...datos, soltado, sostenido: soltado, perdido: soltado, dicho: false, duda: soltado, soltar: nada, despertar: nada }
   }
 
   function quitar(p: Pendiente) {
@@ -357,9 +361,10 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
     const hasta = desde + 2 * plazo(config) + 5 * UN_SEGUNDO
     const p = Object.assign(pendiente({ numero: `envio_${llaveNueva()}_${de.slice(0, 8)}`, desde, hasta, de }, false), { que })
     const reloj = setTimeout(notificar, TARDA_MS)
-    // Se anota ya con el candado puesto: una copia de la pestaña nunca ve un número que nadie sostiene.
-    const averiguado = conCandado(p.numero, () => {
-      pendientes.add(p)
+    pendientes.add(p)
+    const averiguado = conCandado(p.numero, async () => {
+      if (p.sinDueno) return { tipo: 'cerrado' } // cerró su sesión, o entró otra persona, mientras le daban su turno: no sale
+      p.sostenido = true
       anotar()
       return mandarlo(p, config)
     })

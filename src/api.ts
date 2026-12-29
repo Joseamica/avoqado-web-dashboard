@@ -1,5 +1,6 @@
 import axios, { AxiosHeaders, type InternalAxiosRequestConfig } from 'axios'
 import { crearGuardadoSeguro } from './lib/guardadoSeguro'
+import { PAGINAS_PUBLICAS } from './lib/paginasPublicas'
 import { emitImpersonationError, extractImpersonationErrorCode, IMPERSONATION_ERROR_CODES } from './lib/impersonation-errors'
 import { faltaPermiso } from './utils/apiError'
 
@@ -189,7 +190,7 @@ export const guardados = crearGuardadoSeguro({
   traeProteccion,
   alcanzable,
   // La sesión de «Ver como» la limpia su propia pantalla.
-  sinSesion: r => String(r.data).includes('IMPERSONATION') || irAIniciarSesion(),
+  sinSesion: r => String(r.data).includes('IMPERSONATION') || PAGINAS_PUBLICAS.test(window.location.pathname) || irAIniciarSesion(),
 })
 api.defaults.adapter = guardados.adaptador
 guardados.subscribe(notifyListeners)

@@ -900,6 +900,22 @@ it('🔴 lo que se guardó mientras se cerraba en todos los aparatos se olvida a
   expect([g.lista, sessionStorage.length, sabidos, dudas, fallas, seguro.estado()]).toEqual([false, 0, [], [], [], NADA])
 })
 
+// Codex código r22 #1: el guardado contaba como pendiente hasta que el navegador le daba su candado; si salía antes, nadie lo olvidaba.
+it('🔴 tocó «Cerrar sesión» mientras el navegador todavía no le daba su turno al guardado: ya no sale', async () => {
+  leer()
+  await pasan(1)
+  let da = () => {}
+  const request = (_: string, fn: () => Promise<unknown>) => new Promise<void>(listo => (da = listo)).then(fn)
+  Object.defineProperty(navigator, 'locks', { configurable: true, value: { request } })
+  const g = precio(11)
+  await pasan(1)
+  expect(sessionStorage.length).toBe(0) // todavía no lo sostiene nadie: una copia de la pestaña no debe verlo
+  seguro.cerroSesion()
+  da()
+  await pasan(60)
+  expect([servidor.hechas.filter(h => h.startsWith('put')), g.lista, sessionStorage.length, seguro.estado()]).toEqual([[], false, 0, NADA])
+})
+
 describe('recargar a medio guardado', () => {
   // Codex código r8 #4: a quien entraba después le salía «Tu cambio no llegó» de otra persona.
   it('🔴 entra otra persona: a ella no se le cuenta ni se pregunta a su nombre, y se olvida', async () => {

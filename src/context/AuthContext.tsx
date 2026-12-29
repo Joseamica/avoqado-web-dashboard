@@ -12,6 +12,7 @@ import { useToast } from '@/hooks/use-toast'
 import { User, Venue, SessionVenue, StaffRole } from '@/types'
 import { soloTieneSuAltaAMedias } from '@/lib/altaAMedias'
 import { guardados } from '@/api'
+import { PAGINAS_PUBLICAS } from '@/lib/paginasPublicas'
 import { identifyUser, resetUser } from '@/lib/posthog'
 import { aceptacionEnviada, prepareInviteTokenForGoogle, resolvePostLoginRedirect } from '@/lib/pendingInvitation'
 import { FEATURE_ROUTE_MAP } from '@/hooks/useWhiteLabelConfig'
@@ -68,8 +69,6 @@ interface AuthContextType {
 export function selectAuthenticatedUser(statusData: authService.AuthStatusResponse | undefined): User | null {
   return statusData?.authenticated === true && statusData.user ? statusData.user : null
 }
-
-const PAGINAS_PUBLICAS = /^\/(login|signup|invite\/|auth\/|admin\/accept-invitation|terms|privacy)/
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
@@ -150,7 +149,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   // (avoqado.io) survives until signup/login, where identify() aliases those landing
   // events to this user. An unconditional reset here would orphan that journey.
   const hadIdentifiedUserRef = useRef(false)
-  // ¿En esta página ya se abrió el panel con alguien adentro? Una ruta nueva cuenta como panel mientras no se diga lo contrario.
+  // ¿En esta página ya se abrió el panel con alguien adentro?
   const abrioElPanel = useRef(false)
   const enElPanel = !!user && !PAGINAS_PUBLICAS.test(location.pathname)
   useEffect(() => {
