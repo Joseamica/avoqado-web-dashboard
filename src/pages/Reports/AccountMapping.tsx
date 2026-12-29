@@ -65,6 +65,9 @@ function AccountMappingInner() {
     return m
   }, [mappings])
 
+  // Un grupo que el servidor agregue después sale al final con su clave: escondido, nadie puede asignar sus cuentas (hz:bbf54bda:D1).
+  const grupos = [...new Set([...GROUP_ORDER, ...byGroup.keys()])].filter(g => byGroup.has(g))
+
   const onPick = (movementType: string, value: string) => {
     if (!canManage) return
     setMutation.mutate({ movementType, ledgerAccountId: value === NONE ? null : value })
@@ -139,10 +142,10 @@ function AccountMappingInner() {
         </Card>
       ) : (
         <div className="space-y-4">
-          {GROUP_ORDER.filter(g => byGroup.has(g)).map(g => (
+          {grupos.map(g => (
             <Card key={g} className="border-input">
               <CardContent className="py-3">
-                <h2 className="mb-2 text-sm font-semibold text-foreground">{t(`accountMapping.groups.${g}`)}</h2>
+                <h2 className="mb-2 text-sm font-semibold text-foreground">{t(`accountMapping.groups.${g}`, { defaultValue: g })}</h2>
                 <div className="space-y-2">
                   {byGroup.get(g)!.map(row => (
                     <div key={row.movementType} className="flex flex-col gap-2 border-b border-input/50 py-2 last:border-0 sm:flex-row sm:items-center sm:justify-between">
