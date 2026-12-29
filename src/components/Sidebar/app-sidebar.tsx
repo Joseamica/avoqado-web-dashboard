@@ -626,8 +626,10 @@ export function AppSidebar({
     }) as any[]
 
     // ── Reservaciones ──
-    // La misma regla que `AjustesDeReservasRoute`: quien los puede guardar y, como siempre, administrador y dueño (hz:0e9fdf20:D25).
-    const permisoDeAjustes = ['ADMIN', 'OWNER', 'SUPERADMIN'].includes(role ?? '') ? 'reservations:read' : 'reservations:configure'
+    // La misma regla que `AjustesDeReservasRoute`: quien los puede guardar y, sólo para ver, gerente, administrador y dueño (hz:0e9fdf20:D25).
+    const permisoDeAjustes = ['MANAGER', 'ADMIN', 'OWNER', 'SUPERADMIN'].includes(role ?? '')
+      ? 'reservations:read'
+      : 'reservations:configure'
     const reservationsSubItems = [
       { title: t('sidebar:reservationsMenu.overview'), url: 'reservations', permission: 'reservations:read' },
       { title: t('sidebar:reservationsMenu.calendar'), url: 'reservations/calendar', permission: 'reservations:read' },
@@ -1381,6 +1383,7 @@ export function AppSidebar({
   }, [
     t,
     term,
+    role,
     effectiveRole,
     checkModuleAccess,
     can,

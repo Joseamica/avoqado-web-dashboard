@@ -14,6 +14,7 @@ import CustomerForm from '@/pages/Customers/components/CustomerForm'
 import { GoogleCalendarDeadLetterBanner } from '../components/GoogleCalendarDeadLetterBanner'
 import { GoogleCalendarBusyBlock } from '../components/GoogleCalendarBusyBlock'
 import OnlineBookingPage from '../OnlineBookingPage'
+import ReservationBranding from '../ReservationBranding'
 import { SETTINGS_PATH, renderSettings, savedSettings } from './reservationSettingsHarness'
 
 const m = vi.hoisted(() => ({ sin: [] as string[], detalle: vi.fn(), fallidas: vi.fn() }))
@@ -21,27 +22,48 @@ const m = vi.hoisted(() => ({ sin: [] as string[], detalle: vi.fn(), fallidas: v
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'es' } }) }))
 vi.mock('@/components/ui/select', async () => ({ ...(await import('./reservationSettingsSelectShim')), SelectSeparator: () => null }))
 vi.mock('@/hooks/use-current-venue', () => ({
-  useCurrentVenue: () => ({ venueId: 'v1', fullBasePath: '/venues/test', venueSlug: 'test', venue: { id: 'v1', name: 'Test', type: 'SPA' } }),
+  useCurrentVenue: () => ({
+    venueId: 'v1',
+    fullBasePath: '/venues/test',
+    venueSlug: 'test',
+    venue: { id: 'v1', name: 'Test', type: 'SPA' },
+  }),
 }))
 vi.mock('@/hooks/use-access', () => {
   const can = (p: string) => !m.sin.includes(p)
-  return { useAccess: () => ({ can, canAny: (ps: string[]) => ps.some(can), canAll: (ps: string[]) => ps.every(can), role: 'MANAGER', isLoading: false }) }
+  return {
+    useAccess: () => ({
+      can,
+      canAny: (ps: string[]) => ps.some(can),
+      canAll: (ps: string[]) => ps.every(can),
+      role: 'MANAGER',
+      isLoading: false,
+    }),
+  }
 })
 vi.mock('@/utils/datetime', async original => ({
   ...(await original<object>()),
   useVenueDateTime: () => ({ formatDateTime: () => '', formatDate: () => '', venueTimezone: 'America/Mexico_City' }),
 }))
 vi.mock('@/services/reservation.service', () => ({ default: { getSettings: vi.fn(), updateSettings: vi.fn() } }))
+vi.mock('../../PaymentLinks/fonts-eager', () => ({}))
+vi.mock('@/services/reservationBranding.service', () => ({
+  DEFAULT_RESERVATION_BRANDING: { showLogo: true, accentColor: null, buttonShape: 'rounded', fontFamily: 'inter' },
+  default: { getBranding: async () => ({ showLogo: true, accentColor: null, buttonShape: 'rounded', fontFamily: 'inter' }) },
+}))
 vi.mock('@/services/menu.service', () => ({ getProducts: vi.fn(async () => []) }))
 vi.mock('@/services/marketing.service', () => ({ default: { getPrivacyNotice: async () => ({ notice: null }) } }))
 vi.mock('@/services/googleCalendar.service', () => ({
   default: {
     listConnections: async () => ({ connections: [] }),
     getConnectionDetail: async () => (m.detalle(), { pendingCount: 0, deadLetterCount: 0, channel: null }),
-    listDeadLetter: async () => (m.fallidas(), {
-      rows: [{ id: 'r1', operation: 'CREATE', lastError: 'x', source: { kind: 'unknown', id: 'S1' }, updatedAt: '2026-12-28T12:00:00Z' }],
-      nextCursor: null,
-    }),
+    listDeadLetter: async () => (
+      m.fallidas(),
+      {
+        rows: [{ id: 'r1', operation: 'CREATE', lastError: 'x', source: { kind: 'unknown', id: 'S1' }, updatedAt: '2026-12-28T12:00:00Z' }],
+        nextCursor: null,
+      }
+    ),
   },
 }))
 vi.mock('../components/EditBrandIdentityModal', () => ({ EditBrandIdentityModal: () => null }))
@@ -70,6 +92,20 @@ describe('Ajustes sin «Configurar reservaciones»', () => {
     expect(screen.getByText('PROFESIONISTAS')).toBeInTheDocument()
     expect(screen.getByText('actions.connect')).toBeInTheDocument()
     expect(screen.getByText('actions.saveChanges')).toBeDisabled()
+  })
+})
+
+describe('Marca', () => {
+  it.each([
+    [['reservations:configure'], false],
+    [[], true],
+  ])('🔴 sin %j, tras mover un control, «Guardar cambios» encendido = %s', async (sin, puede) => {
+    m.sin = sin
+    pintar(<ReservationBranding />)
+    fireEvent.click((await screen.findAllByRole('switch'))[0])
+    const guardar = screen.getByRole('button', { name: 'branding.save' })
+    expect((guardar as HTMLButtonElement).disabled).toBe(!puede)
+    expect(screen.queryByText('settings.soloVer') !== null).toBe(!puede)
   })
 })
 
@@ -114,8 +150,22 @@ describe('Google Calendar', () => {
 
   it('🔴 un compromiso del que no se dice la cuenta sale «Ocupado» y no abre Google', () => {
     const abrir = vi.spyOn(window, 'open').mockReturnValue(null)
-    const bloque = { id: 'b', startsAt: '2026-12-28T12:00:00Z', endsAt: '2026-12-28T13:00:00Z', allDay: false, title: null, isPrivate: true, source: 'GOOGLE' }
-    pintar(<GoogleCalendarBusyBlock top={0} height={40} block={{ ...bloque, connection: { id: 'c', googleAccountEmail: '', scope: 'VENUE' } } as never} />)
+    const bloque = {
+      id: 'b',
+      startsAt: '2026-12-28T12:00:00Z',
+      endsAt: '2026-12-28T13:00:00Z',
+      allDay: false,
+      title: null,
+      isPrivate: true,
+      source: 'GOOGLE',
+    }
+    pintar(
+      <GoogleCalendarBusyBlock
+        top={0}
+        height={40}
+        block={{ ...bloque, connection: { id: 'c', googleAccountEmail: '', scope: 'VENUE' } } as never}
+      />,
+    )
     fireEvent.click(screen.getByText('overlay.busyLabel'))
     expect(abrir).not.toHaveBeenCalled()
     abrir.mockRestore()

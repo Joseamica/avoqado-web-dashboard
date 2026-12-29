@@ -1,6 +1,6 @@
 /**
- * hz:0e9fdf20:D25: las tres páginas de reglas de Reservaciones las abre quien tiene «Configurar reservaciones» y, como siempre, el
- * administrador y el dueño. Antes al gerente, que sí podía guardar, dos de ellas lo regresaban al inicio.
+ * hz:0e9fdf20:D25: las tres páginas de reglas de Reservaciones las abre quien tiene «Configurar reservaciones» y, sin poder guardar, el
+ * gerente, el administrador y el dueño. Antes al gerente, que sí podía guardar, dos de ellas lo regresaban al inicio.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
@@ -9,7 +9,10 @@ import { createVenueRoutes } from '@/routes/venueRoutes'
 import { AjustesDeReservasRoute } from '@/routes/AjustesDeReservasRoute'
 
 const m = vi.hoisted(() => ({ role: 'MANAGER', configura: true, isLoading: false }))
-vi.mock('react-i18next', async original => ({ ...(await original<object>()), useTranslation: () => ({ t: (k: string) => k, i18n: { language: 'es' } }) }))
+vi.mock('react-i18next', async original => ({
+  ...(await original<object>()),
+  useTranslation: () => ({ t: (k: string) => k, i18n: { language: 'es' } }),
+}))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => m.configura, isLoading: m.isLoading, role: m.role }) }))
 
 const abre = (role: string, configura: boolean, isLoading = false) => {
@@ -43,7 +46,7 @@ describe('ajustes de Reservaciones', () => {
     ['CASHIER', true, true], // el dueño le prendió la casilla
     ['CASHIER', false, false],
     ['HOST', false, false],
-    ['MANAGER', false, false],
+    ['MANAGER', false, true], // ve sin guardar, como el administrador (Codex r3): ya abría Marca y asignaba profesionistas
     ['ADMIN', false, true], // conserva lo que ya abría: adentro hay cosas con su propio permiso
     ['OWNER', false, true],
   ])('🔴 %s con la casilla %s: abre %s', (role, configura, esperado) => {
@@ -53,6 +56,6 @@ describe('ajustes de Reservaciones', () => {
   })
 
   it('mientras cargan los permisos no lo regresa al inicio', () => {
-    expect(abre('MANAGER', false, true)).toBe(true)
+    expect(abre('CASHIER', false, true)).toBe(true)
   })
 })
