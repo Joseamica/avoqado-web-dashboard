@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, renderHook } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { expect, it, vi } from 'vitest'
 
@@ -17,7 +17,15 @@ vi.mock('@/services/fiscal/expense.service', async original => ({
   markExpensePaid: vi.fn(),
 }))
 
-// hz:5c5a6715:D1 (Codex plan r1 #4): quien veía «IVA en flujo · DIOT», registraba un gasto y regresaba antes de 30 s, veía la DIOT vieja.
+// hz:5c5a6715:D1: la DIOT y el IVA del mes salen en la misma pantalla y se vuelven a pedir juntos.
+const DIOT = expenseKeys.diot('v1', '2026-12')
+const IVA = ivaCashflowKeys.byPeriod('v1', '2026-12')
+const montar = (hook: unknown, cliente: QueryClient) =>
+  renderHook(() => (hook as () => { mutateAsync: (d: unknown) => Promise<unknown> })(), {
+    wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={cliente}>{children}</QueryClientProvider>,
+  }).result
+const vencidas = (cliente: QueryClient) => [DIOT, IVA].map(k => cliente.getQueryState(k)?.isInvalidated)
+
 it.each([
   ['registrar', useCreateExpense, createExpense, {}],
   ['importar', useImportExpenseXml, importExpenseXml, '<xml/>'],
@@ -25,14 +33,30 @@ it.each([
 ])('al %s un gasto se vuelven a pedir la DIOT y el IVA del mes', async (_accion, hook, servicio, datos) => {
   vi.mocked(servicio).mockResolvedValue({ marked: true, missingMappings: [] } as never)
   const cliente = new QueryClient()
-  const diot = expenseKeys.diot('v1', '2026-12')
-  const iva = ivaCashflowKeys.byPeriod('v1', '2026-12')
-  cliente.setQueryData(diot, {})
-  cliente.setQueryData(iva, {})
-  const { result } = renderHook(() => (hook as () => { mutateAsync: (d: unknown) => Promise<unknown> })(), {
-    wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={cliente}>{children}</QueryClientProvider>,
-  })
+  ;[DIOT, IVA].forEach(k => cliente.setQueryData(k, {}))
+  const result = montar(hook, cliente)
   await act(async () => void (await result.current.mutateAsync(datos)))
-  expect(cliente.getQueryState(diot)?.isInvalidated).toBe(true)
-  expect(cliente.getQueryState(iva)?.isInvalidated).toBe(true)
+  await waitFor(() => expect(vencidas(cliente)).toEqual([true, true]))
+})
+
+it('si otra persona pagó el mismo gasto (409), se vuelven a pedir las dos, no sólo la DIOT', async () => {
+  vi.mocked(markExpensePaid).mockRejectedValue(new Error('GASTO_CAMBIO'))
+  const cliente = new QueryClient()
+  ;[DIOT, IVA].forEach(k => cliente.setQueryData(k, {}))
+  const result = montar(useMarkExpensePaid, cliente)
+  await act(async () => void (await result.current.mutateAsync({}).catch(() => undefined)))
+  await waitFor(() => expect(vencidas(cliente)).toEqual([true, true]))
+})
+
+it.each([undefined, 'la primera'])('una DIOT que venía en camino con lo de antes no se queda como buena (ya había: %s)', async habia => {
+  vi.mocked(markExpensePaid).mockResolvedValue({ marked: true, missingMappings: [] } as never)
+  const cliente = new QueryClient()
+  if (habia) cliente.setQueryData(DIOT, habia)
+  let llega = (_: string) => {}
+  void cliente.prefetchQuery({ queryKey: DIOT, queryFn: () => new Promise<string>(r => (llega = r)) })
+  const result = montar(useMarkExpensePaid, cliente)
+  await act(async () => void (await result.current.mutateAsync({})))
+  await act(async () => llega('la de antes del pago'))
+  await waitFor(() => expect(cliente.getQueryState(DIOT)).toMatchObject({ isInvalidated: true, fetchStatus: 'idle' }))
+  expect(cliente.getQueryData(DIOT)).toBe(habia)
 })
