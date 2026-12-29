@@ -70,19 +70,20 @@ const NADIE = '--------'
  * demás lo leen antes de contar algo. Llevarlo por pestaña obligaba a cada una a adivinarlo (Codex código r13 a r16).
  */
 const QUIEN = 'quien-esta'
-/** `desde`: cuándo salió la petición que lo dijo. Las cookies van con ella: la que salió antes no sabe más que la que salió después. */
-type Quien = { huella: string; desde: number }
-function leerQuien(): Quien | null {
+/** `turno`: el de la petición que lo dijo. Las cookies van con ella: la que salió antes no sabe más que la que salió después. */
+type Quien = { huella: string; turno: number }
+/** El último turno que tomó una petición, de cualquier pestaña. No es una hora: la computadora corrige la suya. */
+const TURNO = 'quien-esta-turno'
+function leer<T>(llave: string): T | null {
   try {
-    return JSON.parse(localStorage.getItem(QUIEN) ?? 'null')
+    return JSON.parse(localStorage.getItem(llave) ?? 'null')
   } catch {
     return null
   }
 }
-function escribirQuien(quien: Quien) {
+function escribir(llave: string, valor: unknown) {
   try {
-    localStorage.removeItem(QUIEN) // si no cabe lo nuevo, que no quede lo viejo
-    localStorage.setItem(QUIEN, JSON.stringify(quien))
+    localStorage.setItem(llave, JSON.stringify(valor))
   } catch {
     // Sin almacén, cada pestaña lo sabe por sus propias respuestas.
   }
@@ -181,6 +182,12 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
    * la sucursal, el puesto y «Ver como».
    */
   let visto: Quien | null = null
+  let turno = 0
+  const siguiente = () => {
+    turno = Math.max(turno, Number(leer(TURNO)) || 0) + 1
+    escribir(TURNO, turno)
+    return turno
+  }
   let conSesion: () => void = () => undefined
   const yaHaySesion = new Promise<void>(listo => (conSesion = listo))
 
@@ -212,34 +219,34 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
 
   /** Se lee cada vez: pudo cambiar en otra pestaña. */
   function sesion(): string | null {
-    const ahora = visto && leerQuien()
-    if (ahora) enterarse(ahora, true)
+    const ahora = visto && leer<Quien>(QUIEN)
+    if (ahora && ahora.turno > visto!.turno) enterarse(ahora, true)
     return visto && visto.huella
   }
 
-  /** Lo dijo el SERVIDOR al contestar algo que salió a esa hora. */
-  function cambiarSesion(huella: string, desde: number) {
-    const antes = leerQuien() ?? visto
-    // Un empate lo gana el cierre. Lo que dice ser del futuro no cuenta: la computadora corrigió su hora.
-    const tarde = !!antes && antes.desde <= Date.now() && (desde < antes.desde || (desde === antes.desde && antes.huella === NADIE))
-    if (antes && (tarde || (antes.huella === huella && huella !== NADIE))) return enterarse(antes, tarde)
-    escribirQuien({ huella, desde })
-    enterarse({ huella, desde }, false)
+  /** Lo dijo el SERVIDOR al contestar lo que salió en ese turno. */
+  function cambiarSesion(huella: string, turno: number) {
+    visto ??= leer<Quien>(QUIEN)
+    sesion()
+    if (visto && visto.turno > turno) return
+    escribir(QUIEN, { huella, turno }) // aunque sea la misma: lo que diga una respuesta más vieja ya no cuenta
+    enterarse({ huella, turno }, false)
   }
 
   function enterarse(quien: Quien, enOtraPestana: boolean) {
     const antes = visto && visto.huella
     visto = quien
-    if (quien.huella === antes) return
-    // Lo que conteste ya no es para ninguna pantalla: podría verlo quien entre después. Se guarda para cuando vuelva quien lo pidió.
-    if (quien.huella === NADIE) pendientes.forEach(p => (p.soltado = true))
+    // Este panel ya está en la pantalla de entrar: nadie espera nada, y lo que conteste podría verlo quien entre después. Se guarda para cuando vuelva
+    // quien lo pidió. Si se cerró en otra pestaña, aquí todavía hay una pantalla esperando: no se le da nada hasta que este panel pregunte.
+    if (quien.huella === NADIE && !enOtraPestana) pendientes.forEach(p => (p.soltado = true))
     if (!otraPersona(antes, quien.huella)) return
     pendientes.forEach(p => (p.dicho = false)) // ese aviso se quita: si vuelve quien lo pidió, se le dice otra vez
     alEntrarOtra.forEach(fn => fn(enOtraPestana))
     notificar()
+    pendientes.forEach(p => p.despertar())
   }
 
-  function mirar(config: AxiosRequestConfig, r: AxiosResponse, desde: number) {
+  function mirar(config: AxiosRequestConfig, r: AxiosResponse, turno: number) {
     const ruta = direccion(config).pathname
     if (!ruta.startsWith(PANEL)) return
     const aviso = encabezado(r, 'x-envio-unico')
@@ -247,9 +254,9 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
     if (!aviso && (esHtml(r) || r.status >= 500)) return
     avisa = !!aviso && !aviso.startsWith(APAGADO)
     const huella = aviso?.replace(APAGADO, '')
-    if (huella && huella !== '1') cambiarSesion(huella, desde)
+    if (huella && huella !== '1') cambiarSesion(huella, turno)
     // Cerró su sesión en otra pestaña, o venció.
-    else if (ruta === ESTADO && leido(r)?.authenticated === false) cambiarSesion(NADIE, desde)
+    else if (ruta === ESTADO && leido(r)?.authenticated === false) cambiarSesion(NADIE, turno)
     // Sin huella (una versión anterior) basta con que conteste bien: si no, lo de antes de recargar nunca se averiguaría.
     if (huella ? huella !== '1' : r.status < 300 && !FUERA.test(ruta)) conSesion()
     // Un rechazo no despierta a nadie: dos en duda con «demasiadas peticiones» se despertarían uno al otro sin parar.
@@ -258,11 +265,11 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
 
   /** Manda y devuelve la respuesta que sea, o por qué no la hubo. */
   async function pedir(config: InternalAxiosRequestConfig): Promise<AxiosResponse | 'corte' | 'plazo'> {
-    const desde = Date.now()
+    const turno = siguiente()
     try {
       const r = await mandar({ ...config, validateStatus: () => true })
       alcanzable(true)
-      mirar(config, r, desde)
+      mirar(config, r, turno)
       return r
     } catch (error) {
       if (!axios.isAxiosError(error)) throw error
@@ -331,7 +338,8 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
     for (let vuelta = 0; ; vuelta++) {
       const ajeno = deOtra(p)
       // A la pantalla que lo esperaba se le dice que cambió la cuenta, y ahí para. En qué quedó se guarda para cuando vuelva quien lo pidió.
-      if (ajeno && !p.soltado) soltar(p, falla(sabido?.tipo === 'cerrado' ? 'OTRA_SESION_NO' : 'OTRA_SESION', config).response!)
+      if (ajeno && !p.soltado && sesion() !== NADIE)
+        soltar(p, falla(sabido?.tipo === 'cerrado' ? 'OTRA_SESION_NO' : 'OTRA_SESION', config).response!)
       if (edad(p) >= VIGENCIA_MS) return sabido ?? { tipo: 'sin-saber' }
       if (!ajeno && sabido) return sabido
       if (!ajeno && vuelta > 0) {
@@ -440,17 +448,17 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
     const de = avisa && navigator.onLine && esDeAqui(config, url.pathname) ? sesion() : null
     if (de && de !== NADIE) return guardar(config, de)
     const cierraSesion = url.pathname === `${PANEL}auth/logout`
-    const desde = Date.now()
-    if (cierraSesion) cambiarSesion(NADIE, desde) // conteste o no
+    const turno = siguiente()
+    // Conteste o no, este panel se va a la pantalla de entrar. A las demás pestañas se les dice hasta que de verdad se cerró.
+    if (cierraSesion) enterarse({ huella: NADIE, turno }, false)
     try {
       const r = await mandar(config)
-      mirar(config, r, desde)
+      mirar(config, r, turno)
+      if (cierraSesion) cambiarSesion(NADIE, siguiente()) // y lo que salió antes de cerrarla no la regresa
       return r
     } catch (error) {
-      if (axios.isAxiosError(error) && error.response) mirar(config, error.response, desde)
+      if (axios.isAxiosError(error) && error.response) mirar(config, error.response, turno)
       throw error
-    } finally {
-      if (cierraSesion) cambiarSesion(NADIE, Date.now()) // y lo que salió antes de cerrarla no la regresa
     }
   }
 

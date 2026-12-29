@@ -40,6 +40,7 @@ class Servidor {
   noDejaPreguntar = false // un intermediario tampoco deja pasar la pregunta
   soloLectura = false // «Ver como»: 403 del propio SERVIDOR a todo lo que no sea leer
   anterior = false // una versión que no conoce ni los números ni `/una-vez`
+  tarda = 10 // ms que tarda en llegar cada respuesta
   terminar: Array<() => void> = []
   puerta = new Set<string>() // llegaron y todavía revisa su sesión: no los cierra
 
@@ -59,7 +60,7 @@ class Servidor {
         const vale = config.validateStatus ? config.validateStatus(status) : true
         setTimeout(
           () => (vale ? ok(response) : mal(new AxiosError(`status ${status}`, 'ERR_BAD_REQUEST', config, {}, response as any))),
-          10,
+          this.tarda,
         )
       }
       if (!this.red) return void setTimeout(sinRed, 10)
@@ -186,6 +187,7 @@ const abrirPanel = ({ otraPestana = false } = {}) => {
   seguro.alSaberse(d => (d.tipo === 'por-confirmar' ? susDudas : suyos).push(d))
   seguro.alFallar(m => susFallas.push(m))
   api = axios.create({ adapter: seguro.adaptador })
+  seguro.alEntrarOtra(enOtraPestana => enOtraPestana && void api.get(ESTADO).catch(() => undefined)) // como `avisarDeGuardados`
 }
 /** La promesa, sin que un rechazo se quede suelto mientras corre el reloj. */
 const siguiendo = <T>(p: Promise<T>) => {
@@ -215,8 +217,8 @@ const ponerAlmacen = (deja = true) => {
   vi.mocked(localStorage.setItem).mockImplementation((k, v) => void almacen().set(k, v))
   vi.mocked(localStorage.removeItem).mockImplementation(k => void almacen().delete(k))
 }
-/** En otra pestaña de este navegador cambia quién está: es otro panel, con las mismas cookies y el mismo almacén. A ésta sólo le llega el aviso del navegador. */
-const enOtraPestana = async (quien: string | null, { avisa = true } = {}) => {
+/** Otra pestaña de este navegador: es otro panel, con las mismas cookies y el mismo almacén. */
+const otraPestana = () => {
   const mio = sessionStorage.getItem('guardados-pendientes')
   sessionStorage.clear() // cada pestaña trae el suyo
   const otra = crearGuardadoSeguro({
@@ -227,10 +229,17 @@ const enOtraPestana = async (quien: string | null, { avisa = true } = {}) => {
     sinSesion: vi.fn(),
   })
   if (mio) sessionStorage.setItem('guardados-pendientes', mio)
+  return axios.create({ adapter: otra.adaptador })
+}
+/** El aviso del navegador a las demás pestañas: cambió el almacén. */
+const avisar = () =>
+  window.dispatchEvent(new StorageEvent('storage', { key: 'quien-esta', newValue: localStorage.getItem('quien-esta') as string }))
+const enOtraPestana = async (quien: string | null, { avisa = true } = {}) => {
   servidor.sesion = quien
-  void axios.create({ adapter: otra.adaptador }).get(ESTADO)
+  void otraPestana().get(ESTADO)
   await pasan(0.02)
-  if (avisa) window.dispatchEvent(new StorageEvent('storage', { key: 'quien-esta', newValue: localStorage.getItem('quien-esta') }))
+  if (avisa) avisar()
+  await pasan(0.02)
 }
 const leer = () => void api.get('/api/v1/dashboard/venues/v1').catch(() => undefined)
 
@@ -766,8 +775,75 @@ describe('de quién es cada guardado', () => {
       expect(cambio).not.toHaveBeenCalled()
     })
 
-    it('🔴 la computadora corrigió su hora hacia atrás: igual se entera de quién está', async () => {
+    // Codex código r17 #2: el orden iba por la hora de la computadora, y un dato de ayer seguía con la hora de ayer.
+    it('🔴 la computadora corrige su hora hacia atrás y luego llega la respuesta lenta de la anterior: no la regresa', async () => {
+      servidor.guion = ['va-en-camino'] // tarda 12 s
+      const g = precio(11)
+      await pasan(1)
+      await enOtraPestana(null)
+      await enOtraPestana('sesion-b')
       vi.setSystemTime(Date.now() - 3_600_000)
+      await pasan(20)
+      expect([g.lista, sabidos]).toEqual([false, []])
+      await enOtraPestana('sesion-a')
+      await pasan(6)
+      expect(sabidos).toMatchObject([{ tipo: 'hecho', bien: true }])
+    })
+
+    it('🔴 «sin sesión» de una consulta vieja llega cuando la misma persona ya volvió a entrar: no le interrumpe lo que guarda', async () => {
+      const otra = otraPestana()
+      servidor.sesion = null
+      servidor.tarda = 5_000
+      void otra.get(ESTADO)
+      servidor.tarda = 10
+      servidor.sesion = 'sesion-a'
+      leer()
+      await pasan(1)
+      servidor.guion = ['va-en-camino']
+      const g = precio(11)
+      await pasan(5)
+      avisar()
+      await pasan(10)
+      expect(g.valor?.status).toBe(201)
+    })
+
+    // Codex código r17 #1: publicaba «ya no hay nadie» desde que se tocaba «Cerrar sesión», y la pantalla se quedaba en «Guardando…» para siempre.
+    it.each([
+      ['no se pudo', 'no-llega'],
+      ['tardó y no se pudo', 'se-traga'],
+    ] as const)('🔴 en la otra pestaña tocan «Cerrar sesión» y %s: esta pantalla recibe su respuesta', async (_como, paso) => {
+      servidor.guion = ['va-en-camino', paso]
+      const g = precio(11)
+      await pasan(0.5)
+      const otra = otraPestana()
+      void otra.get(ESTADO)
+      await pasan(0.1)
+      otra.post('/api/v1/dashboard/auth/logout', undefined, { timeout: 5_000 }).catch(() => undefined)
+      await pasan(0.1)
+      avisar()
+      await pasan(6)
+      avisar()
+      await pasan(8)
+      expect([g.valor?.status, sabidos.length]).toEqual([201, 1])
+    })
+
+    it('🔴 cerró su sesión en la otra y volvió a entrar antes de que este panel se enterara: su pantalla recibe la respuesta', async () => {
+      servidor.guion = ['va-en-camino']
+      const g = precio(11)
+      await pasan(0.5)
+      servidor.red = false // este panel no alcanza a preguntar quién está
+      localStorage.setItem('quien-esta', JSON.stringify({ huella: '--------', turno: 1e6 }))
+      avisar()
+      await pasan(1)
+      servidor.red = true
+      localStorage.setItem('quien-esta', JSON.stringify({ huella: 'sesion-a', turno: 1e6 + 1 }))
+      avisar()
+      await pasan(15)
+      expect(g.valor?.status).toBe(201)
+    })
+
+    it('se vacía el almacén a media tarde: cada pestaña sigue sabiendo quién está', async () => {
+      ponerAlmacen()
       servidor.guion = ['pierde-la-respuesta']
       precio(11)
       await pasan(0.1)
@@ -896,6 +972,20 @@ describe('quién está', () => {
     await pasan(12)
     expect(cambio).not.toHaveBeenCalled()
     expect(de.valor).toMatchObject({ status: 201 })
+  })
+
+  it('🔴 el cierre va lento y mientras contestan dos lecturas de antes, en desorden: en la pantalla de entrar no sale nada', async () => {
+    servidor.tarda = 3_000
+    leer()
+    servidor.tarda = 10
+    servidor.guion = ['pierde-la-respuesta', 'se-traga']
+    crear()
+    await pasan(0.5)
+    leer() // contesta antes que la primera
+    await pasan(0.1)
+    api.post('/api/v1/dashboard/auth/logout', {}, { timeout: 10_000 }).catch(() => undefined)
+    await pasan(8)
+    expect([sabidos, dudas, fallas]).toEqual([[], [], []])
   })
 
   it('🔴 cierra su sesión: se quita lo que se le dijo, y en la pantalla de entrar no sale nada; al volver ella, se le dice', async () => {
