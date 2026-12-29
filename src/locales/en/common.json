@@ -801,5 +801,10 @@
   "onboardingSaveFailed": {
     "title": "Couldn't save",
     "description": "Please try again in a moment."
+  },
+  "timezoneChanged": {
+    "title": "This location's time zone changed",
+    "description": "Reload the page so the whole dashboard uses it. If you are entering something, save it first.",
+    "reload": "Reload"
   }
 }
