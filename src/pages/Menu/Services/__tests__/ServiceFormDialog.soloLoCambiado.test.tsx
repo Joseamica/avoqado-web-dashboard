@@ -151,6 +151,14 @@ describe('manda sólo lo que cambió esta persona', () => {
     expect(m.cerrar).toHaveBeenCalledWith(false)
   })
 
+  it('pasar por una descripción de varios renglones (importada de Excel) sin escribir no es un cambio', async () => {
+    await abrir({ ...CORTE, description: 'Lavado\r\nPeinado' })
+    fireEvent.focus(screen.getByLabelText(DESCRIPCION))
+    fireEvent.blur(screen.getByLabelText(DESCRIPCION))
+    await guardar()
+    expect(m.put).not.toHaveBeenCalled()
+  })
+
   it('la foto viaja sólo si se quitó', async () => {
     await abrir(CORTE)
     fireEvent.click(screen.getByRole('button', { name: 'products.create.delete' }))
@@ -225,6 +233,33 @@ describe('la ventana se vuelve a leer mientras alguien escribe', () => {
     expect(screen.getByLabelText(/maxParticipantsLabel/)).toHaveValue(9)
     await guardar()
     expect(m.put).not.toHaveBeenCalled()
+  })
+
+  it('🔴 tener el cursor en el precio no lo vuelve un cambio: se pone al día y no viaja (Codex r3 #1)', async () => {
+    await abrir(CORTE)
+    escribir(DESCRIPCION, 'Con peinado')
+    screen.getByLabelText(PRECIO).focus()
+    await otraPersonaCambia({ price: '380.00' })
+    expect(screen.getByLabelText(PRECIO)).toHaveValue(380)
+    await guardar()
+    expect(mandado()).toEqual([{ description: 'Con peinado' }])
+  })
+
+  it.each(['350.0', '400'])('escribir «%s» y dejar el precio como se abrió no pisa el que puso otra persona', async escrito => {
+    await abrir(CORTE)
+    escribir(PRECIO, escrito)
+    await otraPersonaCambia({ price: '380.00' })
+    escribir(PRECIO, '350')
+    await guardar()
+    expect(m.put).not.toHaveBeenCalled()
+  })
+
+  it('el cupo escrito a mano se queda al quitar los lugares, aunque sea el mismo número (Codex r3 #2)', async () => {
+    await abrir({ ...YOGA, layoutConfig: salon(12), maxParticipants: 9 })
+    escribir(/maxParticipantsLabel/, '12')
+    fireEvent.click(screen.getByRole('button', { name: 'sin lugares' }))
+    await guardar()
+    expect(mandado()).toEqual([{ maxParticipants: 12, layoutConfig: null }])
   })
 
   it('quitar los lugares respeta el cupo que esta persona escribió', async () => {
@@ -323,6 +358,22 @@ describe('la ventana se vuelve a leer mientras alguien escribe', () => {
     expect(categoria).toHaveValue('Facial')
     await guardar()
     expect(mandado()).toEqual([{ categoryId: 'cat2' }])
+  })
+
+  it('con dos categorías creándose gana la última que se pidió (Codex r3 #3)', async () => {
+    const contesta: Record<string, (_r: unknown) => void> = {}
+    m.post.mockImplementation((_u: string, { name }: { name: string }) => new Promise(r => (contesta[name] = r)))
+    await abrir(CORTE)
+    const categoria = screen.getByPlaceholderText('products.create.categoryPlaceholder')
+    for (const nombre of ['Barba', 'Uñas']) {
+      fireEvent.change(categoria, { target: { value: nombre } })
+      fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${nombre}`) }))
+      await waitFor(() => expect(contesta[nombre]).toBeDefined())
+    }
+    await act(async () => contesta['Uñas']({ data: { id: 'cat8', name: 'Uñas' } }))
+    await act(async () => contesta.Barba({ data: { id: 'cat9', name: 'Barba' } }))
+    await guardar()
+    expect(mandado()).toEqual([{ categoryId: 'cat8' }])
   })
 
   it('la categoría creada en el servicio abierto sí queda elegida', async () => {

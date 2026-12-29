@@ -54,15 +54,13 @@ interface ServiceFormDialogProps {
 
 type Cuerpo = Record<string, unknown>
 
-const lugaresPrendidos = (salon: LayoutConfig) => salon.spots.filter(s => s.enabled).length
-
 const numero = (escrito: string | number | null) => (escrito === '' || escrito === null ? null : Number(escrito))
 
 /** Lo que se manda al editar. Se compara en esta forma: «350» y «350.00» viajan igual, y un campo vacío no es un 0. */
 function cuerpoDe(data: ServiceFormData, foto: string | null, tipo?: string): Cuerpo {
   return {
     name: data.name,
-    description: data.description || null,
+    description: data.description.replace(/\r\n/g, '\n') || null, // la caja de texto los cambia sola al salir de ella
     price: numero(data.price),
     categoryId: data.categoryId,
     active: data.active,
@@ -82,7 +80,7 @@ function cuerpoDe(data: ServiceFormData, foto: string | null, tipo?: string): Cu
 }
 
 /**
- * hz:e8fc64b1:D1 · Lo que esta persona cambió frente a lo último que enseñó el SERVIDOR (`base`), más lo que un «Guardar» sin respuesta dejó en
+ * hz:e8fc64b1:D1 · Lo que esta persona cambió frente a lo que la ventana le enseñó (`base`), más lo que un «Guardar» sin respuesta dejó en
  * duda: regresarlo a como estaba también es un cambio, porque quizá sí entró. Lo demás no viaja: pisaba lo que otra persona acababa de guardar.
  */
 function loSuyo(base: Cuerpo, enPantalla: Cuerpo, enDuda: Set<string>): Cuerpo {
@@ -133,10 +131,10 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
   )
 
   // Inline category creation
-  const eleccion = useRef(0) // sube al elegir otra categoría y al cerrar: la que se estaba creando ya no se pone
+  const eleccion = useRef(0) // sube al elegir o crear otra categoría y al cerrar: la que se estaba creando ya no se pone
   const createCategoryMutation = useMutation({
     mutationFn: (name: string) => createMenuCategory(venueId!, { name }),
-    onMutate: () => eleccion.current,
+    onMutate: () => ++eleccion.current,
     onSuccess: (newCat, _nombre, pedidaEn) => {
       queryClient.invalidateQueries({ queryKey: ['menu-categories', venueId] })
       if (pedidaEn === eleccion.current) {
@@ -208,14 +206,16 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
     formState: { errors, isSubmitting },
   } = form
 
-  const base = useRef<Cuerpo | null>(null)
+  const enseñado = useRef<ServiceFormData | null>(null) // cada dato como esta ventana lo puso en pantalla
+  const cupoDelMapa = useRef(false) // el cupo lo puso el mapa de lugares, no esta persona
   const enDuda = useRef(new Set<string>())
 
   // Editando: la primera lectura llena la ventana. Las siguientes (al volver a la pestaña, al reconectar) sólo ponen al día lo que esta
   // persona no ha tocado: antes borraban lo que llevaba escrito.
   useEffect(() => {
     if (!open) {
-      base.current = null
+      enseñado.current = null
+      cupoDelMapa.current = false
       enDuda.current.clear()
       eleccion.current++
       setCategorySearch('')
@@ -237,19 +237,30 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
       requireCreditForBooking: (existingProduct as any).requireCreditForBooking ?? false,
       upfrontPolicy: (existingProduct as any).upfrontPolicy ?? 'inherit',
     }
-    if (!base.current) {
+    if (!enseñado.current) {
       reset(leido)
       initializeWithExistingUrl(leido.imageUrl)
-    } else {
-      const suyo = loSuyo(base.current, cuerpoDe(getValues(), uploadedImageUrl, existingProduct.type), enDuda.current)
-      for (const campo of Object.keys(leido) as (keyof ServiceFormData)[]) {
-        // Donde está escribiendo tampoco: «350.0» vale lo mismo que 350, pero iba a ser 350.05.
-        if (campo in suyo || document.activeElement?.getAttribute('name') === campo) continue
-        if (campo === 'imageUrl') initializeWithExistingUrl(leido.imageUrl)
-        else setValue(campo, leido[campo])
-      }
+      enseñado.current = leido
+      return
     }
-    base.current = cuerpoDe(leido, leido.imageUrl, existingProduct.type)
+    const antes = enseñado.current
+    const escrito = getValues()
+    const suyo = loSuyo(
+      cuerpoDe(antes, antes.imageUrl, existingProduct.type),
+      cuerpoDe(escrito, uploadedImageUrl, existingProduct.type),
+      enDuda.current,
+    )
+    const texto = (v: unknown) => String(v ?? '')
+    // Lo que no se pone en pantalla tampoco entra a `enseñado`: si no, el precio de otra persona contaría como cambio de ésta.
+    const alDia = (Object.keys(leido) as (keyof ServiceFormData)[]).filter(
+      // El texto también cuenta: «350.0» vale lo mismo que 350, pero iba a ser 350.05.
+      campo => !(campo in suyo) && texto(escrito[campo]) === texto(antes[campo]),
+    )
+    enseñado.current = { ...antes, ...Object.fromEntries(alDia.map(campo => [campo, leido[campo]])) }
+    for (const campo of alDia) {
+      if (campo === 'imageUrl') initializeWithExistingUrl(leido.imageUrl)
+      else setValue(campo, leido[campo])
+    }
     // Sin `uploadedImageUrl`: corre por lo leído, no porque esta persona cambie la foto.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, existingProduct, open, reset, getValues, setValue, initializeWithExistingUrl])
@@ -353,7 +364,10 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
     if (mode === 'create') {
       createMutation.mutate(data)
     } else {
-      editMutation.mutate(loSuyo(base.current!, cuerpoDe(data, uploadedImageUrl, effectiveType!), enDuda.current))
+      const antes = enseñado.current!
+      editMutation.mutate(
+        loSuyo(cuerpoDe(antes, antes.imageUrl, effectiveType!), cuerpoDe(data, uploadedImageUrl, effectiveType!), enDuda.current),
+      )
     }
   })
 
@@ -531,6 +545,7 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
                         placeholder={t('services.form.maxParticipantsPlaceholder')}
                         {...register('maxParticipants', {
                           validate: v => !v || Number(v) > 0 || t('products.create.pricePositive'),
+                          onChange: () => (cupoDelMapa.current = false),
                         })}
                       />
                       <p className="text-xs text-muted-foreground">{t('services.form.maxParticipantsHelp')}</p>
@@ -543,14 +558,15 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
                         <ClassLayoutEditor
                           value={field.value}
                           onChange={layout => {
-                            const deLosLugares = field.value && lugaresPrendidos(field.value)
                             field.onChange(layout)
                             // Auto-sync maxParticipants from enabled spot count
                             if (layout) {
-                              setValue('maxParticipants', lugaresPrendidos(layout), { shouldDirty: true })
-                            } else if (base.current && Number(getValues('maxParticipants')) === deLosLugares) {
-                              // Sin lugares, el cupo que pusieron ellos no es de nadie: vuelve el guardado.
-                              setValue('maxParticipants', (base.current.maxParticipants as number | null) ?? '')
+                              setValue('maxParticipants', layout.spots.filter(s => s.enabled).length, { shouldDirty: true })
+                              cupoDelMapa.current = true
+                            } else if (enseñado.current && cupoDelMapa.current) {
+                              // Sin lugares, el cupo que pusieron ellos no es de nadie: vuelve el que se enseñó.
+                              setValue('maxParticipants', enseñado.current.maxParticipants)
+                              cupoDelMapa.current = false
                             }
                           }}
                         />
