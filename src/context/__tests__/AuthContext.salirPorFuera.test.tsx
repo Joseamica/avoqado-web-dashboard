@@ -71,6 +71,7 @@ const abre = async (ruta = '/panel') => {
           { path: '/login', element: <p>ENTRAR</p> },
           { path: '/support/whatsapp', element: <SupportWhatsappPage /> },
           { path: '/invite/x', element: <input aria-label="PIN" /> },
+          { path: '/receipts/public/x', element: <input aria-label="RFC" /> },
           { element: <ProtectedRoute />, children: [{ path: '/panel', element: <Panel /> }] },
         ],
       },
@@ -134,10 +135,13 @@ it('no recarga si nunca hubo sesión, si el SERVIDOR falla o si sólo cambió la
 })
 
 // Codex código r20 #2: cambió su contraseña en otra pestaña y, al volver a la invitación, el PIN que ya había escrito estaba vacío.
-it('🔴 en una página pública (invitación, registro) no recarga: borraría lo escrito, y ahí no hay nada de la anterior', async () => {
+it.each([
+  ['/invite/x', 'PIN'],
+  ['/receipts/public/x', 'RFC'], // Codex código r23: ahí el cliente llena sus datos para facturar
+])('🔴 en una página pública (%s) no recarga: borraría lo escrito, y ahí no hay nada de la anterior', async (ruta, campo) => {
   h.getAuthStatus.mockResolvedValue(persona('a'))
-  await abre('/invite/x')
-  await screen.findByLabelText('PIN')
+  await abre(ruta)
+  await screen.findByLabelText(campo)
   await vuelveAPreguntar(persona('a')) // ya se sabe quién es
   await vuelveAPreguntar(SIN_SESION)
   expect(recargar).not.toHaveBeenCalled()

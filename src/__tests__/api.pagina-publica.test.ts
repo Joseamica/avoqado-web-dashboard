@@ -22,6 +22,7 @@ afterEach(() => {
 it.each([
   ['/signup', '/signup'],
   ['/invite/x', '/invite/x'],
+  ['/receipts/public/x', '/receipts/public/x'],
   ['/venues/tienda/home', '/login?returnTo=%2Fvenues%2Ftienda%2Fhome'],
 ])('en %s, el 401 de esa pregunta deja la página en %s', async (pagina, queda) => {
   vi.useFakeTimers()
