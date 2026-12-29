@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { isAxiosError } from 'axios'
 import {
   AlertTriangle,
   Archive,
@@ -48,8 +49,10 @@ import { PermissionGate } from '@/components/PermissionGate'
 import { LIVE_ACTION_BLOCK_TEXT, type LiveActionBlock } from '../deviceListPresentation'
 import { PERMISOS_DEL_PANEL_DE_COMANDOS } from './permisosDelPanelDeComandos'
 import { useAccess } from '@/hooks/use-access'
+import { sinRespuestaClara } from '@/lib/sinRespuestaClara'
 import { sendTpvCommand } from '@/services/tpv.service'
 import { terminalAPI, AppUpdate } from '@/services/superadmin-terminals.service'
+import type { remoteActivationBlock } from '../deviceCapabilities'
 import {
   COMMAND_DEFINITIONS,
   TpvCommandPayload,
@@ -98,6 +101,11 @@ const TOGGLE_DEBOUNCE_DELAY = 500
 // clear the loading state. This handles cases where backend ACK fails or TPV is offline.
 const HEARTBEAT_TIMEOUT = 60_000 // 60 seconds
 
+const ACTIVATION_BLOCK_TEXT = {
+  NoSerial: 'commands.remoteActivateNoSerial',
+  Moving: 'commands.remoteActivateMoving',
+} as const
+
 interface RemoteCommandPanelProps {
   terminalId: string
   terminalName?: string
@@ -108,6 +116,8 @@ interface RemoteCommandPanelProps {
   isLocked?: boolean
   isInMaintenance?: boolean
   activationPending: boolean
+  /** Por qué el SERVIDOR no la activaría a distancia: el botón se ve apagado y lo dice (hz:4c6cc82a:D13). */
+  activationBlock?: ReturnType<typeof remoteActivationBlock>
   isSuperadmin?: boolean // true if current user is SUPERADMIN
   venueId: string
   currentVersion?: string // Current TPV version (e.g., "1.3.1") for downgrade detection
@@ -148,6 +158,7 @@ function RemoteCommandPanelContent({
   isLocked = false,
   isInMaintenance = false,
   activationPending,
+  activationBlock = null,
   isSuperadmin = false,
   venueId,
   currentVersion,
@@ -268,16 +279,19 @@ function RemoteCommandPanelContent({
       }
       return terminalAPI.sendRemoteActivation(targetTerminalId)
     },
-    onSuccess: (_, variables) => {
-      toast({
-        title: t('commands.remoteActivateSent'),
-        description: t('commands.remoteActivateSentDesc'),
-      })
-      // Invalidate TPV data to refresh activation status
+    // También si falló: pudo quedar activada y perderse la respuesta (hz:4c6cc82a:D13).
+    onSettled: (_data, _error, variables) => {
       queryClient.invalidateQueries({ queryKey: ['tpv', variables.venueId, variables.terminalId] })
       queryClient.invalidateQueries({ queryKey: ['superadmin-terminal', variables.terminalId] })
     },
+    onSuccess: data => {
+      toast({ title: t('commands.remoteActivateSent'), description: data.message, duration: 15_000 })
+    },
     onError: (error: Error & { response?: { data?: { message?: string } } }) => {
+      if (isAxiosError(error) && sinRespuestaClara(error)) {
+        toast({ title: t('commands.remoteActivateUnknown'), description: t('commands.remoteActivateUnknownDesc'), duration: 15_000 })
+        return
+      }
       toast({
         title: t('commands.error'),
         description: error.response?.data?.message || error.message,
@@ -821,13 +835,10 @@ function RemoteCommandPanelContent({
                     <TooltipTrigger asChild>
                       <Button
                         variant="outline"
-                        className={`w-full justify-start p-3 h-auto ${
-                          isOnline
-                            ? 'border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-700 dark:border-amber-700 dark:bg-amber-900/20 dark:hover:bg-amber-900/30 dark:text-amber-400'
-                            : 'border-border bg-muted/50 text-muted-foreground'
-                        }`}
+                        className="w-full justify-start p-3 h-auto border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-700 dark:border-amber-700 dark:bg-amber-900/20 dark:hover:bg-amber-900/30 dark:text-amber-400"
                         onClick={() => setRemoteActivateDialog({ open: true })}
-                        disabled={!isOnline || remoteActivateMutation.isPending}
+                        // Aunque no conecte: una que nunca se ha activado no late (hz:4c6cc82a:D13).
+                        disabled={remoteActivateMutation.isPending || !!activationBlock}
                       >
                         <div className="flex items-center space-x-3 w-full">
                           {remoteActivateMutation.isPending ? (
@@ -839,15 +850,15 @@ function RemoteCommandPanelContent({
                             <p className="text-sm font-medium">
                               {remoteActivateMutation.isPending ? t('commands.sending') : t('commands.remoteActivate')}
                             </p>
-                            <p className="text-xs opacity-80">
-                              {isOnline ? t('commands.remoteActivateDesc') : t('commands.remoteActivateRequiresOnline')}
+                            <p className="text-xs opacity-80 whitespace-normal text-left">
+                              {t(activationBlock ? ACTIVATION_BLOCK_TEXT[activationBlock] : 'commands.remoteActivateDesc')}
                             </p>
                           </div>
                         </div>
                       </Button>
                     </TooltipTrigger>
                     <TooltipContent>
-                      <p>{isOnline ? t('commands.remoteActivateTooltip') : t('commands.remoteActivateRequiresOnline')}</p>
+                      <p>{t('commands.remoteActivateTooltip')}</p>
                     </TooltipContent>
                   </Tooltip>
                 </TooltipProvider>
@@ -1067,12 +1078,16 @@ function RemoteCommandPanelContent({
               {t('commands.remoteActivateConfirmTitle')}
             </AlertDialogTitle>
             <AlertDialogDescription>
-              {t('commands.remoteActivateConfirmDesc', { terminal: terminalName || terminalId })}
+              {activationBlock
+                ? t(ACTIVATION_BLOCK_TEXT[activationBlock])
+                : t('commands.remoteActivateConfirmDesc', { terminal: terminalName || terminalId })}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t('common:cancel')}</AlertDialogCancel>
             <AlertDialogAction
+              // El dato pudo cambiar con la pregunta abierta (hz:4c6cc82a:D13).
+              disabled={!!activationBlock}
               onClick={() => {
                 remoteActivateMutation.mutate({ terminalId, venueId, activationPending, isSuperadmin })
                 setRemoteActivateDialog({ open: false })
