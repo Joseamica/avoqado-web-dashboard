@@ -336,7 +336,14 @@ export function CreateClassSessionDialog({ open, onOpenChange, defaultDate, defa
                     {t(puedeCrearServicio ? 'classSession.noClassProducts' : 'classSession.noClassAskManager')}
                   </p>
                   {puedeCrearServicio && (
-                    <Button type="button" variant="outline" size="sm" className="gap-1.5" disabled={isPending} onClick={() => setCreateClassOpen(true)}>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="gap-1.5"
+                      disabled={isPending}
+                      onClick={() => setCreateClassOpen(true)}
+                    >
                       <Plus className="h-3.5 w-3.5" />
                       {t('classSession.createClass', { defaultValue: 'Crear clase' })}
                     </Button>

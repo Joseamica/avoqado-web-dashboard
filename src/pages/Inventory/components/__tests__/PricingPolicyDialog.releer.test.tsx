@@ -12,7 +12,11 @@ vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
 vi.mock('@/services/inventory.service', async original => ({
   ...(await original<object>()),
-  pricingApi: { getPolicy: (...a: unknown[]) => m.leer(...a), updatePolicy: (...a: unknown[]) => m.guardar(...a), calculatePrice: async () => ({ data: { data: null } }) },
+  pricingApi: {
+    getPolicy: (...a: unknown[]) => m.leer(...a),
+    updatePolicy: (...a: unknown[]) => m.guardar(...a),
+    calculatePrice: async () => ({ data: { data: null } }),
+  },
 }))
 
 const politica = (minimumPrice: number) => ({ data: { data: { pricingStrategy: 'MANUAL', minimumPrice } } })
@@ -60,7 +64,8 @@ describe('guardar la política de precio con la relectura lenta', () => {
 
   it('🔴 si al reabrir la lectura nunca contesta, a los 30 s se rinde sola y se puede volver a pedir (Codex código r9 #3 y r12 #3)', async () => {
     // Lo que hace axios con una conexión que se queda abierta sin contestar.
-    const muda = (_v: string, _p: string, { timeout }: { timeout: number }) => new Promise((_, no) => setTimeout(() => no({ code: 'ECONNABORTED' }), timeout))
+    const muda = (_v: string, _p: string, { timeout }: { timeout: number }) =>
+      new Promise((_, no) => setTimeout(() => no({ code: 'ECONNABORTED' }), timeout))
     m.leer.mockResolvedValueOnce(politica(40)).mockImplementationOnce(muda).mockResolvedValue(politica(45))
     m.tabla.mockResolvedValue('nueva')
     m.guardar.mockResolvedValue({ data: {} })

@@ -15,7 +15,12 @@ vi.mock('@stripe/react-stripe-js', () => {
   const tarjeta = { on: (_e: string, f: (e: unknown) => void) => (m.alCambiar = f), off: () => undefined }
   const elementos = { getElement: () => tarjeta }
   const stripe = { confirmCardSetup: (...a: unknown[]) => m.confirmar(...a) }
-  return { Elements: ({ children }: { children: React.ReactNode }) => children, CardElement: () => null, useStripe: () => stripe, useElements: () => elementos }
+  return {
+    Elements: ({ children }: { children: React.ReactNode }) => children,
+    CardElement: () => null,
+    useStripe: () => stripe,
+    useElements: () => elementos,
+  }
 })
 
 const alGuardar = vi.fn()

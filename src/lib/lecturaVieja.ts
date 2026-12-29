@@ -1,5 +1,12 @@
 import { useCallback, useSyncExternalStore } from 'react'
-import { notifyManager, useQueryClient, type InvalidateQueryFilters, type Query, type QueryClient, type QueryKey } from '@tanstack/react-query'
+import {
+  notifyManager,
+  useQueryClient,
+  type InvalidateQueryFilters,
+  type Query,
+  type QueryClient,
+  type QueryKey,
+} from '@tanstack/react-query'
 import type { EstadoDeCarga } from '@/lib/falloDeCarga'
 
 /** Espera 10 s como mucho. `undefined`: se acabó la espera; la lectura sigue por su cuenta. */

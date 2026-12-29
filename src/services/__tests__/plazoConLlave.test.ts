@@ -31,10 +31,25 @@ describe('lo que lleva su llave se rinde y la pantalla dice que no se supo', () 
     ['pago manual', () => manualPaymentService.create('v', { idempotencyKey: 'k', amount: '1', method: 'CASH', source: 'OTHER' }), 45_000],
     ['esquema de comisión', () => commissionService.createConfig('v', {} as never, 'k'), 45_000],
     ['meta de comisión', () => commissionService.createSalesGoal('v', {} as never, 'k'), 45_000],
-    ['ajuste de una clase', () => staffPayService.adjustClass('v', 'c', { payCountOverride: 7, payAmountOverride: null, payExcluded: false, reason: 'r', clientKey: 'k' }), 45_000],
+    [
+      'ajuste de una clase',
+      () =>
+        staffPayService.adjustClass('v', 'c', {
+          payCountOverride: 7,
+          payAmountOverride: null,
+          payExcluded: false,
+          reason: 'r',
+          clientKey: 'k',
+        }),
+      45_000,
+    ],
     ['ajuste al personal', () => staffPayService.addAdjustment('v', { clientKey: 'k' } as never), 45_000],
     // Su transacción en el SERVIDOR puede tardar 120 s: rendirse antes diría «no se cerró» de un cierre que sigue en curso.
-    ['cerrar el periodo', () => staffPayService.close('v', { fecha: '2026-09-01', huellaEsperada: 'h', confirmarHuerfanas: false }), 125_000],
+    [
+      'cerrar el periodo',
+      () => staffPayService.close('v', { fecha: '2026-09-01', huellaEsperada: 'h', confirmarHuerfanas: false }),
+      125_000,
+    ],
     ['devolver un paquete', () => devolverPaquete('v', 'o', 'i', { idempotencyKey: 'k' } as never), 45_000],
     ['anotar una devolución por fuera', () => registrarDevolucionPorFuera('v', 'o', { idempotencyKey: 'k' } as never), 45_000],
     ['retirar un paquete', () => retirarPaquete('v', 'o', 'i', { idempotencyKey: 'k' } as never), 45_000],

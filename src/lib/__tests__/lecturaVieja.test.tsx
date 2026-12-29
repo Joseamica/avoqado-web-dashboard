@@ -177,7 +177,9 @@ describe('un aviso para todas las que apagan algo', () => {
 // Codex código r9 a r12: a una pantalla siempre le faltaba la salida de una lectura muda. Ahora la salida es de la lectura, y ésta es la que lo cuida.
 it('🔴 toda lectura que apaga botones se rinde sola: va con `leerConPlazoTotal`', () => {
   const archivos = (dir: string): string[] =>
-    fs.readdirSync(dir, { withFileTypes: true }).flatMap(x => (x.isDirectory() ? (x.name === '__tests__' ? [] : archivos(path.join(dir, x.name))) : [path.join(dir, x.name)]))
+    fs
+      .readdirSync(dir, { withFileTypes: true })
+      .flatMap(x => (x.isDirectory() ? (x.name === '__tests__' ? [] : archivos(path.join(dir, x.name))) : [path.join(dir, x.name)]))
   const veces = (s: string, que: string) => s.split(que).length - 1
   const sinPlazo = archivos(path.resolve(__dirname, '../..'))
     .filter(f => /\.tsx?$/.test(f) && !f.endsWith('lecturaVieja.ts'))
