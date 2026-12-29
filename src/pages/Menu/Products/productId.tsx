@@ -418,6 +418,13 @@ function Ficha() {
   // Get current tab from URL or default to "details"
   const currentTab = location.hash.replace('#', '') || 'details'
 
+  const avisoDeRelectura = (
+    <>
+      <Actualizando query={productQuery} />
+      <AvisoDeCarga query={productQuery} hayDatos deUnRegistro />
+    </>
+  )
+
   return (
     <div className="flex flex-col min-h-screen bg-background">
       {/* Se queda pegado debajo de las pestañas del menú (MenuMakerLayout, h-14) para tener «Guardar» a la mano; en el celular
@@ -1172,10 +1179,15 @@ function Ficha() {
                             <p className="text-sm font-medium">{t('products.detail.inventory.currentStock')}</p>
                             <p className="text-lg font-semibold">{existencia(Number(data.inventory?.currentStock ?? 0))}</p>
                             {/* Tras un ajuste, este número espera a releerse: con el de antes no se empieza otro, y si no llega se dice. */}
-                            <Actualizando query={productQuery} />
-                            <AvisoDeCarga query={productQuery} hayDatos deUnRegistro />
+                            {avisoDeRelectura}
                             <PermissionGate permission="menu:update">
-                              <Button type="button" variant="outline" size="sm" disabled={productQuery.vieja} onClick={() => setAjustando(data)}>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={productQuery.vieja}
+                                onClick={() => setAjustando(data)}
+                              >
                                 {t('products.actions.adjustStock')}
                               </Button>
                             </PermissionGate>
@@ -1186,6 +1198,8 @@ function Ficha() {
                             <p className="text-xs text-muted-foreground">{t('products.detail.inventory.reorderPointHelp')}</p>
                           </div>
                         </>
+                      ) : porCantidad(base) ? (
+                        avisoDeRelectura // ya se guardó: falta releerlo
                       ) : (
                         <p className="text-sm text-muted-foreground">{t('products.detail.inventory.saveFirst')}</p>
                       )}

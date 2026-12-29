@@ -4,6 +4,7 @@ import { AdjustStockDialog } from '@/components/AdjustStockDialog'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
 import { usePlanQueTrae } from '@/hooks/usePlanQueTrae'
+import { invalidarLecturas } from '@/lib/lecturaVieja'
 import { RATO_DEL_DOBLE_CLIC_MS, useCandado, useLlaveDeLaVentana } from '@/lib/llaveDeEnvio'
 import { useAjusteUnaSolaVez } from '@/pages/Inventory/useAjusteUnaSolaVez'
 import { productInventoryApi, type AdjustInventoryStockDto } from '@/services/inventory.service'
@@ -48,7 +49,7 @@ export function AjustarExistencias({ open, onOpenChange, product }: Props) {
     // También si no se guardó o no se supo: lo que la pantalla enseñaba pudo cambiar.
     onSettled: (_respuesta, _error, { product }) => {
       queryClient.invalidateQueries({ queryKey: ['products', venueId] })
-      queryClient.invalidateQueries({ queryKey: ['product', venueId, product.id] })
+      void invalidarLecturas(queryClient, { queryKey: ['product', venueId, product.id] }) // también corta la primera, si salió antes del ajuste
     },
     onSuccess: respuesta => {
       onOpenChange(false)

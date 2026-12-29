@@ -5,6 +5,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import type { ReactNode } from 'react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, expect, it, vi } from 'vitest'
 
@@ -48,7 +49,9 @@ vi.mock('@/pages/Inventory/components/ProductWizardDialog', () => ({ ProductWiza
 vi.mock('@/features/master-catalog/use-master-catalog-error', () => ({ useMasterCatalogError: () => () => false }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: m.t, i18n: { language: 'es-MX' } }) }))
 
+import { AjustarExistencias } from '../components/AjustarExistencias'
 import ProductId from '../productId'
+import type { Product } from '@/types'
 
 let guardado: Record<string, unknown>
 let qc: QueryClient
@@ -73,11 +76,11 @@ const cafe = {
   tags: [],
   ivaTratamiento: 'IVA_16',
 }
-const abrir = async (over = {}) => {
-  guardado = { ...cafe, ...over }
+const pintar = (ademas?: ReactNode) => {
   qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={qc}>
+      {ademas}
       <MemoryRouter initialEntries={['/p1#inventory']}>
         <Routes>
           <Route path="/:productId" element={<ProductId />} />
@@ -85,6 +88,10 @@ const abrir = async (over = {}) => {
       </MemoryRouter>
     </QueryClientProvider>,
   )
+}
+const abrir = async (over = {}) => {
+  guardado = { ...cafe, ...over }
+  pintar()
   await screen.findByRole('heading', { name: 'Café en grano' })
 }
 const dato = (nombre: string) => screen.getByText(`products.detail.inventory.${nombre}`).closest('div')!
@@ -106,7 +113,7 @@ it('🔴 enseña las existencias y el punto de reorden como datos: no hay dónde
 
 it('«Ajustar Stock» suma, enseña la cantidad nueva y no borra lo que iba escrito', async () => {
   await abrir()
-  await userEvent.type(screen.getByRole('spinbutton', { name: /costPerUnit/ }), '5') // 40 → 405, sin guardar
+  await userEvent.type(await screen.findByRole('spinbutton', { name: /costPerUnit/ }), '5') // 40 → 405, sin guardar
   m.adjustStock.mockImplementation(async () => {
     guardado = { ...guardado, inventory: { currentStock: '25', minimumStock: '3' } }
     return { data: { success: true, data: { currentStock: 25 } } }
@@ -120,7 +127,7 @@ it('«Ajustar Stock» suma, enseña la cantidad nueva y no borra lo que iba escr
     'p1',
     { type: 'ADJUSTMENT', quantity: 5, reason: 'recount', expectedStock: 20 },
   ])
-  expect(screen.getByRole('spinbutton', { name: /costPerUnit/ })).toHaveValue(405)
+  expect(await screen.findByRole('spinbutton', { name: /costPerUnit/ })).toHaveValue(405) // en cuanto se cierra la ventana
   expect(m.updateProduct).not.toHaveBeenCalled()
   // El costo sigue sin guardar: el aviso no puede decir que «los cambios» se guardaron.
   expect(m.toast.mock.calls).toEqual([[{ title: 'inventory:rawMaterials.messages.stockAdjusted' }]])
@@ -166,6 +173,36 @@ it('la respuesta de un reintento es de cuando entró: no reemplaza lo que la pá
   await userEvent.click(screen.getByRole('button', { name: 'products.actions.adjustStockDialog.save' }))
   await waitFor(() => expect(m.toast).toHaveBeenCalled())
   expect(dato('currentStock')).toHaveTextContent('23')
+})
+
+it('🔴 abierta mientras la lista guarda un ajuste, la lectura que salió antes no se queda con la cantidad vieja (Codex r3 #1)', async () => {
+  guardado = cafe
+  let llega!: (p: unknown) => void
+  let confirma!: (r: unknown) => void
+  m.getProduct.mockReturnValueOnce(new Promise(si => (llega = si)))
+  m.adjustStock.mockReturnValue(new Promise(si => (confirma = si)))
+  pintar(<AjustarExistencias open onOpenChange={() => {}} product={cafe as unknown as Product} />)
+  await userEvent.type(screen.getByLabelText(/adjustStockDialog.adjustment/), '5')
+  await userEvent.click(screen.getByRole('button', { name: 'products.actions.adjustStockDialog.save' }))
+  guardado = { ...cafe, inventory: { currentStock: '25', minimumStock: '3' } }
+  await act(async () => confirma({ data: { success: true, data: { currentStock: 25 } } }))
+  await act(async () => llega(cafe))
+  await waitFor(() => expect(dato('currentStock')).toHaveTextContent('25'))
+})
+
+it('🔴 ya guardado «por cantidad», si no se pudo releer ofrece «Reintentar» en vez de pedir que se guarde otra vez (Codex r3 #2)', async () => {
+  await abrir({ trackInventory: false, inventoryMethod: null, inventory: null })
+  await userEvent.click(screen.getByRole('radio', { name: /trackByQuantity/ }))
+  m.updateProduct.mockImplementation(async () => {
+    m.getProduct.mockRejectedValue({ response: { status: 400 } })
+    return guardado
+  })
+  await userEvent.click(screen.getByRole('button', { name: 'modifiers.forms.save' }))
+  expect(await screen.findByText('loadFailure.partial')).toBeInTheDocument()
+  expect(screen.queryByText('products.detail.inventory.saveFirst')).toBeNull()
+  m.getProduct.mockImplementation(async () => ({ ...cafe, inventory: { currentStock: '0', minimumStock: '0' } }))
+  await userEvent.click(screen.getByRole('button', { name: 'retry' }))
+  await waitFor(() => expect(ajustar()).toBeEnabled())
 })
 
 it('apenas elegido «por cantidad», sin guardar, no enseña un número inventado ni deja ajustar: dice que se guarde primero', async () => {
