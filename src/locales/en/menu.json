@@ -695,7 +695,8 @@
       },
       "soldByWeight": "Sold by weight",
       "soldByWeightDesc": "Price is per kilogram; the POS captures the weight from the scale at checkout.",
-      "pricePerKgHint": "Price per kilogram (kg)"
+      "pricePerKgHint": "Price per kilogram (kg)",
+      "tipoFijo": "The type of a service, class or event can no longer be changed. If it is wrong, create another product."
     },
     "brand": {
       "label": "Brand",
@@ -965,7 +966,7 @@
     "convert": {
       "title": "Convert to service",
       "description": "Choose the type of service to convert this product to.",
-      "warning": "Converting will disable inventory tracking. Sales data is preserved.",
+      "warning": "Converting will disable inventory tracking. Sales data is preserved. Its type can no longer be changed afterwards.",
       "confirm": "Convert",
       "converting": "Converting...",
       "success": "Product converted to service",

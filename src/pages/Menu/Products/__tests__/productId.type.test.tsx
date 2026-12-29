@@ -162,25 +162,25 @@ describe('ficha de producto: el tipo (W1)', () => {
   it.each([
     ['APPOINTMENTS_SERVICE', 'Servicio con cita'],
     ['CLASS', 'Clase / Taller'],
-  ])('un producto guardado como %s lo sigue mostrando, lo ofrece SÓLO a él y lo conserva al guardar', async (codigo, nombre) => {
+    ['EVENT', 'Evento'],
+    ['SERVICE', 'products.create.types.service'],
+  ])('hz:3b3000c9:D4 — un %s muestra su tipo en gris, dice por qué y lo conserva al guardar lo demás', async (codigo, nombre) => {
     svc.getProduct.mockResolvedValue({ ...producto(codigo), trackInventory: false, inventoryMethod: null })
     pintar()
     const tipo = await screen.findByRole('combobox', { name: 'products.create.type' })
     await waitFor(() => expect(tipo).toHaveTextContent(nombre))
+    expect(tipo).toBeDisabled()
+    expect(screen.getByText('products.detail.tipoFijo')).toBeInTheDocument()
     await guardarSinTocarElTipo()
     await waitFor(() => expect(svc.updateProduct).toHaveBeenCalledTimes(1))
     expect(svc.updateProduct.mock.calls[0][2]).toMatchObject({ type: codigo })
-    await userEvent.click(tipo)
-    const opciones = (await screen.findAllByRole('option')).map(o => o.textContent)
-    expect(opciones).toEqual([
-      'Producto regular',
-      'Bebidas y alimentos preparados',
-      'Evento',
-      'Producto digital',
-      'Donación',
-      'Otro',
-      nombre,
-    ])
+  })
+
+  it('un producto que no se agenda sí cambia de tipo, y no sale la explicación', async () => {
+    svc.getProduct.mockResolvedValue(producto('REGULAR'))
+    pintar()
+    expect(await screen.findByRole('combobox', { name: 'products.create.type' })).toBeEnabled()
+    expect(screen.queryByText('products.detail.tipoFijo')).toBeNull()
   })
 
   it('un producto con un tipo VIEJO (RETAIL) lo sigue mostrando y, sin tocarlo, lo conserva al guardar', async () => {
