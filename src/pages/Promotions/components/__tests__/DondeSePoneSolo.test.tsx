@@ -96,7 +96,7 @@ const GUARDADO: Discount = {
   updatedAt: '2026-12-01T12:00:00.000Z',
 }
 
-/** A quién, cuánto, cuándo y cuál gana, de `GUARDADO`: viaja completo cuando la caja lo va a empezar a poner sola. */
+/** A quién, cuánto, cuándo y cuál gana, de `GUARDADO`: viaja completo al prender «Caja» o «Activo». */
 const REGLA_A_LA_VISTA = {
   type: 'PERCENTAGE',
   value: 20,
@@ -700,9 +700,9 @@ describe('Productos elegidos y «Caja» (asistente)', () => {
   })
 })
 
-// El dueño ve «un producto» y prende «Caja», o reactiva uno que ya la tenía; otra persona acababa de vaciar la lista (vacía = todos): mandando
-// sólo el interruptor empezaba a rebajar todo el catálogo (hz:3d4be3d8:D3, CS-4 y CS2-3).
-describe('Si la caja lo va a empezar a poner sola, viaja la regla que el dueño tiene enfrente (asistente)', () => {
+// El dueño ve «un producto» y prende un interruptor; otra persona acababa de vaciar la lista (vacía = todos), y quizá de prender el otro:
+// mandando sólo el suyo empezaba a rebajar todo el catálogo (hz:3d4be3d8:D3, CS-4, CS2-3 y CA3-3).
+describe('Prender «Caja» o «Activo» en uno guardado manda la regla que el dueño tiene enfrente (asistente)', () => {
   const HORA_FELIZ: Partial<Discount> = {
     // El desde es de los de antes, a las 00:00 UTC: en México cae el día anterior, y convertirlo otra vez lo movería.
     validFrom: '2026-12-01T00:00:00.000Z',
@@ -754,27 +754,42 @@ describe('Si la caja lo va a empezar a poner sola, viaja la regla que el dueño 
   })
 
   it.each([
-    ['reactivarlo con «Caja» ya prendida', { autoApplyInPos: true, active: false }, [activo], { active: true }],
-    ['prender las dos a la vez', { active: false }, [caja, activo], { autoApplyInPos: true, active: true }],
-  ])('%s', async (_caso, guardado, interruptores, enviado) => {
-    await editar({ ...guardado, priority: 3 })
+    ['«Caja», con «Activo» apagado', {}, [caja], { autoApplyInPos: true }],
+    ['«Activo», con «Caja» apagada', {}, [activo], { active: true }],
+    ['«Activo», con «Caja» ya prendida', { autoApplyInPos: true }, [activo], { active: true }],
+    ['los dos a la vez', {}, [caja, activo], { autoApplyInPos: true, active: true }],
+  ])('%s: va la regla con su prioridad, sin el interruptor que no se tocó', async (_caso, guardado, interruptores, enviado) => {
+    await editar({ ...guardado, active: false, priority: 3 })
     for (const interruptor of interruptores) fireEvent.click(interruptor())
     expect(await guardarEdicion()).toEqual({ ...REGLA_A_LA_VISTA, priority: 3, ...enviado })
   })
 
-  // La caja todavía no lo pone sola: no hay nada que cuidar, y lo demás que otra persona cambió se respeta.
+  // Un alcance sin sus datos sería otra regla: «Grupo de clientes» sin grupo rebaja la cuenta de cualquiera.
   it.each([
-    ['reactivar uno sin «Caja»', activo, { active: true }],
-    ['prender «Caja» en uno que sigue apagado', caja, { autoApplyInPos: true }],
-  ])('%s sólo manda eso', async (_caso, interruptor, enviado) => {
-    await editar({ active: false })
-    fireEvent.click(interruptor())
-    expect(await guardarEdicion()).toEqual(enviado)
+    ['un grupo de clientes, con su grupo', { scope: 'CUSTOMER_GROUP', customerGroupId: 'g1' }],
+    [
+      'un «Compra X, Lleva Y», con sus cantidades y listas',
+      { scope: 'QUANTITY', buyQuantity: 2, getQuantity: 1, getDiscountPercent: 100, buyItemIds: ['p1'], getItemIds: [] },
+    ],
+  ] as [string, Partial<Discount>][])('«Activo» en %s', async (_caso, alcance) => {
+    await editar({ ...alcance, targetItemIds: [], active: false })
+    fireEvent.click(activo())
+    const { targetItemIds: _sinProductos, ...regla } = REGLA_A_LA_VISTA
+    expect(await guardarEdicion()).toEqual({ ...regla, ...alcance, active: true })
   })
 
-  it('si ya se ponía sola, cambiarle el nombre sólo manda el nombre', async () => {
-    await editar({ ...HORA_FELIZ, autoApplyInPos: true }, { enDatos: () => escribir('name', 'Miércoles') })
+  it.each([
+    ['apagado', { active: false }],
+    ['de los que ya se ponen solos', { ...HORA_FELIZ, autoApplyInPos: true }],
+  ])('sin prender ninguno, cambiarle el nombre a uno %s sólo manda el nombre', async (_caso, guardado) => {
+    await editar(guardado, { enDatos: () => escribir('name', 'Miércoles') })
     expect(await guardarEdicion()).toEqual({ name: 'Miércoles' })
+  })
+
+  it('apagar «Activo» sólo manda eso', async () => {
+    await editar({ autoApplyInPos: true })
+    fireEvent.click(activo())
+    expect(await guardarEdicion()).toEqual({ active: false })
   })
 
   it('si ya estaba prendida, sólo viaja lo que cambió', async () => {

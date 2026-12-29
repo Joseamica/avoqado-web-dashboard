@@ -40,6 +40,25 @@ interface DiscountWizardProps {
 type WizardStep = 1 | 2 | 3 | 4
 const TOTAL_STEPS = 4
 
+/** A quién, cuánto, cuándo y cuál gana (las fechas van aparte). El alcance, con sus datos: «Grupo» sin su grupo rebaja cualquier cuenta. */
+const REGLA = [
+  'type',
+  'value',
+  'scope',
+  'targetItemIds',
+  'targetCategoryIds',
+  'customerGroupId',
+  'buyQuantity',
+  'getQuantity',
+  'getDiscountPercent',
+  'buyItemIds',
+  'getItemIds',
+  'daysOfWeek',
+  'timeFrom',
+  'timeUntil',
+  'priority',
+] as const
+
 // Step 1: Basic Info
 interface Step1FormData {
   name: string
@@ -411,12 +430,11 @@ export function DiscountWizard({ open, onOpenChange, venueId, editDiscount, onSu
         maxUsesPerCustomer: limiteParaGuardar(step3Data.maxUsesPerCustomer, true),
       }
       const cambio: UpdateDiscountRequest = { ...descuentoQueCambio(alEditar, editDiscount), ...fechas }
-      // La excepción: si con este guardado la caja lo EMPIEZA a poner sola (se prende «Caja» o se reactiva), va completo a quién, cuánto,
-      // cuándo y cuál gana, como el dueño lo ve. Con sólo el interruptor, si otra persona acababa de vaciar los productos, empezaba a
-      // rebajar todo el catálogo (hz:3d4be3d8:D3, CS-4 y CS2-3).
-      if (alEditar.autoApplyInPos && alEditar.active && !(editDiscount.autoApplyInPos && editDiscount.active)) {
-        const { type, value, scope, targetItemIds, targetCategoryIds, daysOfWeek, timeFrom, timeUntil, priority } = alEditar
-        Object.assign(cambio, { type, value, scope, targetItemIds, targetCategoryIds, daysOfWeek, timeFrom, timeUntil, priority })
+      // La excepción: quien prende «Caja» o «Activo», diga lo que diga el otro, manda la regla completa que ve. Con sólo su interruptor, si
+      // otra persona acababa de vaciar los productos y prender el otro, la caja empezaba a rebajar todo el catálogo (hz:3d4be3d8:D3, CS-4,
+      // CS2-3 y CA3-3).
+      if (cambio.autoApplyInPos || cambio.active) {
+        for (const campo of REGLA) Object.assign(cambio, { [campo]: alEditar[campo] })
         // La fecha sin tocar va como está guardada: convertirla otra vez movería un día las de antes de D37.
         if (fechas.validFrom === undefined) cambio.validFrom = editDiscount.validFrom ?? null
         if (fechas.validUntil === undefined) cambio.validUntil = editDiscount.validUntil ?? null
