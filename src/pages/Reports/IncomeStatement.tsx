@@ -16,7 +16,7 @@ import { DateRangePicker } from '@/components/date-range-picker'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useIncomeStatement } from '@/hooks/useIncomeStatement'
 import { Currency } from '@/utils/currency'
-import { getLast7Days } from '@/utils/datetime'
+import { getLast7Days, zonaValida } from '@/utils/datetime'
 import { exportToExcel, generateFilename } from '@/utils/export'
 import { filasDelExcel } from './estadoDeResultadosExcel'
 
@@ -31,7 +31,7 @@ const toYmd = (d: Date, tz: string): string => DateTime.fromJSDate(d).setZone(tz
 export default function IncomeStatement() {
   const { t } = useTranslation('reports')
   const { venue } = useCurrentVenue()
-  const tz = venue?.timezone ?? 'America/Mexico_City'
+  const tz = zonaValida(venue?.timezone)
 
   const [range, setRange] = useState<{ from: Date; to: Date }>(() => getLast7Days(tz))
   const from = toYmd(range.from, tz)

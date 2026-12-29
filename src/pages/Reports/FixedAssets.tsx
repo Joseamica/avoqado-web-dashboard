@@ -26,9 +26,8 @@ import {
 } from '@/hooks/useFixedAssets'
 import { useToast } from '@/hooks/use-toast'
 import type { AssetTypeDef, FixedAssetView } from '@/services/fiscal/fixedAsset.service'
+import { hoyFiscal, mesFiscal } from '@/lib/diasDeNegocio'
 import { Currency } from '@/utils/currency'
-
-const today = () => new Date().toISOString().slice(0, 10)
 
 const SAMPLE_TYPES: AssetTypeDef[] = [
   { key: 'EQUIPO_COMPUTO', label: 'Equipo de cómputo', annualRate: 0.3, satRef: 'LISR 34-VII', satAccountGroup: '156', moiCapCents: null },
@@ -51,11 +50,12 @@ const parsePesos = (v: string): number | undefined => {
 
 function FixedAssetsInner() {
   const { t } = useTranslation('reports')
-  const { fullBasePath } = useCurrentVenue()
+  const { venue, fullBasePath } = useCurrentVenue()
+  const today = () => hoyFiscal(venue?.timezone)
   const { hasAccess } = useTierFeatureAccess('CFDI')
   const { toast } = useToast()
 
-  const [period, setPeriod] = useState(() => new Date().toISOString().slice(0, 7))
+  const [period, setPeriod] = useState(() => mesFiscal(venue?.timezone))
   const [open, setOpen] = useState(false)
 
   const assetsQuery = useFixedAssets({ enabled: hasAccess })
