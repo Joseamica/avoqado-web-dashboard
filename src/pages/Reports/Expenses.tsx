@@ -43,6 +43,12 @@ const CATEGORIAS: ExpenseCategoria[] = ['COSTO_MERCANCIA', 'GASTO_GENERAL', 'ARR
 /** c_FormaPago del SAT, las más usadas primero. Sus nombres viven en `tenderTypes:form.satCodes`. */
 const FORMAS_DE_PAGO = ['01', '03', '28', '04', '02', '05']
 
+/** A qué tasa se compró. «No causa» es lo que no lleva IVA por ley (sueldos, donativos): no va en la DIOT. */
+const TASAS_DE_IVA = ['16', '8', '0', 'exento', 'noCausa', 'varias'] as const
+type TasaDeIva = (typeof TASAS_DE_IVA)[number]
+/** Las que piden cuánto se compró a cada una en «Varias tasas». */
+const PARTES = ['16', '8', '0', 'exento'] as const
+
 const peso = (s: string) => Math.round((parseFloat(s) || 0) * 100)
 
 function PayBadge({ status }: { status: ExpenseDTO['paymentStatus'] }) {
@@ -348,8 +354,9 @@ function NewExpenseModal({ onClose }: { onClose: () => void }) {
   const [categoria, setCategoria] = useState<ExpenseCategoria>('GASTO_GENERAL')
   const [metodoPago, setMetodoPago] = useState<ExpenseMetodoPago>('PUE')
   const [subtotal, setSubtotal] = useState('')
-  const [iva, setIva] = useState('')
-  const [ivaTouched, setIvaTouched] = useState(false)
+  const [tasa, setTasa] = useState<TasaDeIva>('16')
+  const [partes, setPartes] = useState({ '16': '', '8': '', '0': '', exento: '' })
+  const [ivaEscrito, setIvaEscrito] = useState<string | null>(null)
   const [descuento, setDescuento] = useState('')
   const [ieps, setIeps] = useState('')
   const [ivaRet, setIvaRet] = useState('')
@@ -360,13 +367,30 @@ function NewExpenseModal({ onClose }: { onClose: () => void }) {
   const [formaPago, setFormaPago] = useState('')
   const yaPagado = metodoPago === 'PUE' && paid
 
-  // Auto-sugerencia de IVA 16% mientras el usuario no lo edite manualmente.
-  const onSubtotal = (v: string) => {
-    setSubtotal(v)
-    if (!ivaTouched) {
-      const s = parseFloat(v)
-      setIva(Number.isFinite(s) ? (Math.round(s * 0.16 * 100) / 100).toFixed(2) : '')
-    }
+  const guardando = createMutation.isPending
+
+  // El IEPS también forma parte de la base del IVA.
+  const comprado = peso(subtotal) - peso(descuento) + peso(ieps)
+  const sinIva = tasa === '0' || tasa === 'exento' || tasa === 'noCausa'
+  // En gasolina una parte del IEPS no causa IVA, así que su IVA no sale del subtotal: se copia de la factura.
+  const gasolina = categoria === 'COMBUSTIBLE' && (tasa === '16' || tasa === '8')
+  const ivaQueToca = tasa === 'varias' ? Math.round(peso(partes['16']) * 0.16 + peso(partes['8']) * 0.08) : sinIva ? 0 : Math.round((comprado * Number(tasa)) / 100)
+  const ivaSugerido = gasolina || (!sinIva && comprado <= 0) ? '' : (ivaQueToca / 100).toFixed(2)
+  const iva = sinIva ? ivaSugerido : (ivaEscrito ?? ivaSugerido)
+  const ivaNoCuadra = !gasolina && comprado > 0 && Math.abs(peso(iva) - ivaQueToca) > 1
+
+  const base = (parte: (typeof PARTES)[number]) => {
+    if (tasa === 'varias') return peso(partes[parte])
+    if (tasa !== parte) return 0
+    return gasolina ? Math.round((peso(iva) * 100) / Number(tasa)) : comprado
+  }
+  const porRepartir = tasa === 'varias' ? comprado - PARTES.reduce((suma, p) => suma + base(p), 0) : 0
+  // De más, hasta $1 es redondeo de la factura (el SERVIDOR acepta lo mismo).
+  const repartioDeMas = porRepartir < -100
+
+  const cambiarTasa = (v: TasaDeIva) => {
+    setTasa(v)
+    if (categoria !== 'COMBUSTIBLE') setIvaEscrito(null)
   }
 
   const totalCents = peso(subtotal) - peso(descuento) + peso(iva) + peso(ieps) - peso(ivaRet) - peso(isrRet)
@@ -377,7 +401,9 @@ function NewExpenseModal({ onClose }: { onClose: () => void }) {
     peso(subtotal) > 0 &&
     totalCents > 0 &&
     (!yaPagado || !!formaPago) &&
-    !createMutation.isPending
+    (!gasolina || peso(iva) > 0) &&
+    (tasa !== 'varias' || (porRepartir < comprado && !repartioDeMas)) &&
+    !guardando
 
   const submit = () => {
     if (!canSubmit) return
@@ -390,6 +416,10 @@ function NewExpenseModal({ onClose }: { onClose: () => void }) {
         metodoPago,
         subtotalCents: peso(subtotal),
         ivaCents: peso(iva),
+        iva16BaseCents: base('16'),
+        iva8BaseCents: base('8'),
+        iva0BaseCents: base('0'),
+        exentoBaseCents: base('exento'),
         descuentoCents: peso(descuento),
         iepsCents: peso(ieps),
         ivaRetenidoCents: peso(ivaRet),
@@ -404,18 +434,19 @@ function NewExpenseModal({ onClose }: { onClose: () => void }) {
     )
   }
 
-  const money = (label: string, value: string, set: (v: string) => void, opts?: { onChange?: (v: string) => void }) => (
-    <div className="space-y-1">
+  const money = (label: string, value: string, set: (v: string) => void, disabled = false) => (
+    <label key={label} className="block space-y-1">
       <span className="text-[11px] text-muted-foreground">{label}</span>
       <Input
         type="number"
         inputMode="decimal"
         value={value}
-        onChange={e => (opts?.onChange ? opts.onChange(e.target.value) : set(e.target.value))}
+        onChange={e => set(e.target.value)}
         placeholder="0.00"
         className="h-11 text-right"
+        disabled={disabled}
       />
-    </div>
+    </label>
   )
 
   return (
@@ -426,12 +457,13 @@ function NewExpenseModal({ onClose }: { onClose: () => void }) {
       contentClassName="bg-muted/30"
       actions={
         <Button size="sm" onClick={submit} disabled={!canSubmit}>
-          {createMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+          {guardando ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
           {t('expenses.modal.save')}
         </Button>
       }
     >
-      <div className="mx-auto max-w-2xl space-y-4 p-4">
+      <NoCerrarMientras guarda={guardando} />
+      <fieldset disabled={guardando} className="mx-auto min-w-0 max-w-2xl space-y-4 p-4">
         {/* Proveedor */}
         <div className="rounded-2xl border border-input bg-card p-4 space-y-3">
           <h3 className="text-sm font-semibold text-foreground">{t('expenses.modal.supplier')}</h3>
@@ -477,14 +509,45 @@ function NewExpenseModal({ onClose }: { onClose: () => void }) {
         {/* Importes */}
         <div className="rounded-2xl border border-input bg-card p-4 space-y-3">
           <h3 className="text-sm font-semibold text-foreground">{t('expenses.modal.amounts')}</h3>
+          <div className="space-y-2">
+            <Label htmlFor="exp-tasa">{t('expenses.modal.tasa')}</Label>
+            <Select value={tasa} onValueChange={v => cambiarTasa(v as TasaDeIva)}>
+              <SelectTrigger id="exp-tasa" className="h-11"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {TASAS_DE_IVA.map(x => (
+                  <SelectItem key={x} value={x}>{t(`expenses.modal.tasas.${x}`)}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            {money(t('expenses.modal.subtotal'), subtotal, setSubtotal, { onChange: onSubtotal })}
+            {money(t('expenses.modal.subtotal'), subtotal, setSubtotal)}
             {money(t('expenses.modal.descuento'), descuento, setDescuento)}
-            {money(t('expenses.modal.iva'), iva, setIva, { onChange: v => { setIvaTouched(true); setIva(v) } })}
+            {money(t('expenses.modal.iva'), iva, setIvaEscrito, sinIva)}
             {money(t('expenses.modal.ieps'), ieps, setIeps)}
             {money(t('expenses.modal.ivaRet'), ivaRet, setIvaRet)}
             {money(t('expenses.modal.isrRet'), isrRet, setIsrRet)}
           </div>
+          {tasa === 'varias' && (
+            <div className="space-y-2 rounded-lg border border-input p-3">
+              <p className="text-xs text-muted-foreground">{t('expenses.modal.variasHint')}</p>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {PARTES.map(p => money(t(`expenses.modal.compra.${p}`), partes[p], v => setPartes(x => ({ ...x, [p]: v }))))}
+              </div>
+              {comprado > 0 && porRepartir > 0 && (
+                <p className="text-xs text-muted-foreground">{t('expenses.modal.faltaRepartir', { importe: Currency(porRepartir, true) })}</p>
+              )}
+              {repartioDeMas && (
+                <p className="text-xs text-amber-600 dark:text-amber-400">{t('expenses.modal.repartioDeMas', { importe: Currency(-porRepartir, true) })}</p>
+              )}
+            </div>
+          )}
+          {gasolina && <p className="text-xs text-muted-foreground">{t('expenses.modal.ivaGasolina')}</p>}
+          {ivaNoCuadra && (
+            <p className="text-xs text-amber-600 dark:text-amber-400">
+              {t(tasa === 'varias' ? 'expenses.modal.ivaNoCuadraVarias' : 'expenses.modal.ivaNoCuadra', { tasa, importe: Currency(ivaQueToca, true) })}
+            </p>
+          )}
           <div className="flex items-center justify-between rounded-lg border border-input bg-muted/40 p-3">
             <span className="flex items-center gap-2 text-sm font-medium text-foreground">
               <Scale className="h-4 w-4 text-muted-foreground" />
@@ -515,7 +578,7 @@ function NewExpenseModal({ onClose }: { onClose: () => void }) {
           {yaPagado && <FormaDePago id="exp-forma" value={formaPago} onChange={setFormaPago} categoria={categoria} totalCents={totalCents} />}
           <p className="text-xs text-muted-foreground">{t('expenses.modal.hint')}</p>
         </div>
-      </div>
+      </fieldset>
     </FullScreenModal>
   )
 }

@@ -19,7 +19,7 @@ import { falloDeCarga } from '@/lib/falloDeCarga'
 import { useIvaCashflow } from '@/hooks/useIvaCashflow'
 import { useDiot } from '@/hooks/useExpenses'
 import type { IvaCashflowResponse } from '@/services/fiscal/ivaFlujo.service'
-import type { DiotResponse } from '@/services/fiscal/expense.service'
+import type { DiotResponse, DiotRow } from '@/services/fiscal/expense.service'
 import { mesFiscal } from '@/lib/diasDeNegocio'
 import { Currency } from '@/utils/currency'
 
@@ -40,6 +40,26 @@ const SAMPLE_DIOT: DiotResponse = {
   ],
   totals: { proveedores: 2, comprobantes: 3, base16Cents: 400000, iva16Cents: 64000, base8Cents: 0, iva8Cents: 0, base0Cents: 0, exentoCents: 0, ivaRetenidoCents: 10667, ivaAcreditableCents: 64000 },
   cuadraConIvaFlujo: true,
+}
+
+/** «$1,000.00 al 8 % · $500.00 al 0 %»: cuánto se compró a cada tasa, sin IVA. Sólo las que tienen algo. */
+function CompradoPorTasa({ de }: { de: Pick<DiotRow, 'base16Cents' | 'base8Cents' | 'base0Cents' | 'exentoCents'> }) {
+  const { t } = useTranslation('reports')
+  const partes = [
+    ['16', de.base16Cents],
+    ['8', de.base8Cents],
+    ['0', de.base0Cents],
+    ['exento', de.exentoCents],
+  ] as const
+  return (
+    <div className="text-[10px] tabular-nums text-muted-foreground">
+      {partes
+        .filter(([, cents]) => cents)
+        // Con espacios que no se parten: «$50.00 al 0 %» no queda en dos renglones.
+        .map(([tasa, cents]) => t(`cashBasisVat.diotCompra.${tasa}`, { importe: Currency(cents, true) }).replace(/ /g, '\u00a0'))
+        .join(' · ')}
+    </div>
+  )
 }
 
 /** Una fila monto. `pending` muestra el placeholder honesto (— sin datos). */
@@ -222,6 +242,7 @@ function CashBasisVatInner() {
                               <td className="py-1 pr-1 sm:pr-2">
                                 <div className="text-foreground">{r.proveedorNombre}</div>
                                 <div className="font-mono text-[10px] text-muted-foreground">{r.proveedorRfc}</div>
+                                <CompradoPorTasa de={r} />
                               </td>
                               <td className="py-1 px-1 sm:px-2 text-center text-muted-foreground">{r.tipoTerceroCodigo}</td>
                               <td className="py-1 pl-1 sm:pl-2 text-right tabular-nums text-foreground">{Currency(r.ivaAcreditableCents, true)}</td>
@@ -233,7 +254,11 @@ function CashBasisVatInner() {
                         </tbody>
                       </table>
                     </div>
-                    <div className="flex items-center justify-between border-t border-input pt-2 text-sm">
+                    <div className="flex items-center justify-between gap-3 border-t border-input pt-2 text-xs">
+                      <span className="text-muted-foreground">{t('cashBasisVat.diotComprado')}</span>
+                      <div className="text-right"><CompradoPorTasa de={diot.totals} /></div>
+                    </div>
+                    <div className="flex items-center justify-between text-sm">
                       <span className="font-medium text-foreground">{t('cashBasisVat.diotTotal')}</span>
                       <span className="font-semibold tabular-nums text-foreground">{Currency(diot.totals.ivaAcreditableCents, true)}</span>
                     </div>

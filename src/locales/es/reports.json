@@ -360,7 +360,7 @@
     "subtitle": "El IVA que causaste por lo que cobraste este mes (por RFC, suma todas tus sucursales)",
     "preliminarBanner": "PRELIMINAR: ya descuenta tu IVA acreditable de gastos PAGADOS (Buzón de CFDIs) y, si lo capturaste, el IVA que te retuvieron tus clientes. No lo uses como pago final sin tu contador.",
     "zeroBody": "Sin ventas cobradas este periodo. RECUERDA: aunque no tengas actividad, normalmente debes presentar tu declaración de IVA en ceros.",
-    "multiOrg": "Este RFC opera sucursales en más de un negocio de Avoqado; el cálculo incluye todas las sucursales de ese RFC (es por contribuyente).",
+    "multiOrg": "Este RFC opera sucursales en más de un negocio de Avoqado; el cálculo incluye todas las sucursales de ese RFC (es por contribuyente). Las retenciones son sólo las que capturaste en este negocio.",
     "cardTitle": "IVA en flujo de efectivo",
     "ivaTrasladado": "IVA trasladado cobrado (causado del periodo)",
     "baseGravable": "Base gravable",
@@ -392,6 +392,8 @@
     "diotIvaNoAcred": "IVA no acreditable",
     "diotTotalNoAcred": "Total IVA no acreditable",
     "diotNoAcredHint": "Lo pagaste, pero no lo restas del IVA que debes; por ejemplo, un pago en efectivo de más de $2,000. También va en tu DIOT.",
+    "diotComprado": "Compraste (sin IVA)",
+    "diotCompra": {"16": "{{importe}} al 16 %", "8": "{{importe}} al 8 %", "0": "{{importe}} al 0 %", "exento": "{{importe}} exento"},
     "diotMismatch": "⚠ El IVA de la DIOT no cuadra con el IVA-flujo; revisa el desglose por tasa."
   },
   "payLaterAging": {
@@ -1427,6 +1429,27 @@
       "categoria": "Categoría",
       "metodoPago": "Método de pago",
       "amounts": "Importes",
+      "tasa": "Tasa de IVA",
+      "tasas": {
+        "16": "16 %",
+        "8": "8 % (frontera)",
+        "0": "0 % (alimentos, medicinas)",
+        "exento": "Exento (médicos, libros, renta de vivienda)",
+        "noCausa": "No causa IVA",
+        "varias": "Varias tasas"
+      },
+      "compra": {
+        "16": "Compra al 16 %",
+        "8": "Compra al 8 %",
+        "0": "Compra al 0 %",
+        "exento": "Compra exenta"
+      },
+      "variasHint": "¿Cuánto compraste a cada tasa? Sin IVA, como viene en tu factura.",
+      "faltaRepartir": "Te faltan {{importe}} por repartir. Déjalos así sólo si no causan IVA.",
+      "repartioDeMas": "Repartiste {{importe}} de más.",
+      "ivaGasolina": "En gasolina, parte del IEPS no causa IVA: escribe el IVA que dice tu factura.",
+      "ivaNoCuadra": "Al {{tasa}} % serían {{importe}} de IVA. Si una parte fue a otra tasa, elige «Varias tasas».",
+      "ivaNoCuadraVarias": "Con esas compras serían {{importe}} de IVA.",
       "subtotal": "Subtotal",
       "descuento": "Descuento",
       "iva": "IVA",

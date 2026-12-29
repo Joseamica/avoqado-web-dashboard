@@ -1,0 +1,170 @@
+/**
+ * A qué tasa se compró (hz:45f9fb9c:D1). Sin preguntarlo, una compra al 8 % de frontera entraba a la DIOT como la mitad al 16 %.
+ * Los textos son los reales de `es`, para que la prueba lea lo mismo que el dueño.
+ */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import api from '@/api'
+import Expenses from './Expenses'
+
+vi.mock('react-i18next', async () => {
+  const textos = {
+    reports: (await import('@/locales/es/reports.json')).default,
+    tenderTypes: (await import('@/locales/es/tenderTypes.json')).default,
+  } as Record<string, unknown>
+  const t = (llave: string, datos: Record<string, unknown> = {}) => {
+    const [ns, ruta] = llave.split(':')
+    if (!textos[ns]) return llave
+    const texto = ruta.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], textos[ns])
+    if (typeof texto !== 'string') throw new Error(`Falta el texto ${ns}:${ruta}`)
+    return texto.replace(/{{(\w+)}}/g, (_, k) => String(datos[k]))
+  }
+  const de = (ns: string) => (llave: string, datos?: Record<string, unknown>) => t(llave.includes(':') ? llave : `${ns}:${llave}`, datos)
+  return { useTranslation: (ns = 'common') => ({ t: de(ns), i18n: { language: 'es' } }) }
+})
+vi.mock('@/api', () => ({ default: { get: vi.fn(), post: vi.fn() } }))
+vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', fullBasePath: '/venues/x' }) }))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true }) }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => {} }) }))
+vi.mock('@/hooks/use-tier-feature-access', () => ({ useTierFeatureAccess: () => ({ hasAccess: true }) }))
+vi.mock('@/components/billing/FeatureGate', () => ({ FeatureGate: ({ children }: { children: React.ReactNode }) => <>{children}</> }))
+
+type Usuario = ReturnType<typeof userEvent.setup>
+
+// Radix abre su lista con el teclado; con el ratón pide `hasPointerCapture`, que jsdom no trae.
+async function elegir(user: Usuario, campo: string, opcion: string | RegExp) {
+  screen.getByRole('combobox', { name: campo }).focus()
+  await user.keyboard('{Enter}')
+  ;(await screen.findByRole('option', { name: opcion })).focus()
+  await user.keyboard('{Enter}')
+}
+const campo = (nombre: string) => screen.getByLabelText(nombre, { selector: 'input' }) as HTMLInputElement
+const guardar = () => screen.getByRole('button', { name: 'Guardar gasto' })
+async function mandado() {
+  await waitFor(() => expect(api.post).toHaveBeenCalled())
+  return vi.mocked(api.post).mock.calls[0][1] as Record<string, unknown>
+}
+
+/** Abre «Registrar gasto» con un proveedor y un subtotal, pagado por transferencia. */
+async function abrir(subtotal: string) {
+  const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={cliente}>
+      <MemoryRouter>
+        <Expenses />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  await screen.findByText('Aún no registras gastos este periodo')
+  const user = userEvent.setup()
+  await user.click(screen.getAllByRole('button', { name: 'Registrar gasto' })[0])
+  await user.type(screen.getByPlaceholderText('XAXX010101000'), 'AAA010101AAA')
+  await user.type(screen.getByPlaceholderText('Ej. Café del Centro SA'), 'Abarrotes')
+  await user.type(campo('Subtotal'), subtotal)
+  await elegir(user, '¿Con qué lo pagaste?', 'Transferencia electrónica')
+  return user
+}
+
+beforeEach(() => {
+  vi.mocked(api.get).mockResolvedValue({
+    data: { needsFiscalSetup: false, rfc: 'EKU9003173C9', expenses: [], summary: { count: 0, totalCents: 0, ivaCents: 0, deducibleCents: 0 } },
+  })
+  vi.mocked(api.post).mockReset().mockResolvedValue({ data: {} })
+})
+
+describe('Registrar gasto · a qué tasa se compró', () => {
+  it('sin tocar nada, todo es al 16 %', async () => {
+    const user = await abrir('1000')
+    await user.click(guardar())
+    expect(await mandado()).toMatchObject({ ivaCents: 160_00, totalCents: 1160_00, iva16BaseCents: 1000_00, iva8BaseCents: 0 })
+  })
+
+  it('🔴 al 8 % de frontera: sugiere ese IVA y lo manda al 8 %', async () => {
+    const user = await abrir('1000')
+    await elegir(user, 'Tasa de IVA', '8 % (frontera)')
+    expect(campo('IVA')).toHaveValue(80)
+    await user.click(guardar())
+    expect(await mandado()).toMatchObject({ ivaCents: 80_00, totalCents: 1080_00, iva16BaseCents: 0, iva8BaseCents: 1000_00 })
+  })
+
+  it.each([
+    [/^0 %/, { iva0BaseCents: 1000_00, exentoBaseCents: 0 }],
+    [/^Exento/, { iva0BaseCents: 0, exentoBaseCents: 1000_00 }],
+    [/^No causa IVA/, { iva0BaseCents: 0, exentoBaseCents: 0 }],
+  ])('sin IVA dice por qué: %s', async (opcion, bases) => {
+    const user = await abrir('1000')
+    await elegir(user, 'Tasa de IVA', opcion)
+    expect(campo('IVA')).toBeDisabled()
+    await user.click(guardar())
+    expect(await mandado()).toMatchObject({ ivaCents: 0, totalCents: 1000_00, iva16BaseCents: 0, iva8BaseCents: 0, ...bases })
+  })
+
+  it('el IVA sugerido cuenta el descuento y el IEPS', async () => {
+    const user = await abrir('1000')
+    await user.type(campo('Descuento'), '100')
+    await user.type(campo('IEPS'), '50')
+    expect(campo('IVA')).toHaveValue(152)
+    await user.click(guardar())
+    expect(await mandado()).toMatchObject({ iva16BaseCents: 950_00, ivaCents: 152_00 })
+  })
+
+  it('🔴 si el IVA de la factura no es el de esa tasa, avisa y ofrece «Varias tasas»', async () => {
+    const user = await abrir('1000')
+    expect(screen.queryByText(/Varias tasas»/)).not.toBeInTheDocument()
+    await user.clear(campo('IVA'))
+    await user.type(campo('IVA'), '80')
+    expect(screen.getByText(/Varias tasas»/)).toHaveTextContent('$160.00')
+  })
+
+  it('🔴 varias tasas: manda cuánto a cada una, sin deducir nada', async () => {
+    const user = await abrir('136.21')
+    await elegir(user, 'Tasa de IVA', 'Varias tasas')
+    expect(guardar()).toBeDisabled() // todavía no dice cuánto a cada una
+    await user.type(campo('Compra al 16 %'), '86.21')
+    expect(campo('IVA')).toHaveValue(13.79)
+    expect(screen.getByText(/por repartir/)).toHaveTextContent('$50.00')
+    await user.type(campo('Compra al 0 %'), '50')
+    expect(screen.queryByText(/por repartir/)).not.toBeInTheDocument()
+    await user.click(guardar())
+    expect(await mandado()).toMatchObject({
+      ivaCents: 13_79,
+      totalCents: 150_00,
+      iva16BaseCents: 86_21,
+      iva8BaseCents: 0,
+      iva0BaseCents: 50_00,
+      exentoBaseCents: 0,
+    })
+  })
+
+  it('🔴 gasolina: no inventa el IVA, pide el de la factura', async () => {
+    const user = await abrir('1000')
+    await elegir(user, 'Categoría', 'Combustible')
+    expect(campo('IVA')).toHaveValue(null)
+    expect(guardar()).toBeDisabled()
+    await user.type(campo('IVA'), '156.80')
+    expect(screen.queryByText(/Varias tasas»/)).not.toBeInTheDocument()
+    await user.click(guardar())
+    expect(await mandado()).toMatchObject({ ivaCents: 156_80, totalCents: 1156_80, iva16BaseCents: 980_00 })
+  })
+
+  it('🔴 mientras guarda no se puede cambiar la tasa ni cerrar; si falla, regresa con todo', async () => {
+    let falla = (_: unknown) => {}
+    vi.mocked(api.post).mockReturnValue(new Promise((_, no) => (falla = no)))
+    const user = await abrir('1000')
+    await elegir(user, 'Tasa de IVA', '8 % (frontera)')
+    await user.click(guardar())
+    await waitFor(() => expect(campo('Subtotal')).toBeDisabled())
+    expect(screen.getByRole('combobox', { name: 'Tasa de IVA' })).toBeDisabled()
+    await user.keyboard('{Escape}')
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+
+    falla({ response: { data: { message: 'Sin conexión' } } })
+    await waitFor(() => expect(campo('Subtotal')).toBeEnabled())
+    expect(campo('Subtotal')).toHaveValue(1000)
+    expect(screen.getByRole('combobox', { name: 'Tasa de IVA' })).toHaveTextContent('8 % (frontera)')
+  })
+})

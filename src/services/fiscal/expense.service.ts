@@ -70,6 +70,11 @@ export interface NewExpense {
   fechaEmision: string
   subtotalCents: number
   ivaCents?: number
+  /** Cuánto se compró a cada tasa, sin IVA (la DIOT lo pide). Lo que no se reparte no causa IVA. */
+  iva16BaseCents?: number
+  iva8BaseCents?: number
+  iva0BaseCents?: number
+  exentoBaseCents?: number
   totalCents: number
   descuentoCents?: number
   iepsCents?: number

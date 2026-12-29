@@ -171,6 +171,14 @@ describe('CashBasisVat · DIOT: lo pagado que no se acredita (hz:5c5a6715:D1)', 
     expect(screen.getByText('cashBasisVat.diotNoAcredHint')).toBeInTheDocument()
   })
 
+  it('🔴 dice cuánto se compró a cada tasa, por proveedor y en total (hz:45f9fb9c:D1)', () => {
+    const bases = { base16Cents: 0, base8Cents: 100000, base0Cents: 50000, exentoCents: 0 }
+    conDiot([{ ...fila, ...bases }], { ivaAcreditableCents: 8000, ...bases, base16Cents: 200000 })
+    const partes = 'cashBasisVat.diotCompra.8 $1,000.00 · cashBasisVat.diotCompra.0 $500.00'
+    expect(screen.getByRole('row', { name: /Café del Centro/ })).toHaveTextContent(partes)
+    expect(screen.getByText(`cashBasisVat.diotCompra.16 $2,000.00 · ${partes}`)).toBeInTheDocument()
+  })
+
   it.each([
     ['no hay nada que no se acredite', { ivaNoAcreditableCents: 0 }],
     ['el SERVIDOR todavía no manda el dato', {}],

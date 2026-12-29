@@ -360,7 +360,7 @@
     "subtitle": "The VAT you owe on what you collected this month (per RFC, sums all your venues)",
     "preliminarBanner": "PRELIMINARY: this already subtracts your creditable VAT from PAID expenses (CFDI inbox). It also subtracts the VAT your clients withheld from you, if you entered it. Do not use as a final payment without your accountant.",
     "zeroBody": "No sales collected this period. REMEMBER: even with no activity, you usually still have to file a zero VAT return.",
-    "multiOrg": "This RFC operates venues across more than one Avoqado organization; the calculation sums them all (it's per taxpayer).",
+    "multiOrg": "This RFC operates venues across more than one Avoqado organization; the calculation sums them all (it's per taxpayer). Withholdings are only the ones entered in this business.",
     "cardTitle": "Cash-basis VAT",
     "ivaTrasladado": "Output VAT collected (accrued this period)",
     "baseGravable": "Taxable base",
@@ -392,6 +392,8 @@
     "diotIvaNoAcred": "Non-creditable VAT",
     "diotTotalNoAcred": "Total non-creditable VAT",
     "diotNoAcredHint": "You paid it, but it does not reduce the VAT you owe; for example, a cash payment over $2,000. It still goes in your DIOT.",
+    "diotComprado": "Purchases (before VAT)",
+    "diotCompra": {"16": "{{importe}} at 16%", "8": "{{importe}} at 8%", "0": "{{importe}} at 0%", "exento": "{{importe}} exempt"},
     "diotMismatch": "⚠ DIOT VAT does not match the cash-basis VAT; check the per-rate breakdown."
   },
   "payLaterAging": {
@@ -1427,6 +1429,27 @@
       "categoria": "Category",
       "metodoPago": "Payment method",
       "amounts": "Amounts",
+      "tasa": "VAT rate",
+      "tasas": {
+        "16": "16%",
+        "8": "8% (border zone)",
+        "0": "0% (food, medicine)",
+        "exento": "Exempt (doctors, books, home rent)",
+        "noCausa": "Not subject to VAT",
+        "varias": "Several rates"
+      },
+      "compra": {
+        "16": "Bought at 16%",
+        "8": "Bought at 8%",
+        "0": "Bought at 0%",
+        "exento": "Bought exempt"
+      },
+      "variasHint": "How much did you buy at each rate? Before VAT, as shown on your invoice.",
+      "faltaRepartir": "{{importe}} still to split. Leave it only if it is not subject to VAT.",
+      "repartioDeMas": "You split {{importe}} too much.",
+      "ivaGasolina": "On fuel, part of the excise is not subject to VAT: enter the VAT shown on your invoice.",
+      "ivaNoCuadra": "At {{tasa}}% the VAT would be {{importe}}. If part of it was bought at another rate, choose “Several rates”.",
+      "ivaNoCuadraVarias": "With those purchases the VAT would be {{importe}}.",
       "subtotal": "Subtotal",
       "descuento": "Discount",
       "iva": "VAT",
