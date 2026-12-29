@@ -150,6 +150,10 @@ describe('CashBasisVat · el IVA que retuvo a proveedores se resta un mes despu�
     expect(r).toHaveTextContent('cashBasisVat.retenidoPorAcreditar $53.33')
   })
 
+  it('🔴 en el mes que sólo recibe lo retenido, sin gastos ni DIOT, también dice por qué no es igual al libro (Codex código r1 #5)', () => {
+    expect(renglon({ acreditablePagadoCents: 106_67, retenidoMesAnteriorCents: 106_67 })).toHaveTextContent('cashBasisVat.libroYDiot')
+  })
+
   it.each([
     ['sin retenciones', { retenidoMesAnteriorCents: 0, retenidoPorAcreditarCents: 0 }],
     ['con un servidor anterior, que no lo manda', {}],

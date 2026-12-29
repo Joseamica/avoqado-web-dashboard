@@ -213,6 +213,7 @@
     "unassigned": "Unassigned",
     "comoAsignar": "Go to Accounting → Accounting setup and choose an account wherever it says “Unassigned”.",
     "defaultHint": "Suggested: {{code}}",
+    "defaultHintFalta": "Suggested: {{code}}. Your chart of accounts does not have it: add it in Accounting → Chart of accounts.",
     "groups": {
       "INGRESOS": "Income",
       "TESORERIA": "Treasury (cash & banks)",
@@ -370,7 +371,7 @@
     "ivaAcreditableHint": "VAT from your supplier CFDIs PAID this month (cash-basis). Reduces the VAT you owe.",
     "retenidoMesAnterior": "Includes {{importe}} you withheld from suppliers last month; it counts if you already paid it to the SAT, by the 17th of this month at the latest.",
     "retenidoPorAcreditar": "The {{importe}} you withheld from them this month is subtracted next month, once you have paid it to the SAT.",
-    "diotRetenido": "This total, like your journal, has all the VAT from your invoices. In “Cash-basis VAT”, what you withheld is subtracted one month later, so the two may differ.",
+    "libroYDiot": "Your journal and your DIOT carry all the VAT in the month of payment, so they may differ from this amount.",
     "sinCapturar": "Not entered",
     "retenciones": "VAT withholdings",
     "ivaAPagar": "VAT to pay (preliminary)",

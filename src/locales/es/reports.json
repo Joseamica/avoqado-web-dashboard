@@ -213,6 +213,7 @@
     "unassigned": "Sin asignar",
     "comoAsignar": "Entra a Contabilidad → Configuración contable y elige la cuenta donde diga «Sin asignar».",
     "defaultHint": "Sugerida: {{code}}",
+    "defaultHintFalta": "Sugerida: {{code}}. Tu catálogo no la tiene: agrégala en Contabilidad → Catálogo de cuentas.",
     "groups": {
       "INGRESOS": "Ingresos",
       "TESORERIA": "Tesorería (caja y bancos)",
@@ -370,7 +371,7 @@
     "ivaAcreditableHint": "IVA de tus CFDIs de proveedores PAGADOS este mes (cash-basis). Resta al IVA a cargo.",
     "retenidoMesAnterior": "Incluye {{importe}} que retuviste a proveedores el mes pasado; cuenta si ya los pagaste al SAT, a más tardar el día 17 de este mes.",
     "retenidoPorAcreditar": "Los {{importe}} que les retuviste este mes se restan el mes siguiente, cuando ya los hayas pagado al SAT.",
-    "diotRetenido": "Este total, igual que tu libro diario, trae todo el IVA de tus facturas. En «IVA en flujo», lo que retuviste se resta un mes después; por eso pueden no ser iguales.",
+    "libroYDiot": "Tu libro diario y tu DIOT traen todo el IVA en el mes del pago; por eso pueden no ser iguales a este importe.",
     "sinCapturar": "Sin capturar",
     "retenciones": "Retenciones de IVA",
     "ivaAPagar": "IVA a pagar (preliminar)",

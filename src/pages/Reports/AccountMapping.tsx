@@ -52,6 +52,9 @@ function AccountMappingInner() {
     [chartQuery.data],
   )
 
+  // Un catálogo generado antes puede no traer la cuenta sugerida: sin esto, el dueño busca en la lista una que no está.
+  const faltaEnElCatalogo = (row: MappingRow) => !row.account && !!chartQuery.data && !chartQuery.data.accounts.some(a => a.code === row.defaultCode)
+
   const byGroup = useMemo(() => {
     const m = new Map<MovementGroup, MappingRow[]>()
     for (const row of mappings) {
@@ -148,7 +151,7 @@ function AccountMappingInner() {
                           <span className="text-sm text-foreground">{row.label}</span>
                           <SideBadge side={row.side}>{t(`accountMapping.side.${row.side}`)}</SideBadge>
                         </div>
-                        <p className="text-xs text-muted-foreground">{t('accountMapping.defaultHint', { code: row.defaultCode })}</p>
+                        <p className="text-xs text-muted-foreground">{t(faltaEnElCatalogo(row) ? 'accountMapping.defaultHintFalta' : 'accountMapping.defaultHint', { code: row.defaultCode })}</p>
                       </div>
                       <Select value={row.account?.id ?? NONE} onValueChange={v => onPick(row.movementType, v)} disabled={!canManage || setMutation.isPending}>
                         <SelectTrigger className="h-10 w-full sm:w-[300px]" aria-label={row.label}>

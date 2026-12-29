@@ -188,6 +188,7 @@ function CashBasisVatInner() {
                       t('cashBasisVat.retenidoMesAnterior', { importe: Currency(data.retenidoMesAnteriorCents, true) }),
                     data?.retenidoPorAcreditarCents &&
                       t('cashBasisVat.retenidoPorAcreditar', { importe: Currency(data.retenidoPorAcreditarCents, true) }),
+                    (data?.retenidoMesAnteriorCents || data?.retenidoPorAcreditarCents) && t('cashBasisVat.libroYDiot'),
                   ]
                     .filter(Boolean)
                     .join(' ')}
@@ -281,9 +282,6 @@ function CashBasisVatInner() {
                     </div>
                     {hayNoAcreditable && (
                       <Row label={t('cashBasisVat.diotTotalNoAcred')} cents={diot.totals.ivaNoAcreditableCents} hint={t('cashBasisVat.diotNoAcredHint')} />
-                    )}
-                    {!!(data?.retenidoPorAcreditarCents || data?.retenidoMesAnteriorCents) && (
-                      <p className="text-xs text-muted-foreground">{t('cashBasisVat.diotRetenido')}</p>
                     )}
                     {!diot.cuadraConIvaFlujo && (
                       <p className="text-[11px] text-amber-600 dark:text-amber-400">{t('cashBasisVat.diotMismatch')}</p>
