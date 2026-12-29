@@ -17,6 +17,7 @@ import {
   type ExpensesResponse,
   type NewExpense,
 } from '@/services/fiscal/expense.service'
+import { ivaCashflowKeys } from '@/services/fiscal/ivaFlujo.service'
 
 /** Buzón de gastos del venue activo. `enabled:false` desde el teaser (paywall). */
 export function useExpenses(filters: { period?: string; paymentStatus?: ExpensePaymentStatus; proveedorRfc?: string } = {}, options?: { enabled?: boolean }) {
@@ -42,6 +43,7 @@ export function useCreateExpense() {
     mutationFn: (expense: NewExpense) => createExpense(venueId!, expense),
     onSuccess: created => {
       queryClient.invalidateQueries({ queryKey: expenseKeys.all })
+      queryClient.invalidateQueries({ queryKey: ivaCashflowKeys.all })
       toast({ title: t('expenses.toast.created') })
       // Sugerencia por monto (decisión: "sugerir, confirmar a mano"): parece inversión → invitar a Activos fijos.
       if (created.fixedAssetSuggestion) {
@@ -65,6 +67,7 @@ export function useImportExpenseXml() {
     mutationFn: (xml: string) => importExpenseXml(venueId!, xml),
     onSuccess: gasto => {
       queryClient.invalidateQueries({ queryKey: expenseKeys.all })
+      queryClient.invalidateQueries({ queryKey: ivaCashflowKeys.all })
       const porQue = porQueNoEsDeducible(gasto.formaPago ?? '', gasto.categoria, gasto.totalCents)
       const aviso =
         gasto.paymentStatus === 'PAID' ? porQue && `expenses.formaPago.${porQue}` : gasto.metodoPago === 'PUE' && 'expenses.toast.importedUnpaid'
@@ -123,6 +126,7 @@ export function useMarkExpensePaid() {
     },
     onSuccess: r => {
       queryClient.invalidateQueries({ queryKey: expenseKeys.all })
+      queryClient.invalidateQueries({ queryKey: ivaCashflowKeys.all })
       queryClient.invalidateQueries({ queryKey: ['journal'] })
       toast({ title: t(r.marked ? 'expenses.toast.markedPaid' : 'expenses.toast.alreadyPaid') })
     },

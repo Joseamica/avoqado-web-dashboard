@@ -106,6 +106,8 @@ export interface DiotRow {
   exentoCents: number
   ivaRetenidoCents: number
   ivaAcreditableCents: number
+  /** Lo que se pagó y no se acredita. Ausente con un SERVIDOR anterior a hz:5c5a6715:D1. */
+  ivaNoAcreditableCents?: number
   comprobantes: number
 }
 
@@ -126,6 +128,7 @@ export interface DiotResponse {
     exentoCents: number
     ivaRetenidoCents: number
     ivaAcreditableCents: number
+    ivaNoAcreditableCents?: number
   }
   cuadraConIvaFlujo: boolean
 }
@@ -188,5 +191,6 @@ export async function markExpensePaid(venueId: string, expenseId: string, fechaP
 export const expenseKeys = {
   all: ['expenses'] as const,
   list: (venueId: string | null, filters?: Record<string, string | undefined>) => [...expenseKeys.all, venueId, filters ?? 'all'] as const,
-  diot: (venueId: string | null, period: string) => ['diot', venueId, period] as const,
+  // Bajo `all`: registrar, importar o pagar un gasto también la vuelve a pedir.
+  diot: (venueId: string | null, period: string) => [...expenseKeys.all, 'diot', venueId, period] as const,
 }
