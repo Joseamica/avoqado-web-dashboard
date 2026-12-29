@@ -8,6 +8,8 @@ import {
   type BloqueoIva,
 } from '@/services/menu.service'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { PermissionGate } from '@/components/PermissionGate'
+import { existencia } from '@/lib/existencia'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { recipesApi } from '@/services/inventory.service'
 import AlertDialogWrapper from '@/components/alert-dialog'
@@ -57,6 +59,7 @@ import {
 import { VariantNotice } from '@/features/product-variants/components/VariantNotice'
 import { sinCamposDelPadre } from '@/features/product-variants/families'
 import { cambiosDeLaFicha, costoDe, FICHA_VACIA, fichaDe, mezclarLectura, porCantidad, type FichaDelProducto } from './fichaDelProducto'
+import { AjustarExistencias } from './components/AjustarExistencias'
 import { MarcaDelProductoField } from './components/MarcaDelProductoField'
 import { ListaDeTextosField } from './components/ListaDeTextosField'
 import { marcasKey } from './marcaDelProducto'
@@ -110,6 +113,7 @@ function Ficha() {
   // State to handle broken images
   const [imageError, setImageError] = useState(false)
   const [wizardOpen, setWizardOpen] = useState(false)
+  const [ajustando, setAjustando] = useState(false)
 
   // Lo último que el SERVIDOR enseñó o confirmó. Contra esto se decide qué cambió esta persona (hz:2cf27d4c:D3).
   const [base, setBase] = useState(FICHA_VACIA)
@@ -1123,78 +1127,57 @@ function Ficha() {
 
                       <FormField
                         control={form.control}
-                        name="currentStock"
+                        name="costPerUnit"
                         render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>{t('products.detail.inventory.currentStock')}</FormLabel>
+                          <FormItem className="max-w-96">
+                            <FormLabel>
+                              {t(
+                                form.watch('soldByWeight')
+                                  ? 'products.detail.inventory.costPerKg'
+                                  : 'products.detail.inventory.costPerUnit',
+                              )}
+                            </FormLabel>
                             <FormControl>
                               <Input
                                 type="number"
                                 step="0.01"
-                                placeholder={t('products.detail.inventory.currentStockPlaceholder')}
-                                className="max-w-96"
+                                placeholder={t('products.detail.inventory.costPerUnitPlaceholder')}
                                 {...field}
                               />
                             </FormControl>
-                            <FormDescription>{t('products.detail.inventory.currentStockHelp')}</FormDescription>
+                            <FormDescription className="text-xs">
+                              {t(
+                                form.watch('soldByWeight')
+                                  ? 'products.detail.inventory.costPerKgHelp'
+                                  : 'products.detail.inventory.costPerUnitHelp',
+                              )}
+                            </FormDescription>
                             <FormMessage />
                           </FormItem>
                         )}
                       />
 
-                      <div className="grid grid-cols-2 gap-4 max-w-96">
-                        <FormField
-                          control={form.control}
-                          name="costPerUnit"
-                          render={({ field }) => (
-                            <FormItem>
-                              <FormLabel>
-                                {t(
-                                  form.watch('soldByWeight')
-                                    ? 'products.detail.inventory.costPerKg'
-                                    : 'products.detail.inventory.costPerUnit',
-                                )}
-                              </FormLabel>
-                              <FormControl>
-                                <Input
-                                  type="number"
-                                  step="0.01"
-                                  placeholder={t('products.detail.inventory.costPerUnitPlaceholder')}
-                                  {...field}
-                                />
-                              </FormControl>
-                              <FormDescription className="text-xs">
-                                {t(
-                                  form.watch('soldByWeight')
-                                    ? 'products.detail.inventory.costPerKgHelp'
-                                    : 'products.detail.inventory.costPerUnitHelp',
-                                )}
-                              </FormDescription>
-                              <FormMessage />
-                            </FormItem>
-                          )}
-                        />
-
-                        <FormField
-                          control={form.control}
-                          name="reorderPoint"
-                          render={({ field }) => (
-                            <FormItem>
-                              <FormLabel>{t('products.detail.inventory.reorderPoint')}</FormLabel>
-                              <FormControl>
-                                <Input
-                                  type="number"
-                                  step="1"
-                                  placeholder={t('products.detail.inventory.reorderPointPlaceholder')}
-                                  {...field}
-                                />
-                              </FormControl>
-                              <FormDescription className="text-xs">{t('products.detail.inventory.reorderPointHelp')}</FormDescription>
-                              <FormMessage />
-                            </FormItem>
-                          )}
-                        />
-                      </div>
+                      {/* Datos, no cajas: «Guardar» no los manda (hz:e8fc64b1:D2). Las existencias cambian con su movimiento, como en la lista. */}
+                      {porCantidad(fichaDe(data)) ? (
+                        <>
+                          <div className="space-y-1">
+                            <p className="text-sm font-medium">{t('products.detail.inventory.currentStock')}</p>
+                            <p className="text-lg font-semibold">{existencia(Number(data.inventory?.currentStock ?? 0))}</p>
+                            <PermissionGate permission="menu:update">
+                              <Button type="button" variant="outline" size="sm" onClick={() => setAjustando(true)}>
+                                {t('products.actions.adjustStock')}
+                              </Button>
+                            </PermissionGate>
+                          </div>
+                          <div className="space-y-1">
+                            <p className="text-sm font-medium">{t('products.detail.inventory.reorderPoint')}</p>
+                            <p className="text-lg font-semibold">{existencia(Number(data.inventory?.minimumStock ?? 0))}</p>
+                            <p className="text-xs text-muted-foreground">{t('products.detail.inventory.reorderPointHelp')}</p>
+                          </div>
+                        </>
+                      ) : (
+                        <p className="text-sm text-muted-foreground">{t('products.detail.inventory.saveFirst')}</p>
+                      )}
                     </div>
                   )}
 
@@ -1296,6 +1279,8 @@ function Ficha() {
         }}
         onCancelar={() => setPorConfirmarIva(null)}
       />
+
+      <AjustarExistencias open={ajustando} onOpenChange={setAjustando} product={data} />
 
       {/* Product Wizard Dialog */}
       <ProductWizardDialog
