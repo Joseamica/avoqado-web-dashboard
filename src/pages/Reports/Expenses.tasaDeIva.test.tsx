@@ -206,6 +206,43 @@ describe('Registrar gasto · a qué tasa se compró', () => {
     expect(guardar()).toBeDisabled()
   })
 
+  it('🔴 el IVA total sugerido usa el IVA al 8 % que ya copió de su factura', async () => {
+    const user = await abrir('1785.19')
+    await elegir(user, 'Tasa de IVA', 'Varias tasas')
+    await user.type(campo('Compra al 16 %'), '900.01')
+    await user.type(campo('Compra al 8 %'), '885.18')
+    expect(campo('IVA')).toHaveValue(214.81)
+    await user.type(campo('IVA al 8 %'), '70.82') // dos renglones de $442.59, cada uno con $35.41
+    expect(campo('IVA')).toHaveValue(214.82)
+    await user.click(guardar())
+    expect(await mandado()).toMatchObject({ ivaCents: 214_82, iva8Cents: 70_82, totalCents: 2000_01 })
+  })
+
+  it('🔴 «Así viene en mi factura» no vale para otro reparto', async () => {
+    const user = await abrir('1000')
+    await user.clear(campo('IVA'))
+    await user.type(campo('IVA'), '79.90')
+    await elegir(user, 'Tasa de IVA', 'Varias tasas')
+    await user.type(campo('Compra al 16 %'), '500')
+    await user.type(campo('Compra al 0 %'), '500')
+    await user.click(asiViene())
+    expect(guardar()).toBeEnabled()
+    // Mismo IVA calculado, otra compra: ya no es lo que confirmó.
+    await user.clear(campo('Compra al 0 %'))
+    await user.type(campo('Compra exenta'), '500')
+    expect(asiViene()).not.toBeChecked()
+    expect(guardar()).toBeDisabled()
+  })
+
+  it('una diferencia de menos de un peso en el reparto no estorba: la DIOT va en pesos', async () => {
+    const user = await abrir('2000.20')
+    await elegir(user, 'Tasa de IVA', 'Varias tasas')
+    await user.type(campo('Compra al 16 %'), '1000.20')
+    await user.type(campo('Compra al 0 %'), '1000.20')
+    expect(screen.queryByText(/de más/)).not.toBeInTheDocument()
+    expect(guardar()).toBeEnabled()
+  })
+
   it('🔴 repartir de más tampoco deja guardar', async () => {
     const user = await abrir('100')
     await elegir(user, 'Tasa de IVA', 'Varias tasas')

@@ -47,8 +47,8 @@ const FORMAS_DE_PAGO = ['01', '03', '28', '04', '02', '05']
 const PARTES = ['16', '8', '0', 'exento', 'noCausa'] as const
 type Parte = (typeof PARTES)[number]
 type TasaDeIva = Parte | 'varias'
-/** El subtotal y cada parte se redondean al centavo por separado; el SERVIDOR acepta lo mismo. */
-const REDONDEO_CENTS = 5
+/** La DIOT va en pesos enteros: menos de un peso entre las partes y la compra es redondeo (de la factura o del tipo de cambio). */
+const UN_PESO = 100
 
 const peso = (s: string) => Math.round((parseFloat(s) || 0) * 100)
 
@@ -385,22 +385,24 @@ function NewExpenseModal({ onClose }: { onClose: () => void }) {
     return gasolina ? peso(baseGasolina) : comprado
   }
   const porRepartir = comprado - PARTES.reduce((suma, parte) => suma + base(parte), 0)
-  const faltaRepartir = porRepartir > REDONDEO_CENTS
-  const repartioDeMas = porRepartir < -REDONDEO_CENTS
+  const faltaRepartir = porRepartir >= UN_PESO
+  const repartioDeMas = porRepartir <= -UN_PESO
 
   // Cada tasa se redondea por separado, como en la factura.
   const [toca16, toca8] = [Math.round(base('16') * 0.16), Math.round(base('8') * 0.08)]
   const ivaQueToca = toca16 + toca8
-  const iva = sinIva ? '0.00' : (ivaEscrito ?? (ivaQueToca ? (ivaQueToca / 100).toFixed(2) : ''))
   // Con compras a las dos tasas, cuánto IVA fue a cada una sólo lo dice la factura: se copia, no se rellena.
   const lasDosTasas = base('16') > 0 && base('8') > 0
   const faltaIva8 = lasDosTasas && !iva8Escrito
   const iva8 = lasDosTasas ? peso(iva8Escrito) : toca8
+  // El que ya copió cuenta en el total sugerido.
+  const ivaSugerido = toca16 + (faltaIva8 ? toca8 : iva8)
+  const iva = sinIva ? '0.00' : (ivaEscrito ?? (ivaSugerido ? (ivaSugerido / 100).toFixed(2) : ''))
   // El total y cada tasa: un centavo en cada una pueden ser dos en el total, y al revés.
   const diferencias = [peso(iva) - ivaQueToca, iva8 - toca8, peso(iva) - iva8 - toca16]
   const ivaNoCuadra = !faltaRepartir && !repartioDeMas && !faltaIva8 && diferencias.some(d => Math.abs(d) > 1)
   // Un gasto guardado no se corrige: si el IVA no sale de lo comprado, lo confirma. Vale para estos importes; si cambian, se vuelve a pedir.
-  const loQueConfirma = [peso(iva), iva8, toca16, toca8].join()
+  const loQueConfirma = [peso(iva), iva8, ...PARTES.map(base)].join()
   const asiVieneEnLaFactura = ivaConfirmado === loQueConfirma
 
   const totalCents = peso(subtotal) - peso(descuento) + peso(iva) + peso(ieps) - peso(ivaRet) - peso(isrRet)
