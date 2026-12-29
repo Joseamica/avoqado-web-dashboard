@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { adivinarMapeo, remapData, traeExistencias, transformCSVData, validateCSV } from '../menuImport.service'
+import { adivinarMapeo, parseRawCSV, remapData, traeExistencias, transformCSVData, validateCSV } from '../menuImport.service'
 
 /** Lo que hace la ventana con un archivo: adivina las columnas, las asigna y arma lo que se manda. */
 const importar = (fila: Record<string, string>) => transformCSVData(remapData([fila], adivinarMapeo(Object.keys(fila))))[0].products[0]
@@ -50,9 +50,31 @@ describe('volver a importar el menú no borra lo que el archivo no trae (hz:274c
     expect(importar({ ...base, 'Cost per item': '21' }).cost).toBe(21)
   })
 
-  it('«ninguno» quita las etiquetas y los alérgenos: en el panel no hay otra pantalla para hacerlo', () => {
-    expect(importar({ ...base, tags: 'Ninguna', allergens: ' ninguno ' })).toMatchObject({ tags: [], allergens: [] })
-    expect(importar({ ...base, allergens: 'none' }).allergens).toEqual([])
+  it('«ninguno» es una etiqueta como cualquiera: se quitan en la ficha del producto, nunca por una palabra del archivo', () => {
+    expect(importar({ ...base, tags: 'ninguno', allergens: 'none' })).toMatchObject({ tags: ['ninguno'], allergens: ['none'] })
+  })
+
+  it('🔴 no adivina por parecido: el costo de envío y la descripción de SEO se quedan sin asignar', () => {
+    const p = importar({ ...base, shipping_cost: '99', shipping_description: 'Urgente', 'SEO Description': 'x', product_type_note: 'y' })
+    expect(p).not.toHaveProperty('cost')
+    expect(p).not.toHaveProperty('description')
+    expect(adivinarMapeo(['Variant Compare At Price', 'Variant Price', 'Variant SKU'])).toEqual({
+      price: 'Variant Price',
+      sku: 'Variant SKU',
+    })
+  })
+
+  it('reconoce los nombres en español, con guion bajo y los de Square', () => {
+    expect(adivinarMapeo(['Nombre', 'SKU', 'Precio', 'Categoría', 'Descripción', 'Tipo'])).toEqual({
+      name: 'Nombre',
+      sku: 'SKU',
+      price: 'Precio',
+      category: 'Categoría',
+      description: 'Descripción',
+      type: 'Tipo',
+    })
+    expect(adivinarMapeo(['product_name', 'Modifier_Groups'])).toEqual({ name: 'product_name', modifier_groups: 'Modifier_Groups' })
+    expect(adivinarMapeo(['Item Name', 'Default Unit Cost'])).toEqual({ name: 'Item Name', cost: 'Default Unit Cost' })
   })
 })
 
@@ -64,21 +86,60 @@ describe('precio y costo del archivo: se leen completos o se dice la fila', () =
 
   it.each([
     ['1,234.56', 1234.56],
-    ['1,500', 1500],
+    ['1,234,567', 1234567],
     ['$41.25', 41.25],
     ['41,25', 41.25],
-    ['12.345', 12.345],
+    ['12.500', 12.5],
   ])('«%s» es %d, nunca sólo sus primeras cifras', (celda, valor) => {
     expect(errores({ price: celda, cost: celda })).toEqual([])
     expect(importar({ ...base, price: celda, cost: celda })).toMatchObject({ price: valor, cost: valor })
   })
 
-  it.each(['41abc', '-12', 'abc'])('«%s» detiene el archivo y dice cuál fila', celda => {
-    expect(errores({ cost: celda })).toEqual(['validation.fila.costo'])
-    expect(errores({ price: celda })).toEqual(['validation.fila.precio'])
-  })
+  it.each(['41abc', '-12', 'abc', '1,500', '12,000', '12.345', '0.004', '100,000,000.00'])(
+    '«%s» detiene el archivo y dice cuál fila',
+    celda => {
+      expect(errores({ cost: celda })).toEqual(['validation.fila.costo'])
+      expect(errores({ price: celda })).toEqual(['validation.fila.precio'])
+    },
+  )
 
   it('un costo con puros espacios es una celda vacía', () => {
     expect(errores({ cost: '   ' })).toEqual([])
+  })
+
+  it.each(['1,500', '1.255', 'gratis'])('el precio «%s» de un modificador también detiene el archivo', celda => {
+    const extra = { modifier_groups: 'Leche:optional:false:0:1', modifiers: `Leche>Entera:0.00>Avena:${celda}` }
+    expect(errores(extra)).toEqual(['validation.fila.modificador'])
+  })
+
+  it('un modificador con precio claro o sin precio pasa, y se lee completo', () => {
+    const extra = { modifier_groups: 'Leche:optional:false:0:1', modifiers: 'Leche>Entera>Avena:$1,250.50' }
+    expect(errores(extra)).toEqual([])
+    expect(importar({ ...base, ...extra }).modifierGroups?.[0].modifiers).toEqual([
+      { name: 'Entera', price: 0 },
+      { name: 'Avena', price: 1250.5 },
+    ])
+  })
+})
+
+describe('la fila que se señala es la del archivo, aunque haya renglones vacíos', () => {
+  const t = ((k: string, d?: { fila?: number; otra?: number }) => [k, d?.fila, d?.otra].filter(Boolean).join(':')) as never
+  const leer = async (texto: string) => {
+    const { data, filas } = await parseRawCSV(new File([texto], 'm.csv'), t)
+    return validateCSV(remapData(data, adivinarMapeo(Object.keys(data[0]))), t, filas).errors
+  }
+
+  it('cuenta los renglones vacíos antes y después de los encabezados', async () => {
+    expect(await leer('name,sku,price,category,cost\n\nCafé,ABC,41abc,Bar,3\n\n\nTé,ABC,12,Bar,33zzz\n')).toEqual([
+      'validation.fila.precio:3',
+      'validation.fila.skuRepetido:6:3',
+      'validation.fila.costo:6',
+    ])
+    expect(await leer('\nname,sku,price,category\nCafé,ABC,41abc,Bar\n')).toEqual(['validation.fila.precio:3'])
+  })
+
+  it('una fila con columnas de más o con comillas sin cerrar también', async () => {
+    await expect(leer('name,sku,price,category\n\nCafé,ABC,12\n')).rejects.toThrow('validation.fila.columnas:3')
+    await expect(leer('name,sku,price,category\n\n"Café,ABC,12,Bar\n')).rejects.toThrow('validation.fila.ilegible:3')
   })
 })

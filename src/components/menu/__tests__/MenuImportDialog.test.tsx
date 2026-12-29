@@ -82,7 +82,7 @@ describe('MenuImportDialog — familias de punta a punta', () => {
   ]
   beforeEach(() => {
     importar.previewCSV.mockResolvedValue({ headers: HEADERS, data: filas })
-    importar.parseRawCSV.mockResolvedValue(filas)
+    importar.parseRawCSV.mockResolvedValue({ data: filas, filas: [] })
     menu.getMenuCategories.mockResolvedValue([])
     menu.getProducts.mockResolvedValue([])
     menu.getModifierGroups.mockResolvedValue([])
@@ -150,7 +150,7 @@ describe('MenuImportDialog — familias de punta a punta', () => {
       { name: 'Blusa', sku: 'B-1', price: '300', category: 'Ropa', type: 'Blusas', duration: '' },
     ]
     importar.previewCSV.mockResolvedValue({ headers: Object.keys(conTipos[0]), data: conTipos })
-    importar.parseRawCSV.mockResolvedValue(conTipos)
+    importar.parseRawCSV.mockResolvedValue({ data: conTipos, filas: [] })
     importar.importMenu.mockClear().mockResolvedValue({ success: true, message: 'ok' })
     await hastaVistaPrevia()
     expect(screen.getByText('tipos.agenda:tipos.APPOINTMENTS_SERVICE:1, tipos.CLASS:1')).toBeInTheDocument()
@@ -175,7 +175,7 @@ describe('MenuImportDialog — familias de punta a punta', () => {
   it('un archivo con existencias dice que ésas no se importan, y manda sus alérgenos (hz:274c81db:D1)', async () => {
     const conExistencias = [{ name: 'Latte', sku: 'LAT', price: '65', category: 'Bebidas', allergens: 'dairy', current_stock: '12' }]
     importar.previewCSV.mockResolvedValue({ headers: Object.keys(conExistencias[0]), data: conExistencias })
-    importar.parseRawCSV.mockResolvedValue(conExistencias)
+    importar.parseRawCSV.mockResolvedValue({ data: conExistencias, filas: [] })
     importar.importMenu.mockClear().mockResolvedValue({ success: true, message: 'ok' })
     await hastaVistaPrevia()
     expect(screen.getByText('preview.sinExistencias')).toBeInTheDocument()
@@ -184,5 +184,17 @@ describe('MenuImportDialog — familias de punta a punta', () => {
     expect(importar.importMenu.mock.calls[0][1][0].products).toEqual([
       { name: 'Latte', sku: 'LAT', price: 65, type: 'FOOD', allergens: ['dairy'] },
     ])
+  })
+
+  it('«Asignar Columnas» dice cuáles columnas del archivo no se importan (hz:274c81db:D1)', async () => {
+    const fila = { name: 'Latte', sku: 'LAT', price: '65', category: 'Bebidas', shipping_cost: '99', Existencias: '12' }
+    importar.previewCSV.mockResolvedValue({ headers: Object.keys(fila), data: [fila] })
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MenuImportDialog open onOpenChange={() => undefined} />
+      </QueryClientProvider>,
+    )
+    fireEvent.change(document.querySelector('#csv-upload')!, { target: { files: [new File(['x'], 'menu.csv')] } })
+    expect(await screen.findByText('mapping.sinAsignar:shipping_cost, Existencias')).toBeInTheDocument()
   })
 })

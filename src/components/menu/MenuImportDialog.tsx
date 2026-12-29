@@ -247,7 +247,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
       setRawHeaders(headers)
       setPreviewRows(data)
 
-      // Auto-guess mapping (exact key/label/alias first, then partial; one column per field)
+      // Auto-guess mapping (only known names; the rest is up to the person)
       setColumnMapping(adivinarMapeo(headers))
       setStep('mapping')
 
@@ -270,13 +270,13 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
     setIsValidating(true)
     try {
       // 1. Get all raw data
-      const rawData = await parseRawCSV(file, traducir)
+      const { data: rawData, filas } = await parseRawCSV(file, traducir)
 
       // 2. Remap data to our system fields
       const remappedData = remapData(rawData, columnMapping)
 
       // 3. Validate
-      const validation = validateCSV(remappedData, traducir)
+      const validation = validateCSV(remappedData, traducir, filas)
       setValidationErrors(validation.errors)
 
       // 4. Transform
@@ -404,6 +404,8 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
       setIsImporting(false)
     }
   }, [venueId, parsedData, importMode, toast, t, onOpenChange, queryClient, handleMasterCatalogError])
+
+  const sinAsignar = rawHeaders.filter(h => h && !Object.values(columnMapping).includes(h))
 
   // Calculate stats
   const totalProducts = parsedData.reduce((sum, cat) => sum + cat.products.length, 0)
@@ -559,7 +561,12 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
                <Alert className="bg-muted">
                 <AlertCircle className="h-4 w-4" />
                 <AlertDescription>
-                  {t('mapping.info', 'Review the mapping below. We tried to match your columns automatically.')}
+                  <p>{t('mapping.info')}</p>
+                  {sinAsignar.length > 0 && (
+                    <p className="mt-1 break-words" data-tour="menu-import-unassigned">
+                      {t('mapping.sinAsignar', { columnas: sinAsignar.join(', ') })}
+                    </p>
+                  )}
                 </AlertDescription>
               </Alert>
 

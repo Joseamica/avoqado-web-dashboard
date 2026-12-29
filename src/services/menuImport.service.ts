@@ -6,7 +6,7 @@ import Papa from 'papaparse'
 import { quitarEscapeCsv, textoSeguroCsv } from '@/utils/textoSeguroCsv'
 import { LEGACY_PRODUCT_TYPES, PRODUCT_TYPES_CANONICAL } from '@/lib/product-types'
 import type { ProductType } from '@/services/inventory.service'
-import { leerImporte, leerNumero } from '@/utils/leerNumero'
+import { decimalesDe, normalizarNumero } from '@/utils/leerNumero'
 
 /** Los tipos que guarda el server: los de hoy y los viejos. */
 type TipoDeProducto = ProductType | (typeof LEGACY_PRODUCT_TYPES)[number]
@@ -29,8 +29,20 @@ const duracionDeLaFila = (row: { type?: string; duration?: string }): string =>
   CON_DURACION.includes(tipoDeLaFila(row.type) ?? '') ? (row.duration?.trim() ?? '') : ''
 
 type Traductor = (clave: string, datos?: Record<string, unknown>) => string
+/**
+ * En qué fila del archivo está cada renglón con datos. Papa quita los vacíos antes de contar, y la fila que se señalaba era otra. Se lee
+ * con el separador que ya se usó, para que las dos lecturas partan igual.
+ */
+const filasConDatos = (file: File, delimiter: string): Promise<number[]> =>
+  new Promise((resolve, reject) => {
+    Papa.parse<string[]>(file, {
+      delimiter,
+      complete: ({ data }) => resolve(data.flatMap((celdas, i) => (celdas.length === 1 && !celdas[0] ? [] : [i + 1])).slice(1)),
+      error: reject,
+    })
+  })
 /** Por qué no se pudo leer el archivo, en el idioma del panel. */
-const errorDeLectura = (errores: Papa.ParseError[], t: Traductor) =>
+const errorDeLectura = (errores: Papa.ParseError[], t: Traductor, filas: number[]) =>
   new Error(
     errores
       .slice(0, 5)
@@ -39,7 +51,7 @@ const errorDeLectura = (errores: Papa.ParseError[], t: Traductor) =>
           ? t('validation.ilegible')
           : // Papa cuenta el encabezado en los errores de comillas, y en los de columnas no.
             e.type === 'FieldMismatch'
-            ? t('validation.fila.columnas', { fila: e.row + 2 })
+            ? t('validation.fila.columnas', { fila: filas[e.row] ?? e.row + 2 })
             : t('validation.fila.ilegible', { fila: e.row + 1 }),
       )
       .join(' '),
@@ -198,7 +210,7 @@ export function previewCSV(file: File, t: Traductor): Promise<{ headers: string[
       transformHeader: (header: string) => header.trim(),
       complete: results => {
         if (results.errors.length > 0) {
-          reject(errorDeLectura(results.errors, t))
+          filasConDatos(file, results.meta.delimiter).then(filas => reject(errorDeLectura(results.errors, t, filas)), reject)
           return
         }
         if (!results.meta.fields) {
@@ -215,20 +227,19 @@ export function previewCSV(file: File, t: Traductor): Promise<{ headers: string[
 }
 
 /**
- * Full parse of raw CSV data
+ * Full parse of raw CSV data. `filas[i]` es la fila del archivo donde está `data[i]`.
  */
-export function parseRawCSV(file: File, t: Traductor): Promise<any[]> {
+export function parseRawCSV(file: File, t: Traductor): Promise<{ data: any[]; filas: number[] }> {
   return new Promise((resolve, reject) => {
     Papa.parse(file, {
       header: true,
       skipEmptyLines: true,
       transformHeader: (header: string) => header.trim(),
       complete: results => {
-        if (results.errors.length > 0) {
-          reject(errorDeLectura(results.errors, t))
-          return
-        }
-        resolve(results.data)
+        filasConDatos(file, results.meta.delimiter).then(filas => {
+          if (results.errors.length > 0) reject(errorDeLectura(results.errors, t, filas))
+          else resolve({ data: results.data, filas })
+        }, reject)
       },
       error: () => {
         reject(new Error(t('validation.ilegible')))
@@ -237,8 +248,15 @@ export function parseRawCSV(file: File, t: Traductor): Promise<any[]> {
   })
 }
 
-/** Precio o costo de una celda, completo o `null`: `parseFloat('1,234.56')` daba 1 sin avisar (hz:274c81db:D1). */
-const dineroDeLaCelda = (celda: string) => leerImporte(celda) ?? leerNumero(celda)
+/**
+ * El dinero de una celda, o `null` si no se lee con seguridad; entonces el archivo se detiene y dice la fila. El archivo no adivina
+ * (founder, 29-dic, hz:274c81db:D1): «12,000» puede ser 12 o doce mil. Tampoco lo que la base guardaría distinto: más de dos decimales o
+ * más de 99,999,999.99.
+ */
+const dineroDeLaCelda = (celda: string): number | null => {
+  const t = normalizarNumero(celda)
+  return t === null || decimalesDe(t) > 2 || Number(t) > 99999999.99 ? null : Number(t)
+}
 
 export const SYSTEM_FIELDS = [
   { key: 'name', label: 'Product Name', required: true, description: 'The name of the item' },
@@ -263,10 +281,17 @@ export const SYSTEM_FIELDS = [
   { key: 'option3Value', label: 'Option 3 Value', required: false, description: 'Third option value' },
 ] as const
 
-/** Los encabezados de familia de la plantilla en español, de Shopify («Option1 Name») y de Square («Option Name 1»). */
+/** Otros nombres conocidos de cada columna: en español, de Shopify («Option1 Name») y de Square («Option Name 1»). */
 const ALIAS: Partial<Record<(typeof SYSTEM_FIELDS)[number]['key'], string[]>> = {
+  name: ['nombre', 'nombre del producto', 'item name'],
+  sku: ['variant sku'],
+  price: ['precio', 'variant price'],
+  category: ['categoria', 'product category'],
+  description: ['descripcion'],
+  type: ['tipo'],
+  modifier_groups: ['grupos de modificadores'],
+  modifiers: ['modificadores'],
   family: ['familia'],
-  // «Cost per item» de Shopify y «Default Unit Cost» de Square: por nombre, para que «shipping_cost» no les gane.
   cost: ['costo', 'cost per item', 'default unit cost'],
   tags: ['etiquetas'],
   allergens: ['alergenos'],
@@ -280,18 +305,18 @@ const ALIAS: Partial<Record<(typeof SYSTEM_FIELDS)[number]['key'], string[]>> = 
     ]),
   ),
 }
-/** Campos que sólo se adivinan por nombre exacto, nunca por parecido. */
-const SOLO_NOMBRE_EXACTO = new Set<string>(['brand', 'duration', 'tags', 'allergens'])
 const normal = (s: string) =>
   s
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[_\s]+/g, ' ')
     .trim()
     .toLowerCase()
 
 /**
- * Adivina qué columna del CSV va a cada campo: primero por nombre exacto (clave, etiqueta o alias), luego por parecido. Una columna se
- * asigna a un solo campo: sin esto, «Option1 Name» de Shopify también se volvía el nombre del producto.
+ * Qué columna del CSV va a cada campo, sólo por un nombre que conocemos (clave, etiqueta o alias). Por parecido, nunca (founder, 29-dic,
+ * hz:274c81db:D1): «shipping_cost» se volvía el costo del producto. Lo demás lo elige la persona en «Asignar Columnas». Una columna se
+ * asigna a un solo campo.
  */
 export function adivinarMapeo(headers: string[]): Record<string, string> {
   const mapeo: Record<string, string> = {}
@@ -313,13 +338,6 @@ export function adivinarMapeo(headers: string[]): Record<string, string> {
       }
     }
   }
-  for (const f of SYSTEM_FIELDS)
-    // La marca sólo por nombre exacto: un encabezado parecido («brand_notes») se elige a mano (Codex D18 #7).
-    if (!mapeo[f.key] && !SOLO_NOMBRE_EXACTO.has(f.key))
-      tomar(
-        f.key,
-        headers.find(h => !usadas.has(h) && h.toLowerCase().includes(f.key.toLowerCase())),
-      )
   return mapeo
 }
 
@@ -356,9 +374,9 @@ export function remapData(rawData: any[], mapping: Record<string, string>): Adva
 }
 
 /**
- * Validate CSV structure
+ * Validate CSV structure. `filas`: la fila del archivo de cada renglón (`parseRawCSV`).
  */
-export function validateCSV(data: AdvancedCSVRow[], t: Traductor): { valid: boolean; errors: string[] } {
+export function validateCSV(data: AdvancedCSVRow[], t: Traductor, filas: number[] = []): { valid: boolean; errors: string[] } {
   const errors: string[] = []
 
   // Required fields for all templates
@@ -368,7 +386,7 @@ export function validateCSV(data: AdvancedCSVRow[], t: Traductor): { valid: bool
   const skuMap = new Map<string, number>()
 
   data.forEach((row, index) => {
-    const rowNum = index + 2 // +2 because index starts at 0 and we skip header
+    const rowNum = filas[index] ?? index + 2 // +2 because index starts at 0 and we skip header
 
     // Check required fields
     requiredFields.forEach(field => {
@@ -396,6 +414,12 @@ export function validateCSV(data: AdvancedCSVRow[], t: Traductor): { valid: bool
     if (row.cost?.trim() && dineroDeLaCelda(row.cost) === null) {
       errors.push(t('validation.fila.costo', { fila: rowNum, valor: row.cost }))
     }
+
+    // El precio de cada modificador, igual; sin precio vale 0
+    if (row.modifier_groups && row.modifiers)
+      for (const { nombre, precio } of row.modifiers.split('|').flatMap(modificadoresDelGrupo))
+        if (precio && dineroDeLaCelda(precio) === null)
+          errors.push(t('validation.fila.modificador', { fila: rowNum, nombre, valor: precio }))
 
     // Minutos enteros, como los pide el server (1 a 1440): una mala rechazaría el archivo entero sin decir cuál.
     const duracion = duracionDeLaFila(row)
@@ -439,21 +463,31 @@ export function resumenDeTipos(data: AdvancedCSVRow[]) {
   return { seAgendan, citasSinDuracion, desconocidos: { total: desconocidos, nombres: [...nombres] } }
 }
 
-/** ¿El archivo trae existencias? No se importan (`SYSTEM_FIELDS` no las lee) y la vista previa lo dice (hz:274c81db:D1). */
+/**
+ * ¿El archivo trae las existencias de nuestra plantilla? No se importan (`SYSTEM_FIELDS` no las lee) y la vista previa lo dice
+ * (hz:274c81db:D1). Las columnas de otro sistema salen en «Asignar Columnas», con las que no se importan.
+ */
 export const traeExistencias = (rawData: Array<Record<string, string>>) =>
-  rawData.some(row =>
-    Object.entries(row).some(([h, celda]) => /^(current|min)[ _]stock$/.test(normal(h)) && !!celda?.trim()),
-  )
+  rawData.some(row => Object.entries(row).some(([h, celda]) => /^(current|min) stock$/.test(normal(h)) && !!celda?.trim()))
 
-/** «a| b|» → ['a', 'b']. Celda vacía = `undefined` (no se toca); «ninguno» = `[]` (se quitan): el panel no tiene otra pantalla para eso. */
+/** «a| b|» → ['a', 'b']. Celda vacía = `undefined`: no se toca. Quitarlas todas se hace en la ficha del producto. */
 const lista = (celda = ''): string[] | undefined => {
-  if (/^(ningun[oa]s?|none)$/.test(normal(celda))) return []
   const valores = celda
     .split('|')
     .map(v => v.trim())
     .filter(Boolean)
   return valores.length ? valores : undefined
 }
+
+/** Los modificadores de un grupo: «Size>Small:0.00>Medium:2.00» (el primero es el nombre del grupo). */
+const modificadoresDelGrupo = (grupo: string) =>
+  grupo
+    .split('>')
+    .slice(1)
+    .map(mod => {
+      const [nombre, precio = ''] = mod.split(':')
+      return { nombre: nombre.trim(), precio: precio.trim() }
+    })
 
 /**
  * Parse modifier groups from Advanced CSV format
@@ -468,18 +502,10 @@ function parseModifierGroups(modifierGroupsStr: string, modifiersStr: string): P
   return groups.map((groupStr, index) => {
     const [name, requiredStr, allowMultipleStr, minStr, maxStr] = groupStr.split(':')
 
-    // Parse modifiers for this group
-    // Format: "Size>Small:0.00>Medium:2.00>Large:4.00"
-    const groupModifiersStr = modifiersByGroup[index] || ''
-    const [, ...modifierParts] = groupModifiersStr.split('>') // Skip group name, we already have it
-
-    const modifiers: ParsedModifier[] = modifierParts.map(modStr => {
-      const [modName, priceStr] = modStr.split(':')
-      return {
-        name: modName.trim(),
-        price: parseFloat(priceStr) || 0,
-      }
-    })
+    const modifiers: ParsedModifier[] = modificadoresDelGrupo(modifiersByGroup[index] ?? '').map(({ nombre, precio }) => ({
+      name: nombre,
+      price: dineroDeLaCelda(precio) ?? 0,
+    }))
 
     return {
       name: name.trim(),

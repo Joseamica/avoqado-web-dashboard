@@ -37,7 +37,8 @@
   "mapping": {
     "title": "Asignar Columnas",
     "description": "Confirma que las columnas de tu CSV coincidan con los campos requeridos.",
-    "info": "Revisa la asignación a continuación. Intentamos emparejar tus columnas automáticamente.",
+    "info": "Asignamos las columnas que reconocemos por su nombre. Revísalas y elige las que falten.",
+    "sinAsignar": "Estas columnas de tu archivo no se van a importar: {{columnas}}",
     "systemField": "Campo Avoqado",
     "csvColumn": "Columna CSV",
     "preview": "Valores de Muestra",
@@ -54,8 +55,8 @@
       "duration": { "label": "Duración", "description": "Minutos que dura la cita o la clase. Vacía = no se cambia" },
       "cost": { "label": "Costo", "description": "Costo del artículo. Vacío = no se cambia" },
       "brand": { "label": "Marca", "description": "Marca del producto, por ejemplo Sabritas (no el proveedor). Vacía = no se cambia" },
-      "tags": { "label": "Etiquetas", "description": "Etiquetas separadas por una barra (|). Vacía = no se cambian; «ninguna» = se quitan" },
-      "allergens": { "label": "Alérgenos", "description": "Alérgenos separados por una barra (|). Vacía = no se cambian; «ninguno» = se quitan" },
+      "tags": { "label": "Etiquetas", "description": "Etiquetas separadas por una barra (|). Vacía = no se cambian; para quitarlas, abre el producto" },
+      "allergens": { "label": "Alérgenos", "description": "Alérgenos separados por una barra (|). Vacía = no se cambian; para quitarlos, abre el producto" },
       "modifier_groups": { "label": "Grupos de Modificadores", "description": "Configuración de grupos de modificadores" },
       "modifiers": { "label": "Modificadores", "description": "Configuración de modificadores individuales" },
       "family": {
@@ -102,8 +103,9 @@
       "ilegible": "Fila {{fila}}: no se pudo leer; revisa que las comillas estén cerradas.",
       "falta": "Fila {{fila}}: falta «{{campo}}»",
       "skuRepetido": "Fila {{fila}}: el SKU «{{sku}}» está repetido (ya está en la fila {{otra}})",
-      "precio": "Fila {{fila}}: el precio «{{valor}}» no es un número",
-      "costo": "Fila {{fila}}: el costo «{{valor}}» no es un número",
+      "precio": "Fila {{fila}}: no podemos leer el precio «{{valor}}». Escríbelo sin comas y con dos decimales como máximo, por ejemplo 1250.50",
+      "costo": "Fila {{fila}}: no podemos leer el costo «{{valor}}». Escríbelo sin comas y con dos decimales como máximo, por ejemplo 1250.50",
+      "modificador": "Fila {{fila}}: no podemos leer el precio «{{valor}}» del modificador «{{nombre}}». Escríbelo sin comas y con dos decimales como máximo, por ejemplo 12.50",
       "existencia": "Fila {{fila}}: la existencia «{{valor}}» no es un número",
       "minimo": "Fila {{fila}}: la existencia mínima «{{valor}}» no es un número",
       "duracion": "Fila {{fila}}: la duración «{{valor}}» debe ser un número entero de minutos, de 1 a 1440"
