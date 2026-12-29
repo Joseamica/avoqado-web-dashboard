@@ -58,7 +58,9 @@ import {
 import { VariantNotice } from '@/features/product-variants/components/VariantNotice'
 import { sinCamposDelPadre } from '@/features/product-variants/families'
 import { MarcaDelProductoField } from './components/MarcaDelProductoField'
+import { ListaDeTextosField } from './components/ListaDeTextosField'
 import { limpiarMarca, marcasKey } from './marcaDelProducto'
+import { deriveBusinessCategory } from '@/config/sector-terminology'
 import { codigoDelError } from '@/features/product-variants/errors'
 import { useInvalidarCatalogo } from '@/features/product-variants/hooks'
 import { VenderEnCanales } from '@/pages/Delivery/components/VenderEnCanales'
@@ -127,6 +129,11 @@ export default function ProductId() {
   const { data, isLoading, dataUpdatedAt } = productQuery
   // Una variante (talla/color): nombre, descripción, categoría, tipo, foto, IVA y extras son del padre — se ven, no se editan ni se mandan.
   const esVariante = !!data?.productGroupId
+  // «Alérgenos» en giros de comida; en los demás, sólo si el producto es de comida o ya trae alguno (para poder quitarlo).
+  const conAlergenos =
+    deriveBusinessCategory(venue?.type) === 'FOOD_SERVICE' ||
+    ['FOOD_AND_BEV', 'FOOD', 'BEVERAGE', 'ALCOHOL'].includes(data?.type) ||
+    !!data?.allergens?.length
 
   // Traemos las categorías disponibles para el selector
   const categoriesQuery = useQuery({
@@ -206,6 +213,9 @@ export default function ProductId() {
         // Marca (hz:5fad4f26:D18): sólo si cambió; quien no usa marcas manda lo mismo que antes. `null` = quitarla.
         ...(limpiarMarca(formValues.brand) !== (data?.brand ?? null) ? { brand: limpiarMarca(formValues.brand) } : {}),
       }
+      // Alérgenos y etiquetas (hz:2cf27d4c:D1): sólo la lista que cambió, completa; vacía = se quitan todos.
+      for (const lista of ['allergens', 'tags'] as const)
+        if (JSON.stringify(formValues[lista] ?? []) !== JSON.stringify(data?.[lista] ?? [])) payload[lista] = formValues[lista]
 
       // El costo por cantidad viaja si cambió. hz:7dc9092c:D19: al cambiar la forma de venta se pide de nuevo (pieza ↔ kilo), y
       // hz:fadcb147:D29: entonces viaja SIEMPRE, aunque sea el mismo número (sin él, el SERVIDOR vacía el costo viejo).
@@ -319,6 +329,8 @@ export default function ProductId() {
       name: '',
       description: '',
       brand: '',
+      allergens: [] as string[],
+      tags: [] as string[],
       price: '',
       type: 'REGULAR',
       imageUrl: '',
@@ -457,6 +469,8 @@ export default function ProductId() {
       name: data.name || '',
       description: data.description || '',
       brand: data.brand || '',
+      allergens: data.allergens ?? [],
+      tags: data.tags ?? [],
       price: (data.price ?? '').toString(),
       type: data.type || 'REGULAR',
       imageUrl: data.imageUrl || '',
@@ -732,6 +746,29 @@ export default function ProductId() {
                     </FormItem>
                   )}
                 />
+
+                {/* Alérgenos y etiquetas (hz:2cf27d4c:D1): son de cada producto, también de cada variante. */}
+                {(['allergens', 'tags'] as const).map(lista => {
+                  if (lista === 'allergens' && !conAlergenos) return null
+                  return (
+                    <FormField
+                      key={lista}
+                      control={form.control}
+                      name={lista}
+                      render={({ field }) => (
+                        <FormItem>
+                          <ListaDeTextosField
+                            label={t(`products.${lista}.label`)}
+                            help={t(`products.${lista}.help`)}
+                            placeholder={t(`products.${lista}.placeholder`)}
+                            value={field.value ?? []}
+                            onChange={valores => form.setValue(lista, valores, { shouldDirty: true })}
+                          />
+                        </FormItem>
+                      )}
+                    />
+                  )
+                })}
 
                 <FormField
                   control={form.control}

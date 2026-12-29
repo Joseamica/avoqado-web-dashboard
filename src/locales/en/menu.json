@@ -711,6 +711,19 @@
       "loading": "Loading brands…",
       "loadError": "We couldn't load this business's brands. You can type one: if it already exists, the existing one is used when saving.",
       "tooLong": "The brand can't be longer than {{max}} characters."
+    },
+    "allergens": {
+      "label": "Allergens",
+      "help": "For now they only show here and in the menu file: not at the register, on the receipt or in your online store.",
+      "placeholder": "Type one and press Enter"
+    },
+    "tags": {
+      "label": "Tags",
+      "help": "For your own records. Your customers do not see them.",
+      "placeholder": "Type one and press Enter"
+    },
+    "listas": {
+      "quitar": "Remove “{{valor}}”"
     }
   },
   "createMenu": {
