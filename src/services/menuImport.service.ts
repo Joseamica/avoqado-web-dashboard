@@ -36,7 +36,10 @@ const errorDeLectura = (errores: Papa.ParseError[], t: Traductor) =>
       .map(e =>
         e.row === undefined
           ? t('validation.ilegible')
-          : t(e.type === 'FieldMismatch' ? 'validation.fila.columnas' : 'validation.fila.ilegible', { fila: e.row + 2 }),
+          : // Papa cuenta el encabezado en los errores de comillas, y en los de columnas no.
+            e.type === 'FieldMismatch'
+            ? t('validation.fila.columnas', { fila: e.row + 2 })
+            : t('validation.fila.ilegible', { fila: e.row + 1 }),
       )
       .join(' '),
   )

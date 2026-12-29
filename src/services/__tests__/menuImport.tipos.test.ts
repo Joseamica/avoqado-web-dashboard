@@ -106,6 +106,11 @@ describe('un archivo que no se puede leer', () => {
     await expect(parseRawCSV(archivo, t)).rejects.toThrow('validation.fila.columnas:3')
     await expect(previewCSV(archivo, t)).rejects.toThrow('validation.fila.columnas:3')
   })
+
+  it('con comillas sin cerrar señala esa fila, no la siguiente (Codex r2 #4)', async () => {
+    const archivo = new File(['name,sku,price\nCorte,C-1,"350'], 'menu.csv')
+    await expect(parseRawCSV(archivo, t)).rejects.toThrow(/^validation\.fila\.ilegible:2$/)
+  })
 })
 
 describe('transformCSVData — tipo', () => {
