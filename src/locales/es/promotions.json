@@ -139,7 +139,7 @@
         "valuePositive": "El valor debe ser positivo",
         "scopeRequired": "El alcance del descuento es requerido",
         "customerGroupRequired": "Selecciona un grupo de clientes.",
-        "bogoRequired": "La configuración BOGO es requerida para el alcance de cantidad",
+        "bogoRequired": "Completa los datos de «Compra X, lleva Y»",
         "timeRangeInvalid": "La hora de fin debe ser posterior a la hora de inicio",
         "bothTimes": "Pon las dos horas, o deja las dos vacías.",
         "maxDiscountPositive": "Escribe más de $0, o déjalo vacío si no tiene límite."
@@ -165,8 +165,8 @@
         "MODIFIER_GROUP_DESC": "Aplicar a todos los modificadores de los grupos seleccionados",
         "CUSTOMER_GROUP": "Grupo de Clientes",
         "CUSTOMER_GROUP_DESC": "Disponible para grupos de clientes específicos",
-        "QUANTITY": "BOGO",
-        "QUANTITY_DESC": "Ofertas de Compra X, Lleva Y"
+        "QUANTITY": "Compra X, lleva Y",
+        "QUANTITY_DESC": "2x1, 3x2 y promociones parecidas"
       },
       "days": {
         "0": "Dom",
@@ -219,7 +219,7 @@
     },
     "bogo": {
       "title": "Configuración Compra Uno Lleva Uno",
-      "description": "Configura los detalles de la oferta BOGO",
+      "description": "Configura los detalles de la oferta «Compra X, lleva Y»",
       "buyQuantity": "Cantidad a Comprar",
       "buyQuantityDesc": "Número de productos que el cliente debe comprar",
       "getQuantity": "Cantidad a Recibir",
@@ -318,13 +318,13 @@
           "order": "Aplica al monto total de la orden",
           "item": "Solo aplica a productos específicos que selecciones",
           "category": "Aplica a todos los productos en las categorías seleccionadas",
-          "quantity": "Ofertas de Compra X Lleva Y (BOGO)"
+          "quantity": "2x1, 3x2 y promociones parecidas"
         },
         "targetItems": "Deja vacío para aplicar a todos los productos",
         "targetCategories": "Selecciona categorías para aplicar el descuento",
         "customerGroup": "Solo clientes en este grupo pueden usar el descuento",
         "bogo": {
-          "title": "Cómo Funciona BOGO",
+          "title": "Cómo Funciona Compra X, Lleva Y",
           "description": "El cliente compra una cantidad específica y recibe productos adicionales con descuento",
           "example": "Ejemplo:",
           "exampleText": "Compra 2 pizzas, llévate 1 pizza GRATIS (100% de descuento)"
