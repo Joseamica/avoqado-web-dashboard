@@ -33,22 +33,27 @@ export function useSalesRetention(period: string, options?: { enabled?: boolean 
  * Alta/actualización de la retención del periodo. Vuelve a pedir ISR e IVA en flujo (ambos la restan). `alTerminar` se llama aunque la tarjeta ya
  * no esté: quien salió mientras se guardaba también se entera de que no se guardó.
  */
-export function useSetSalesRetention(alTerminar: (seGuardo: boolean) => void) {
+export function useSetSalesRetention(period: string, alTerminar: (seGuardo: boolean) => void) {
   const { venueId } = useCurrentVenue()
   const qc = useQueryClient()
-  const mutationKey = ['guardarRetencion', venueId]
+  const mutationKey = ['guardarRetencion', venueId, period]
 
   const mutation = useMutation({
     mutationKey,
-    mutationFn: (input: SetSalesRetentionInput) => setSalesRetention(venueId!, input),
+    mutationFn: (input: Omit<SetSalesRetentionInput, 'period'>) => setSalesRetention(venueId!, { period, ...input }),
     // También si falla: se pudo perder sólo la respuesta.
-    onSettled: (guardada, error, { period }) => {
+    onSettled: (guardada, error) => {
       marcarViejas(qc, { queryKey: salesRetentionKeys.all }, { queryKey: isrKeys.all }, { queryKey: ivaCashflowKeys.all })
       // Lo que contestó el SERVIDOR ya es la lectura nueva: la tarjeta no se espera a pedirla. Después de marcar, que cancela la que venía en camino.
       if (guardada) qc.setQueryData(salesRetentionKeys.byPeriod(venueId, period), guardada)
       alTerminar(!error)
     },
   })
-  // Cuenta también el guardado de la tarjeta de la que salió: al regresar es otra, y editaría sobre lo de antes.
-  return { ...mutation, isPending: useIsMutating({ mutationKey }) > 0 }
+  return {
+    ...mutation,
+    // Cuenta también el guardado de la tarjeta de la que salió: al regresar es otra, y editaría sobre lo de antes.
+    isPending: useIsMutating({ mutationKey }) > 0,
+    // El botón se apaga un instante después del clic: el segundo de un doble clic no sale.
+    mutate: (...envio: Parameters<typeof mutation.mutate>) => void (qc.isMutating({ mutationKey }) || mutation.mutate(...envio)),
+  }
 }

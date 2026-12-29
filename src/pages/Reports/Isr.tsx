@@ -63,13 +63,15 @@ const enCentavos = (v: string) => Math.round((parsePesos(v) ?? 0) * 100)
  * En pesos en la UI; se envía en centavos. Reduce el ISR a pagar y el IVA en flujo. Requiere accounting:manage.
  */
 export function RetencionCard({ period, enabled, sociedad }: { period: string; enabled: boolean; sociedad?: boolean }) {
-  const { t } = useTranslation('reports')
+  const { t, i18n } = useTranslation('reports')
   const { toast } = useToast()
   const query = useSalesRetention(period, { enabled })
-  const mutation = useSetSalesRetention(seGuardo => {
-    if (!seGuardo) return void toast({ title: t('isr.retencion.saveError'), variant: 'destructive' })
+  // El aviso dice de qué mes: puede llegar cuando ya se abrió otro.
+  const mes = nombreDelMes(period, i18n.language)
+  const mutation = useSetSalesRetention(period, seGuardo => {
+    if (!seGuardo) return void toast({ title: t('isr.retencion.saveError', { mes }), variant: 'destructive' })
     setTocado({})
-    toast({ title: t('isr.retencion.saved') })
+    toast({ title: t('isr.retencion.saved', { mes }) })
   })
   // Sólo lo que la persona tocó: es lo único que se manda, y el SERVIDOR conserva lo demás. Así una lectura de antes no borra lo que otra
   // sucursal del mismo RFC acaba de guardar.
@@ -79,7 +81,6 @@ export function RetencionCard({ period, enabled, sociedad }: { period: string; e
   const onSave = () => {
     const { isr, iva, note } = tocado
     mutation.mutate({
-      period,
       ...(isr !== undefined && { isrRetenidoCents: enCentavos(isr) }),
       ...(iva !== undefined && { ivaRetenidoCents: enCentavos(iva) }),
       ...(note !== undefined && { note: note.trim() || null }),

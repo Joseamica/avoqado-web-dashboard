@@ -1615,8 +1615,8 @@
       "notePlaceholder": "E.g. withholding from Client Inc. per CFDI…",
       "save": "Save withholding",
       "saving": "Saving…",
-      "saved": "Withholding saved",
-      "saveError": "Could not save the withholding",
+      "saved": "{{mes}} withholding saved",
+      "saveError": "Could not save the {{mes}} withholding",
       "captured": "Captured for this period.",
       "notCaptured": "Not captured yet for this period."
     },

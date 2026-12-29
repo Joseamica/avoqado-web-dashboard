@@ -6,7 +6,9 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { getSalesRetention, setSalesRetention } from '@/services/fiscal/salesRetention.service'
 import { RetencionCard } from './Isr'
 
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k, i18n: { language: 'es' } }) }))
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (k: string, o?: { mes?: string }) => (o?.mes ? `${k} ${o.mes}` : k), i18n: { language: 'es' } }),
+}))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
 const avisos = vi.hoisted(() => [] as { title: string }[])
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: (a: { title: string }) => void avisos.push(a) }) }))
@@ -32,10 +34,10 @@ const lectura = (isr: number, iva: number, note: string | null = null) => ({
 
 let cliente: QueryClient
 let llega: (d: unknown) => Promise<void>
-const abrir = () =>
+const abrir = (period = '2026-12') =>
   render(
     <QueryClientProvider client={cliente}>
-      <RetencionCard period="2026-12" enabled />
+      <RetencionCard period={period} enabled />
     </QueryClientProvider>,
   )
 beforeEach(() => {
@@ -114,5 +116,28 @@ it('🔴 si sale y regresa mientras se guarda y el SERVIDOR lo rechaza, se le di
   pantalla.unmount()
   abrir()
   await act(async () => rechaza(new Error('400')))
-  await waitFor(() => expect(avisos).toEqual([expect.objectContaining({ title: 'isr.retencion.saveError' })]))
+  await waitFor(() => expect(avisos).toEqual([expect.objectContaining({ title: 'isr.retencion.saveError diciembre de 2026' })]))
+})
+
+it('🔴 doble clic en «Guardar»: un solo envío y un solo aviso, que dice de qué mes es', async () => {
+  abrir()
+  await llega(lectura(0, 0))
+  escribe('iva', '80')
+  await waitFor(() => expect(screen.getByRole('button', { name: 'isr.retencion.save' })).toBeEnabled())
+  const boton = screen.getByRole('button', { name: 'isr.retencion.save' })
+  await act(async () => (fireEvent.click(boton), void fireEvent.click(boton)))
+  expect(setSalesRetention).toHaveBeenCalledTimes(1)
+  await waitFor(() => expect(avisos).toEqual([{ title: 'isr.retencion.saved diciembre de 2026' }]))
+})
+
+it('🔴 mientras se guarda un mes, el que se abre no dice «Guardando…»', async () => {
+  vi.mocked(setSalesRetention).mockImplementation(() => new Promise(() => {}) as never)
+  const noviembre = abrir('2026-11')
+  await llega(lectura(0, 0))
+  escribe('iva', '125')
+  await guarda()
+  noviembre.unmount()
+  abrir('2026-12')
+  await llega(lectura(0, 0))
+  await waitFor(() => expect(screen.getByRole('button', { name: 'isr.retencion.save' })).toBeEnabled())
 })

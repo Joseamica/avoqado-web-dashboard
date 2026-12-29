@@ -32,6 +32,10 @@ export function useSetFiscalLoss(alTerminar: (seGuardo: boolean) => void) {
       alTerminar(!error)
     },
   })
-  // Cuenta también el guardado de la tarjeta de la que salió.
-  return { ...mutation, isPending: useIsMutating({ mutationKey }) > 0 }
+  // Cuenta también el guardado de la tarjeta de la que salió, y el segundo clic de un doble clic no sale.
+  return {
+    ...mutation,
+    isPending: useIsMutating({ mutationKey }) > 0,
+    mutate: (...envio: Parameters<typeof mutation.mutate>) => void (qc.isMutating({ mutationKey }) || mutation.mutate(...envio)),
+  }
 }

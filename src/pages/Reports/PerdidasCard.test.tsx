@@ -76,3 +76,18 @@ it('🔴 si sale y regresa mientras se guarda y el SERVIDOR lo rechaza, se le di
   await act(async () => rechaza(new Error('400')))
   await waitFor(() => expect(avisos).toEqual([expect.objectContaining({ title: 'isr.perdidas.saveError' })]))
 })
+
+it('🔴 doble clic en «Guardar»: un solo envío y un solo aviso', async () => {
+  vi.mocked(getFiscalLoss).mockResolvedValue(saldo(0) as never)
+  vi.mocked(setFiscalLoss).mockResolvedValue(saldo(50_000_00) as never)
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <PerdidasCard enabled />
+    </QueryClientProvider>,
+  )
+  await waitFor(() => expect(campo('saldoLabel')).toBeEnabled())
+  const boton = screen.getByRole('button', { name: 'isr.perdidas.save' })
+  await act(async () => (fireEvent.click(boton), void fireEvent.click(boton)))
+  expect(setFiscalLoss).toHaveBeenCalledTimes(1)
+  await waitFor(() => expect(avisos).toEqual([{ title: 'isr.perdidas.saved' }]))
+})
