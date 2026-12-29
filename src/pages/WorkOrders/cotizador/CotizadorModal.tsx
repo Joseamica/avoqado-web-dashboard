@@ -40,7 +40,9 @@ import {
 import type { AjustesVista, FichaVista, FotoSubida, TasaDeEncargo } from '@/types/workOrder'
 import { Currency } from '@/utils/currency'
 import { useVenueDateTime, zonaValida } from '@/utils/datetime'
+import { leerImporte } from '@/utils/leerNumero'
 import {
+  conPreciosFijos,
   escritoDe,
   esLoMismo,
   estaVacia,
@@ -60,6 +62,8 @@ const TASAS: TasaDeEncargo[] = ['IVA_16', 'IVA_8', 'IVA_0', 'EXENTO']
 
 /** Lo que sigue a guardar. */
 type Despues = 'nada' | 'mandar' | 'aprobar'
+/** En qué va un guardado. `hecho`: el SERVIDOR ya hizo todo lo que se pidió. */
+type Fase = 'guardar' | 'foto' | 'fotosElegidas' | 'despues' | 'hecho'
 interface Props {
   venueId: string
   /** `null`: un encargo nuevo. */
@@ -79,6 +83,7 @@ class Cambio extends Error {
 /** La persona se fue a media operación: lo que ya salió se queda; lo que faltaba no sale. */
 class SeFue extends Error {}
 
+const preparando = (e: Escrito) => e.pieces.some(p => p.photos.some(f => f.estado === 'preparando'))
 const codigoDe = (e: unknown) => (e as { response?: { data?: { code?: string } } }).response?.data?.code
 /** Pudo entrar. Con otra persona en el navegador se sabe que no. */
 const quienSabe = (e: unknown) => !(e instanceof Cambio) && sinRespuestaClara(e) && !cambioLaCuenta(e)
@@ -151,7 +156,8 @@ function Formulario({ venueId, ficha, ajustes, onClose, onGuardada }: Omit<Props
   /** Lo que se está esperando, en llano. */
   const [paso, setPaso] = useState<string | null>(null)
   const [clienteOcupado, setClienteOcupado] = useState(false)
-  const [problema, setProblema] = useState<{ titulo: string; detalle?: string; ver?: FichaVista } | null>(null)
+  /** `quedo`: no es un problema; se guardó, y lo que sigue lo toca la persona. */
+  const [problema, setProblema] = useState<{ titulo: string; detalle?: string; ver?: FichaVista; quedo?: boolean } | null>(null)
   const [terminado, setTerminado] = useState<{ ficha: FichaVista; siguiente?: 'mandar' } | null>(null)
   const [preguntaSalir, setPreguntaSalir] = useState(false)
   // Aparte de si la ventana está abierta: se sigue leyendo mientras se desvanece.
@@ -167,18 +173,20 @@ function Formulario({ venueId, ficha, ajustes, onClose, onGuardada }: Omit<Props
   }, [])
   // Dos toques en el mismo instante llegan antes de que la pantalla apague los botones.
   const ocupado = useRef(false)
-  const ultima = useRef<Despues>('nada')
+  /** Lo que se pidió cuando una foto no se subió, y cómo estaba todo: «Reintentar» sólo lo retoma completo si sigue igual. */
+  const pendiente = useRef<{ despues: Despues; soloGuarda: boolean; como: string } | null>(null)
 
-  // Sin permiso al abrir, un encargo guardado puede traer costos que aquí no se ven: mandarlo ya con permiso y sin ellos los borraría.
-  const [veiaCostos] = useState(ajustes.markupPercent !== null)
-  const puedeVerCostos = ajustes.markupPercent !== null
-  const costosEscondidos = !!ficha && puedeVerCostos && !veiaCostos
-  const veCostos = puedeVerCostos && !costosEscondidos
+  const veCostos = ajustes.markupPercent !== null
+  const [losVeia, setLosVeia] = useState(veCostos)
+  if (losVeia !== veCostos) {
+    setLosVeia(veCostos)
+    // Le quitaron el permiso: el precio que salía de los costos no baja a $0, se queda como lo estaba viendo.
+    if (losVeia) cambiar(conPreciosFijos)
+  }
   const contexto = { ajustes, hoy, veCostos }
-  const { errores, alMandar, total, anticipo, vigencia } = revisar(escrito, contexto)
+  const { errores, alMandar, total, anticipo, anticipoDeHoy, vigencia } = revisar(escrito, contexto)
 
-  const preparando = escrito.pieces.some(p => p.photos.some(f => f.estado === 'preparando'))
-  const espera = paso ?? (preparando ? t('quote.preparingPhotos') : clienteOcupado ? t('paymentLinks:customer.saving') : null)
+  const espera = paso ?? (preparando(escrito) ? t('quote.preparingPhotos') : clienteOcupado ? t('paymentLinks:customer.saving') : null)
   const sinSubir = escrito.pieces.some(p => p.photos.some(f => !f.photoId))
   const sucio = !terminado && (sinSubir || loEscrito(escrito) !== limpio)
   const salida = useLeaveGuard({ dirty: sucio, saving: !!paso })
@@ -223,7 +231,10 @@ function Formulario({ venueId, ficha, ajustes, onClose, onGuardada }: Omit<Props
   const adoptar = (nueva: FichaVista) => {
     ponerGuardada(() => nueva)
     // Lo guardado viene en el mismo orden en que se mandó: por lugar y no por nombre, que se puede repetir.
-    cambiar(e => ({ ...e, pieces: e.pieces.map((p, i) => ({ ...p, itemId: nueva.draft?.pieces[i]?.itemId })) }))
+    cambiar(e => ({
+      ...e,
+      pieces: e.pieces.map((p, i) => ({ ...p, itemId: nueva.draft?.pieces[i]?.itemId, costosTocados: p.costosTocados && !veCostos })),
+    }))
     setLimpio(loEscrito(ahora.current))
   }
 
@@ -274,16 +285,20 @@ function Formulario({ venueId, ficha, ajustes, onClose, onGuardada }: Omit<Props
     return nueva.version !== antes.version + 1
   }
 
-  const guardar = async (despues: Despues) => {
-    if (ocupado.current) return
-    setIntentado(despues)
-    ultima.current = despues
+  /** Todo lo que se ve y todo lo que se mandaría: también cambia si cambiaron los ajustes. */
+  const comoEsta = () => loEscrito(ahora.current) + JSON.stringify(revisar(ahora.current, contexto).draft)
+
+  /** `soloGuarda`: `despues` es lo que se había pedido, pero algo cambió desde entonces; se guarda y lo demás lo vuelve a tocar la persona. */
+  const guardar = async (despues: Despues, soloGuarda = false) => {
+    if (ocupado.current || clienteOcupado || preparando(ahora.current)) return
+    const revisa = soloGuarda ? 'nada' : despues
+    setIntentado(revisa)
     setProblema(null)
-    const [primero] = loQueFrena(despues)
+    const [primero] = loQueFrena(revisa)
     if (primero) return document.getElementById(`wq-${primero}`)?.focus()
     ocupado.current = true
     setPaso(t('quote.saving'))
-    let fase: 'guardar' | 'foto' | 'fotosElegidas' | 'despues' = 'guardar'
+    let fase: Fase = 'guardar'
     try {
       let tocada = await asegurar()
 
@@ -315,6 +330,8 @@ function Formulario({ venueId, ficha, ajustes, onClose, onGuardada }: Omit<Props
         fase = 'despues'
         sigueAqui()
         if (tocada) throw new Cambio(final)
+        if (soloGuarda)
+          return setProblema({ titulo: t(`quote.problems.${despues === 'mandar' ? 'savedNowSend' : 'savedNowApprove'}`), quedo: true })
         setPaso(t(despues === 'mandar' ? 'quote.sending' : 'quote.approving'))
         final = await accion.mutateAsync(() =>
           despues === 'mandar'
@@ -322,12 +339,14 @@ function Formulario({ venueId, ficha, ajustes, onClose, onGuardada }: Omit<Props
             : approveWorkOrder(venueId, final.id, { expectedVersion: final.version, quoteNumber: final.draft!.number }),
         )
       }
+      fase = 'hecho'
       if (despues === 'mandar') sigueAqui()
       else toast({ title: t(despues === 'aprobar' ? 'quote.approved' : 'quote.saved') })
       setTerminado({ ficha: final, siguiente: despues === 'mandar' ? 'mandar' : undefined })
     } catch (e) {
       const enDuda = quienSabe(e)
       const motivo = enDuda || e instanceof Cambio ? undefined : motivoDelError(e)
+      if (fase === 'foto') pendiente.current = { despues, soloGuarda, como: comoEsta() }
       if (!vivo.current) return avisarDeLejos(fase, e, enDuda, motivo)
       if (fase === 'despues') {
         const que = despues === 'mandar' ? 'Sent' : 'Approved'
@@ -342,32 +361,44 @@ function Formulario({ venueId, ficha, ajustes, onClose, onGuardada }: Omit<Props
         setProblema({ titulo: t(`quote.problems.photoFailed${y}`), detalle: motivo })
       } else if (e instanceof Cambio) {
         setProblema({ titulo: t('quote.problems.changed'), detalle: t('quote.problems.changedHint'), ver: e.hoy ?? undefined })
-      } else {
-        setProblema(enDuda ? { titulo: t('quote.problems.unconfirmed') } : { titulo: t('quote.problems.notSaved'), detalle: motivo })
+      } else if (enDuda) setProblema({ titulo: t('quote.problems.unconfirmed') })
+      else {
+        // El del SERVIDOR dice «Vuelve a abrir esta pantalla»: aquí no hace falta, y se perdería lo escrito.
+        const detalle = codigoDe(e) === 'WORK_ORDER_SETTINGS_CHANGED' ? t('quote.problems.settingsChanged') : motivo
+        setProblema({ titulo: t('quote.problems.notSaved'), detalle })
       }
     } finally {
       ocupado.current = false
       setPaso(null)
     }
   }
+  const reintentar = () => {
+    const { despues, soloGuarda, como } = pendiente.current!
+    void guardar(despues, soloGuarda || como !== comoEsta())
+  }
+
   /** Ya no hay pantalla donde decirlo: un aviso flotante que se entienda desde cualquier lado. */
-  const avisarDeLejos = (fase: string, e: unknown, enDuda: boolean, motivo?: string) => {
-    const aMedias = e instanceof SeFue || fase !== 'guardar'
+  const avisarDeLejos = (fase: Fase | 'borrarFoto', e: unknown, enDuda: boolean, motivo?: string) => {
     const { customer } = ahora.current
     const folio = laGuardada.current?.folio
-    const name = [customer?.firstName, customer?.lastName].filter(Boolean).join(' ') || customer?.email || customer?.phone
-    toast({
-      variant: 'destructive',
-      title: t(`quote.problems.${aMedias ? 'awayHalf' : enDuda ? 'awayUnknown' : 'awayNotSaved'}`, {
-        name: folio ? `${name} (${folio})` : name,
-      }),
-      description: aMedias
-        ? t('quote.problems.awayHalfHint')
-        : enDuda
-          ? t('quote.problems.awayUnknownHint')
-          : (motivo ?? t('quote.problems.changed')),
-      duration: 10_000, // llega cuando ya está en otra cosa
-    })
+    const suNombre = [customer?.firstName, customer?.lastName].filter(Boolean).join(' ') || customer?.email || customer?.phone
+    const name = folio ? `${suNombre} (${folio})` : suNombre
+    const duration = 10_000 // llega cuando ya está en otra cosa
+    if (fase === 'hecho')
+      return toast({ title: t('quote.problems.awaySent', { name }), description: t('quote.problems.awaySentHint'), duration })
+    const que =
+      fase === 'borrarFoto'
+        ? enDuda
+          ? 'awayPhotoUnknown'
+          : 'awayPhoto'
+        : e instanceof SeFue || fase !== 'guardar'
+          ? 'awayHalf'
+          : enDuda
+            ? 'awayUnknown'
+            : 'awayNotSaved'
+    const description =
+      que === 'awayHalf' || enDuda ? t(`quote.problems.${que}Hint`) : e instanceof Cambio ? t('quote.problems.changed') : motivo
+    toast({ variant: 'destructive', title: t(`quote.problems.${que}`, { name }), description, duration })
   }
 
   /** Una foto que ya está en el SERVIDOR se borra en ese momento, y eso sí cambia la versión. */
@@ -392,15 +423,23 @@ function Formulario({ venueId, ficha, ajustes, onClose, onGuardada }: Omit<Props
       cambiar(e => ({ ...e, pieces: e.pieces.map(p => ({ ...p, photos: p.photos.filter(f => f.photoId !== photoId) })) }))
       if (estabaLimpio) setLimpio(loEscrito(ahora.current))
     } catch (e) {
-      if (e instanceof Cambio)
+      const enDuda = quienSabe(e)
+      const motivo = enDuda || e instanceof Cambio ? undefined : motivoDelError(e)
+      if (!vivo.current) avisarDeLejos('borrarFoto', e, enDuda, motivo)
+      else if (e instanceof Cambio)
         setProblema({ titulo: t('quote.problems.changed'), detalle: t('quote.problems.changedHint'), ver: e.hoy ?? undefined })
-      else setProblema({ titulo: t('quote.photos.removeError'), detalle: quienSabe(e) ? undefined : motivoDelError(e) })
+      else setProblema({ titulo: t('quote.photos.removeError'), detalle: motivo })
     } finally {
       ocupado.current = false
       setPaso(null)
     }
   }
 
+  /** El SERVIDOR sólo borra las fotos de una pieza que no está en ninguna versión: ni en lo aprobado, ni en lo mandado ni en una que ya se reemplazó. */
+  const seBorranSusFotos = ({ itemId, photos }: PiezaEscrita) =>
+    photos.length > 0 &&
+    !photos.some(f => f.locked) &&
+    ![guardada?.agreed, guardada?.pending].some(version => version?.pieces.some(p => p.itemId === itemId))
   const quitarPieza = (pieza: PiezaEscrita) => cambiar(e => ({ ...e, pieces: e.pieces.filter(p => p.id !== pieza.id) }))
   const preguntarSiQuita = (que: NonNullable<typeof porQuitar>) => {
     setPorQuitar(que)
@@ -429,7 +468,7 @@ function Formulario({ venueId, ficha, ajustes, onClose, onGuardada }: Omit<Props
       type="button"
       variant={variant}
       className={cn('h-12', despues === 'mandar' && 'col-span-2')}
-      disabled={!!espera || costosEscondidos}
+      disabled={!!espera}
       onClick={() => void guardar(despues)}
       data-tour={`work-order-quote-save-${despues}`}
     >
@@ -470,6 +509,7 @@ function Formulario({ venueId, ficha, ajustes, onClose, onGuardada }: Omit<Props
                   <ClienteDelEncargo
                     venueId={venueId}
                     selected={customer}
+                    seCierraAlElegir
                     onChange={elegido => poner({ customer: elegido })}
                     onBusyChange={setClienteOcupado}
                     texto={(llave, datos) => t([`quote.customer.${llave}`, `paymentLinks:customer.${llave}`], datos)}
@@ -490,6 +530,7 @@ function Formulario({ venueId, ficha, ajustes, onClose, onGuardada }: Omit<Props
                 tasa={escrito.ivaTratamiento}
                 veCostos={veCostos}
                 avisos={avisos}
+                ocupado={!!espera}
                 onChange={cambio => enPieza(pieza.id, cambio)}
                 onQuitar={
                   pieces.length > 1
@@ -497,7 +538,7 @@ function Formulario({ venueId, ficha, ajustes, onClose, onGuardada }: Omit<Props
                     : undefined
                 }
                 onQuitarFoto={foto => preguntarSiQuita({ foto })}
-                onReintentar={() => void guardar(ultima.current)}
+                onReintentar={reintentar}
               />
             ))}
             <div className="flex flex-wrap items-center gap-3">
@@ -597,8 +638,24 @@ function Formulario({ venueId, ficha, ajustes, onClose, onGuardada }: Omit<Props
                   decimal
                   className="w-full max-w-xs"
                   ayuda={
-                    escrito.depositAmount === null && (
+                    escrito.depositAmount === null ? (
                       <p className="text-sm text-muted-foreground">{t('quote.money.depositAuto', { percent: ajustes.depositPercent })}</p>
+                    ) : (
+                      total > 0 &&
+                      leerImporte(anticipo) !== anticipoDeHoy && (
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-muted-foreground">
+                          <span>{t('quote.money.depositToday', { percent: ajustes.depositPercent, amount: Currency(anticipoDeHoy) })}</span>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => poner({ depositAmount: null })}
+                            data-tour="work-order-quote-deposit-use"
+                          >
+                            {t('quote.money.depositUse')}
+                          </Button>
+                        </div>
+                      )
                     )
                   }
                 />
@@ -609,13 +666,15 @@ function Formulario({ venueId, ficha, ajustes, onClose, onGuardada }: Omit<Props
 
           <div className="sticky bottom-0 z-10 border-t border-border bg-card">
             <div className="mx-auto flex w-full max-w-4xl flex-col gap-3 p-4 md:px-6">
-              {costosEscondidos && <p className="text-sm font-medium">{t('quote.costs.granted')}</p>}
-              {!puedeVerCostos && pieces.some(p => p.costs.length) && <p className="text-sm font-medium">{t('quote.costs.revoked')}</p>}
+              {!veCostos && pieces.some(p => p.costs.length) && <p className="text-sm font-medium">{t('quote.costs.revoked')}</p>}
               {intentado && loQueFrena(intentado).length > 0 && (
                 <p className="text-sm font-medium text-destructive">{t('quote.problems.review')}</p>
               )}
               {problema && (
-                <div role="alert" className="flex flex-col items-start gap-1 text-sm text-destructive">
+                <div
+                  role={problema.quedo ? 'status' : 'alert'}
+                  className={cn('flex flex-col items-start gap-1 text-sm', !problema.quedo && 'text-destructive')}
+                >
                   <p className="font-medium">{problema.titulo}</p>
                   {problema.detalle && <p>{problema.detalle}</p>}
                   {problema.ver && (
@@ -674,11 +733,7 @@ function Formulario({ venueId, ficha, ajustes, onClose, onGuardada }: Omit<Props
         description={
           porQuitar?.foto
             ? t('quote.photos.removeDescription')
-            : [
-                t('quote.piece.removeDescription'),
-                // Las que ya van en una cotización mandada se quedan.
-                porQuitar?.pieza?.photos.length && !porQuitar.pieza.photos.some(f => f.locked) && t('quote.piece.removePhotos'),
-              ]
+            : [t('quote.piece.removeDescription'), porQuitar?.pieza && seBorranSusFotos(porQuitar.pieza) && t('quote.piece.removePhotos')]
                 .filter(Boolean)
                 .join(' ')
         }

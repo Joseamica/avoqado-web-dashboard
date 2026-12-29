@@ -10,6 +10,7 @@ import type {
   CotizacionVista,
   FichaVista,
   PiezaInput,
+  PiezaVista,
   TasaDeEncargo,
 } from '@/types/workOrder'
 import { decimalesDe, leerImporte, leerNumero, normalizarNumero } from '@/utils/leerNumero'
@@ -55,6 +56,10 @@ export interface PiezaEscrita {
   lines: RenglonEscrito[]
   markupPercent: string
   costs: CostoEscrito[]
+  /** Esta persona cambió los costos o la ganancia desde el último guardado. */
+  costosTocados?: boolean
+  /** Se abrió sin permiso para verlos: puede traer costos que aquí no salen. */
+  costosSinVer?: boolean
   photos: FotoEscrita[]
 }
 /** `depositAmount` y `validUntil` en `null` = nadie los ha tocado: siguen a los ajustes. */
@@ -91,15 +96,23 @@ export const piezaNueva = (ajustes: AjustesVista): PiezaEscrita => ({
   photos: [],
 })
 
+/** ¿El precio de esta pieza guardada es justo el que sale de sus costos? Uno en $0 no: se vería como si faltara escribirlo. */
+function salioDeSusCostos({ lines, costs }: PiezaVista, tasa: TasaDeEncargo): boolean {
+  const [{ quantity, unitPrice }] = lines
+  return lines.length === 1 && quantity === 1 && unitPrice > 0 && !!costs && precioCalculado(costs, tasa) === unitPrice
+}
+
 /**
  * Lo que se ve al abrir. Un cambio nuevo a lo aprobado hereda la entrega de HOY (`ficha.promisedOn`), que se pudo mover después de aprobar. La
- * vigencia sólo se conserva si es de un borrador que sigue vigente: por eso «Renovar» es abrir esta misma ficha.
+ * vigencia sólo se conserva si es de un borrador que sigue vigente: por eso «Renovar» es abrir esta misma ficha. El anticipo y el precio que habían
+ * salido solos lo siguen siendo, salvo que ya haya algo acordado.
  */
 export function escritoDe(ficha: FichaVista | null, ajustes: AjustesVista, hoy: string): Escrito {
   const cambio = ficha && (ficha.draft ?? ficha.pending)
   const cotizacion = ficha && (cambio ?? ficha.agreed)
-  const entrega = cambio?.promisedOn ? cambio : ficha
+  const entrega = cambio ?? ficha
   const borrador = ficha?.draft
+  const sinAcordar = !ficha?.agreed
   return {
     customer: ficha && { id: ficha.customer.id, firstName: ficha.customer.name, lastName: null, email: null, phone: ficha.customer.phone },
     ivaTratamiento: cotizacion?.ivaTratamiento ?? ajustes.ivaTratamiento,
@@ -113,7 +126,7 @@ export function escritoDe(ficha: FichaVista | null, ajustes: AjustesVista, hoy: 
             ...l,
             id: uuid(),
             quantity: String(l.quantity),
-            unitPrice: l.unitPrice.toFixed(2),
+            unitPrice: sinAcordar && salioDeSusCostos(p, cotizacion.ivaTratamiento) ? null : l.unitPrice.toFixed(2),
           })),
           markupPercent: String(p.costs?.markupPercent ?? ajustes.markupPercent ?? ''),
           costs: (p.costs?.lines ?? []).map(c => ({
@@ -124,12 +137,16 @@ export function escritoDe(ficha: FichaVista | null, ajustes: AjustesVista, hoy: 
             unitCost: c.unitCost.toFixed(2),
             extraPercent: String(c.extraPercent),
           })),
+          costosSinVer: ajustes.markupPercent === null,
           photos: ficha!.photos
             .filter(f => f.itemId === p.itemId)
             .map(f => ({ id: f.id, photoId: f.id, previewUrl: f.previewUrl, locked: f.locked, visible: p.photoIds.includes(f.id) })),
         }))
       : [piezaNueva(ajustes)],
-    depositAmount: cotizacion ? cotizacion.depositAmount.toFixed(2) : null,
+    depositAmount:
+      !cotizacion || (sinAcordar && cotizacion.depositAmount === anticipoDe(cotizacion.total, ajustes.depositPercent))
+        ? null
+        : cotizacion.depositAmount.toFixed(2),
     validUntil: borrador && borrador.validUntil >= hoy ? borrador.validUntil : null,
     promisedOn: entrega?.promisedOn ?? '',
     promisedTime: entrega?.promisedTime ?? '',
@@ -190,6 +207,15 @@ export function cuentasDe(p: PiezaEscrita, tasa: TasaDeEncargo, veCostos: boolea
   return { calculado, llena, precios, total, ganancia: costos && total > 0 ? gananciaDe(total, costos, tasa) : null }
 }
 
+/** Los precios que salían de los costos, como si los hubiera escrito: para cuando los costos ya no se pueden ver. */
+export const conPreciosFijos = (e: Escrito): Escrito => ({
+  ...e,
+  pieces: e.pieces.map(p => {
+    const { precios } = cuentasDe(p, e.ivaTratamiento, true)
+    return { ...p, lines: p.lines.map((l, j) => ({ ...l, unitPrice: l.unitPrice ?? (precios[j] || null) })) }
+  }),
+})
+
 const conMiles = (n: number) => n.toLocaleString('es-MX')
 /** Vacío o a media escritura («12.», «$»): decirlo en cada tecla sólo estorba. */
 const aMedias = (texto: string) => /(^|[.,$])$/.test(texto.trim())
@@ -247,8 +273,9 @@ export function revisar(e: Escrito, { ajustes, hoy, veCostos }: Contexto) {
       }))
       .filter(f => f.value)
     if (fields.length > MAX.datos) errores[`${de}-fields`] = { texto: 'piece.tooManyFields', datos: { max: MAX.datos, n: fields.length } }
-    const conCostos = veCostos && p.costs.length > 0
-    const costs = conCostos && {
+    // Sin mandar, el SERVIDOR los deja como estaban: van sólo los de una pieza nueva o los que esta persona cambió. La lista vacía los quita.
+    const mandaCostos = veCostos && (p.itemId ? p.costosTocados : p.costs.length > 0)
+    const costs = mandaCostos && {
       lines: p.costs.map((c, j) => ({
         concept: texto(`${de}-cost-${j}-concept`, c.concept, 160, 'lines.conceptRequired'),
         quantity: cantidad(`${de}-cost-${j}-quantity`, c.quantity),
@@ -256,7 +283,8 @@ export function revisar(e: Escrito, { ajustes, hoy, veCostos }: Contexto) {
         unitCost: importe(`${de}-cost-${j}-unitCost`, c.unitCost),
         extraPercent: porcentaje(`${de}-cost-${j}-extraPercent`, c.extraPercent.trim() || '0'),
       })),
-      markupPercent: porcentaje(`${de}-markupPercent`, p.markupPercent),
+      // Sin costos la ganancia no sale en la pantalla: nadie podría corregirla.
+      markupPercent: p.costs.length ? porcentaje(`${de}-markupPercent`, p.markupPercent) : 0,
     }
     const lines = p.lines.map(({ id: _id, ...l }, j) => ({
       ...l,
@@ -278,7 +306,8 @@ export function revisar(e: Escrito, { ajustes, hoy, veCostos }: Contexto) {
   const terms = texto('terms', e.terms, 3000)
 
   if (total > TOTAL_MAXIMO) errores.total = { texto: 'money.tooMuch' }
-  const anticipo = e.depositAmount ?? anticipoDe(total, ajustes.depositPercent).toFixed(2)
+  const anticipoDeHoy = anticipoDe(total, ajustes.depositPercent)
+  const anticipo = e.depositAmount ?? anticipoDeHoy.toFixed(2)
   const depositAmount = importe('depositAmount', anticipo)
   if (depositAmount > total) errores.depositAmount = { texto: 'money.depositTooMuch', falta: total === 0 }
 
@@ -291,11 +320,12 @@ export function revisar(e: Escrito, { ajustes, hoy, veCostos }: Contexto) {
     promisedTime: e.promisedTime || null,
     terms: terms || null,
   }
-  return { errores, alMandar, draft, total, anticipo, vigencia: validUntil }
+  return { errores, alMandar, draft, total, anticipo, anticipoDeHoy, vigencia: validUntil }
 }
 
 /**
- * ¿Lo guardado es justo esto? Sin contar los ids de las piezas, que los pone el SERVIDOR; los datos en blanco no van en ninguno de los dos.
+ * ¿Lo guardado es justo esto? Sin contar los ids de las piezas, que los pone el SERVIDOR, ni los costos que no se mandaron de una que ya existía: se
+ * quedan como estén. Los datos en blanco no van en ninguno de los dos.
  * `fotos: false`: sin mirar cuáles eligió, porque todavía faltan por subir y las elegidas se guardan juntas al final.
  */
 export function esLoMismo(draft: BorradorInput, guardado: CotizacionVista | null, { fotos = true } = {}): boolean {
@@ -307,11 +337,11 @@ export function esLoMismo(draft: BorradorInput, guardado: CotizacionVista | null
       d.promisedOn,
       d.promisedTime,
       d.terms || null,
-      d.pieces.map(p => [
+      d.pieces.map((p, i) => [
         p.title,
         p.fields.map(f => [f.key, f.label, f.value, f.visibleToCustomer]),
         p.lines.map(l => [l.concept, l.quantity, l.unitPrice, l.satProductKey ?? null, l.satUnitKey ?? null]),
-        p.costs?.lines.length
+        p.costs?.lines.length && !(draft.pieces[i]?.itemId && !draft.pieces[i].costs)
           ? [p.costs.markupPercent, p.costs.lines.map(c => [c.concept, c.quantity, c.unit, c.unitCost, c.extraPercent])]
           : null,
         fotos && [...(p.photoIds ?? [])].sort(),

@@ -4,7 +4,9 @@ import { Button } from '@/components/ui/button'
 import type { AvisosDeCampo } from '@/pages/Settings/components/workOrders/borrador'
 import type { AjustesVista, TasaDeEncargo } from '@/types/workOrder'
 import { Currency } from '@/utils/currency'
+import { leerImporte, leerNumero } from '@/utils/leerNumero'
 import { conDato, cuentasDe, datosDe, MAX, renglonNuevo, type FotoEscrita, type PiezaEscrita, type RenglonEscrito } from './borrador'
+import { totalDe } from './calculo'
 import { CampoDeTexto } from './CampoDeTexto'
 import { CostosForm } from './CostosForm'
 import { FotosDePieza } from './FotosDePieza'
@@ -18,6 +20,7 @@ export function PiezaForm({
   tasa,
   veCostos,
   avisos,
+  ocupado,
   onChange,
   onQuitar,
   onQuitarFoto,
@@ -32,6 +35,8 @@ export function PiezaForm({
   tasa: TasaDeEncargo
   veCostos: boolean
   avisos: AvisosDeCampo
+  /** Ahora no se puede guardar: «Reintentar» se apaga con lo mismo que los botones. */
+  ocupado: boolean
   onChange: (cambio: (pieza: PiezaEscrita) => PiezaEscrita) => void
   /** Sin él, es la única. */
   onQuitar?: () => void
@@ -101,7 +106,18 @@ export function PiezaForm({
         {avisos.texto(`${de}-fields`)}
       </div>
 
-      {veCostos && <CostosForm pieza={pieza} de={de} ganancia={ajustes.markupPercent ?? 0} onChange={poner} avisos={avisos} />}
+      {veCostos &&
+        (pieza.costosSinVer ? (
+          <p className="text-sm text-muted-foreground">{t('quote.costs.reopen')}</p>
+        ) : (
+          <CostosForm
+            pieza={pieza}
+            de={de}
+            ganancia={ajustes.markupPercent ?? 0}
+            onChange={cambio => poner({ ...cambio, costosTocados: true })}
+            avisos={avisos}
+          />
+        ))}
 
       <div className="flex flex-col gap-4">
         <div>
@@ -112,6 +128,8 @@ export function PiezaForm({
         </div>
         {lines.map((linea, j) => {
           const suNombre = t('quote.lines.name', { n: j + 1 })
+          const [quantity, unitPrice] = [leerNumero(linea.quantity), leerImporte(precios[j])]
+          const porUnidad = !!quantity && quantity !== 1
           return (
             <div
               key={linea.id}
@@ -137,11 +155,23 @@ export function PiezaForm({
               />
               <CampoDeTexto
                 campo={`${de}-line-${j}-unitPrice`}
-                etiqueta={t('quote.lines.price')}
+                etiqueta={t(porUnidad ? 'quote.lines.unitPrice' : 'quote.lines.price')}
                 valor={precios[j]}
                 onChange={unitPrice => renglon(j, { unitPrice })}
                 avisos={avisos}
                 decimal
+                ayuda={
+                  porUnidad &&
+                  unitPrice !== null && (
+                    <p className="text-sm text-muted-foreground">
+                      {t('quote.lines.amount', {
+                        quantity: quantity.toLocaleString('es-MX', { maximumFractionDigits: 4 }),
+                        price: Currency(unitPrice),
+                        amount: Currency(totalDe([{ quantity, unitPrice }])),
+                      })}
+                    </p>
+                  )
+                }
               />
               {lines.length > 1 && (
                 <Button
@@ -206,6 +236,7 @@ export function PiezaForm({
         onChange={cambio => onChange(p => ({ ...p, photos: cambio(p.photos) }))}
         onQuitarSubida={onQuitarFoto}
         onReintentar={onReintentar}
+        ocupado={ocupado}
         de={de}
       />
     </section>

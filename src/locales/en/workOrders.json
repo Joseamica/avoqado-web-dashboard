@@ -129,6 +129,7 @@
       "required": "Choose a customer.",
       "empty": "There are no customers yet. Add the first one.",
       "noReadPermission": "You need permission to view customers: the order can't be made without one.",
+      "change": "Change customer",
       "locked": "It may already be saved under {{name}}. Tap “Save” again before changing it."
     },
     "piece": {
@@ -154,6 +155,8 @@
       "conceptRequired": "Write the description.",
       "quantity": "Quantity",
       "price": "Price",
+      "unitPrice": "Price per unit",
+      "amount": "{{quantity}} × {{price}} = {{amount}}",
       "add": "Add line",
       "full": "You can have up to {{max}} lines."
     },
@@ -182,7 +185,7 @@
       "profitOnly": "Profit: {{amount}}",
       "loss": "You're charging {{amount}} less than it costs you.",
       "revoked": "You no longer have permission to view costs. The ones you wrote here won't be saved; the ones already saved stay the same.",
-      "granted": "You now have permission to view costs, and they don't show here yet. Close and reopen the quote: saving it like this erases the ones it has."
+      "reopen": "You can now see what it costs you. To see it here, close and reopen the order."
     },
     "photos": {
       "title": "Photos",
@@ -230,6 +233,8 @@
       "tooMuch": "The total can't be more than $99,999,999.99.",
       "deposit": "Deposit",
       "depositAuto": "It's the {{percent}}% from your settings, rounded to the peso. You can change it.",
+      "depositToday": "{{percent}}% of this total is {{amount}}",
+      "depositUse": "Use it",
       "depositTooMuch": "The deposit can't be more than the total."
     },
     "errors": {
@@ -263,6 +268,9 @@
       "photoFailed": "The quote was saved, but a photo didn't upload.",
       "photoFailedNotSent": "The quote was saved, but a photo didn't upload. It wasn't sent.",
       "photoFailedNotApproved": "The quote was saved, but a photo didn't upload. It wasn't approved.",
+      "settingsChanged": "One of the details changed in Settings. What you wrote is still here: tap “Use it like that” next to it and save again.",
+      "savedNowSend": "It was saved. Check it and tap “Save and send”.",
+      "savedNowApprove": "It was saved. Check it and tap “Save and approve”.",
       "savedNotSent": "It was saved, but not sent",
       "savedNotApproved": "It was saved, but not approved",
       "savedMaybeSent": "It was saved, but we don't know if it was sent",
@@ -273,7 +281,12 @@
       "awayUnknown": "We don't know if the quote for {{name}} was saved",
       "awayUnknownHint": "Look for it in Custom orders before making it again.",
       "awayHalf": "The quote for {{name}} was saved, but you left before it finished",
-      "awayHalfHint": "Open it in Custom orders to see what's missing."
+      "awayHalfHint": "Open it in Custom orders to see what's missing.",
+      "awaySent": "The quote for {{name}} was already sent",
+      "awaySentHint": "Open it in Custom orders to give your customer the link.",
+      "awayPhoto": "A photo wasn't removed from the quote for {{name}}",
+      "awayPhotoUnknown": "We don't know if a photo was removed from the quote for {{name}}",
+      "awayPhotoUnknownHint": "Open it in Custom orders to see if it's still there."
     },
     "leave": {
       "title": "Leave without saving?",

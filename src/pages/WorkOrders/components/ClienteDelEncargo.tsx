@@ -18,6 +18,8 @@ interface Props {
   selected: PaymentLinkCustomer | null
   onChange: (customer: PaymentLinkCustomer | null) => void
   readOnly?: boolean
+  /** Con uno ya elegido sólo se ve él: «Cambiar cliente» (`change`) abre y cierra la búsqueda. Sin esto, la lista se queda y él se quita (`remove`). */
+  seCierraAlElegir?: boolean
   onBusyChange: (busy: boolean) => void
   /** Los textos los pone cada pantalla: aquí sólo se pide su llave (`search`, `new`, `chooseExisting`…). */
   texto: (llave: string, datos?: Record<string, unknown>) => string
@@ -31,7 +33,7 @@ interface Props {
  * Buscar un cliente o darlo de alta ahí mismo: en un encargo y en una liga de pago. Un alta que se cortó no se repite a ciegas: se busca, y sólo se
  * elige si hay una única ficha con justo esos datos.
  */
-export function ClienteDelEncargo({ venueId, selected, onChange, readOnly, onBusyChange, texto, idPrefix, tour }: Props) {
+export function ClienteDelEncargo({ venueId, selected, onChange, readOnly, seCierraAlElegir, onBusyChange, texto, idPrefix, tour }: Props) {
   const { can } = useAccess()
   const queryClient = useQueryClient()
   const canRead = can('customers:read')
@@ -46,6 +48,8 @@ export function ClienteDelEncargo({ venueId, selected, onChange, readOnly, onBus
   const [country, setCountry] = useState<Country>(DEFAULT_COUNTRY)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [cambiando, setCambiando] = useState(false)
+  const cerrada = !!seCierraAlElegir && !!selected && !cambiando
   const inFlight = useRef(false)
   const alive = useRef(true)
   useEffect(() => {
@@ -54,6 +58,20 @@ export function ClienteDelEncargo({ venueId, selected, onChange, readOnly, onBus
       alive.current = false
     }
   }, [])
+
+  // Al elegir, lo que tenía el foco se va con la lista: pasa a «Cambiar cliente».
+  const botonCambiar = useRef<HTMLButtonElement>(null)
+  const acabaDeElegir = useRef(false)
+  useEffect(() => {
+    if (acabaDeElegir.current) botonCambiar.current?.focus()
+    acabaDeElegir.current = false
+  })
+  const elegir = (customer: PaymentLinkCustomer) => {
+    acabaDeElegir.current = true
+    setCambiando(false)
+    onChange(customer)
+    setNewCustomer(false)
+  }
 
   const customers = useQuery({
     queryKey: ['customers', venueId, 'payment-link-picker', debouncedSearch, page],
@@ -91,8 +109,7 @@ export function ClienteDelEncargo({ venueId, selected, onChange, readOnly, onBus
       queryClient.invalidateQueries({ queryKey: ['customers', venueId] })
       queryClient.invalidateQueries({ queryKey: ['customers-pending-balance-count', venueId] })
       if (!alive.current) return
-      onChange(result.customer)
-      setNewCustomer(false)
+      elegir(result.customer)
     } catch (err) {
       if (!alive.current) return
       const status = (err as { response?: { status?: number } }).response?.status
@@ -108,8 +125,7 @@ export function ClienteDelEncargo({ venueId, selected, onChange, readOnly, onBus
           )
           // A truncated page cannot prove uniqueness. Ask the operator instead.
           if (exact.length === 1 && !matches.meta.searchCapped && matches.meta.totalCount <= matches.data.length) {
-            onChange(exact[0])
-            setNewCustomer(false)
+            elegir(exact[0])
             return
           }
           setSearch(data.email || data.phone || '')
@@ -139,16 +155,31 @@ export function ClienteDelEncargo({ venueId, selected, onChange, readOnly, onBus
             {[selected.firstName, selected.lastName].filter(Boolean).join(' ') || selected.email || selected.phone}
           </p>
           <p className="text-sm text-muted-foreground">{[selected.email, selected.phone].filter(Boolean).join(' · ')}</p>
-          {!readOnly && (
-            <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => onChange(null)}>
-              {texto('remove')}
-            </Button>
-          )}
+          {!readOnly &&
+            (seCierraAlElegir ? (
+              <Button
+                ref={botonCambiar}
+                type="button"
+                variant="outline"
+                size="sm"
+                className="mt-1"
+                disabled={busy}
+                aria-expanded={cambiando}
+                onClick={() => setCambiando(!cambiando)}
+                data-tour={`${tour}-change`}
+              >
+                {texto('change')}
+              </Button>
+            ) : (
+              <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => onChange(null)}>
+                {texto('remove')}
+              </Button>
+            ))}
         </div>
       )}
       {readOnly ? (
         <p className="text-sm text-muted-foreground">{texto(selected ? 'readOnly' : 'none')}</p>
-      ) : (
+      ) : cerrada ? null : (
         <>
           <div className="space-y-2">
             <Label htmlFor={`${idPrefix}-search`}>{texto('search')}</Label>
@@ -188,9 +219,8 @@ export function ClienteDelEncargo({ venueId, selected, onChange, readOnly, onBus
                       disabled={busy || customer.active !== true || customers.isPlaceholderData}
                       aria-pressed={selected?.id === customer.id}
                       onClick={() => {
-                        onChange(customer)
+                        elegir(customer)
                         setError('')
-                        setNewCustomer(false)
                       }}
                     >
                       <span>

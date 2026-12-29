@@ -27,6 +27,7 @@ export function FotosDePieza({
   onChange,
   onQuitarSubida,
   onReintentar,
+  ocupado,
   de,
 }: {
   fotos: FotoEscrita[]
@@ -35,6 +36,7 @@ export function FotosDePieza({
   /** Una que ya está en el SERVIDOR: se borra allá, y quien la recibe pregunta antes. */
   onQuitarSubida: (foto: FotoEscrita) => void
   onReintentar: () => void
+  ocupado: boolean
   de: string
 }) {
   const { t } = useTranslation('workOrders')
@@ -74,6 +76,7 @@ export function FotosDePieza({
               onVisible={visible => onChange(antes => antes.map(f => (f.id === foto.id ? { ...f, visible } : f)))}
               onQuitar={() => (foto.photoId ? onQuitarSubida(foto) : onChange(antes => antes.filter(f => f.id !== foto.id)))}
               onReintentar={onReintentar}
+              ocupado={ocupado}
             />
           ))}
         </div>
@@ -120,12 +123,14 @@ function Foto({
   onVisible,
   onQuitar,
   onReintentar,
+  ocupado,
 }: {
   foto: FotoEscrita
   n: number
   onVisible: (visible: boolean) => void
   onQuitar: () => void
   onReintentar: () => void
+  ocupado: boolean
 }) {
   const { t } = useTranslation('workOrders')
   const vista = useVistaPrevia(foto.archivo)
@@ -168,7 +173,14 @@ function Foto({
         </p>
       )}
       {foto.estado === 'fallo' && (
-        <Button type="button" variant="outline" size="sm" onClick={onReintentar} aria-label={t('quote.photos.retryLabel', { n })}>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={ocupado}
+          onClick={onReintentar}
+          aria-label={t('quote.photos.retryLabel', { n })}
+        >
           {t('quote.photos.retry')}
         </Button>
       )}
