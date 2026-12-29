@@ -24,6 +24,7 @@ import {
   adivinarMapeo,
   CONTADORES_DE_FAMILIA,
   tieneFamilias,
+  resumenDeTipos,
   type FilasDeFamiliaRechazadas,
   type ImportResult,
   type ParsedCategory,
@@ -78,6 +79,41 @@ export function ResumenDeFamilias({ stats }: { stats: ImportStats }) {
   )
 }
 
+/** Antes de importar: qué entra a la agenda y qué le falta, y los tipos que no existen (hz:b195e782:D1). */
+export function AvisoDeTipos({ resumen }: { resumen: ReturnType<typeof resumenDeTipos> }) {
+  const { t } = useTranslation('menuImport')
+  const { seAgendan, citasSinDuracion, desconocidos } = resumen
+  const lista = (['APPOINTMENTS_SERVICE', 'CLASS', 'EVENT'] as const)
+    .filter(tipo => seAgendan[tipo] > 0)
+    .map(tipo => t(`tipos.${tipo}`, { count: seAgendan[tipo] }))
+    .join(', ')
+  return (
+    <>
+      {desconocidos.total > 0 && (
+        <Alert data-tour="menu-import-unknown-types">
+          <AlertTriangle className="h-4 w-4" />
+          <AlertDescription>
+            {t('tipos.desconocidos', {
+              count: desconocidos.total,
+              nombres: desconocidos.nombres.slice(0, 5).join(', ') + (desconocidos.nombres.length > 5 ? '…' : ''),
+            })}
+          </AlertDescription>
+        </Alert>
+      )}
+      {lista && (
+        <Alert data-tour="menu-import-bookable">
+          <AlertCircle className="h-4 w-4" />
+          <AlertDescription className="space-y-1">
+            <p className="font-medium">{t('tipos.agenda', { lista })}</p>
+            {citasSinDuracion > 0 && <p>{t('tipos.sinDuracion', { count: citasSinDuracion })}</p>}
+            <p className="text-muted-foreground">{t('tipos.noViaja')}</p>
+          </AlertDescription>
+        </Alert>
+      )}
+    </>
+  )
+}
+
 export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) {
   const { t } = useTranslation('menuImport')
   const { venue, venueId } = useCurrentVenue()
@@ -121,6 +157,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
   const [previewRows, setPreviewRows] = useState<any[]>([])
   const [columnMapping, setColumnMapping] = useState<Record<string, string>>({})
   const [resultado, setResultado] = useState<ImportStats | null>(null)
+  const [tipos, setTipos] = useState<ReturnType<typeof resumenDeTipos> | null>(null)
 
   // Reset state when dialog closes
   useEffect(() => {
@@ -138,6 +175,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
         setPreviewRows([])
         setColumnMapping({})
         setResultado(null)
+        setTipos(null)
       }, 300) // Wait for dialog close animation
     }
   }, [open])
@@ -180,6 +218,8 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
     [venueId, categories, products, modifierGroups, t, toast, venue?.timezone],
   )
 
+  const traducir = useCallback((clave: string, datos?: Record<string, unknown>) => t(clave, datos), [t])
+
   // Handle file selection
   const handleFileChange = useCallback(async (selectedFile: File) => {
     if (!selectedFile) return
@@ -199,7 +239,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
 
     try {
       // Parse CSV headers only
-      const { headers, data } = await previewCSV(selectedFile)
+      const { headers, data } = await previewCSV(selectedFile, traducir)
       
       setRawHeaders(headers)
       setPreviewRows(data)
@@ -218,7 +258,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
     } finally {
       setIsValidating(false)
     }
-  }, [t, toast])
+  }, [t, toast, traducir])
 
   // Process Mapping
   const handleMappingComplete = useCallback(async () => {
@@ -227,7 +267,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
     setIsValidating(true)
     try {
       // 1. Get all raw data
-      const rawData = await parseRawCSV(file)
+      const rawData = await parseRawCSV(file, traducir)
 
       // 2. Remap data to our system fields
       const remappedData = remapData(rawData, columnMapping)
@@ -236,13 +276,14 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
       const isAdvanced = !!(columnMapping['modifier_groups'] || columnMapping['modifiers'] || columnMapping['cost'])
 
       // 4. Validate
-      const validation = validateCSV(remappedData)
+      const validation = validateCSV(remappedData, traducir)
       setValidationErrors(validation.errors)
 
       // 5. Transform
       if (validation.valid) {
         const categories = transformCSVData(remappedData, isAdvanced)
         setParsedData(categories)
+        setTipos(resumenDeTipos(remappedData))
         setStep('preview')
       } else {
         // Even if invalid, show errors in preview step
@@ -259,7 +300,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
     } finally {
       setIsValidating(false)
     }
-  }, [file, columnMapping, toast, t])
+  }, [file, columnMapping, toast, t, traducir])
 
 
   // Handle drag and drop
@@ -642,7 +683,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
                       ))}
                       {validationErrors.length > 5 && (
                         <li className="text-muted-foreground">
-                          {t('validation.errors', { count: validationErrors.length - 5 })}...
+                          {t('validation.errors', { count: validationErrors.length - 5 })}
                         </li>
                       )}
                     </ul>
@@ -674,6 +715,8 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
                       </p>
                     </div>
                   </div>
+
+                  {tipos && <AvisoDeTipos resumen={tipos} />}
 
                   {/* Import mode selection */}
                   <div className="space-y-4">
