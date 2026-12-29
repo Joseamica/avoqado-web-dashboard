@@ -81,6 +81,8 @@ function pintar(estado: EstadoAgrupar = inicial) {
 const LISTA = { queryKey: ['products', 'v1'] }
 const verCambios = () => screen.getByRole('button', { name: 'agrupar.verCambios' })
 const confirmar = () => screen.getByRole('button', { name: 'agrupar.confirmar' })
+/** Pasados 30 s lo dice la propia ventana: un aviso flotante se quedaba con el Escape y en el celular tapaba la ✕ (Codex código r17 #2). */
+const yaQuedo = () => screen.queryByText(/agrupar\.listo.*updating/)
 const valor = (option: string, name: string) => screen.getByLabelText(`agrupar.valorDe:${option}:${name}`)
 
 beforeEach(() => {
@@ -211,10 +213,10 @@ describe('GroupExistingDialog', () => {
       fireEvent.click(confirmar())
       await act(() => vi.advanceTimersByTimeAsync(29_000))
       expect(screen.getByRole('button', { name: 'common:close' })).toBeDisabled()
-      expect(avisos.toast).not.toHaveBeenCalled()
+      expect(yaQuedo()).not.toBeInTheDocument()
       await act(() => vi.advanceTimersByTimeAsync(1_500))
-      expect(avisos.toast).toHaveBeenCalledTimes(1)
-      expect(onDone).not.toHaveBeenCalled()
+      expect(yaQuedo()).toBeInTheDocument()
+      expect([onDone.mock.calls.length, avisos.toast.mock.calls.length]).toEqual([0, 0])
       await act(async () => cerrar())
       expect(screen.queryByText('agrupar.descartar.titulo')).not.toBeInTheDocument()
       expect(onDone).toHaveBeenCalledWith('g9')
@@ -402,9 +404,10 @@ describe('GroupExistingDialog — «Desde Shopify» (bloque 5)', () => {
       await act(() => vi.advanceTimersByTimeAsync(29_000))
       await cerrar()
       expect([onDone.mock.calls.length, onClose.mock.calls.length, avisos.toast.mock.calls.length]).toEqual([0, 0, 0])
+      expect(yaQuedo()).not.toBeInTheDocument()
       await act(() => vi.advanceTimersByTimeAsync(1_500))
-      expect(avisos.toast).toHaveBeenCalledTimes(1)
-      expect(onDone).not.toHaveBeenCalled()
+      expect(yaQuedo()).toBeInTheDocument()
+      expect([onDone.mock.calls.length, avisos.toast.mock.calls.length]).toEqual([0, 0])
       await cerrar()
       await act(async () => releida())
       expect([onDone.mock.calls, onClose.mock.calls.length, avisos.toast.mock.calls.length]).toEqual([[['g9']], 0, 1])

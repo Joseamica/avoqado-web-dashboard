@@ -6,15 +6,21 @@ import type { EstadoDeCarga } from '@/lib/falloDeCarga'
 export const conTope = <T>(lectura: Promise<T>): Promise<T | undefined> =>
   Promise.race([lectura, new Promise<undefined>(listo => setTimeout(listo, 10_000))])
 
+type Cuales = Pick<InvalidateQueryFilters, 'queryKey' | 'predicate'>
+
 /**
- * Algo se guardó: lo que lo enseña queda marcado como viejo y se vuelve a pedir. No se espera: la ventana se cierra ya. Antes se cortan las lecturas que
- * venían en camino: una que salió antes de guardar llegaría con el dato de antes y quitaría la marca.
+ * Marca como viejo lo que cuelga de `cuales` y lo vuelve a pedir; se puede esperar. Una lectura que salió antes de guardar llegaría con el dato de antes y
+ * quitaría la marca. `invalidateQueries` releva sola a la que está a la vista y ya tenía datos; aquí se cortan las otras dos: la primera de todas y la de
+ * una pantalla que ya no está. A mano no se corta ninguna más: soltaría, con lo de antes, a quien la está esperando (hz:fefe1a4f:D4, Codex código r17 #1).
  */
-export function marcarViejas(qc: QueryClient, ...cuales: Pick<InvalidateQueryFilters, 'queryKey' | 'predicate'>[]) {
-  for (const c of cuales) {
-    void qc.cancelQueries(c)
-    void qc.invalidateQueries(c)
-  }
+export function invalidarLecturas(qc: QueryClient, cuales: Cuales) {
+  void qc.cancelQueries({ ...cuales, predicate: q => (cuales.predicate?.(q) ?? true) && (q.state.data === undefined || !q.isActive()) })
+  return qc.invalidateQueries(cuales)
+}
+
+/** Algo se guardó: lo que lo enseña queda marcado como viejo y se vuelve a pedir. No se espera: la ventana se cierra ya. */
+export function marcarViejas(qc: QueryClient, ...cuales: Cuales[]) {
+  for (const c of cuales) void invalidarLecturas(qc, c)
 }
 
 /**
