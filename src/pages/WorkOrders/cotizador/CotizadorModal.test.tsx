@@ -4,12 +4,14 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import i18next from 'i18next'
 import { I18nextProvider, initReactI18next } from 'react-i18next'
+import { useState, type ReactElement } from 'react'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import common from '@/locales/es/common.json'
 import paymentLinks from '@/locales/es/paymentLinks.json'
 import workOrders from '@/locales/es/workOrders.json'
-import { workOrderKeys } from '@/hooks/use-work-orders'
+import { useWorkOrderDetail, workOrderKeys } from '@/hooks/use-work-orders'
+import { useConVieja } from '@/lib/lecturaVieja'
 import type { AjustesVista, BorradorInput, CotizacionVista, CrearInput, FichaVista } from '@/types/workOrder'
 
 const srv = vi.hoisted(() => ({
@@ -116,11 +118,14 @@ const encargo = (mas: Partial<FichaVista> = {}): FichaVista => ({
   photos: [],
   cancelledAt: null,
   cancelReason: null,
+  costsVisible: true,
   ...mas,
 })
 const rechazo = (status: number, code: string, message: string) => ({ response: { status, data: { code, message } } })
 const CAMBIO = rechazo(409, 'WORK_ORDER_CHANGED', 'Este encargo cambió mientras lo editabas. Vuelve a abrirlo.')
 const SIN_RED = new Error('Network Error')
+/** Entró otra persona en este navegador: así lo contesta `guardadoSeguro`. */
+const OTRA_SESION = rechazo(503, 'GUARDADO_OTRA_SESION', common.guardado.OTRA_SESION)
 /** Contesta cuando la prueba lo diga. */
 function aplazada<T>() {
   let contestar!: (v: T) => void
@@ -154,7 +159,7 @@ let cliente: QueryClient
 type Props = Parameters<typeof CotizadorModal>[0]
 let onClose: Mock<Props['onClose']>
 let onGuardada: Mock<Props['onGuardada']>
-function pintar(ficha: FichaVista | null = null) {
+function pintar(ficha: FichaVista | null = null, loAbre?: ReactElement) {
   guardado = ficha
   const i18n = i18next.createInstance()
   void i18n.use(initReactI18next).init({
@@ -167,7 +172,7 @@ function pintar(ficha: FichaVista | null = null) {
   onClose = vi.fn()
   onGuardada = vi.fn()
   const router = createMemoryRouter([
-    { path: '/', element: <CotizadorModal venueId="v1" ficha={ficha} open onClose={onClose} onGuardada={onGuardada} /> },
+    { path: '/', element: loAbre ?? <CotizadorModal venueId="v1" ficha={ficha} open onClose={onClose} onGuardada={onGuardada} /> },
     { path: '/otra', element: <p>Otra página</p> },
   ])
   const vista = render(
@@ -449,6 +454,14 @@ describe('Cotizador · reabrir lo guardado', () => {
     expect(usarlo()).toBeNull()
   })
 
+  it('si el negocio no pide anticipo, no ofrece «El 0 % de este total son $0.00»', async () => {
+    srv.getWorkOrderSettings.mockResolvedValue({ available: true, ...AJUSTES, depositPercent: 0 })
+    await abrir(encargo({ draft: cotizacion(de(1000, 500)) }))
+    expect(anticipo()).toHaveValue('500.00')
+    expect(screen.queryByText(/de este total/)).toBeNull()
+    expect(usarlo()).toBeNull()
+  })
+
   const deSusCostos = pieza({ lines: [{ ...BORRADOR.pieces[0].lines[0], unitPrice: 8294 }] })
   it('el precio que salió de los costos los sigue; con el IVA de lo guardado, no con el de los ajustes', async () => {
     srv.getWorkOrderSettings.mockResolvedValue({ available: true, ...AJUSTES, ivaTratamiento: 'EXENTO' })
@@ -696,18 +709,19 @@ describe('Cotizador · abrir', () => {
 })
 
 describe('Cotizador · costos y permisos', () => {
+  const COSTOS = BORRADOR.pieces[0].costs!
+  const YA_PUEDES = 'Ya puedes ver lo que te cuesta. Para verlo aquí, cierra y vuelve a abrir el encargo.'
   it('sin permiso de costos no hay sección de costos y el cuerpo no lleva costs', async () => {
     srv.getWorkOrderSettings.mockResolvedValue({ available: true, ...AJUSTES, markupPercent: null })
-    await abrir(encargo({ draft: cotizacion(pieza({ costs: undefined })) }))
+    await abrir(encargo({ costsVisible: false, draft: cotizacion(pieza({ costs: undefined })) }))
     expect(screen.queryByText('Lo que te cuesta')).toBeNull()
     expect(screen.queryByText(/ganancia/i)).toBeNull()
+    expect(screen.queryByText(YA_PUEDES)).toBeNull()
     escribir(precio(), '11000')
     tocar('Guardar borrador')
     await termino()
     expect(edicion().draft.pieces[0]).not.toHaveProperty('costs')
   })
-
-  const COSTOS = BORRADOR.pieces[0].costs!
 
   it('quien los ve y guarda otra cosa no los manda, y se quedan', async () => {
     await abrir(encargo({ draft: cotizacion(BORRADOR) }))
@@ -801,23 +815,134 @@ describe('Cotizador · costos y permisos', () => {
     expect(alta().draft.pieces[0]).not.toHaveProperty('costs')
   })
 
-  it('si se lo dan con uno abierto que no los enseña, dice cómo verlos y guardar no los borra', async () => {
+  it('si se los quitaron antes de abrir y la ficha es de cuando los veía, el precio no se vacía', async () => {
     srv.getWorkOrderSettings.mockResolvedValue({ available: true, ...AJUSTES, markupPercent: null })
-    await abrir(encargo({ draft: cotizacion(pieza({ costs: undefined })) }))
-    guardado = { ...guardado!, draft: cotizacion(BORRADOR) } // los que esa persona no veía
-    await cambianLosAjustes({ markupPercent: 30 })
-    expect(enPieza().queryByText('Lo que te cuesta')).toBeNull()
-    expect(enPieza().getByText('Ya puedes ver lo que te cuesta. Para verlo aquí, cierra y vuelve a abrir el encargo.')).toBeInTheDocument()
-    // Una nueva no esconde nada: ahí sí se escriben.
-    tocar('Agregar pieza')
-    expect(enPieza(2).getByText('Lo que te cuesta')).toBeInTheDocument()
-    tocar('Quitar «Pieza 2»')
-
-    escribir(precio(), '11000')
-    tocar('Guardar y mandar')
-    await waitFor(() => expect(onGuardada).toHaveBeenCalledWith(guardado, 'mandar'))
+    await abrir(encargo({ draft: cotizacion(pieza({ lines: [{ ...BORRADOR.pieces[0].lines[0], unitPrice: 8294 }] })) }))
+    expect(screen.queryByText('Lo que te cuesta')).toBeNull()
+    expect(screen.getByText(/^Ya no tienes permiso para ver costos/)).toBeInTheDocument()
+    expect(precio()).toHaveValue('8294.00')
+    escribir(enPieza().getByLabelText('¿Qué es?'), 'Mesa grande')
+    tocar('Guardar borrador')
+    await termino()
+    expect(edicion().draft.pieces[0].lines[0].unitPrice).toBe(8294)
     expect(edicion().draft.pieces[0]).not.toHaveProperty('costs')
-    expect(guardado!.pending!.pieces[0].costs).toEqual(COSTOS)
+  })
+
+  it('si la ficha trae los costos y no hay ninguno, la sección sale vacía y se puede escribir', async () => {
+    await abrir(encargo({ draft: cotizacion(pieza({ costs: undefined })) }))
+    expect(enPieza().getByText('Lo que te cuesta')).toBeInTheDocument()
+    expect(screen.queryByText(YA_PUEDES)).toBeNull()
+    ponerCosto()
+    tocar('Guardar borrador')
+    await termino()
+    expect(edicion().draft.pieces[0].costs).toEqual(COSTOS)
+  })
+
+  describe('la ficha se leyó sin permiso y ya se lo dieron', () => {
+    const SIN_VERLOS = encargo({ costsVisible: false, draft: cotizacion(pieza({ costs: undefined })) })
+    const CON_ELLOS = encargo({ draft: cotizacion(BORRADOR) })
+
+    it.each([
+      ['lo dice', SIN_VERLOS],
+      ['no lo dice', { ...SIN_VERLOS, costsVisible: undefined }],
+    ])('la ficha %s: no sale una sección vacía ni se mandan, tampoco los de una pieza nueva', async (_caso, ficha) => {
+      await abrir(ficha)
+      guardado = { ...CON_ELLOS } // los que esa lectura no trajo
+      tocar('Agregar pieza')
+      for (const n of [1, 2]) {
+        expect(enPieza(n).queryByText('Lo que te cuesta')).toBeNull()
+        expect(enPieza(n).queryByRole('button', { name: 'Agregar costo' })).toBeNull()
+        expect(enPieza(n).getByText(YA_PUEDES)).toBeInTheDocument()
+      }
+      escribir(enPieza(2).getByLabelText('¿Qué es?'), 'Silla')
+      escribir(renglon(1, 2).getByLabelText('Concepto'), 'Hechura')
+      escribir(precio(1, 2), '500')
+      tocar('Guardar y mandar')
+      await waitFor(() => expect(onGuardada).toHaveBeenCalledWith(guardado, 'mandar'))
+      for (const p of edicion().draft.pieces) expect(p).not.toHaveProperty('costs')
+      expect(guardado!.pending!.pieces[0].costs).toEqual(COSTOS)
+    })
+
+    /** Como la página de la ficha: abre con lo último que leyó, y mientras lo vuelve a leer no deja. */
+    function Ficha() {
+      const query = useConVieja(useWorkOrderDetail('v1', 'e1'), workOrderKeys.detail('v1', 'e1'))
+      const [abierto, setAbierto] = useState(false)
+      if (!query.data) return null
+      return (
+        <>
+          <button disabled={query.vieja} onClick={() => setAbierto(true)}>
+            Editar
+          </button>
+          <CotizadorModal venueId="v1" ficha={query.data} open={abierto} onClose={() => setAbierto(false)} onGuardada={onGuardada} />
+        </>
+      )
+    }
+    const editar = async () => {
+      await waitFor(() => expect(boton('Editar')).toBeEnabled())
+      tocar('Editar')
+      await screen.findByRole('region', { name: 'Pieza 1' })
+    }
+    const cerrar = async () => {
+      tocar('Cerrar')
+      await waitFor(() => expect(screen.queryByRole('region', { name: 'Pieza 1' })).toBeNull())
+    }
+
+    it('al cerrar y volver a tocar «Editar» ya vienen: hasta que se releen, «Editar» espera', async () => {
+      srv.getWorkOrderSettings.mockResolvedValue({ available: true, ...AJUSTES, markupPercent: null })
+      pintar(SIN_VERLOS, <Ficha />)
+      await screen.findByRole('button', { name: 'Editar' })
+      await editar()
+      expect(screen.queryByText(YA_PUEDES)).toBeNull()
+      expect(srv.getWorkOrder).toHaveBeenCalledTimes(1)
+
+      const relectura = aplazada<FichaVista>()
+      srv.getWorkOrder.mockReturnValueOnce(relectura.promesa)
+      await cambianLosAjustes({ markupPercent: 30 })
+      expect(enPieza().getByText(YA_PUEDES)).toBeInTheDocument()
+      expect(srv.getWorkOrder).toHaveBeenCalledTimes(2)
+      await cerrar()
+      expect(boton('Editar')).toBeDisabled()
+
+      guardado = CON_ELLOS
+      await act(async () => relectura.contestar(CON_ELLOS))
+      await editar()
+      expect(screen.queryByText(YA_PUEDES)).toBeNull()
+      expect(costo().getByLabelText('Costo por unidad')).toHaveValue('1000.00')
+      escribir(costo().getByLabelText('Cantidad'), '6')
+      tocar('Guardar borrador')
+      await termino()
+      expect(edicion().draft.pieces[0].costs).toEqual({ ...COSTOS, lines: [{ ...COSTOS.lines[0], quantity: 6 }] })
+      expect(srv.getWorkOrder).toHaveBeenCalledTimes(2)
+    })
+
+    it('si llegan con el Cotizador abierto, lo que se está escribiendo no se vuelve una sección vacía', async () => {
+      pintar(SIN_VERLOS, <Ficha />)
+      await screen.findByRole('button', { name: 'Editar' })
+      guardado = CON_ELLOS
+      await editar()
+      escribir(precio(), '11000')
+      await waitFor(() => expect(cliente.getQueryData(workOrderKeys.detail('v1', 'e1'))).toEqual(CON_ELLOS))
+      expect(enPieza().getByText(YA_PUEDES)).toBeInTheDocument()
+      expect(enPieza().queryByText('Lo que te cuesta')).toBeNull()
+      tocar('Guardar borrador')
+      await termino()
+      expect(edicion().draft.pieces[0]).not.toHaveProperty('costs')
+      expect(guardado!.draft!.pieces[0].costs).toEqual(COSTOS)
+    })
+
+    it('si la relectura sigue sin traerlos, al reabrir pasa lo mismo, y no se queda preguntando', async () => {
+      pintar(SIN_VERLOS, <Ficha />)
+      await screen.findByRole('button', { name: 'Editar' })
+      for (const lecturas of [2, 3]) {
+        await editar()
+        expect(enPieza().getByText(YA_PUEDES)).toBeInTheDocument()
+        expect(enPieza().queryByText('Lo que te cuesta')).toBeNull()
+        await waitFor(() => expect(boton('Cerrar')).toBeEnabled())
+        await cerrar()
+        await waitFor(() => expect(boton('Editar')).toBeEnabled())
+        expect(srv.getWorkOrder).toHaveBeenCalledTimes(lecturas)
+      }
+    })
   })
 })
 
@@ -871,6 +996,21 @@ describe('Cotizador · los datos de la pieza', () => {
     tocar('Guardar borrador')
     await termino()
     expect(alta().draft.pieces[0].fields).toEqual([{ key: 'color', label: 'Color', value: 'Rojo', visibleToCustomer: true }])
+  })
+
+  it('si el SERVIDOR dice que un dato ya no se pide, se lee completo, y vaciándolo sí se guarda', async () => {
+    await abrir()
+    await llenar()
+    escribir(enPieza().getByLabelText('Color'), 'Rojo')
+    const YA_NO = 'El dato «Color» ya no se pide en Configuración. Déjalo vacío y guarda otra vez.'
+    srv.createWorkOrder.mockRejectedValueOnce(rechazo(400, 'BAD_REQUEST', YA_NO))
+    tocar('Guardar borrador')
+    const aviso = (await screen.findByText('No se guardó')).closest<HTMLElement>('[role="alert"]')!
+    expect(within(aviso).getByText(YA_NO)).toBeInTheDocument()
+    escribir(enPieza().getByLabelText('Color'), '')
+    tocar('Guardar borrador')
+    await termino()
+    expect(alta().draft.pieces[0].fields).toEqual([])
   })
 
   it('al abrir salen de los ajustes de hoy; uno que ya no se pide, como lo traía la pieza, y vaciarlo no lo esconde', async () => {
@@ -1096,6 +1236,21 @@ describe('Cotizador · guardar, mandar y aprobar', () => {
     expect(srv.saveWorkOrderDraft).not.toHaveBeenCalled()
   })
 
+  it('si entró otra persona en este navegador tampoco se sabe: dice eso, y no «No se guardó» ni que toque otra vez', async () => {
+    await abrir()
+    await llenar()
+    srv.createWorkOrder.mockRejectedValueOnce(OTRA_SESION)
+    tocar('Guardar borrador')
+    expect(
+      await screen.findByText('Cambió la cuenta en este navegador antes de confirmar el último cambio. No sabemos si se guardó.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('No se guardó')).toBeNull()
+    expect(screen.queryByText(/no se crea dos veces/)).toBeNull()
+    expect(screen.getByText(/^Puede que ya se haya guardado a nombre de Cliente Uno/)).toBeInTheDocument()
+    tocar('Cerrar')
+    expect((await enLaPregunta()).getByText(/^No sabemos si se guardó\. Si sales, búscala/)).toBeInTheDocument()
+  })
+
   it('si cambió algo antes de repetir el alta, lo nuevo se guarda encima y eso es lo que se manda', async () => {
     await abrir()
     await llenar()
@@ -1147,6 +1302,7 @@ describe('Cotizador · guardar, mandar y aprobar', () => {
     it.each([
       ['un rechazo', rechazo(400, 'X', 'Ya no se puede.'), no, 'Ya no se puede.'],
       ['sin respuesta', SIN_RED, quizas, 'Revisa aquí cómo quedó antes de repetirlo.'],
+      ['otra persona en el navegador', OTRA_SESION, quizas, common.guardado.OTRA_SESION],
     ])('%s', async (_caso, error, title, description) => {
       await abrir()
       await llenar()
@@ -1486,6 +1642,17 @@ describe('Cotizador · fotos', () => {
     expect(cuantasFotos()).toBe(1)
   })
 
+  it('borrar una foto y entró otra persona: no se sabe, y no se lee a su nombre', async () => {
+    await abrir(encargo({ version: 4, photos: [FOTO], draft: cotizacion(pieza({ photoIds: ['f1'] })) }))
+    srv.deleteWorkOrderPhoto.mockRejectedValue(OTRA_SESION)
+    tocar('Quitar la foto 1')
+    fireEvent.click((await enLaPregunta()).getByRole('button', { name: 'Quitar' }))
+    expect(await screen.findByText(common.guardado.OTRA_SESION)).toBeInTheDocument()
+    expect(screen.queryByText('No se quitó la foto')).toBeNull()
+    expect(cuantasFotos()).toBe(1)
+    expect(srv.getWorkOrder).not.toHaveBeenCalled()
+  })
+
   const DOS = con({ pieces: [BORRADOR.pieces[0], { ...BORRADOR.pieces[0], itemId: 'i-b', title: 'Silla' }] })
   it.each([
     ['de una que nadie ha visto', {}, {}, true],
@@ -1588,16 +1755,42 @@ describe('Cotizador · salir', () => {
       expect(onGuardada).not.toHaveBeenCalled()
     })
 
-    it('no contesta: dice que no se sabe y dónde buscarla', async () => {
+    it.each([
+      ['no contesta: dice que no se sabe y dónde buscarla', SIN_RED, 'Búscala en Encargos antes de hacerla otra vez.'],
+      ['entró otra persona: dice que no se sabe y por qué', OTRA_SESION, common.guardado.OTRA_SESION],
+    ])('%s', async (_caso, error, description) => {
       const { fallar } = await irseGuardando()
-      await act(async () => fallar(SIN_RED))
+      await act(async () => fallar(error))
       await waitFor(() =>
         expect(toast.mock.calls).toEqual([
           [
             {
               variant: 'destructive',
               title: 'No sabemos si se guardó la cotización de Cliente Uno',
-              description: 'Búscala en Encargos antes de hacerla otra vez.',
+              description,
+              duration: 10_000,
+            },
+          ],
+        ]),
+      )
+    })
+
+    it('se guardó y el SERVIDOR no la dejó mandar: dice que quedó a medias y dónde verla', async () => {
+      const { unmount } = await abrir()
+      await llenar()
+      const pendiente = aplazada<FichaVista>()
+      srv.sendWorkOrder.mockReturnValueOnce(pendiente.promesa)
+      tocar('Guardar y mandar')
+      await waitFor(() => expect(srv.sendWorkOrder).toHaveBeenCalled())
+      unmount()
+      await act(async () => pendiente.fallar(rechazo(400, 'X', 'Ya no se puede.')))
+      await waitFor(() =>
+        expect(toast.mock.calls).toEqual([
+          [
+            {
+              variant: 'destructive',
+              title: 'La cotización de Cliente Uno (E-0142) se guardó, pero saliste antes de que terminara',
+              description: 'Ábrela en Encargos para ver qué le falta.',
               duration: 10_000,
             },
           ],
@@ -1631,6 +1824,7 @@ describe('Cotizador · salir', () => {
     it.each([
       ['dice que no', rechazo(409, 'WORK_ORDER_PHOTO_IN_QUOTE', 'Esa foto ya va en una cotización.'), 'Esa foto ya va en una cotización.'],
       ['no contesta', SIN_RED, 'Ábrela en Encargos para ver si sigue ahí.', 'No sabemos si se quitó una foto'],
+      ['entró otra persona', OTRA_SESION, common.guardado.OTRA_SESION, 'No sabemos si se quitó una foto'],
       ['choca', CAMBIO, 'Este encargo cambió mientras lo editabas'],
     ])('borrar una foto, y %s: también avisa', async (_caso, error, description, title = 'No se quitó una foto') => {
       const photos = [{ id: 'f1', itemId: 'i-a', previewUrl: 'https://fotos.test/x', locked: false }]

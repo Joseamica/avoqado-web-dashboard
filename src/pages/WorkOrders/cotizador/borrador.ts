@@ -58,8 +58,6 @@ export interface PiezaEscrita {
   costs: CostoEscrito[]
   /** Esta persona cambió los costos o la ganancia desde el último guardado. */
   costosTocados?: boolean
-  /** Se abrió sin permiso para verlos: puede traer costos que aquí no salen. */
-  costosSinVer?: boolean
   photos: FotoEscrita[]
 }
 /** En un día o una hora: escrito a medias, o uno que no existe (31/02). No es lo mismo que vacío. Ordena después de cualquier día. */
@@ -140,7 +138,6 @@ export function escritoDe(ficha: FichaVista | null, ajustes: AjustesVista, hoy: 
             unitCost: c.unitCost.toFixed(2),
             extraPercent: String(c.extraPercent),
           })),
-          costosSinVer: ajustes.markupPercent === null,
           photos: ficha!.photos
             .filter(f => f.itemId === p.itemId)
             .map(f => ({ id: f.id, photoId: f.id, previewUrl: f.previewUrl, locked: f.locked, visible: p.photoIds.includes(f.id) })),

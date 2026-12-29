@@ -35,8 +35,10 @@ class SeFue extends Error {}
 
 export const preparando = (e: Escrito) => e.pieces.some(p => p.photos.some(f => f.estado === 'preparando'))
 const codigoDe = (e: unknown) => (e as { response?: { data?: { code?: string } } }).response?.data?.code
-/** Pudo entrar. Con otra persona en el navegador se sabe que no. */
-const quienSabe = (e: unknown) => !(e instanceof Cambio) && sinRespuestaClara(e) && !cambioLaCuenta(e)
+/** Pudo entrar. */
+const quienSabe = (e: unknown) => !(e instanceof Cambio) && sinRespuestaClara(e)
+/** Lo que trae escrito el error. De una duda no dice nada útil, salvo si entró otra persona en este navegador. */
+const motivoDe = (e: unknown) => (e instanceof Cambio || (quienSabe(e) && !cambioLaCuenta(e)) ? undefined : motivoDelError(e))
 
 /** Un estado con su valor de este instante: lo que corre entre respuestas no puede leer el del último render. */
 export function useAlDia<T extends object | null>(inicial: () => T) {
@@ -225,7 +227,7 @@ export function useGuardado({
       setTerminado({ ficha: final, siguiente: despues === 'mandar' ? 'mandar' : undefined })
     } catch (e) {
       const enDuda = quienSabe(e)
-      const motivo = enDuda || e instanceof Cambio ? undefined : motivoDelError(e)
+      const motivo = motivoDe(e)
       if (fase === 'foto') pendiente.current = { despues, soloGuarda, como: comoEsta() }
       if (!vivo.current) return avisarDeLejos(fase, e, enDuda, motivo)
       if (fase === 'despues') {
@@ -241,7 +243,7 @@ export function useGuardado({
         setProblema({ titulo: t(`quote.problems.photoFailed${y}`), detalle: motivo })
       } else if (e instanceof Cambio) {
         setProblema({ titulo: t('quote.problems.changed'), detalle: t('quote.problems.changedHint'), ver: e.hoy ?? undefined })
-      } else if (enDuda) setProblema({ titulo: t('quote.problems.unconfirmed') })
+      } else if (enDuda) setProblema({ titulo: motivo ?? t('quote.problems.unconfirmed') })
       else {
         // El del SERVIDOR dice «Vuelve a abrir esta pantalla»: aquí no hace falta, y se perdería lo escrito.
         const detalle = codigoDe(e) === 'WORK_ORDER_SETTINGS_CHANGED' ? t('quote.problems.settingsChanged') : motivo
@@ -276,7 +278,9 @@ export function useGuardado({
             ? 'awayUnknown'
             : 'awayNotSaved'
     const description =
-      que === 'awayHalf' || enDuda ? t(`quote.problems.${que}Hint`) : e instanceof Cambio ? t('quote.problems.changed') : motivo
+      que === 'awayHalf'
+        ? t('quote.problems.awayHalfHint')
+        : (motivo ?? t(e instanceof Cambio ? 'quote.problems.changed' : `quote.problems.${que}Hint`))
     toast({ variant: 'destructive', title: t(`quote.problems.${que}`, { name }), description, duration })
   }
 
@@ -292,6 +296,7 @@ export function useGuardado({
       const nueva = await accion
         .mutateAsync(() => deleteWorkOrderPhoto(venueId, antes.id, photoId!, antes.version))
         .catch(async e => {
+          if (cambioLaCuenta(e)) throw e // tampoco se sabe, y la lectura ya sería a nombre de otra persona
           // Pudo borrarse y perderse la respuesta, o ya la había quitado alguien.
           const hoy = await getWorkOrder(venueId, antes.id).catch(() => null)
           if (hoy && !hoy.photos.some(f => f.id === photoId)) return hoy
@@ -303,11 +308,11 @@ export function useGuardado({
       if (estabaLimpio) setLimpio(loEscrito(ahora.current))
     } catch (e) {
       const enDuda = quienSabe(e)
-      const motivo = enDuda || e instanceof Cambio ? undefined : motivoDelError(e)
+      const motivo = motivoDe(e)
       if (!vivo.current) avisarDeLejos('borrarFoto', e, enDuda, motivo)
       else if (e instanceof Cambio)
         setProblema({ titulo: t('quote.problems.changed'), detalle: t('quote.problems.changedHint'), ver: e.hoy ?? undefined })
-      else setProblema({ titulo: t('quote.photos.removeError'), detalle: motivo })
+      else setProblema(cambioLaCuenta(e) ? { titulo: motivo! } : { titulo: t('quote.photos.removeError'), detalle: motivo })
     } finally {
       ocupado.current = false
       setPaso(null)

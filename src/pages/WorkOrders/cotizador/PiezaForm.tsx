@@ -19,6 +19,7 @@ export function PiezaForm({
   ajustes,
   tasa,
   veCostos,
+  costosPorVer,
   avisos,
   ocupado,
   onChange,
@@ -34,6 +35,8 @@ export function PiezaForm({
   ajustes: AjustesVista
   tasa: TasaDeEncargo
   veCostos: boolean
+  /** Ya los puede ver, pero la ficha que se abrió no los trae. */
+  costosPorVer: boolean
   avisos: AvisosDeCampo
   /** Ahora no se puede guardar: «Reintentar» se apaga con lo mismo que los botones. */
   ocupado: boolean
@@ -106,18 +109,16 @@ export function PiezaForm({
         {avisos.texto(`${de}-fields`)}
       </div>
 
-      {veCostos &&
-        (pieza.costosSinVer ? (
-          <p className="text-sm text-muted-foreground">{t('quote.costs.reopen')}</p>
-        ) : (
-          <CostosForm
-            pieza={pieza}
-            de={de}
-            ganancia={ajustes.markupPercent ?? 0}
-            onChange={cambio => poner({ ...cambio, costosTocados: true })}
-            avisos={avisos}
-          />
-        ))}
+      {costosPorVer && <p className="text-sm text-muted-foreground">{t('quote.costs.reopen')}</p>}
+      {veCostos && (
+        <CostosForm
+          pieza={pieza}
+          de={de}
+          ganancia={ajustes.markupPercent ?? 0}
+          onChange={cambio => poner({ ...cambio, costosTocados: true })}
+          avisos={avisos}
+        />
+      )}
 
       <div className="flex flex-col gap-4">
         <div>

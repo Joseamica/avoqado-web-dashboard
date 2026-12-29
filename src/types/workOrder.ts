@@ -148,6 +148,8 @@ export interface FichaVista {
   photos: { id: string; itemId: string; previewUrl: string; locked: boolean }[]
   cancelledAt: string | null
   cancelReason: string | null
+  /** Quien la leyó ve costos: así una pieza sin `costs` es que no tiene, y no que se los callaron. Sin este dato cuenta como que no los ve. */
+  costsVisible?: boolean
 }
 /** Lo que contesta subir una foto. */
 export interface FotoSubida {

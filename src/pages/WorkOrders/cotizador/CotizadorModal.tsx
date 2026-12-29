@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useQueryClient } from '@tanstack/react-query'
 import { Loader2, Plus } from 'lucide-react'
 import { DateTime } from 'luxon'
 import { BotonReintentar } from '@/components/AvisoDeCarga'
@@ -19,8 +20,9 @@ import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Textarea } from '@/components/ui/textarea'
-import { useWorkOrderSettings } from '@/hooks/use-work-orders'
+import { useWorkOrderSettings, workOrderKeys } from '@/hooks/use-work-orders'
 import { falloDeCarga, reintentarSirve } from '@/lib/falloDeCarga'
+import { marcarViejas } from '@/lib/lecturaVieja'
 import { cn } from '@/lib/utils'
 import type { AvisosDeCampo } from '@/pages/Settings/components/workOrders/borrador'
 import { useLeaveGuard } from '@/pages/Settings/FloorPlan/editor/useLeaveGuard'
@@ -107,11 +109,22 @@ function Formulario({ venueId, ficha, ajustes, onClose, onGuardada }: Omit<Props
   const [porQuitar, setPorQuitar] = useState<{ pieza?: PiezaEscrita; nombre?: string; foto?: FotoEscrita } | null>(null)
   const [preguntaQuitar, setPreguntaQuitar] = useState(false)
 
-  const veCostos = ajustes.markupPercent !== null
-  const [losVeia, setLosVeia] = useState(veCostos)
+  // En uno guardado manda con qué permiso se leyó la ficha que se abrió: los ajustes pueden ir adelante, y una sección vacía haría escribir encima de
+  // los costos que no trajo. Se queda como al abrir aunque se relea: lo que está en la pantalla salió de aquélla.
+  const [losTrae] = useState(!ficha || !!ficha.costsVisible)
+  const puedeVerlos = ajustes.markupPercent !== null
+  const veCostos = puedeVerlos && losTrae
+  const costosPorVer = puedeVerlos && !losTrae
+  const queryClient = useQueryClient()
+  const idDeLaFicha = ficha?.id
+  useEffect(() => {
+    // Al cerrar y volver a abrir ya deben venir: quien lo abre espera la relectura.
+    if (costosPorVer && idDeLaFicha) marcarViejas(queryClient, { queryKey: workOrderKeys.detail(venueId, idDeLaFicha) })
+  }, [costosPorVer, idDeLaFicha, queryClient, venueId])
+  const [losVeia, setLosVeia] = useState(true)
   if (losVeia !== veCostos) {
     setLosVeia(veCostos)
-    // Le quitaron el permiso: el precio que salía de los costos no baja a $0, se queda como lo estaba viendo.
+    // Ya no los puede ver: el precio que salía de los costos no baja a $0, se queda como lo estaba viendo.
     if (losVeia) cambiar(conPreciosFijos)
   }
   const contexto = { ajustes, hoy, veCostos }
@@ -257,6 +270,7 @@ function Formulario({ venueId, ficha, ajustes, onClose, onGuardada }: Omit<Props
                 ajustes={ajustes}
                 tasa={escrito.ivaTratamiento}
                 veCostos={veCostos}
+                costosPorVer={costosPorVer}
                 avisos={avisos}
                 ocupado={!!espera}
                 onChange={cambio => enPieza(pieza.id, cambio)}
@@ -369,7 +383,7 @@ function Formulario({ venueId, ficha, ajustes, onClose, onGuardada }: Omit<Props
                     escrito.depositAmount === null ? (
                       <p className="text-sm text-muted-foreground">{t('quote.money.depositAuto', { percent: ajustes.depositPercent })}</p>
                     ) : (
-                      total > 0 &&
+                      anticipoDeHoy > 0 &&
                       leerImporte(anticipo) !== anticipoDeHoy && (
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-muted-foreground">
                           <span>{t('quote.money.depositToday', { percent: ajustes.depositPercent, amount: Currency(anticipoDeHoy) })}</span>
