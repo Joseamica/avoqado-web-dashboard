@@ -24,9 +24,8 @@ import { useChartOfAccounts } from '@/hooks/useChartOfAccounts'
 import { PeriodLockCard } from '@/components/accounting/PeriodLockCard'
 import type { JournalEntryDTO } from '@/services/fiscal/journalEntry.service'
 import type { LedgerAccount } from '@/services/fiscal/chartOfAccounts.service'
-import { hoyFiscal } from '@/lib/diasDeNegocio'
+import { hoyFiscal, mesFiscal } from '@/lib/diasDeNegocio'
 import { Currency } from '@/utils/currency'
-import { useVenueDateTime, zonaValida } from '@/utils/datetime'
 import { cn } from '@/lib/utils'
 
 const SAMPLE_ENTRIES: JournalEntryDTO[] = [
@@ -52,7 +51,7 @@ interface EditorLine {
 
 function JournalInner() {
   const { t } = useTranslation('reports')
-  const { fullBasePath } = useCurrentVenue()
+  const { venue, fullBasePath } = useCurrentVenue()
   const { can } = useAccess()
   const { hasAccess } = useTierFeatureAccess('CFDI')
   const canManage = can('accounting:manage')
@@ -61,9 +60,7 @@ function JournalInner() {
   const generateMutation = useGeneratePolicies()
   // D14: el contador elige qué mes generar (un mes anterior reabierto también); de fábrica, el actual de la sucursal. Sin tocar el
   // campo (null), el mes se calcula al tocar el botón: una pestaña abierta de un mes al otro no genera el mes viejo.
-  const { venueTimezone } = useVenueDateTime()
-  const mesActual = () =>
-    new Intl.DateTimeFormat('en-CA', { timeZone: zonaValida(venueTimezone), year: 'numeric', month: '2-digit' }).format(new Date())
+  const mesActual = () => mesFiscal(venue?.timezone)
   const thisMonth = mesActual()
   const [genPeriod, setGenPeriod] = useState<string | null>(null)
   const [modalOpen, setModalOpen] = useState(false)
@@ -221,8 +218,8 @@ function NewEntryModal({ onClose }: { onClose: () => void }) {
     [chartQuery.data],
   )
 
-  const { venueTimezone } = useVenueDateTime()
-  const [date, setDate] = useState(() => hoyFiscal(venueTimezone))
+  const { venue } = useCurrentVenue()
+  const [date, setDate] = useState(() => hoyFiscal(venue?.timezone))
   const [concept, setConcept] = useState('')
   const [lines, setLines] = useState<EditorLine[]>([
     { ledgerAccountId: '', debit: '', credit: '', description: '' },

@@ -18,11 +18,9 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { PermissionGate } from '@/components/PermissionGate'
+import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useClosePeriod, usePeriodLocks, useReopenPeriod } from '@/hooks/usePeriodLocks'
-import { useVenueDateTime } from '@/utils/datetime'
-
-/** Mes actual (YYYY-MM) en la zona horaria del local, NO la del navegador. */
-const currentMonthInTz = (tz: string): string => new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit' }).format(new Date())
+import { mesFiscal } from '@/lib/diasDeNegocio'
 
 interface PeriodLockCardProps {
   /** false desde el teaser (paywall) → no consulta. */
@@ -35,12 +33,13 @@ interface PeriodLockCardProps {
  */
 export function PeriodLockCard({ enabled = true }: PeriodLockCardProps) {
   const { t } = useTranslation('reports')
-  const { venueTimezone } = useVenueDateTime()
+  const { venue } = useCurrentVenue()
   const locksQuery = usePeriodLocks({ enabled })
   const closeMutation = useClosePeriod()
   const reopenMutation = useReopenPeriod()
 
-  const [period, setPeriod] = useState(() => currentMonthInTz(venueTimezone))
+  const [elegido, setPeriod] = useState<string | null>(null)
+  const period = elegido ?? mesFiscal(venue?.timezone)
   // Cada mes y cada acción (cerrar o reabrir) tiene su motivo: no pasa de uno a otro ni se pierde al cambiar.
   const [motivos, setMotivos] = useState<Record<string, string>>({})
 

@@ -24,7 +24,8 @@ vi.mock('@/api', () => ({ default: { get: m.get, post: vi.fn(), put: vi.fn(), pa
 vi.mock('@/hooks/use-current-venue', () => ({
   useCurrentVenue: () => ({ venueId: 'v1', fullBasePath: '/venues/x', venue: { id: 'v1', timezone: m.zona } }),
 }))
-vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ activeVenue: { id: 'v1', timezone: m.zona } }) }))
+// La copia de la sucursal que guarda la sesión puede ser vieja (alguien cambió la zona en otra pestaña): nadie debe usarla (Codex r1 #1).
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ activeVenue: { id: 'v1', timezone: 'Asia/Tokyo' } }) }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true, role: 'OWNER' }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
 vi.mock('@/hooks/use-tier-feature-access', () => ({ useTierFeatureAccess: () => ({ hasAccess: true }) }))
@@ -55,21 +56,35 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-const ENCABEZADOS: Array<[string, ComponentType, string, string]> = [
-  ['Gastos', Expenses, '#exp-period', '2026-12'],
-  ['Activos fijos', FixedAssets, '#fa-period', '2026-12'],
-  ['IVA en flujo', CashBasisVat, '#vat-period', '2026-12'],
-  ['ISR', Isr, '#isr-period', '2026-12'],
-  ['Nómina', Nomina, '#nom-period', '2026-12'],
-  ['Balanza', TrialBalance, '#balance-period', '2026-12'],
-  ['Reportes contables', AccountingReports, '#reports-period', '2026-12'],
-  ['Cuentas por pagar', AccountsPayable, '#ap-asof', '2026-12-31'],
+const ENCABEZADOS: Array<[string, ComponentType, string]> = [
+  ['Gastos', Expenses, '#exp-period'],
+  ['Activos fijos', FixedAssets, '#fa-period'],
+  ['IVA en flujo', CashBasisVat, '#vat-period'],
+  ['ISR', Isr, '#isr-period'],
+  ['Nómina', Nomina, '#nom-period'],
+  ['Balanza', TrialBalance, '#balance-period'],
+  ['Reportes contables', AccountingReports, '#reports-period'],
+  ['Cuentas por pagar', AccountsPayable, '#ap-asof'],
+  ['Pólizas · mes a generar', Journal, '#journal-generate-period'],
+  ['Pólizas · cierre de periodo', Journal, '[data-tour="period-lock-month"]'],
 ]
+const conLibro = () =>
+  m.get.mockResolvedValue({ data: { needsFiscalSetup: false, rfc: 'EKU9003173C9', entries: [], accounts: [], locks: [] } })
 
 describe('31 de diciembre a las 7 p. m. en Ciudad de México', () => {
-  it.each(ENCABEZADOS)('%s abre en diciembre, no en enero', async (_, Pantalla, selector, esperado) => {
+  it.each(ENCABEZADOS)('%s abre en diciembre, no en enero', async (_, Pantalla, selector) => {
+    if (Pantalla === Journal) conLibro()
     abrir(Pantalla)
-    expect(await campo(selector)).toHaveValue(esperado)
+    expect(await campo(selector)).toHaveValue(selector === '#ap-asof' ? '2026-12-31' : '2026-12')
+  })
+
+  it('al borrar «Al día» en Cuentas por pagar regresa a hoy', async () => {
+    abrir(AccountsPayable)
+    const alDia = (await campo('#ap-asof'))!
+    fireEvent.change(alDia, { target: { value: '2026-11-15' } })
+    expect(alDia).toHaveValue('2026-11-15')
+    fireEvent.change(alDia, { target: { value: '' } })
+    expect(alDia).toHaveValue('2026-12-31')
   })
 
   it('un gasto nuevo trae la fecha de hoy', async () => {
@@ -102,7 +117,7 @@ describe('31 de diciembre a las 7 p. m. en Ciudad de México', () => {
   })
 
   it('una póliza nueva trae la fecha de hoy', async () => {
-    m.get.mockResolvedValue({ data: { needsFiscalSetup: false, rfc: 'EKU9003173C9', entries: [], accounts: [], locks: [] } })
+    conLibro()
     abrir(Journal)
     fireEvent.click((await screen.findAllByRole('button', { name: 'journal.newEntry' }))[0])
     expect(await campo('input[type="date"]')).toHaveValue('2026-12-31')
@@ -152,6 +167,14 @@ describe('manda la zona del negocio, no la de Ciudad de México ni la de la comp
     expect(await campo('#exp-period')).toHaveValue(mes)
     fireEvent.click(await screen.findByRole('button', { name: 'expenses.new' }))
     expect(await campo('input[type="date"]')).toHaveValue(dia)
+  })
+
+  it.each(ENCABEZADOS)('%s abre en diciembre a las 11 p. m. de Tijuana', async (_, Pantalla, selector) => {
+    m.zona = 'America/Tijuana'
+    reloj('2027-01-01T07:00:00Z')
+    if (Pantalla === Journal) conLibro()
+    abrir(Pantalla)
+    expect(await campo(selector)).toHaveValue(selector === '#ap-asof' ? '2026-12-31' : '2026-12')
   })
 
   it('es el día de CALENDARIO: a la 1 a. m. del 1 de enero ya es enero (la fecha fiscal no sigue el corte de las 4:00)', async () => {

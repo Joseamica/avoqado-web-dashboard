@@ -21,9 +21,8 @@ const m = vi.hoisted(() => ({
   perdida: false,
   espera: null as null | Promise<void>,
 }))
-vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
+vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', venue: { id: 'v1', timezone: 'America/Mexico_City' } }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: (a: any) => void m.avisos.push(a) }) }))
-vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ venueTimezone: 'America/Mexico_City' }) }))
 vi.mock('@/components/PermissionGate', () => ({ PermissionGate: ({ children }: any) => children }))
 vi.mock('@/api', () => ({
   default: {
