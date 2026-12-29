@@ -205,7 +205,7 @@ let contadorDeGuardados = 0
 
 interface InventoryConfiguration {
   inventoryMethod: InventoryMethod
-  simpleStock?: Partial<Step3SimpleStockFormData> // sólo lo que se tocó
+  simpleStock?: ExistenciasQueViajan
   recipe?: Step3RecipeFormData // completa, por si hay que crearla
   habiaReceta?: boolean // la que se enseñó al abrir: si ya no está, otra persona la quitó y no se vuelve a crear
   cambiosDeReceta?: Partial<RecetaComoViaja>
@@ -220,6 +220,7 @@ const recetaComoViaja = ({ portionYield, prepTime = null, cookTime = null, notes
   lines: ingredients,
 })
 type RecetaComoViaja = ReturnType<typeof recetaComoViaja>
+type ExistenciasQueViajan = Partial<Step3SimpleStockFormData> & { keepRecipe?: boolean } // sólo lo que se tocó
 
 interface InventoryRequest {
   venueId: string | null
@@ -317,11 +318,13 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
   // pudo leer). Con el seguimiento apagado puede conservarlo (la app móvil lo deja así): lo que se vio es «sin inventario».
   const metodoLeido = useRef<InventoryMethod | null | undefined>(undefined)
   const seguimientoApagado = useRef(false)
+  const metodoEnDuda = useRef(false) // se perdió la respuesta del cambio de método y tampoco se pudo preguntar cómo quedó
   // Viaja con lo que toca el inventario: si otra persona lo convirtió a receta, cambiar el mínimo no la borra.
   const metodoVisto = () => (seguimientoApagado.current ? null : metodoLeido.current)
   const ponerMetodo = (metodo: InventoryMethod | null) => {
     metodoLeido.current = metodo
     seguimientoApagado.current = false
+    metodoEnDuda.current = false
   }
   // No se supo si el cambio de método entró: se pregunta. Si quedó como se pidió, el reintento parte de ahí. Si no, o si no contesta, sigue
   // valiendo lo que se vio y el SERVIDOR lo compara: un reintento nunca pisa lo que otra persona puso en medio (Codex r2 #1, #2 y #3).
@@ -331,7 +334,9 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
       respuesta => respuesta.data.data,
       () => undefined,
     )
-    if (!hoy || sesionDelEnvio !== sesion.current) return
+    if (sesionDelEnvio !== sesion.current) return
+    metodoEnDuda.current = !hoy
+    if (!hoy) return
     if ((hoy.trackInventory === false ? null : (hoy.inventoryMethod ?? null)) === pedido) ponerMetodo(pedido)
   }
   const inventarioEnDuda = useRef<string[]>([]) // como `enDuda`, de las existencias, el mínimo, el costo y la receta
@@ -732,7 +737,11 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
         return (versionActivada
           ? productWizardApi.configureSimpleStock(targetVenueId, targetProductId, { ...data.simpleStock, expectedUpdatedAt: versionActivada }, SIN_REINTENTO)
           : productWizardApi.configureSimpleStock(targetVenueId, targetProductId, data.simpleStock)
-        ).catch(siQuedaEnDuda(data.simpleStock))
+        ).catch(error => {
+          // Pasar a cantidad quita la receta: si no se supo si entró, la que se leyó al abrir ya no sirve para comparar.
+          if (deEstaApertura() && esRespuestaDudosa(error) && !data.simpleStock.keepRecipe) recetaLeida.current = null
+          return siQuedaEnDuda(data.simpleStock)(error)
+        })
       } else if (data.inventoryMethod === 'RECIPE' && data.recipe) {
         // ✅ FIX: Try UPDATE first, fallback to CREATE if recipe doesn't exist
         // This is more robust than checking existence first (EAFP pattern)
@@ -954,6 +963,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
     inventarioEnDuda.current = []
     metodoLeido.current = undefined
     seguimientoApagado.current = false
+    metodoEnDuda.current = false
     setIva(undefined)
     setIvaGuardado(undefined)
     setBloqueosIva(undefined)
@@ -1130,12 +1140,9 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
         }))
 
         step3RecipeForm.setValue('ingredients', ingredients)
-        // Sólo si ya era por receta: la que quedó guardada de antes, al pasar de cantidad a receta, sí se manda.
-        if (existingProductData?.inventoryMethod === 'RECIPE')
-          recetaLeida.current = recetaComoViaja(cleanRecipeDataForBackend(step3RecipeForm.getValues()))
+        recetaLeida.current = recetaComoViaja(cleanRecipeDataForBackend(step3RecipeForm.getValues()))
       }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- cleanRecipeDataForBackend es pura; `existingProductData` ya llegó si hay método elegido
   }, [open, mode, selectedInventoryMethod, existingRecipeData, step3RecipeForm])
 
   useEffect(() => {
@@ -1330,7 +1337,8 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
           enDuda.current = []
           const { ivaTratamiento, cost } = cuerpo
           if (ivaTratamiento) setIvaGuardado(ivaTratamiento)
-          if (cost && inventarioLeido.current) inventarioLeido.current.costPerUnit = cost
+          // Al cambiar la forma de venta sin costo nuevo, el SERVIDOR vacía el que había: ya no es el leído.
+          if (inventarioLeido.current && (cost || 'soldByWeight' in cuerpo)) inventarioLeido.current.costPerUnit = cost as number
         }
         return respuesta
       } catch (error: any) {
@@ -1484,6 +1492,8 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
       }
 
       const guardarSoloElProducto = () => {
+        // Sin saber cómo quedó el método, el SERVIDOR comprueba que sea el que se enseña: si no, 409 en vez de un «guardado» falso.
+        if (metodoEnDuda.current) Object.assign(productData, loQueSeVio)
         updateProductFirst()
           .then(() => {
             queryClient.invalidateQueries({ queryKey: ['product', venueId, productId] })
@@ -1535,9 +1545,10 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
         // que se leyeron al abrir desharía lo vendido desde entonces (D7).
         if (soloProducto) return guardarSoloElProducto()
         // Sólo viaja lo que se tocó; el SERVIDOR deja lo demás como esté en ese momento (lo vendido, el mínimo o el costo que otro cambió).
-        // Si todavía no llevaba existencias aquí, el mínimo y el costo que se ven van completos.
-        const nuevo = !siguePorCantidad || !Number.isFinite(leido?.initialStock)
-        const simpleStock: Partial<Step3SimpleStockFormData> = { unit: simpleStockData.unit }
+        // Si al abrir no llevaba existencias, el mínimo y el costo que se ven van completos.
+        const nuevo = !Number.isFinite(leido?.initialStock)
+        // Si ya iba por cantidad, una receta guardada aparte («Agregar Receta») se queda; pasar de receta a cantidad sí la quita.
+        const simpleStock: ExistenciasQueViajan = { unit: simpleStockData.unit, ...(siguePorCantidad && { keepRecipe: true }) }
         if (tocado('initialStock')) simpleStock.initialStock = simpleStockData.initialStock
         if (nuevo || tocado('reorderPoint')) simpleStock.reorderPoint = simpleStockData.reorderPoint
         if (nuevo || tocado('costPerUnit')) simpleStock.costPerUnit = simpleStockData.costPerUnit
@@ -1597,13 +1608,13 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
         }
 
         const cleanedRecipe = cleanRecipeDataForBackend(recipeData)
-        // De la receta también viaja sólo lo que cambió: reenviar los ingredientes que se leyeron al abrir quitaría los que otro agregó. Si el
-        // producto ya no iba por receta, va completa. Con el seguimiento apagado, guardar lo prende, como siempre.
+        // De la receta también viaja sólo lo que cambió: reenviar los ingredientes que se leyeron al abrir quitaría los que otro agregó. Si
+        // no se leyó ninguna, va completa. Con el seguimiento apagado, guardar lo prende, como siempre.
         const sigueReceta = metodoLeido.current === 'RECIPE'
         const cambiosDeReceta = Object.fromEntries(
           Object.entries(recetaComoViaja(cleanedRecipe)).filter(
             ([campo, valor]) =>
-              !sigueReceta ||
+              !recetaLeida.current ||
               inventarioEnDuda.current.includes(campo) ||
               JSON.stringify(valor) !== JSON.stringify(recetaLeida.current?.[campo as keyof RecetaComoViaja]),
           ),
@@ -1620,7 +1631,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
               nombre: data.name,
               guardado: esteGuardado,
               version: guardado?.updatedAt,
-              configuration: { inventoryMethod: 'RECIPE', recipe: cleanedRecipe, cambiosDeReceta, habiaReceta: sigueReceta && !!recetaLeida.current },
+              configuration: { inventoryMethod: 'RECIPE', recipe: cleanedRecipe, cambiosDeReceta, habiaReceta: !!recetaLeida.current },
             })
           })
           .catch(() => {

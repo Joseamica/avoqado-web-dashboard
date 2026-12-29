@@ -731,6 +731,7 @@ export interface ProductWizardStep3SimpleStockData {
   reorderPoint?: number
   costPerUnit?: number
   expectedUpdatedAt?: string // versión del producto del paso anterior: si cambió en medio, 409 PRODUCT_CHANGED
+  keepRecipe?: boolean // el producto ya iba por cantidad: una receta guardada aparte no se quita
 }
 
 export interface ProductWizardStep3RecipeData {

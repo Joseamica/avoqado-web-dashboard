@@ -525,7 +525,7 @@ describe('ProductWizardDialog: observed request contracts before the visual move
     inventory.productWizardApi.getWizardProgress.mockResolvedValue({ data: { data: { inventoryMethod: null, details: null } } })
     await userEvent.click(screen.getByRole('button', { name: 'save' }))
     await waitFor(() => expect(inventory.productWizardApi.configureSimpleStock).toHaveBeenCalledTimes(1))
-    expect(inventory.productWizardApi.configureSimpleStock.mock.calls[0][2]).toEqual({ unit: 'UNIT', costPerUnit: 30 })
+    expect(inventory.productWizardApi.configureSimpleStock.mock.calls[0][2]).toEqual({ unit: 'UNIT', costPerUnit: 30, keepRecipe: true })
   })
 
   // Codex r3: tras un envío que falló, un número que el usuario escribió sigue mandando aunque coincida con el de la apertura.
@@ -590,7 +590,7 @@ describe('ProductWizardDialog: observed request contracts before the visual move
     await waitFor(() => expect(inventory.productWizardApi.configureSimpleStock).toHaveBeenCalledTimes(1))
     expect(http.put.mock.calls[1]).toEqual(['/api/v1/dashboard/venues/v1/products/p1', { inventoryMethod: 'QUANTITY', trackInventory: true }])
     expect(inventory.productWizardApi.configureSimpleStock.mock.calls).toEqual([
-      ['v1', 'p1', { initialStock: 9, unit: 'UNIT' }],
+      ['v1', 'p1', { initialStock: 9, unit: 'UNIT', keepRecipe: true }],
     ])
   })
 
@@ -608,7 +608,7 @@ describe('ProductWizardDialog: observed request contracts before the visual move
     change(screen.getByLabelText(etiqueta), valor)
     await userEvent.click(screen.getByRole('button', { name: 'save' }))
     await waitFor(() => expect(inventory.productWizardApi.configureSimpleStock).toHaveBeenCalledTimes(1))
-    expect(inventory.productWizardApi.configureSimpleStock.mock.calls[0][2]).toEqual({ unit: 'UNIT', ...esperado })
+    expect(inventory.productWizardApi.configureSimpleStock.mock.calls[0][2]).toEqual({ unit: 'UNIT', keepRecipe: true, ...esperado })
     expect(lecturasAntesDelEnvio()).toBe(lecturas)
   })
 
@@ -1167,7 +1167,7 @@ describe('ProductWizardDialog: guarda sólo lo que cambió esa persona', () => {
     expect(await guardar(2)).toEqual({ inventoryMethod: 'QUANTITY', trackInventory: true })
     // El SERVIDOR compara las dos cosas en la misma escritura: si ya no es así, 409 y no se toca nada.
     expect(http.put.mock.calls[0][1]).toEqual({ expectedSoldByWeight: false, expectedInventoryMethod: 'QUANTITY' })
-    await waitFor(() => expect(existencias()).toEqual([{ unit: 'UNIT', reorderPoint: 5 }]))
+    await waitFor(() => expect(existencias()).toEqual([{ unit: 'UNIT', reorderPoint: 5, keepRecipe: true }]))
   })
 
   it('si no se supo si el mínimo entró, regresarlo al de antes también se manda', async () => {
@@ -1177,7 +1177,7 @@ describe('ProductWizardDialog: guarda sólo lo que cambió esa persona', () => {
     await guardar(2)
     change(await minimo(), '3')
     await guardar(4)
-    await waitFor(() => expect(existencias()[1]).toEqual({ unit: 'UNIT', reorderPoint: 3 }))
+    await waitFor(() => expect(existencias()[1]).toEqual({ unit: 'UNIT', reorderPoint: 3, keepRecipe: true }))
   })
 
   const quitarInventario = async () => {
@@ -1199,7 +1199,7 @@ describe('ProductWizardDialog: guarda sólo lo que cambió esa persona', () => {
     expect(http.put.mock.calls[0][1]).toEqual({ expectedSoldByWeight: false, expectedInventoryMethod: null })
     await guardar(4)
     expect(http.put.mock.calls[2][1]).toEqual({ expectedSoldByWeight: false, expectedInventoryMethod: 'QUANTITY' })
-    await waitFor(() => expect(existencias()).toEqual([{ unit: 'UNIT', initialStock: 4, reorderPoint: 10, costPerUnit: 20 }]))
+    await waitFor(() => expect(existencias()).toEqual([{ unit: 'UNIT', initialStock: 4, reorderPoint: 10, costPerUnit: 20, keepRecipe: true }]))
   })
 
   it('🔴 si en la duda otro la pasó a receta, el reintento no la borra: se compara con lo que se vio', async () => {
@@ -1218,7 +1218,7 @@ describe('ProductWizardDialog: guarda sólo lo que cambió esa persona', () => {
     await guardar(2)
     await guardar(4)
     expect(http.put.mock.calls[2][1]).toEqual({ expectedSoldByWeight: false, expectedInventoryMethod: 'QUANTITY' })
-    await waitFor(() => expect(existencias()).toEqual([{ unit: 'UNIT', reorderPoint: 8 }]))
+    await waitFor(() => expect(existencias()).toEqual([{ unit: 'UNIT', reorderPoint: 8, keepRecipe: true }]))
   })
 
   it('🔴 tras una duda al cambiar el nombre, el reintento no apaga el inventario que otro acaba de prender (Codex r2 #3)', async () => {
@@ -1307,6 +1307,89 @@ describe('ProductWizardDialog: guarda sólo lo que cambió esa persona', () => {
     await guardar(2)
     await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'wizard.recipeRemoved', variant: 'destructive' })))
     expect(inventory.productWizardApi.configureRecipe).not.toHaveBeenCalled()
+  })
+
+  // Codex r3: lo que la ventana sabe después de un guardado a medias.
+  const aReceta = () => userEvent.click(screen.getByRole('radio', { name: /wizard\.step2\.recipeBased/ }))
+  const aCantidad = () => userEvent.click(screen.getByRole('radio', { name: /wizard\.step2\.quantityTracking/ }))
+  const conReceta = () =>
+    inventory.recipesApi.get.mockResolvedValue({
+      data: { data: { portionYield: 2, prepTime: 5, notes: 'Caliente', lines: [{ rawMaterialId: 'rm1', rawMaterial: { name: 'Café molido' }, quantity: '0.04', unit: 'KILOGRAM' }] } },
+    })
+
+  it('🔴 si no se supo si pasó a receta ni se pudo preguntar, volver a cantidad no dice «guardado» sin comprobarlo (Codex r3 #2)', async () => {
+    conMetodo({ inventoryMethod: 'QUANTITY' })
+    http.put.mockResolvedValueOnce({ data: {} }).mockRejectedValueOnce(falla(503))
+    await abrir(cantidad)
+    await minimo()
+    await aReceta()
+    await addIngredient('Café molido', '0.04')
+    http.get.mockRejectedValue(falla(503))
+    await guardar(2)
+    await waitFor(() => expect(guardarBtn()).toBeEnabled())
+    await aCantidad()
+    change(screen.getByDisplayValue('Café en grano'), 'Café molido')
+    expect(await guardar(3)).toEqual({ name: 'Café molido', expectedInventoryMethod: 'QUANTITY' })
+  })
+
+  it('🔴 volver de receta a cantidad no regresa el mínimo ni el costo que otro cambió (Codex r3 #4)', async () => {
+    inventory.recipesApi.update.mockRejectedValueOnce(falla(500))
+    await abrir(cantidad)
+    await minimo()
+    await aReceta()
+    await addIngredient('Café molido', '0.04')
+    await guardar(2)
+    await waitFor(() => expect(guardarBtn()).toBeEnabled())
+    await aCantidad()
+    await guardar(4)
+    await waitFor(() => expect(existencias()).toEqual([{ unit: 'UNIT' }]))
+  })
+
+  it('🔴 el costo por pieza que el SERVIDOR vació al pasar a kilo no reaparece como costo por kilo (Codex r3 #3)', async () => {
+    inventory.recipesApi.update.mockRejectedValueOnce(falla(500))
+    await abrir(cantidad)
+    await minimo()
+    await openOptional('weight')
+    await userEvent.click(await screen.findByRole('switch', { name: /soldByWeight/ }))
+    change(screen.getByDisplayValue('250'), '200')
+    await aReceta()
+    await addIngredient('Café molido', '0.04')
+    await guardar(2)
+    await waitFor(() => expect(guardarBtn()).toBeEnabled())
+    await aCantidad()
+    await userEvent.click(screen.getByRole('switch', { name: /soldByWeight/ }))
+    await userEvent.click(screen.getByRole('switch', { name: /soldByWeight/ }))
+    expect(await screen.findByLabelText(/^wizard\.step3\.costPerKg/)).toHaveValue(null)
+  })
+
+  it('🔴 al prender una receta que ya existía viaja sólo lo que se tocó: el ingrediente que otro agregó se queda (Codex r3 #5)', async () => {
+    conReceta()
+    await abrir(cantidad)
+    await minimo()
+    await aReceta()
+    await screen.findAllByText('Café molido', { selector: 'p' })
+    await userEvent.click(screen.getByRole('button', { name: 'common:advancedOptions' }))
+    change(await screen.findByDisplayValue('Caliente'), 'Fría')
+    await guardar(2)
+    await waitFor(() => expect(inventory.recipesApi.update).toHaveBeenCalledTimes(1))
+    expect(inventory.recipesApi.update.mock.calls[0][2]).toEqual({ notes: 'Fría' })
+  })
+
+  it('si esta ventana la pasó a cantidad y no se supo si entró, regresar a receta la manda completa (el SERVIDOR pudo borrarla)', async () => {
+    conReceta()
+    inventory.productWizardApi.configureSimpleStock.mockRejectedValueOnce(falla(503))
+    await abrir({ inventoryMethod: 'RECIPE', details: {} })
+    await screen.findAllByText('Café molido', { selector: 'p' })
+    await aCantidad()
+    change(screen.getByLabelText(/^wizard\.step3\.initialStock/), '4')
+    change(screen.getByLabelText(/^wizard\.step3\.costPerUnit/), '20')
+    await guardar(2)
+    expect(existencias()[0]).not.toHaveProperty('keepRecipe')
+    await waitFor(() => expect(guardarBtn()).toBeEnabled())
+    await aReceta()
+    await guardar(4)
+    await waitFor(() => expect(inventory.recipesApi.update).toHaveBeenCalledTimes(1))
+    expect(inventory.recipesApi.update.mock.calls[0][2]).toMatchObject({ portionYield: 2, notes: 'Caliente', lines: [{ rawMaterialId: 'rm1' }] })
   })
 
   it('🔴 vaciar el código de barras lo quita; vaciar el SKU lo contesta el SERVIDOR (Codex r1 #7)', async () => {
