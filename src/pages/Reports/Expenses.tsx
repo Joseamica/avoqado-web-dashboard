@@ -395,8 +395,9 @@ function NewExpenseModal({ onClose }: { onClose: () => void }) {
   const lasDosTasas = base('16') > 0 && base('8') > 0
   const faltaIva8 = lasDosTasas && !iva8Escrito
   const iva8 = lasDosTasas ? peso(iva8Escrito) : toca8
-  const ivaNoCuadra =
-    !faltaRepartir && !repartioDeMas && !faltaIva8 && (Math.abs(peso(iva) - ivaQueToca) > 1 || Math.abs(iva8 - toca8) > 1)
+  // El total y cada tasa: un centavo en cada una pueden ser dos en el total, y al revés.
+  const diferencias = [peso(iva) - ivaQueToca, iva8 - toca8, peso(iva) - iva8 - toca16]
+  const ivaNoCuadra = !faltaRepartir && !repartioDeMas && !faltaIva8 && diferencias.some(d => Math.abs(d) > 1)
 
   const totalCents = peso(subtotal) - peso(descuento) + peso(iva) + peso(ieps) - peso(ivaRet) - peso(isrRet)
   const canSubmit =

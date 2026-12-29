@@ -394,8 +394,8 @@
     "diotNoAcredHint": "Lo pagaste, pero no lo restas del IVA que debes; por ejemplo, un pago en efectivo de más de $2,000. También va en tu DIOT.",
     "diotComprado": "Compraste (sin IVA)",
     "diotCompra": {"16": "{{importe}} al 16 %", "8": "{{importe}} al 8 %", "0": "{{importe}} al 0 %", "exento": "{{importe}} exento"},
-    "diotSinTasa_one": "⚠ {{count}} comprobante no dice cuánto se compró a cada tasa. Si trae IVA, lo calculamos de ahí, al 16 % si tampoco dice la tasa; si no trae, su compra no sale aquí.",
-    "diotSinTasa": "⚠ {{count}} comprobantes no dicen cuánto se compró a cada tasa. Si traen IVA, lo calculamos de ahí, al 16 % si tampoco dicen la tasa; si no traen, su compra no sale aquí.",
+    "diotSinTasa_one": "⚠ {{count}} comprobante no dice cuánto se compró a cada tasa. Si trae IVA, lo calculamos de ahí, al 16 % si tampoco dice la tasa; si no trae, su compra puede faltar aquí.",
+    "diotSinTasa": "⚠ {{count}} comprobantes no dicen cuánto se compró a cada tasa. Si traen IVA, lo calculamos de ahí, al 16 % si tampoco dicen la tasa; si no traen, su compra puede faltar aquí.",
     "diotMismatch": "⚠ El IVA de la DIOT no cuadra con el IVA-flujo; revisa el desglose por tasa."
   },
   "payLaterAging": {

@@ -171,14 +171,17 @@ describe('Registrar gasto · a qué tasa se compró', () => {
     expect(campo('IVA')).toHaveValue(214.87)
   })
 
-  it('🔴 un centavo de menos en cada tasa son dos en el total: también avisa', async () => {
+  it.each([
+    ['un centavo de menos en cada tasa son dos en el total', '70.81', '214.80'],
+    ['uno de más al 8 % y uno de menos en el total son dos al 16 %', '70.83', '214.81'],
+  ])('🔴 también avisa si %s', async (_caso, al8, total) => {
     const user = await abrir('1785.19')
     await elegir(user, 'Tasa de IVA', 'Varias tasas')
     await user.type(campo('Compra al 16 %'), '900')
     await user.type(campo('Compra al 8 %'), '885.19')
-    await user.type(campo('IVA al 8 %'), '70.81')
+    await user.type(campo('IVA al 8 %'), al8)
     await user.clear(campo('IVA'))
-    await user.type(campo('IVA'), '214.80')
+    await user.type(campo('IVA'), total)
     expect(screen.getByText('Con esas compras serían $144.00 al 16 % y $70.82 al 8 %.')).toBeInTheDocument()
   })
 
