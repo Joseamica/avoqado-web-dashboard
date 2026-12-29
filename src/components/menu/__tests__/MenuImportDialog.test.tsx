@@ -196,6 +196,12 @@ describe('MenuImportDialog — familias de punta a punta', () => {
     })
     const vistos = () => importar.importMenu.mock.calls.map(c => c[3])
     const botonConPrecios = (n: number) => screen.findByRole('button', { name: `actions.importPrecios:${n}` })
+    /** Ya con la pausa cumplida: se puede tocar. */
+    const listo = async (n: number) => {
+      const boton = await botonConPrecios(n)
+      await waitFor(() => expect(boton).toBeEnabled(), { timeout: 2000 })
+      return boton
+    }
     beforeEach(() => {
       importar.parseRawCSV.mockResolvedValue({ data: [fila], filas: [] })
       importar.importMenu.mockReset().mockResolvedValue({ success: true, message: 'ok' })
@@ -206,7 +212,7 @@ describe('MenuImportDialog — familias de punta a punta', () => {
       importar.importMenu.mockRejectedValueOnce(pregunta(mediano))
       const { onOpenChange } = await hastaVistaPrevia()
       fireEvent.click(botonImportar()!)
-      const boton = await botonConPrecios(1)
+      const boton = await listo(1)
       expect(screen.getByText('preview.precios:1')).toBeInTheDocument()
       expect(Element.prototype.scrollIntoView).toHaveBeenCalled() // en un teléfono queda fuera de la vista
       expect(screen.getByText('Tamaño · Mediano')).toBeInTheDocument()
@@ -215,7 +221,7 @@ describe('MenuImportDialog — familias de punta a punta', () => {
       expect(onOpenChange).not.toHaveBeenCalled()
       fireEvent.click(boton)
       await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
-      expect(vistos()).toEqual([[], [{ id: 'm1', from: 15, to: 20 }]])
+      expect(vistos()).toEqual([[], [{ id: 'm1', from: 15, to: 20, products: 3 }]])
     })
 
     it('🔴 si alguien lo cambió mientras se revisaba, dice que la lista cambió y pregunta otra vez con la de ahora', async () => {
@@ -223,19 +229,34 @@ describe('MenuImportDialog — familias de punta a punta', () => {
       await hastaVistaPrevia()
       fireEvent.click(botonImportar()!)
       expect(screen.queryByText('preview.preciosDeNuevo')).not.toBeInTheDocument()
-      fireEvent.click(await botonConPrecios(1))
+      fireEvent.click(await listo(1))
       expect(await screen.findByText('preview.precio:3:$18.00:$20.00')).toBeInTheDocument()
       expect(screen.getByText('preview.preciosDeNuevo')).toBeInTheDocument()
-      fireEvent.click(await botonConPrecios(1))
+      fireEvent.click(await listo(1))
       await waitFor(() => expect(importar.importMenu).toHaveBeenCalledTimes(3))
-      expect(vistos()[2]).toEqual([{ id: 'm1', from: 18, to: 20 }])
+      expect(vistos()[2]).toEqual([{ id: 'm1', from: 18, to: 20, products: 3 }])
+    })
+
+    it('🔴 el segundo clic de un doble clic no acepta la lista que acaba de salir en ese mismo botón (Codex r3 #1)', async () => {
+      importar.importMenu.mockRejectedValueOnce(pregunta(mediano)).mockRejectedValueOnce(pregunta({ ...mediano, precio: 18 }))
+      await hastaVistaPrevia()
+      fireEvent.click(botonImportar()!)
+      const nueva = await botonConPrecios(1)
+      expect(nueva).toBeDisabled()
+      fireEvent.click(nueva)
+      expect(importar.importMenu).toHaveBeenCalledTimes(1)
+      fireEvent.click(await listo(1))
+      await screen.findByText('preview.precio:3:$18.00:$20.00')
+      fireEvent.click(await botonConPrecios(1)) // el que llega con la segunda pregunta
+      expect(importar.importMenu).toHaveBeenCalledTimes(2)
+      await listo(1)
     })
 
     it('🔴 «Reemplazar» no pregunta, y la lista que se vio en «Agregar / Actualizar» no se queda', async () => {
       importar.importMenu.mockRejectedValueOnce(pregunta(mediano))
       await hastaVistaPrevia()
       fireEvent.click(botonImportar()!)
-      await botonConPrecios(1)
+      await listo(1)
       fireEvent.click(screen.getByRole('switch'))
       expect(screen.queryByText('preview.precios:1')).not.toBeInTheDocument()
       fireEvent.click(botonImportar()!)

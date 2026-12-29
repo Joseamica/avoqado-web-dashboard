@@ -197,6 +197,8 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
 
   // Los precios de modificadores que el SERVIDOR pide revisar antes de guardar; `veces`: cuántas ha preguntado por este archivo.
   const [porConfirmar, setPorConfirmar] = useState<{ precios: PrecioPorConfirmar[]; veces: number } | null>(null)
+  // La pregunta sale en el mismo botón que se acaba de tocar: un segundo apagado, o el toque de más la acepta sin que nadie la lea.
+  const [recienPregunto, setRecienPregunto] = useState(false)
 
   // Reset state when dialog closes
   useEffect(() => {
@@ -370,7 +372,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
     setIsImporting(true)
 
     try {
-      const vistos = (porConfirmar?.precios ?? []).map(p => ({ id: p.id, from: p.precio, to: p.precioDelArchivo }))
+      const vistos = (porConfirmar?.precios ?? []).map(p => ({ id: p.id, from: p.precio, to: p.precioDelArchivo, products: p.productos }))
       const result = await importMenu(venueId, parsedData, importMode, importMode === 'merge' ? vistos : undefined)
 
       if (result.success) {
@@ -407,6 +409,8 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
       const respuesta = error?.response?.data
       if (respuesta?.code === 'MENU_IMPORT_PRICES_TO_CONFIRM') {
         setPorConfirmar(antes => ({ precios: respuesta.details.precios, veces: (antes?.veces ?? 0) + 1 }))
+        setRecienPregunto(true)
+        setTimeout(() => setRecienPregunto(false), 1000)
         return
       }
       if (respuesta?.code === 'MENU_IMPORT_MODIFIERS_REJECTED') {
@@ -851,7 +855,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
               </Button>
 
               {step === 'preview' && validationErrors.length === 0 && (
-                <Button onClick={handleImport} disabled={isImporting} className="gap-2">
+                <Button onClick={handleImport} disabled={isImporting || recienPregunto} className="gap-2">
                   {isImporting && <Loader2 className="h-4 w-4 animate-spin" />}
                   {isImporting
                     ? t('actions.importing')

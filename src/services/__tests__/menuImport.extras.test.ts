@@ -31,7 +31,8 @@ describe('un archivo que se contradice no entra', () => {
     const { modifier_groups, modifiers } = grupo('Tamaño', 'Mediano:20')
     expect(errores({ modifier_groups }, { modifier_groups })).toEqual(['validation.unaColumna'])
     expect(errores({ modifiers })).toEqual(['validation.unaColumna'])
-    expect(errores({ modifiers: '' })).toEqual([]) // vacía no quita nada
+    expect(errores({ modifiers: '' })).toEqual(['validation.unaColumna']) // vacía también los apaga (Codex r3 #5)
+    expect(errores({})).toEqual([])
   })
 
   it('🔴 si falta el nombre del grupo en los modificadores, no se come el primero', () => {

@@ -87,7 +87,7 @@
     "precios_one": "The price of {{count}} modifier you already have changes",
     "precios_other": "The prices of {{count}} modifiers you already have change",
     "preciosDetalle": "Nothing has been saved yet. Once you import, the new price is charged on every product that uses the group, including those not in your file.",
-    "preciosDeNuevo": "Someone changed a price while you were reviewing. This is the list now; nothing has been saved yet.",
+    "preciosDeNuevo": "Something changed in your menu while you were reviewing. This is the list now; nothing has been saved yet.",
     "precio_one": "{{precio}} → {{precioDelArchivo}} · used by {{count}} product",
     "precio_other": "{{precio}} → {{precioDelArchivo}} · used by {{count}} products",
     "noData": "No data to preview. Upload a CSV file first."

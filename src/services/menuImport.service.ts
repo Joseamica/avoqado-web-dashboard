@@ -411,7 +411,7 @@ export function validateCSV(data: AdvancedCSVRow[], t: Traductor, filas: number[
   // Con una sola de las dos columnas de modificadores, los productos entrarían sin ellos y «Reemplazar» apagaría los que tienen (hz:2cf27d4c:D2).
   const trae = (columna: 'modifier_groups' | 'modifiers') => data.some(row => row[columna] !== undefined)
   const lasDos = trae('modifier_groups') && trae('modifiers')
-  if (!lasDos && data.some(row => row.modifier_groups?.trim() || row.modifiers?.trim())) errors.push(t('validation.unaColumna'))
+  if (!lasDos && (trae('modifier_groups') || trae('modifiers'))) errors.push(t('validation.unaColumna'))
 
   data.forEach((row, index) => {
     const rowNum = filas[index] ?? index + 2 // +2 because index starts at 0 and we skip header
@@ -643,7 +643,7 @@ export async function importMenu(
   categories: ParsedCategory[],
   mode: 'merge' | 'replace' = 'merge',
   /** Los precios de modificadores que la persona ya vio y aceptó; vacío = todavía no se ha preguntado. Sin ellos el SERVIDOR no pregunta. */
-  modifierPrices?: Array<{ id: string; from: number; to: number }>,
+  modifierPrices?: Array<{ id: string; from: number; to: number; products: number }>,
 ): Promise<ImportResult> {
   // Preserve the original Axios envelope. Callers need its stable code and
   // bounded per-row details to explain catalog governance failures; wrapping
