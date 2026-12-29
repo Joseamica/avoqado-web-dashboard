@@ -1,5 +1,8 @@
+import { DateTime } from 'luxon'
 import { useState, useEffect } from 'react'
 import { useParams } from 'react-router-dom'
+
+import { hoyFiscal } from '@/lib/diasDeNegocio'
 
 const API_BASE = import.meta.env.VITE_API_URL || 'https://api.avoqado.io'
 
@@ -9,13 +12,9 @@ const fmt = (n: number) =>
 const pct = (n: number) => (n * 100).toFixed(2) + '%'
 
 function getDefaultDates() {
-  const to = new Date()
-  const from = new Date()
-  from.setDate(from.getDate() - 7)
-  return {
-    from: from.toISOString().slice(0, 10),
-    to: to.toISOString().slice(0, 10),
-  }
+  // Liga pública, sin sucursal: el día es el de Ciudad de México, la misma zona con que el SERVIDOR lee este rango.
+  const to = hoyFiscal()
+  return { from: DateTime.fromISO(to).minus({ days: 7 }).toISODate()!, to }
 }
 
 interface Layer1Row {
