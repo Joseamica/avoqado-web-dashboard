@@ -11,7 +11,7 @@ import ManagersDashboard from '@/pages/playtelecom/Managers/ManagersDashboard'
 import SettlementReport from '@/pages/Reports/SettlementReport'
 import { StaffDocuments } from '@/pages/Team/components/StaffDocuments'
 
-const m = vi.hoisted(() => ({ get: vi.fn(), zona: 'America/Mexico_City', dias: [] as { date: string; actual: number }[] }))
+const m = vi.hoisted(() => ({ get: vi.fn(), zona: 'America/Mexico_City', semana: { days: [] as { date: string; actual: number }[] } }))
 
 vi.mock('@/api', () => ({ default: { get: m.get, post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() } }))
 vi.mock('@/context/AuthContext', () => ({
@@ -30,14 +30,19 @@ vi.mock('@/hooks/useStoresAnalysis', () => ({
   useStoresStockSummary: () => sinDatos(),
   useStoresAnomalies: () => sinDatos(),
   useStoresVenues: () => sinDatos(),
-  useStoresRevenueVsTarget: () => ({ ...sinDatos(), data: { days: m.dias } }),
+  useStoresRevenueVsTarget: () => ({ ...sinDatos(), data: m.semana }),
   useStoresStorePerformance: () => sinDatos(),
   useStoresStaffAttendance: () => sinDatos(),
 }))
 vi.mock('@/pages/playtelecom/Managers/components', () => ({
   ManagerKpiCards: () => null,
-  ManagerCharts: ({ dailySales }: { dailySales: { value: number; isHighlight?: boolean }[] }) => (
-    <p data-testid="resaltada">{dailySales.filter(d => d.isHighlight).map(d => d.value).join(',')}</p>
+  ManagerCharts: ({ dailySales }: { dailySales: { day: string; value: number; isHighlight?: boolean }[] }) => (
+    <p data-testid="resaltada">
+      {dailySales
+        .filter(d => d.isHighlight)
+        .map(d => `${d.day} ${d.value}`)
+        .join(',')}
+    </p>
   ),
   AttendanceLog: () => null,
   PhotoEvidenceModal: () => null,
@@ -48,16 +53,17 @@ vi.mock('@/pages/playtelecom/Managers/components', () => ({
 vi.mock('@/pages/playtelecom/Supervisor/CreateStoreGoalDialog', () => ({ default: () => null }))
 vi.mock('@/components/date-range-picker', () => ({ DateRangePicker: () => null }))
 
-const abrir = (pantalla: React.ReactNode) =>
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter initialEntries={['/reports/settlement/tok']}>
-        <Routes>
-          <Route path="/reports/settlement/:token" element={pantalla} />
-        </Routes>
-      </MemoryRouter>
-    </QueryClientProvider>,
-  )
+const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+const enPantalla = (pantalla: React.ReactNode) => (
+  <QueryClientProvider client={qc}>
+    <MemoryRouter initialEntries={['/reports/settlement/tok']}>
+      <Routes>
+        <Route path="/reports/settlement/:token" element={pantalla} />
+      </Routes>
+    </MemoryRouter>
+  </QueryClientProvider>
+)
+const abrir = (pantalla: React.ReactNode) => render(enPantalla(pantalla))
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
@@ -66,7 +72,9 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  qc.clear()
   vi.useRealTimers()
+  vi.unstubAllEnvs()
   vi.unstubAllGlobals()
 })
 
@@ -74,7 +82,17 @@ describe('Expediente: «Vencido»', () => {
   // El SERVIDOR guarda el vencimiento a mediodía UTC de ese día (`staffDocument.service.ts`).
   const conVencimiento = (dia: string) =>
     m.get.mockResolvedValue({
-      data: [{ id: 'd1', type: 'CONTRACT', label: null, fileName: 'contrato.pdf', expiresAt: `${dia}T12:00:00.000Z`, createdAt: '2026-01-05T18:00:00.000Z', uploadedBy: null }],
+      data: [
+        {
+          id: 'd1',
+          type: 'CONTRACT',
+          label: null,
+          fileName: 'contrato.pdf',
+          expiresAt: `${dia}T12:00:00.000Z`,
+          createdAt: '2026-01-05T18:00:00.000Z',
+          uploadedBy: null,
+        },
+      ],
     })
 
   it('el que vence hoy no sale vencido a las 7 p. m.', async () => {
@@ -99,14 +117,37 @@ describe('Expediente: «Vencido»', () => {
   })
 })
 
-it('Ventas de la semana: a las 7 p. m. la barra resaltada sigue siendo la de hoy', async () => {
-  m.dias = [
-    { date: '2026-12-28T06:00:00.000Z', actual: 28 },
-    { date: '2026-12-29T06:00:00.000Z', actual: 29 },
-    { date: '2026-12-30T06:00:00.000Z', actual: 30 },
-  ]
-  abrir(<ManagersDashboard />)
-  expect(await screen.findByTestId('resaltada')).toHaveTextContent(/^29$/)
+describe('Ventas de la semana: la barra resaltada', () => {
+  const resaltada = async () => (await screen.findByTestId('resaltada')).textContent
+  beforeEach(() => {
+    m.semana = { days: [28, 29, 30].map(d => ({ date: `2026-12-${d}T06:00:00.000Z`, actual: d })) }
+  })
+
+  it.each(['America/Mexico_City', 'America/Tijuana', 'UTC'])(
+    'a las 7 p. m. del martes es la del martes, en una computadora con hora de %s',
+    async tz => {
+      vi.stubEnv('TZ', tz)
+      abrir(<ManagersDashboard />)
+      expect(await resaltada()).toBe('Mar 29')
+    },
+  )
+
+  // El SERVIDOR arma la semana en hora de Ciudad de México: el sábado a las 10:30 p. m. de Tijuana ya mandó la del domingo.
+  it('una tienda de Tijuana el sábado en la noche: la del día que está contando el SERVIDOR, no ninguna', async () => {
+    m.zona = 'America/Tijuana'
+    vi.setSystemTime(new Date('2027-01-03T06:30:00Z'))
+    m.semana = { days: [3, 4, 5].map(d => ({ date: `2027-01-0${d}T06:00:00.000Z`, actual: d })) }
+    abrir(<ManagersDashboard />)
+    expect(await resaltada()).toBe('Dom 3')
+  })
+
+  it('con la pestaña abierta de un día para otro se mueve, aunque las ventas no cambien', async () => {
+    const { rerender } = abrir(<ManagersDashboard />)
+    expect(await resaltada()).toBe('Mar 29')
+    vi.setSystemTime(new Date('2026-12-30T15:00:00Z'))
+    rerender(enPantalla(<ManagersDashboard />))
+    expect(await resaltada()).toBe('Mie 30')
+  })
 })
 
 it('Liquidaciones con liga: abre con los 7 días anteriores y hoy, no mañana', async () => {
