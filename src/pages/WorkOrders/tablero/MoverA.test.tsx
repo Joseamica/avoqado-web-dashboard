@@ -1,5 +1,5 @@
 // «Mover a»: a dónde se puede ir desde donde está la pieza. Sin red: quien lo usa hace el cambio.
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import i18next from 'i18next'
 import type { ComponentProps } from 'react'
 import { I18nextProvider, initReactI18next } from 'react-i18next'
@@ -17,12 +17,14 @@ function pintar(mas: Partial<ComponentProps<typeof MoverA>> = {}) {
     .use(initReactI18next)
     .init({ lng: 'es', defaultNS: 'workOrders', interpolation: { escapeValue: false }, resources: { es: { workOrders } } })
   const onElegir = vi.fn()
-  render(
+  const vista = (props: typeof mas) => (
     <I18nextProvider i18n={i18n}>
-      <MoverA pieza={{ title: 'Mesa', stageId: 's1', ready: false }} etapas={ETAPAS} onElegir={onElegir} ocupado={false} {...mas} />
-    </I18nextProvider>,
+      <MoverA pieza={{ title: 'Mesa', stageId: 's1', ready: false }} etapas={ETAPAS} onElegir={onElegir} {...props} />
+      <input aria-label="Otra cosa" />
+    </I18nextProvider>
   )
-  return onElegir
+  const { rerender } = render(vista(mas))
+  return Object.assign(onElegir, { con: (props: typeof mas) => rerender(vista(props)) })
 }
 const boton = () => screen.getByRole('button', { name: 'Mover a: Mesa' })
 async function opciones() {
@@ -73,8 +75,33 @@ describe('«Mover a»', () => {
   })
 
   it('ocupado: no abre y dice que se está moviendo', () => {
-    pintar({ ocupado: true })
+    pintar({ ocupado: 'Moviendo…' })
     expect(boton()).toBeDisabled()
     expect(boton()).toHaveTextContent('Moviendo…')
+  })
+
+  it('al terminar, quien va con el teclado sigue en el botón; si ya se fue a otra parte, no se le quita el foco', async () => {
+    const vista = pintar()
+    const moverla = async () => {
+      await opciones()
+      fireEvent.keyDown(screen.getByRole('menuitem', { name: 'En taller' }), { key: 'Enter' })
+      vista.con({ ocupado: 'Moviendo…' })
+      act(() => boton().blur()) // lo que hace el navegador con un botón que se apaga
+      expect(document.body).toHaveFocus()
+    }
+    await moverla()
+    vista.con({})
+    expect(boton()).toHaveFocus()
+
+    await moverla()
+    act(() => screen.getByLabelText('Otra cosa').focus())
+    vista.con({})
+    expect(screen.getByLabelText('Otra cosa')).toHaveFocus()
+  })
+
+  it('apagado por otra cosa: no abre, y no dice que se mueve', () => {
+    pintar({ apagado: true })
+    expect(boton()).toBeDisabled()
+    expect(boton()).toHaveTextContent('Mover a')
   })
 })

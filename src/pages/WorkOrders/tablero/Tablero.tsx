@@ -346,7 +346,7 @@ function Tarjeta({
             id={idDelMenu(c.itemId)}
             pieza={{ title: c.title, stageId: columna, ready: columna === 'ready' }}
             etapas={etapas}
-            ocupado={!!movida && !movida.confirmada}
+            ocupado={!!movida && !movida.confirmada && t('list.board.moving')}
             onElegir={(a, nombre) => onMover(c, columna, a, nombre)}
           />
         </div>

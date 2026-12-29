@@ -351,6 +351,7 @@
       "discard": "Quitando…",
       "newLink": "Haciendo otra liga…",
       "moveDate": "Guardando…",
+      "movePiece": "Moviendo…",
       "cancel": "Cancelando…",
       "checking": "Revisando cómo quedó…"
     },
@@ -360,6 +361,7 @@
       "discard": "Se quitó lo que faltaba aprobar de {{folio}}",
       "newLink": "{{folio}} ya tiene otra liga",
       "moveDate": "Se cambió la entrega de {{folio}}",
+      "movePiece": "{{folio}}: «{{piece}}» pasó a «{{to}}»",
       "cancel": "Se canceló {{folio}}",
       "stillToShare": "Falta pasarle la liga a tu cliente. Ábrelo para mandársela."
     },
@@ -369,6 +371,7 @@
       "discard": "No se quitó nada de {{folio}}",
       "newLink": "No se hizo otra liga para {{folio}}",
       "moveDate": "No se cambió la entrega de {{folio}}",
+      "movePiece": "No se movió «{{piece}}» de {{folio}}",
       "cancel": "No se canceló {{folio}}"
     },
     "unknown": {
@@ -377,6 +380,7 @@
       "discard": "No sabemos si se quitó el cambio de {{folio}}",
       "newLink": "No sabemos si se hizo otra liga para {{folio}}",
       "moveDate": "No sabemos si se cambió la entrega de {{folio}}",
+      "movePiece": "No sabemos si se movió «{{piece}}» de {{folio}}",
       "cancel": "No sabemos si se canceló {{folio}}"
     },
     "changed": "Este encargo cambió mientras lo tenías abierto.",

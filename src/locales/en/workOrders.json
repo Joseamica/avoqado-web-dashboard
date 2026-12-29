@@ -351,6 +351,7 @@
       "discard": "Discarding…",
       "newLink": "Making a new link…",
       "moveDate": "Saving…",
+      "movePiece": "Moving…",
       "cancel": "Cancelling…",
       "checking": "Checking how it ended up…"
     },
@@ -360,6 +361,7 @@
       "discard": "What was waiting for approval in {{folio}} was discarded",
       "newLink": "{{folio}} has a new link",
       "moveDate": "The delivery of {{folio}} was changed",
+      "movePiece": "{{folio}}: “{{piece}}” moved to “{{to}}”",
       "cancel": "{{folio}} was cancelled",
       "stillToShare": "Your customer still needs the link. Open the order to send it."
     },
@@ -369,6 +371,7 @@
       "discard": "Nothing was discarded from {{folio}}",
       "newLink": "{{folio}} didn't get a new link",
       "moveDate": "The delivery of {{folio}} wasn't changed",
+      "movePiece": "“{{piece}}” in {{folio}} wasn't moved",
       "cancel": "{{folio}} wasn't cancelled"
     },
     "unknown": {
@@ -377,6 +380,7 @@
       "discard": "We don't know if the change in {{folio}} was discarded",
       "newLink": "We don't know if {{folio}} got a new link",
       "moveDate": "We don't know if the delivery of {{folio}} was changed",
+      "movePiece": "We don't know if “{{piece}}” in {{folio}} was moved",
       "cancel": "We don't know if {{folio}} was cancelled"
     },
     "changed": "This order changed while you had it open.",

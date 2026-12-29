@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import common from '@/locales/es/common.json'
 import workOrders from '@/locales/es/workOrders.json'
 import { BreadcrumbProvider, useBreadcrumb } from '@/context/BreadcrumbContext'
-import { simularAnimacionDeSalida } from '@/test/animacionDeSalida'
+import { simularAnimacionDeSalida, terminarAnimacion } from '@/test/animacionDeSalida'
 import type { AjustesVista, CotizacionVista, EventoDeEncargo, FichaVista, PiezaVista } from '@/types/workOrder'
 
 const srv = vi.hoisted(() => ({
@@ -22,6 +22,7 @@ const srv = vi.hoisted(() => ({
   moveWorkOrderDate: vi.fn(),
   renewWorkOrderLink: vi.fn(),
   cancelWorkOrder: vi.fn(),
+  moveWorkOrderItem: vi.fn(),
 }))
 const h = vi.hoisted(() => ({ sin: [] as string[], zona: 'America/Mexico_City', guardada: null as unknown }))
 const toast = vi.hoisted(() => vi.fn())
@@ -247,6 +248,13 @@ beforeEach(() => {
   srv.cancelWorkOrder.mockImplementation((v, id, input) =>
     escribir(() => ({ status: 'CANCELLED', cancelledAt: '2027-01-10T18:00:00.000Z', cancelReason: input.reason }))(v, id, input),
   )
+  // No lleva versión ni la sube: gana el último destino.
+  srv.moveWorkOrderItem.mockImplementation(async (_v, _id, itemId, to) => {
+    const items = guardado.items.map(p =>
+      p.id !== itemId ? p : to === 'ready' ? { ...p, ready: true } : { ...p, stageId: to, ready: false },
+    )
+    return (guardado = { ...guardado, items })
+  })
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: vi.fn(async () => undefined) } })
 })
 afterEach(() => {
@@ -307,7 +315,6 @@ describe('Ficha · lo que se lee', () => {
     expect(etapaDe('Silla')).not.toHaveTextContent('En taller')
     expect(etapaDe('Banco')).toHaveTextContent('Etapa archivada')
     expect(region('Avance').getByText('1 de 3 en «Listo»')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /mover/i })).toBeNull()
   })
 
   it('la fecha movida enseña la acordada y la de ahora; sin mover, sólo una; quitada, «sin fecha»', async () => {
@@ -1065,6 +1072,210 @@ describe('Ficha · cancelar', () => {
     await waitFor(() => expect(screen.getByText('Motivo: Otro motivo')).toBeInTheDocument())
     expect(motivo(ventana)).toHaveValue('Ya no lo quiso')
     expect(ventana.getByRole('button', { name: 'Cancelar encargo' })).toBeDisabled()
+  })
+})
+
+describe('Ficha · mover una pieza', () => {
+  const TRES = {
+    ...APROBADA,
+    items: [
+      { id: 'i-mesa', title: 'Mesa', stageId: 's1', ready: false },
+      { id: 'i-silla', title: 'Silla', stageId: 's2', ready: true },
+      { id: 'i-banco', title: 'Banco', stageId: 'vieja', ready: false },
+    ],
+  }
+  const menu = (titulo: string) => boton(`Mover a: ${titulo}`)
+  const renglon = (titulo: string) => region('Avance').getByText(titulo).closest('li')!
+  async function opcionesDe(titulo: string) {
+    fireEvent.keyDown(menu(titulo), { key: 'Enter' })
+    return (await screen.findAllByRole('menuitem')).map(o => o.textContent)
+  }
+  async function mover(titulo: string, a: string) {
+    await opcionesDe(titulo)
+    fireEvent.click(screen.getByRole('menuitem', { name: a }))
+  }
+  const ETAPA_ARCHIVADA = rechazo(409, 'WORK_ORDER_STAGE_ARCHIVED', 'Esa etapa ya no se usa. Elige otra.')
+
+  it('a cualquier etapa que se usa o a «Listo», sin la de ahora; lo que está en «Listo» puede regresar', async () => {
+    await abrir(TRES)
+    expect(await opcionesDe('Mesa')).toEqual(['En taller', 'Listo'])
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+    expect(await opcionesDe('Silla')).toEqual(['Por empezar', 'En taller'])
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+    expect(await opcionesDe('Banco')).toEqual(['Por empezar', 'En taller', 'Listo'])
+  })
+
+  it('la mueve, lo dice con su folio y no le avisa a nadie', async () => {
+    await abrir(TRES)
+    await mover('Mesa', 'Listo')
+    await waitFor(() => expect(renglon('Mesa')).toHaveTextContent('Listo'))
+    expect(srv.moveWorkOrderItem.mock.calls).toEqual([['v1', 'e1', 'i-mesa', 'ready']])
+    expect(region('Avance').getByText('2 de 3 en «Listo»')).toBeInTheDocument()
+    expect(toast.mock.calls).toEqual([[{ title: 'E-0142: «Mesa» pasó a «Listo»', description: undefined }]])
+    expect(document.body.textContent).not.toMatch(/le avisamos|se le avisó/i)
+  })
+
+  it('con todas en «Listo» ofrece avisarle; si una regresa, ya no', async () => {
+    await abrir(APROBADA)
+    await mover('Mesa', 'Listo')
+    expect(await screen.findByRole('button', { name: /avisar/i })).toBeEnabled()
+    await mover('Mesa', 'En taller')
+    await waitFor(() => expect(screen.queryByRole('button', { name: /avisar/i })).toBeNull())
+    expect(renglon('Mesa')).toHaveTextContent('En taller')
+  })
+
+  it('también con un cambio por aprobar: lo acordado se sigue trabajando', async () => {
+    await abrir(CON_CAMBIO)
+    await mover('Mesa', 'En taller')
+    await waitFor(() => expect(renglon('Mesa')).toHaveTextContent('En taller'))
+  })
+
+  it('sin `:manage` se lee pero no se mueve', async () => {
+    h.sin = ['work-orders:manage']
+    await abrir(TRES)
+    expect(renglon('Mesa')).toHaveTextContent('Por empezar')
+    expect(screen.queryByRole('button', { name: /mover a/i })).toBeNull()
+  })
+  it.each(['DELIVERED', 'CANCELLED'] as const)('%s: se lee pero no se mueve', async status => {
+    await abrir({ ...TRES, status })
+    expect(renglon('Mesa')).toHaveTextContent('Por empezar')
+    expect(screen.queryByRole('button', { name: /mover a/i })).toBeNull()
+  })
+
+  it('mientras va en camino lo dice en esa pieza, y no deja mover otra ni hacer nada más', async () => {
+    const lenta = aplazada<FichaVista>()
+    srv.moveWorkOrderItem.mockReturnValueOnce(lenta.promesa)
+    await abrir(TRES)
+    await mover('Mesa', 'En taller')
+    await waitFor(() => expect(menu('Mesa')).toHaveTextContent('Moviendo…'))
+    expect(menu('Mesa')).toBeDisabled()
+    expect(menu('Silla')).toBeDisabled()
+    expect(menu('Silla')).toHaveTextContent('Mover a')
+    expect(boton('Más acciones')).toBeDisabled()
+    await act(async () => lenta.contestar({ ...TRES, items: [{ ...TRES.items[0], stageId: 's2' }, ...TRES.items.slice(1)] }))
+    await waitFor(() => expect(menu('Silla')).toBeEnabled())
+  })
+
+  it('mientras se hace otra cosa tampoco se mueve', async () => {
+    const lenta = aplazada<FichaVista>()
+    await abrir({ ...TRES, draft: cotizacion(2) })
+    srv.sendWorkOrder.mockReturnValueOnce(lenta.promesa)
+    tocar('Mandar el cambio')
+    await waitFor(() => expect(menu('Mesa')).toBeDisabled())
+    expect(menu('Mesa')).toHaveTextContent('Mover a')
+    await act(async () => lenta.fallar(CERRADO))
+  })
+
+  it('dos veces la misma opción, con el menú desvaneciéndose, es una petición', async () => {
+    simularAnimacionDeSalida('menu')
+    await abrir(TRES)
+    await opcionesDe('Mesa')
+    const opcion = screen.getByRole('menuitem', { name: 'En taller' })
+    fireEvent.keyDown(opcion, { key: 'Enter' })
+    expect(opcion).toBeInTheDocument()
+    fireEvent.keyDown(opcion, { key: 'Enter' })
+    terminarAnimacion(screen.getByRole('menu'))
+    await waitFor(() => expect(renglon('Mesa')).toHaveTextContent('En taller'))
+    expect(srv.moveWorkOrderItem).toHaveBeenCalledTimes(1)
+  })
+
+  it('al terminar, el foco sigue en su botón: se puede volver a mover con el teclado', async () => {
+    await abrir(TRES)
+    menu('Mesa').focus()
+    await mover('Mesa', 'En taller')
+    await waitFor(() => expect(renglon('Mesa')).toHaveTextContent('En taller'))
+    await waitFor(() => expect(menu('Mesa')).toHaveFocus())
+  })
+
+  it('la rechazan: dice por qué junto a esa pieza, que sigue donde estaba, y ya no ofrece la etapa que se archivó', async () => {
+    await abrir(TRES)
+    srv.moveWorkOrderItem.mockRejectedValueOnce(ETAPA_ARCHIVADA)
+    srv.getWorkOrderSettings.mockResolvedValue({ available: true, ...AJUSTES, stages: AJUSTES.stages.slice(0, 1) })
+    await mover('Mesa', 'En taller')
+    const dicho = within(await within(renglon('Mesa')).findByRole('alert'))
+    expect(dicho.getByText('No se movió «Mesa» de E-0142')).toBeInTheDocument()
+    expect(dicho.getByText('Esa etapa ya no se usa. Elige otra.')).toBeInTheDocument()
+    expect(screen.getAllByRole('alert')).toHaveLength(1)
+    expect(renglon('Mesa')).toHaveTextContent('Por empezar')
+    await waitFor(() => expect(menu('Mesa')).toBeEnabled())
+    expect(await opcionesDe('Mesa')).toEqual(['Listo'])
+  })
+
+  it('un aviso anterior se quita al mover otra', async () => {
+    await abrir(TRES)
+    srv.moveWorkOrderItem.mockRejectedValueOnce(ETAPA_ARCHIVADA)
+    await mover('Mesa', 'En taller')
+    await screen.findByRole('alert')
+    await waitFor(() => expect(menu('Silla')).toBeEnabled())
+    await mover('Silla', 'En taller')
+    await waitFor(() => expect(renglon('Silla')).toHaveTextContent('En taller'))
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('lo que pasa después con otra cosa se dice arriba, no junto a la última que se movió', async () => {
+    await abrir(APROBADA)
+    await mover('Mesa', 'Listo')
+    const avisar = await screen.findByRole('button', { name: /avisar/i })
+    await waitFor(() => expect(avisar).toBeEnabled())
+    guardado = APROBADA // alguien más la regresó
+    const lectura = aplazada<FichaVista>()
+    srv.getWorkOrder.mockReturnValueOnce(lectura.promesa)
+    fireEvent.click(avisar)
+    expect(await screen.findByRole('button', { name: 'Revisando…' })).toBeDisabled()
+    expect(menu('Mesa')).toHaveTextContent('Mover a')
+    await act(async () => lectura.contestar(guardado))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(within(renglon('Mesa')).queryByRole('alert')).toBeNull()
+  })
+
+  it('otro cambio la sacó del encargo: el motivo no se pierde aunque ya no haya renglón', async () => {
+    await abrir(TRES)
+    srv.moveWorkOrderItem.mockRejectedValueOnce(
+      rechazo(404, 'WORK_ORDER_NOT_FOUND', 'Esa pieza ya no está en el encargo. Vuelve a abrirlo.'),
+    )
+    guardado = { ...TRES, version: 9, items: TRES.items.slice(1) }
+    await mover('Mesa', 'En taller')
+    await waitFor(() => expect(region('Avance').queryByText('Mesa')).toBeNull())
+    expect((await aviso()).getByText('Esa pieza ya no está en el encargo. Vuelve a abrirlo.')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['En taller', 'Mesa'],
+    ['Listo', 'Mesa'],
+    ['En taller', 'Silla'],
+  ])('sin respuesta, pero sí pasó a «%s»: lo averigua y sigue como si nada', async (a, titulo) => {
+    await abrir(TRES)
+    seLePierdeLaRespuestaA(srv.moveWorkOrderItem)
+    await mover(titulo, a)
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: `E-0142: «${titulo}» pasó a «${a}»` })))
+    expect(renglon(titulo)).toHaveTextContent(a)
+    expect(screen.queryByText(/No sabemos/)).toBeNull()
+    expect(srv.moveWorkOrderItem).toHaveBeenCalledTimes(1)
+  })
+
+  it('sin respuesta y sigue donde estaba: dice que no se sabe, nunca que falló', async () => {
+    await abrir(TRES)
+    srv.moveWorkOrderItem.mockRejectedValueOnce(SIN_RED)
+    await mover('Silla', 'En taller') // terminó en esa etapa: `stageId` ya es ése, pero sigue en «Listo»
+    const dicho = within(await within(renglon('Silla')).findByRole('alert'))
+    expect(dicho.getByText('No sabemos si se movió «Silla» de E-0142')).toBeInTheDocument()
+    expect(dicho.getByText('Revisa aquí cómo quedó antes de repetirlo.')).toBeInTheDocument()
+    expect(document.body.textContent).not.toMatch(/No se movió|Network/)
+  })
+
+  it('si ya se fue y la rechazan, un aviso flotante lo dice', async () => {
+    const lenta = aplazada<FichaVista>()
+    srv.moveWorkOrderItem.mockReturnValueOnce(lenta.promesa)
+    const { router } = await abrir(TRES)
+    await mover('Mesa', 'En taller')
+    await waitFor(() => expect(srv.moveWorkOrderItem).toHaveBeenCalled())
+    await act(() => router.navigate('/venues/demo/work-orders'))
+    await act(async () => lenta.fallar(ETAPA_ARCHIVADA))
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'No se movió «Mesa» de E-0142', description: 'Esa etapa ya no se usa. Elige otra.' }),
+      ),
+    )
   })
 })
 

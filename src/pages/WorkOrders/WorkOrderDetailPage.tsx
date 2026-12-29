@@ -22,6 +22,7 @@ import {
   cancelWorkOrder,
   discardWorkOrderChange,
   moveWorkOrderDate,
+  moveWorkOrderItem,
   renewWorkOrderLink,
   sendWorkOrder,
 } from '@/services/workOrder.service'
@@ -61,7 +62,7 @@ const Cargando = () => {
 }
 
 /** Lo que se le pide al SERVIDOR. Su nombre es su llave en `doing`, `done`, `failed` y `unknown`. */
-type Que = Extract<Accion['tipo'], 'send' | 'approve' | 'discard' | 'newLink' | 'moveDate' | 'cancel'>
+type Que = Extract<Accion['tipo'], 'send' | 'approve' | 'discard' | 'newLink' | 'moveDate' | 'cancel'> | 'movePiece'
 /** `ficha`: la que la persona leyó al abrirla; su versión es la que se manda. `cambio`: ya se dijo que hay una más nueva y falta leerla. */
 type Abierta = { accion: Exclude<Accion, { tipo: 'send' | 'renew' | 'edit' }>; ficha: FichaVista; vez: number; cambio?: boolean }
 type Mandar = Extract<Accion, { tipo: 'share' }>
@@ -83,7 +84,9 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
   const [abierta, setAbierta] = useState(false)
   const [haciendo, setHaciendo] = useState<Que | 'share' | null>(null)
   const [revisando, setRevisando] = useState(false)
-  const [fallo, setFallo] = useState<{ titulo: string; detalle?: string } | null>(null)
+  /** `pieza`: la que no se pudo mover; se dice junto a ella. */
+  const [fallo, setFallo] = useState<{ titulo: string; detalle?: string; pieza?: string } | null>(null)
+  const [moviendo, setMoviendo] = useState<string>()
   // Aquí y no en su ventana: cerrarla y volverla a abrir no pierde lo escrito.
   const [motivo, setMotivo] = useState('')
   const enCurso = useRef(false)
@@ -175,14 +178,20 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
 
   /**
    * Una acción a la vez, y se dice cómo terminó aunque la persona ya se haya ido. `quedo`: cómo se ve la ficha si sí entró. Sin respuesta no se dice que
-   * falló: se vuelve a leer y, si ya se ve hecha, se sigue como si nada.
+   * falló: se vuelve a leer y, si ya se ve hecha, se sigue como si nada. `pieza`: sólo al mover una.
    */
-  const hacer = async (que: Que, peticion: () => Promise<FichaVista>, quedo: (f: FichaVista) => boolean) => {
+  const hacer = async (
+    que: Que,
+    peticion: () => Promise<FichaVista>,
+    quedo: (f: FichaVista) => boolean,
+    pieza?: { id: string; piece: string; to: string },
+  ) => {
     if (enCurso.current) return
     enCurso.current = true
     setHaciendo(que)
     setFallo(null)
-    const conFolio = { folio: ficha.folio }
+    setMoviendo(pieza?.id)
+    const conFolio = { ...pieza, folio: ficha.folio }
     const seQueda = que === 'moveDate' || que === 'cancel'
     const listo = (nueva: FichaVista) => {
       const daLiga = que === 'send' || que === 'newLink'
@@ -194,7 +203,7 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
       if (!sigueAqui.current) return toast({ title: titulo, description: detalle, variant: 'destructive', duration: 10_000 })
       // Lo que alguien escribió se queda abierto con el aviso adentro. Una pregunta se cierra: lo que decía puede ya no ser cierto.
       if (!seQueda) cerrar()
-      setFallo({ titulo, detalle })
+      setFallo({ titulo, detalle, pieza: pieza?.id })
     }
     try {
       listo(await accion.mutateAsync(peticion))
@@ -216,6 +225,7 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
     } finally {
       enCurso.current = false
       setHaciendo(null)
+      setMoviendo(undefined)
       setRevisando(false)
     }
   }
@@ -261,6 +271,14 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
       )
   }
 
+  const mover = (pieza: FichaVista['items'][number], a: string, nombre: string) =>
+    void hacer(
+      'movePiece',
+      () => moveWorkOrderItem(venueId, id, pieza.id, a),
+      f => f.items.some(p => p.id === pieza.id && (p.ready ? 'ready' : p.stageId) === a),
+      { id: pieza.id, piece: pieza.title, to: nombre },
+    )
+
   const apagado = !!haciendo || query.vieja
   const espera = haciendo ? t(revisando ? 'detail.doing.checking' : `detail.doing.${haciendo}`) : ''
   const boton = (a: Accion, variant?: 'outline') => {
@@ -295,6 +313,8 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
   const deVentana = { abierta, onCerrar: cerrar, ocupado: !!haciendo, esperando: espera }
   const yaNo = (tipo: Que) => query.vieja || !acciones.some(a => a.tipo === tipo)
   const { agreed } = ficha
+  // Si un cambio la sacó del encargo ya no tiene renglón: se dice arriba, como lo demás.
+  const conAviso = ficha.items.find(p => p.id === fallo?.pieza)?.id
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 p-4 md:p-6">
@@ -351,7 +371,7 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
       </header>
 
       {lectura}
-      {!abierta && aviso}
+      {!abierta && !conAviso && aviso}
 
       {ficha.status === 'CANCELLED' && (
         <section className="rounded-2xl border border-input bg-card p-4 text-sm md:p-6">
@@ -360,7 +380,18 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
         </section>
       )}
       {agreed && <Entrega ficha={ficha} acordada={agreed} />}
-      {ficha.items.length > 0 && <Piezas items={ficha.items} etapas={ajustes.stages} />}
+      {ficha.items.length > 0 && (
+        <Piezas
+          items={ficha.items}
+          etapas={ajustes.stages}
+          onMover={ficha.status === 'ACCEPTED' && can('work-orders:manage') ? mover : undefined}
+          apagado={apagado}
+          moviendo={moviendo}
+          espera={espera}
+          conAviso={conAviso}
+          aviso={aviso}
+        />
+      )}
       <Cotizaciones ficha={ficha} />
       {ficha.photos.length > 0 && <Fotos ficha={ficha} releer={() => void query.refetch({ cancelRefetch: false })} />}
       <Historial venueId={venueId} id={id} />

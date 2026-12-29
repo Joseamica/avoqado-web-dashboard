@@ -1,11 +1,36 @@
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { EtapaVista, FichaVista } from '@/types/workOrder'
+import { MoverA } from '../tablero/MoverA'
 
-/** Las piezas de lo aprobado y en qué etapa va cada una. */
-export function Piezas({ items, etapas }: { items: FichaVista['items']; etapas: EtapaVista[] }) {
+type Pieza = FichaVista['items'][number]
+
+/** Las piezas de lo aprobado y en qué etapa va cada una. Sin `onMover` sólo se leen. */
+export function Piezas({
+  items,
+  etapas,
+  onMover,
+  apagado,
+  moviendo,
+  espera,
+  conAviso,
+  aviso,
+}: {
+  items: Pieza[]
+  etapas: EtapaVista[]
+  /** `a`: el id de la etapa o `'ready'`. */
+  onMover?: (pieza: Pieza, a: string, nombre: string) => void
+  apagado: boolean
+  /** La que va en camino, y lo que dice mientras tanto. */
+  moviendo?: string
+  espera: string
+  /** La que no se pudo mover, y por qué. Va junto a ella: arriba de la página no se vería en un teléfono. */
+  conAviso?: string
+  aviso: ReactNode
+}) {
   const { t } = useTranslation('workOrders')
   // Los ajustes sólo traen las etapas que se usan: la que falta está archivada.
-  const etapaDe = ({ ready, stageId }: FichaVista['items'][number]) => {
+  const etapaDe = ({ ready, stageId }: Pieza) => {
     if (ready) return t('detail.pieces.ready')
     if (!stageId) return t('detail.pieces.noStage')
     return etapas.find(e => e.id === stageId)?.name ?? t('detail.pieces.archived')
@@ -20,9 +45,25 @@ export function Piezas({ items, etapas }: { items: FichaVista['items']; etapas: 
       </div>
       <ul className="mt-3 flex flex-col divide-y divide-border text-sm">
         {items.map(p => (
-          <li key={p.id} className="flex items-baseline justify-between gap-4 py-3">
-            <span className="min-w-0 break-words font-medium">{p.title}</span>
-            <span className="shrink-0 text-right">{etapaDe(p)}</span>
+          <li key={p.id} className="flex flex-col gap-3 py-3">
+            <div className="flex items-center justify-between gap-4">
+              <div className="min-w-0 break-words">
+                <p className="font-medium">{p.title}</p>
+                <p className="text-muted-foreground">{etapaDe(p)}</p>
+              </div>
+              {onMover && (
+                <div className="shrink-0">
+                  <MoverA
+                    pieza={p}
+                    etapas={etapas}
+                    ocupado={moviendo === p.id && espera}
+                    apagado={apagado}
+                    onElegir={(a, nombre) => onMover(p, a, nombre)}
+                  />
+                </div>
+              )}
+            </div>
+            {conAviso === p.id && aviso}
           </li>
         ))}
       </ul>

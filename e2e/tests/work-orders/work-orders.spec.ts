@@ -1,5 +1,5 @@
 /**
- * E2E de «Encargos», de punta a punta y sin backend: prenderlo en Configuración → cotizar → mandar → aprobar por el cliente → moverlo hasta «Listo».
+ * E2E de «Encargos», de punta a punta y sin backend: prenderlo en Configuración → cotizar → mandar → aprobar por el cliente → moverlo hasta «Listo» y regresarlo.
  * Un SERVIDOR chico con estado contesta por `page.route()`: lo que se ve en cada paso sólo puede salir de haberlo guardado y vuelto a leer.
  * Las rutas se registran DESPUÉS de setupApiMocks (LIFO).
  */
@@ -239,11 +239,10 @@ for (const ancho of [1280, 375]) {
     await page.getByLabel('¿Qué es?').fill('Mesa de centro')
     await page.getByLabel('Concepto').first().fill('Hechura')
     await page.getByLabel('Precio', { exact: true }).fill('1000')
-    await page.getByRole('button', { name: 'Guardar borrador' }).click()
+    await page.getByRole('button', { name: 'Guardar y mandar' }).click()
 
-    // 3. Mandar: sale la liga para pasársela al cliente.
+    // 3. Se guardó y se mandó: abre su ficha con la liga lista para pasársela al cliente.
     await expect(page).toHaveURL(/\/work-orders\/e1$/)
-    await page.getByRole('button', { name: 'Mandar cotización' }).click()
     await expect(page.getByRole('link', { name: 'Abrir WhatsApp' })).toBeVisible()
     await page.keyboard.press('Escape')
 
@@ -280,11 +279,20 @@ for (const ancho of [1280, 375]) {
     await page.goto('/venues/venue-alpha/work-orders#lista')
     await page.reload()
     await expect(page.getByRole('listitem').filter({ hasText: 'E-0001' })).toContainText('Listo')
+
+    // 7. Hay que corregirle algo: regresa desde su ficha.
+    await page.getByRole('link', { name: 'E-0001' }).click()
+    const avance = page.getByRole('region', { name: 'Avance' })
+    await avance.getByRole('button', { name: 'Mover a: Mesa de centro' }).click()
+    await page.getByRole('menuitem', { name: 'En proceso' }).click()
+    await expect(avance).toContainText('0 de 1 en «Listo»')
+    await cabe(page)
     expect(srv.hechas).toEqual([
       'PUT settings',
       'POST ',
       'POST e1/send',
       'POST e1/approve',
+      'POST e1/items/i1/move',
       'POST e1/items/i1/move',
       'POST e1/items/i1/move',
     ])
