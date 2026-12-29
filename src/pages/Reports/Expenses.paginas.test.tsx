@@ -78,15 +78,15 @@ it('dice cuántos faltan, trae los demás y deja marcar pagado el último', asyn
 })
 
 it('si una página falla, lo que ya se veía sigue, no la pide sola y «Cargar más» pide esa misma', async () => {
-  vi.mocked(api.get).mockResolvedValueOnce(pagina(['a', 'b'], 'c1')).mockRejectedValueOnce(new Error('500')).mockResolvedValueOnce(pagina(['c'], null))
+  vi.mocked(api.get).mockResolvedValueOnce(pagina(['a', 'b'], 'c1')).mockRejectedValueOnce(new Error('500')).mockRejectedValueOnce(new Error('500')).mockResolvedValueOnce(pagina(['c'], null))
   const user = await abrir()
   alBajar()
-  expect(await screen.findByText('loadFailure.partial')).toBeInTheDocument()
+  expect(await screen.findByText('loadFailure.partial', {}, { timeout: 4000 })).toBeInTheDocument() // tras un reintento solo
   expect(screen.getByText('Proveedor a')).toBeInTheDocument()
-  expect(api.get).toHaveBeenCalledTimes(2)
+  expect(api.get).toHaveBeenCalledTimes(3)
   await user.click(await cargarMas())
   await screen.findByText('Proveedor c')
-  expect(pedidos()).toEqual([undefined, 'c1', 'c1'])
+  expect(pedidos()).toEqual([undefined, 'c1', 'c1', 'c1'])
   await waitFor(() => expect(screen.queryByText('loadFailure.partial')).not.toBeInTheDocument())
 })
 
@@ -131,4 +131,29 @@ it('si cambian el RFC a media lista, no mezcla facturas de los dos', async () =>
   await screen.findByText('Proveedor z')
   expect(screen.queryByText('Proveedor a')).not.toBeInTheDocument()
   expect(await cargarMas()).toBeInTheDocument()
+})
+
+it('si con el RFC nuevo aún no se ve ninguna, no dice que el mes está vacío: ofrece volver a leer', async () => {
+  vi.mocked(api.get)
+    .mockResolvedValueOnce(pagina(['a', 'b'], 'c1'))
+    .mockResolvedValueOnce(pagina([], null, { count: 1, rfc: 'OTRO010101AAA' }))
+    .mockResolvedValueOnce(pagina(['z'], null, { count: 1, rfc: 'OTRO010101AAA' }))
+  const user = await abrir()
+  alBajar()
+  await screen.findByText('infiniteScroll.showingOf 0/1')
+  expect(screen.queryByText('expenses.emptyTitle')).not.toBeInTheDocument()
+  await user.click(await cargarMas())
+  expect(await screen.findByText('Proveedor z')).toBeInTheDocument()
+})
+
+it('un «bajar» que llega justo al empezar la relectura no la cancela', async () => {
+  vi.mocked(api.get)
+    .mockResolvedValueOnce(pagina(['a', 'b'], 'c1'))
+    .mockResolvedValueOnce(pagina(['a2', 'b'], 'c1'))
+    .mockResolvedValue(pagina(['c'], null))
+  await abrir()
+  void cliente.invalidateQueries()
+  alBajar() // la pantalla todavía no se entera de que se está releyendo
+  expect(await screen.findByText('Proveedor a2')).toBeInTheDocument()
+  expect(screen.queryByText('Proveedor a')).not.toBeInTheDocument()
 })

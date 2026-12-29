@@ -29,6 +29,7 @@ export function useExpenses(filters: { period?: string; paymentStatus?: ExpenseP
     getNextPageParam: ultima => ultima.nextCursor ?? undefined,
     enabled: !!venueId && enabled,
     staleTime: 30 * 1000,
+    retry: 1,
     refetchOnWindowFocus: false, // releería todas las páginas abiertas
   })
 }

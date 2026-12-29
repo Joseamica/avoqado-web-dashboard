@@ -150,7 +150,8 @@ export async function getExpenses(
   venueId: string,
   filters: { period?: string; paymentStatus?: ExpensePaymentStatus; proveedorRfc?: string; cursor?: string } = {},
 ): Promise<ExpensesResponse> {
-  const res = await api.get<ExpensesResponse>(base(venueId), { params: filters })
+  // Con plazo: sin él, una respuesta que nunca llega deja la lista en «Cargando» y sin «Reintentar».
+  const res = await api.get<ExpensesResponse>(base(venueId), { params: filters, timeout: 30_000 })
   return res.data
 }
 

@@ -180,7 +180,7 @@ function ExpensesInner() {
             </Link>
           </CardContent>
         </Card>
-      ) : expenses.length === 0 ? (
+      ) : expenses.length === 0 && !faltan ? (
         <Card className="border-input">
           <CardContent className="flex flex-col items-center gap-3 py-10 text-center">
             <Inbox className="w-8 h-8 text-emerald-500" />
@@ -258,7 +258,7 @@ function ExpensesInner() {
               hasMore={!query.isPaused && (query.hasNextPage || faltan)}
               isFetching={query.isFetching} // pedir otra página cancelaría la relectura de lo que se acaba de pagar
               // Si una página falló o hay que releer, sólo a mano: sola lo haría sin parar.
-              onLoadMore={() => (query.isError || faltan ? reintentarCarga(query) : void query.fetchNextPage())}
+              onLoadMore={() => (query.isError || faltan ? reintentarCarga(query) : void query.fetchNextPage({ cancelRefetch: false }))}
               softCap={query.isError || faltan ? 0 : undefined}
               hardCap={Infinity} // aquí no hay Exportar: se puede llegar hasta la última
             />

@@ -56,7 +56,7 @@ const NO_DEDUCIBLE = /no es deducible/i
 
 async function abrir(gastos: ExpenseDTO[] = []) {
   vi.mocked(api.get).mockResolvedValue({
-    data: { needsFiscalSetup: false, rfc: 'EKU9003173C9', expenses: gastos, summary: { count: 1, totalCents: 0, ivaCents: 0, deducibleCents: 0 } },
+    data: { needsFiscalSetup: false, rfc: 'EKU9003173C9', expenses: gastos, summary: { count: gastos.length, totalCents: 0, ivaCents: 0, deducibleCents: 0 } },
   })
   const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
