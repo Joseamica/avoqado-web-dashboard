@@ -28,7 +28,7 @@ import {
 } from '@/services/paymentProvider.service'
 import { cn } from '@/lib/utils'
 import { GlassCard } from './shared-components'
-import { useVenueDateTime } from '@/utils/datetime'
+import { estadosDeVersiones, useFechaDeVigencia } from './vigencia'
 
 interface CostStructureDialogProps {
   open: boolean
@@ -45,7 +45,7 @@ export const CostStructureDialog: React.FC<CostStructureDialogProps> = ({
 }) => {
   const queryClient = useQueryClient()
   const { toast } = useToast()
-  const { formatDate } = useVenueDateTime()
+  const fechaDeVigencia = useFechaDeVigencia()
   const [mode, setMode] = useState<'view' | 'create' | 'edit'>('view')
   const [isDetecting, setIsDetecting] = useState(false)
   const [mccResult, setMccResult] = useState<MccLookupResult | null>(null)
@@ -78,16 +78,11 @@ export const CostStructureDialog: React.FC<CostStructureDialogProps> = ({
     enabled: open && !!account,
   })
 
-  // The TRULY active structure is: active=true AND no effectiveTo date
-  // If multiple have active=true, the one without effectiveTo is the real one
-  const activeCostStructure =
-    allCostStructures.find(s => s.active && !s.effectiveTo) ||
-    allCostStructures.find(s => !s.effectiveTo) || // Fallback: any without end date
-    allCostStructures[0] ||
-    null
-
-  // Helper to check if a structure is the truly active one
-  const isTrulyActive = (structure: ProviderCostStructure) => structure.id === activeCostStructure?.id
+  // La que rige hoy, con la regla del cobro: la más nueva puede estar programada para otro día (hz:a2645786:D4).
+  const estados = estadosDeVersiones(allCostStructures, () => 'cuenta')
+  const isTrulyActive = (structure: ProviderCostStructure) => estados.get(structure.id) === 'rige'
+  const activeCostStructure = allCostStructures.find(isTrulyActive) ?? null
+  const programada = allCostStructures.filter(s => estados.get(s.id) === 'programada').pop()
 
   // Reset state when dialog opens/closes or account changes
   useEffect(() => {
@@ -291,8 +286,14 @@ export const CostStructureDialog: React.FC<CostStructureDialogProps> = ({
               <span className="ml-2 text-sm text-muted-foreground">Cargando estructura...</span>
             </div>
           ) : mode === 'view' ? (
-            // VIEW MODE
-            activeCostStructure ? (
+            <>
+            {programada && (
+              <p className="text-xs text-amber-600 dark:text-amber-400">
+                Programado: otro costo empieza el {fechaDeVigencia(programada.effectiveFrom)}.{' '}
+                {activeCostStructure ? 'Abajo ves el de hoy.' : 'Hoy no rige ninguno.'}
+              </p>
+            )}
+            {activeCostStructure ? (
               // Has existing structure
               <div className="space-y-4">
                 <div className="flex items-start gap-3 p-4 rounded-xl bg-green-50 dark:bg-green-950/30 border border-green-200 dark:border-green-800">
@@ -300,7 +301,7 @@ export const CostStructureDialog: React.FC<CostStructureDialogProps> = ({
                   <div className="text-sm text-green-700 dark:text-green-300">
                     <p className="font-medium">Estructura activa</p>
                     <p className="text-xs mt-1">
-                      Desde: {formatDate(activeCostStructure.effectiveFrom)}
+                      Desde: {fechaDeVigencia(activeCostStructure.effectiveFrom)}
                     </p>
                   </div>
                 </div>
@@ -415,16 +416,16 @@ export const CostStructureDialog: React.FC<CostStructureDialogProps> = ({
                                   Actual
                                 </Badge>
                               )}
-                              {structure.effectiveTo && (
+                              {!isTrulyActive(structure) && (
                                 <Badge variant="secondary" className="text-xs">
-                                  Histórica
+                                  {estados.get(structure.id) === 'programada' ? 'Programada' : 'Histórica'}
                                 </Badge>
                               )}
                             </div>
                             <p className="text-xs text-muted-foreground mt-1">
-                              Desde: {formatDate(structure.effectiveFrom)}
+                              Desde: {fechaDeVigencia(structure.effectiveFrom)}
                               {structure.effectiveTo &&
-                                ` • Hasta: ${formatDate(structure.effectiveTo)}`}
+                                ` • Hasta: ${fechaDeVigencia(structure.effectiveTo)}`}
                             </p>
                             <p className="text-xs text-muted-foreground">
                               Crédito: {(Number(structure.creditRate) * 100).toFixed(2)}% | Débito:{' '}
@@ -502,7 +503,8 @@ export const CostStructureDialog: React.FC<CostStructureDialogProps> = ({
                   </Button>
                 </div>
               </div>
-            )
+            )}
+            </>
           ) : (
             // CREATE/EDIT MODE
             <div className="space-y-4">
