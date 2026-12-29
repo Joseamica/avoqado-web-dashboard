@@ -394,9 +394,9 @@ function NewExpenseModal({ onClose }: { onClose: () => void }) {
   // Con compras a las dos tasas, cuánto IVA fue a cada una sólo lo dice la factura: se copia, no se rellena.
   const lasDosTasas = base('16') > 0 && base('8') > 0
   const faltaIva8 = lasDosTasas && !iva8Escrito
-  const iva8 = lasDosTasas ? peso(iva8Escrito) : toca8 && peso(iva)
+  const iva8 = lasDosTasas ? peso(iva8Escrito) : toca8
   const ivaNoCuadra =
-    !faltaRepartir && !repartioDeMas && !faltaIva8 && (Math.abs(iva8 - toca8) > 1 || Math.abs(peso(iva) - iva8 - toca16) > 1)
+    !faltaRepartir && !repartioDeMas && !faltaIva8 && (Math.abs(peso(iva) - ivaQueToca) > 1 || Math.abs(iva8 - toca8) > 1)
 
   const totalCents = peso(subtotal) - peso(descuento) + peso(iva) + peso(ieps) - peso(ivaRet) - peso(isrRet)
   const canSubmit =

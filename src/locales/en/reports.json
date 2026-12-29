@@ -394,8 +394,8 @@
     "diotNoAcredHint": "You paid it, but it does not reduce the VAT you owe; for example, a cash payment over $2,000. It still goes in your DIOT.",
     "diotComprado": "Purchases (before VAT)",
     "diotCompra": {"16": "{{importe}} at 16%", "8": "{{importe}} at 8%", "0": "{{importe}} at 0%", "exento": "{{importe}} exempt"},
-    "diotSinTasa_one": "⚠ {{count}} invoice doesn't say how much was bought at each rate: we worked it out from its VAT, at 16% if the rate is missing too.",
-    "diotSinTasa": "⚠ {{count}} invoices don't say how much was bought at each rate: we worked it out from their VAT, at 16% if the rate is missing too.",
+    "diotSinTasa_one": "⚠ {{count}} invoice doesn't say how much was bought at each rate. If it has VAT, we work it out from that, at 16% if the rate is missing too; if not, its purchase isn't shown here.",
+    "diotSinTasa": "⚠ {{count}} invoices don't say how much was bought at each rate. If they have VAT, we work it out from that, at 16% if the rate is missing too; if not, their purchase isn't shown here.",
     "diotMismatch": "⚠ DIOT VAT does not match the cash-basis VAT; check the per-rate breakdown."
   },
   "payLaterAging": {
