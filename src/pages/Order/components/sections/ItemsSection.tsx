@@ -248,8 +248,8 @@ const PromotionBlock = ({
       </div>
       {promotion.needsReview && (
         <p className="pl-6 pt-1 text-xs text-amber-600 dark:text-amber-400">
-          {/* El motivo lo escribe el servidor: lo vendido sin internet conserva su precio y lo demás entra a precio de lista. */}
-          {promotion.reviewReason || t('drawer.items.promotionNeedsReview')}
+          {/* El rótulo va en el idioma del panel; el motivo lo escribe el servidor. */}
+          {[t('drawer.items.promotionNeedsReview'), promotion.reviewReason?.trim()].filter(Boolean).join(': ')}
         </p>
       )}
       <div className="pl-6">

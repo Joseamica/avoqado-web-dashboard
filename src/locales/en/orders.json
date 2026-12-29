@@ -126,7 +126,7 @@
       "skuLabel": "SKU",
       "noItems": "No items",
       "refunded": "Refunded",
-      "promotionNeedsReview": "To review: the promotion was out of schedule, archived or had changed when it was sold.",
+      "promotionNeedsReview": "To review",
       "removedByApp": "Removed by the app"
     },
     "refund": {

@@ -1318,7 +1318,7 @@
     "exportCsv": "Exportar CSV",
     "byPeriod": "Cómo se movió en el tiempo",
     "footnote": "Cada promoción cuenta como un renglón. Los productos que la integran aparecen por separado en Ventas por producto, marcados con el nombre del combo: son dos vistas del mismo dinero, no se suman.",
-    "needsReview": "{{n}} venta(s) quedaron marcadas para revisión: la promoción ya no estaba vigente, estaba archivada o había cambiado cuando se vendió. El detalle de cada venta dice por qué.",
+    "needsReview": "{{n}} venta(s) quedaron marcadas para revisión. El detalle de cada venta dice por qué.",
     "rowNeedsReview": "{{n}} para revisión",
     "periods": {
       "summary": "Total",

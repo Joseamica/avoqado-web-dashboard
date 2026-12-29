@@ -126,7 +126,7 @@
       "skuLabel": "SKU",
       "noItems": "Sin productos",
       "refunded": "Reembolsado",
-      "promotionNeedsReview": "Por revisar: la promoción ya no estaba vigente, estaba archivada o había cambiado cuando se vendió.",
+      "promotionNeedsReview": "Por revisar",
       "removedByApp": "Retirado por la app"
     },
     "refund": {

@@ -1,6 +1,6 @@
 /**
  * hz:2790c379:D1 · Un combo por revisar no siempre entró a precio de lista: el vendido sin internet conserva su precio. El panel enseña el
- * motivo que escribió el servidor, y uno general si no vino.
+ * rótulo en su idioma y detrás el motivo que escribió el servidor.
  */
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
@@ -10,7 +10,7 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => k
 import type { Order } from '@/types'
 import { ItemsSection } from '../ItemsSection'
 
-const MOTIVO = 'La promoción ya había cambiado cuando se vendió sin internet: se respetó el precio que tenía en la caja.'
+const MOTIVO = 'La promoción ya había cambiado cuando se vendió: se respetó el precio que tenía en la caja.'
 const venta = (promo: Record<string, unknown>) =>
   ({
     id: 'o1',
@@ -26,16 +26,18 @@ const venta = (promo: Record<string, unknown>) =>
   }) as unknown as Order
 
 describe('ItemsSection · promoción por revisar', () => {
-  it('enseña el motivo del servidor', () => {
+  it('enseña el rótulo traducido y el motivo del servidor', () => {
     render(<ItemsSection order={venta({ needsReview: true, reviewReason: MOTIVO })} />)
-    expect(screen.getByText(MOTIVO)).toBeInTheDocument()
-    expect(screen.queryByText('drawer.items.promotionNeedsReview')).not.toBeInTheDocument()
+    expect(screen.getByText(`drawer.items.promotionNeedsReview: ${MOTIVO}`)).toBeInTheDocument()
   })
 
-  it('sin motivo, el texto general; sin marca, nada', () => {
-    const { rerender } = render(<ItemsSection order={venta({ needsReview: true, reviewReason: null })} />)
+  it.each([null, '', '  '])('sin motivo (%j), sólo el rótulo', motivo => {
+    render(<ItemsSection order={venta({ needsReview: true, reviewReason: motivo })} />)
     expect(screen.getByText('drawer.items.promotionNeedsReview')).toBeInTheDocument()
-    rerender(<ItemsSection order={venta({ needsReview: false, reviewReason: MOTIVO })} />)
-    expect(screen.queryByText(MOTIVO)).not.toBeInTheDocument()
+  })
+
+  it('sin marca, nada', () => {
+    render(<ItemsSection order={venta({ needsReview: false, reviewReason: MOTIVO })} />)
+    expect(screen.queryByText(/promotionNeedsReview/)).not.toBeInTheDocument()
   })
 })
