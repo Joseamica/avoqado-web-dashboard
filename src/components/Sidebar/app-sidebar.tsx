@@ -201,7 +201,7 @@ export function AppSidebar({
 }) {
   const { allVenues, activeVenue, staffInfo, checkModuleAccess } = useAuth()
   const { t } = useTranslation(['translation', 'sidebar'])
-  const { can, canFeature } = useAccess()
+  const { can, canFeature, role } = useAccess()
   // Tier-aware feature access for BADGE (premiumLocked) decisions on normal (non-white-label)
   // venues. `checkFeatureAccess` / `canFeature` short-circuit to true for normal venues, so they
   // can't drive tier badges — `hasFeatureAccess` checks the venue's plan tier vs the feature's
@@ -626,9 +626,8 @@ export function AppSidebar({
     }) as any[]
 
     // ── Reservaciones ──
-    // Los mismos tres permisos que abren su página: sin «Configurar reservaciones», ahí sólo sale Profesionistas (hz:0e9fdf20:D25).
-    const abreAjustesDeReservas =
-      ['reservations:configure', 'teams:update', 'menu:update'].find(p => can('reservations:read') && can(p)) ?? 'reservations:configure'
+    // La misma regla que `AjustesDeReservasRoute`: quien los puede guardar y, como siempre, administrador y dueño (hz:0e9fdf20:D25).
+    const permisoDeAjustes = ['ADMIN', 'OWNER', 'SUPERADMIN'].includes(role ?? '') ? 'reservations:read' : 'reservations:configure'
     const reservationsSubItems = [
       { title: t('sidebar:reservationsMenu.overview'), url: 'reservations', permission: 'reservations:read' },
       { title: t('sidebar:reservationsMenu.calendar'), url: 'reservations/calendar', permission: 'reservations:read' },
@@ -650,25 +649,25 @@ export function AppSidebar({
       {
         title: t('sidebar:reservationsMenu.onlineBookingGroup', { defaultValue: 'Reservas en línea' }),
         url: '#reservations-online',
-        permission: 'reservations:configure',
+        permission: permisoDeAjustes,
         items: [
           {
             title: t('sidebar:reservationsMenu.channels', { defaultValue: 'Canales' }),
             url: 'reservations/online-booking',
-            permission: 'reservations:configure',
+            permission: permisoDeAjustes,
             keywords: ['link', 'reservar', 'booking', 'embed', 'widget', 'wordpress', 'sitio web', 'codigo', 'snippet'],
           },
           {
             title: t('sidebar:reservationsMenu.advancedWidget', { defaultValue: 'Widget avanzado' }),
             url: 'reservations/widget-advanced',
-            permission: 'reservations:configure',
+            permission: permisoDeAjustes,
             comingSoon: true,
             keywords: ['widget avanzado', 'personalizar widget'],
           },
           {
             title: t('sidebar:reservationsMenu.inviteClients', { defaultValue: 'Invitar clientes' }),
             url: 'reservations/invite-clients',
-            permission: 'reservations:configure',
+            permission: permisoDeAjustes,
             comingSoon: true,
             keywords: ['invitar clientes', 'whatsapp', 'campaña'],
           },
@@ -677,23 +676,23 @@ export function AppSidebar({
       {
         title: t('sidebar:reservationsMenu.settingsGroup', { defaultValue: 'Ajustes' }),
         url: '#reservations-settings',
-        permission: abreAjustesDeReservas,
+        permission: permisoDeAjustes,
         items: [
           {
             title: t('sidebar:reservationsMenu.general', { defaultValue: 'General' }),
             url: 'reservations/settings',
-            permission: abreAjustesDeReservas,
+            permission: permisoDeAjustes,
           },
           {
             title: t('sidebar:reservationsMenu.branding', { defaultValue: 'Identidad de marca' }),
             url: 'reservations/branding',
-            permission: 'reservations:configure',
+            permission: permisoDeAjustes,
             keywords: ['marca', 'branding', 'color', 'logo', 'tipografía', 'apariencia', 'identidad'],
           },
           {
             title: t('sidebar:reservationsMenu.communications', { defaultValue: 'Comunicaciones' }),
             url: 'reservations/communications',
-            permission: 'reservations:configure',
+            permission: permisoDeAjustes,
             comingSoon: true,
           },
         ],

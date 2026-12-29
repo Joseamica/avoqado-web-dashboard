@@ -155,7 +155,7 @@
     "staffNotEligible": "Not eligible",
     "staffUnavailable": "Unavailable",
     "staffMappingLoadError": "We couldn't load professional eligibility for this service. Try again before assigning someone.",
-    "staffMappingRequired": "This service has no configured professionals. Whoever manages the team assigns them in Reservations › Settings › General, “Appointments” tab.",
+    "staffMappingRequired": "This service has no configured professionals. They are assigned in Reservations › Settings › General, “Appointments” tab. If you don’t see it, ask your manager.",
     "overCapacityTitle": "Overbook this time?",
     "overCapacityDescription": "The venue pacing limit is already full. The backend will re-check staff eligibility and availability before creating this appointment.",
     "overCapacityCancel": "Choose another time",
@@ -836,7 +836,7 @@
         "INVALID_HOURS": "The special end time must be after the start time."
       }
     },
-    "soloProfesionistas": "Here you set who provides each service and their hours. The rest of the reservation rules are changed by whoever has “Configure reservations”.",
+    "soloVer": "You can see these rules; changing them needs “Configure reservations”, which the owner grants in Roles and permissions.",
     "settingsTour": {
       "start": "Take tour",
       "welcome": {

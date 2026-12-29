@@ -233,7 +233,7 @@ export default function OnlineBookingPage() {
 						<VenueIdentityRow
 							venueName={venue?.name ?? 'Tu negocio'}
 							venueType={venue?.type ?? null}
-							onEditIdentity={() => setBrandModalOpen(true)}
+							onEditIdentity={can('venues:edit-info') ? () => setBrandModalOpen(true) : undefined}
 						/>
 						<PublicPageRow
 							title={t('onlineBooking.publicPages.appointments.title')}
@@ -477,7 +477,7 @@ export default function OnlineBookingPage() {
 interface VenueIdentityRowProps {
 	venueName: string
 	venueType: string | null
-	onEditIdentity: () => void
+	onEditIdentity?: () => void
 }
 
 function VenueIdentityRow({ venueName, venueType, onEditIdentity }: VenueIdentityRowProps) {
@@ -497,26 +497,28 @@ function VenueIdentityRow({ venueName, venueType, onEditIdentity }: VenueIdentit
 					<p className="truncate text-sm text-muted-foreground">{subtitle}</p>
 				</div>
 			</div>
-			<DropdownMenu>
-				<DropdownMenuTrigger asChild>
-					<Button
-						variant="ghost"
-						size="icon"
-						className="h-9 w-9 cursor-pointer"
-						aria-label={t('onlineBooking.brandIdentity.moreActions')}
-					>
-						<MoreHorizontal className="h-4 w-4" />
-					</Button>
-				</DropdownMenuTrigger>
-				<DropdownMenuContent align="end" className="w-64">
-					<DropdownMenuItem onSelect={onEditIdentity} className="cursor-pointer">
-						<span className="flex-1">
-							{t('onlineBooking.brandIdentity.editIdentity')}
-						</span>
-						<ArrowUpRight className="ml-2 h-4 w-4 text-muted-foreground" />
-					</DropdownMenuItem>
-				</DropdownMenuContent>
-			</DropdownMenu>
+			{onEditIdentity && (
+				<DropdownMenu>
+					<DropdownMenuTrigger asChild>
+						<Button
+							variant="ghost"
+							size="icon"
+							className="h-9 w-9 cursor-pointer"
+							aria-label={t('onlineBooking.brandIdentity.moreActions')}
+						>
+							<MoreHorizontal className="h-4 w-4" />
+						</Button>
+					</DropdownMenuTrigger>
+					<DropdownMenuContent align="end" className="w-64">
+						<DropdownMenuItem onSelect={onEditIdentity} className="cursor-pointer">
+							<span className="flex-1">
+								{t('onlineBooking.brandIdentity.editIdentity')}
+							</span>
+							<ArrowUpRight className="ml-2 h-4 w-4 text-muted-foreground" />
+						</DropdownMenuItem>
+					</DropdownMenuContent>
+				</DropdownMenu>
+			)}
 		</div>
 	)
 }

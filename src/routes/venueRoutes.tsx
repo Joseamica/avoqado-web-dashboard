@@ -14,6 +14,7 @@ import type { RouteObject } from 'react-router-dom'
 import { KYCSetupRequired } from '@/pages/KYCSetupRequired'
 
 import { AdminAccessLevel, AdminProtectedRoute } from './AdminProtectedRoute'
+import { AjustesDeReservasRoute } from './AjustesDeReservasRoute'
 import { PrimeraPestanaDeFacturacion } from '@/pages/Settings/Billing/pestanasDeFacturacion'
 import { EsteLocalProtectedRoute } from './EsteLocalProtectedRoute'
 import { KYCProtectedRoute } from './KYCProtectedRoute'
@@ -667,22 +668,13 @@ export function createVenueRoutes(): RouteObject[] {
         { path: 'waitlist', element: <ReservationWaitlist /> },
         // Check-ins de pases (TotalPass · Wellhub). Plan Pro: el gate vive DENTRO de la página.
         { path: 'passes', element: <PassVisits /> },
-        // Las reglas del negocio las abre quien puede guardarlas, por permiso y no por puesto (hz:0e9fdf20:D25).
         {
-          path: 'settings',
-          // Quien edita equipo o servicios entra a Profesionistas, que se guarda con su propio permiso.
-          element: <PermissionProtectedRoute permissions={['reservations:configure', 'teams:update', 'menu:update']} />,
-          children: [{ index: true, element: <ReservationSettingsPage /> }],
-        },
-        {
-          path: 'online-booking',
-          element: <PermissionProtectedRoute permission="reservations:configure" />,
-          children: [{ index: true, element: <OnlineBookingPage /> }],
-        },
-        {
-          path: 'branding',
-          element: <PermissionProtectedRoute permission="reservations:configure" />,
-          children: [{ index: true, element: <ReservationBranding /> }],
+          element: <AjustesDeReservasRoute />,
+          children: [
+            { path: 'settings', element: <ReservationSettingsPage /> },
+            { path: 'online-booking', element: <OnlineBookingPage /> },
+            { path: 'branding', element: <ReservationBranding /> },
+          ],
         },
         { path: ':reservationId', element: <ReservationDetail /> },
       ],

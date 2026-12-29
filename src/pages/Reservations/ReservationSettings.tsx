@@ -810,7 +810,8 @@ export default function ReservationSettings() {
   })
 
   const isPending = updateMutation.isPending
-  const canSave = isDirty && !isPending
+  const puedeConfigurar = can('reservations:configure')
+  const canSave = isDirty && !isPending && puedeConfigurar
   // Un valor que el formulario rechaza puede vivir en otra pestaña (p. ej. una duración de 10 min
   // que el SERVIDOR aceptó): sin esto, «Guardar» no hacía nada y no decía por qué.
   const sinMonto = depositoSinMonto(formValues.depositMode, formValues.depositFixedAmount, formValues.depositPercentage)
@@ -823,6 +824,7 @@ export default function ReservationSettings() {
   const yaEstabaSinTiempo = !!settings && recordatorioIncompleto(settings.reminders.enabled, settings.reminders.minutesBefore)
   const handleSave = handleSubmit(
     data => {
+      if (!puedeConfigurar) return
       const falta =
         (sinMonto && !yaEstabaSinMonto && 'settings.deposits.amountRequired') ||
         (sinCanal && !yaEstabaSinCanal && 'settings.reminders.channelRequired') ||
@@ -865,17 +867,6 @@ export default function ReservationSettings() {
     return (
       <div className="p-4 bg-background text-foreground">
         <AvisoDeCarga query={settingsQuery} hayDatos={false} />
-      </div>
-    )
-  }
-
-  // Sin «Configurar reservaciones» no hay nada que guardar en las reglas; horarios y servicios del equipo tienen sus propios permisos.
-  if (!can('reservations:configure')) {
-    return (
-      <div className="max-w-4xl space-y-4 p-4">
-        <PageTitleWithInfo title={t('settings.title')} className="text-2xl font-bold" />
-        <p className="text-sm text-muted-foreground">{t('settings.soloProfesionistas')}</p>
-        {venueId ? <ReservationStaffConfiguration venueId={venueId} venueHours={operatingHours} /> : null}
       </div>
     )
   }
@@ -940,6 +931,7 @@ export default function ReservationSettings() {
 
       <form onSubmit={handleSave} className="p-4">
         <AvisoDeCarga query={settingsQuery} hayDatos />
+        {!puedeConfigurar && <p className="mb-4 text-sm text-muted-foreground">{t('settings.soloVer')}</p>}
         {/* Dead-letter banner — surfaces only when there are failed Google
 				    Calendar sync rows. Lives outside the disabled-fieldset so the
 				    operator can interact with it even mid-save. */}

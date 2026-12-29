@@ -127,7 +127,7 @@ export function GoogleCalendarConnectionCard({
   const { data: detailData } = useQuery({
     queryKey: ['gcal-connection-detail', connection?.id, venueId],
     queryFn: () => googleCalendarService.getConnectionDetail(connection!.id, venueId),
-    enabled: !!connection?.id,
+    enabled: !!connection?.id && (variant === 'personal' || can('calendar:view_status')),
     staleTime: 30_000,
   })
   const detail = detailData?.connection

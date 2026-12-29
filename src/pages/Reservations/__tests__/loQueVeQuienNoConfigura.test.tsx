@@ -16,7 +16,7 @@ import { GoogleCalendarBusyBlock } from '../components/GoogleCalendarBusyBlock'
 import OnlineBookingPage from '../OnlineBookingPage'
 import { SETTINGS_PATH, renderSettings, savedSettings } from './reservationSettingsHarness'
 
-const m = vi.hoisted(() => ({ sin: [] as string[] }))
+const m = vi.hoisted(() => ({ sin: [] as string[], detalle: vi.fn(), fallidas: vi.fn() }))
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'es' } }) }))
 vi.mock('@/components/ui/select', async () => ({ ...(await import('./reservationSettingsSelectShim')), SelectSeparator: () => null }))
@@ -37,8 +37,8 @@ vi.mock('@/services/marketing.service', () => ({ default: { getPrivacyNotice: as
 vi.mock('@/services/googleCalendar.service', () => ({
   default: {
     listConnections: async () => ({ connections: [] }),
-    getConnectionDetail: async () => ({ pendingCount: 0, deadLetterCount: 0, channel: null }),
-    listDeadLetter: async () => ({
+    getConnectionDetail: async () => (m.detalle(), { pendingCount: 0, deadLetterCount: 0, channel: null }),
+    listDeadLetter: async () => (m.fallidas(), {
       rows: [{ id: 'r1', operation: 'CREATE', lastError: 'x', source: { kind: 'unknown', id: 'S1' }, updatedAt: '2026-12-28T12:00:00Z' }],
       nextCursor: null,
     }),
@@ -56,17 +56,20 @@ const pintar = (nodo: ReactNode) =>
   )
 beforeEach(() => {
   m.sin = []
+  m.detalle.mockClear()
+  m.fallidas.mockClear()
   vi.mocked(getProducts).mockClear()
 })
 
 describe('Ajustes sin «Configurar reservaciones»', () => {
-  it('🔴 quien edita al equipo sigue viendo Profesionistas, sin las reglas ni «Guardar cambios»', async () => {
+  it('🔴 el administrador al que se la quitaron conserva Profesionistas y Google, y lee por qué no guarda las reglas', async () => {
     m.sin = ['reservations:configure']
     vi.mocked(reservationService.getSettings).mockResolvedValue(savedSettings())
     renderSettings([SETTINGS_PATH])
-    expect(await screen.findByText('PROFESIONISTAS')).toBeInTheDocument()
-    expect(screen.getByText('settings.soloProfesionistas')).toBeInTheDocument()
-    expect(screen.queryByText('actions.saveChanges')).toBeNull()
+    expect(await screen.findByText('settings.soloVer')).toBeInTheDocument()
+    expect(screen.getByText('PROFESIONISTAS')).toBeInTheDocument()
+    expect(screen.getByText('actions.connect')).toBeInTheDocument()
+    expect(screen.getByText('actions.saveChanges')).toBeDisabled()
   })
 })
 
@@ -99,6 +102,14 @@ describe('Google Calendar', () => {
     fireEvent.click(await screen.findByText('deadLetter.viewDetails'))
     expect(await screen.findByText(sale)).toBeInTheDocument()
     expect(screen.queryByText(no)).toBeNull()
+  })
+
+  it('🔴 sin permiso para ver la conexión no pregunta cada 5 minutos lo que le van a negar', () => {
+    m.sin = ['calendar:view_status', 'calendar:manage_venue']
+    pintar(<GoogleCalendarDeadLetterBanner venueId="v1" />)
+    tarjeta('venue', 'calendar:manage_venue')
+    expect(m.fallidas).not.toHaveBeenCalled()
+    expect(m.detalle).not.toHaveBeenCalled()
   })
 
   it('🔴 un compromiso del que no se dice la cuenta sale «Ocupado» y no abre Google', () => {
@@ -137,6 +148,15 @@ describe('Canales', () => {
     expect(screen.queryByText('onlineBooking.publicPages.appointments.empty')).toBeNull()
     expect(screen.queryByText('onlineBooking.publicPages.classes.empty')).toBeNull()
     expect(screen.queryByText('onlineBooking.publicPages.editService')).toBeNull()
+  })
+
+  it.each([
+    [['venues:edit-info'], 0],
+    [[], 1],
+  ])('🔴 «Editar identidad de marca» sólo a quien puede: sin %j, %i menú', (sin, cuantos) => {
+    m.sin = sin
+    pintar(<OnlineBookingPage />)
+    expect(screen.queryAllByRole('button', { name: 'onlineBooking.brandIdentity.moreActions' })).toHaveLength(cuantos)
   })
 
   it('con el catálogo leído y vacío, sí lo dice', async () => {
