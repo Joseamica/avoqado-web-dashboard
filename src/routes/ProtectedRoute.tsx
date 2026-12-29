@@ -2,13 +2,23 @@ import { Button } from '@/components/ui/button'
 import { useAuth } from '@/context/AuthContext'
 import { StaffRole } from '@/types'
 import { LogOut } from 'lucide-react'
+import { useEffect, useRef } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 
 export const ProtectedRoute = () => {
-  const { user, isAuthenticated, isLoading, logout } = useAuth() || {}
+  const { user, isAuthenticated, isLoading, isLoggingOutRef, logout } = useAuth() || {}
   const location = useLocation()
   const { t } = useTranslation('superadmin')
+
+  // La sesión terminó por fuera (otra pestaña, o venció): se recarga, como con un 401. Cambiar sólo de pantalla dejaba viva la de antes: un lote
+  // mandaba el siguiente renglón y un «Guardando…» se quedaba pegado (hz:dffff673:D9). Sólo aquí: una invitación a medio llenar no se borra.
+  const estaba = useRef(false)
+  const terminoPorFuera = !user && !isAuthenticated && !isLoading
+  useEffect(() => {
+    if (user) estaba.current = true
+    else if (estaba.current && terminoPorFuera && !isLoggingOutRef?.current) window.location.reload()
+  }, [user, terminoPorFuera, isLoggingOutRef])
 
   // OPTIMISTIC AUTH: Check if user has a session hint (was logged in before)
   // This allows us to render protected content while auth status is being verified

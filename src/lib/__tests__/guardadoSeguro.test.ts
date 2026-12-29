@@ -865,6 +865,24 @@ it.each([
   expect([g.lista, sabidos, dudas, fallas, seguro.estado()]).toEqual([false, [], [], [], NADA])
 })
 
+// Codex código r20 #1: el cierre de A terminaba tarde y volvía a decir «nadie»: lo de quien ya había entrado se olvidaba y no contestaba nunca.
+it.each(['sesion-b', 'sesion-a'])(
+  '🔴 el «Cerrar sesión» de antes termina tarde, con %s ya adentro y guardando: recibe su respuesta',
+  async quien => {
+    servidor.guion = ['atorada', 'va-en-camino'] // el cierre tarda 25 s; lo suyo, 12 s
+    void api.post('/api/v1/dashboard/auth/logout', {})
+    await pasan(1)
+    servidor.sesion = quien
+    leer()
+    await pasan(20)
+    const g = precio(11)
+    await pasan(5)
+    expect(sessionStorage.length).toBe(1)
+    await pasan(10)
+    expect(g.valor?.status).toBe(201)
+  },
+)
+
 describe('recargar a medio guardado', () => {
   // Codex código r8 #4: a quien entraba después le salía «Tu cambio no llegó» de otra persona.
   it('🔴 entra otra persona: a ella no se le cuenta ni se pregunta a su nombre, y se olvida', async () => {

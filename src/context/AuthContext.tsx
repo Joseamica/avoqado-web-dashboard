@@ -1,6 +1,6 @@
 import { GOOGLE_RETURN_KEY, rutaDeRegresoDeGoogle } from '@/lib/googleSignupIntent'
 /* eslint-disable react-refresh/only-export-components */
-import React, { createContext, useContext, useState, useEffect, ReactNode, useCallback, useMemo, useRef } from 'react'
+import React, { createContext, useContext, useState, useEffect, MutableRefObject, ReactNode, useCallback, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams, useLocation } from 'react-router-dom'
@@ -42,6 +42,7 @@ interface AuthContextType {
   user: User | null
   activeVenue: Venue | null
   isLoading: boolean
+  isLoggingOutRef: MutableRefObject<boolean> // tocó «Cerrar sesión» aquí; `ProtectedRoute` lo distingue de una sesión que terminó por fuera
   login: (data: LoginData) => void
   finishSignIn: (data?: { pendingInvitations?: authService.PendingInvitation[]; businessCreated?: boolean }) => Promise<boolean>
   signup: (data: SignupData) => Promise<void>
@@ -151,12 +152,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     if (user?.id) {
       identifyUser(user)
       hadIdentifiedUserRef.current = true
+      isLoggingOutRef.current = false // ya entró alguien, aunque aquel cierre siga en camino
     } else if (hadIdentifiedUserRef.current) {
       resetUser()
       hadIdentifiedUserRef.current = false
-      // La sesión terminó por fuera (otra pestaña, o venció): se recarga, como con un 401. Cambiar sólo de pantalla dejaba viva la de antes:
-      // un lote mandaba el siguiente renglón y un «Guardando…» se quedaba pegado (hz:dffff673:D9).
-      if (statusData && !statusData.authenticated && !isLoggingOutRef.current) window.location.reload()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- identify only when the user id changes, not on every refetch
   }, [user?.id])
@@ -1152,6 +1151,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     activeVenue,
     isLoading:
       isStatusLoading || isLiveDemoInitializing || loginMutation.isPending || signupMutation.isPending || switchVenueMutation.isPending,
+    isLoggingOutRef,
     login: loginMutation.mutate,
     finishSignIn,
     signup: async (data: SignupData) => {

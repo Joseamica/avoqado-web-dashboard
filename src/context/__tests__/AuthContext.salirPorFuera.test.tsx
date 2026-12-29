@@ -46,7 +46,7 @@ const Panel = () => {
 const recargar = vi.fn()
 const ubicacionReal = window.location
 let cliente: QueryClient
-const abre = async () => {
+const abre = async (ruta = '/panel') => {
   cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const router = createMemoryRouter(
     [
@@ -58,23 +58,26 @@ const abre = async () => {
         ),
         children: [
           { path: '/login', element: <p>ENTRAR</p> },
+          { path: '/invite/x', element: <input aria-label="PIN" /> },
           { element: <ProtectedRoute />, children: [{ path: '/panel', element: <Panel /> }] },
         ],
       },
     ],
-    { initialEntries: ['/panel'] },
+    { initialEntries: [ruta] },
   )
   render(
     <QueryClientProvider client={cliente}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
   )
+  return router
 }
 const vuelveAPreguntar = (contesta: object | Error) =>
   act(async () => {
     if (contesta instanceof Error) h.getAuthStatus.mockRejectedValue(contesta)
     else h.getAuthStatus.mockResolvedValue(contesta)
     await cliente.refetchQueries({ queryKey: ['status'] })
+    await new Promise(r => setTimeout(r, 20)) // TanStack avisa a las pantallas en el siguiente turno
   })
 
 beforeEach(() => {
@@ -116,4 +119,30 @@ it('no recarga si nunca hubo sesión, si el SERVIDOR falla o si sólo cambió la
   await vuelveAPreguntar(new Error('503'))
   await vuelveAPreguntar(persona('b'))
   expect(recargar).not.toHaveBeenCalled()
+})
+
+// Codex código r20 #2: cambió su contraseña en otra pestaña y, al volver a la invitación, el PIN que ya había escrito estaba vacío.
+it('🔴 en una página pública (invitación, registro) no recarga: borraría lo escrito, y ahí no hay nada de la anterior', async () => {
+  h.getAuthStatus.mockResolvedValue(persona('a'))
+  await abre('/invite/x')
+  await screen.findByLabelText('PIN')
+  await vuelveAPreguntar(persona('a')) // ya se sabe quién es
+  await vuelveAPreguntar(SIN_SESION)
+  expect(recargar).not.toHaveBeenCalled()
+})
+
+// Codex código r20 #1: el cierre anterior seguía en camino y apagaba la recarga de quien ya había entrado.
+it('🔴 el «Cerrar sesión» de antes sigue en camino, ya entró otra y su sesión termina por fuera: recarga', async () => {
+  h.logout.mockReturnValue(new Promise(() => undefined))
+  h.getAuthStatus.mockResolvedValue(persona('a'))
+  const router = await abre()
+  const salir = await screen.findByText('SALIR')
+  await act(async () => salir.click())
+  await screen.findByText('ENTRAR')
+  await act(() => new Promise(r => setTimeout(r, 150))) // `queryClient.clear()` va a los 100 ms
+  await vuelveAPreguntar(persona('b'))
+  await act(() => router.navigate('/panel'))
+  await screen.findByText('SALIR')
+  await vuelveAPreguntar(SIN_SESION)
+  expect(recargar).toHaveBeenCalledTimes(1)
 })

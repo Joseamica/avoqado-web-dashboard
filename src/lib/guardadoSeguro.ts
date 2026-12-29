@@ -401,9 +401,9 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
     const url = direccion(config)
     // Sin internet desde antes no sale nada y la pantalla lo dice al momento.
     if (avisa && sesion && sesion !== NADIE && navigator.onLine && esDeAqui(config, url.pathname)) return guardar(config, sesion)
-    const cierraSesion = url.pathname === `${PANEL}auth/logout`
     const salida = ++salidas
-    if (cierraSesion) cambiarSesion(NADIE, ++salidas) // conteste o no: este panel ya se va a la pantalla de entrar
+    // «Cerrar sesión», conteste o no: este panel ya se va a la pantalla de entrar. Al terminar no se repite: ya puede haber entrado alguien.
+    if (url.pathname === `${PANEL}auth/logout`) cambiarSesion(NADIE, ++salidas)
     try {
       const r = await mandar(config)
       mirar(config, r, salida)
@@ -411,8 +411,6 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
     } catch (error) {
       if (axios.isAxiosError(error) && error.response) mirar(config, error.response, salida)
       throw error
-    } finally {
-      if (cierraSesion) cambiarSesion(NADIE, ++salidas) // y lo que salió antes de cerrarla no la regresa
     }
   }
 
