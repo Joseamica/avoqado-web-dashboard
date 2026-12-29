@@ -83,15 +83,11 @@ function cuerpoDe(data: ServiceFormData, foto: string | null, tipo?: string): Cu
  * hz:e8fc64b1:D1 · Lo que esta persona cambió frente a lo que la ventana le enseñó (`base`), más lo que un «Guardar» sin respuesta dejó en
  * duda: regresarlo a como estaba también es un cambio, porque quizá sí entró. Lo demás no viaja: pisaba lo que otra persona acababa de guardar.
  */
-function loSuyo(base: Cuerpo, enPantalla: Cuerpo, enDuda: Set<string>): Cuerpo {
+function loSuyo(base: Cuerpo, enPantalla: Cuerpo, enDuda: Set<string>, cupoDelMapa: boolean): Cuerpo {
   // `hashKey` no distingue el orden de las llaves: la base regresa los lugares en otro orden que el editor.
   const suyo = (campo: string) => enDuda.has(campo) || hashKey([base[campo]]) !== hashKey([enPantalla[campo]])
-  return Object.fromEntries(
-    // El cupo sale de los lugares: si los movió, van juntos. Al quitarlos no se recalcula.
-    Object.entries(enPantalla).filter(
-      ([campo]) => suyo(campo) || (campo === 'maxParticipants' && !!enPantalla.layoutConfig && suyo('layoutConfig')),
-    ),
-  )
+  // El cupo que puso el mapa va con sus lugares, aunque sea el mismo número.
+  return Object.fromEntries(Object.entries(enPantalla).filter(([campo]) => suyo(campo) || (campo === 'maxParticipants' && cupoDelMapa)))
 }
 
 export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, productId, serviceType }: ServiceFormDialogProps) {
@@ -249,6 +245,7 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
       cuerpoDe(antes, antes.imageUrl, existingProduct.type),
       cuerpoDe(escrito, uploadedImageUrl, existingProduct.type),
       enDuda.current,
+      cupoDelMapa.current,
     )
     const texto = (v: unknown) => String(v ?? '')
     // Lo que no se pone en pantalla tampoco entra a `enseñado`: si no, el precio de otra persona contaría como cambio de ésta.
@@ -366,7 +363,12 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
     } else {
       const antes = enseñado.current!
       editMutation.mutate(
-        loSuyo(cuerpoDe(antes, antes.imageUrl, effectiveType!), cuerpoDe(data, uploadedImageUrl, effectiveType!), enDuda.current),
+        loSuyo(
+          cuerpoDe(antes, antes.imageUrl, effectiveType!),
+          cuerpoDe(data, uploadedImageUrl, effectiveType!),
+          enDuda.current,
+          cupoDelMapa.current,
+        ),
       )
     }
   })
@@ -558,13 +560,16 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
                         <ClassLayoutEditor
                           value={field.value}
                           onChange={layout => {
+                            const lugares = layout?.spots.filter(s => s.enabled).length
+                            const cambiaron = lugares !== field.value?.spots.filter(s => s.enabled).length
                             field.onChange(layout)
-                            // Auto-sync maxParticipants from enabled spot count
-                            if (layout) {
-                              setValue('maxParticipants', layout.spots.filter(s => s.enabled).length, { shouldDirty: true })
+                            const comoEstaba = !!enseñado.current && hashKey([layout]) === hashKey([enseñado.current.layoutConfig])
+                            if (layout && !comoEstaba) {
+                              if (!cambiaron) return // otro icono: el cupo no se mueve
+                              setValue('maxParticipants', lugares!, { shouldDirty: true })
                               cupoDelMapa.current = true
                             } else if (enseñado.current && cupoDelMapa.current) {
-                              // Sin lugares, el cupo que pusieron ellos no es de nadie: vuelve el que se enseñó.
+                              // Sin lugares, o con los mismos de antes, el cupo que puso el mapa no es de nadie: vuelve el que se enseñó.
                               setValue('maxParticipants', enseñado.current.maxParticipants)
                               cupoDelMapa.current = false
                             }

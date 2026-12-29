@@ -40,6 +40,9 @@ vi.mock('../ClassLayoutEditor', () => ({
       <button type="button" onClick={() => onChange({ ...value, spots: salon(value!.rows).spots.map(l => ({ ...l, enabled: false })) })}>
         apagar lugares
       </button>
+      <button type="button" onClick={() => onChange({ ...value, iconType: 'bike' })}>
+        otro icono
+      </button>
     </>
   ),
 }))
@@ -289,6 +292,25 @@ describe('la ventana se vuelve a leer mientras alguien escribe', () => {
     escribir(PRECIO, '350.05')
     await guardar()
     expect(mandado()).toEqual([{ price: 350.05 }])
+  })
+
+  it('🔴 el mapa sólo pone el cupo si cambian los lugares: ni «Reiniciar» uno completo ni otro icono lo mueven (Codex r4 #1)', async () => {
+    await abrir({ ...YOGA, layoutConfig: salon(12), maxParticipants: 9 })
+    fireEvent.click(screen.getByRole('button', { name: 'reiniciar' }))
+    expect(screen.getByLabelText(/maxParticipantsLabel/)).toHaveValue(9)
+    fireEvent.click(screen.getByRole('button', { name: 'otro icono' }))
+    await otraPersonaCambia({ maxParticipants: 7 })
+    await guardar()
+    expect(mandado()).toEqual([{ layoutConfig: { ...salon(12), iconType: 'bike' } }])
+  })
+
+  it('apagar lugares y volver a prenderlos regresa el cupo que tenía', async () => {
+    await abrir({ ...YOGA, layoutConfig: salon(3), maxParticipants: 2 })
+    fireEvent.click(screen.getByRole('button', { name: 'apagar lugares' }))
+    fireEvent.click(screen.getByRole('button', { name: 'salón de 3' }))
+    expect(screen.getByLabelText(/maxParticipantsLabel/)).toHaveValue(2)
+    await guardar()
+    expect(m.put).not.toHaveBeenCalled()
   })
 
   it('los mismos lugares en otro orden no son un cambio (Codex r1 #2)', async () => {
