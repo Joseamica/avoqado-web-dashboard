@@ -117,7 +117,7 @@ function DialogoAbierto({ onClose, venueId, inicial, avisos, onDone }: Props) {
   const { t } = useTranslation('variants')
   const { toast } = useToast()
   const invalidar = useInvalidarCatalogo()
-  const esperarLaLista = useEsperarCatalogo()
+  const { esperar, salir } = useEsperarCatalogo(venueId)
   const alFallar = useErrorDeEscritura(venueId)
   const [inicio] = useState(() => partirEnOpciones(inicial))
   const [estado, setEstado] = useState(inicio)
@@ -153,8 +153,7 @@ function DialogoAbierto({ onClose, venueId, inicial, avisos, onDone }: Props) {
   const aplicar = useMutation({
     mutationFn: (v: Vista) => applyGroupExisting(venueId, v.body, v.preview.fingerprint),
     onSuccess: async (r, v) => {
-      await esperarLaLista(venueId)
-      toast({ title: t('agrupar.listo', { count: r.productIds.length, name: v.body.name }) })
+      await esperar(() => toast({ title: t('agrupar.listo', { count: r.productIds.length, name: v.body.name }) }))
       onDone(r.groupId)
     },
     onError: (error: unknown) => {
@@ -191,14 +190,14 @@ function DialogoAbierto({ onClose, venueId, inicial, avisos, onDone }: Props) {
   const problema = 'problema' in resultado && intento ? resultado.problema : null
   // Lo tecleado no se pierde sin querer: con cambios (o un envío en curso) Esc no cierra y la X pregunta.
   const conCambios = aplicar.isPending || JSON.stringify(estado) !== JSON.stringify(inicio)
-  const pedirCerrar = () => (conCambios ? setPreguntarCierre(true) : onClose())
+  const pedirCerrar = () => (salir ? salir() : conCambios ? setPreguntarCierre(true) : onClose())
 
   return (
     <FullScreenModal
       open
       onClose={pedirCerrar}
       onEscapeKeyDown={e => {
-        if (conCambios) e.preventDefault()
+        if (conCambios && !salir) e.preventDefault()
       }}
       closeButtonTestId="cerrar-agrupar"
       title={t('agrupar.titulo')}
@@ -222,7 +221,7 @@ function DialogoAbierto({ onClose, venueId, inicial, avisos, onDone }: Props) {
         </div>
       }
     >
-      <NoCerrarMientras guarda={aplicar.isPending} />
+      <NoCerrarMientras guarda={aplicar.isPending && !salir} />
       <div className="mx-auto max-w-5xl space-y-6 p-4 md:p-6" data-tour="group-existing-dialog">
         {avisos && avisos.length > 0 && (
           <ul className="list-disc space-y-1 rounded-xl border border-input bg-muted p-4 pl-8 text-sm">
@@ -515,7 +514,7 @@ function DialogoShopify({ onClose, venueId, inicial, shopify, onDone }: Props & 
   const mensaje = useMensajeDeVariantes()
   const { toast } = useToast()
   const invalidar = useInvalidarCatalogo()
-  const esperarLaLista = useEsperarCatalogo()
+  const { esperar, salir } = useEsperarCatalogo(venueId)
   const alFallar = useErrorDeEscritura(venueId)
   const crear = shopify.mode === 'CREATE'
   const [categoryId, setCategoryId] = useState<string | undefined>()
@@ -545,8 +544,7 @@ function DialogoShopify({ onClose, venueId, inicial, shopify, onDone }: Props & 
     mutationFn: (v: { choices: ShopifyChoices; fingerprint: string }) =>
       applyShopifyProposal(venueId, shopify.shopifyProductId, v.choices, v.fingerprint),
     onSuccess: async r => {
-      await esperarLaLista(venueId)
-      toast({ title: t('agrupar.listo', { count: r.productIds.length, name: vista.data?.parent.name ?? inicial.name }) })
+      await esperar(() => toast({ title: t('agrupar.listo', { count: r.productIds.length, name: vista.data?.parent.name ?? inicial.name }) }))
       onDone(r.groupId)
     },
     onError: (error: unknown) => {
@@ -573,10 +571,11 @@ function DialogoShopify({ onClose, venueId, inicial, shopify, onDone }: Props & 
     <FullScreenModal
       open
       onClose={() => {
-        if (!aplicar.isPending) onClose()
+        if (salir) salir()
+        else if (!aplicar.isPending) onClose()
       }}
       onEscapeKeyDown={e => {
-        if (aplicar.isPending) e.preventDefault()
+        if (aplicar.isPending && !salir) e.preventDefault()
       }}
       closeButtonTestId="cerrar-agrupar"
       title={t('agrupar.titulo')}

@@ -42,11 +42,12 @@ export function leerConPlazoTotal<T>(leer: (config: ConfigDeLectura) => Promise<
         return await leer({ timeout: Math.max(1, fin - ahora()), _retry: true, signal })
       } catch (error) {
         const queda = fin - ahora()
-        const espera = Math.min(1_000 * 2 ** intento, queda / 4) // a los 0, 1 y 3 s, como las listas pesadas; al final, menos: casi todo es para contestar
+        const espera = Math.min(1_000 * 2 ** intento, queda / 6) // a los 0, 1 y 3 s, como las listas pesadas; al final, menos: casi todo es para contestar
         const plazo = (error as { code?: string } | null)?.code === 'ECONNABORTED'
         // Cancelada por TanStack (nadie la mira o `cancelQueries`): no se reintenta.
         if (signal?.aborted || plazo || esDefinitivo(error) || intento >= 2 || queda <= 1_500) throw error
         await new Promise(r => setTimeout(r, espera))
+        if (ahora() >= fin) throw error // la pestaña estaba dormida y despertó tarde
       }
     }
   }

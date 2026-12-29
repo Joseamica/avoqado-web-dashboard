@@ -2,9 +2,9 @@ import { useCallback, useSyncExternalStore } from 'react'
 import { notifyManager, useQueryClient, type InvalidateQueryFilters, type Query, type QueryClient, type QueryKey } from '@tanstack/react-query'
 import type { EstadoDeCarga } from '@/lib/falloDeCarga'
 
-/** Espera `ms` como mucho. `undefined`: se acabó la espera; la lectura sigue por su cuenta. */
-export const conTope = <T>(lectura: Promise<T>, ms = 10_000): Promise<T | undefined> =>
-  Promise.race([lectura, new Promise<undefined>(listo => setTimeout(listo, ms))])
+/** Espera 10 s como mucho. `undefined`: se acabó la espera; la lectura sigue por su cuenta. */
+export const conTope = <T>(lectura: Promise<T>): Promise<T | undefined> =>
+  Promise.race([lectura, new Promise<undefined>(listo => setTimeout(listo, 10_000))])
 
 /**
  * Algo se guardó: lo que lo enseña queda marcado como viejo y se vuelve a pedir. No se espera: la ventana se cierra ya. Antes se cortan las lecturas que
