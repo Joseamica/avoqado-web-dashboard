@@ -335,6 +335,56 @@ describe('Crear cita: la hora elegida con la red lenta (D9)', () => {
   })
 })
 
+describe('Crear cita: el masaje de un hotel no ocupa una mesa de su restaurante (hz:49549896:D1)', () => {
+  const abrir = async (giro: string, type: string) => {
+    red.venue.type = giro
+    red.productos = [{ id: 'p1', name: 'Masaje', type, active: true, price: 100, duration: 60 }]
+    pintar()
+    fireEvent.click(await laHora('10:00'))
+    await screen.findByText('Mesa para 4') // sin servicio es una reserva de mesa
+    const buscador = screen.getByPlaceholderText('Buscar servicio por nombre...')
+    fireEvent.focus(buscador)
+    fireEvent.change(buscador, { target: { value: 'Masaje' } })
+    fireEvent.click(await screen.findByText('Masaje'))
+    await laHora('10:00')
+    await waitFor(() => expect(guardar().disabled).toBe(false))
+  }
+  const guardada = async () => {
+    fireEvent.click(guardar())
+    await waitFor(() => expect(red.envios).toHaveLength(1))
+    return red.envios[0].cuerpo
+  }
+  afterEach(() => {
+    red.venue.type = 'RESTAURANT'
+  })
+
+  it.each(['APPOINTMENTS_SERVICE', 'CLASS'])('en un hotel (%s) empieza sin mesa, y así se guarda', async type => {
+    await abrir('HOTEL_RESTAURANT', type)
+    expect(screen.queryByText('Mesa para 4')).toBeNull()
+    const cuerpo = await guardada()
+    expect(cuerpo).toMatchObject({ productId: 'p1', startsAt: lasDiez.startsAt })
+    expect(cuerpo.tableId).toBeUndefined()
+  })
+
+  it('RECEPCIÓN se la puede poner a mano', async () => {
+    await abrir('HOTEL_RESTAURANT', 'APPOINTMENTS_SERVICE')
+    const buscador = screen.getByPlaceholderText('form.selectTable')
+    fireEvent.focus(buscador)
+    fireEvent.click(await screen.findByText('Mesa para 4'))
+    expect((await guardada()).tableId).toBe('m1')
+  })
+
+  it.each([
+    ['un hotel', 'HOTEL_RESTAURANT', 'EVENT'],
+    ['un hotel', 'HOTEL_RESTAURANT', 'SERVICE'],
+    ['un restaurante que vende su «Reservación» como cita', 'RESTAURANT', 'APPOINTMENTS_SERVICE'],
+    ['una estética, donde es la estación', 'SALON', 'APPOINTMENTS_SERVICE'],
+  ])('sigue trayéndola puesta en %s (%s, %s)', async (_, giro, type) => {
+    await abrir(giro, type)
+    expect((await guardada()).tableId).toBe('m1')
+  })
+})
+
 describe('Crear cita: la hora que se tocó en el Calendario (D9)', () => {
   const desdeElCalendario = async (
     horaTocada: string,
