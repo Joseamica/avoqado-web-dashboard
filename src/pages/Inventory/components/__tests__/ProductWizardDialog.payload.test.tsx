@@ -1153,7 +1153,7 @@ describe('ProductWizardDialog: guarda sólo lo que cambió esa persona', () => {
     await guardar(2)
     change(await screen.findByDisplayValue('2500'), '250')
     await guardar(4) // el producto y, otra vez, su inventario
-    expect(http.put.mock.calls[2][1]).toEqual({ price: 250, expectedSoldByWeight: false })
+    expect(http.put.mock.calls[2][1]).toEqual({ price: 250, expectedSoldByWeight: false, expectedInventoryMethod: 'QUANTITY' })
   })
 
   const conMetodo = (over: object) => http.get.mockResolvedValue({ data: { data: { ...existingProduct, trackInventory: true, ...over } } })
@@ -1180,17 +1180,73 @@ describe('ProductWizardDialog: guarda sólo lo que cambió esa persona', () => {
     await waitFor(() => expect(existencias()[1]).toEqual({ unit: 'UNIT', reorderPoint: 3 }))
   })
 
-  it('si no se supo si el método cambió, el reintento no lo compara (se frenaría con lo que esta misma persona puso)', async () => {
+  const quitarInventario = async () => {
+    const seccion = document.querySelector('[data-tour="product-wizard-optional-inventory"]') as HTMLElement
+    await userEvent.click(within(seccion).getByRole('button', { name: 'wizard.optional.remove' }))
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'wizard.optional.confirmRemove' }))
+  }
+  const primerInventario = async () => {
     http.put.mockResolvedValueOnce({ data: {} }).mockRejectedValueOnce(falla(500))
     await abrir({ inventoryMethod: null, details: null })
     await enableInventory()
     change(screen.getByLabelText(/^wizard\.step3\.initialStock/), '4')
     change(screen.getByLabelText(/^wizard\.step3\.costPerUnit/), '20')
+  }
+  it('si no se supo si el método cambió, se pregunta: si sí entró, el reintento parte de ahí y no se frena solo', async () => {
+    await primerInventario()
+    conMetodo({ inventoryMethod: 'QUANTITY' }) // lo que contesta el SERVIDOR tras la duda: sí había entrado
     await guardar(2)
     expect(http.put.mock.calls[0][1]).toEqual({ expectedSoldByWeight: false, expectedInventoryMethod: null })
     await guardar(4)
-    expect(http.put.mock.calls[2][1]).toEqual({ expectedSoldByWeight: false })
+    expect(http.put.mock.calls[2][1]).toEqual({ expectedSoldByWeight: false, expectedInventoryMethod: 'QUANTITY' })
     await waitFor(() => expect(existencias()).toEqual([{ unit: 'UNIT', initialStock: 4, reorderPoint: 10, costPerUnit: 20 }]))
+  })
+
+  it('🔴 si en la duda otro la pasó a receta, el reintento no la borra: se compara con lo que se vio', async () => {
+    await primerInventario()
+    conMetodo({ inventoryMethod: 'RECIPE' })
+    await guardar(2)
+    await guardar(4)
+    expect(http.put.mock.calls[2][1]).toEqual({ expectedSoldByWeight: false, expectedInventoryMethod: null })
+  })
+
+  it('🔴 tras una duda al guardar sólo el mínimo, el reintento manda sólo el mínimo y sigue comparando el método (Codex r2 #1 y #2)', async () => {
+    conMetodo({ inventoryMethod: 'QUANTITY' })
+    http.put.mockResolvedValueOnce({ data: {} }).mockRejectedValueOnce(falla(503))
+    await abrir(cantidad)
+    change(await minimo(), '8')
+    await guardar(2)
+    await guardar(4)
+    expect(http.put.mock.calls[2][1]).toEqual({ expectedSoldByWeight: false, expectedInventoryMethod: 'QUANTITY' })
+    await waitFor(() => expect(existencias()).toEqual([{ unit: 'UNIT', reorderPoint: 8 }]))
+  })
+
+  it('🔴 tras una duda al cambiar el nombre, el reintento no apaga el inventario que otro acaba de prender (Codex r2 #3)', async () => {
+    conMetodo({ trackInventory: false })
+    http.put.mockRejectedValueOnce(falla(503))
+    await abrir()
+    change(screen.getByDisplayValue('Café en grano'), 'Café molido')
+    await guardar(1)
+    expect(await guardar(2)).toEqual({ name: 'Café molido' })
+  })
+
+  it('quitar el inventario con la respuesta perdida: se pregunta y el reintento no se frena solo', async () => {
+    conMetodo({ inventoryMethod: 'QUANTITY' })
+    http.put.mockRejectedValueOnce(falla(503))
+    await abrir(cantidad)
+    await minimo()
+    await quitarInventario()
+    conMetodo({ trackInventory: false, inventoryMethod: null })
+    expect(await guardar(1)).toEqual({ trackInventory: false, expectedInventoryMethod: 'QUANTITY' })
+    expect(await guardar(2)).toEqual({ trackInventory: false, expectedInventoryMethod: null })
+  })
+
+  it('🔴 con el seguimiento apagado al abrir (ANDROID lo apaga y deja el método), lo que se vio es «sin inventario» (Codex r2 #5)', async () => {
+    conMetodo({ trackInventory: false, inventoryMethod: 'QUANTITY' })
+    await abrir(cantidad)
+    change(await minimo(), '5')
+    await guardar(2)
+    expect(http.put.mock.calls[0][1]).toEqual({ expectedSoldByWeight: false, expectedInventoryMethod: null })
   })
 
   it('si en medio otro la pasó a receta, el siguiente intento lo vuelve a comparar: no la borra', async () => {
@@ -1239,6 +1295,20 @@ describe('ProductWizardDialog: guarda sólo lo que cambió esa persona', () => {
     expect(inventory.recipesApi.update.mock.calls[0][2]).toEqual({ notes: null, prepTime: null })
   })
 
+  it('🔴 si otro quitó la receta mientras tanto, cambiar las notas no la regresa: lo dice (Codex r2 #4)', async () => {
+    inventory.recipesApi.get.mockResolvedValue({
+      data: { data: { portionYield: 2, prepTime: 5, notes: 'Caliente', lines: [{ rawMaterialId: 'rm1', rawMaterial: { name: 'Café molido' }, quantity: '0.04', unit: 'KILOGRAM' }] } },
+    })
+    inventory.recipesApi.update.mockRejectedValue(falla(404))
+    await abrir({ inventoryMethod: 'RECIPE', details: {} })
+    await screen.findAllByText('Café molido', { selector: 'p' })
+    await userEvent.click(screen.getByRole('button', { name: 'common:advancedOptions' }))
+    change(await screen.findByDisplayValue('Caliente'), 'Fría')
+    await guardar(2)
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'wizard.recipeRemoved', variant: 'destructive' })))
+    expect(inventory.productWizardApi.configureRecipe).not.toHaveBeenCalled()
+  })
+
   it('🔴 vaciar el código de barras lo quita; vaciar el SKU lo contesta el SERVIDOR (Codex r1 #7)', async () => {
     await abrir(cantidad)
     change(await screen.findByDisplayValue('7501234567893'), ' ')
@@ -1254,7 +1324,7 @@ describe('ProductWizardDialog: guarda sólo lo que cambió esa persona', () => {
     expect(await screen.findByLabelText(/^wizard\.step3\.costPerKg/)).toHaveValue(null)
   })
 
-  it('🔴 reabrirla mientras llega lo de ahora espera, no enseña el precio de antes (Codex r1 #8)', async () => {
+  const reabrirTrasConflicto = async (lectura: Promise<unknown>) => {
     http.put.mockRejectedValueOnce(falla(409, 'PRODUCT_CHANGED'))
     inventory.productWizardApi.getWizardProgress.mockResolvedValue({ data: { data: cantidad } })
     const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
@@ -1267,14 +1337,28 @@ describe('ProductWizardDialog: guarda sólo lo que cambió esa persona', () => {
     )
     const { rerender } = render(ui(true))
     change(await screen.findByDisplayValue('250'), '25')
-    let llega!: (r: unknown) => void
-    http.get.mockReturnValue(new Promise(r => (llega = r)))
+    http.get.mockReturnValue(lectura)
     await guardar(1)
     rerender(ui(false))
     rerender(ui(true))
     await new Promise(r => setTimeout(r, 20))
     expect(screen.queryByDisplayValue('250')).not.toBeInTheDocument()
-    await act(async () => llega({ data: { data: { ...existingProduct, price: 400, soldByWeight: true } } }))
+  }
+  const porKilo = { data: { data: { ...existingProduct, price: 400, soldByWeight: true } } }
+  it('🔴 reabrirla mientras llega lo de ahora espera, no enseña el precio de antes (Codex r1 #8)', async () => {
+    let llega!: (r: unknown) => void
+    await reabrirTrasConflicto(new Promise(r => (llega = r)))
+    await act(async () => llega(porKilo))
+    expect(await screen.findByDisplayValue('400')).toBeInTheDocument()
+  })
+
+  it('🔴 si al reabrirla la lectura falla, lo dice con «Reintentar» y nunca enseña el precio de antes (Codex r2 #6)', async () => {
+    const caida = Promise.reject(falla(503))
+    caida.catch(() => undefined)
+    await reabrirTrasConflicto(caida)
+    expect(guardarBtn()).toBeDisabled()
+    http.get.mockResolvedValue(porKilo)
+    await userEvent.click(await screen.findByRole('button', { name: 'retry' }))
     expect(await screen.findByDisplayValue('400')).toBeInTheDocument()
   })
 

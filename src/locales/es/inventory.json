@@ -747,6 +747,7 @@
   "wizard": {
     "savingPrevious": "Guardando el cambio anterior de este producto…",
     "inventoryNotSavedAfterClose": "«{{name}}» se guardó, pero su inventario no. Ábrelo y vuelve a guardar.",
+    "recipeRemoved": "Otra persona quitó la receta de este producto mientras lo editabas. No se volvió a crear. Ábrelo de nuevo para ver cómo quedó.",
     "productNotSavedAfterClose": "«{{name}}» no se guardó. Ábrelo y vuelve a intentarlo.",
     "title": "Asistente de Productos",
     "subtitle": "Crea un nuevo producto con seguimiento de inventario opcional",

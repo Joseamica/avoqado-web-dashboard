@@ -425,6 +425,16 @@ describe('los datos que van juntos', () => {
     expect(await guardar()).toEqual({ unit: 'GRAM', expectedSoldByWeight: false })
   })
 
+  it('🔴 si otro lo pasó a kilo, la unidad que yo escribía tampoco se queda: por peso siempre es kilo y no se edita (Codex r2 #7)', async () => {
+    const qc = renderFicha('/menumaker/products/p1#inventory')
+    const unidad = await screen.findByLabelText('products.detail.inventory.unit')
+    await escribir(unidad, 'GRAM')
+    await releer(qc, { price: 400, soldByWeight: true, unit: 'KILOGRAM', cost: 90 })
+    await waitFor(() => expect(unidad).toHaveValue('KILOGRAM'))
+    expect(unidad).toBeDisabled()
+    expect(guardarBtn()).toBeDisabled()
+  })
+
   it('🔴 un costo recién escrito por pieza no se queda como costo por kilo (Codex r1 #11)', async () => {
     svc.getProduct.mockResolvedValue(producto({ cost: null }))
     renderFicha('/menumaker/products/p1#inventory')

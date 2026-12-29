@@ -1108,7 +1108,12 @@ function Ficha() {
                           <FormItem>
                             <FormLabel>{t('products.detail.inventory.unit')}</FormLabel>
                             <FormControl>
-                              <Input placeholder={t('products.detail.inventory.unitPlaceholder')} className="max-w-96" {...field} />
+                              <Input
+                                placeholder={t('products.detail.inventory.unitPlaceholder')}
+                                className="max-w-96"
+                                {...field}
+                                {...(enPantalla.soldByWeight ? { value: 'KILOGRAM', disabled: true } : {})} // por peso siempre es kilo
+                              />
                             </FormControl>
                             <FormDescription>{t('products.detail.inventory.unitHelp')}</FormDescription>
                             <FormMessage />

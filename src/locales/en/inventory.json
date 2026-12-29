@@ -747,6 +747,7 @@
   "wizard": {
     "savingPrevious": "Saving the previous change to this product…",
     "inventoryNotSavedAfterClose": "“{{name}}” was saved, but its inventory wasn't. Open it and save again.",
+    "recipeRemoved": "Someone else removed this product’s recipe while you were editing it. It was not created again. Reopen the product to see how it looks now.",
     "productNotSavedAfterClose": "“{{name}}” wasn't saved. Open it and try again.",
     "title": "Product Wizard",
     "subtitle": "Create a new product with optional inventory tracking",

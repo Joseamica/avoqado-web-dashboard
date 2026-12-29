@@ -165,9 +165,9 @@ export function mezclarLectura(
   enDuda: string[] = [],
 ): FichaDelProducto {
   const mios = new Set<Campo>(tocados(base, enPantalla, enDuda))
-  // El precio y el costo son de una forma de venta: si otra persona la cambió, valen los suyos; si fue ésta, los que tiene en pantalla.
+  // El precio, el costo y la unidad son de una forma de venta: si otra persona la cambió, valen los suyos; si fue ésta, los que tiene en pantalla.
   if (leida.soldByWeight !== base.soldByWeight && !enDuda.includes('soldByWeight'))
-    ['price', 'costPerUnit'].forEach(c => mios.delete(c as Campo))
+    ['price', 'costPerUnit', 'unit'].forEach(c => mios.delete(c as Campo))
   else if (mios.has('soldByWeight')) mios.add('price').add('costPerUnit')
   // «250.» a medio escribir equivale al 250 leído: no se reescribe.
   for (const c of Object.keys(FICHA_VACIA) as Campo[]) if (typeof leida[c] === 'string' && igual(leida, enPantalla, c)) mios.add(c)
