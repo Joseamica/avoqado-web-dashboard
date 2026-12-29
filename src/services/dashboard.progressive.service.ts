@@ -47,7 +47,15 @@ export interface BasicMetricsData {
   reviews: any[]
   paymentMethodsData: any[]
   /** Sumado en Postgres sobre todo el rango (2026-09-01). Ausente sólo con un server viejo. */
-  summary?: { totalAmount: number; totalTransactions: number; totalTips: number; avgTipPercentage: number }
+  summary?: {
+    totalAmount: number
+    /** Cobros. */
+    totalTransactions: number
+    /** Ventas: una pagada en varios cobros cuenta una vez. Ausente con un SERVIDOR viejo. */
+    salesCount?: number
+    totalTips: number
+    avgTipPercentage: number
+  }
   reviewStats?: { total: number; fiveStar: number }
   /** Ventas completas por domingo..sábado; no se deriva de la muestra de filas. */
   performanceByWeekday?: number[]
