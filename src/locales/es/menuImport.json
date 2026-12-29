@@ -79,9 +79,12 @@
   },
   "preview": {
     "title": "Vista Previa",
-    "categories": "{{count}} categorías",
-    "products": "{{count}} productos",
-    "modifiers": "{{count}} grupos de modificadores",
+    "categories_one": "{{count}} categoría",
+    "categories_other": "{{count}} categorías",
+    "products_one": "{{count}} producto",
+    "products_other": "{{count}} productos",
+    "modifiers_one": "{{count}} grupo de modificadores",
+    "modifiers_other": "{{count}} grupos de modificadores",
     "noData": "No hay datos para previsualizar. Sube primero un archivo CSV."
   },
   "validation": {

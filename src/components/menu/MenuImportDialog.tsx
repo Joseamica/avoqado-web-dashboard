@@ -91,7 +91,7 @@ export function AvisoDeTipos({ resumen }: { resumen: ReturnType<typeof resumenDe
     <>
       {desconocidos.total > 0 && (
         <Alert data-tour="menu-import-unknown-types">
-          <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+          <AlertTriangle className="h-4 w-4" />
           <AlertDescription>
             {t('tipos.desconocidos', {
               count: desconocidos.total,

@@ -75,9 +75,12 @@
   },
   "preview": {
     "title": "Preview",
-    "categories": "{{count}} categories",
-    "products": "{{count}} products",
-    "modifiers": "{{count}} modifier groups",
+    "categories_one": "{{count}} category",
+    "categories_other": "{{count}} categories",
+    "products_one": "{{count}} product",
+    "products_other": "{{count}} products",
+    "modifiers_one": "{{count}} modifier group",
+    "modifiers_other": "{{count}} modifier groups",
     "noData": "No data to preview. Upload a CSV file first."
   },
   "validation": {
