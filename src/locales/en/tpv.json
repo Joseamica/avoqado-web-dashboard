@@ -269,12 +269,14 @@
     "enterMaintenanceNow": "Enter Maintenance",
     "remoteActivate": "Remote Activate",
     "remoteActivateDesc": "Activate this pre-registered terminal without a code",
-    "remoteActivateRequiresOnline": "Terminal must be powered on and connected",
-    "remoteActivateTooltip": "Send remote activation command (SUPERADMIN)",
-    "remoteActivateSent": "Activation Command Sent",
-    "remoteActivateSentDesc": "The terminal will activate when it receives the command",
+    "remoteActivateNoSerial": "Its serial number is missing: add it, or activate it with a code.",
+    "remoteActivateMoving": "It can be activated remotely once it finishes moving to another venue, or if you cancel the move.",
+    "remoteActivateTooltip": "It's activated right away, even if it's off (SUPERADMIN)",
+    "remoteActivateSent": "Remote activation",
+    "remoteActivateUnknown": "We don't know if it was activated",
+    "remoteActivateUnknownDesc": "The server didn't give a clear answer. If the button to activate it is gone, it worked, unless someone retired it. If it's still there, tap it again: it won't be activated twice.",
     "remoteActivateConfirmTitle": "Remote Activate?",
-    "remoteActivateConfirmDesc": "Send remote activation command to terminal \"{{terminal}}\"? The terminal must be powered on and connected.",
+    "remoteActivateConfirmDesc": "The terminal \"{{terminal}}\" is activated right away, without a code. It doesn't need to be on.",
     "remoteActivateNow": "Activate Now",
     "installVersionTitle": "Install Specific Version",
     "installVersionDesc": "Install a specific app version on terminal \"{{terminal}}\"",
@@ -967,7 +969,8 @@
       "pendingActivation": "Needs activation",
       "maintenance": "Maintenance",
       "locked": "Locked",
-      "retired": "Retired"
+      "retired": "Retired",
+      "inactive": "Inactive"
     },
     "lastSeen": {
       "justNow": "just now",
@@ -993,6 +996,7 @@
       "restartQueued": "Restart when it connects",
       "maintenance": "Put in maintenance",
       "needsOnline": "Must be online",
+      "inactive": "It's inactive: contact Avoqado support",
       "exitMaintenance": "Exit maintenance",
       "delete": "Delete"
     },
@@ -1032,6 +1036,7 @@
       "rename": "Rename"
     },
     "banner": {
+      "inactive": "Inactive: nobody can sign in on this terminal. To use it again, contact Avoqado support.",
       "maintenance": "In maintenance: this terminal can't take payments until it leaves maintenance.",
       "locked": "Locked: nobody can use it until you unlock it."
     },
@@ -1106,7 +1111,7 @@
       "notRequired": "No activation needed"
     },
     "activateWithoutCode": "Activate without code",
-    "activateWithoutCodeHint": "Pending: once turned on it will go in without asking for a code.",
+    "activateWithoutCodeHint": "Not activated. If you activate it here, it won't ask for a code when turned on.",
     "activatedWithoutCode": "Terminal activated",
     "activatedWithoutCodeDesc": "It will go in without a code when it's turned on with internet.",
     "role": {
@@ -1273,7 +1278,7 @@
     "whoTitle": "Who can change it",
     "whoBody": "Administrators, owners and superadmin. Everyone else sees it without being able to change it.",
     "howTitle": "How people get in",
-    "howBody": "Each person with their own PIN: the system recognizes who they are and signs them in with their name and permissions. Without internet, only the person who has the session on that device.",
+    "howBody": "Each person with their own PIN: the system recognizes who they are and signs them in with their name and permissions. Without internet, anyone who had already signed in with their PIN on that device (app 2.25.88 or later; on earlier versions, only the person who has the session).",
     "savedOn": "Screen lock turned on",
     "savedOff": "Screen lock turned off",
     "savedMinutes": "Locks after {{minutes}}",

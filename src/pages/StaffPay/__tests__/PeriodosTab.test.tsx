@@ -18,9 +18,10 @@ vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true }) })
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
 vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ venueTimezone: 'America/Mexico_City', formatCalendarDate: (d: string) => d }) }))
 vi.mock('../components/PeriodoAbiertoTab', () => ({
-  PeriodoAbiertoTab: ({ fecha, onYaCerrado }: { fecha: string; onYaCerrado?: () => void }) => (
+  PeriodoAbiertoTab: ({ fecha, vieja, onYaCerrado }: { fecha: string; vieja?: boolean; onYaCerrado?: () => void }) => (
     <div>
       abierto {fecha}
+      <span>vieja {String(!!vieja)}</span>
       <button type="button" onClick={onYaCerrado}>
         simular-ya-cerrado
       </button>
@@ -235,5 +236,23 @@ describe('PeriodosTab', () => {
     conUrl()
     expect(screen.getByText('activar')).toBeInTheDocument()
     expect(screen.queryByText('periods.error')).toBeNull()
+  })
+})
+
+// hz:fefe1a4f:D4: recién cerrado un periodo, la lista de antes lo sigue dando por abierto hasta que llega la nueva.
+describe('la lista de periodos de antes de guardar', () => {
+  it('🔴 no deja cambiar la frecuencia ni pedir más páginas, y se lo dice al periodo abierto; al llegar la nueva, sí', () => {
+    m.lista.mockReturnValue({ ...LISTA, puedeCambiarPeriodicidad: true })
+    m.estado.mockReturnValue({ vieja: true, isFetching: true })
+    const { unmount } = conUrl()
+    expect(screen.getByRole('button', { name: 'periods.loadOlder' })).toBeDisabled()
+    expect(screen.getAllByLabelText('select')[1]).toBeDisabled()
+    expect(screen.getByText('vieja true')).toBeInTheDocument()
+    unmount()
+    m.estado.mockReturnValue({ vieja: false })
+    conUrl()
+    expect(screen.getByRole('button', { name: 'periods.loadOlder' })).toBeEnabled()
+    expect(screen.getAllByLabelText('select')[1]).toBeEnabled()
+    expect(screen.getByText('vieja false')).toBeInTheDocument()
   })
 })

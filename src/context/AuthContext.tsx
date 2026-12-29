@@ -11,6 +11,8 @@ import { LoadingScreen } from '@/components/spinner'
 import { useToast } from '@/hooks/use-toast'
 import { User, Venue, SessionVenue, StaffRole } from '@/types'
 import { soloTieneSuAltaAMedias } from '@/lib/altaAMedias'
+import { guardados } from '@/api'
+import { PAGINAS_PUBLICAS } from '@/lib/paginasPublicas'
 import { identifyUser, resetUser } from '@/lib/posthog'
 import { aceptacionEnviada, prepareInviteTokenForGoogle, resolvePostLoginRedirect } from '@/lib/pendingInvitation'
 import { FEATURE_ROUTE_MAP } from '@/hooks/useWhiteLabelConfig'
@@ -147,13 +149,25 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   // (avoqado.io) survives until signup/login, where identify() aliases those landing
   // events to this user. An unconditional reset here would orphan that journey.
   const hadIdentifiedUserRef = useRef(false)
+  // ¿En esta página ya se abrió el panel con alguien adentro?
+  const abrioElPanel = useRef(false)
+  const enElPanel = !!user && !PAGINAS_PUBLICAS.test(location.pathname)
+  useEffect(() => {
+    if (enElPanel) abrioElPanel.current = true
+  }, [enElPanel])
   useEffect(() => {
     if (user?.id) {
       identifyUser(user)
       hadIdentifiedUserRef.current = true
+      isLoggingOutRef.current = false // ya entró alguien, aunque aquel cierre siga en camino
     } else if (hadIdentifiedUserRef.current) {
       resetUser()
       hadIdentifiedUserRef.current = false
+      // La sesión terminó por fuera (otra pestaña, o venció): se recarga, como con un 401. Cambiar sólo de pantalla dejaba viva la de antes: un
+      // lote mandaba el siguiente renglón y un «Guardando…» se quedaba pegado (hz:dffff673:D9). Una invitación o un registro que se abrieron
+      // directo no se recargan: ahí no hay nada de antes, y se borraría lo escrito.
+      if (abrioElPanel.current && statusData && !statusData.authenticated && !isLoggingOutRef.current) window.location.reload()
+      abrioElPanel.current = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- identify only when the user id changes, not on every refetch
   }, [user?.id])
@@ -749,6 +763,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           console.warn('[AUTH] 🚪 Revoke-all failed; el cierre local sigue:', error)
         }
       }
+
+      // Lo que se estaba guardando se olvida aquí y no al tocar: mientras se cierra en todos los aparatos, el panel sigue abierto.
+      guardados.cerroSesion()
 
       // FLASH FIX: Set flag to prevent LoadingScreen from showing during logout
       isLoggingOutRef.current = true

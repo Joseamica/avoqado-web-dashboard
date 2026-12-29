@@ -150,8 +150,13 @@ export interface VenuePricingStructure {
   creditRate: number
   amexRate: number
   internationalRate: number
+  /** true = la tasa ya es la final; false = se le suma IVA; null = sin definir. */
+  includesTax?: boolean | null
+  taxRate?: number | string
   fixedFeePerTransaction: number | null
   monthlyServiceFee: number | null
+  minimumMonthlyVolume?: number | string | null
+  volumePenalty?: number | string | null
   active: boolean
   contractReference?: string | null
   notes?: string | null
@@ -584,6 +589,8 @@ export async function removeMerchantFromTerminal(merchantAccountId: string, term
 export async function getProviderCostStructures(filters?: {
   merchantAccountId?: string
   active?: boolean
+  /** También los programados: sin esto el servidor manda sólo el que rige. */
+  includeScheduled?: boolean
 }): Promise<ProviderCostStructure[]> {
   const response = await api.get('/api/v1/dashboard/superadmin/provider-cost-structures', { params: filters })
   return response.data.data
@@ -594,7 +601,8 @@ export async function getProviderCostStructures(filters?: {
  * Convenience wrapper for getProviderCostStructures with merchantAccountId filter
  */
 export async function getProviderCostStructuresByMerchantAccount(merchantAccountId: string): Promise<ProviderCostStructure[]> {
-  return getProviderCostStructures({ merchantAccountId })
+  // También los programados: el SERVIDOR manda sólo el que rige si no se piden (hz:a2645786:D1).
+  return getProviderCostStructures({ merchantAccountId, includeScheduled: true })
 }
 
 /**
@@ -763,6 +771,8 @@ export async function getVenuePricingStructures(filters?: {
   venueId?: string
   accountType?: string
   active?: boolean
+  /** Sin esto el SERVIDOR manda por posición sólo la que se cobra hoy (hz:a2645786:D3). */
+  includeScheduled?: boolean
 }): Promise<VenuePricingStructure[]> {
   const response = await api.get('/api/v1/dashboard/superadmin/venue-pricing/structures', { params: filters })
   return response.data.data

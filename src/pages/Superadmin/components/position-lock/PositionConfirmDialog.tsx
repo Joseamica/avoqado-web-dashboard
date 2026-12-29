@@ -16,8 +16,9 @@ import {
   positionsToConfirm,
   type PositionConfirmations,
   type PositionDetail,
-  type PositionPricing,
+  type PositionSlot,
   type SeenAccounts,
+  type ShownPricing,
 } from './positionLock'
 
 export interface RatesLink {
@@ -27,16 +28,22 @@ export interface RatesLink {
 
 const fecha = (iso: string) => new Date(iso).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' })
 
-function Tarifa({ pricing }: { pricing: PositionPricing }) {
+// La cuota por cobro se guarda con hasta 4 decimales.
+const pesos = (n: number) => `$${n.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`
+
+function Tarifa({ pricing }: { pricing: ShownPricing }) {
   return (
     <span className="tabular-nums">
       Débito {percent(pricing.debitRate)} · Crédito {percent(pricing.creditRate)} · Amex {percent(pricing.amexRate)} · Internacional{' '}
       {percent(pricing.internationalRate)}
-      {pricing.fixedFeePerTransaction ? ` · $${pricing.fixedFeePerTransaction.toFixed(2)} por cobro` : ''}
+      {pricing.fixedFeePerTransaction ? ` · ${pesos(pricing.fixedFeePerTransaction)} por cobro` : ''}
+      {pricing.monthlyServiceFee ? ` · ${pesos(pricing.monthlyServiceFee)} al mes` : ''}
       {pricing.includesTax === true ? ' · IVA incluido' : pricing.includesTax === false ? ' · más IVA' : ''}
     </span>
   )
 }
+
+type ShownPosition = Omit<PositionDetail, 'pricing'> & { pricing: ShownPricing | null }
 
 const marcas = (byBrand: Record<string, number>) =>
   Object.entries(byBrand)
@@ -48,7 +55,7 @@ export function PositionConfirmDialog({
   ratesLink,
   onAnswer,
 }: {
-  positions: PositionDetail[]
+  positions: ShownPosition[]
   ratesLink?: RatesLink
   onAnswer: (confirmed: boolean) => void
 }) {
@@ -160,21 +167,28 @@ export function PositionConfirmDialog({
  * `run(send, seen)`: manda el guardado con la cuenta que vio la pantalla; si el SERVIDOR pide confirmar, abre el diálogo
  * y reintenta la MISMA petición con lo confirmado. Cancelar lanza `PositionConfirmCancelled` (usa `isPositionConfirmCancel`
  * en `onError` para no mostrarlo como error). Pinta `dialog` en el componente.
+ * `newRates`: la tarifa que la pantalla escribirá en ESTE guardado, por posición. Sólo cambia lo que se pinta: al SERVIDOR se le
+ * confirma la huella que mandó (hz:a2645786:D5).
  */
 export function usePositionConfirm() {
-  const [pending, setPending] = useState<{ positions: PositionDetail[]; ratesLink?: RatesLink; resolve: (ok: boolean) => void } | null>(
+  const [pending, setPending] = useState<{ positions: ShownPosition[]; ratesLink?: RatesLink; resolve: (ok: boolean) => void } | null>(
     null,
   )
 
   const run = useCallback(
-    async <T,>(send: (pc?: PositionConfirmations) => Promise<T>, seen?: SeenAccounts, options?: { ratesLink?: RatesLink }): Promise<T> => {
+    async <T,>(
+      send: (pc?: PositionConfirmations) => Promise<T>,
+      seen?: SeenAccounts,
+      options?: { ratesLink?: RatesLink; newRates?: Partial<Record<PositionSlot, ShownPricing>> },
+    ): Promise<T> => {
       const first = firstConfirmations(seen)
       try {
         return await send(first)
       } catch (error) {
         const positions = positionsToConfirm(error)
         if (!positions) throw error
-        const ok = await new Promise<boolean>(resolve => setPending({ positions, ratesLink: options?.ratesLink, resolve }))
+        const shown = positions.map(p => ({ ...p, pricing: options?.newRates?.[p.slot] ?? p.pricing }))
+        const ok = await new Promise<boolean>(resolve => setPending({ positions: shown, ratesLink: options?.ratesLink, resolve }))
         if (!ok) throw new PositionConfirmCancelled()
         return send(confirmationsFrom(positions, first))
       }

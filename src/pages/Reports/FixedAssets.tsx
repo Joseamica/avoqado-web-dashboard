@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Badge } from '@/components/ui/badge'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { AccountingErrorState } from '@/components/accounting/AccountingErrorState'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { falloDeCarga } from '@/lib/falloDeCarga'
@@ -309,6 +310,7 @@ function FixedAssetsInner() {
           </Button>
         }
       >
+        <NoCerrarMientras guarda={register.isPending || update.isPending} />
         <div className="mx-auto max-w-xl space-y-4 p-4">
           <div className="space-y-1">
             <label htmlFor="fa-desc" className="block text-xs text-muted-foreground">
@@ -441,6 +443,7 @@ function FixedAssetsInner() {
           </Button>
         }
       >
+        <NoCerrarMientras guarda={dispose.isPending} />
         <div className="mx-auto max-w-md space-y-4 p-4">
           <p className="text-xs text-muted-foreground">{t('fixedAssets.disposeHint')}</p>
           <div className="space-y-1">

@@ -99,7 +99,7 @@ it.each([
     'tiene servicios o eventos',
     { ...TRES_MESAS, ofreceServicios: true },
     {},
-    'Apagadas: tu página ofrece tus servicios y eventos, no mesas.',
+    'Apagadas: tu página ofrece tus servicios y clases, no mesas.',
   ],
   [
     'va por personal',

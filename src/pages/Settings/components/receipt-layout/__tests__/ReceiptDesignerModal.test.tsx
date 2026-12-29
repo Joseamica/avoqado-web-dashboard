@@ -108,6 +108,17 @@ describe('ReceiptDesignerModal', () => {
     expect(onClose).toHaveBeenCalled()
   })
 
+  it('🔴 mientras guarda no se cierra ni ofrece descartar lo que ya va en camino (hz:fefe1a4f:D4)', async () => {
+    save.mockReturnValue(new Promise(() => {}))
+    abrir()
+    await userEvent.click(await screen.findByTestId('block-row-logo'))
+    await userEvent.click(await screen.findByTestId('block-size-logo-L'))
+    await userEvent.click(screen.getByTestId('receipt-layout-save'))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'common:close' })).toBeDisabled())
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByTestId('receipt-layout-discard')).not.toBeInTheDocument()
+  })
+
   it('cerrar SIN cambios no molesta con un diálogo', async () => {
     const { onClose } = abrir()
     await screen.findByTestId('receipt-layout-save')

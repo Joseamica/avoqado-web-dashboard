@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Form } from '@/components/ui/form'
 import { Progress } from '@/components/ui/progress'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import discountService from '@/services/discount.service'
 import type { CreateDiscountRequest, Discount, DiscountScope, DiscountType, UpdateDiscountRequest } from '@/types/discount'
@@ -412,6 +413,7 @@ export function DiscountWizard({ open, onOpenChange, venueId, editDiscount, onSu
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+        <NoCerrarMientras guarda={isLoading} />
         <DialogHeader>
           <DialogTitle>
             {isEditMode ? t('discounts.wizard.editTitle') : t('discounts.wizard.title')}

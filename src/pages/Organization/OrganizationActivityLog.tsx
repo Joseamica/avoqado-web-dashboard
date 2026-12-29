@@ -22,7 +22,7 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useParams } from 'react-router-dom'
 import { iconFor, TONE_STYLES } from '@/pages/Venue/activity-log/actionDisplay'
-import { accionesQueSeLlaman, actionLabel, actionTone, formatEntityId, toDetailRows, detailValueWithPeopleOf } from '@/pages/Venue/activity-log/formatActivity'
+import { accionesQueSeLlaman, actionLabel, actionTone, formatEntityId, toDetailRows, detailValueWithPeopleOf, quienLoHizo } from '@/pages/Venue/activity-log/formatActivity'
 
 // ── Component ──
 
@@ -290,8 +290,8 @@ function ActivityLogRow({ log, personas }: { log: OrgActivityLogEntry; personas?
           )}
         </TableCell>
         <TableCell>
-          {log.staff ? (
-            <span className="text-sm">{log.staff.firstName} {log.staff.lastName}</span>
+          {quienLoHizo(log) ? (
+            <span className="text-sm">{quienLoHizo(log)}</span>
           ) : (
             <span className="text-muted-foreground text-sm italic">{t('activityLog.system')}</span>
           )}

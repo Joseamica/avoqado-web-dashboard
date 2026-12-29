@@ -528,6 +528,8 @@
     "saveError": "Error al guardar la configuración",
     "createError": "Error al crear",
     "notCreated": "No se creó el esquema: no se guardó nada",
+    "uncertainTitle": "No sabemos si se guardó",
+    "uncertain": "Vuelve a intentar: si ya se guardó, no se duplica.",
     "updateError": "Error al actualizar",
     "deleteError": "Error al eliminar",
     "approveError": "Error al aprobar",

@@ -5,6 +5,7 @@
  * (también la biblioteca); reducir (archivar, deshacer, separar) no lo lleva. El server envuelve el éxito en { success, data }.
  */
 import api from '@/api'
+import type { ConfigDeLectura } from '@/lib/reintentoSinPermiso'
 import type {
   AddVariantsBody,
   ArchivedVariant,
@@ -120,8 +121,8 @@ export const renameOptionValue = async (venueId: string, groupId: string, option
 export const setVariantImage = async (venueId: string, groupId: string, productId: string, imageUrl: string | null) =>
   data<ProductGroupWriteResult>(await api.put(`${groups(venueId)}/${groupId}/variants/${productId}/image`, { imageUrl }))
 
-export const listOptionLibrary = async (venueId: string, p: PageParams) =>
-  data<Paged<OptionLibraryListItem>>(await api.get(library(venueId), { params: p }))
+export const listOptionLibrary = async (venueId: string, p: PageParams, config?: ConfigDeLectura) =>
+  data<Paged<OptionLibraryListItem>>(await api.get(library(venueId), { params: p, ...config }))
 
 export const createLibraryOption = async (venueId: string, body: OptionLibraryBody) =>
   data<OptionLibraryItem>(await api.post(library(venueId), body))

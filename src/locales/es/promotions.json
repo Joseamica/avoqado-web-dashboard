@@ -135,7 +135,7 @@
         "valuePercentageRange": "El porcentaje debe estar entre 0 y 100",
         "valuePositive": "El valor debe ser positivo",
         "scopeRequired": "El alcance del descuento es requerido",
-        "bogoRequired": "La configuración BOGO es requerida para el alcance de cantidad",
+        "bogoRequired": "Completa los datos de «Compra X, lleva Y»",
         "timeRangeInvalid": "La hora de fin debe ser posterior a la hora de inicio"
       },
       "types": {
@@ -159,8 +159,8 @@
         "MODIFIER_GROUP_DESC": "Aplicar a todos los modificadores de los grupos seleccionados",
         "CUSTOMER_GROUP": "Grupo de Clientes",
         "CUSTOMER_GROUP_DESC": "Disponible para grupos de clientes específicos",
-        "QUANTITY": "BOGO",
-        "QUANTITY_DESC": "Ofertas de Compra X, Lleva Y"
+        "QUANTITY": "Compra X, lleva Y",
+        "QUANTITY_DESC": "2x1, 3x2 y promociones parecidas"
       },
       "days": {
         "0": "Dom",
@@ -172,7 +172,7 @@
         "6": "Sáb"
       },
       "hints": {
-        "automatic": "Cuando está habilitado, este descuento se aplicará automáticamente al pagar cuando se cumplan las condiciones",
+        "automatic": "En tu tienda en línea se aplica solo a quien entra con su cuenta. En la caja y en la terminal, tu equipo lo escoge al cobrar.",
         "priority": "Los descuentos con mayor prioridad se aplican primero (predeterminado: 0)",
         "stackable": "Cuando está habilitado, este descuento puede combinarse con otros descuentos",
         "applyBeforeTax": "Aplicar el descuento antes de calcular impuestos"
@@ -180,7 +180,7 @@
     },
     "bogo": {
       "title": "Configuración Compra Uno Lleva Uno",
-      "description": "Configura los detalles de la oferta BOGO",
+      "description": "Configura los detalles de la oferta «Compra X, lleva Y»",
       "buyQuantity": "Cantidad a Comprar",
       "buyQuantityDesc": "Número de productos que el cliente debe comprar",
       "getQuantity": "Cantidad a Recibir",
@@ -279,13 +279,13 @@
           "order": "Aplica al monto total de la orden",
           "item": "Solo aplica a productos específicos que selecciones",
           "category": "Aplica a todos los productos en las categorías seleccionadas",
-          "quantity": "Ofertas de Compra X Lleva Y (BOGO)"
+          "quantity": "2x1, 3x2 y promociones parecidas"
         },
         "targetItems": "Deja vacío para aplicar a todos los productos",
         "targetCategories": "Selecciona categorías para aplicar el descuento",
         "customerGroup": "Solo clientes en este grupo pueden usar el descuento",
         "bogo": {
-          "title": "Cómo Funciona BOGO",
+          "title": "Cómo Funciona Compra X, Lleva Y",
           "description": "El cliente compra una cantidad específica y recibe productos adicionales con descuento",
           "example": "Ejemplo:",
           "exampleText": "Compra 2 pizzas, llévate 1 pizza GRATIS (100% de descuento)"
@@ -309,7 +309,7 @@
         },
         "automatic": {
           "title": "Descuentos Automáticos",
-          "description": "Cuando está habilitado, este descuento se aplicará automáticamente al pagar si se cumplen las condiciones - ¡sin código necesario!",
+          "description": "En tu tienda en línea se aplica solo, sin código, a quien entra con su cuenta y cumple las condiciones. En la caja y en la terminal no se pone solo: tu equipo lo escoge al cobrar.",
           "example": "Ideal para:",
           "exampleText": "Ofertas de happy hour, recompensas de lealtad, descuentos por compra mínima"
         },

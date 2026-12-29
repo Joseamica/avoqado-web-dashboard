@@ -428,6 +428,19 @@ describe('EditClassSessionDialog — la ✕ pregunta antes de quitar', () => {
     return screen.findByRole('alertdialog')
   }
 
+  // hz:fefe1a4f:D4 — la respuesta de «Guardar» cierra el editor y se llevaba esta pregunta, recién abierta.
+  it('mientras se guarda la clase no deja empezar a quitar a nadie', async () => {
+    const guardado = diferida<ReturnType<typeof clase>>()
+    m.update.mockReturnValue(guardado.promesa)
+    pintar()
+    await screen.findByTestId('class-session-body')
+    escribirNota()
+    fireEvent.click(screen.getByRole('button', { name: 'actions.save' }))
+    await waitFor(() => expect(m.update).toHaveBeenCalled())
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Quitar de la clase' })[0]).toBeDisabled())
+    await act(async () => guardado.soltar(clase()))
+  })
+
   it('🔴 un toque en la ✕ no quita: pregunta a quién y avisa que le llega mensaje; «cancelar» no manda nada', async () => {
     pintar()
     const confirmacion = await tocarX()

@@ -19,11 +19,12 @@ import { Button, buttonVariants } from '@/components/ui/button'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { MAX_OPCIONES, MAX_TEXTO_OPCION } from '@/features/product-variants/combinations'
 import { codigoDelError } from '@/features/product-variants/errors'
 import { useMensajeDeVariantes } from '@/features/product-variants/useMensajeDeVariantes'
 import { cuerpoDeAgrupar, partirEnOpciones, type EstadoAgrupar } from '@/features/product-variants/groupExisting'
-import { useInvalidarCatalogo } from '@/features/product-variants/hooks'
+import { useEsperarCatalogo, useInvalidarCatalogo } from '@/features/product-variants/hooks'
 import { useErrorDeEscritura } from '@/features/product-variants/useErrorDeEscritura'
 import { usePrintStations } from '@/hooks/use-print-stations'
 import { useToast } from '@/hooks/use-toast'
@@ -116,6 +117,7 @@ function DialogoAbierto({ onClose, venueId, inicial, avisos, onDone }: Props) {
   const { t } = useTranslation('variants')
   const { toast } = useToast()
   const invalidar = useInvalidarCatalogo()
+  const { esperar, salir } = useEsperarCatalogo(venueId)
   const alFallar = useErrorDeEscritura(venueId)
   const [inicio] = useState(() => partirEnOpciones(inicial))
   const [estado, setEstado] = useState(inicio)
@@ -151,7 +153,7 @@ function DialogoAbierto({ onClose, venueId, inicial, avisos, onDone }: Props) {
   const aplicar = useMutation({
     mutationFn: (v: Vista) => applyGroupExisting(venueId, v.body, v.preview.fingerprint),
     onSuccess: async (r, v) => {
-      await invalidar(venueId)
+      await esperar()
       toast({ title: t('agrupar.listo', { count: r.productIds.length, name: v.body.name }) })
       onDone(r.groupId)
     },
@@ -189,14 +191,14 @@ function DialogoAbierto({ onClose, venueId, inicial, avisos, onDone }: Props) {
   const problema = 'problema' in resultado && intento ? resultado.problema : null
   // Lo tecleado no se pierde sin querer: con cambios (o un envío en curso) Esc no cierra y la X pregunta.
   const conCambios = aplicar.isPending || JSON.stringify(estado) !== JSON.stringify(inicio)
-  const pedirCerrar = () => (conCambios ? setPreguntarCierre(true) : onClose())
+  const pedirCerrar = () => (salir ? salir() : conCambios ? setPreguntarCierre(true) : onClose())
 
   return (
     <FullScreenModal
       open
       onClose={pedirCerrar}
       onEscapeKeyDown={e => {
-        if (conCambios) e.preventDefault()
+        if (conCambios && !salir) e.preventDefault()
       }}
       closeButtonTestId="cerrar-agrupar"
       title={t('agrupar.titulo')}
@@ -220,7 +222,9 @@ function DialogoAbierto({ onClose, venueId, inicial, avisos, onDone }: Props) {
         </div>
       }
     >
+      <NoCerrarMientras guarda={aplicar.isPending && !salir} />
       <div className="mx-auto max-w-5xl space-y-6 p-4 md:p-6" data-tour="group-existing-dialog">
+        {salir && vista && <YaQuedo count={vista.preview.members.length} name={vista.body.name} />}
         {avisos && avisos.length > 0 && (
           <ul className="list-disc space-y-1 rounded-xl border border-input bg-muted p-4 pl-8 text-sm">
             {avisos.map((a, i) => (
@@ -378,6 +382,17 @@ function DialogoAbierto({ onClose, venueId, inicial, avisos, onDone }: Props) {
   )
 }
 
+/** La lista de atrás lleva 30 s sin llegar: lo que se confirmó ya quedó y la ventana ya se puede cerrar. Aquí y no en un aviso flotante, que se queda con
+ *  el Escape y en el celular tapa la ✕. */
+function YaQuedo(p: { count: number; name: string }) {
+  const { t } = useTranslation(['variants', 'common'])
+  return (
+    <p role="status" className="sticky top-4 z-10 rounded-xl border border-input bg-background p-4 text-sm shadow-sm">
+      {t('agrupar.listo', p)} {t('common:updating')}
+    </p>
+  )
+}
+
 /**
  * La X de un diálogo con algo sin guardar: «¿Descartar lo que escribiste?». Junto con un `onEscapeKeyDown` que no cierra si hay cambios,
  * lo tecleado nunca se pierde sin querer. Lo usan «Agrupar productos» y el editor de la familia.
@@ -512,6 +527,7 @@ function DialogoShopify({ onClose, venueId, inicial, shopify, onDone }: Props & 
   const mensaje = useMensajeDeVariantes()
   const { toast } = useToast()
   const invalidar = useInvalidarCatalogo()
+  const { esperar, salir } = useEsperarCatalogo(venueId)
   const alFallar = useErrorDeEscritura(venueId)
   const crear = shopify.mode === 'CREATE'
   const [categoryId, setCategoryId] = useState<string | undefined>()
@@ -541,7 +557,7 @@ function DialogoShopify({ onClose, venueId, inicial, shopify, onDone }: Props & 
     mutationFn: (v: { choices: ShopifyChoices; fingerprint: string }) =>
       applyShopifyProposal(venueId, shopify.shopifyProductId, v.choices, v.fingerprint),
     onSuccess: async r => {
-      await invalidar(venueId)
+      await esperar()
       toast({ title: t('agrupar.listo', { count: r.productIds.length, name: vista.data?.parent.name ?? inicial.name }) })
       onDone(r.groupId)
     },
@@ -569,10 +585,11 @@ function DialogoShopify({ onClose, venueId, inicial, shopify, onDone }: Props & 
     <FullScreenModal
       open
       onClose={() => {
-        if (!aplicar.isPending) onClose()
+        if (salir) salir()
+        else if (!aplicar.isPending) onClose()
       }}
       onEscapeKeyDown={e => {
-        if (aplicar.isPending) e.preventDefault()
+        if (aplicar.isPending && !salir) e.preventDefault()
       }}
       closeButtonTestId="cerrar-agrupar"
       title={t('agrupar.titulo')}
@@ -584,6 +601,7 @@ function DialogoShopify({ onClose, venueId, inicial, shopify, onDone }: Props & 
       }
     >
       <div className="mx-auto max-w-5xl space-y-6 p-4 md:p-6" data-tour="group-existing-dialog">
+        {salir && preview && <YaQuedo count={preview.members.length} name={preview.parent.name} />}
         <section className="grid gap-4 rounded-2xl border border-border/50 bg-card p-6 md:grid-cols-2">
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">

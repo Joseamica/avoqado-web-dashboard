@@ -20,7 +20,7 @@ import { useSocket } from '@/context/SocketContext'
 import { contrasenaNuevaZod, CONTRASENA_MIN } from '@/lib/contrasenaNueva'
 import { EmailMismatchWarning } from './Auth/components/EmailMismatchWarning'
 import { DirectAcceptInvitation } from './Auth/components/DirectAcceptInvitation'
-import api from '@/api'
+import api, { guardados } from '@/api'
 import { authService, type AuthStatusResponse } from '@/services/auth.service'
 import { descartarIntentoDeAltaGoogle } from '@/lib/googleSignupIntent'
 import { PIN_DE_8_MOTIVO, motivoPinInvalido, soloDigitosDePin } from '@/utils/pin'
@@ -416,6 +416,7 @@ export default function InviteAccept() {
     })
 
     // Clear auth state manually (same as logout() but without navigation)
+    guardados.cerroSesion()
     localStorage.removeItem('authToken')
     localStorage.removeItem('refreshToken')
     localStorage.removeItem('user')
@@ -967,14 +968,16 @@ const ExistingUserPasswordVerification: React.FC<ExistingUserPasswordVerificatio
           <Alert className="bg-blue-50 border-blue-200 dark:bg-blue-950/30 dark:border-blue-800">
             <CheckCircle className="h-4 w-4 text-blue-600" />
             <AlertDescription>
-              {t('invitedTo', 'Has sido invitado a')} <strong>{invitationDetails.organizationName}</strong>
-              {invitationDetails.venueName && (
-                <>
-                  {' '}
-                  {t('at', 'en')} <strong>{invitationDetails.venueName}</strong>
-                </>
-              )}{' '}
-              {t('as', 'como')} <strong>{invitationDetails.roleDisplayName || invitationDetails.role}</strong>
+              <p>
+                {t('invitedTo', 'Has sido invitado a')} <strong>{invitationDetails.organizationName}</strong>
+                {invitationDetails.venueName && (
+                  <>
+                    {' '}
+                    {t('at', 'en')} <strong>{invitationDetails.venueName}</strong>
+                  </>
+                )}{' '}
+                {t('as', 'como')} <strong>{invitationDetails.roleDisplayName || invitationDetails.role}</strong>
+              </p>
               <p className="mt-1 break-all">
                 {t('emailLabel')}: <strong>{invitationDetails.email}</strong>
               </p>

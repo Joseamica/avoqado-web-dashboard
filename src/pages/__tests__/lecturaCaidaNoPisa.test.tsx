@@ -122,6 +122,16 @@ describe('ISR: retenciones y pérdidas', () => {
     for (const b of botonesDeGuardar()) expect(b).toBeEnabled()
     expect(screen.queryByRole('alert')).toBeNull()
   })
+  // hz:dffff673:D9: con la red cortada la espera es larga, y al guardarse la lectura nueva pisaba lo que se escribió mientras tanto.
+  it.each(casos)('🔴 %s: mientras guarda los campos se apagan', async (_n, ui) => {
+    m.put.mockReturnValue(new Promise(() => {}))
+    m.post.mockReturnValue(new Promise(() => {}))
+    montar(ui)
+    await waitFor(() => expect(screen.getAllByRole('spinbutton')[0]).not.toHaveValue(null))
+    intentaGuardar()
+    await waitFor(() => expect(screen.getAllByRole('spinbutton')[0]).toBeDisabled())
+    for (const campo of [...screen.getAllByRole('spinbutton'), ...screen.getAllByRole('textbox')]) expect(campo).toBeDisabled()
+  })
   it('retenciones: si falla la recarga con datos reales, los conserva, avisa y deja guardar', async () => {
     montar(<RetencionCard period="2026-10" enabled />)
     await waitFor(() => expect(screen.getAllByRole('spinbutton')[0]).toHaveValue(123))

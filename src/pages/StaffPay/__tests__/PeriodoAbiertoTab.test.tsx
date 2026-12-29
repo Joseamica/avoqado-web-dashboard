@@ -234,4 +234,20 @@ describe('PeriodoAbiertoTab', () => {
     render(<PeriodoAbiertoTab activa />)
     expect(screen.getByText('La consulta tardó demasiado y se canceló; intenta de nuevo en un momento')).toBeInTheDocument()
   })
+
+  // hz:fefe1a4f:D4: recién guardado un ajuste o un cierre, lo que se ve es de antes: no se abre nada que parta de ahí.
+  it.each([
+    ['el reporte', { vieja: true }, undefined],
+    ['la lista de periodos', {}, true],
+  ])('🔴 si %s es de antes de guardar, no deja empezar un ajuste, un cierre ni un desglose', (_que, reporte, vieja) => {
+    const pasado = { ...base, parcial: false, periodo: { ...base.periodo, start: '2020-10-01', end: '2020-10-31' } }
+    m.report.mockReturnValue({ data: pasado, isLoading: false, isError: false, refetch: vi.fn(), ...reporte })
+    const { rerender } = render(<PeriodoAbiertoTab activa fecha="2020-10-01" vieja={vieja} />)
+    const botones = () => ['period.detail', 'manualAdjust.title', 'period.close'].map(name => screen.getByRole('button', { name }))
+    for (const b of botones()) expect(b).toBeDisabled()
+    expect(screen.getByText('Ana López')).toBeInTheDocument()
+    m.report.mockReturnValue({ data: pasado, isLoading: false, isError: false, refetch: vi.fn() })
+    rerender(<PeriodoAbiertoTab activa fecha="2020-10-01" />)
+    for (const b of botones()) expect(b).toBeEnabled()
+  })
 })

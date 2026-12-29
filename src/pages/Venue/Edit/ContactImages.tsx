@@ -31,6 +31,7 @@ import { useForm, useWatch } from 'react-hook-form'
 import { useNavigate } from 'react-router-dom'
 import { z } from 'zod'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { guardadoSinConfirmar } from '@/lib/sinRespuestaClara'
 import { useTranslation } from 'react-i18next'
 import { useVenueEditActions } from '../VenueEditLayout'
 import Cropper from 'react-easy-crop'
@@ -115,7 +116,7 @@ function useGuardarImagen(
     enCamino.current = true
     mutacion.mutate(valor, {
       onSuccess: () => alTerminar?.('ok'),
-      onError: (error: any) => alTerminar?.(error?.response ? 'rechazado' : 'sin-respuesta'),
+      onError: (error: any) => alTerminar?.(guardadoSinConfirmar(error) ? 'sin-respuesta' : 'rechazado'),
     })
   }
   /** La que se ve: la recién guardada, hasta que llega una lectura del SERVIDOR posterior al guardado. */

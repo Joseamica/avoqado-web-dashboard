@@ -2,6 +2,7 @@ import api from '@/api'
 import { Switch } from '@/components/ui/switch'
 import { useAccess } from '@/hooks/use-access'
 import { useToast } from '@/hooks/use-toast'
+import { guardadoSinConfirmar } from '@/lib/sinRespuestaClara'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Landmark, Loader2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -59,10 +60,10 @@ export function CorteQueCuadraSetting({ venueId, storedSetting, syncedAt }: Cort
       // y la de abajo puede fallar (Codex r9 #5).
       setEnabled(storedSetting)
       // Sin respuesta (red caída o respuesta perdida) no se sabe si se guardó: no se dice «no se guardó» (Codex r8 #6).
-      if (!error?.response) {
+      if (guardadoSinConfirmar(error)) {
         toast({
           title: t('edit.corteQueCuadra.unconfirmedTitle'),
-          description: t('edit.corteQueCuadra.unconfirmedDescription'),
+          description: error?.response?.data?.message || t('edit.corteQueCuadra.unconfirmedDescription'),
           variant: 'destructive',
         })
         return

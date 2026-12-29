@@ -1,12 +1,14 @@
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Loader2, RefreshCw, Sparkles, ThumbsDown, ThumbsUp } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { generateReviewResponse, submitReviewResponse } from '@/services/reviewResponse.service'
+import { motivoParaAviso } from '@/utils/apiError'
 
 interface Review {
   id: string
@@ -47,7 +49,7 @@ export function ReviewResponseDialog({ review, open, onOpenChange }: ReviewRespo
       toast({
         variant: 'destructive',
         title: t('responseDialog.errors.generateFailed'),
-        description: error.message,
+        description: motivoParaAviso(error),
       })
     },
   })
@@ -68,7 +70,7 @@ export function ReviewResponseDialog({ review, open, onOpenChange }: ReviewRespo
       toast({
         variant: 'destructive',
         title: t('responseDialog.errors.submitFailed'),
-        description: error.message,
+        description: motivoParaAviso(error),
       })
     },
   })
@@ -124,6 +126,7 @@ export function ReviewResponseDialog({ review, open, onOpenChange }: ReviewRespo
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-2xl">
+        <NoCerrarMientras guarda={isSubmitting} />
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Sparkles className="h-5 w-5 text-primary" />

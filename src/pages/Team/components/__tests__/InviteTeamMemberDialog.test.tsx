@@ -12,7 +12,7 @@ Element.prototype.setPointerCapture = () => {}
 Element.prototype.releasePointerCapture = () => {}
 Element.prototype.scrollIntoView = () => {}
 
-const m = vi.hoisted(() => ({ invitar: vi.fn(), toast: vi.fn(), sucursales: [] as { id: string }[] }))
+const m = vi.hoisted(() => ({ invitar: vi.fn(), pendientes: vi.fn(), reenviar: vi.fn(), toast: vi.fn(), sucursales: [] as { id: string }[] }))
 
 vi.mock('react-i18next', async () => {
   const es = (await import('@/locales/es/team.json')).default as Record<string, unknown>
@@ -38,7 +38,12 @@ vi.mock('@/hooks/use-role-config', () => ({
   useRoleConfig: () => ({ getDisplayName: (role: string) => role, isRoleActive: () => true }),
 }))
 vi.mock('@/hooks/useWhiteLabelConfig', () => ({ useWhiteLabelConfig: () => ({ isWhiteLabelEnabled: false, enabledFeatures: [] }) }))
-vi.mock('@/services/team.service', () => ({ default: { inviteTeamMember: (...a: unknown[]) => m.invitar(...a) } }))
+vi.mock('@/services/team.service', () => ({ default: {
+    inviteTeamMember: (...a: unknown[]) => m.invitar(...a),
+    getPendingInvitations: (...a: unknown[]) => m.pendientes(...a),
+    resendInvitation: (...a: unknown[]) => m.reenviar(...a),
+  },
+}))
 vi.mock('@/services/storesAnalysis.service', () => ({ getTeam: vi.fn() }))
 vi.mock('@/services/superadmin-staff.service', () => ({ resetPassword: vi.fn() }))
 vi.mock('../RoleAccessPreview', () => ({ RoleAccessPreview: () => null }))
@@ -334,4 +339,27 @@ describe('Agregar al equipo: una sola forma', () => {
     expect(screen.getByText('El PIN debe tener entre 4 y 10 dígitos')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Asignar' })).toBeDisabled()
   })
+})
+
+it('mientras se reenvía la invitación pendiente no se cierra: su respuesta cerraba la siguiente (hz:fefe1a4f:D4)', async () => {
+  m.invitar.mockRejectedValue({ response: { status: 409, data: { message: 'Ya hay una invitación pendiente', email: 'ana@ejemplo.com' } } })
+  m.pendientes.mockResolvedValue({ data: [{ id: 'inv1', email: 'ana@ejemplo.com' }] })
+  let contestar: (v: unknown) => void = () => {}
+  m.reenviar.mockImplementation(() => new Promise(r => (contestar = r)))
+  const cerro = vi.fn()
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <InviteTeamMemberDialog open onClose={cerro} venueId="v1" onSuccess={() => undefined} />
+    </QueryClientProvider>,
+  )
+  await datos()
+  await escribir('email', 'ana@ejemplo.com')
+  await userEvent.click(boton('Mandar invitación'))
+  await userEvent.click(await screen.findByRole('button', { name: 'Reenviar invitación' }))
+  await waitFor(() => expect(m.reenviar).toHaveBeenCalledWith('v1', 'inv1'))
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  await userEvent.keyboard('{Escape}')
+  expect(cerro).not.toHaveBeenCalled()
+  contestar({})
+  await waitFor(() => expect(m.toast).toHaveBeenCalled())
 })

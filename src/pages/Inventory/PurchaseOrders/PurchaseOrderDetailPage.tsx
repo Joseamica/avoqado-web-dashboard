@@ -72,6 +72,7 @@ import { diaDeLaOrden, formatoDelDiaMx } from './fechasDeLaOrden'
 import { CorreoAlProveedor } from './components/CorreoAlProveedor'
 import { AvisoYaPedido, useYaPedido } from './components/YaPedido'
 import { zonaValida } from '@/utils/datetime'
+import { motivoParaAviso } from '@/utils/apiError'
 
 /**
  * Las pesadas del renglón con la de esta captura: cada captura conserva la suya (con su nota). Sólo si TODO lo capturado del renglón
@@ -624,7 +625,7 @@ export default function PurchaseOrderDetailPage() {
     },
     // Sólo llega aquí lo que truena fuera del envío: la captura se queda.
     onError: (error: Error) => {
-      toast({ variant: 'destructive', title: t('actions.receiveError'), description: error.message })
+      toast({ variant: 'destructive', title: t('actions.receiveError'), description: motivoParaAviso(error) })
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ['purchase-orders', venue?.id] })

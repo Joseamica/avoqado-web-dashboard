@@ -64,6 +64,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { OrderDrawerContent } from './OrderDrawerContent'
 import {
   estadosQueSeOfrecen,
@@ -1531,6 +1532,7 @@ export default function Orders() {
       {/* Edit dialog (SUPERADMIN only) */}
       <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
         <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
+          <NoCerrarMientras guarda={updateOrderMutation.isPending} />
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Badge className="bg-linear-to-r from-amber-400 to-pink-500 text-primary-foreground border-0">
@@ -1687,7 +1689,7 @@ export default function Orders() {
           </div>
 
           <DialogFooter>
-            <Button variant="outline" onClick={() => setEditDialogOpen(false)}>
+            <Button variant="outline" onClick={() => setEditDialogOpen(false)} disabled={updateOrderMutation.isPending}>
               {tCommon('cancel')}
             </Button>
             <Button

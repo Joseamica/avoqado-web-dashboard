@@ -19,6 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
 import { useVenueTier } from '@/hooks/use-tier-feature-access'
@@ -415,6 +416,7 @@ export function CreateRuleDialog({ venueId, open, onOpenChange }: { venueId: str
 				</Button>
 			}
 		>
+			<NoCerrarMientras guarda={create.isPending} />
 			<div className="mx-auto max-w-5xl space-y-6 p-6">
 				{loadingProducts ? (
 					<Skeleton className="h-64 w-full" />

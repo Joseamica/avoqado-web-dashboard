@@ -12,6 +12,7 @@ const STATE_KEY = 'avoqado-platform-tour-state'
 export interface PlatformTourState {
   /** True while the tour is in progress */
   active: boolean
+  scope: string
   /** Index into the tour's filtered pages array */
   pageIndex: number
 }

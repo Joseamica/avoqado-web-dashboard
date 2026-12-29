@@ -136,3 +136,13 @@ describe('D15 · cliente con un dato de contacto vacío', () => {
 	})
 })
 
+it('mientras se guarda el cliente no se abre otra captura encima: su respuesta cerraba las dos (hz:fefe1a4f:D4)', async () => {
+	mockUpdate.mockReset().mockReturnValue(new Promise(() => {}))
+	pintar(clienteSoloTelefono) // al editar, el grupo está a la vista de quien puede editar clientes
+	const grupo = screen.getByRole('combobox')
+	expect(grupo).toBeEnabled()
+	escribir('firstName', 'Rosita')
+	enviar()
+	await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1))
+	await waitFor(() => expect(grupo).toBeDisabled())
+})
