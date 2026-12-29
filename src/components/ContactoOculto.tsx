@@ -32,6 +32,8 @@ export function useContacto() {
     () => ({
       correo: (c: Persona) => c.email || (c.contactoOculto?.correo ? t('contactoOculto.correo') : ''),
       telefono: (c: Persona) => c.phone || (c.contactoOculto?.telefono ? t('contactoOculto.telefono') : ''),
+      /** Con los dos ocultos, una sola frase: en una lista para elegir, dos en cada renglón estorban. */
+      ambosOcultos: (c: Persona) => (c.contactoOculto?.telefono && c.contactoOculto.correo ? t('contactoOculto.contacto') : ''),
       /** Su nombre o, si no tiene, su contacto; '' para que la pantalla ponga su propio respaldo. */
       nombre: (c: Persona) => nombreCompleto(c) || c.email || c.phone || (c.contactoOculto ? t('contactoOculto.sinNombre') : ''),
       nombreRepetido: (c: Persona) => (c.nombreRepetido ? t('contactoOculto.nombreRepetido') : ''),
@@ -54,7 +56,7 @@ export function DatoOculto({
   const { t } = useTranslation('common')
   if (!de.contactoOculto?.[dato]) return null
   return (
-    <span className="inline-flex items-center gap-1">
+    <span className="inline-flex items-center gap-1 whitespace-nowrap">
       {t(`contactoOculto.${dato}`)}
       <InfoTip text={t(`contactoOculto.${dato}Ayuda`)} iconClassName="h-3.5 w-3.5" />
     </span>
@@ -72,7 +74,16 @@ export function Contacto({ de }: { de: Persona }) {
   )
 }
 
-export function NombreRepetido({ de }: { de: ConContactoOculto }) {
-  const aviso = useContacto().nombreRepetido(de)
-  return aviso ? <span className="block text-xs text-muted-foreground">{aviso}</span> : null
+/** Al elegir a alguien, la frase completa. En la tabla de Clientes no se elige: `corto`, con su explicación al tocar. */
+export function NombreRepetido({ de, corto }: { de: ConContactoOculto; corto?: boolean }) {
+  const { t } = useTranslation('common')
+  if (!de.nombreRepetido) return null
+  const aviso = t('contactoOculto.nombreRepetido')
+  if (!corto) return <span className="block text-xs text-muted-foreground">{aviso}</span>
+  return (
+    <span className="flex items-center gap-1 whitespace-nowrap text-xs text-muted-foreground">
+      {t('contactoOculto.nombreRepetidoCorto')}
+      <InfoTip text={aviso} iconClassName="h-3.5 w-3.5" />
+    </span>
+  )
 }

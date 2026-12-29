@@ -42,10 +42,12 @@ describe('useContacto', () => {
   const usar = () => renderHook(() => useContacto()).result.current
 
   it('oculto se dice; el que de verdad falta, no', () => {
-    const { correo, telefono, nombre } = usar()
+    const { ambosOcultos, correo, telefono, nombre } = usar()
     const c = { firstName: null, lastName: null, email: null, phone: null, contactoOculto: { telefono: true, correo: false } }
     expect([correo(c), telefono(c)]).toEqual(['', 'Teléfono oculto'])
     expect(nombre(c)).toBe('Cliente sin nombre')
+    expect(ambosOcultos(c)).toBe('')
+    expect(ambosOcultos({ ...c, contactoOculto: { telefono: true, correo: true } })).toBe('Contacto oculto')
   })
 
   it('sin campos nuevos se ve igual que hoy', () => {
@@ -64,5 +66,8 @@ describe('NombreRepetido', () => {
     expect(container).toBeEmptyDOMElement()
     rerender(<NombreRepetido de={{ nombreRepetido: true }} />)
     expect(screen.getByText('Hay otra persona con este nombre: pide su teléfono o correo completo.')).toBeInTheDocument()
+    rerender(<NombreRepetido de={{ nombreRepetido: true }} corto />)
+    expect(screen.getByText('Nombre repetido')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /pide su teléfono o correo completo/ })).toBeInTheDocument()
   })
 })

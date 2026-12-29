@@ -28,7 +28,7 @@ interface Props {
 
 export function PaymentLinkCustomerSection({ venueId, selected, onChange, readOnly, addingLater, reusable, onBusyChange }: Props) {
   const { t } = useTranslation('paymentLinks')
-  const { correo, telefono, nombre } = useContacto()
+  const { ambosOcultos, correo, telefono, nombre } = useContacto()
   const { can } = useAccess()
   const queryClient = useQueryClient()
   const canRead = can('customers:read')
@@ -200,7 +200,7 @@ export function PaymentLinkCustomerSection({ venueId, selected, onChange, readOn
                           <span>
                             <span className="block font-medium">{nombre(customer)}</span>
                             <span className="block text-xs text-muted-foreground">
-                              {[correo(customer), telefono(customer)].filter(Boolean).join(' · ')}
+                              {ambosOcultos(customer) || [correo(customer), telefono(customer)].filter(Boolean).join(' · ')}
                               {customer.active !== true && ` · ${t('customer.inactive')}`}
                             </span>
                             <NombreRepetido de={customer} />

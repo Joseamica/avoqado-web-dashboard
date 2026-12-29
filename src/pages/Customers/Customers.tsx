@@ -212,7 +212,7 @@ export default function Customers() {
 						<div className="text-sm text-muted-foreground">
 							{row.original.email || <DatoOculto de={row.original} dato="correo" />}
 						</div>
-						<NombreRepetido de={row.original} />
+						<NombreRepetido de={row.original} corto />
 					</div>
 				),
 			},

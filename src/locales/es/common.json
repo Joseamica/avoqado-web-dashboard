@@ -16,12 +16,14 @@
   "phone": "Teléfono",
   "contactoOculto": {
     "telefono": "Teléfono oculto",
+    "contacto": "Contacto oculto",
     "correo": "Correo oculto",
     "telefonoAyuda": "Tu puesto no puede ver el teléfono de los clientes. Lo cambia el dueño en Roles y permisos.",
     "correoAyuda": "Tu puesto no puede ver el correo de los clientes. Lo cambia el dueño en Roles y permisos.",
     "sinNombre": "Cliente sin nombre",
     "nombreRepetido": "Hay otra persona con este nombre: pide su teléfono o correo completo.",
-    "alCorreoDe": "Al correo de {{nombre}}. Si escribes otro, se manda a ése."
+    "nombreRepetidoCorto": "Nombre repetido",
+    "alCorreoDe": "Se manda al correo de {{nombre}}. Si escribes otro, se manda a ese."
   },
   "characters": "caracteres",
   "confirming": "Confirmando...",

@@ -356,16 +356,16 @@ export function CreateReservationForm({
     staleTime: 30_000,
   })
 
-  const { correo, telefono, nombre, nombreRepetido } = useContacto()
+  const { ambosOcultos, correo, telefono, nombre, nombreRepetido } = useContacto()
   const customerItems = useMemo<SearchComboboxItem[]>(() => {
     const allCustomers = customersPages?.pages.flatMap(p => p.data) ?? []
     return allCustomers.map(c => ({
       id: c.id,
       label: nombre(c) || 'Sin nombre',
-      description: [telefono(c), correo(c)].filter(Boolean).join(' · ') || undefined,
+      description: ambosOcultos(c) || [telefono(c), correo(c)].filter(Boolean).join(' · ') || undefined,
       note: nombreRepetido(c),
     }))
-  }, [customersPages, correo, telefono, nombre, nombreRepetido])
+  }, [customersPages, ambosOcultos, correo, telefono, nombre, nombreRepetido])
 
   // Fetch availability for selected date
   const horaDe = (slot: AvailableSlot) => DateTime.fromISO(slot.startsAt, { zone: 'utc' }).setZone(venueTimezone).toFormat('HH:mm')
