@@ -17,6 +17,7 @@ import { Loader2, Plus, Trash2, Package, Info, RefreshCw, Pencil, Check, X } fro
 import { Currency } from '@/utils/currency'
 import { AddIngredientDialog } from './AddIngredientDialog'
 import { InsigniaVariable } from './InsigniaVariable'
+import { noSeSabeSiEntro } from '@/lib/sinRespuestaClara'
 import { recipeCostBreakdown, recipeLineBatchCost } from '../recipeCost'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -133,6 +134,16 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
     }
   }, [open, mode, recipe, reset])
 
+  // Seguir en la ventana sin saber si entró volvería a mandar lo mismo encima de lo que otra persona guarde después: se cierra y se relee.
+  const cerrarSinSaber = () => {
+    toast({
+      title: t('wizard.saveUnknown.title', { name: product?.name }),
+      description: t('wizard.saveUnknown.description'),
+      variant: 'destructive',
+    })
+    onOpenChange(false)
+  }
+
   // Create mutation
   const createMutation = useMutation({
     mutationFn: (data: CreateRecipeDto) => recipesApi.create(venueId, product!.id, data),
@@ -163,7 +174,8 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
       queryClient.invalidateQueries({ queryKey: ['recipe', venueId, product?.id] })
       queryClient.invalidateQueries({ queryKey: ['rawMaterials', venueId] })
 
-      const errorMessage = error.response?.data?.message || 'Failed to create recipe'
+      if (noSeSabeSiEntro(error)) return cerrarSinSaber()
+      const errorMessage = error.response.data.message
 
       toast({
         title: 'Error',
@@ -207,9 +219,10 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
       queryClient.invalidateQueries({ queryKey: ['recipe', venueId, product?.id] })
       queryClient.invalidateQueries({ queryKey: ['rawMaterials', venueId] })
 
+      if (noSeSabeSiEntro(error)) return cerrarSinSaber()
       toast({
         title: 'Error',
-        description: error.response?.data?.message || 'Failed to update recipe',
+        description: error.response.data.message,
         variant: 'destructive',
       })
     },

@@ -14,12 +14,13 @@ const m = vi.hoisted(() => ({
   get: vi.fn(),
   patch: vi.fn(),
   put: vi.fn(),
+  toast: vi.fn(),
   t: (k: string, o?: string | { defaultValue?: string }) => (typeof o === 'string' ? o : (o?.defaultValue ?? k)),
   venue: { venueId: 'v1', venueSlug: 'mi-negocio', fullBasePath: '/venues/mi-negocio', venue: { id: 'v1', name: 'Mi negocio' } },
 }))
 vi.mock('@/api', () => ({ default: { get: m.get, patch: m.patch, put: m.put, post: vi.fn(), delete: vi.fn() } }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => m.venue }))
-vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => undefined }) }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: m.toast }) }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: m.t, i18n: { language: 'es' } }), Trans: () => null }))
 vi.mock('../AddIngredientDialog', () => ({ AddIngredientDialog: () => null }))
 
@@ -180,4 +181,29 @@ it.each(['prepTime', 'cookTime'])('🔴 %s vaciado y guardado no vuelve a viajar
   await waitFor(() => expect(m.put).toHaveBeenCalledTimes(2))
   expect(JSON.parse(JSON.stringify(m.put.mock.calls))[0][1]).toEqual({ [campo]: null })
   expect(m.put.mock.calls[1][1]).toEqual({ notes: 'Nueva' })
+})
+
+// Codex dirección r2 #2: si entró y se perdió la respuesta, seguir en la ventana volvía a mandar las porciones encima de las de otra persona.
+it.each([
+  ['se perdió la respuesta', new Error('Network Error'), true],
+  ['contestó un intermediario', { response: { status: 504, data: { message: 'Gateway Timeout' } } }, true],
+  ['el SERVIDOR dijo que no', { response: { status: 400, data: { message: 'No se guardó' } } }, false],
+])('🔴 guardar la receta y %s: se cierra sólo si no se sabe', async (_caso, error, seCierra) => {
+  const onOpenChange = vi.fn()
+  m.toast.mockClear()
+  m.put.mockReset().mockRejectedValue(error)
+  montar(<RecipeDialog open onOpenChange={onOpenChange} mode="edit" product={producto} />)
+  await waitFor(() => expect(porciones().value).toBe('24'))
+  fireEvent.change(porciones(), { target: { value: '12' } })
+  fireEvent.submit(porciones().closest('form')!)
+  await waitFor(() => expect(m.toast).toHaveBeenCalledTimes(1))
+  if (seCierra) {
+    expect(m.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'wizard.saveUnknown.title', variant: 'destructive' }))
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+  } else {
+    expect(m.toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'No se guardó', variant: 'destructive' }))
+    expect(onOpenChange).not.toHaveBeenCalled()
+    await waitFor(() => expect(porciones()).toBeEnabled())
+    expect(porciones().value).toBe('12')
+  }
 })
