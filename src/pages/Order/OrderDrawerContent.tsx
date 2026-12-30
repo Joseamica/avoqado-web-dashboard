@@ -118,7 +118,7 @@ export function OrderDrawerContent({ orderId, onClose }: Props) {
             <X className="w-5 h-5" />
           </Button>
           {/* Lo que se ve puede ser de antes mientras se relee: se dice desde el primer segundo, tarde lo que tarde (hz:06682717:D1). */}
-          <Actualizando query={{ ...orderQuery, vieja: orderQuery.isFetching }} />
+          <Actualizando key={orderId} query={{ ...orderQuery, vieja: orderQuery.isFetching }} />
         </div>
         <div className="flex items-center gap-1">
           <Button variant="ghost" size="icon" onClick={() => window.print()} className="rounded-full" title={t('drawer.actions.print')}>
@@ -138,8 +138,12 @@ export function OrderDrawerContent({ orderId, onClose }: Props) {
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-6 py-4 space-y-6">
+      {/* Fuera de lo que se recorre: en una venta larga, quien ya bajó a «Pagos» no veía que la deuda podía ser de antes. */}
+      <div className="px-6 pt-4 empty:hidden">
         <AvisoDeCarga key={orderId} query={orderQuery} hayDatos fijo deUnRegistro textoConDatos={t('drawer.stale', { when: leidaA })} />
+      </div>
+
+      <div className="flex-1 overflow-y-auto px-6 py-4 space-y-6">
         {/* Title */}
         <div>
           <h1 className="text-2xl font-semibold text-foreground">{t('drawer.title', { number: formatOrderNumber(order.orderNumber) })}</h1>

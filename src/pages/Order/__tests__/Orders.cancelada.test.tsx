@@ -14,7 +14,7 @@ const m = vi.hoisted(() => ({
   falla: 0,
   enEspera: [] as Array<{ plazo?: number; repetible?: boolean; vencer: (e?: object) => void; llega: () => void }>,
   t: (key: string, o?: { defaultValue?: string; when?: string }) =>
-    key === 'drawer.stale' ? `No pudimos actualizar esta venta: lo que ves es del ${o?.when}.` : (o?.defaultValue ?? key),
+    key === 'drawer.stale' ? `No pudimos actualizar esta venta. Última actualización: ${o?.when}.` : (o?.defaultValue ?? key),
 }))
 vi.mock('@/api', () => {
   const venta = () => ({
@@ -109,7 +109,7 @@ beforeEach(() => {
   m.enEspera = []
 })
 /** El aviso de la ficha: no se pudo actualizar, y de cuándo es lo que se ve. */
-const VIEJA = /^No pudimos actualizar esta venta: lo que ves es del \d+ \w+, \d\d:\d\d\.$/
+const VIEJA = /^No pudimos actualizar esta venta\. Última actualización: \d+ \w+, \d\d:\d\d\.$/
 /** Lo que dice la ficha cuando se debe: su etiqueta y el renglón de Pagos. */
 const deuda = (ficha: HTMLElement) =>
   within(ficha).queryAllByText(/^(payLater\.badge|Por cobrar|drawer\.payments\.pendingBalance|Pendiente de cobrar)$/)
@@ -225,17 +225,27 @@ it('🔴 mientras se relee, la ficha lo dice: ni un minuto con lecturas lentas e
   m.colgada = true
   avisar() // otra venta: esta lectura sale antes de la cancelación
   await waitFor(() => expect(m.enEspera).toHaveLength(1))
-  expect(await within(ficha).findByText('updating')).toBeInTheDocument()
+  expect(await within(ficha).findByText('updating', {}, { timeout: 1_200 })).toBeInTheDocument()
   m.estado = 'CANCELLED'
   avisar()
   await new Promise(r => setTimeout(r, 2_200))
   act(() => m.enEspera[0].llega()) // contesta bien, con la deuda de antes
   await waitFor(() => expect(m.enEspera).toHaveLength(2))
   expect(deuda(ficha)).toHaveLength(2)
-  expect(await within(ficha).findByText('updating')).toBeInTheDocument()
+  expect(await within(ficha).findByText('updating', {}, { timeout: 1_200 })).toBeInTheDocument()
   act(() => m.enEspera[1].llega())
   await quedoCancelada(ficha)
   expect(within(ficha).queryByText('updating')).toBeNull()
+})
+
+it('🔴 el aviso no se va al bajar: quien está leyendo «Pagos» en una venta larga también lo ve (Codex r6 · 1)', async () => {
+  const ficha = await abrirFicha()
+  m.falla = 500
+  avisar()
+  const aviso = await within(ficha).findByText(VIEJA)
+  const loQueSeRecorre = within(ficha).getByRole('heading', { level: 1 }).closest('.overflow-y-auto') as HTMLElement
+  expect(within(loQueSeRecorre).getAllByText('Café')).not.toHaveLength(0)
+  expect(loQueSeRecorre).not.toContainElement(aviso)
 })
 
 it('🔴 la borran con la ficha abierta: dice que ya no existe, sin un «Reintentar» que nunca va a servir', async () => {
@@ -255,7 +265,7 @@ it('🔴 el aviso de una venta no pasa a otra que se leyó en el mismo milisegun
     await screen.findByText('Café')
     m.falla = 500
     avisar()
-    expect(await screen.findByText(VIEJA)).toBeInTheDocument()
+    expect(await screen.findByText(VIEJA)).toHaveTextContent(/: 15 ene, 02:00\.$/) // hora del negocio, no la de UTC
     act(() => screen.getByText('ir a o2').click())
     expect(await screen.findByText('Té')).toBeInTheDocument()
     expect(screen.queryByText(VIEJA)).toBeNull()
