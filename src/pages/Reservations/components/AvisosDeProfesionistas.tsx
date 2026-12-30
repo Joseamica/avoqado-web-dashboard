@@ -8,7 +8,7 @@ import { falloDeCarga } from '@/lib/falloDeCarga'
 import type { CitasSinNadie } from '@/types/reservation'
 import { useVenueDateTime } from '@/utils/datetime'
 
-import { citaDeAhora, PersonaDeLaCita } from './PersonaDeLaCita'
+import { citaDeAhora, PersonaDeLaCita, nombreDelCliente } from './PersonaDeLaCita'
 
 function Aviso({ role, titulo, children }: { role: 'status' | 'alert'; titulo: string; children?: ReactNode }) {
   return (
@@ -85,7 +85,16 @@ export function AvisoDeCitasSinNadie({
         <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
       ))
     const serviceName = ahora?.services?.map(s => s.name).join(' + ') || c.serviceName // pudo cambiar de servicio mientras tanto
-    return { ...c, startsAt: ahora?.startsAt ?? c.startsAt, status: ahora?.status ?? c.status, serviceName, persona, sinSaber, enDuda }
+    return {
+      ...c,
+      startsAt: ahora?.startsAt ?? c.startsAt,
+      status: ahora?.status ?? c.status,
+      customerName: ahora ? nombreDelCliente(ahora) : c.customerName,
+      serviceName,
+      persona,
+      sinSaber,
+      enDuda,
+    }
   })
   const faltan = filas.filter(c => !c.persona && !c.sinSaber && ['PENDING', 'CONFIRMED', 'CHECKED_IN'].includes(c.status)).length
   const lasDemas = citas.total - citas.reservations.length
@@ -108,7 +117,7 @@ export function AvisoDeCitasSinNadie({
     >
       <ul className="max-h-80 divide-y divide-amber-500/30 overflow-y-auto">
         {filas.map(c => {
-          const cliente = c.customerName ?? t('unnamedGuest')
+          const cliente = c.customerName || t('unnamedGuest')
           return (
             <li key={c.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2">
               <span>{[`${formatDate(c.startsAt)} ${formatTime(c.startsAt)}`, cliente, c.serviceName].filter(Boolean).join(' · ')}</span>

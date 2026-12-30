@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useAccess } from '@/hooks/use-access'
 import { useToast } from '@/hooks/use-toast'
 import { falloDeCarga } from '@/lib/falloDeCarga'
+import { nombreCompleto } from '@/lib/nombreCompleto'
 import { esRespuestaDudosa } from '@/lib/respuestaDudosa'
 import { equipoCompleto } from '@/pages/Attendance/equipo'
 import reservationService from '@/services/reservation.service'
@@ -53,6 +54,9 @@ export const citaDeAhora = (venueId: string, id: string) => ({
   queryKey: ['reservation', venueId, id],
   queryFn: () => reservationService.getReservation(venueId, id),
 })
+
+/** Como lo dice la ficha de la cita. */
+export const nombreDelCliente = (cita: Reservation) => nombreCompleto(cita.customer) || cita.guestName
 
 const nombreDe = (p: Pick<StaffSelectionOption, 'firstName' | 'lastName' | 'staffId'>) =>
   [p.firstName, p.lastName].filter(Boolean).join(' ') || p.staffId
@@ -128,6 +132,7 @@ function ElegirPersona({
 
   // Se lee al abrir: mientras la lista estaba a la vista, otra persona pudo moverla o ponerle a alguien.
   const cita = useQuery({ ...citaDeAhora(venueId, citaId), refetchOnMount: 'always' })
+  const deQuien = cita.data ? nombreDelCliente(cita.data) || t('unnamedGuest') : cliente // la lista de Ajustes pudo salir antes de que lo corrigieran
   const deAhora = cita.data?.assignedStaffId ?? ''
   const elegida = marcada?.staffId ?? deAhora
   const equipo = useQuery({ ...equipoCompleto(venueId), staleTime: 60_000 })
@@ -185,7 +190,7 @@ function ElegirPersona({
             assignedStaff: { id: staffId, firstName: quien.firstName ?? '', lastName: quien.lastName ?? '' },
           },
       )
-      toast({ title: t('person.success', { staff: nombreDe(quien), name: cliente }) })
+      toast({ title: t('person.success', { staff: nombreDe(quien), name: deQuien }) })
       onClose()
     },
     onError: (error: any) => {
@@ -208,10 +213,10 @@ function ElegirPersona({
 
   return (
     <Dialog open onOpenChange={abierto => !abierto && onClose()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
+      <DialogContent hasTitle className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
         <NoCerrarMientras guarda={guardar.isPending} />
         <DialogHeader>
-          <DialogTitle>{t('person.title', { name: cliente })}</DialogTitle>
+          <DialogTitle>{t('person.title', { name: deQuien })}</DialogTitle>
           <DialogDescription>{t('person.description')}</DialogDescription>
         </DialogHeader>
         {cargando ? (

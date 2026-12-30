@@ -56,7 +56,7 @@ function ProductStaffEditor({
   const { toast } = useToast()
   const queryClient = useQueryClient()
   const [productId, setProductId] = useState('')
-  const [restrictToSelected, setRestrictToSelected] = useState(false)
+  const [restriccion, setRestriccion] = useState<boolean>() // sin tocar, la que sale de lo guardado
   const [selectedIds, setSelectedIds] = useState<string[]>([])
 
   const mappingQuery = useQuery({
@@ -65,26 +65,22 @@ function ProductStaffEditor({
     enabled: canRead && !!productId,
   })
 
-  // Quiénes son, no sus datos: el equipo trae sus ventas, y al releerlo tras un cobro se borraba lo que se llevaba marcado (hz:15ec4b14:D14).
-  const idsDelEquipo = members
-    .map(member => member.id)
-    .sort()
-    .join()
+  // Sólo lo guardado de este servicio repone lo marcado: el equipo se relee solo (una venta, alguien que entra) y borraba lo que se llevaba (hz:15ec4b14:D14).
   useEffect(() => {
-    if (!mappingQuery.data) return
-    const activeIds = idsDelEquipo ? idsDelEquipo.split(',') : []
-    const mappedIds = mappingQuery.data.staffVenueIds
-    const mapsEveryActiveMember = activeIds.length > 0 && activeIds.every(id => mappedIds.includes(id))
-    // Sin nadie guardado se abre con la lista a la vista y nadie marcado: decía «Todo el equipo es elegible», y no lo atendía nadie (hz:15ec4b14:D14).
-    setRestrictToSelected(!mapsEveryActiveMember)
-    setSelectedIds(mappedIds)
-  }, [mappingQuery.data, idsDelEquipo])
+    setRestriccion(undefined)
+    setSelectedIds(mappingQuery.data?.staffVenueIds ?? [])
+  }, [mappingQuery.data])
+
+  // Sin nadie guardado se abre con la lista a la vista y nadie marcado: decía «Todo el equipo es elegible», y no lo atendía nadie (hz:15ec4b14:D14).
+  const loHacenTodos = members.length > 0 && members.every(member => mappingQuery.data?.staffVenueIds.includes(member.id))
+  const restrictToSelected = restriccion ?? !loHacenTodos
+  const marcados = members.filter(member => selectedIds.includes(member.id)).map(member => member.id) // quien salió del equipo ya no se ve ni se manda
 
   const saveMutation = useMutation({
     mutationFn: (productId: string) => {
       const staffVenueIds = prepareProductStaffIds(
         restrictToSelected,
-        selectedIds,
+        marcados,
         members.map(member => member.id),
       )
       if (staffVenueIds === null) throw new Error('EMPTY_EXPLICIT_MAPPING')
@@ -109,6 +105,7 @@ function ProductStaffEditor({
   })
 
   const toggleSelected = (staffVenueId: string, selected: boolean) => {
+    setRestriccion(true)
     setSelectedIds(current => (selected ? [...new Set([...current, staffVenueId])] : current.filter(id => id !== staffVenueId)))
   }
 
@@ -129,8 +126,6 @@ function ProductStaffEditor({
               value={productId}
               onValueChange={value => {
                 setProductId(value)
-                setRestrictToSelected(false)
-                setSelectedIds([])
               }}
             >
               <SelectTrigger id="staff-service" data-tour="reservation-service-staff-mapping">
@@ -171,8 +166,8 @@ function ProductStaffEditor({
                   checked={restrictToSelected}
                   disabled={saveMutation.isPending}
                   onCheckedChange={checked => {
-                    setRestrictToSelected(checked)
-                    if (selectedIds.length === 0) setSelectedIds(members.map(member => member.id))
+                    setRestriccion(checked)
+                    if (marcados.length === 0) setSelectedIds(members.map(member => member.id))
                   }}
                 />
               </div>
@@ -201,9 +196,7 @@ function ProductStaffEditor({
                 <Button
                   type="button"
                   onClick={() => saveMutation.mutate(productId)}
-                  disabled={
-                    !canUpdate || saveMutation.isPending || members.length === 0 || (restrictToSelected && selectedIds.length === 0)
-                  }
+                  disabled={!canUpdate || saveMutation.isPending || members.length === 0 || (restrictToSelected && marcados.length === 0)}
                 >
                   {saveMutation.isPending ? tCommon('loading') : t('settings.staffing.saveMapping')}
                 </Button>
@@ -238,7 +231,8 @@ function StaffScheduleEditor({
   const queryClient = useQueryClient()
   const [staffVenueId, setStaffVenueId] = useState('')
   const [useCustomWeekly, setUseCustomWeekly] = useState(false)
-  const [weekly, setWeekly] = useState(() => createDefaultWeeklySchedule(venueHours))
+  const [semana, setSemana] = useState<OperatingHours | null>(null) // sin tocar ni guardada, la del negocio
+  const weekly = semana ?? createDefaultWeeklySchedule(venueHours)
   const [exceptions, setExceptions] = useState<StaffScheduleException[]>([])
 
   const scheduleQuery = useQuery({
@@ -250,9 +244,9 @@ function StaffScheduleEditor({
   useEffect(() => {
     if (!scheduleQuery.data) return
     setUseCustomWeekly(scheduleQuery.data.weekly !== null)
-    setWeekly(createDefaultWeeklySchedule(scheduleQuery.data.weekly ?? venueHours))
+    setSemana(scheduleQuery.data.weekly)
     setExceptions(structuredClone(scheduleQuery.data.exceptions))
-  }, [scheduleQuery.data, venueHours])
+  }, [scheduleQuery.data])
 
   const saveMutation = useMutation({
     mutationFn: () => {
@@ -313,7 +307,7 @@ function StaffScheduleEditor({
               onValueChange={value => {
                 setStaffVenueId(value)
                 setUseCustomWeekly(false)
-                setWeekly(createDefaultWeeklySchedule(venueHours))
+                setSemana(null)
                 setExceptions([])
               }}
             >
@@ -353,7 +347,7 @@ function StaffScheduleEditor({
                 <Switch id="custom-weekly" checked={useCustomWeekly} onCheckedChange={setUseCustomWeekly} />
               </div>
 
-              {useCustomWeekly ? <OperatingHoursEditor value={weekly} onChange={setWeekly} /> : null}
+              {useCustomWeekly ? <OperatingHoursEditor value={weekly} onChange={setSemana} /> : null}
 
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-3">

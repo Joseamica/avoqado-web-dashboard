@@ -10,6 +10,7 @@ import { getProducts } from '@/services/menu.service'
 import reservationService from '@/services/reservation.service'
 import { PersonaDeLaCita, puedeAsignarPersona, usePuedeAsignarPersona } from '../components/PersonaDeLaCita'
 import { ReservationStaffConfiguration } from '../components/ReservationStaffConfiguration'
+import { createDefaultWeeklySchedule } from '../staff-schedule-editor-model'
 import { panel, renderSettings, savedSettings, SETTINGS_PATH } from './reservationSettingsHarness'
 
 const m = vi.hoisted(() => ({ toast: vi.fn(), permisos: new Set<string>() }))
@@ -115,7 +116,9 @@ beforeEach(() => {
     assignedStaff: null,
     productId: 'masaje',
   }
-  api.getReservation.mockImplementation(async (_v, id) => ({ id, ...enServidor }) as never)
+  api.getReservation.mockImplementation(
+    async (_v, id) => ({ id, guestName: id === 'r1' ? 'Laura' : `Clienta ${id}`, ...enServidor }) as never,
+  )
   api.updateReservation.mockImplementation(async (_v, _id, { assignedStaffId: id }) => {
     enServidor = { ...enServidor, assignedStaffId: id, assignedStaff: { id, firstName: id === 'ana' ? 'Ana' : 'Bea', lastName: 'Ruiz' } }
     return {} as never
@@ -488,7 +491,7 @@ describe('Ajustes › Citas', () => {
     expect(screen.getByRole('checkbox', { name: 'Bea Ruiz', hidden: true })).toBeChecked()
   })
 
-  it('🔴 si al equipo sólo le cambian sus ventas, no se borra lo que se está marcando', async () => {
+  it('🔴 si al equipo le cambian sus ventas o entra alguien, no se borra lo que se está marcando', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(
       <QueryClientProvider client={client}>
@@ -501,6 +504,12 @@ describe('Ajustes › Citas', () => {
     // La página relee al equipo (al abrir «Asignar», al volver a la pestaña) y una cajera acababa de vender.
     client.setQueryData<{ data: object[] }>(['team', 'v1', 'shift-planner'], d => ({ data: d!.data.map(p => ({ ...p, totalOrders: 1 })) }))
     await act(() => new Promise(ok => setTimeout(ok, 20))) // TanStack avisa en el siguiente turno
+    expect(screen.getByRole('checkbox', { name: 'Bea Ruiz' })).toBeChecked()
+    // Ni si entra alguien al equipo.
+    client.setQueryData<{ data: object[] }>(['team', 'v1', 'shift-planner'], d => ({
+      data: [...d!.data, { ...d!.data[0], id: 'sv-diana', staffId: 'diana', firstName: 'Diana' }],
+    }))
+    expect(await screen.findByRole('checkbox', { name: 'Diana Ruiz' })).not.toBeChecked()
     expect(screen.getByRole('checkbox', { name: 'Bea Ruiz' })).toBeChecked()
   })
 
@@ -519,6 +528,19 @@ describe('Ajustes › Citas', () => {
     act(() => tarde(mapa('ana') as never))
     expect(await screen.findByRole('option', { name: 'ana' })).toBeDisabled()
     expect(screen.getByRole('option', { name: 'bea' })).toBeEnabled()
+  })
+
+  it('🔴 la ventana dice el nombre que la cita tiene ahora, no el de cuando salió la lista', async () => {
+    enServidor = { ...enServidor, guestName: 'Sofía' } // recepción lo corrigió
+    render(<PersonaDeLaCita venueId="v1" cita={{ id: 'A' }} cliente="Laura" persona={null} puedeCambiar prendiendo />, {
+      wrapper: envolver,
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Asignar quién atiende a Laura' }))
+    await screen.findByRole('combobox', { name: 'Personal asignado' })
+    expect(screen.getByRole('dialog', { name: '¿Quién atiende a Sofía?' })).toBeVisible()
+    elegir('ana')
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(m.toast).toHaveBeenCalledWith({ title: 'Listo: Ana Ruiz atiende a Sofía' }))
   })
 
   it('🔴 dos servicios con gente, pero nadie hace los dos: lo dice así, no «no tiene profesionistas»', async () => {
@@ -580,5 +602,26 @@ describe('Ajustes › Citas', () => {
     fireEvent.click(ana)
     fireEvent.click(screen.getByRole('button', { name: 'Guardar asignación' }))
     await waitFor(() => expect(api.replaceProductStaff).toHaveBeenCalledWith('v1', 'masaje', ['sv-ana']))
+  })
+
+  it('🔴 si cambia el horario del negocio, no se borra el de la persona que se está poniendo', async () => {
+    api.getStaffSchedule.mockResolvedValue({ weekly: null, exceptions: [] } as never)
+    const abre = (open: string) => ({ ...createDefaultWeeklySchedule(), monday: { enabled: true, ranges: [{ open, close: '18:00' }] } })
+    const domingo = () => screen.getAllByRole('switch').slice(-1)[0]
+    const pinta = (open: string) => <ReservationStaffConfiguration venueId="v1" venueHours={abre(open)} />
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const { rerender, container } = render(pinta('09:00'), {
+      wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+    })
+    await screen.findByText('Horario del profesionista')
+    fireEvent.change(screen.getAllByRole('combobox')[1], { target: { value: 'sv-ana' } })
+    fireEvent.click(await screen.findByRole('switch', { name: 'Usar horario semanal propio' }))
+    expect(container).toHaveTextContent('09:00')
+    rerender(pinta('10:00')) // sin tocarlo, sigue al del negocio
+    expect(container).toHaveTextContent('10:00')
+    fireEvent.click(domingo()) // le abre el domingo
+    rerender(pinta('11:00'))
+    expect(domingo()).toBeChecked()
+    expect(container).toHaveTextContent('10:00')
   })
 })
