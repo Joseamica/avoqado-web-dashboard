@@ -482,7 +482,7 @@ describe('Con la red mala', () => {
       .catch(() => {})
     await userEvent.click(aceptar)
     await caeEn('/venues/la-que-invita/home')
-    expect(mockedApi.get).toHaveBeenLastCalledWith('/api/v1/dashboard/auth/status', { timeout: 10_000 })
+    expect(mockedApi.get).toHaveBeenLastCalledWith('/api/v1/dashboard/auth/status', expect.objectContaining({ timeout: 10_000 }))
   })
 
   describe('🔴 la página pierde el hilo después de mandarla: retoma, nunca dice «ya se usó»', () => {

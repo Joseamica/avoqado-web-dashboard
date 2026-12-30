@@ -131,8 +131,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   // staleTime reduced from 5min to 1min to ensure KYC status changes reflect faster
   const { data: statusData, isLoading: isStatusLoading } = useQuery({
     queryKey: authService.AUTH_STATUS_QUERY_KEY,
-    // Con `signal`, cancelarla corta la petición: si no, su respuesta tardía todavía puede borrar la cookie recién puesta (hz:18da2479:D4).
-    queryFn: ({ signal }) => authService.getAuthStatus({ signal }),
+    queryFn: () => authService.getAuthStatus(),
     staleTime: 1 * 60 * 1000, // 1 minute - faster sync for KYC/status changes
     retry: false,
     // /auth/entrar canjea un boleto y pone cookies nuevas: ahí el proveedor NUNCA consulta /status (ni al
@@ -508,8 +507,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   // --- MUTACIONES ---
   const finishSignIn = async (data?: { pendingInvitations?: authService.PendingInvitation[]; businessCreated?: boolean }): Promise<boolean> => {
-    // Una revisión de la sesión que empezó antes de entrar (al volver a la pestaña, por ejemplo) contestaría que no hay (hz:18da2479:D4).
-    await queryClient.cancelQueries({ queryKey: ['status'], exact: true })
+    // If status started while checking the inbox, its response can predate the cookie from verification.
+    if (data?.businessCreated !== undefined) await queryClient.cancelQueries({ queryKey: ['status'], exact: true })
     console.log('[AUTH] ✅ Login successful - showing toast')
 
     // Enterprise pattern: Handle users with no active venues but pending invitations
