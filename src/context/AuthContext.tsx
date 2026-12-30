@@ -131,7 +131,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   // staleTime reduced from 5min to 1min to ensure KYC status changes reflect faster
   const { data: statusData, isLoading: isStatusLoading } = useQuery({
     queryKey: authService.AUTH_STATUS_QUERY_KEY,
-    queryFn: () => authService.getAuthStatus(),
+    // Con `signal`, cancelarla corta la petición: si no, su respuesta tardía todavía puede borrar la cookie recién puesta (hz:18da2479:D4).
+    queryFn: ({ signal }) => authService.getAuthStatus({ signal }),
     staleTime: 1 * 60 * 1000, // 1 minute - faster sync for KYC/status changes
     retry: false,
     // /auth/entrar canjea un boleto y pone cookies nuevas: ahí el proveedor NUNCA consulta /status (ni al
@@ -658,7 +659,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         ...(new URLSearchParams(location.search).get('returnTo') === '/support/whatsapp' ? { purpose: 'support-whatsapp' as const } : {}),
       }),
     onSuccess: async data => {
-      if (!(await finishSignIn(data))) setLoginError(t('login.sessionError'))
+      // La contraseña ya pasó: si falla lo que sigue, no se le dice que está mal.
+      if (!(await finishSignIn(data).catch(() => false))) setLoginError(t('login.sessionError'))
     },
     onError: (error: any, variables) => {
       // FAANG Pattern: Detect network errors first (server down, no internet)

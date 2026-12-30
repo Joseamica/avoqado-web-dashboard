@@ -11,7 +11,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const h = vi.hoisted(() => ({ getAuthStatus: vi.fn(), login: vi.fn() }))
 vi.mock('@/services/auth.service', async () => ({
   ...(await vi.importActual<object>('@/services/auth.service')),
-  getAuthStatus: () => h.getAuthStatus(),
+  getAuthStatus: (o?: object) => h.getAuthStatus(o),
   login: () => h.login(),
 }))
 vi.mock('@/lib/posthog', () => ({ track: vi.fn(), identifyUser: vi.fn(), resetUser: vi.fn() }))
@@ -269,10 +269,24 @@ describe('al mandar la contraseña (hz:18da2479:D4)', () => {
     let vieja!: (r: object) => void
     h.getAuthStatus.mockReturnValueOnce(new Promise(r => (vieja = r))).mockResolvedValue(sesion({ venues: [CENTRO] }))
     void app.cliente.refetchQueries({ queryKey: ['status'] }).catch(() => {})
+    const { signal } = h.getAuthStatus.mock.lastCall![0]
+    expect(signal.aborted).toBe(false)
     entra({})
     await reposa()
+    expect(signal.aborted).toBe(true) // cortada: su respuesta ya no puede borrar la cookie nueva
     vieja(ANONIMA)
     await llegaA(app, '/venues/centro/home')
+  })
+
+  it('si la contraseña pasó y falla lo que sigue, no dice que está mal', async () => {
+    h.getAuthStatus.mockResolvedValue(ANONIMA)
+    h.login.mockReset().mockImplementation(async () => {
+      h.getAuthStatus.mockRejectedValue({ response: { status: 502, data: {} } })
+      return {}
+    })
+    pintar('/login')
+    await userEvent.click(await screen.findByText('ENTRAR'))
+    await screen.findByText('login.sessionError')
   })
 
   it('si entró pero el navegador no guardó la sesión, lo dice', async () => {

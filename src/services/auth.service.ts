@@ -123,7 +123,7 @@ export const logout = async (allDevices = false): Promise<{ success?: boolean; a
 
 export const AUTH_STATUS_QUERY_KEY = ['status'] as const
 
-export const getAuthStatus = async (opciones?: { timeout?: number }): Promise<AuthStatusResponse> => {
+export const getAuthStatus = async (opciones?: { timeout?: number; signal?: AbortSignal }): Promise<AuthStatusResponse> => {
   const response = await api.get<AuthStatusResponse>('/api/v1/dashboard/auth/status', opciones)
   return separarSinPanel(response.data)
 }
