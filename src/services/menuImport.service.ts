@@ -642,8 +642,8 @@ export async function importMenu(
   venueId: string,
   categories: ParsedCategory[],
   mode: 'merge' | 'replace' = 'merge',
-  /** Los precios de modificadores que la persona ya vio y aceptó; vacío = todavía no se ha preguntado. Sin ellos el SERVIDOR no pregunta. */
-  modifierPrices?: Array<{ id: string; from: number; to: number; products: number }>,
+  /** La marca de la lista de precios que la persona ya vio y aceptó, como la mandó el SERVIDOR; '' = ninguna. Sin ella no pregunta. */
+  modifierPricesSeen?: string,
 ): Promise<ImportResult> {
   // Preserve the original Axios envelope. Callers need its stable code and
   // bounded per-row details to explain catalog governance failures; wrapping
@@ -651,7 +651,7 @@ export async function importMenu(
   const response = await api.post(`/api/v1/dashboard/venues/${venueId}/menu/import`, {
     mode,
     categories,
-    modifierPrices,
+    modifierPricesSeen,
   })
 
   return response.data

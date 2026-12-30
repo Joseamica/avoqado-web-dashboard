@@ -130,8 +130,8 @@ function PreciosPorConfirmar({ precios, deNuevo }: { precios: PrecioPorConfirmar
       <Alert data-tour="menu-import-price-changes">
         <AlertTriangle className="h-4 w-4" />
         <AlertDescription className="space-y-2">
-          <p className="font-medium">{t('preview.precios', { count: precios.length })}</p>
-          {deNuevo && <p>{t('preview.preciosDeNuevo')}</p>}
+          {precios.length > 0 && <p className="font-medium">{t('preview.precios', { count: precios.length })}</p>}
+          {deNuevo && <p>{t(precios.length ? 'preview.preciosDeNuevo' : 'preview.preciosNinguno')}</p>}
           <ul className="max-h-60 space-y-1 overflow-y-auto text-sm">
             {precios.map(p => (
               <li key={p.id}>
@@ -142,7 +142,7 @@ function PreciosPorConfirmar({ precios, deNuevo }: { precios: PrecioPorConfirmar
               </li>
             ))}
           </ul>
-          <p className="text-muted-foreground">{t('preview.preciosDetalle')}</p>
+          {precios.length > 0 && <p className="text-muted-foreground">{t('preview.preciosDetalle')}</p>}
         </AlertDescription>
       </Alert>
     </div>
@@ -196,7 +196,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
   const [conExistencias, setConExistencias] = useState(false)
 
   // Los precios de modificadores que el SERVIDOR pide revisar antes de guardar; `veces`: cuántas ha preguntado por este archivo.
-  const [porConfirmar, setPorConfirmar] = useState<{ precios: PrecioPorConfirmar[]; veces: number } | null>(null)
+  const [porConfirmar, setPorConfirmar] = useState<{ precios: PrecioPorConfirmar[]; vista: string; veces: number } | null>(null)
   // La pregunta sale en el mismo botón que se acaba de tocar: un segundo apagado, o el toque de más la acepta sin que nadie la lea.
   const [recienPregunto, setRecienPregunto] = useState(false)
 
@@ -372,8 +372,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
     setIsImporting(true)
 
     try {
-      const vistos = (porConfirmar?.precios ?? []).map(p => ({ id: p.id, from: p.precio, to: p.precioDelArchivo, products: p.productos }))
-      const result = await importMenu(venueId, parsedData, importMode, importMode === 'merge' ? vistos : undefined)
+      const result = await importMenu(venueId, parsedData, importMode, importMode === 'merge' ? (porConfirmar?.vista ?? '') : undefined)
 
       if (result.success) {
         toast({
@@ -408,7 +407,8 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
     } catch (error: any) {
       const respuesta = error?.response?.data
       if (respuesta?.code === 'MENU_IMPORT_PRICES_TO_CONFIRM') {
-        setPorConfirmar(antes => ({ precios: respuesta.details.precios, veces: (antes?.veces ?? 0) + 1 }))
+        const { precios, vista } = respuesta.details
+        setPorConfirmar(antes => ({ precios, vista, veces: (antes?.veces ?? 0) + 1 }))
         setRecienPregunto(true)
         setTimeout(() => setRecienPregunto(false), 1000)
         return
@@ -859,7 +859,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
                   {isImporting && <Loader2 className="h-4 w-4 animate-spin" />}
                   {isImporting
                     ? t('actions.importing')
-                    : porConfirmar
+                    : porConfirmar?.precios.length
                       ? t('actions.importPrecios', { count: porConfirmar.precios.length })
                       : t('actions.import')}
                 </Button>

@@ -91,7 +91,8 @@
     "precios_one": "Cambia el precio de {{count}} modificador que ya tienes",
     "precios_other": "Cambian los precios de {{count}} modificadores que ya tienes",
     "preciosDetalle": "Todavía no se guardó nada. Al importar, se cobra el precio nuevo en todos los productos que usan ese grupo, también en los que no vienen en tu archivo.",
-    "preciosDeNuevo": "Algo cambió en tu menú mientras revisabas. Ésta es la lista de ahora; todavía no se guardó nada.",
+    "preciosDeNuevo": "Mientras revisabas, alguien cambió un precio o qué productos usan estos modificadores. Ésta es la lista de ahora; todavía no se guardó nada.",
+    "preciosNinguno": "Mientras revisabas, alguien cambió tu menú: tu archivo ya no le cambia el precio a ningún modificador que ya tienes. Todavía no se guardó nada.",
     "precio_one": "{{precio}} → {{precioDelArchivo}} · lo usa {{count}} producto",
     "precio_other": "{{precio}} → {{precioDelArchivo}} · lo usan {{count}} productos",
     "noData": "No hay datos para previsualizar. Sube primero un archivo CSV."
