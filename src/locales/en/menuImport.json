@@ -154,7 +154,7 @@
     "validationError": "CSV validation failed",
     "uploadError": "Failed to upload menu",
     "sinConfirmar": "The menu for {{sucursal}} wasn't imported",
-    "sinConfirmarDetalle": "The prices of your modifiers still had to be confirmed. Nothing was saved: import the file again and review the list.",
+    "sinConfirmarDetalle": "The prices of your modifiers have to be reviewed before saving. Nothing was saved: import the file again.",
     "emptyFile": "CSV file is empty",
     "invalidFormat": "Invalid CSV format",
     "familyRowsRejected": "Some family rows can't be imported; fix them and try again. The menu was not replaced.",

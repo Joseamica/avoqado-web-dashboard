@@ -158,7 +158,7 @@
     "validationError": "Falló la validación del CSV",
     "uploadError": "Error al subir el menú",
     "sinConfirmar": "No se importó el menú de {{sucursal}}",
-    "sinConfirmarDetalle": "Faltó confirmar los precios de tus modificadores. No se guardó nada: vuelve a importar el archivo y revisa la lista.",
+    "sinConfirmarDetalle": "Antes de guardar hay que revisar los precios de tus modificadores. No se guardó nada: vuelve a importar el archivo.",
     "emptyFile": "El archivo CSV está vacío",
     "invalidFormat": "Formato de CSV inválido",
     "familyRowsRejected": "Algunas filas de familia no se pueden importar; corrígelas y vuelve a intentar. El menú no se reemplazó.",
