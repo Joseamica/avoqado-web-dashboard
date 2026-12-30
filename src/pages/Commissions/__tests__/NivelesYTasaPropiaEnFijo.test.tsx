@@ -356,6 +356,29 @@ describe('Niveles y tasa propia en un esquema de monto fijo (final-fijo-niveles)
       expect(tarjeta(/setup\.tiers\.title/)).toBeEnabled()
     })
 
+    it('🔴 al quitar el nivel que llegaba hasta la meta, el que queda no empieza en una meta que ya no se ve', () => {
+      const s = initialState()
+      const nivel = { name: 'x', minThreshold: 0, maxThreshold: null, minThresholdType: 'FIXED' as const, maxThresholdType: 'FIXED' as const, rate: 0.02 }
+      s.tiers = {
+        ...s.tiers,
+        enabled: true,
+        items: [
+          { ...nivel, level: 1, maxThresholdType: 'STAFF_GOAL' },
+          { ...nivel, level: 2, minThresholdType: 'STAFF_GOAL' },
+        ],
+      }
+      const dispatch = vi.fn()
+      render(<TiersCard state={s} dispatch={dispatch} />)
+      fireEvent.click(tarjeta(/setup\.tiers\.title/))
+      const quitar = [...screen.getByRole('dialog').querySelectorAll('button')].filter(b => b.querySelector('.lucide-trash-2, .lucide-trash2'))
+      expect(quitar).toHaveLength(2)
+      fireEvent.click(quitar[0])
+      expect(dispatch).toHaveBeenCalledWith({
+        type: 'SET_TIERS',
+        data: { items: [expect.objectContaining({ level: 2, minThresholdType: 'FIXED' })] },
+      })
+    })
+
     it('🔴 la tarjeta «Empleados» del panel no ofrece tasa propia en un fijo, y dice por qué', () => {
       const s = initialState()
       s.staff.overrides = [{ staffId: 's-ana', staffName: 'Ana Ruiz', customRate: 0.05, excluded: false }]

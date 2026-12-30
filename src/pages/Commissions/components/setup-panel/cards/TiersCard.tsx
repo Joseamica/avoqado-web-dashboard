@@ -59,10 +59,10 @@ export default function TiersCard({ state, dispatch }: TiersCardProps) {
 
   const removeTier = (index: number) => {
     if (state.tiers.items.length <= 1) return
-    dispatch({
-      type: 'SET_TIERS',
-      data: { items: state.tiers.items.filter((_, i) => i !== index) },
-    })
+    const items = state.tiers.items.filter((_, i) => i !== index)
+    // El que toma su lugar empieza como termina el de antes. Si no, el primero decía «desde $0» y se seguía pagando «desde la meta».
+    if (items[index]) items[index] = { ...items[index], minThresholdType: items[index - 1]?.maxThresholdType ?? 'FIXED' }
+    dispatch({ type: 'SET_TIERS', data: { items } })
   }
 
   const updateTier = (index: number, updates: Partial<TierItem>) => {
