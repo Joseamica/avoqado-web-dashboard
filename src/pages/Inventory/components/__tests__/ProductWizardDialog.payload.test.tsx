@@ -1587,6 +1587,47 @@ describe('ProductWizardDialog: ver sin permiso, nombre en blanco y cerrar con ca
       expect(cierra).not.toHaveBeenCalled()
     })
 
+    // Codex r1: la comparación usaba lo que viaja, y ahí unos minutos mal escritos ya no están; y sólo miraba el método a la vista.
+    it('🔴 unos minutos mal escritos también son algo escrito', async () => {
+      await abrir(receta)
+      change(document.getElementById('prepTime')!, '-5')
+      await cancelar()
+      expect(pregunta()).toBeInTheDocument()
+    })
+
+    const metodo = (cual: 'quantityTracking' | 'recipeBased') => userEvent.click(screen.getByRole('radio', { name: new RegExp(`wizard\\.step2\\.${cual}`) }))
+    it('🔴 una receta a medio armar pregunta aunque se regrese a cantidad', async () => {
+      await abrir(cantidad)
+      await metodo('recipeBased')
+      change(document.getElementById('notes')!, 'Moler fino')
+      await metodo('quantityTracking')
+      await cancelar()
+      expect(pregunta()).toBeInTheDocument()
+    })
+
+    it('🔴 y unas existencias escritas, aunque se regrese a receta', async () => {
+      await abrir(receta)
+      await metodo('quantityTracking')
+      change(screen.getByLabelText(/^wizard\.step3\.initialStock/), '12')
+      await metodo('recipeBased')
+      await cancelar()
+      expect(pregunta()).toBeInTheDocument()
+    })
+
+    it.each([
+      ['sin receta guardada', false],
+      ['con una receta guardada', true],
+    ])('ver la receta y regresar a cantidad sin escribir nada cierra directo: %s', async (_caso, guardada) => {
+      if (guardada) conReceta()
+      await abrir(cantidad)
+      await metodo('recipeBased')
+      if (guardada) await screen.findAllByText('Café molido', { selector: 'p' })
+      await metodo('quantityTracking')
+      await cancelar()
+      expect(pregunta()).not.toBeInTheDocument()
+      expect(cierra).toHaveBeenCalledWith(false)
+    })
+
     it('🔴 cambiar las notas de la receta pregunta', async () => {
       conReceta()
       await abrir(receta)
@@ -1647,6 +1688,14 @@ describe('ProductWizardDialog: ver sin permiso, nombre en blanco y cerrar con ca
       await userEvent.click(screen.getByRole('button', { name: 'common:close' }))
       expect(pregunta()).not.toBeInTheDocument()
       expect(cierra).toHaveBeenCalledWith(false)
+    })
+
+    it('🔴 los tiempos y las notas de la receta se ven sin tener que desplegarlos: el botón está apagado', async () => {
+      access.role = 'KITCHEN'
+      access.permisos = ['menu:read', 'inventory:read']
+      conReceta()
+      await ver(receta)
+      expect((await screen.findByDisplayValue('Caliente')).closest('[data-state]')).toHaveAttribute('data-state', 'open')
     })
 
     it('🔴 sin foto, el recuadro para subirla no responde', async () => {

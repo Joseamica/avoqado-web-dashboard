@@ -322,7 +322,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
   const cargado = useRef<Step1FormData | null>(null)
   const llevabaInventario = useRef(false) // al abrir: con el control prendido o con un método puesto
   // La receta que se enseñó: `campos`, para mandar sólo lo que cambió; `vista`, para que el SERVIDOR compruebe que siga siendo ésa.
-  const recetaLeida = useRef<{ campos?: RecetaComoViaja; vista: RecetaVista | null } | null>(null)
+  const recetaLeida = useRef<{ campos?: RecetaComoViaja; enPantalla?: string; vista: RecetaVista | null } | null>(null)
   const sesionGuardando = useRef<number | null>(null) // de qué apertura es el guardado en camino (ver pedirCerrar)
   const inventarioLeido = useRef<Step3SimpleStockFormData | null>(null) // lo que el formulario enseñó al abrir: tocar = distinto de esto
   // El método que se enseñó al abrir (`undefined` = no se pudo leer). Con el seguimiento apagado puede conservarlo (la app móvil lo deja
@@ -768,6 +768,8 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
     setPorConfirmarIva(null)
     setPorQuitarReceta(null)
     setConVariantes(false) // el asistente sigue montado al cerrarse: el siguiente alta arranca sin la casilla
+    setCategorySearch('') // igual: con lo buscado antes, el siguiente producto enseñaba otra categoría
+    setModifierGroupSearch('')
     reiniciarVenderEn() // igual: la siguiente apertura arranca con «Vender en» como está cada canal
     enviando.current = false
     setVariantes(VARIANTES_INICIALES)
@@ -906,6 +908,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
     step3RecipeForm.setValue('ingredients', ingredientesLeidos(lines))
     recetaLeida.current = {
       campos: recetaComoViaja(cleanRecipeDataForBackend(step3RecipeForm.getValues())),
+      enPantalla: conDatos(step3RecipeForm.getValues()),
       vista: {
         id,
         portionYield,
@@ -1399,6 +1402,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
     tocado(step3RecipeForm) ||
     variantes.filas.length > 0 ||
     variantes.conInventario ||
+    venderEn.cambio ||
     variantes.opciones.some(o => o.name.trim() !== '' || o.values.length > 0)
   // Al editar se compara con lo que la ventana enseñó al abrir, como al guardar. `dirtyFields` compara con el formulario vacío: volver a
   // escribir el mismo nombre contaría, y vaciar la descripción no.
@@ -1411,9 +1415,9 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
       distinto(comoViaja(step1Form.getValues()), comoViaja(cargado.current)) ||
       ivaCambio ||
       metodo !== (metodoLeido.current ?? null) ||
-      (metodo === 'QUANTITY' && distinto(step3SimpleForm.getValues(), inventarioLeido.current)) ||
-      (metodo === 'RECIPE' &&
-        distinto(recetaComoViaja(cleanRecipeDataForBackend(step3RecipeForm.getValues())), recetaLeida.current?.campos ?? { portionYield: 1, lines: [] }))
+      // Las dos, esté a la vista la que esté, y como están escritas: lo que viaja ya no trae unos minutos negativos (Codex r1).
+      distinto(step3SimpleForm.getValues(), inventarioLeido.current ?? step3SimpleForm.formState.defaultValues!) ||
+      conDatos(step3RecipeForm.getValues()) !== (recetaLeida.current?.enPantalla ?? conDatos(step3RecipeForm.formState.defaultValues!))
     )
   }
   const alDescartar = useRef<(() => void) | undefined>(undefined)
@@ -2243,7 +2247,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                                 </div>
 
                                 {/* Advanced Options - Collapsible */}
-                                <Collapsible open={advancedRecipeOpen} onOpenChange={setAdvancedRecipeOpen}>
+                                <Collapsible open={advancedRecipeOpen || soloVer} onOpenChange={setAdvancedRecipeOpen}>
                                   <CollapsibleTrigger asChild>
                                     <Button
                                       type="button"
