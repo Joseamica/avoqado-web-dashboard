@@ -182,7 +182,8 @@ describe('Google Calendar', () => {
 
 describe('Crear clase desde el calendario', () => {
   it.each([
-    [['inventory:update'], 'classSession.noClassAskManager', false],
+    [['menu:create'], 'classSession.noClassAskManager', false],
+    [['inventory:update'], 'classSession.noClassProducts', true],
     [[], 'classSession.noClassProducts', true],
   ])('🔴 sin %j y sin clases dadas de alta: sale «%s»; el botón para crearla: %s', async (sin, texto, boton) => {
     m.sin = sin
