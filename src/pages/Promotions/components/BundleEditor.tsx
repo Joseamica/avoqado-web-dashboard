@@ -2,7 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation } from '@tanstack/react-query'
 import { ImagePlus, Layers, Plus, Trash2 } from 'lucide-react'
 import { DateTime } from 'luxon'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Cropper from 'react-easy-crop'
 import { type FieldPath, type UseFormReturn, useFieldArray, useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
@@ -112,6 +112,8 @@ export function BundleEditor({ open, onClose, venueId, editPromotion, onSaved }:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, editPromotion?.id])
 
+  // Un doble clic mandaba dos altas: `isPending` apaga el botón un render tarde. Como D38 en las pantallas hermanas (hz:0555ee15:D38).
+  const enVuelo = useRef(false)
   const saveMutation = useMutation({
     mutationFn: (payload: UpsertPromotionRequest) =>
       editPromotion
@@ -129,6 +131,9 @@ export function BundleEditor({ open, onClose, venueId, editPromotion, onSaved }:
         description: errors?.join(' '),
         variant: 'destructive',
       })
+    },
+    onSettled: () => {
+      enVuelo.current = false
     },
   })
 
@@ -164,6 +169,8 @@ export function BundleEditor({ open, onClose, venueId, editPromotion, onSaved }:
       validFrom: values.validFrom ? DateTime.fromISO(values.validFrom, { zone: venueTz }).startOf('day').toUTC().toISO() : null,
       validUntil: values.validUntil ? DateTime.fromISO(values.validUntil, { zone: venueTz }).endOf('day').toUTC().toISO() : null,
     }
+    if (enVuelo.current) return
+    enVuelo.current = true
     saveMutation.mutate(payload)
   })
 

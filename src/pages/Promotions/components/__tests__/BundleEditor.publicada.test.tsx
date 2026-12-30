@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k, i18n: { language: 'es' } }) }))
 vi.mock('@/components/ui/select', () => import('@/test/nativeSelectShim'))
@@ -41,6 +41,8 @@ const editar = (status: Promotion['status']) =>
     </QueryClientProvider>,
   )
 
+beforeEach(() => vi.clearAllMocks())
+
 it('un borrador se guarda como borrador', () => {
   editar('DRAFT')
   expect(screen.getByRole('button', { name: 'bundles.form.save' })).toBeInTheDocument()
@@ -62,4 +64,18 @@ it('🔴 una publicada dice que el cambio sale a la caja, y si no se puede guard
       variant: 'destructive',
     }),
   )
+})
+
+it('🔴 un doble clic guarda una sola vez, y después se puede volver a guardar', async () => {
+  guardar.mockResolvedValue({})
+  editar('DRAFT')
+  const boton = screen.getByRole('button', { name: 'bundles.form.save' })
+  await act(async () => {
+    boton.click()
+    boton.click()
+  })
+  expect(guardar).toHaveBeenCalledTimes(1)
+  await waitFor(() => expect(boton).toBeEnabled())
+  await act(async () => boton.click())
+  expect(guardar).toHaveBeenCalledTimes(2)
 })
