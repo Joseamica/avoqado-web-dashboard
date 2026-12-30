@@ -8,7 +8,8 @@ import type { UserAccess } from '@/services/access.service'
  * «$0.00» donde el SERVIDOR mandó un costo vacío, y perder lo que la persona iba tecleando.
  *  · Al QUITARLO, el permiso se corrige antes de entregar la respuesta y las pantallas dejan de pintarlo. Lo ya guardado no se toca: es lo que
  *    la persona vio cuando sí podía.
- *  · Al DARLO (`antesDeEnsenarCostos`), primero se vuelve a leer lo guardado, que venía vacío, y después se enseña.
+ *  · Al DARLO (`sinEnsenarlosAMedias`) no se enseñan sobre lo que ya estaba abierto: se ofrece recargar. Releer lo abierto y enseñarlo después
+ *    dejó tres huecos en una ronda (Codex panel r3 #1 a #3).
  */
 const REVISAR_EN = 5_000
 
@@ -37,17 +38,11 @@ export function vigilarCostos(qc: QueryClient) {
   return () => api.interceptors.response.eject(interceptor)
 }
 
-/** El permiso recién leído, ya con los costos de esa sucursal al día si se los acaban de dar. Va dentro de la lectura del permiso. */
-export async function antesDeEnsenarCostos(qc: QueryClient, venueId: string, leido: UserAccess): Promise<UserAccess> {
-  if (leido.costosOcultos || !qc.getQueryData<UserAccess>(accessQueryKey(venueId))?.costosOcultos) return leido
-  // Sólo lo de esta sucursal: ni la sesión ni otra tienda (Codex panel r2 #4 y #5). Las llaves de `user-access` son de permisos.
-  const suyas = (q: { queryHash: string; queryKey: readonly unknown[] }) =>
-    q.queryHash.includes(venueId) && q.queryKey[0] !== accessQueryKey(null)[0]
-  qc.removeQueries({ predicate: suyas, type: 'inactive' })
-  await qc.invalidateQueries({ predicate: suyas })
-  // Si algo no se pudo releer sigue vacío: se quedan ocultos hasta la siguiente lectura del permiso.
-  const vacias = qc
-    .getQueryCache()
-    .findAll({ type: 'active', predicate: q => suyas(q) && q.state.data !== undefined && q.state.isInvalidated })
-  return vacias.length ? { ...leido, costosOcultos: true } : leido
-}
+/**
+ * El permiso recién leído. Si aquí estaban ocultos y ya los puede ver, siguen ocultos hasta que recargue: lo abierto trae los costos vacíos, a
+ * veces copiado dentro de una ventana, y se pintaría «$0.00». Lo ofrece `AvisoDeCostos`.
+ */
+export const sinEnsenarlosAMedias = (qc: QueryClient, venueId: string, leido: UserAccess): UserAccess =>
+  !leido.costosOcultos && qc.getQueryData<UserAccess>(accessQueryKey(venueId))?.costosOcultos
+    ? { ...leido, costosOcultos: true, costosAlRecargar: true }
+    : leido

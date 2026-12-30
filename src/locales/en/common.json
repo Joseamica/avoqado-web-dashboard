@@ -818,5 +818,9 @@
     "title": "This location's time zone changed",
     "description": "Reload the page so the whole dashboard uses it. If you are entering something, save it first.",
     "reload": "Reload"
+  },
+  "costsGranted": {
+    "title": "You can now see costs",
+    "description": "Reload the page to see them. If you are entering something, save it first."
   }
 }

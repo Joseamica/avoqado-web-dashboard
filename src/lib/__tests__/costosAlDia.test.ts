@@ -2,7 +2,7 @@ import { QueryClient, QueryObserver } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import api from '@/api'
 import { accessQueryKey } from '@/hooks/access-query-key'
-import { antesDeEnsenarCostos, vigilarCostos } from '../costosAlDia'
+import { sinEnsenarlosAMedias, vigilarCostos } from '../costosAlDia'
 
 // hz:e255fb63:D1 (Codex panel r1) · El dueño quita «Ver costos» mientras el gerente tiene el panel abierto.
 let qc: QueryClient
@@ -76,69 +76,27 @@ it('🔴 al quitarlo, lo que la persona ya había visto se queda como estaba, y 
   vi.useRealTimers()
 })
 
-describe('al darlo, primero se relee y después se enseña', () => {
+describe('al darlo, se enseñan al recargar', () => {
   const VE = { role: 'MANAGER' } as never
   const NO_VE = { role: 'MANAGER', costosOcultos: true } as never
-  const abrir = async (queryKey: unknown[], queryFn: () => Promise<unknown>) => {
-    const o = new QueryObserver(qc, { queryKey, queryFn, staleTime: Infinity })
-    const soltar = o.subscribe(() => {})
-    await expect.poll(() => o.getCurrentResult().data).toBeDefined()
-    return { o, soltar }
-  }
+  const AL_RECARGAR = { role: 'MANAGER', costosOcultos: true, costosAlRecargar: true }
 
-  it('🔴 lo abierto conserva lo suyo mientras llega, y sólo entonces se contesta que ya puede (r2 #5)', async () => {
-    let pedidos = 0
-    const vistos: unknown[] = []
-    const { o, soltar } = await abrir(['ordenes', { venueId: 'v1' }], async () => ({ costo: ++pedidos === 1 ? null : 5 }))
-    const dejarDeVer = o.subscribe(r => vistos.push(r.data))
-    qc.setQueryData(['reporte', 'v1'], { cost: null })
+  it('🔴 lo abierto no se toca ni se vuelve a pedir: ni «$0.00» copiado en una ventana, ni un importe que no se pudo releer (panel r3 #1 a #3)', () => {
+    qc.setQueryData(['ordenes', 'v1'], { total: null })
     qc.setQueryData(accessQueryKey('v1'), NO_VE)
-    expect(await antesDeEnsenarCostos(qc, 'v1', VE)).toEqual(VE)
-    expect(o.getCurrentResult().data).toEqual({ costo: 5 })
-    expect(vistos).not.toContain(undefined) // nunca se quedó sin datos: la pantalla no se desmonta con lo tecleado
-    expect(qc.getQueryData(['reporte', 'v1'])).toBeUndefined() // lo cerrado se vuelve a pedir al abrirlo
-    dejarDeVer()
-    soltar()
+    expect(sinEnsenarlosAMedias(qc, 'v1', VE)).toEqual(AL_RECARGAR)
+    expect(qc.getQueryState(['ordenes', 'v1'])).toMatchObject({ data: { total: null }, isInvalidated: false })
+    // La siguiente lectura dice lo mismo; si se lo vuelven a quitar, ya no se ofrece.
+    qc.setQueryData(accessQueryKey('v1'), AL_RECARGAR)
+    expect(sinEnsenarlosAMedias(qc, 'v1', VE)).toEqual(AL_RECARGAR)
+    expect(sinEnsenarlosAMedias(qc, 'v1', NO_VE)).toBe(NO_VE)
   })
 
-  it('🔴 no toca la sesión, otra sucursal ni lo que cuelga de los permisos (r2 #4 y #5)', async () => {
-    let sesion = 0
-    const { soltar } = await abrir(['status'], async () => ++sesion)
-    qc.setQueryData(['reporte', 'v2'], 1)
-    qc.setQueryData([...accessQueryKey('v1'), 'recomendacion'], 1)
-    qc.setQueryData(accessQueryKey('v1'), NO_VE)
-    await antesDeEnsenarCostos(qc, 'v1', VE)
-    expect(sesion).toBe(1)
-    expect(qc.getQueryData(['reporte', 'v2'])).toBe(1)
-    expect(qc.getQueryData([...accessQueryKey('v1'), 'recomendacion'])).toBe(1)
-    soltar()
-  })
-
-  it('🔴 si algo no se pudo releer, siguen ocultos: nadie pinta «$0.00»', async () => {
-    let pedidos = 0
-    const { soltar } = await abrir(['ordenes', 'v1'], async () => {
-      if (++pedidos > 1) throw new Error('sin red')
-      return { costo: null }
-    })
-    qc.setQueryData(accessQueryKey('v1'), NO_VE)
-    expect(await antesDeEnsenarCostos(qc, 'v1', VE)).toEqual(NO_VE)
-    soltar()
-  })
-
-  it('sin cambio de permiso no relee nada', async () => {
-    let pedidos = 0
-    const { soltar } = await abrir(['ordenes', 'v1'], async () => ++pedidos)
-    for (const [antes, leido] of [
-      [VE, VE],
-      [NO_VE, NO_VE],
-      [VE, NO_VE],
-      [undefined, VE],
-    ] as never[][]) {
-      qc.removeQueries({ queryKey: accessQueryKey('v1') })
-      if (antes) qc.setQueryData(accessQueryKey('v1'), antes)
-      expect(await antesDeEnsenarCostos(qc, 'v1', leido)).toBe(leido)
-    }
-    expect(pedidos).toBe(1)
-    soltar()
+  it('al abrir el panel, o sin cambio, el permiso queda como llegó', () => {
+    expect(sinEnsenarlosAMedias(qc, 'v1', VE)).toBe(VE)
+    qc.setQueryData(accessQueryKey('v2'), NO_VE)
+    qc.setQueryData(accessQueryKey('v1'), VE)
+    expect(sinEnsenarlosAMedias(qc, 'v1', VE)).toBe(VE)
+    expect(sinEnsenarlosAMedias(qc, 'v1', NO_VE)).toBe(NO_VE)
   })
 })

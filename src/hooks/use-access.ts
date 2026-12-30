@@ -31,7 +31,7 @@ import { useCurrentVenue } from './use-current-venue'
 import accessService, { UserAccess, FeatureAccessResult } from '@/services/access.service'
 import type { StaffRole } from '@/types'
 
-import { antesDeEnsenarCostos } from '@/lib/costosAlDia'
+import { sinEnsenarlosAMedias } from '@/lib/costosAlDia'
 import { accessQueryKey } from './access-query-key'
 
 export { accessQueryKey }
@@ -120,7 +120,7 @@ export function useAccess(): UseAccessReturn {
     error,
   } = useQuery({
     queryKey: accessQueryKey(venueId),
-    queryFn: async () => antesDeEnsenarCostos(queryClient, venueId!, await accessService.getAccess(venueId!)),
+    queryFn: async () => sinEnsenarlosAMedias(queryClient, venueId!, await accessService.getAccess(venueId!)),
     enabled: !!venueId,
     staleTime: 5 * 60 * 1000, // 5 minutes - permissions don't change often
     gcTime: 30 * 60 * 1000, // 30 minutes cache
