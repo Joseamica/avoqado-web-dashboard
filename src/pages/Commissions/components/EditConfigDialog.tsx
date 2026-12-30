@@ -498,8 +498,14 @@ export default function EditConfigDialog({ open, onOpenChange, config }: EditCon
                 checked={data.useGoalAsTier}
                 disabled={isRateLocked}
                 onCheckedChange={checked => {
-                  updateData({ useGoalAsTier: checked })
-                  if (checked) updateData({ tiersEnabled: false })
+                  if (checked && data.tiersEnabled) {
+                    toast({
+                      title: t('wizard.advanced.mutualExclusive.goalTierEnabled'),
+                      description: t('wizard.advanced.mutualExclusive.tiersDisabled'),
+                    })
+                  }
+                  // Al apagarla regresan los niveles que ya tenía: aquí no hay otro botón para prenderlos y se guardaba sin ellos.
+                  updateData({ useGoalAsTier: checked, tiersEnabled: !checked && configToWizardData(config).tiersEnabled })
                 }}
               />
             </div>

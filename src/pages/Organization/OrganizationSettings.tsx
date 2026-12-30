@@ -1,4 +1,5 @@
 import { AvisoDeCarga, BotonReintentar } from '@/components/AvisoDeCarga'
+import { SummaryQueryBoundary } from '@/components/SummaryQueryBoundary'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
 import { TpvSettingsFields } from '@/components/tpv/TpvSettingsFields'
@@ -9,13 +10,16 @@ import { GlassCard } from '@/components/ui/glass-card'
 import { Input } from '@/components/ui/input'
 import { Separator } from '@/components/ui/separator'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
-import { useAuth } from '@/context/AuthContext'
+import { Skeleton } from '@/components/ui/skeleton'
+import { AuthContext, useAuth } from '@/context/AuthContext'
+import { useAccess } from '@/hooks/use-access'
 import { useToast } from '@/hooks/use-toast'
 import { isOrganizationOwner } from '@/lib/permissions/organizationOwner'
 import { mensajeDelServidor4xx } from '@/utils/apiError'
 import { useOrgTpvDefaults, useOrgTpvStats, useUpsertOrgTpvDefaults } from '@/hooks/useStoresAnalysis'
 import { getOrganization, updateOrganization, type OrganizationInfo } from '@/services/organization.service'
 import type { TpvSettings } from '@/services/tpv-settings.service'
+import type { Venue } from '@/types'
 import { ORG_DEFAULT_TPV_SETTINGS } from './orgTpvDefaults'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -320,8 +324,7 @@ const OrganizationSettings: React.FC = () => {
 
         {/* ── Commissions Tab ────────────────────────────────────────── */}
         <TabsContent value="commissions" className="mt-6 space-y-6">
-          <OrgCommissionConfigSection />
-          <OrgPayoutConfigSection />
+          <ComisionesDeLaOrg orgId={orgId!} />
         </TabsContent>
       </Tabs>
     </div>
@@ -332,17 +335,57 @@ const OrganizationSettings: React.FC = () => {
 // ORG TPV CONFIG SECTION
 // =============================================================================
 
+/** La dirección de esta página no trae sucursal: con cuál de ESTA organización se le pregunta al servidor. */
+function useSedeDeLaOrg(orgId: string) {
+  const { user, activeVenue, allVenues } = useAuth()
+  return useMemo(() => {
+    if (activeVenue?.organizationId === orgId) return activeVenue
+    return ([...(user?.venues ?? []), ...(allVenues ?? [])].find(v => v.organizationId === orgId) as Venue | undefined) ?? null
+  }, [activeVenue, allVenues, orgId, user?.venues])
+}
+
+/**
+ * Las secciones de comisiones preguntan por «la sucursal activa». Aquí es siempre una de ESTA organización: al recargar no hay ninguna (salían
+ * vacías) y la que quedó activa puede ser de otra (enseñaban y guardaban las comisiones de ésa). hz:99f43982:D1
+ */
+function ComisionesDeLaOrg({ orgId }: { orgId: string }) {
+  const auth = useAuth()
+  const activeVenue = useSedeDeLaOrg(orgId)
+  return (
+    <AuthContext.Provider value={{ ...auth, activeVenue }}>
+      <SeccionesDeComisiones />
+    </AuthContext.Provider>
+  )
+}
+
+function SeccionesDeComisiones() {
+  const { t } = useTranslation()
+  const { access, can, isLoading, refresh } = useAccess()
+  if (isLoading) return <Skeleton className="h-40 w-full rounded-2xl" />
+  if (!access) {
+    return (
+      <SummaryQueryBoundary isError message={t('common:loadFailure.empty')} retryLabel={t('common:retry')} onRetry={refresh}>
+        {null}
+      </SummaryQueryBoundary>
+    )
+  }
+  if (!can('commissions:org-manage')) {
+    return <p className="text-sm text-muted-foreground">{t('common:routeProtection.noPermissionSection')}</p>
+  }
+  return (
+    <>
+      <OrgCommissionConfigSection />
+      <OrgPayoutConfigSection />
+    </>
+  )
+}
+
 export function OrgTpvConfigSection({ orgId }: { orgId: string }) {
   const { t } = useTranslation('organization')
   const { t: tTpv } = useTranslation('tpv')
   const { toast } = useToast()
-  const { user, activeVenue } = useAuth()
-
-  // Org settings page has no venue in URL — find any venue from this org to proxy API calls
-  const venueId = useMemo(() => {
-    if (activeVenue?.organizationId === orgId) return activeVenue.id
-    return user?.venues?.find(v => v.organizationId === orgId)?.id ?? null
-  }, [activeVenue, orgId, user?.venues])
+  const { user } = useAuth()
+  const venueId = useSedeDeLaOrg(orgId)?.id ?? null
 
   const orgDefaultsQuery = useOrgTpvDefaults({ venueId })
   const { data: orgDefaults, isLoading, isSuccess } = orgDefaultsQuery

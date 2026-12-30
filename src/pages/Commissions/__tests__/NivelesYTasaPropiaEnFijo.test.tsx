@@ -30,10 +30,11 @@ const m = vi.hoisted(() => ({
   crearAlta: vi.fn(async (_venueId: string, _input: unknown) => ({ id: 'c-panel' })),
   crearNiveles: vi.fn(async (_venueId: string, _configId: string, _niveles: unknown) => []),
   guardarExcepcion: vi.fn(async (_input: unknown) => ({})),
+  toast: vi.fn(),
   estadoDelPanel: null as null | CommissionSetupState,
 }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k, i18n: { language: 'es' } }) }))
-vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: m.toast }) }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', fullBasePath: '/venues/x' }) }))
 vi.mock('@/hooks/use-role-config', () => {
   const activeRoles = [{ role: 'WAITER' }, { role: 'CASHIER' }, { role: 'MANAGER' }]
@@ -158,6 +159,33 @@ describe('Niveles y tasa propia en un esquema de monto fijo (final-fijo-niveles)
       expect(m.crear.mock.calls[0][0]).toMatchObject({ calcType: 'FIXED', defaultRate: 10, useGoalAsTier: false, goalBonusRate: null })
     })
 
+    it('🔴 «Meta como escalón» y «Comisión por niveles» no quedan prendidas a la vez, y se dice cuál se apagó (hz:99f43982:D1)', async () => {
+      const ref = montar()
+      abrirAvanzado()
+      const [meta, niveles] = ['wizard.step2.goalTier', 'wizard.advanced.tiers.title'].map(x => within(bloque(x)).getByRole('switch'))
+      fireEvent.click(meta)
+      expect(m.toast).not.toHaveBeenCalled()
+      fireEvent.click(niveles)
+      expect(m.toast).toHaveBeenLastCalledWith({
+        title: 'wizard.advanced.mutualExclusive.tiersEnabled',
+        description: 'wizard.advanced.mutualExclusive.goalTierDisabled',
+      })
+      expect([meta, niveles].map(x => x.getAttribute('aria-checked'))).toEqual(['false', 'true'])
+      fireEvent.click(meta)
+      expect(m.toast).toHaveBeenLastCalledWith({
+        title: 'wizard.advanced.mutualExclusive.goalTierEnabled',
+        description: 'wizard.advanced.mutualExclusive.tiersDisabled',
+      })
+      expect([meta, niveles].map(x => x.getAttribute('aria-checked'))).toEqual(['true', 'false'])
+      fireEvent.click(niveles)
+      await act(async () => {
+        await ref.current!.submit()
+      })
+      const cuerpo = m.crear.mock.calls[0][0] as { tiers: unknown[] }
+      expect(cuerpo).toMatchObject({ calcType: 'TIERED', useGoalAsTier: false, goalBonusRate: null })
+      expect(cuerpo.tiers).toHaveLength(3)
+    })
+
     it('🔴 con porcentaje, los niveles viajan DENTRO del esquema TIERED, en una sola llamada (ft-graves, D-NIVELES)', async () => {
       const ref = montar()
       abrirAvanzado()
@@ -224,6 +252,22 @@ describe('Niveles y tasa propia en un esquema de monto fijo (final-fijo-niveles)
     it('🔴 un porcentaje con meta como nivel que pasa a «Monto fijo» se guarda FIXED y sin meta como nivel', async () => {
       const data = await guardar({ ...base, calcType: 'TIERED', useGoalAsTier: true, goalBonusRate: 0.06 }, true)
       expect(data).toMatchObject({ calcType: 'FIXED', defaultRate: 10, useGoalAsTier: false, goalBonusRate: null })
+    })
+
+    it('🔴 prender «Meta como escalón» dice que apaga los niveles; al arrepentirse, el esquema los conserva (hz:99f43982:D1)', async () => {
+      const config = { ...base, name: 'Esquema', calcType: 'TIERED', tiers: NIVELES } as unknown as CommissionConfig
+      render(<EditConfigDialog open onOpenChange={() => {}} config={config} />, { wrapper: envolver })
+      const meta = within(bloque('wizard.step2.goalTier')).getByRole('switch')
+      fireEvent.click(meta)
+      expect(m.toast).toHaveBeenLastCalledWith({
+        title: 'wizard.advanced.mutualExclusive.goalTierEnabled',
+        description: 'wizard.advanced.mutualExclusive.tiersDisabled',
+      })
+      fireEvent.click(meta)
+      fireEvent.change(screen.getByLabelText('config.name'), { target: { value: 'Niveles' } })
+      fireEvent.click(screen.getByRole('button', { name: 'actions.save' }))
+      await waitFor(() => expect(m.editar).toHaveBeenCalled())
+      expect((m.editar.mock.calls[0][0] as { data: Record<string, unknown> }).data).toEqual({ name: 'Niveles' })
     })
 
     it('control: un esquema por niveles que se queda en porcentaje sigue TIERED (no se manda ningún cambio de tipo)', async () => {
