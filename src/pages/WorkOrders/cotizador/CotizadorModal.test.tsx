@@ -791,6 +791,20 @@ describe('Cotizador · abrir', () => {
     expect(alta().customerId).toBe('c1')
   })
 
+  it.each(['elegirlo de la lista', 'darlo de alta'])('después de %s, «Nuevo cliente» empieza en blanco', async como => {
+    clientes.createCustomer.mockResolvedValueOnce({ customer: { ...CLIENTE, id: 'c3' } })
+    await abrir()
+    fireEvent.click(await screen.findByRole('button', { name: 'Nuevo cliente' }))
+    escribir(screen.getByLabelText('Nombre (opcional)'), 'Persona Nueva')
+    escribir(screen.getByLabelText('Correo'), 'nueva@example.test')
+    escribir(screen.getByLabelText('Teléfono'), '5500000009')
+    if (como === 'darlo de alta') tocar('Guardar cliente')
+    else await elegirCliente()
+    fireEvent.click(await screen.findByRole('button', { name: 'Cambiar cliente' }))
+    tocar('Nuevo cliente')
+    for (const campo of ['Nombre (opcional)', 'Correo', 'Teléfono']) expect(screen.getByLabelText(campo), campo).toHaveValue('')
+  })
+
   describe('con un cliente nuevo a medio escribir', () => {
     const FALTA = 'Falta guardar al cliente nuevo. Toca «Guardar cliente» o «Cancelar alta».'
     async function aMedias() {

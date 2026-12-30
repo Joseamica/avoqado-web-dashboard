@@ -409,6 +409,23 @@ describe('customer payment links', () => {
     expect(screen.queryByText(/Taken$/)).not.toBeInTheDocument()
   })
 
+  it.each(['choosing one from the list', 'creating one'])('starts the next new customer blank after %s', async how => {
+    render(wrap(<CreatePaymentLinkDialog open onClose={vi.fn()} />))
+    await details()
+    fireEvent.click(screen.getByText('customer.new'))
+    fireEvent.click(screen.getByRole('combobox', { name: 'customer.country' }))
+    fireEvent.click(await screen.findByText('Estados Unidos'))
+    fireEvent.change(screen.getByLabelText('customer.name'), { target: { value: 'Someone new' } })
+    fireEvent.change(screen.getByLabelText('customer.email'), { target: { value: 'new@example.test' } })
+    fireEvent.change(screen.getByLabelText('customer.phone'), { target: { value: '4155552671' } })
+    fireEvent.click(how === 'creating one' ? screen.getByText('customer.save') : screen.getByRole('button', { name: /Alice/ }))
+    await screen.findByTestId('selected-customer')
+    fireEvent.click(screen.getByText('customer.new'))
+    for (const field of ['name', 'email', 'phone']) expect(screen.getByLabelText(`customer.${field}`), field).toHaveValue('')
+    // The next local number must not be saved with the previous customer's country.
+    expect(screen.getByRole('combobox', { name: 'customer.country' })).toHaveTextContent('+52')
+  })
+
   it('gives up looking for the record when the server goes silent, and leaves every way out', async () => {
     const { setTimeout: real } = globalThis
     vi.stubGlobal('setTimeout', (f: () => void, ms?: number, ...a: unknown[]) => real(f, ms === 10_000 ? 0 : ms, ...a))

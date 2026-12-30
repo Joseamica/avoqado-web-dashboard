@@ -98,6 +98,11 @@ export function SelectorDeCliente({
     setCambiando(false)
     onChange(customer)
     setNewCustomer(false)
+    // La siguiente alta empieza en blanco, también su país.
+    setName('')
+    setEmail('')
+    setPhone('')
+    setCountry(DEFAULT_COUNTRY)
   }
 
   const customers = useQuery({
