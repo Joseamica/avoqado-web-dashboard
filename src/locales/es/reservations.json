@@ -451,6 +451,22 @@
     "save": "Guardar",
     "comingSoon": "Muy pronto"
   },
+  "spot": {
+    "section": "Lugar en el mapa",
+    "name_one": "Lugar {{spots}}",
+    "name_other": "Lugares {{spots}}",
+    "none": "Sin lugar en el mapa",
+    "change": "Cambiar lugar",
+    "changeFor": "Cambiar el lugar de {{name}}",
+    "choose": "Elegir lugar",
+    "chooseFor": "Elegir el lugar de {{name}}",
+    "title": "Lugar de {{name}}",
+    "description": "Sigue en la misma clase, con su mismo pago. Avoqado no le avisa del cambio.",
+    "noFree": "No hay otro lugar libre en esta clase.",
+    "save": "Guardar lugar",
+    "success": "Listo: lugar cambiado",
+    "unknownOutcome": "No supimos si el cambio quedó; puede tardar unos segundos en verse. Revisa el lugar antes de repetirlo."
+  },
   "classSession": {
     "autoEndTime": "Duración: {{duration}} min — Termina a las {{endTime}}",
     "createTitle": "Agendar clase",
