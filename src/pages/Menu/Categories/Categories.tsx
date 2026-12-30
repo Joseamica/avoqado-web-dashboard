@@ -11,6 +11,7 @@ import { useLocation } from 'react-router-dom'
 import DataTable from '@/components/data-table'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
+import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { MenuCategory } from '@/types'
 import { PermissionGate } from '@/components/PermissionGate'
@@ -29,6 +30,9 @@ export default function Categories() {
   const location = useLocation()
   const queryClient = useQueryClient()
   const { toast } = useToast()
+  // Sin permiso se ve apagado, como en Productos (hz:e8fc64b1:D12). Sin saber su puesto (no ha llegado o falló) no: decide el SERVIDOR.
+  const { can, role } = useAccess()
+  const soloVer = !!role && !can('menu:update')
   const [wizardOpen, setWizardOpen] = useState(false)
   const { start: startCategoryTour } = useCategoryCreationTour()
 
@@ -177,7 +181,7 @@ export default function Categories() {
             checked={active}
             onCheckedChange={() => toggleActive.mutate({ categoryId, status: !active })}
             onClick={e => e.stopPropagation()} // Prevent row click when switch is clicked
-            disabled={toggleActive.isPending}
+            disabled={soloVer || toggleActive.isPending}
           />
         )
       },
