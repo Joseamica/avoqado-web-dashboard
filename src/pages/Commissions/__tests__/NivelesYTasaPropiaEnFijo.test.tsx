@@ -29,7 +29,6 @@ const m = vi.hoisted(() => ({
   editar: vi.fn(async (_input: unknown) => ({})),
   crearAlta: vi.fn(async (_venueId: string, _input: unknown) => ({ id: 'c-panel' })),
   crearNiveles: vi.fn(async (_venueId: string, _configId: string, _niveles: unknown) => []),
-  crearExcepcion: vi.fn(async (_venueId: string, _configId: string, _input: unknown) => ({})),
   guardarExcepcion: vi.fn(async (_input: unknown) => ({})),
   estadoDelPanel: null as null | CommissionSetupState,
 }))
@@ -55,7 +54,7 @@ vi.mock('@/hooks/useCommissions', () => ({
 }))
 vi.mock('@/components/PermissionGate', () => ({ PermissionGate: ({ children }: { children: ReactNode }) => <>{children}</> }))
 vi.mock('@/services/commission.service', () => ({
-  commissionService: { createConfig: m.crearAlta, createTiersBatch: m.crearNiveles, createOverride: m.crearExcepcion },
+  commissionService: { createConfig: m.crearAlta, createTiersBatch: m.crearNiveles },
 }))
 vi.mock('@/services/team.service', () => ({
   teamService: {
@@ -194,8 +193,9 @@ describe('Niveles y tasa propia en un esquema de monto fijo (final-fijo-niveles)
       await act(async () => {
         await ref.current!.submit()
       })
-      expect(m.crearExcepcion).toHaveBeenCalledTimes(1)
-      expect(m.crearExcepcion.mock.calls[0][2]).toEqual({ staffId: 's-beto', customRate: null, excludeFromCommissions: true })
+      expect((m.crear.mock.calls[0][0] as { overrides: unknown }).overrides).toEqual([
+        { staffId: 's-beto', customRate: null, excludeFromCommissions: true },
+      ])
     })
   })
 
@@ -255,15 +255,16 @@ describe('Niveles y tasa propia en un esquema de monto fijo (final-fijo-niveles)
       render(<CommissionSetupPanel open onOpenChange={() => {}} />, { wrapper: envolver })
       fireEvent.click(screen.getByRole('button', { name: 'setup.createButton' }))
       await waitFor(() => expect(m.crearAlta).toHaveBeenCalled())
-      await waitFor(() => expect(m.crearExcepcion).toHaveBeenCalled())
     }
 
     it('🔴 en un fijo no crea niveles ni manda la tasa propia; sólo la exclusión', async () => {
       await crear('FIXED')
-      expect(m.crearAlta.mock.calls[0][1]).toMatchObject({ calcType: 'FIXED', defaultRate: 50 })
+      expect(m.crearAlta.mock.calls[0][1]).toMatchObject({
+        calcType: 'FIXED',
+        defaultRate: 50,
+        overrides: [{ staffId: 's-beto', customRate: null, excludeFromCommissions: true }],
+      })
       expect(m.crearNiveles).not.toHaveBeenCalled()
-      expect(m.crearExcepcion).toHaveBeenCalledTimes(1)
-      expect(m.crearExcepcion.mock.calls[0][2]).toEqual({ staffId: 's-beto', customRate: null, excludeFromCommissions: true })
     })
 
     it('🔴 con porcentaje y niveles: un esquema TIERED con los niveles dentro (una llamada) y las dos excepciones', async () => {
@@ -272,8 +273,10 @@ describe('Niveles y tasa propia en un esquema de monto fijo (final-fijo-niveles)
       expect(m.crearAlta.mock.calls[0][1]).toMatchObject({ calcType: 'TIERED', defaultRate: 0.03 })
       expect((m.crearAlta.mock.calls[0][1] as { tiers: unknown[] }).tiers).toHaveLength(3)
       expect(m.crearNiveles).not.toHaveBeenCalled()
-      await waitFor(() => expect(m.crearExcepcion).toHaveBeenCalledTimes(2))
-      expect(m.crearExcepcion.mock.calls[0][2]).toEqual({ staffId: 's-ana', customRate: 0.05, excludeFromCommissions: false })
+      expect((m.crearAlta.mock.calls[0][1] as { overrides: unknown }).overrides).toEqual([
+        { staffId: 's-ana', customRate: 0.05, excludeFromCommissions: false },
+        { staffId: 's-beto', customRate: null, excludeFromCommissions: true },
+      ])
     })
   })
 

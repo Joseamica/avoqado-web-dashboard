@@ -24,7 +24,7 @@ import { initialState, setupReducer } from '../components/setup-panel/useSetupRe
 import type { CommissionSetupState } from '../components/setup-panel/types'
 import es from '@/locales/es/commissions.json'
 
-const m = vi.hoisted(() => ({ crear: vi.fn(), estado: null as unknown, excepcion: vi.fn(), final: null as unknown }))
+const m = vi.hoisted(() => ({ crear: vi.fn(), estado: null as unknown, nivel: vi.fn(), final: null as unknown }))
 // Los textos reales en español: aquí importa lo que lee el dueño.
 vi.mock('react-i18next', async () => {
   const textos = (await import('@/locales/es/commissions.json')).default
@@ -45,14 +45,14 @@ vi.mock('@/hooks/useCommissions', async importOriginal => ({
   useUpdateCommissionConfig: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useEffectiveCommissionConfigs: () => ({ data: [] }),
   useDeleteCommissionTier: () => ({ mutateAsync: vi.fn(), isPending: false }),
-  useCreateCommissionTier: () => ({ mutateAsync: vi.fn(), isPending: false }),
-  useUpdateCommissionTier: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useCreateCommissionTier: () => ({ mutateAsync: m.nivel, isPending: false }),
+  useUpdateCommissionTier: () => ({ mutateAsync: m.nivel, isPending: false }),
   useDeleteCommissionOverride: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useCreateCommissionOverride: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useUpdateCommissionOverride: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }))
 vi.mock('@/services/commission.service', () => ({
-  commissionService: { createConfig: m.crear, createOverride: m.excepcion, deleteConfig: vi.fn() },
+  commissionService: { createConfig: m.crear, deleteConfig: vi.fn() },
 }))
 vi.mock('@/services/team.service', () => ({
   teamService: { getTeamMembers: vi.fn(async () => ({ data: [{ staffId: 's-ana', firstName: 'Ana', lastName: 'Ruiz', role: 'WAITER' }] })) },
@@ -94,7 +94,6 @@ beforeEach(() => {
   vi.clearAllMocks()
   m.estado = null
   m.crear.mockImplementation(async (_v: string, cuerpo: object) => ({ id: 'c1', ...cuerpo }))
-  m.excepcion.mockResolvedValue({})
 })
 
 const FALTA = 'Elige al menos una categoría'
@@ -195,8 +194,9 @@ describe('D15 · «Agregar excepción» deja poner otro porcentaje', () => {
     m.estado = estado({ staff: { mode: 'all', overrides: [persona, { ...persona, staffId: 's-bea', customRate: 0.15 }] } })
     render(<CommissionSetupPanel open onOpenChange={() => {}} />, { wrapper: envolver })
     await userEvent.click(screen.getByRole('button', { name: es.setup.createButton }))
-    await waitFor(() => expect(m.excepcion).toHaveBeenCalled())
-    expect(m.excepcion.mock.calls.map(c => c[2])).toEqual([{ staffId: 's-bea', customRate: 0.15, excludeFromCommissions: false }])
+    await waitFor(() => expect(m.crear).toHaveBeenCalled())
+    // En la MISMA llamada que la regla: aparte, un cobro en ese hueco pagaba la tasa general.
+    expect(m.crear.mock.calls[0][1].overrides).toEqual([{ staffId: 's-bea', customRate: 0.15, excludeFromCommissions: false }])
   })
 
   it('🔴 el % de un nivel también se queda como se teclea', () => {
@@ -266,6 +266,38 @@ describe('D21 · el panel dice qué meta cuenta', () => {
     rerender(<CreateTierDialog key="2" open onOpenChange={() => {}} configId="c1" nextLevel={2} otro={semanal} />)
     expect(screen.getByText(es.tiers.sameForAll)).toBeVisible()
     expect(screen.getAllByRole('combobox').map(c => c.textContent)).toContain(es.tierPeriods.WEEKLY)
+  })
+
+  // Los importes llegan del SERVIDOR como texto; con ellos el formulario rechazaba guardar y no decía por qué.
+  const guardado = {
+    id: 't1', tierLevel: 1, tierName: 'Bajo', tierType: 'BY_AMOUNT', tierPeriod: 'MONTHLY', rate: '0.07', active: true,
+    minThreshold: '0', maxThreshold: '10000', minThresholdType: 'FIXED', maxThresholdType: 'FIXED',
+  } as unknown as CommissionTier
+
+  it('🔴 un nivel ya guardado se puede editar; apagarlo no manda el periodo ni el tipo, que son de todos', async () => {
+    render(<CreateTierDialog open onOpenChange={() => {}} configId="c1" nextLevel={2} tier={guardado} />, { wrapper: envolver })
+    expect(screen.getAllByRole('spinbutton').map(c => (c as HTMLInputElement).value)).toEqual(['1', '0', '10000', '7'])
+    await userEvent.click(screen.getByRole('switch'))
+    await userEvent.click(screen.getByRole('button', { name: es.actions.save }))
+    await waitFor(() => expect(m.nivel).toHaveBeenCalled())
+    const { data } = m.nivel.mock.calls[0][0]
+    expect(data).toMatchObject({ minThreshold: 0, maxThreshold: 10000, active: false })
+    expect([data.period, data.tierType]).toEqual([undefined, undefined])
+  })
+
+  it('🔴 cambiar el periodo sí lo manda, y el primer nivel siempre', async () => {
+    const { rerender } = render(<CreateTierDialog open onOpenChange={() => {}} configId="c1" nextLevel={2} tier={guardado} />, { wrapper: envolver })
+    fireEvent.change(document.querySelectorAll('select')[1], { target: { value: 'WEEKLY' } })
+    await userEvent.click(screen.getByRole('button', { name: es.actions.save }))
+    await waitFor(() => expect(m.nivel).toHaveBeenCalled())
+    expect([m.nivel.mock.calls[0][0].data.period, m.nivel.mock.calls[0][0].data.tierType]).toEqual(['WEEKLY', undefined])
+
+    m.nivel.mockClear()
+    rerender(<CreateTierDialog key="2" open onOpenChange={() => {}} configId="c1" nextLevel={1} />)
+    fireEvent.change(screen.getAllByRole('textbox')[0], { target: { value: 'Bajo' } })
+    await userEvent.click(screen.getByRole('button', { name: es.actions.create }))
+    await waitFor(() => expect(m.nivel).toHaveBeenCalled())
+    expect(m.nivel.mock.calls[0][0]).toMatchObject({ period: 'MONTHLY', tierType: 'BY_AMOUNT' })
   })
 
   it('🔴 el resumen del asistente dice «Meta del empleado» y la tasa sin redondear', () => {

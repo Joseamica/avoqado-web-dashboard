@@ -26,7 +26,6 @@ import type { CommissionSetupState, StaffOverride } from '../components/setup-pa
 const m = vi.hoisted(() => ({
   crearAlta: vi.fn(async (_venueId: string, _input: unknown) => ({ id: 'c-panel' }) as Record<string, unknown>),
   borrarEsquema: vi.fn(async (_venueId: string, _configId: string) => ({ message: 'ok' })),
-  crearExcepcion: vi.fn(async (_venueId: string, _configId: string, _input: unknown) => ({})),
   editar: vi.fn(async (_input: unknown) => ({})),
   toast: vi.fn((_t: unknown) => {}),
   efectivos: [] as Array<{ config: Record<string, unknown>; source: 'venue' | 'organization' }>,
@@ -56,7 +55,6 @@ vi.mock('@/services/commission.service', () => ({
     createConfig: m.crearAlta,
     deleteConfig: m.borrarEsquema,
     createTiersBatch: vi.fn(async () => []),
-    createOverride: m.crearExcepcion,
   },
 }))
 vi.mock('@/services/team.service', () => ({
@@ -129,8 +127,7 @@ describe('«Sólo seleccionados» restringe de verdad (final-comisiones-viejas, 
       servidorNuevoDevuelveLoMandado()
       const enviado = await crear('PERCENTAGE', 'selected', [ANA, BETO])
       expect(enviado).toMatchObject({ filterByStaff: true, staffIds: ['s-ana', 's-beto'] })
-      expect(m.crearExcepcion).toHaveBeenCalledTimes(1)
-      expect(m.crearExcepcion.mock.calls[0][2]).toEqual({ staffId: 's-ana', customRate: 0.05, excludeFromCommissions: false })
+      expect(enviado.overrides).toEqual([{ staffId: 's-ana', customRate: 0.05, excludeFromCommissions: false }])
       expect(m.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'success.configCreated' }))
       expect(m.borrarEsquema).not.toHaveBeenCalled()
     })
@@ -139,22 +136,20 @@ describe('«Sólo seleccionados» restringe de verdad (final-comisiones-viejas, 
       servidorNuevoDevuelveLoMandado()
       const enviado = await crear('FIXED', 'selected', [ANA, BETO])
       expect(enviado).toMatchObject({ calcType: 'FIXED', filterByStaff: true, staffIds: ['s-ana', 's-beto'] })
-      expect(m.crearExcepcion).not.toHaveBeenCalled()
+      expect(enviado).not.toHaveProperty('overrides')
     })
 
     it('🔴 «Todos» manda filterByStaff: false sin elegidos, y las exclusiones siguen siendo excepciones', async () => {
       servidorNuevoDevuelveLoMandado()
       const enviado = await crear('PERCENTAGE', 'all', [{ ...BETO, excluded: true }])
       expect(enviado).toMatchObject({ filterByStaff: false, staffIds: [] })
-      expect(m.crearExcepcion).toHaveBeenCalledTimes(1)
-      expect(m.crearExcepcion.mock.calls[0][2]).toMatchObject({ staffId: 's-beto', excludeFromCommissions: true })
+      expect(enviado.overrides).toEqual([expect.objectContaining({ staffId: 's-beto', excludeFromCommissions: true })])
     })
 
     it('🔴 si el servidor no restringió el esquema (viejo), lo quita y lo dice: no deja un esquema que le paga a todos', async () => {
       // Sin esquemas que mirar, el panel no sabe si el servidor restringe; el esquema que devuelve no trae `filterByStaff`.
       await crear('PERCENTAGE', 'selected', [ANA, BETO])
       await waitFor(() => expect(m.borrarEsquema).toHaveBeenCalledWith('v1', 'c-panel'))
-      expect(m.crearExcepcion).not.toHaveBeenCalled()
       await waitFor(() =>
         expect(m.toast).toHaveBeenCalledWith(
           expect.objectContaining({ variant: 'destructive', description: 'setup.staff.restrictionNotApplied' }),

@@ -310,6 +310,7 @@ export interface CreateCommissionConfigInput {
   priority?: number
   aggregationPeriod?: TierPeriod // Period for grouping commissions into summaries (payroll alignment)
   tiers?: CreateCommissionTierInput[] // Con TIERED, los niveles en la MISMA llamada (formato de /tiers/batch): una sola transacción
+  overrides?: CreateCommissionOverrideInput[] // Las excepciones con que nace, también en la MISMA llamada (hz:15ec4b14:D15)
 }
 
 export interface UpdateCommissionConfigInput {

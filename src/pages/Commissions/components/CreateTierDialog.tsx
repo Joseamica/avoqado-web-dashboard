@@ -16,6 +16,7 @@ import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
 import { noSeSupo, type Paso, useEnvioUnico } from '../envioUnico'
+import { enPorcentaje } from '../tasaDelEsquema'
 import PistaDeMeta from './PistaDeMeta'
 
 const tierTypes: TierType[] = ['BY_QUANTITY', 'BY_AMOUNT']
@@ -55,6 +56,20 @@ export default function CreateTierDialog({ open, onOpenChange, configId, tier, o
   const tierType = (tier ?? otro)?.tierType || 'BY_AMOUNT'
   const tierPeriod = (tier ?? otro)?.tierPeriod || 'MONTHLY'
 
+  // Los importes llegan del SERVIDOR como texto («10000»): sin `Number`, el formulario no dejaba guardar un nivel ya creado.
+  const valores: TierFormData = {
+    tierLevel: tier?.tierLevel || nextLevel,
+    tierName: tier?.tierName || '',
+    tierType,
+    minThreshold: Number(tier?.minThreshold ?? 0),
+    maxThreshold: tier?.maxThreshold == null ? null : Number(tier.maxThreshold),
+    minThresholdType: (tier?.minThresholdType as ThresholdType) || 'FIXED',
+    maxThresholdType: (tier?.maxThresholdType as ThresholdType) || 'FIXED',
+    rate: tier ? Number(enPorcentaje(tier.rate)) : 0,
+    tierPeriod,
+    active: tier?.active ?? true,
+  }
+
   const createTierMutation = useCreateCommissionTier(configId)
   const updateTierMutation = useUpdateCommissionTier(configId)
   // Un doble clic creaba dos niveles (ft-graves, D-D1): candado síncrono + `Idempotency-Key`.
@@ -62,36 +77,15 @@ export default function CreateTierDialog({ open, onOpenChange, configId, tier, o
 
   const form = useForm<TierFormData>({
     resolver: zodResolver(createTierSchema),
-    defaultValues: {
-      tierLevel: tier?.tierLevel || nextLevel,
-      tierName: tier?.tierName || '',
-      tierType,
-      minThreshold: tier?.minThreshold || 0,
-      maxThreshold: tier?.maxThreshold || null,
-      minThresholdType: (tier?.minThresholdType as ThresholdType) || 'FIXED',
-      maxThresholdType: (tier?.maxThresholdType as ThresholdType) || 'FIXED',
-      rate: tier ? tier.rate * 100 : 0,
-      tierPeriod,
-      active: tier?.active ?? true,
-    },
+    defaultValues: valores,
   })
 
   // Reset form when tier changes
   useEffect(() => {
     if (open) {
-      form.reset({
-        tierLevel: tier?.tierLevel || nextLevel,
-        tierName: tier?.tierName || '',
-        tierType,
-        minThreshold: tier?.minThreshold || 0,
-        maxThreshold: tier?.maxThreshold || null,
-        minThresholdType: (tier?.minThresholdType as ThresholdType) || 'FIXED',
-        maxThresholdType: (tier?.maxThresholdType as ThresholdType) || 'FIXED',
-        rate: tier ? tier.rate * 100 : 0,
-        tierPeriod,
-        active: tier?.active ?? true,
-      })
+      form.reset(valores)
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `valores` se arma en cada render; cambia sólo con lo de esta lista
   }, [open, tier, tierType, tierPeriod, nextLevel, form])
 
   const onSubmit = async (data: TierFormData) => {
@@ -107,17 +101,22 @@ export default function CreateTierDialog({ open, onOpenChange, configId, tier, o
     }
   }
 
+  // El tipo y el periodo son de TODOS los niveles: sólo viajan si aquí se cambiaron (o si es el primero). Una pestaña vieja que apaga un
+  // nivel no debe regresarlos (hz:15ec4b14:D21).
+  const { dirtyFields } = form.formState
+  const primero = !tier && !otro
+
   const guardar = async (data: TierFormData, paso: Paso) => {
     const payload = {
       tierLevel: data.tierLevel,
       name: data.tierName,
-      tierType: data.tierType,
+      tierType: primero || dirtyFields.tierType ? data.tierType : undefined,
       minThreshold: data.minThreshold,
       maxThreshold: data.maxThreshold,
       minThresholdType: data.minThresholdType,
       maxThresholdType: data.maxThresholdType,
       rate: data.rate / 100, // Convert percentage to decimal
-      period: data.tierPeriod,
+      period: primero || dirtyFields.tierPeriod ? data.tierPeriod : undefined,
       active: data.active,
     }
 
