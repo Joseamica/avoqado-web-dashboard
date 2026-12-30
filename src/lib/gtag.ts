@@ -24,22 +24,35 @@ function agregarScript(src: string): void {
   document.head.appendChild(script)
 }
 
-/** Páginas que en el mismo segundo pueden pasar a una invitación: la vuelta de Google y el login que regresa a ella. */
-const pasaAUnaLlave = ({ pathname, search }: Location): boolean =>
-  /^\/auth\/google\/callback/i.test(pathname) || traeLlave(new URLSearchParams(search).get('returnTo') ?? '')
+/**
+ * ¿Esta página se abre con una llave en la dirección (cambiar contraseña, invitación, recibo…), o en el mismo segundo puede pasar a
+ * una (la vuelta de Google y el login que regresa a una invitación)?
+ *
+ * 🔴 Ahí ni se cargan las etiquetas ni se cuenta nada: Google Ads, ChatGPT y Meta mandan la ruta real aunque se les dé otra, y Google
+ * lee la de esta página también desde `/medicion` (medido el 29 y 30-dic).
+ */
+const paginaConLlave = ({ pathname, search }: Location): boolean =>
+  traeLlave(pathname) || /^\/auth\/google\/callback/i.test(pathname) || traeLlave(new URLSearchParams(search).get('returnTo') ?? '')
+
+/** Altas y cobros que se cuentan al llegar a la siguiente página sin llave. */
+const porContar: (() => void)[] = []
+
+function contar(manda: () => void): void {
+  porContar.push(manda)
+  anotarPagina()
+}
 
 /**
- * Carga Google y ChatGPT Ads, una sola vez. La llama `main.tsx` antes que el panel, y `anotarPagina` si la primera página no se podía.
- *
- * 🔴 No en páginas que se abren con una llave en la dirección (cambiar contraseña, invitación, recibo…): Google Ads y ChatGPT
- * mandan la ruta real de la página aunque se les dé otra (medido el 29-dic). Tampoco en las que pasan a una mientras bajan sus
- * scripts, salvo para contar un alta (`esAlta`): la de Google se cuenta en esa vuelta y sigue a `/setup`.
+ * ChatGPT recuerda lo que se escribe en los formularios de la pestaña y manda su huella con el alta («coincidencia avanzada»). Quien
+ * ya usó el panel ahí pudo escribir los datos de un cliente.
  */
-export function cargarEtiquetas(esAlta = false): void {
-  if (typeof window === 'undefined') return
-  const { hostname, pathname } = window.location
+let usoElPanel = false
+
+/** Carga Google y ChatGPT Ads, una sola vez, en la primera página que se pueda. */
+function cargarEtiquetas(): void {
+  const { hostname } = window.location
   const w = window as unknown as Ventana
-  if (w.gtag || isPrivateDocumentPage() || traeLlave(pathname) || (!esAlta && pasaAUnaLlave(window.location))) return
+  if (w.gtag || isPrivateDocumentPage() || paginaConLlave(window.location)) return
   if (/^(localhost|127\.0\.0\.1|192\.168\..*|.*\.local)$/.test(hostname)) return
 
   w.dataLayer = w.dataLayer || []
@@ -84,11 +97,13 @@ function decirPagina(): void {
   gtag('set', { page_location: pagina, page_referrer: limpiarPagina(document.referrer) })
 }
 
-/** En cada cambio de página del panel (`App.tsx`). */
+/** Al abrir (`main.tsx`, antes que el panel) y en cada cambio de página (`App.tsx`). */
 export function anotarPagina(): void {
   if (typeof window === 'undefined') return
-  if (!(window as unknown as Ventana).gtag) return cargarEtiquetas()
-  decirPagina()
+  if (!/^\/($|login|signup|setup|onboarding|auth|invite)/i.test(window.location.pathname)) usoElPanel = true
+  cargarEtiquetas()
+  if ((window as unknown as Ventana).gtag) decirPagina()
+  if (!paginaConLlave(window.location)) porContar.splice(0).forEach(manda => manda())
 }
 
 function gtag(...args: unknown[]): void {
@@ -169,16 +184,17 @@ function fbq(...args: unknown[]): void {
  */
 function convertir(evento: string, datos: Record<string, string | undefined>): void {
   if (typeof window === 'undefined' || isPrivateDocumentPage()) return
-  cargarEtiquetas(true)
   if (!(window as unknown as Ventana).gtag) return
   try {
-    const dato = new URLSearchParams({ evento, pagina: limpiarPagina(window.location.href) })
+    const pagina = limpiarPagina(window.location.href)
+    const dato = new URLSearchParams({ evento, pagina })
     for (const [llave, valor] of Object.entries(datos)) if (valor) dato.set(llave, valor)
     const marco = document.createElement('iframe')
     marco.hidden = true
     marco.referrerPolicy = 'no-referrer'
-    // Sin `.html`: Cloudflare Pages lo quita, y `_headers` abre sólo esta ruta.
-    marco.src = `${window.location.origin}/medicion#${dato}`
+    // Sin `.html`: Cloudflare Pages lo quita, y `_headers` abre sólo esta ruta. El anuncio va en su dirección porque Google guarda el
+    // clic leyéndola.
+    marco.src = `${window.location.origin}/medicion${new URL(pagina).search}#${dato}`
     document.body.appendChild(marco)
   } catch {
     /* medir nunca rompe la app */
@@ -191,11 +207,15 @@ function convertir(evento: string, datos: Record<string, string | undefined>): v
  * ad-driven signups attribute without a separate native Ads conversion action.
  */
 export function trackSignup(method = 'email', launchOfferCode?: string): void {
+  contar(() => avisarAlta(method, launchOfferCode))
+}
+
+function avisarAlta(method: string, launchOfferCode?: string): void {
   convertir('sign_up', { method, oferta: launchOfferCode })
   // ChatGPT Ads. Va AQUÍ y no en las pantallas porque esta función ya es el embudo único de las
   // dos puertas del alta — correo y Google —, así que una sola línea cubre ambas y no pueden
   // divergir con el tiempo. Se llama DESPUÉS de crear la cuenta: un correo que ya existe no llega.
-  oaiq('measure', 'registration_completed', { type: 'customer_action' })
+  if (!usoElPanel) oaiq('measure', 'registration_completed', { type: 'customer_action' })
   // Meta: `Lead`, el MISMO evento que manda el formulario de la LANDING al crear la cuenta (GTM, tag 56). Así una campaña
   // que optimiza por «Lead» cuenta igual a quien se registra aquí, sin cambiar nada en Meta.
   fbq('track', 'Lead')
@@ -210,5 +230,5 @@ export function trackSignup(method = 'email', launchOfferCode?: string): void {
  * convierte una sola vez, desde los centavos que devolvió el servidor.
  */
 export function trackPurchase(valueMXN: number, launchOfferCode?: string): void {
-  convertir('purchase', { valor: String(valueMXN), oferta: launchOfferCode })
+  contar(() => convertir('purchase', { valor: String(valueMXN), oferta: launchOfferCode }))
 }

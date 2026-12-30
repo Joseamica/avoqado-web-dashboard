@@ -39,7 +39,7 @@ describe('document privacy before any analytics SDK', () => {
     )
     expect(html).not.toContain('name="robots"')
     expect(html.indexOf('/document-privacy.js')).toBeLessThan(html.indexOf('/src/main.tsx'))
-    // Las etiquetas de anuncios las carga `cargarEtiquetas` (src/lib/gtag.ts), que limpia la dirección. Nunca sueltas aquí.
+    // Las etiquetas de anuncios las carga src/lib/gtag.ts, que limpia la dirección. Nunca sueltas aquí.
     expect(html).not.toMatch(/googletagmanager|bzrcdn/)
   })
   it('marks the page private before anything else on a private initial route', () => {
@@ -62,7 +62,7 @@ describe('document privacy before any analytics SDK', () => {
     const entry = readFileSync('src/main.tsx', 'utf8')
     expect(entry).toContain("import('./pages/PublicDocuments/main')")
     // Los documentos privados van por la otra rama: ahí no se cargan etiquetas.
-    expect(entry.indexOf('PublicDocuments')).toBeLessThan(entry.indexOf('cargarEtiquetas'))
+    expect(entry).toMatch(/PublicDocuments[^]*else[^]*lib\/gtag/)
     expect(entry).not.toMatch(/^import .*App|^import .*posthog|^import .*ErrorBoundary/m)
   })
 })

@@ -40,12 +40,12 @@ describe('capturarBoletoDeAlta', () => {
 })
 
 describe('orden de la captura', () => {
-  it('index.html corre document-privacy.js (que captura) antes de gtag, oaiq y la app', () => {
+  it('index.html corre document-privacy.js (que captura) antes de las etiquetas y la app', () => {
     const html = readFileSync(resolve(__dirname, '../../../index.html'), 'utf8')
     const cap = html.indexOf('/document-privacy.js')
-    for (const despues of ["gtag('config'", "oaiq('init'", 'dashboard-main']) {
-      const i = html.indexOf(despues)
-      if (i > -1) expect(cap).toBeLessThan(i)
+    for (const despues of ['/app-init.js', '/src/main.tsx']) {
+      expect(html).toContain(despues)
+      expect(cap).toBeLessThan(html.indexOf(despues))
     }
     expect(cap).toBeGreaterThan(-1)
     const js = readFileSync(resolve(__dirname, '../../../public/document-privacy.js'), 'utf8')

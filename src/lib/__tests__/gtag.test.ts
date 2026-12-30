@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-let { anotarPagina, cargarEtiquetas, trackPurchase, trackSignup } = await import('../gtag')
+let { anotarPagina, trackPurchase, trackSignup } = await import('../gtag')
 
 /**
  * El alta se mide para Google Y para ChatGPT Ads. El píxel de OpenAI (`window.oaiq`) lo carga
- * index.html; `trackSignup` es el embudo ÚNICO de las dos puertas del alta (correo y Google),
+ * `cargarEtiquetas`; `trackSignup` es el embudo ÚNICO de las dos puertas del alta (correo y Google),
  * así que es el único sitio que lo llama.
  */
 type Ventana = { oaiq?: unknown; gtag?: unknown }
@@ -18,7 +18,7 @@ const conversiones = () => marcos().map(m => Object.fromEntries(new URLSearchPar
 beforeEach(async () => {
   document.querySelectorAll('script[src], iframe').forEach(e => e.remove())
   vi.resetModules()
-  ;({ anotarPagina, cargarEtiquetas, trackPurchase, trackSignup } = await import('../gtag'))
+  ;({ anotarPagina, trackPurchase, trackSignup } = await import('../gtag'))
 })
 
 afterEach(() => {
@@ -63,7 +63,7 @@ describe('trackSignup — ChatGPT Ads', () => {
 })
 
 /**
- * Meta (Facebook e Instagram Ads). A diferencia de ChatGPT, su script NO va en index.html: lo carga `trackSignup` la
+ * Meta (Facebook e Instagram Ads). A diferencia de ChatGPT, su script no se baja al abrir: lo carga `trackSignup` la
  * primera vez que nace una cuenta, y sólo en producción. Manda `Lead`, el mismo evento que el formulario de la LANDING.
  */
 describe('trackSignup — Meta', () => {
@@ -111,10 +111,9 @@ describe('trackSignup — Meta', () => {
  * Google y ChatGPT leen la dirección de la página por su cuenta. Medido el 29-dic con sus scripts reales: salían la llave de
  * «cambiar contraseña», lo buscado (`?search=<cliente>`) y, tras un alta, el enlace completo de WhatsApp.
  */
-describe('cargarEtiquetas — sin datos privados', () => {
+describe('anotarPagina — sin datos privados', () => {
   type ConCapa = { dataLayer?: IArguments[]; gtag?: unknown; oaiq?: { q?: IArguments[] } } & Record<string, unknown>
   const v = window as unknown as ConCapa
-  const MARKETING = 'ga-disable-G-F6JCDF9K3P'
   const scripts = () => [...document.head.querySelectorAll<HTMLScriptElement>('script[src]')].map(s => new URL(s.src).hostname)
   const enPagina = (ruta: string, hostname = 'dashboard.avoqado.io') => {
     const url = new URL(ruta, `https://${hostname}`)
@@ -127,7 +126,7 @@ describe('cargarEtiquetas — sin datos privados', () => {
       .slice(-1)[0]?.[1] as { page_location: string; page_referrer: string }
 
   const limpiar = () => {
-    for (const llave of ['dataLayer', 'gtag', 'oaiq', MARKETING]) delete v[llave]
+    for (const llave of ['dataLayer', 'gtag', 'oaiq', 'fbq', '_fbq']) delete v[llave]
     document.head.querySelectorAll('script[src]').forEach(s => s.remove())
     vi.unstubAllGlobals()
   }
@@ -136,7 +135,7 @@ describe('cargarEtiquetas — sin datos privados', () => {
 
   it('manda la dirección sin lo buscado y con el anuncio, antes de configurar Google', () => {
     enPagina('/venues/cafe/customers?search=Mariana%20Villanueva&gclid=G1&gad_campaignid=12&utm_source=meta')
-    cargarEtiquetas()
+    anotarPagina()
     expect(paginaMandada()).toEqual({
       page_location: 'https://dashboard.avoqado.io/venues/cafe/customers?gclid=G1&gad_campaignid=12&utm_source=meta',
       page_referrer: '',
@@ -149,7 +148,7 @@ describe('cargarEtiquetas — sin datos privados', () => {
   it('la página de la que viene también sale limpia', () => {
     enPagina('/login')
     vi.spyOn(document, 'referrer', 'get').mockReturnValue('https://dashboard.avoqado.io/venues/cafe/customers?search=Ana')
-    cargarEtiquetas()
+    anotarPagina()
     expect(paginaMandada().page_referrer).toBe('https://dashboard.avoqado.io/venues/cafe/customers')
     vi.restoreAllMocks()
   })
@@ -165,7 +164,7 @@ describe('cargarEtiquetas — sin datos privados', () => {
     '/documentos/solicitud',
   ])('no carga ninguna etiqueta en %s', ruta => {
     enPagina(ruta)
-    cargarEtiquetas()
+    anotarPagina()
     expect(scripts()).toEqual([])
     expect(capa()).toEqual([])
   })
@@ -175,7 +174,7 @@ describe('cargarEtiquetas — sin datos privados', () => {
     'no carga en %s, y sí en la página normal que sigue',
     ruta => {
       enPagina(ruta)
-      cargarEtiquetas()
+      anotarPagina()
       enPagina('/invite/secreto')
       anotarPagina()
       expect(scripts()).toEqual([])
@@ -187,27 +186,63 @@ describe('cargarEtiquetas — sin datos privados', () => {
     },
   )
 
-  it('el alta con Google, que se cuenta en esa vuelta, sí las carga', () => {
-    enPagina('/auth/google/callback?code=c&state=s')
-    cargarEtiquetas()
-    trackSignup('google')
-    expect(scripts()).toEqual(['www.googletagmanager.com', 'bzrcdn.openai.com', 'connect.facebook.net'])
-    expect(conversiones().map(c => c.evento)).toEqual(['sign_up'])
-    expect([...(v.oaiq?.q ?? [])].map(a => a[1])).toContain('registration_completed')
+  const altasDeChatGPT = () => [...(v.oaiq?.q ?? [])].filter(a => a[1] === 'registration_completed').length
+  const leads = () => ((window as unknown as { fbq?: { queue: unknown[][] } }).fbq?.queue ?? []).filter(a => a[1] === 'Lead').length
+
+  // Desde la vuelta de Google puede caer en una invitación, y las tres etiquetas leen la ruta de la página al mandar.
+  it.each(['/auth/google/callback?code=c&state=s', '/invite/secreto', '/auth/reset-password/secreto'])(
+    'un alta que termina en %s se cuenta una vez, al llegar a la siguiente página normal',
+    ruta => {
+      enPagina('/signup')
+      anotarPagina()
+      enPagina(ruta)
+      anotarPagina()
+      trackSignup('google')
+      enPagina('/invite/secreto')
+      anotarPagina()
+      expect([conversiones().length, altasDeChatGPT(), leads()]).toEqual([0, 0, 0])
+      enPagina('/setup')
+      anotarPagina()
+      anotarPagina()
+      expect([conversiones().length, altasDeChatGPT(), leads()]).toEqual([1, 1, 1])
+      expect(JSON.stringify([conversiones(), capa()])).not.toContain('secreto')
+    },
+  )
+
+  it('un alta con las etiquetas todavía sin cargar tampoco se pierde', () => {
+    enPagina('/invite/secreto')
+    anotarPagina()
+    trackSignup('email')
+    expect(scripts()).toEqual([])
+    enPagina('/setup')
+    anotarPagina()
+    expect([conversiones().length, altasDeChatGPT()]).toEqual([1, 1])
+  })
+
+  // ChatGPT recuerda lo escrito en los formularios de la pestaña y manda su huella con el alta: ahí van los datos de un cliente.
+  it('no le avisa a ChatGPT de un alta hecha en una pestaña donde ya se usó el panel', () => {
+    enPagina('/venues/cafe/customers')
+    anotarPagina()
+    enPagina('/login')
+    anotarPagina()
+    enPagina('/signup')
+    anotarPagina()
+    trackSignup('email')
+    expect([conversiones().length, altasDeChatGPT()]).toEqual([1, 0])
   })
 
   it('en local no carga nada, y ChatGPT sólo en producción', () => {
     enPagina('/login', 'localhost')
-    cargarEtiquetas()
+    anotarPagina()
     expect(scripts()).toEqual([])
     enPagina('/login', 'demo.dashboard.avoqado.io')
-    cargarEtiquetas()
+    anotarPagina()
     expect(scripts()).toEqual(['www.googletagmanager.com'])
   })
 
   it('al cambiar de página manda la nueva, limpia y una sola vez', () => {
     enPagina('/login')
-    cargarEtiquetas()
+    anotarPagina()
     enPagina('/venues/cafe/customers?search=Ana')
     anotarPagina()
     anotarPagina()
@@ -222,14 +257,15 @@ describe('cargarEtiquetas — sin datos privados', () => {
   // La etiqueta de marketing manda sola búsquedas y enlaces de salida, con su dirección: nunca corre en una página del panel.
   it('el alta y el cobro salen desde la página vacía, aunque la persona esté buscando a un cliente', () => {
     enPagina('/setup?gclid=G1')
-    cargarEtiquetas()
+    anotarPagina()
     trackSignup('email')
     enPagina('/venues/cafe/customers?search=Mariana')
     anotarPagina()
     trackPurchase(22, 'pos-22-mx')
-    expect(marcos().map(m => [new URL(m.src).pathname, m.hidden, m.referrerPolicy])).toEqual([
-      ['/medicion', true, 'no-referrer'],
-      ['/medicion', true, 'no-referrer'],
+    // El anuncio va también en la dirección de la página vacía: Google sólo guarda el clic si lo lee ahí.
+    expect(marcos().map(m => [m.src.split('#')[0], m.hidden, m.referrerPolicy])).toEqual([
+      ['https://dashboard.avoqado.io/medicion?gclid=G1', true, 'no-referrer'],
+      ['https://dashboard.avoqado.io/medicion', true, 'no-referrer'],
     ])
     expect(conversiones()).toEqual([
       { evento: 'sign_up', pagina: 'https://dashboard.avoqado.io/setup?gclid=G1', method: 'email' },
@@ -241,7 +277,7 @@ describe('cargarEtiquetas — sin datos privados', () => {
 
   it('sin conversión no abre la página vacía, y en local tampoco', () => {
     enPagina('/setup')
-    cargarEtiquetas()
+    anotarPagina()
     anotarPagina()
     expect(marcos()).toHaveLength(0)
     limpiar()
@@ -252,7 +288,7 @@ describe('cargarEtiquetas — sin datos privados', () => {
 
   it('si no se puede abrir la página vacía, el cobro sigue: medir nunca rompe la app', () => {
     enPagina('/setup')
-    cargarEtiquetas()
+    anotarPagina()
     const crear = vi.spyOn(document, 'createElement').mockImplementation(() => {
       throw new Error('bloqueado')
     })
