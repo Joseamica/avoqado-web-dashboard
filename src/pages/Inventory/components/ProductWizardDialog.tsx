@@ -310,7 +310,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
   const cargado = useRef<Step1FormData | null>(null)
   const llevabaInventario = useRef(false) // al abrir: con el control prendido o con un método puesto
   // La receta que se enseñó: `campos`, para mandar sólo lo que cambió; `vista`, para que el SERVIDOR compruebe que siga siendo ésa.
-  const recetaLeida = useRef<{ campos: RecetaComoViaja; vista: RecetaVista } | null>(null)
+  const recetaLeida = useRef<{ campos?: RecetaComoViaja; vista: RecetaVista | null } | null>(null)
   const sesionGuardando = useRef<number | null>(null) // de qué apertura es el guardado en camino (ver pedirCerrar)
   const inventarioLeido = useRef<Step3SimpleStockFormData | null>(null) // lo que el formulario enseñó al abrir: tocar = distinto de esto
   // El método que se enseñó al abrir (`undefined` = no se pudo leer). Con el seguimiento apagado puede conservarlo (la app móvil lo deja
@@ -541,6 +541,9 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
     enabled: !!venueId && !!productId && mode === 'edit' && open,
   })
   const existingRecipeData = recetaQuery.data
+  // Con la receta sin leer no se arma otra: al llegar borraría lo escrito. Un «no tiene» de una lectura anterior también se espera.
+  const recetaSinLeer =
+    mode === 'edit' && !!productId && !recetaLeida.current && (recetaQuery.data === undefined || (recetaQuery.data === null && recetaQuery.isFetching))
 
   // Fetch menu categories for category dropdown
   const { data: categories, isLoading: isCategoriesLoading } = useQuery({
@@ -672,7 +675,8 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
     },
     onError: (error: any, { venueId: enVenue, productId: deProducto, nombre }, contexto) => {
       // No se sabe si entró: seguir editando sobre lo de antes podría pisar lo recién guardado o una venta. Se cierra, se relee y se dice.
-      if (guardadoSinConfirmar(error)) {
+      // Sin `message` no contestó el SERVIDOR sino un intermediario (un 504, por ejemplo): tampoco se sabe.
+      if (guardadoSinConfirmar(error) || typeof error.response.data?.message !== 'string') {
         toast({
           title: t('wizard.saveUnknown.title', { name: nombre }),
           description: t('wizard.saveUnknown.description'),
@@ -887,7 +891,12 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
   // La receta, en cuanto se ve la sección de recetas y ya llegó: también la guardada de un producto que hoy va por cantidad. Una sola vez: si
   // después se relee, no pisa lo escrito. Una sin ingredientes también es una receta.
   useEffect(() => {
-    if (!open || mode !== 'edit' || selectedInventoryMethod !== 'RECIPE' || !existingRecipeData || recetaLeida.current) return
+    if (!open || mode !== 'edit' || selectedInventoryMethod !== 'RECIPE' || recetaSinLeer || recetaLeida.current) return
+    // «No tiene receta» también es lo que se vio: si alguien le crea una mientras se arma otra aquí, no cae encima de lo escrito.
+    if (!existingRecipeData) {
+      recetaLeida.current = { vista: null }
+      return
+    }
     const { id, portionYield, prepTime = null, cookTime = null, notes = null, lines = [] } = existingRecipeData
     step3RecipeForm.setValue('portionYield', portionYield || 1)
     step3RecipeForm.setValue('prepTime', prepTime)
@@ -913,7 +922,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
         })),
       },
     }
-  }, [open, mode, selectedInventoryMethod, existingRecipeData, step3RecipeForm])
+  }, [open, mode, selectedInventoryMethod, existingRecipeData, recetaSinLeer, step3RecipeForm])
 
   useEffect(() => {
     if (!open) return
@@ -1195,7 +1204,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
         // que se leyeron al abrir desharía lo vendido desde entonces (D7).
         if (soloProducto) return enviarEdicion(productData)
         // Pasar de receta a cantidad borra la receta que se enseñó: se pregunta antes.
-        if (metodoVisto() === 'RECIPE' && recetaLeida.current && !quitarReceta) return setPorQuitarReceta(data)
+        if (metodoVisto() === 'RECIPE' && recetaLeida.current?.vista && !quitarReceta) return setPorQuitarReceta(data)
         // Sólo viaja lo que se tocó; el SERVIDOR deja lo demás como esté en ese momento (lo vendido, el mínimo o el costo que otro cambió).
         // Si al abrir no llevaba existencias, el mínimo y el costo que se ven van completos.
         const nuevo = !Number.isFinite(leido?.initialStock)
@@ -1363,8 +1372,6 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
   // nombre y el precio se siguen pudiendo editar.
   const lecturasDeEdicion =
     mode === 'edit' && open && !!productId ? [productoQuery, ...[progresoQuery, recetaQuery].filter(q => !esSinPermiso(q.error))] : []
-  // Con la receta sin leer no se arma otra: agregar un ingrediente impide que la real se cargue, y guardar reemplaza sus líneas.
-  const recetaSinLeer = mode === 'edit' && !!productId && recetaQuery.data === undefined
   // Sin internet `isLoading` es false: sin esto salía el formulario vacío con «Guardar» activo, que guarda encima de lo real.
   const lecturaSinLlegar = lecturasDeEdicion.find(q => (q.data === undefined || porReleer.includes(q)) && falloDeCarga(q))
   const isInitialLoadingEdit =

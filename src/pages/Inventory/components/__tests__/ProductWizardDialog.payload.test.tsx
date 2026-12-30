@@ -1237,6 +1237,22 @@ describe('ProductWizardDialog: guarda sólo lo que cambió esa persona', () => {
     expect(expectedRecipe).toBeNull()
   })
 
+  it('🔴 si alguien le crea una receta mientras armas otra, lo tuyo se queda y el SERVIDOR lo rechaza (Codex un envío r2 #2)', async () => {
+    editProduct.mockRejectedValueOnce(falla(409, 'PRODUCT_CHANGED'))
+    await abrir(cantidad)
+    await minimo()
+    await aReceta()
+    await addIngredient('Leche', '0.3')
+    await avanzadas()
+    change(document.getElementById('notes')!, 'Mía')
+    conReceta({ notes: 'De otra persona' })
+    await guardar() // el rechazo relee la receta: ya existe la de la otra persona
+    await waitFor(() => expect(inventory.recipesApi.get.mock.calls.length).toBeGreaterThan(1))
+    await waitFor(() => expect(guardarBtn()).toBeEnabled())
+    expect(document.getElementById('notes')).toHaveValue('Mía')
+    expect(await guardar(2)).toMatchObject({ inventory: { recipe: { notes: 'Mía', lines: [{ rawMaterialId: 'rm2' }] } }, expectedRecipe: null })
+  })
+
   it('🔴 una receta sin ingredientes también es una receta: agregarle uno no la da por nueva (Codex plan r1 #1)', async () => {
     conReceta({ lines: [] })
     await abrir({ inventoryMethod: 'RECIPE', details: {} })

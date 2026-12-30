@@ -69,6 +69,8 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
     register,
     handleSubmit,
     reset,
+    getValues,
+    resetField,
     watch,
     formState: { errors, dirtyFields },
   } = useForm<Omit<CreateRecipeDto, 'lines'>>({
@@ -180,7 +182,10 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
   // Update mutation
   const updateMutation = useMutation({
     mutationFn: (data: UpdateRecipeDto) => recipesApi.update(venueId, product!.id, data),
-    onSuccess: () => {
+    onSuccess: (_respuesta, guardado) => {
+      // La ventana sigue abierta: lo ya guardado deja de contar como cambio, o volvería a viajar encima de lo que otra persona guarde después.
+      for (const [campo, valor] of Object.entries(guardado) as [keyof typeof dirtyFields, never][])
+        if (getValues(campo) === valor) resetField(campo, { defaultValue: valor })
       // Invalidate all products-with-recipes queries (includes all filter combinations)
       queryClient.invalidateQueries({
         queryKey: ['products-with-recipes'],

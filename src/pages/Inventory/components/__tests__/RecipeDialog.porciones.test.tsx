@@ -121,3 +121,40 @@ it('🔴 «Guardar» manda sólo lo que se cambió: ni los ingredientes ni las n
   await waitFor(() => expect(m.put).toHaveBeenCalledTimes(1))
   expect(m.put.mock.calls[0][1]).toEqual({ portionYield: 12 })
 })
+
+// Codex un envío r2 #1: la ventana sigue abierta después de guardar; lo ya guardado seguía contando como cambio y volvía a viajar.
+it('🔴 después de guardar las porciones, guardar sólo las notas no regresa las que otra persona acaba de poner', async () => {
+  let porcionesGuardadas = 24
+  m.get.mockImplementation(async () => ({ data: { data: { ...receta(250), portionYield: porcionesGuardadas } } }))
+  m.put.mockImplementation(async () => {
+    porcionesGuardadas = 6 // la otra persona guarda justo después
+    return { data: {} }
+  })
+  montar(<RecipeDialog open onOpenChange={() => undefined} mode="edit" product={producto} />)
+  await waitFor(() => expect(porciones().value).toBe('24'))
+  fireEvent.change(porciones(), { target: { value: '12' } })
+  fireEvent.submit(porciones().closest('form')!)
+  await waitFor(() => expect(porciones().value).toBe('6')) // la relectura enseña lo de ahora
+  fireEvent.change(document.getElementById('notes')!, { target: { value: 'Nota nueva' } })
+  fireEvent.submit(porciones().closest('form')!)
+  await waitFor(() => expect(m.put).toHaveBeenCalledTimes(2))
+  expect(m.put.mock.calls[1][1]).toEqual({ notes: 'Nota nueva' })
+})
+
+it('lo que se escribe mientras se guarda sigue contando como cambio', async () => {
+  let contestar!: (r: unknown) => void
+  m.put.mockReturnValueOnce(new Promise(r => (contestar = r))).mockResolvedValue({ data: {} })
+  montar(<RecipeDialog open onOpenChange={() => undefined} mode="edit" product={producto} />)
+  await waitFor(() => expect(porciones().value).toBe('24'))
+  fireEvent.change(porciones(), { target: { value: '12' } })
+  fireEvent.submit(porciones().closest('form')!)
+  await waitFor(() => expect(m.put).toHaveBeenCalledTimes(1))
+  fireEvent.change(porciones(), { target: { value: '18' } })
+  contestar({ data: {} })
+  await waitFor(() => expect(m.get).toHaveBeenCalledTimes(2))
+  await waitFor(() => expect(screen.getByRole('button', { name: 'recipes.addIngredient' })).toBeEnabled())
+  expect(porciones().value).toBe('18')
+  fireEvent.submit(porciones().closest('form')!)
+  await waitFor(() => expect(m.put).toHaveBeenCalledTimes(2))
+  expect(m.put.mock.calls[1][1]).toEqual({ portionYield: 18 })
+})
