@@ -391,10 +391,12 @@ describe('detalle de la cuenta: lo que se debe', () => {
   })
 
   it('🔴 cancelada con un abono: conserva el estado de su dinero, sin cobrar el resto', async () => {
-    cuenta({ status: 'CANCELLED', paymentStatus: 'PARTIAL', remainingBalance: 40 })
+    const abono = { id: 'p1', amount: 29, tipAmount: 0, method: 'CASH', status: 'COMPLETED', createdAt: '2026-12-01T18:00:00.000Z' }
+    cuenta({ status: 'CANCELLED', paymentStatus: 'PARTIAL', remainingBalance: 40, payments: [abono] })
     const { cabecera, pagos } = await abre()
     expect(within(cabecera).getByText(/^detail\.statuses\.PARTIAL/)).toBeInTheDocument()
     expect(within(cabecera).queryByText(/^payLater\.badge/)).toBeNull()
+    expect(pagos).toHaveTextContent('$29.00')
     expect(within(pagos).queryByText(/^drawer\.payments\.pendingBalance/)).toBeNull()
   })
 

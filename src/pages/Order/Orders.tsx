@@ -105,9 +105,10 @@ type PaginaDePedidos = {
   meta?: { total?: number; totalPages?: number; page?: number; nextCursor?: string | null }
   resumenes?: Resumenes
 }
-/** Lo que se relee solo con cada venta (`useSocketEvents`): la tabla con todos sus números y la franja «Por cobrar». Los resúmenes guardados
- *  (`orders-summary`) aquí no los pide nadie: sólo quedan viejos, para que el Resumen de ventas los vuelva a leer. */
-const LECTURAS_EN_VIVO = ['orders-infinite', 'orders-summary', 'pay-later-summary']
+/** Lo que se relee solo con cada venta (`useSocketEvents`): la tabla con todos sus números, la franja «Por cobrar» y la ficha abierta (`order`:
+ *  si cancelan la venta en otra caja, no sigue diciendo que se debe). Los resúmenes guardados (`orders-summary`) aquí no los pide nadie: sólo
+ *  quedan viejos, para que el Resumen de ventas los vuelva a leer. */
+const LECTURAS_EN_VIVO = ['orders-infinite', 'orders-summary', 'pay-later-summary', 'order']
 
 export default function Orders() {
   const { t } = useTranslation('orders')
