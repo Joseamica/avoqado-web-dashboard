@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { AlertTriangle, HandCoins, Info, Landmark, Percent, Receipt, TrendingDown } from 'lucide-react'
@@ -21,7 +21,7 @@ import { useSalesRetention, useSetSalesRetention } from '@/hooks/useSalesRetenti
 import { useFiscalLoss, useSetFiscalLoss } from '@/hooks/useFiscalLoss'
 import { useToast } from '@/hooks/use-toast'
 import { useLecturasViejas } from '@/lib/lecturaVieja'
-import { guardadoSinConfirmar } from '@/lib/sinRespuestaClara'
+import { cambioLaCuenta, guardadoSinConfirmar } from '@/lib/sinRespuestaClara'
 import { codigoSinNumero, isrKeys, periodoSinCoeficiente, type IsrProvisionalResponse, type IsrRegime } from '@/services/fiscal/isr.service'
 import { mesFiscal } from '@/lib/diasDeNegocio'
 import { textoDelServidor } from '@/utils/apiError'
@@ -61,11 +61,14 @@ const enPesos = (cents: number | undefined) => (cents ? cents / 100 : '')
 const enCentavos = (v: string) => Math.round((parsePesos(v) ?? 0) * 100)
 
 /** Lo que se avisa si un guardado de estas tarjetas falla. Si se perdió la respuesta no se sabe si entró, y así se dice. */
-const avisoDeFallo = (error: unknown, texto: (cual: 'saveError' | 'unconfirmed') => string) => ({
-  title: texto(guardadoSinConfirmar(error) ? 'unconfirmed' : 'saveError'),
-  description: textoDelServidor(error),
-  variant: 'destructive' as const,
-})
+const avisaDelFallo = (toast: ReturnType<typeof useToast>['toast'], error: unknown, texto: (cual: 'saveError' | 'unconfirmed') => string) => {
+  if (cambioLaCuenta(error)) return // ya lo dijo el aviso del panel, y él sí sabe si se guardó
+  toast({
+    title: texto(guardadoSinConfirmar(error) ? 'unconfirmed' : 'saveError'),
+    description: textoDelServidor(error),
+    variant: 'destructive',
+  })
+}
 
 /**
  * Captura manual de la retención en ventas del periodo (ISR/IVA que clientes MORALES nos retuvieron).
@@ -78,7 +81,7 @@ export function RetencionCard({ period, enabled, sociedad }: { period: string; e
   // El aviso dice de qué mes: puede llegar cuando ya se abrió otro.
   const mes = nombreDelMes(period, i18n.language)
   const mutation = useSetSalesRetention(period, error => {
-    if (error) return void toast(avisoDeFallo(error, cual => t(`isr.retencion.${cual}`, { mes })))
+    if (error) return avisaDelFallo(toast, error, cual => t(`isr.retencion.${cual}`, { mes }))
     setTocado({})
     toast({ title: t('isr.retencion.saved', { mes }) })
   })
@@ -178,7 +181,7 @@ export function PerdidasCard({ enabled }: { enabled: boolean }) {
   const { toast } = useToast()
   const query = useFiscalLoss({ enabled })
   const mutation = useSetFiscalLoss(error => {
-    if (error) return void toast(avisoDeFallo(error, cual => t(`isr.perdidas.${cual}`)))
+    if (error) return avisaDelFallo(toast, error, cual => t(`isr.perdidas.${cual}`))
     setTocado({})
     toast({ title: t('isr.perdidas.saved') })
   })
@@ -263,40 +266,35 @@ export function CoeficienteCard({ period, enabled }: { period: string; enabled: 
   // El aviso dice de qué mes: puede llegar cuando ya se abrió otro.
   const mes = nombreDelMes(period, i18n.language)
   const mutation = useSetProfitCoefficient(error => {
-    if (error) return void toast(avisoDeFallo(error, cual => t(`isr.coeficiente.${cual}`, { mes })))
-    editado.current = { coef: false, ptu: false }
+    if (error) return avisaDelFallo(toast, error, cual => t(`isr.coeficiente.${cual}`, { mes }))
+    setTocado({})
     toast({ title: t('isr.coeficiente.saved', { mes }) })
   })
   // Otra tarjeta (otro mes, ya desmontada) puede seguir guardando: su envío también cuenta (Codex código r3 #2).
   const guardandoEnOtra = useGuardandoCoeficiente()
   const guardando = mutation.isPending || guardandoEnOtra
   const puedeCambiar = useAccess().can('accounting:manage')
-  const [coef, setCoef] = useState<number | undefined>(undefined)
-  const [ptu, setPtu] = useState<number | undefined>(undefined)
-  // Borrador por campo: una recarga no pisa lo que se está escribiendo (Codex código r1 #8), pero el campo que nadie tocó sigue
-  // a lo guardado, y la PTU sólo se manda si se tocó: así no se borra la que otro acaba de guardar (Codex código r2 #2).
-  const editado = useRef({ coef: false, ptu: false })
+  // Igual que en `RetencionCard`: una recarga no pisa lo que se está escribiendo (Codex código r1 #8), el campo que nadie tocó sigue a lo
+  // guardado, y la PTU sólo se manda si se tocó: así no se borra la que otro acaba de guardar (Codex código r2 #2).
+  const [tocado, setTocado] = useState<{ coef?: string; ptu?: string }>({})
   // Candado síncrono: el `isPending` de la mutación llega tarde y un doble clic mandaba dos PUT (full-testing D18b, F2).
   const enVuelo = useRef(false)
-  const lecturaLista = query.data !== undefined
-  const enVarias = !!query.data?.rfcEnVariasOrganizaciones
+  const d = query.data
+  const coef = tocado.coef ?? d?.coeficiente ?? ''
+  const ptu = tocado.ptu ?? enPesos(d?.ptuPagadaCents)
+  const coeficiente = parsePesos(String(coef))
+  const lecturaLista = d !== undefined
+  const enVarias = !!d?.rfcEnVariasOrganizaciones
   const editable = enabled && lecturaLista && puedeCambiar && !enVarias
   // Pesos con hasta 2 decimales y sin signo, ANTES de pasarlos a centavos (Codex código r2 #10).
-  const ptuValida = ptu === undefined || /^\d+(\.\d{1,2})?$/.test(String(ptu))
-  const nadaQueGuardar =
-    !!query.data?.capturadoEnEsteMes && coef === query.data.coeficiente && Math.round((ptu ?? 0) * 100) === query.data.ptuPagadaCents
-
-  useEffect(() => {
-    const d = query.data
-    if (!editado.current.coef) setCoef(d?.coeficiente ?? undefined)
-    if (!editado.current.ptu) setPtu(d?.ptuPagadaCents ? d.ptuPagadaCents / 100 : undefined)
-  }, [query.data])
+  const ptuValida = /^(\d+(\.\d{1,2})?)?$/.test(String(parsePesos(String(ptu)) ?? ''))
+  const nadaQueGuardar = !!d?.capturadoEnEsteMes && Object.keys(tocado).length === 0
 
   const onSave = () => {
-    if (coef === undefined || !ptuValida || enVuelo.current || guardando) return
+    if (coeficiente === undefined || !ptuValida || enVuelo.current || guardando) return
     enVuelo.current = true
     mutation.mutate(
-      { period, coeficiente: coef, ...(editado.current.ptu ? { ptuPagadaCents: Math.round((ptu ?? 0) * 100) } : {}) },
+      { period, coeficiente, ...(tocado.ptu !== undefined && { ptuPagadaCents: enCentavos(tocado.ptu) }) },
       {
         onSettled: () => {
           enVuelo.current = false
@@ -305,7 +303,6 @@ export function CoeficienteCard({ period, enabled }: { period: string; enabled: 
     )
   }
 
-  const d = query.data
   return (
     <Card className="border-input" data-tour="isr-coeficiente">
       <CardContent className="py-4 space-y-3">
@@ -329,11 +326,8 @@ export function CoeficienteCard({ period, enabled }: { period: string; enabled: 
               step="0.0001"
               placeholder="0.0000"
               disabled={!editable}
-              value={coef ?? ''}
-              onChange={e => {
-                editado.current.coef = true
-                setCoef(parsePesos(e.target.value))
-              }}
+              value={coef}
+              onChange={e => setTocado({ ...tocado, coef: e.target.value })}
               className="h-10"
             />
           </div>
@@ -349,12 +343,9 @@ export function CoeficienteCard({ period, enabled }: { period: string; enabled: 
               step="0.01"
               placeholder="0.00"
               disabled={!editable}
-              value={ptu ?? ''}
+              value={ptu}
               aria-invalid={!ptuValida}
-              onChange={e => {
-                editado.current.ptu = true
-                setPtu(parsePesos(e.target.value))
-              }}
+              onChange={e => setTocado({ ...tocado, ptu: e.target.value })}
               className="h-10"
             />
           </div>
@@ -369,7 +360,7 @@ export function CoeficienteCard({ period, enabled }: { period: string; enabled: 
             {!ptuValida && <span className="block text-destructive">{t('isr.coeficiente.ptuInvalida')}</span>}
           </p>
           {puedeCambiar && (
-            <Button size="sm" onClick={onSave} disabled={!editable || coef === undefined || !ptuValida || nadaQueGuardar || guardando}>
+            <Button size="sm" onClick={onSave} disabled={!editable || coeficiente === undefined || !ptuValida || nadaQueGuardar || guardando}>
               {guardando ? t('isr.coeficiente.saving') : t('isr.coeficiente.save', { mes })}
             </Button>
           )}
