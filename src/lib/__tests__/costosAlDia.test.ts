@@ -102,6 +102,8 @@ describe('al darlo, se enseñan al recargar', () => {
     expect(sinEnsenarlosAMedias(qc, 'v1', VE)).toEqual(AL_RECARGAR)
     await vi.advanceTimersByTimeAsync(6_000)
     expect(releer).toHaveBeenCalledTimes(1)
+    // Con el internet malo el permiso tarda: la marca no caduca a los 5 min (cierre r1 #2).
+    await vi.advanceTimersByTimeAsync(20 * 60_000)
     vi.useRealTimers()
     // Un permiso tardío de quien salió no se la quita a quien entró (r5 H1); al cerrar sesión se olvida.
     expect(sinEnsenarlosAMedias(qc, 'v1', VE)).toEqual(AL_RECARGAR)

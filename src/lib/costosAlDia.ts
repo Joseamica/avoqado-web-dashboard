@@ -15,10 +15,12 @@ const REVISAR_EN = 5_000
 /**
  * En esta sucursal ya llegó algo tapado ANTES que el permiso: al recargar se piden a la vez y puede ganar cualquiera (Codex panel r4 #1). Se guarda
  * con lo demás de la sesión, que se borra al salir, y no se gasta al leerla: un permiso tardío de la persona anterior se la quitaba a la nueva (r5 H1).
+ * Dura toda la sesión: si caducara a los 5 min, como lo que nadie mira, un permiso que llega tarde pintaría «$0.00» (cierre r1 #2).
  */
 const llegoTapado = (venueId: string) => ['costos-llego-tapado', venueId]
 
 export function vigilarCostos(qc: QueryClient) {
+  qc.setQueryDefaults(['costos-llego-tapado'], { gcTime: Infinity })
   const ocultar = (url?: string) => {
     const venueId = url?.match(/\/venues\/([^/?]+)/)?.[1]
     if (!venueId) return
