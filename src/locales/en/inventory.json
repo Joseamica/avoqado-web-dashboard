@@ -892,6 +892,7 @@
       "costPerKg": "Cost per kilogram",
       "costPerKgHelp": "What one kilogram costs you. Each sale adds the kilograms sold times this cost to your cost of sales.",
       "costPerKgRequired": "Enter the cost per kilogram",
+      "costCleared": "You changed how it is sold: the previous cost no longer applies. Enter it again.",
       "costChanged": "You changed how it is sold: the previous cost ({{costo}}) no longer applies. Enter it again.",
       "reorderPoint": "Reorder Point",
       "reorderPointHelp": "At this number, the product is marked as low stock in the Products list.",

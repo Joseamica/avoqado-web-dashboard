@@ -892,6 +892,7 @@
       "costPerKg": "Costo por kilo",
       "costPerKgHelp": "Lo que te cuesta un kilo. Cada venta suma a tu costo de ventas los kilos vendidos por este costo.",
       "costPerKgRequired": "Escribe el costo por kilo",
+      "costCleared": "Cambiaste cómo se vende: el costo anterior ya no aplica. Escríbelo de nuevo.",
       "costChanged": "Cambiaste cómo se vende: el costo anterior ({{costo}}) ya no aplica. Escríbelo de nuevo.",
       "reorderPoint": "Punto de Reorden",
       "reorderPointHelp": "Al llegar a este número, el producto se marca con stock bajo en la lista de Productos.",

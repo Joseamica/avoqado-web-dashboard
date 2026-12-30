@@ -300,6 +300,8 @@
       "namePlaceholder": "E.g.: Large, Extra...",
       "nameDescription": "Name that identifies this modifier",
       "extraPrice": "Extra price",
+      "durationMin": "Extra time (min)",
+      "durationMinDescription": "If they choose it, the appointment lasts this many more minutes. Leave it empty if it does not change the duration.",
       "extraPriceDescription": "Additional cost for this modifier (0 if no extra cost)",
       "sku": "SKU",
       "skuPlaceholder": "P000672",
@@ -415,6 +417,8 @@
         "skuPlaceholder": "P000672",
         "skuHelp": "This extra's code in your other cashier system. Optional. It is printed on the external-cashier ticket.",
         "active": "Active",
+        "durationMin": "Extra time (min)",
+        "durationMinDescription": "If they choose it, the appointment lasts this many more minutes.",
         "activeDesc": "When active, this modifier will be available for selection"
       },
       "validation": {
@@ -504,6 +508,7 @@
       "upTo": "up to {{count}}"
     }
   },
+  "soloVer": "You can only view this information. To change it, ask an administrator for permission.",
   "products": {
     "title": "Products",
     "soloVer": "You can only view this product. To change it, ask an administrator for permission.",
@@ -873,6 +878,15 @@
     }
   },
   "services": {
+    "discard": {
+      "title": "Discard changes?",
+      "description": "What you entered will be lost.",
+      "createDoubtDescription": "We could not confirm whether it was created. Before entering it again, look for it in your list of services.",
+      "doubtDescription": "We could not confirm whether your changes were saved. Open it again to see how it ended up.",
+      "editDescription": "Your changes have not been saved. It will stay as it was.",
+      "confirm": "Discard",
+      "keepEditing": "Keep editing"
+    },
     "title": "Services",
     "new": "Create service",
     "info": "Your classes and bookable services: price, duration or spots, and whether they are available.",
@@ -921,6 +935,7 @@
       "photoLabel": "Photo",
       "activeLabel": "Available",
       "categoryLabel": "Category",
+      "categoryNotChosen": "Choose the category from the list or create it.",
       "categoryHelp": "Organize your services into categories.",
       "activeHelp": "Inactive services don't appear in bookings or the POS.",
       "durationHelp": "Used to calculate the end time when creating an appointment.",
@@ -990,6 +1005,7 @@
       "title_one": "{{count}} booking uses spots you removed",
       "title_other": "{{count}} bookings use spots you removed",
       "description": "Nothing has been saved yet. If you save anyway, they stay in their class but lose the spots you removed, and Avoqado won't notify them.",
+      "changeFirst": "So they keep a spot, open their name, give them another one with “Change spot”, then save.",
       "spot_one": "Spot {{spots}}",
       "spot_other": "Spots {{spots}}",
       "noName": "No name",

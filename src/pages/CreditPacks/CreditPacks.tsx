@@ -31,6 +31,7 @@ import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
 import { useDebounce } from '@/hooks/useDebounce'
@@ -58,6 +59,11 @@ export default function CreditPacks() {
   const navigate = useNavigate()
   const { t, i18n } = useTranslation('creditPacks')
   const { t: tCommon } = useTranslation()
+  // Los paquetes piden su propio permiso, no el del menú (hz:e8fc64b1:D12). Sin saber su puesto no se apaga: decide el SERVIDOR.
+  const { can, role } = useAccess()
+  const puedeEditar = can('creditPacks:update')
+  const puedeDesactivar = can('creditPacks:delete')
+  const soloVer = !!role && !puedeEditar
 
   // ─── Hash tabs ───────────────────────────────────────────
   const getTabFromHash = (): TabValue => {
@@ -272,16 +278,18 @@ export default function CreditPacks() {
                     onCheckedChange={checked =>
                       toggleActiveMutation.mutate({ packId: row.original.id, active: checked })
                     }
-                    disabled={toggleActiveMutation.isPending}
+                    disabled={soloVer || toggleActiveMutation.isPending}
                     className="cursor-pointer"
                   />
                 </div>
               </TooltipTrigger>
-              <TooltipContent>
-                {row.original.active
-                  ? t('status.toggleOff', { defaultValue: 'Desactivar venta' })
-                  : t('status.toggleOn', { defaultValue: 'Activar venta' })}
-              </TooltipContent>
+              {!soloVer && (
+                <TooltipContent>
+                  {row.original.active
+                    ? t('status.toggleOff', { defaultValue: 'Desactivar venta' })
+                    : t('status.toggleOn', { defaultValue: 'Activar venta' })}
+                </TooltipContent>
+              )}
             </Tooltip>
             {/* hz:3a184f5b:D5: prendido pero el SERVIDOR no lo vende (o sólo en caja). La razón va escrita, no en un cuadro
                 flotante: se lee igual con mouse, táctil o teclado (Codex D5 r6 #4). */}
@@ -313,7 +321,7 @@ export default function CreditPacks() {
       {
         id: 'actions',
         header: tCommon('actions'),
-        cell: ({ row }) => (
+        cell: ({ row }) => (puedeEditar || (puedeDesactivar && row.original.active)) && (
           <div onClick={e => e.stopPropagation()}>
             <DropdownMenu modal={false}>
               <DropdownMenuTrigger asChild>
@@ -345,7 +353,7 @@ export default function CreditPacks() {
         ),
       },
     ],
-    [t, i18n.language, tCommon, formatPrice],
+    [t, i18n.language, tCommon, formatPrice, soloVer, puedeEditar, puedeDesactivar],
   )
 
   // ─── Render ──────────────────────────────────────────────
@@ -390,6 +398,12 @@ export default function CreditPacks() {
 
         {/* ─── Packs tab ──────────────────────────────────── */}
         <TabsContent value="packs" className="space-y-4">
+          {/* Sólo aquí: en «Compras» se canjea con otro permiso. */}
+          {soloVer && (
+            <p role="note" className="rounded-xl border border-input bg-muted p-4 text-sm">
+              {t('menu:soloVer')}
+            </p>
+          )}
           {/* Filter bar */}
           <div className="flex flex-wrap items-center gap-2">
             {/* Expandable search */}

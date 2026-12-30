@@ -20,6 +20,7 @@ import { useTranslation } from 'react-i18next'
 import { useDebounce } from '@/hooks/useDebounce'
 import { FilterPill, CheckboxFilterContent } from '@/components/filters'
 import { includesNormalized } from '@/lib/utils'
+import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import DataTable from '@/components/data-table'
 import { Button } from '@/components/ui/button'
@@ -62,6 +63,11 @@ export default function Services() {
   const { venueId } = useCurrentVenue()
   const queryClient = useQueryClient()
   const { toast } = useToast()
+  // Sin permiso se ve apagado, como en Productos (hz:e8fc64b1:D12). Sin saber su puesto (no ha llegado o falló) no: decide el SERVIDOR.
+  const { can, role } = useAccess()
+  const puedeEditar = can('menu:update')
+  const puedeBorrar = can('menu:delete')
+  const soloVer = !!role && !puedeEditar
 
   const [imageErrors, setImageErrors] = useState<Record<string, boolean>>({})
   const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 20 })
@@ -380,6 +386,7 @@ export default function Services() {
             <div className="flex items-center gap-2" onClick={e => e.stopPropagation()}>
               <Switch
                 checked={isActive}
+                disabled={soloVer}
                 onCheckedChange={checked => {
                   toggleActive.mutate({ productId: product.id, status: checked })
                 }}
@@ -399,6 +406,7 @@ export default function Services() {
         enableColumnFilter: false,
         cell: ({ row }) => {
           const product = row.original
+          if (!puedeEditar && !puedeBorrar) return null
           return (
             <DropdownMenu modal={false}>
               <DropdownMenuTrigger asChild>
@@ -446,7 +454,7 @@ export default function Services() {
         },
       },
     ],
-    [t, tCommon, imageErrors, toggleActive],
+    [t, tCommon, imageErrors, toggleActive, soloVer, puedeEditar, puedeBorrar],
   )
 
   return (

@@ -300,6 +300,8 @@
       "namePlaceholder": "Ej: Grande, Extra...",
       "nameDescription": "Nombre que identifica este modificador",
       "extraPrice": "Precio extra",
+      "durationMin": "Duración adicional (min)",
+      "durationMinDescription": "Si la eligen, la cita dura estos minutos más. Déjalo vacío si no cambia la duración.",
       "extraPriceDescription": "Costo adicional por este modificador (0 si no tiene costo extra)",
       "sku": "SKU",
       "skuPlaceholder": "P000672",
@@ -404,6 +406,8 @@
         "skuPlaceholder": "P000672",
         "skuHelp": "Código de este extra en tu otro sistema de caja. Opcional. Sale impreso en el vale de caja externa.",
         "active": "Activo",
+        "durationMin": "Duración adicional (min)",
+        "durationMinDescription": "Si la eligen, la cita dura estos minutos más.",
         "activeDesc": "Cuando está activo, este modificador estará disponible para selección"
       },
       "validation": {
@@ -493,6 +497,7 @@
       "upTo": "hasta {{count}}"
     }
   },
+  "soloVer": "Sólo puedes ver esta información. Para cambiarla, pídele el permiso a un administrador.",
   "products": {
     "title": "Productos",
     "soloVer": "Sólo puedes ver este producto. Para cambiarlo, pídele el permiso a un administrador.",
@@ -868,6 +873,15 @@
     }
   },
   "services": {
+    "discard": {
+      "title": "¿Descartar cambios?",
+      "description": "Lo que capturaste se va a perder.",
+      "createDoubtDescription": "No supimos si se creó. Antes de capturarlo otra vez, búscalo en tu lista de servicios.",
+      "doubtDescription": "No supimos si se guardó lo que cambiaste. Vuelve a abrirlo para ver cómo quedó.",
+      "editDescription": "Lo que cambiaste no se ha guardado. Se queda como estaba.",
+      "confirm": "Descartar",
+      "keepEditing": "Seguir editando"
+    },
     "title": "Servicios",
     "new": "Crear servicio",
     "info": "Tus clases y servicios con cita: precio, duración o lugares, y si están disponibles.",
@@ -916,6 +930,7 @@
       "photoLabel": "Foto",
       "activeLabel": "Disponible",
       "categoryLabel": "Categoría",
+      "categoryNotChosen": "Elige la categoría de la lista o créala.",
       "categoryHelp": "Organiza tus servicios en categorías.",
       "activeHelp": "Los servicios inactivos no aparecen en reservas ni en el TPV.",
       "durationHelp": "Se usa para calcular la hora de fin al crear una cita.",
@@ -985,6 +1000,7 @@
       "title_one": "{{count}} reserva usa lugares que quitaste",
       "title_other": "{{count}} reservas usan lugares que quitaste",
       "description": "Todavía no se guarda nada. Si guardas de todas formas, siguen en su clase pero pierden los lugares que quitaste, y Avoqado no les avisa.",
+      "changeFirst": "Para no dejarlas sin lugar, toca su nombre, dales otro con «Cambiar lugar» y luego guarda.",
       "spot_one": "Lugar {{spots}}",
       "spot_other": "Lugares {{spots}}",
       "noName": "Sin nombre",
