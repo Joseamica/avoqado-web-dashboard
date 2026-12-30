@@ -706,6 +706,19 @@
       "loading": "Cargando marcas…",
       "loadError": "No pudimos cargar las marcas de este negocio. Puedes escribir una: si ya existe, al guardar se usa la que ya tienes.",
       "tooLong": "La marca no puede tener más de {{max}} caracteres."
+    },
+    "allergens": {
+      "label": "Alérgenos",
+      "help": "Por ahora sólo se ven aquí y en el archivo del menú: no salen en la caja, en el ticket ni en tu tienda en línea.",
+      "placeholder": "Escribe uno y presiona Enter"
+    },
+    "tags": {
+      "label": "Etiquetas",
+      "help": "Para tu control interno. Tus clientes no las ven.",
+      "placeholder": "Escribe una y presiona Enter"
+    },
+    "listas": {
+      "quitar": "Quitar «{{valor}}»"
     }
   },
   "createMenu": {

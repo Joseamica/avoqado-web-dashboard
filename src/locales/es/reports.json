@@ -71,7 +71,7 @@
     "exento": "exento",
     "noObjeto": "no objeto",
     "aproximadoBadge": "Aproximado",
-    "aproximado": "Ventas y reembolsos con IVA aproximado: {{count}}. No se pudo saber su IVA exacto: mezclan productos de distinto IVA y no queda registrado a qué producto le tocó un descuento o un reembolso, vienen de un sistema que no dice si su precio ya incluía el IVA, o la venta trae un descuento mayor que sus productos o se reembolsó más de lo cobrado. Su IVA se calculó en proporción.",
+    "aproximado": "Cobros y reembolsos con IVA aproximado: {{count}}. No se pudo saber su IVA exacto: mezclan productos de distinto IVA y no queda registrado a qué producto le tocó un descuento o un reembolso, vienen de un sistema que no dice si su precio ya incluía el IVA, o la venta trae un descuento mayor que sus productos o se reembolsó más de lo cobrado. Su IVA se calculó en proporción.",
     "nota": "Nota",
     "notaFacturas": "El IVA se calcula por tasa sobre lo cobrado y puede diferir por centavos del desglose de tus facturas"
   },
@@ -125,7 +125,7 @@
     "empty": "No hay cobros en este periodo.",
     "account": "Cuenta",
     "kind": "Tipo",
-    "sales": "Ventas",
+    "sales": "Cobros",
     "inflow": "Entradas",
     "kindCash": "Caja",
     "kindBank": "Banco",
@@ -239,6 +239,7 @@
     "subtitle": "Cierra un mes para que no se puedan postear ni corregir pólizas dentro. Protege lo ya declarado al SAT.",
     "month": "Mes",
     "statusClosed": "Cerrado",
+    "statusLoading": "Cargando…",
     "statusOpen": "Abierto",
     "close": "Cerrar mes",
     "reopen": "Reabrir",
@@ -253,6 +254,7 @@
     "modalLocked": "El periodo {{period}} está cerrado. Reábrelo desde \"Cierre de periodo\" para poder postear en él.",
     "toast": {
       "closed": "Periodo {{period}} cerrado",
+      "alreadyClosed": "El periodo {{period}} ya estaba cerrado: no se cambió nada",
       "reopened": "Periodo {{period}} reabierto",
       "needsFiscalSetup": "Esta sucursal aún no tiene RFC configurado. Configura la facturación y vuelve a intentarlo.",
       "error": "No se pudo actualizar el candado de periodo"

@@ -1,6 +1,8 @@
+import type { ConContactoOculto } from '@/components/ContactoOculto'
+
 // Customer Types
 
-export interface Customer {
+export interface Customer extends ConContactoOculto {
 	id: string
 	active?: boolean
 	venueId: string
@@ -211,7 +213,7 @@ export interface PaginatedCustomerGroupsResponse {
  */
 export type CustomerApprovalStatus = 'APPROVED' | 'PENDING' | 'REJECTED'
 
-export interface CustomerAwaitingApproval {
+export interface CustomerAwaitingApproval extends ConContactoOculto {
 	id: string
 	firstName: string | null
 	lastName: string | null

@@ -1,8 +1,9 @@
 /**
  * hz:e25d6dd7:D2 · si cerrar (o reabrir) el mes falla, el motivo que escribió la persona sigue ahí para reintentar.
+ * hz:5c5a6715:D10 · con red lenta, «Cerrar mes» no se vuelve «Reabrir» mientras se confirma.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import es from '@/locales/es/reports.json'
 
@@ -20,13 +21,22 @@ const m = vi.hoisted(() => ({
   sinRfc: false,
   perdida: false,
   espera: null as null | Promise<void>,
+  lista: null as null | Promise<void>,
+  listaFalla: false,
+  listaSinRfc: false,
+  yaEstaba: false,
 }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', venue: { id: 'v1', timezone: 'America/Mexico_City' } }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: (a: any) => void m.avisos.push(a) }) }))
 vi.mock('@/components/PermissionGate', () => ({ PermissionGate: ({ children }: any) => children }))
 vi.mock('@/api', () => ({
   default: {
-    get: async () => ({ data: { needsFiscalSetup: false, rfc: 'XAXX010101000', locks: m.locks } }),
+    get: async () => {
+      if (m.lista) await m.lista
+      if (m.listaFalla) throw { response: { status: 500 } }
+      if (m.listaSinRfc) return { data: { needsFiscalSetup: true, rfc: null, locks: [] } }
+      return { data: { needsFiscalSetup: false, rfc: 'XAXX010101000', locks: m.locks } }
+    },
     post: async (url: string, body: any) => {
       m.posts.push({ url, body })
       if (m.espera) await m.espera
@@ -35,7 +45,7 @@ vi.mock('@/api', () => ({
       const status = url.endsWith('/close') ? 'CLOSED' : 'OPEN'
       m.locks = [{ period: body.period, status, closedAt: '', reopenedAt: null, reason: body.reason ?? null }]
       if (m.perdida) throw new Error('Network Error')
-      return { data: { needsFiscalSetup: false, period: body.period, status } }
+      return { data: { needsFiscalSetup: false, period: body.period, status, ...(m.yaEstaba && { sinCambios: true }) } }
     },
   },
 }))
@@ -74,6 +84,10 @@ beforeEach(() => {
   m.sinRfc = false
   m.perdida = false
   m.espera = null
+  m.lista = null
+  m.listaFalla = false
+  m.listaSinRfc = false
+  m.yaEstaba = false
 })
 
 describe('D2 · el motivo del cierre de mes no se pierde si el guardado falla', () => {
@@ -162,5 +176,89 @@ describe('D2 · el motivo del cierre de mes no se pierde si el guardado falla', 
     await confirmar(es.periodLock.close)
     expect(m.posts).toHaveLength(1)
     expect(await abrir(es.periodLock.reopen)).toHaveValue('')
+  })
+})
+
+describe('D10 · con red lenta, «Cerrar mes» no se vuelve «Reabrir» mientras se confirma', () => {
+  const CERRADO = [{ period: PERIODO, status: 'CLOSED', reason: null }]
+  const boton = (name: string) => screen.queryByRole('button', { name })
+
+  it('🔴 la lista de meses cerrados no ha llegado: no dice «Abierto» ni deja cerrar o reabrir', async () => {
+    let soltar = () => {}
+    m.lista = new Promise(r => (soltar = r))
+    m.locks = CERRADO
+    montar()
+    expect(screen.getByText('Cargando…')).toBeInTheDocument()
+    expect(screen.queryByText(es.periodLock.statusOpen)).toBeNull()
+    expect(boton(es.periodLock.close)).toBeNull()
+    expect(boton(es.periodLock.reopen)).toBeNull()
+
+    soltar()
+    expect(await screen.findByText(es.periodLock.statusClosed)).toBeInTheDocument()
+    expect(boton(es.periodLock.reopen)).toBeEnabled()
+    expect(screen.queryByText('Cargando…')).toBeNull()
+  })
+
+  it.each([
+    ['cerrar', 'la cierra', [] as any[], CERRADO, es.periodLock.close, `¿Cerrar el periodo ${PERIODO}?`, '/close'],
+    ['reabrir', 'la reabre', CERRADO, [] as any[], es.periodLock.reopen, `¿Reabrir el periodo ${PERIODO}?`, '/reopen'],
+  ])('🔴 con la ventana de %s abierta, otra persona %s: ni la pregunta, ni el motivo, ni lo que hace cambian', async (_a, _b, antes, despues, accion, pregunta, ruta) => {
+    m.locks = antes
+    const cliente = montar()
+    fireEvent.change(await abrir(accion), { target: { value: MOTIVO } })
+    m.locks = despues
+    await act(() => cliente.invalidateQueries())
+    await waitFor(() => expect(screen.getByText(antes.length ? es.periodLock.statusOpen : es.periodLock.statusClosed)).toBeInTheDocument())
+
+    expect(screen.getByText(pregunta)).toBeInTheDocument()
+    expect(screen.getByPlaceholderText(es.periodLock.reasonPh)).toHaveValue(MOTIVO)
+    await confirmar(accion)
+    expect(m.posts.map(p => [p.url.endsWith(ruta), p.body])).toEqual([[true, { period: PERIODO, reason: MOTIVO }]])
+  })
+
+  it('🔴 la lista falló: lo dice, no deja cerrar ni reabrir, y «Reintentar» la trae', async () => {
+    m.listaFalla = true
+    m.locks = CERRADO
+    montar()
+    expect(await screen.findByText('loadFailure.empty')).toBeInTheDocument()
+    expect(screen.queryByText('Cargando…')).toBeNull()
+    expect(screen.queryByText(es.periodLock.statusOpen)).toBeNull()
+    expect(boton(es.periodLock.close)).toBeNull()
+
+    m.listaFalla = false
+    fireEvent.click(screen.getByRole('button', { name: 'retry' }))
+    expect(await screen.findByText(es.periodLock.statusClosed)).toBeInTheDocument()
+    expect(boton(es.periodLock.reopen)).toBeEnabled()
+  })
+
+  it('🔴 la tarjeta decía «Abierto» y el mes ya estaba cerrado: el aviso lo dice, y al releer sale cerrado', async () => {
+    montar()
+    await abrir(es.periodLock.close)
+    m.yaEstaba = true
+    await confirmar(es.periodLock.close)
+    await waitFor(() => expect(m.avisos).toEqual([{ title: es.periodLock.toast.alreadyClosed.replace('{{period}}', PERIODO) }]))
+    expect(await screen.findByText(es.periodLock.statusClosed)).toBeInTheDocument()
+  })
+
+  it('🔴 la sucursal no tiene RFC: no ofrece cerrar un mes', async () => {
+    m.listaSinRfc = true
+    montar()
+    await waitFor(() => expect(screen.queryByText('Cargando…')).toBeNull())
+    expect(screen.queryByText(es.periodLock.statusOpen)).toBeNull()
+    expect(boton(es.periodLock.close)).toBeNull()
+  })
+
+  it('🔴 ya configuró su RFC y la lista nueva falla: sale el aviso con «Reintentar», sin ofrecer cerrar', async () => {
+    m.listaSinRfc = true
+    const cliente = montar()
+    await waitFor(() => expect(cliente.getQueryData(['period-locks', 'v1'])).toBeTruthy())
+    m.listaSinRfc = false
+    m.listaFalla = true
+    await cliente.invalidateQueries({ queryKey: ['period-locks'] })
+    const reintentar = await screen.findByRole('button', { name: /retry|reintentar/i })
+    expect(boton(es.periodLock.close)).toBeNull()
+    m.listaFalla = false
+    fireEvent.click(reintentar)
+    expect(await screen.findByRole('button', { name: es.periodLock.close })).toBeEnabled()
   })
 })

@@ -415,3 +415,24 @@ describe('«Hoy» a la mitad se compara con «Ayer» hasta la misma hora (hz:117
     expect(hasta('basico', ANTIER.desde)).toHaveLength(1)
   })
 })
+
+describe('«Venta media» divide entre ventas, no entre cobros (hz:57ef22f9:D5)', () => {
+  const con = (summary: object) => ({ ...tarjetas, summary: { ...tarjetas.summary, ...summary } })
+
+  it('🔴 una venta de $1,000 en dos cobros dice $1,000 y 2 transacciones; la flecha compara medias por venta', async () => {
+    red.responder = (_que, desde) =>
+      desde === HOY.desde
+        ? con({ totalAmount: 1000, totalTransactions: 2, salesCount: 1 })
+        : con({ totalAmount: 800, totalTransactions: 4, salesCount: 1 })
+    const { result } = montar({})
+    await waitFor(() => expect(result.current.comparacionLista).toBe(true))
+    expect(result.current).toMatchObject({ avgTicket: 1000, totalTransactions: 2, avgTicketChangePercentage: 25 })
+  })
+
+  it('con un SERVIDOR que todavía no cuenta ventas, como antes', async () => {
+    red.responder = () => con({ totalAmount: 1000, totalTransactions: 2 })
+    const { result } = montar({})
+    await waitFor(() => expect(result.current.comparacionLista).toBe(true))
+    expect(result.current.avgTicket).toBe(500)
+  })
+})

@@ -13,6 +13,7 @@ import { useToast } from '@/hooks/use-toast'
 import { productInventoryApi, type AdjustInventoryStockDto } from '@/services/inventory.service'
 import { Loader2, AlertCircle, AlertTriangle, Info } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { PRODUCT_MOVEMENT_TYPE_OPTIONS } from '@/lib/inventory-constants'
 import { RATO_DEL_DOBLE_CLIC_MS, useCandado, useLlaveDeLaVentana } from '@/lib/llaveDeEnvio'
 import { previewAfterWaste, type SelectableWasteReasonCode } from '@/lib/inventoryWaste'
@@ -175,6 +176,7 @@ export function AdjustInventoryStockDialog({ open, onOpenChange, product }: Adju
     // Mientras se guarda no se cierra: lo que conteste es de ESTE ajuste.
     <Dialog open={open} onOpenChange={abierta => (abierta || !isPending) && onOpenChange(abierta)}>
       <DialogContent className="max-w-lg">
+        <NoCerrarMientras guarda={isPending} />
         <DialogHeader>
           <DialogTitle>{t('rawMaterials.adjustStock')}</DialogTitle>
           <DialogDescription>

@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { FeatureGate } from '@/components/billing/FeatureGate'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { AccountingErrorState } from '@/components/accounting/AccountingErrorState'
@@ -217,6 +218,7 @@ function NewEmployeeModal({ onClose }: { onClose: () => void }) {
         </Button>
       }
     >
+      <NoCerrarMientras guarda={createMutation.isPending} sePuedeSalir />
       <div className="mx-auto max-w-xl space-y-4 p-4">
         <div className="rounded-2xl border border-input bg-card p-4 space-y-3">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

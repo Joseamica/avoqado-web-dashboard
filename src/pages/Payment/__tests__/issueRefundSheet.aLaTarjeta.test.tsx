@@ -339,6 +339,18 @@ describe('IssueRefundSheet — «A su tarjeta» o «Sólo anotarlo»', () => {
       expect(cuerpo(1)).toEqual(cuerpo(0))
     })
 
+    it('mientras dice «Procesando...» no se puede cambiar nada, pero la ✕ sigue cerrando (hz:3558a552:D2)', async () => {
+      post.mockImplementationOnce(() => new Promise(() => {}))
+      const { user, onOpenChange } = montar()
+      await llenar(user)
+      await tocar(user, 'Reembolsar $1,200.00')
+      expect(screen.getByRole('radio', { name: ANOTAR, hidden: true }).closest('[inert]')).not.toBeNull()
+      const equis = document.querySelector<HTMLButtonElement>('button[data-cierra-ventana].h-9')!
+      expect(equis.closest('[inert]')).toBeNull()
+      await user.click(equis)
+      expect(onOpenChange).toHaveBeenCalledWith(false)
+    })
+
     it('🔴 cambiar a «Sólo anotarlo» tras perder la respuesta: lleva la lista de antes, y el rechazo cierra la ventana para revisar', async () => {
       post
         .mockRejectedValueOnce(sinRespuesta())

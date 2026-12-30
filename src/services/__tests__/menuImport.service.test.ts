@@ -12,7 +12,7 @@ const fila = (extra: Partial<AdvancedCSVRow>): AdvancedCSVRow => ({
   category: 'Ropa',
   ...extra,
 })
-const productos = (rows: AdvancedCSVRow[]) => transformCSVData(rows, false).flatMap(c => c.products)
+const productos = (rows: AdvancedCSVRow[]) => transformCSVData(rows).flatMap(c => c.products)
 
 describe('transformCSVData — familia', () => {
   it('transformCSVData arma family con 2 opciones y la manda aunque falte un valor', () => {
@@ -53,7 +53,7 @@ describe('transformCSVData — familia', () => {
 
   it('sin columnas de familia no viaja `family`, en básico y en avanzado', () => {
     expect(productos([fila({})])[0]).not.toHaveProperty('family')
-    expect(transformCSVData([fila({ cost: '50' })], true)[0].products[0]).not.toHaveProperty('family')
+    expect(transformCSVData([fila({ cost: '50' })])[0].products[0]).not.toHaveProperty('family')
   })
 })
 

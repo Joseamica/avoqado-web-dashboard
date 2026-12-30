@@ -1,5 +1,6 @@
 // Import VenueStatus from superadmin types (single source of truth)
 import { VenueStatus } from './types/superadmin'
+import type { ConContactoOculto } from './components/ContactoOculto'
 import type { Asignacion } from './types/rh'
 
 // Re-export for convenience
@@ -1095,14 +1096,16 @@ export interface ExchangeLinks {
   } | null
 }
 
-export interface Order {
+export interface Order extends ConContactoOculto {
   exchange?: ExchangeLinks
   id: string
   venueId: string
   venue?: Venue
   customerId?: string | null
   /** La ficha de `customerId`: sólo el nombre. Un servidor anterior no la manda. De quién es la venta lo dice `clienteDeLaVenta`. */
-  customer?: { id: string; firstName: string | null; lastName: string | null; phone?: string | null; email?: string | null } | null
+  customer?:
+    | (ConContactoOculto & { id: string; firstName: string | null; lastName: string | null; phone?: string | null; email?: string | null })
+    | null
   tableId: string | null
   table?: TableSimple | null
   staffId: string | null
@@ -1180,7 +1183,7 @@ export interface OrderCustomer {
   customerId: string
   isPrimary: boolean
   addedAt: string
-  customer: {
+  customer: ConContactoOculto & {
     id: string
     firstName: string
     lastName: string
@@ -1299,16 +1302,18 @@ export interface Payment {
   saleVerification?: SaleVerification | null
 
   // ▼ Square-style drawer additions (2026-04-19)
-  receipts?: Array<{
-    id: string
-    accessKey: string
-    status: string
-    recipientEmail: string | null
-    recipientPhone: string | null
-    sentAt: string | null
-    viewedAt: string | null
-    createdAt: string
-  }>
+  receipts?: Array<
+    ConContactoOculto & {
+      id: string
+      accessKey: string
+      status: string
+      recipientEmail: string | null
+      recipientPhone: string | null
+      sentAt: string | null
+      viewedAt: string | null
+      createdAt: string
+    }
+  >
   // Hoisted by backend mapOrderPaymentsWithRefunds():
   originalPaymentId?: string | null
   refundReason?: string | null
@@ -1747,7 +1752,7 @@ export interface VenueTransaction {
   createdAt: string
 }
 
-export interface Review {
+export interface Review extends ConContactoOculto {
   id: string
   venueId: string
   venue?: Venue

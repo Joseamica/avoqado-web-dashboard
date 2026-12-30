@@ -77,7 +77,18 @@ describe('renglonesPorNegocio', () => {
     }
   })
 
-  it('la venta media de un negocio es lo cobrado entre los cobros, no el promedio de las medias', () => {
+  it('🔴 la venta media divide entre ventas, no entre cobros; con un SERVIDOR viejo, como antes (hz:57ef22f9:D5)', () => {
+    // Uno: $1,000 en dos cobros de la misma venta. Dos: $500 en uno.
+    const uno = { transactions: 2, averageSale: 1000, collected: 1000 }
+    const media = (deUno: Partial<Cifras>, deDos: Partial<Cifras>) =>
+      renglonesPorNegocio(
+        panel([sucursal('Uno', { current: cifras(1000, { ...uno, ...deUno }) }), sucursal('Dos', { current: cifras(500, deDos) })]),
+      )[0].current.averageSale
+    expect(media({ salesCount: 1 }, { salesCount: 1 })).toBe(750)
+    expect(media({}, {})).toBe(500)
+  })
+
+  it('la venta media de un negocio es lo cobrado entre sus ventas, no el promedio de las medias', () => {
     const [fila] = renglonesPorNegocio(
       panel([
         sucursal('Uno', { current: cifras(200, { transactions: 2, averageSale: 100, collected: 200 }) }),

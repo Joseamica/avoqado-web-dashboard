@@ -20,6 +20,9 @@ export interface Cifras {
   refunds: number
   unpaid: number
   transactions: number
+  /** Ventas: una pagada en varios cobros cuenta una vez. Ausente con un SERVIDOR viejo. */
+  salesCount?: number
+  /** `collected` entre `salesCount`. */
   averageSale: number
   /** Lo cobrado con lo que se calcula `averageSale`: la de varias sucursales sale de sumar esto, no de sus medias. */
   collected: number
