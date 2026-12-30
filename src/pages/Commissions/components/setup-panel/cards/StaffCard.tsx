@@ -15,7 +15,7 @@ import type { CommissionSetupState, StaffOverride } from '../types'
 import type { SetupAction } from '../useSetupReducer'
 import { isCardValid, isCardTouched } from '../useSetupReducer'
 import SetupCard from '../SetupCard'
-import { enPorcentaje, ofreceTasaPorPersona } from '../../../tasaDelEsquema'
+import { ofreceTasaPorPersona } from '../../../tasaDelEsquema'
 import CampoPorcentaje from '../../CampoPorcentaje'
 import type { RestriccionPorPersona } from '../../../aQuienAplica'
 
@@ -200,7 +200,6 @@ export default function StaffCard({ state, dispatch, restriccion = 'desconocida'
                         <div className="relative">
                           <CampoPorcentaje
                             aria-label={`${t('overrides.customRate')}: ${override.staffName}`}
-                            placeholder={enPorcentaje(state.rate.defaultRate)}
                             valor={override.customRate}
                             onCambio={customRate => updateOverride(override.staffId, { customRate })}
                             className="h-8 text-xs pr-5"
@@ -223,6 +222,10 @@ export default function StaffCard({ state, dispatch, restriccion = 'desconocida'
                   </div>
                 ))}
               </div>
+            )}
+
+            {tasaPropiaDisponible && overrides.some(o => !o.excluded && o.customRate === null) && (
+              <p className="text-xs text-muted-foreground">{t('setup.staff.emptyRateHint')}</p>
             )}
 
             {/* Add staff */}

@@ -7,8 +7,8 @@ import { cn } from '@/lib/utils'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { useRoleConfig } from '@/hooks/use-role-config'
 import type { WizardData } from './CreateCommissionWizard'
-import type { TierPeriod } from '@/types/commission'
-import { ofreceNiveles, ofreceTasasPorRol } from '../../tasaDelEsquema'
+import type { ThresholdType, TierPeriod } from '@/types/commission'
+import { enPorcentaje, ofreceNiveles, ofreceTasasPorRol } from '../../tasaDelEsquema'
 
 interface StepConfirmProps {
 	data: WizardData
@@ -61,6 +61,9 @@ export default function StepConfirm({
 			exampleCommission = data.maxAmount
 		}
 	}
+
+	const limite = (monto: number | null | undefined, tipo?: ThresholdType) =>
+		tipo === 'STAFF_GOAL' ? t('wizard.advanced.tiers.boundaryGoal') : monto == null ? '∞' : formatCurrency(monto)
 
 	// Get commission type display
 	const getCommissionTypeDisplay = () => {
@@ -151,7 +154,7 @@ export default function StepConfirm({
 											{['🥉', '🥈', '🥇', '💎', '👑'][index] || '•'} {tier.name}
 										</span>
 										<span>
-											{formatCurrency(tier.minThreshold)} - {tier.maxThreshold ? formatCurrency(tier.maxThreshold) : '∞'} → {(tier.rate * 100).toFixed(0)}%
+											{limite(tier.minThreshold, tier.minThresholdType)} - {limite(tier.maxThreshold, tier.maxThresholdType)} → {enPorcentaje(tier.rate)}%
 										</span>
 									</div>
 								))}
@@ -181,7 +184,7 @@ export default function StepConfirm({
 										<span className="text-xs text-muted-foreground block">
 											{getRoleDisplayName(role)}
 										</span>
-										<span className="text-sm font-medium">{(rate * 100).toFixed(1)}%</span>
+										<span className="text-sm font-medium">{enPorcentaje(rate)}%</span>
 									</div>
 								))}
 							</div>
@@ -310,7 +313,7 @@ export default function StepConfirm({
 						<span>
 							{isFixed
 								? t('wizard.step3.commissionFixed')
-								: t('wizard.step3.commissionAmount', { rate: (data.defaultRate * 100).toFixed(0) })
+								: t('wizard.step3.commissionAmount', { rate: enPorcentaje(data.defaultRate) })
 							}
 						</span>
 						<span className="font-medium">{formatCurrency(exampleCommission)}</span>

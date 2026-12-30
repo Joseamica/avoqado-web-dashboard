@@ -41,15 +41,19 @@ interface CreateTierDialogProps {
   onOpenChange: (open: boolean) => void
   configId: string
   tier?: CommissionTier | null
+  /** Otro nivel de la misma regla, si hay: todos se miden igual. */
+  otro?: CommissionTier
   nextLevel: number
 }
 
-export default function CreateTierDialog({ open, onOpenChange, configId, tier, nextLevel }: CreateTierDialogProps) {
+export default function CreateTierDialog({ open, onOpenChange, configId, tier, otro, nextLevel }: CreateTierDialogProps) {
   const { t } = useTranslation('commissions')
   const { t: tCommon } = useTranslation()
   const { toast } = useToast()
 
   const isEditing = !!tier
+  const tierType = (tier ?? otro)?.tierType || 'BY_AMOUNT'
+  const tierPeriod = (tier ?? otro)?.tierPeriod || 'MONTHLY'
 
   const createTierMutation = useCreateCommissionTier(configId)
   const updateTierMutation = useUpdateCommissionTier(configId)
@@ -61,13 +65,13 @@ export default function CreateTierDialog({ open, onOpenChange, configId, tier, n
     defaultValues: {
       tierLevel: tier?.tierLevel || nextLevel,
       tierName: tier?.tierName || '',
-      tierType: tier?.tierType || 'BY_AMOUNT',
+      tierType,
       minThreshold: tier?.minThreshold || 0,
       maxThreshold: tier?.maxThreshold || null,
       minThresholdType: (tier?.minThresholdType as ThresholdType) || 'FIXED',
       maxThresholdType: (tier?.maxThresholdType as ThresholdType) || 'FIXED',
       rate: tier ? tier.rate * 100 : 0,
-      tierPeriod: tier?.tierPeriod || 'MONTHLY',
+      tierPeriod,
       active: tier?.active ?? true,
     },
   })
@@ -78,17 +82,17 @@ export default function CreateTierDialog({ open, onOpenChange, configId, tier, n
       form.reset({
         tierLevel: tier?.tierLevel || nextLevel,
         tierName: tier?.tierName || '',
-        tierType: tier?.tierType || 'BY_AMOUNT',
+        tierType,
         minThreshold: tier?.minThreshold || 0,
         maxThreshold: tier?.maxThreshold || null,
         minThresholdType: (tier?.minThresholdType as ThresholdType) || 'FIXED',
         maxThresholdType: (tier?.maxThresholdType as ThresholdType) || 'FIXED',
         rate: tier ? tier.rate * 100 : 0,
-        tierPeriod: tier?.tierPeriod || 'MONTHLY',
+        tierPeriod,
         active: tier?.active ?? true,
       })
     }
-  }, [open, tier, nextLevel, form])
+  }, [open, tier, tierType, tierPeriod, nextLevel, form])
 
   const onSubmit = async (data: TierFormData) => {
     try {
@@ -240,6 +244,8 @@ export default function CreateTierDialog({ open, onOpenChange, configId, tier, n
                 )}
               />
             </div>
+
+            {otro && <p className="text-xs text-muted-foreground">{t('tiers.sameForAll')}</p>}
 
             {/* Thresholds */}
             <div className="grid grid-cols-2 gap-4">

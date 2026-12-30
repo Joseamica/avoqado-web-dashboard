@@ -21,9 +21,10 @@ interface StepAmountProps {
 	onNext: () => void
 	onPrevious?: () => void
 	hideNavigation?: boolean
+	deLaOrganizacion?: boolean
 }
 
-export default function StepAmount({ data, updateData, onNext, onPrevious, hideNavigation }: StepAmountProps) {
+export default function StepAmount({ data, updateData, onNext, onPrevious, hideNavigation, deLaOrganizacion }: StepAmountProps) {
 	const { t } = useTranslation('commissions')
 	const [advancedOpen, setAdvancedOpen] = useState(
 		data.tiersEnabled || data.roleRatesEnabled || data.limitsEnabled
@@ -330,6 +331,7 @@ export default function StepAmount({ data, updateData, onNext, onPrevious, hideN
 				updateData={updateData}
 				isOpen={advancedOpen}
 				onOpenChange={setAdvancedOpen}
+				deLaOrganizacion={deLaOrganizacion}
 			/>
 
 			{/* Navigation */}

@@ -106,6 +106,7 @@
       "excluded": "Excluido",
       "exclude": "Excluir",
       "addException": "Agregar excepción",
+      "emptyRateHint": "Si dejas vacío su porcentaje, le toca lo normal de esta comisión.",
       "addStaff": "Agregar empleado",
       "searchPlaceholder": "Buscar empleado...",
       "noResults": "No se encontraron empleados",
@@ -307,6 +308,7 @@
     "PROCESSOR_DESC": "Quien procesó el pago en la terminal"
   },
   "tiers": {
+    "sameForAll": "El tipo y el periodo son los mismos en todos los niveles: si los cambias aquí, cambian en todos.",
     "title": "Niveles",
     "subtitle": "Tasas progresivas basadas en desempeño",
     "create": "Agregar Nivel",

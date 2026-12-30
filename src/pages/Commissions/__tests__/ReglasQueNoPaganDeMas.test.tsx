@@ -16,6 +16,8 @@ import TiersCard from '../components/setup-panel/cards/TiersCard'
 import EditConfigDialog from '../components/EditConfigDialog'
 import StepAmount from '../components/wizard/StepAmount'
 import CommissionTierList from '../components/CommissionTierList'
+import CreateTierDialog from '../components/CreateTierDialog'
+import StepConfirm from '../components/wizard/StepConfirm'
 import CommissionOverrideList from '../components/CommissionOverrideList'
 import type { WizardData } from '../components/wizard/CreateCommissionWizard'
 import { initialState, setupReducer } from '../components/setup-panel/useSetupReducer'
@@ -153,6 +155,23 @@ describe('D15 · «Agregar excepción» deja poner otro porcentaje', () => {
     expect(final().staff.overrides[0].customRate).toBeCloseTo(0.0225, 6)
   })
 
+  it('🔴 lo que no cabe se corrige a la vista: 150 se ve 100, y 12.345 se ve con los dos decimales que se guardan', async () => {
+    await abrir(estado())
+    const campo = screen.getByRole('spinbutton') as HTMLInputElement
+    for (const [texto, ve, guarda] of [['150', '100', 1], ['-5', '0', 0], ['12.345', '12.35', 0.1235]] as const) {
+      fireEvent.change(campo, { target: { value: texto } })
+      expect([texto, Number(campo.value), final().staff.overrides[0].customRate]).toEqual([texto, Number(ve), guarda])
+    }
+  })
+
+  it('🔴 vacío no sugiere una tasa que no le va a tocar: dice que le toca lo normal', async () => {
+    await abrir(estado())
+    expect(screen.getByRole('spinbutton')).not.toHaveAttribute('placeholder')
+    expect(screen.getByText(es.setup.staff.emptyRateHint)).toBeVisible()
+    teclear(screen.getByRole('spinbutton'), '15')
+    expect(screen.queryByText(es.setup.staff.emptyRateHint)).toBeNull()
+  })
+
   it('🔴 «Excluir» se puede prender y apagar, y al regresar conserva su %', async () => {
     await abrir(estado())
     teclear(screen.getByRole('spinbutton'), '15')
@@ -238,6 +257,24 @@ describe('D21 · el panel dice qué meta cuenta', () => {
     expect(screen.getByText(/\$30,000 - Meta del empleado/)).toBeVisible()
     expect(screen.getByText(/^Meta del empleado\+/)).toBeVisible()
     expect(screen.queryByText(/\$0/)).toBeNull()
+  })
+
+  it('🔴 un nivel nuevo nace midiendo lo mismo que los otros, y dice que el cambio es para todos', () => {
+    const semanal = { id: 't1', tierLevel: 1, tierName: 'Bajo', tierType: 'BY_AMOUNT', tierPeriod: 'WEEKLY' } as CommissionTier
+    const { rerender } = render(<CreateTierDialog open onOpenChange={() => {}} configId="c1" nextLevel={1} />, { wrapper: envolver })
+    expect(screen.queryByText(es.tiers.sameForAll)).toBeNull()
+    rerender(<CreateTierDialog key="2" open onOpenChange={() => {}} configId="c1" nextLevel={2} otro={semanal} />)
+    expect(screen.getByText(es.tiers.sameForAll)).toBeVisible()
+    expect(screen.getAllByRole('combobox').map(c => c.textContent)).toContain(es.tierPeriods.WEEKLY)
+  })
+
+  it('🔴 el resumen del asistente dice «Meta del empleado» y la tasa sin redondear', () => {
+    const data = {
+      name: 'Regla', calcType: 'PERCENTAGE', defaultRate: 0.125, tiersEnabled: true, tierPeriod: 'MONTHLY', roleRates: {}, overrides: [],
+      tiers: [{ tierLevel: 1, name: 'Bajo', minThreshold: 0, maxThreshold: 0, maxThresholdType: 'STAFF_GOAL', rate: 0.125 }],
+    } as unknown as WizardData
+    render(<StepConfirm data={data} updateData={() => {}} onPrevious={() => {}} onSubmit={() => {}} isSubmitting={false} />)
+    expect(screen.getByText(new RegExp(`${es.wizard.advanced.tiers.boundaryGoal} → 12\\.5%`))).toBeVisible()
   })
 
   it('la nota de la base ya no dice que la propina nunca cuenta: hay un interruptor para incluirla', () => {

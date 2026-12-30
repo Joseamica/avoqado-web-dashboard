@@ -105,6 +105,7 @@
       "excluded": "Excluded",
       "exclude": "Exclude",
       "addException": "Add exception",
+      "emptyRateHint": "If you leave their percentage empty, they get this commission’s regular rate.",
       "addStaff": "Add staff member",
       "searchPlaceholder": "Search staff...",
       "noResults": "No staff found",
@@ -306,6 +307,7 @@
     "PROCESSOR_DESC": "Who processed the payment at the terminal"
   },
   "tiers": {
+    "sameForAll": "Type and period are the same for every level: changing them here changes them all.",
     "title": "Tiers",
     "subtitle": "Progressive rates based on performance",
     "create": "Add Tier",

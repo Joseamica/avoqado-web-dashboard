@@ -10,7 +10,7 @@ import type { CommissionSetupState } from '../types'
 import type { SetupAction } from '../useSetupReducer'
 import { isCardValid } from '../useSetupReducer'
 import SetupCard from '../SetupCard'
-import { aCentavos, MONTO_FIJO_MAXIMO, montoFijoValido, textoDeTasa } from '../../../tasaDelEsquema'
+import { aCentavos, enPorcentaje, MONTO_FIJO_MAXIMO, montoFijoValido, textoDeTasa } from '../../../tasaDelEsquema'
 
 interface RateCardProps {
   state: CommissionSetupState
@@ -28,7 +28,7 @@ export default function RateCard({ state, dispatch }: RateCardProps) {
 
   const description = isValid
     ? state.rate.calcType === 'PERCENTAGE'
-      ? `${(state.rate.defaultRate * 100).toFixed(1)}% ${t(`recipients.${state.rate.recipient}`)}`
+      ? `${enPorcentaje(state.rate.defaultRate)}% ${t(`recipients.${state.rate.recipient}`)}`
       : `${textoDeTasa('FIXED', state.rate.fixedAmount, i18n.language)} ${t(`recipients.${state.rate.recipient}`)}`
     : t('setup.rate.pending')
 

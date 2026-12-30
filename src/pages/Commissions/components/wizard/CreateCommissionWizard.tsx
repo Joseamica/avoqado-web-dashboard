@@ -278,7 +278,7 @@ const CreateCommissionWizard = forwardRef<WizardHandle, CreateCommissionWizardPr
     return (
       <div className="space-y-6">
         <NoCerrarMientras guarda={activeMutation.isPending || envio.enviando} />
-        {currentStep === 1 && <StepAmount data={data} updateData={updateData} onNext={handleNext} hideNavigation={hideNavigation} />}
+        {currentStep === 1 && <StepAmount data={data} updateData={updateData} onNext={handleNext} hideNavigation={hideNavigation} deLaOrganizacion={isOrgLevel} />}
 
         {currentStep === 2 && (
           <StepConfirm

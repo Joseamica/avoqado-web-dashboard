@@ -122,9 +122,9 @@ describe('Niveles y tasa propia en un esquema de monto fijo (final-fijo-niveles)
   })
 
   describe('asistente (organización): lo que manda al guardar', () => {
-    const montar = () => {
+    const montar = (isOrgLevel = true) => {
       const ref = createRef<WizardHandle>()
-      render(<CreateCommissionWizard ref={ref} onSuccess={() => {}} isOrgLevel hideNavigation />, { wrapper: envolver })
+      render(<CreateCommissionWizard ref={ref} onSuccess={() => {}} isOrgLevel={isOrgLevel} hideNavigation />, { wrapper: envolver })
       return ref
     }
     const abrirAvanzado = () => fireEvent.click(screen.getByText('wizard.step2.advanced'))
@@ -174,8 +174,15 @@ describe('Niveles y tasa propia en un esquema de monto fijo (final-fijo-niveles)
       expect(m.crearNiveles).not.toHaveBeenCalled()
     })
 
-    it('🔴 excepciones en un fijo: la tasa propia no viaja y la excepción que no excluye no se manda', async () => {
-      const ref = montar()
+    it('🔴 no ofrece excepciones: el SERVIDOR sólo las guarda en un esquema de una sucursal, y ahí daban error con el esquema ya creado', () => {
+      montar()
+      abrirAvanzado()
+      expect(screen.getByText('wizard.advanced.tiers.title')).toBeInTheDocument()
+      expect(screen.queryByText('wizard.advanced.overrides.title')).toBeNull()
+    })
+
+    it('🔴 en una sucursal, excepciones en un fijo: la tasa propia no viaja y la que no excluye no se manda', async () => {
+      const ref = montar(false)
       abrirAvanzado()
       fireEvent.click(within(bloque('wizard.advanced.overrides.title')).getByRole('switch'))
       await agregarExcepcion('Ana Ruiz')

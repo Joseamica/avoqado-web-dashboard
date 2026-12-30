@@ -252,6 +252,7 @@ export default function CommissionTierList({
 				onOpenChange={setShowCreateDialog}
 				configId={configId}
 				tier={editingTier}
+				otro={sortedTiers.find(nivel => nivel.id !== editingTier?.id)}
 				nextLevel={sortedTiers.length + 1}
 			/>
 

@@ -32,12 +32,14 @@ interface AdvancedConfigProps {
 	 * editors on the config detail page), so they render as a read-only note instead of broken inputs.
 	 */
 	mode?: 'create' | 'edit'
+	/** Un esquema de la organización no lleva excepciones: el SERVIDOR sólo las guarda en los de una sucursal. */
+	deLaOrganizacion?: boolean
 }
 
 const tierPeriodOptions: TierPeriod[] = ['WEEKLY', 'BIWEEKLY', 'MONTHLY']
 const tierEmojis = ['🥉', '🥈', '🥇', '💎', '👑']
 
-export default function AdvancedConfig({ data, updateData, isOpen, onOpenChange, mode = 'create' }: AdvancedConfigProps) {
+export default function AdvancedConfig({ data, updateData, isOpen, onOpenChange, mode = 'create', deLaOrganizacion }: AdvancedConfigProps) {
 	const isEditMode = mode === 'edit'
 	const { t, i18n } = useTranslation('commissions')
 	const { toast } = useToast()
@@ -132,7 +134,7 @@ export default function AdvancedConfig({ data, updateData, isOpen, onOpenChange,
 	const addOverride = (staffId: string, staffName: string) => {
 		// En un fijo la única excepción que cuenta es excluir: se agrega excluida y sin tasa propia.
 		const newOverride: WizardOverride = tasaPorPersonaDisponible
-			? { staffId, staffName, customRate: data.defaultRate, excludeFromCommissions: false } // Default to current rate
+			? { staffId, staffName, customRate: null, excludeFromCommissions: false } // vacío = lo normal de la comisión
 			: { staffId, staffName, customRate: null, excludeFromCommissions: true }
 		updateData({ overrides: [...data.overrides, newOverride] })
 		setStaffComboboxOpen(false)
@@ -629,7 +631,7 @@ export default function AdvancedConfig({ data, updateData, isOpen, onOpenChange,
 									<br />
 									{t('wizard.advanced.limits.exampleText', {
 										sale: formatCurrency(20000),
-										rate: (data.defaultRate * 100).toFixed(0),
+										rate: enPorcentaje(data.defaultRate),
 										calculated: formatCurrency(20000 * data.defaultRate),
 										actual: formatCurrency(Math.min(20000 * data.defaultRate, data.maxAmount)),
 									})}
@@ -654,7 +656,7 @@ export default function AdvancedConfig({ data, updateData, isOpen, onOpenChange,
 							</p>
 						</div>
 					</div>
-				) : (
+				) : !deLaOrganizacion && (
 				<div className="p-4 rounded-xl border border-border/50 space-y-4">
 					<div className="flex items-center justify-between">
 						<div className="flex items-center">
@@ -758,7 +760,6 @@ export default function AdvancedConfig({ data, updateData, isOpen, onOpenChange,
 													</label>
 													<div className="relative mt-1">
 														<CampoPorcentaje
-															placeholder={enPorcentaje(data.defaultRate)}
 															valor={override.customRate}
 															onCambio={(customRate) => updateOverride(override.staffId, { customRate })}
 															className="h-10 text-lg font-semibold pr-8"
@@ -850,6 +851,10 @@ export default function AdvancedConfig({ data, updateData, isOpen, onOpenChange,
 									</PopoverContent>
 								</Popover>
 							</div>
+
+							{tasaPorPersonaDisponible && data.overrides.some((o) => !o.excludeFromCommissions && o.customRate === null) && (
+								<p className="text-xs text-muted-foreground">{t('setup.staff.emptyRateHint')}</p>
+							)}
 
 							{data.overrides.length === 0 && (
 								<div className="text-center py-2 text-sm text-muted-foreground">
