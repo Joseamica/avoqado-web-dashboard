@@ -985,6 +985,7 @@
       "title_one": "{{count}} reserva usa lugares que quitaste",
       "title_other": "{{count}} reservas usan lugares que quitaste",
       "description": "Todavía no se guarda nada. Si guardas de todas formas, siguen en su clase pero pierden los lugares que quitaste, y Avoqado no les avisa.",
+      "changeFirst": "Para no dejarlas sin lugar, toca su nombre, dales otro con «Cambiar lugar» y luego guarda.",
       "spot_one": "Lugar {{spots}}",
       "spot_other": "Lugares {{spots}}",
       "noName": "Sin nombre",

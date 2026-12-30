@@ -990,6 +990,7 @@
       "title_one": "{{count}} booking uses spots you removed",
       "title_other": "{{count}} bookings use spots you removed",
       "description": "Nothing has been saved yet. If you save anyway, they stay in their class but lose the spots you removed, and Avoqado won't notify them.",
+      "changeFirst": "So they keep a spot, open their name, give them another one with “Change spot”, then save.",
       "spot_one": "Spot {{spots}}",
       "spot_other": "Spots {{spots}}",
       "noName": "No name",
