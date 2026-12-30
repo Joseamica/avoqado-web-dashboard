@@ -2,6 +2,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { purchaseOrderService, type PurchaseOrder } from '@/services/purchaseOrder.service'
+import en from '@/locales/en/purchaseOrders.json'
+import es from '@/locales/es/purchaseOrders.json'
 import { LabelPrintDialog } from '../LabelPrintDialog'
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
@@ -112,4 +114,30 @@ it('una orden que cambia sin tocar lo pedido conserva la selección hecha a mano
   expect(total()).toBe('labels.totalLabels: 7')
   rerender(montar(orden('9', '0', 'v3')))
   expect(total()).toBe('labels.totalLabels: 9')
+})
+
+// hz:20bf198f:D14: picar el cuadrito no hacía nada, sólo su texto; y la casilla de la variante enseñaba su clave.
+it('🔴 cada casilla cambia al picar su cuadrito o su texto, una sola vez, y todas tienen nombre', async () => {
+  const generar = vi.spyOn(purchaseOrderService, 'generateLabels').mockResolvedValue({ blob: new Blob(), totalLabels: 3 })
+  generar.mockClear()
+  URL.createObjectURL = vi.fn(() => 'blob:x')
+  URL.revokeObjectURL = vi.fn()
+  const items = [{ id: 'r1', quantityOrdered: '3', product: { id: 'p1', name: 'Playera · M' } }]
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <LabelPrintDialog
+        open
+        onOpenChange={() => {}}
+        purchaseOrder={{ id: 'po', orderNumber: 'OC-1', items } as unknown as PurchaseOrder}
+        venueId="venue"
+      />
+    </QueryClientProvider>,
+  )
+  fireEvent.click(screen.getByRole('checkbox', { name: 'labels.details.variantName' }))
+  fireEvent.click(screen.getByText('labels.details.itemName'))
+  fireEvent.click(screen.getByRole('button', { name: 'labels.createLabels' }))
+  await waitFor(() => expect(generar).toHaveBeenCalled())
+  expect(generar.mock.calls[0][2].details).toMatchObject({ variantName: true, itemName: false, price: true })
+  for (const textos of [es, en])
+    for (const clave of ['itemName', 'variantName', 'price', 'unitAbbr'] as const) expect(textos.labels.details[clave]).toBeTruthy()
 })
