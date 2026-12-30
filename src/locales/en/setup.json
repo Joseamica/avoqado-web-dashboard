@@ -472,7 +472,7 @@
         "1": "Everything in {{plan}}",
         "2": "CFDI invoicing",
         "3": "Inventory with recipes and costing",
-        "4": "Delivery: Uber Eats, Rappi and DiDi"
+        "4": "Delivery: Rappi orders"
       },
       "enterprise": {
         "1": "Everything in {{plan}}",

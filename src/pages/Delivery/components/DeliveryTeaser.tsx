@@ -8,7 +8,7 @@ import { useAccess } from '@/hooks/use-access'
 import { RequestActivationDialog } from './RequestActivationDialog'
 
 /** Brand names shown as pills — hardcoded, not translated (real trademarks). */
-const CHANNEL_BRANDS = ['Uber Eats', 'Rappi', 'DiDi Food']
+const CHANNEL_BRANDS = ['Rappi', 'Uber Eats']
 
 interface DeliveryTeaserProps {
   venueId: string

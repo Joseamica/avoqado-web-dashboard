@@ -48,7 +48,7 @@ export const PLAN_TIERS: PlanTierDef[] = [
     priceMonthly: 0,
     priceAnnual: 0,
     checkout: 'current',
-    featureKeys: ['pos', 'menuOrders', 'inventoryBasic', 'dailyReports', 'chatbotBeta', 'seats2', 'multiVenueView'],
+    featureKeys: ['pos', 'menuOrders', 'inventoryBasic', 'dailyReports', 'seats2', 'multiVenueView'],
     includes: ['CHATBOT'], // AVAILABLE_BALANCE moved to PRO (founder: available balance = PRO)
   },
   {
@@ -125,7 +125,7 @@ export const PLAN_TIERS: PlanTierDef[] = [
       'AUTO_REORDER',
       'TRANSACTION_EXPORT',
       'MERCHANT_ROUTING_RULES', // Reglas condicionales de merchants en TPV (espejo de PREMIUM_ONLY_CODES backend)
-      'DELIVERY_CHANNELS', // Canales de entrega (Uber Eats, Rappi, DiDi, etc.)
+      'DELIVERY_CHANNELS', // Canales de entrega (Rappi; Uber Eats en piloto)
       'OFFLINE_LAN_HUB', // Hub LAN offline: los POS se coordinan por red local sin internet
       'SCALE_INTEGRATION', // Báscula USB-serial (espejo de PREMIUM_ONLY_CODES; faltaba aquí hasta el 25-sep)
       // Generación de sugerencias de upsell por IA. Premium porque son tokens que

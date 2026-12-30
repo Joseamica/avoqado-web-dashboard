@@ -39,12 +39,12 @@ beforeEach(() => {
 })
 
 describe('RequestActivationDialog', () => {
-  it('renderiza los 3 canales solicitables y arranca con enviar deshabilitado (sin selección)', () => {
+  it('ofrece Rappi y Uber Eats, no DiDi (todavía no hay conexión), y arranca con enviar deshabilitado (sin selección)', () => {
     renderDialog()
 
     expect(screen.getByLabelText('Uber Eats')).toBeInTheDocument()
     expect(screen.getByLabelText('Rappi')).toBeInTheDocument()
-    expect(screen.getByLabelText('DiDi Food')).toBeInTheDocument()
+    expect(screen.queryByLabelText('DiDi Food')).not.toBeInTheDocument()
     expect(submitButton()).toBeDisabled()
   })
 
@@ -96,7 +96,7 @@ describe('RequestActivationDialog', () => {
     mockCreateActivationRequest.mockRejectedValue({ response: { data: { message: 'boom' } } })
     const { onOpenChange } = renderDialog()
 
-    fireEvent.click(screen.getByLabelText('DiDi Food'))
+    fireEvent.click(screen.getByLabelText('Rappi'))
     fireEvent.click(submitButton())
 
     await waitFor(() =>

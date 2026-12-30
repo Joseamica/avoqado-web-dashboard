@@ -76,17 +76,24 @@ describe('plan-catalog', () => {
     expect(premium.priceMonthly).toBe(1699)
   })
 
-  it('Premium card lists the delivery bullet (Uber Eats/Rappi/DiDi teaser)', () => {
+  it('Premium card lists the delivery bullet', () => {
     const premium = PLAN_TIERS.find(t => t.id === 'PREMIUM')!
     expect(premium.featureKeys).toContain('delivery')
   })
 
   it('plan.features.delivery i18n copy exists in en/es/fr billing locales', () => {
-    expect(billingEn.plan.features.delivery).toBe('Delivery (Uber Eats, Rappi, DiDi)')
-    expect(billingEs.plan.features.delivery).toBe('Delivery (Uber Eats, Rappi, DiDi)')
-    expect((billingFr as { plan?: { features?: { delivery?: string } } }).plan?.features?.delivery).toBe(
-      'Livraison (Uber Eats, Rappi, DiDi)',
-    )
+    expect(billingEn.plan.features.delivery).toBe('Delivery (Rappi)')
+    expect(billingEs.plan.features.delivery).toBe('Delivery (Rappi)')
+    expect((billingFr as { plan?: { features?: { delivery?: string } } }).plan?.features?.delivery).toBe('Livraison (Rappi)')
+  })
+
+  // hz:957077e6:D1: Mesas empieza en un plan de pago y el chatbot del panel ya no se usa; Gratis no los anuncia.
+  it('🔴 Gratis no promete mesas ni chatbot', () => {
+    const gratis = PLAN_TIERS.find(t => t.id === 'FREE')!
+    for (const { plan } of [billingEs, billingEn]) {
+      const textos = gratis.featureKeys.map(k => (plan.features as Record<string, string>)[k])
+      expect(textos.filter(t => !t || /mesa|table|chatbot/i.test(t))).toEqual([])
+    }
   })
 
   // Ver juntas todas las sucursales es de todos los planes: Premium ya no lo vende.
