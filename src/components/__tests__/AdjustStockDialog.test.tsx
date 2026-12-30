@@ -8,20 +8,26 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const historial = vi.hoisted(() => ({ valor: { movements: [], isLoading: false, hasRecentMovements: false, isError: false, isSuccess: true } }))
+const historial = vi.hoisted(() => ({
+  valor: { movements: [], isLoading: false, hasRecentMovements: false, isError: false, isSuccess: true },
+}))
 vi.mock('@/hooks/useRecentMovements', () => ({ useRecentMovements: () => historial.valor }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
-const traduce = vi.hoisted(() => ({ t: (k: string) => k }))
+const unidades: Record<string, string> = vi.hoisted(() => ({ 'units.UNIT_abbr': 'ud', 'units.KILOGRAM_abbr': 'kg' }))
+const traduce = vi.hoisted(() => ({
+  t: (k: string, porDefecto?: unknown) => unidades[k] ?? (typeof porDefecto === 'string' ? porDefecto : k),
+}))
 vi.mock('react-i18next', () => ({ useTranslation: () => traduce }))
 // La sección real lee la sesión y la zona horaria; aquí sólo importa si la ventana la pinta.
 vi.mock('@/components/inventory/RecentMovementsSection', () => ({
-  RecentMovementsSection: (p: { hasRecentMovements: boolean }) => (p.hasRecentMovements ? 'movimientos' : 'rawMaterials.movements.noRecentMovements'),
+  RecentMovementsSection: (p: { hasRecentMovements: boolean }) =>
+    p.hasRecentMovements ? 'movimientos' : 'rawMaterials.movements.noRecentMovements',
 }))
 
 import { AdjustStockDialog } from '../AdjustStockDialog'
 
-const producto = (existencia: number) =>
-  ({ id: 'p1', name: 'Libreta', unit: 'pz', inventory: { currentStock: existencia } }) as unknown as Parameters<
+const producto = (existencia: number, unit: string | null = 'pz') =>
+  ({ id: 'p1', name: 'Libreta', unit, inventory: { currentStock: existencia } }) as unknown as Parameters<
     typeof AdjustStockDialog
   >[0]['product']
 
@@ -75,4 +81,15 @@ describe('AdjustStockDialog (D2)', () => {
     expect(guardar()).toBeDisabled()
     expect(onConfirm).not.toHaveBeenCalled()
   })
+})
+
+// hz:3558a552:D1: decía «61.00 units» sin unidad y «KILOGRAM» con ella.
+it.each([
+  [null, '61.00 ud'],
+  ['UNIT', '61.00 ud'],
+  ['KILOGRAM', '61.00 kg'],
+  ['cajas', '61.00 cajas'],
+])('la unidad %s sale como se dice en el panel', (unit, texto) => {
+  render(<AdjustStockDialog open onOpenChange={() => {}} product={producto(61, unit)} onConfirm={vi.fn()} />)
+  expect(screen.getByRole('dialog')).toHaveAccessibleDescription(`products.actions.adjustStockDialog.currentStock: ${texto}`)
 })

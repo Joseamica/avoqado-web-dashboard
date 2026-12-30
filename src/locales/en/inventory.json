@@ -62,7 +62,9 @@
       "ingredients": "Ingredient Breakdown",
       "required": "Required per portion",
       "portions": "portions",
-      "cost": "Recipe Cost per Portion"
+      "cost": "Recipe Cost per Portion",
+      "limitedBy": "Limited by {{name}} (enough for {{portions}})",
+      "noIngredients": "The recipe still needs ingredients."
     }
   },
   "tabs": {

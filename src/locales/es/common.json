@@ -801,5 +801,10 @@
   "onboardingSaveFailed": {
     "title": "No se pudo guardar",
     "description": "Inténtalo otra vez en un momento."
+  },
+  "timezoneChanged": {
+    "title": "Cambió la zona horaria de esta sucursal",
+    "description": "Recarga la página para que todo el panel la use. Si estás capturando algo, guárdalo antes.",
+    "reload": "Recargar"
   }
 }

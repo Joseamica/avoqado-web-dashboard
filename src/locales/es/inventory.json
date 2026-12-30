@@ -62,7 +62,9 @@
       "ingredients": "Desglose de Ingredientes",
       "required": "Requerido por porción",
       "portions": "porciones",
-      "cost": "Costo de Receta por Porción"
+      "cost": "Costo de Receta por Porción",
+      "limitedBy": "Lo que limita: {{name}} (alcanza para {{portions}})",
+      "noIngredients": "Falta agregar ingredientes a la receta."
     }
   },
   "tabs": {
