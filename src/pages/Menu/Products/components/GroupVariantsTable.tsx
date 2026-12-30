@@ -2,6 +2,7 @@ import { useMutation } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
+import { useVerCostos } from '@/hooks/use-ver-costos'
 import { Input } from '@/components/ui/input'
 import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { Switch } from '@/components/ui/switch'
@@ -45,6 +46,7 @@ export function GroupVariantsTable({
   onCambios?: (sucio: boolean) => void
 }) {
   const { t } = useTranslation('variants')
+  const veCostos = useVerCostos()
   const mensaje = useMensajeDeVariantes()
   const { toast } = useToast()
   const { venue } = useCurrentVenue()
@@ -138,7 +140,7 @@ export function GroupVariantsTable({
             <TableRow>
               <TableHead>{t('variantesTabla.variante')}</TableHead>
               <TableHead>{t('variantesTabla.precioCol')}</TableHead>
-              <TableHead>{t('variantesTabla.costoCol')}</TableHead>
+              {veCostos && <TableHead>{t('variantesTabla.costoCol')}</TableHead>}
               <TableHead>{t('variantesTabla.skuCol')}</TableHead>
               <TableHead>{t('variantesTabla.codigoCol')}</TableHead>
               <TableHead>{t('variantesTabla.activaCol')}</TableHead>
@@ -175,7 +177,7 @@ export function GroupVariantsTable({
                       onChange={e => cambiar(v.id, { price: numero(e.target.value) })}
                     />
                   </TableCell>
-                  <TableCell>
+                  {veCostos && <TableCell>
                     <Input
                       type="number"
                       inputMode="decimal"
@@ -188,7 +190,7 @@ export function GroupVariantsTable({
                       disabled={bloqueado}
                       onChange={e => cambiar(v.id, { cost: numero(e.target.value) })}
                     />
-                  </TableCell>
+                  </TableCell>}
                   <TableCell>
                     <Input
                       className="h-10 min-w-40 bg-transparent"

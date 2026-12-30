@@ -15,6 +15,7 @@ import { CerrarLoQueFaltaDialog } from './CerrarLoQueFaltaDialog'
 // «Cerrar lo que falta» (hz:5e629f81:D1): la ventana enseña lo que diría el SERVIDOR (vista previa) y cierra con el mismo número
 // de operación y la versión de esa vista previa.
 const toast = vi.hoisted(() => vi.fn())
+vi.mock('@/hooks/use-ver-costos', () => ({ useVerCostos: () => true }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
 vi.mock('@/hooks/use-unit-translation', () => ({ useUnitTranslation: () => ({ formatUnitWithQuantity: () => 'kg' }) }))
 vi.mock('react-i18next', async () => {

@@ -199,7 +199,7 @@ export function InventoryDetailsModal({ product, open, onOpenChange }: Inventory
               )}
 
               {/* Recipe Cost */}
-              {inventoryStatus.recipeCost !== undefined && (
+              {typeof inventoryStatus.recipeCost === 'number' && (
                 <div className="rounded-lg border bg-muted/40 p-3">
                   <p className="text-xs text-muted-foreground">{t('badge.recipe.cost')}</p>
                   <p className="text-xl font-bold">${inventoryStatus.recipeCost.toFixed(2)}</p>

@@ -23,6 +23,7 @@ const t = (key: string | string[], opts?: Record<string, unknown>) => {
   if (typeof raw !== 'string') return (opts?.defaultValue as string | undefined) ?? key
   return raw.replace(/\{\{(\w+)\}\}/g, (_, k) => String(opts?.[k] ?? ''))
 }
+vi.mock('@/hooks/use-ver-costos', () => ({ useVerCostos: () => true }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t, i18n: { language: 'es' } }) }))
 vi.mock('@/components/ui/select', () => import('@/test/nativeSelectShim'))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', venue: { name: 'Café' } }) }))

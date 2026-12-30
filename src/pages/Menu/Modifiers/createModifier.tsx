@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
 
 import { createModifier as createModifierService } from '@/services/menu.service'
+import { useVerCostos } from '@/hooks/use-ver-costos'
 import { salesByItemKeys } from '@/services/reports/salesByItem.service'
 import { rawMaterialsApi, type RawMaterial } from '@/services/inventory.service'
 import { Button } from '@/components/ui/button'
@@ -99,6 +100,7 @@ interface CreateModifierProps {
 export default function CreateModifier({ venueId, modifierGroupId, onBack, onSuccess, permiteRepetir = false }: CreateModifierProps) {
   const { t } = useTranslation('menu')
   const { t: tInventory } = useTranslation('inventory')
+  const veCostos = useVerCostos()
   const queryClient = useQueryClient()
   const { toast } = useToast()
   const { formatUnit, getFullName } = useUnitTranslation()
@@ -505,8 +507,9 @@ export default function CreateModifier({ venueId, modifierGroupId, onBack, onSuc
                                 <p className="text-sm font-medium text-foreground">{selectedRawMaterial.name}</p>
                                 <p className="text-xs text-muted-foreground">
                                   {tInventory('rawMaterials.fields.currentStock')}: {Number(selectedRawMaterial.currentStock).toFixed(2)}{' '}
-                                  {formatUnit(selectedRawMaterial.unit)} · {Currency(Number(selectedRawMaterial.costPerUnit))} /{' '}
                                   {formatUnit(selectedRawMaterial.unit)}
+                                  {veCostos &&
+                                    ` · ${Currency(Number(selectedRawMaterial.costPerUnit))} / ${formatUnit(selectedRawMaterial.unit)}`}
                                 </p>
                               </div>
                               <Button type="button" variant="ghost" size="sm" onClick={handleClearRawMaterial}>
@@ -553,7 +556,9 @@ export default function CreateModifier({ venueId, modifierGroupId, onBack, onSuc
                                           </p>
                                         </div>
                                         <div className="text-right">
-                                          <p className="text-sm font-medium text-foreground">{Currency(Number(material.costPerUnit))}</p>
+                                          {veCostos && (
+                                            <p className="text-sm font-medium text-foreground">{Currency(Number(material.costPerUnit))}</p>
+                                          )}
                                           <p className="text-xs text-muted-foreground">
                                             {Number(material.currentStock).toFixed(2)} {formatUnit(material.unit)}
                                           </p>

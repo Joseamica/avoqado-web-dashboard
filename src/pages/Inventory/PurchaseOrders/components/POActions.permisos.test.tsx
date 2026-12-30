@@ -8,7 +8,9 @@ import { POActions } from './POActions'
 
 // D56 (hz:77bc0e80:D56, #15): no se ofrecen botones que el SERVIDOR va a rechazar por permiso.
 const permisos = vi.hoisted(() => new Set<string>())
-vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => permisos.has(p) }) }))
+vi.mock('@/hooks/use-access', () => ({
+  useAccess: () => ({ can: (p: string) => permisos.has(p), access: { costosOcultos: permisos.has('sin-costos') } }),
+}))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'venue', fullBasePath: '/venue' }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
@@ -72,3 +74,20 @@ it.each([
     expect(!!screen.queryByRole('menuitem', { name: 'actions.cancelOrder' })).toBe(!puede)
   },
 )
+
+// hz:e255fb63:D1 · Quien no ve costos no pone ni manda un precio de compra; confirmar y cancelar no llevan precio y siguen.
+it.each([
+  [PurchaseOrderStatus.DRAFT, ['actions.cancel']],
+  [PurchaseOrderStatus.SENT, ['actions.save', 'actions.cancel', 'actions.markConfirmed']],
+])('sin ver costos, una orden %s sólo ofrece lo que no lleva precio', async (status, quedan) => {
+  permisos.add('inventory:update')
+  permisos.add('sin-costos')
+  montar(status)
+  const vistos = botonesDeEditar()
+  for (const conPrecio of ['wizard.submit', 'actions.edit', 'actions.approve', 'actions.sendToSupplier', 'actions.resubmit'])
+    expect(vistos).not.toContain(conPrecio)
+  if (status === PurchaseOrderStatus.SENT) expect(vistos).toEqual(quedan)
+  await userEvent.setup().click(screen.getAllByRole('button').slice(status === PurchaseOrderStatus.DRAFT ? -1 : 0)[0])
+  expect(screen.queryByRole('menuitem', { name: 'actions.saveAsPDF' })).toBeNull()
+  expect(screen.queryByRole('menuitem', { name: 'actions.duplicate' })).toBeNull()
+})

@@ -19,6 +19,7 @@ const state = vi.hoisted(() => ({
   rejectWith: null as unknown,
 }))
 
+vi.mock('@/hooks/use-ver-costos', () => ({ useVerCostos: () => true }))
 vi.mock('@/services/menu.service', () => ({
   updateModifier: (...args: unknown[]) => {
     state.updateCalls.push(args)

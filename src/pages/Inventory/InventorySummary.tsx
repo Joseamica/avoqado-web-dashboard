@@ -1,4 +1,5 @@
 import { Badge } from '@/components/ui/badge'
+import { useVerCostos } from '@/hooks/use-ver-costos'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -904,7 +905,10 @@ function StockEditPopover({
   const [alAbrir, setAlAbrir] = useState(existenciaDeAhora)
   const [open, setOpen] = useState(false)
   const [guardando, setGuardando] = useState(false)
-  const [action, setAction] = useState<SummaryStockAction>('RECEIVE')
+  // «Recibir» y «Devolución» piden lo que costó: sin «Ver costos» la ventanita empieza en el recuento (hz:e255fb63:D1).
+  const veCostos = useVerCostos()
+  const accionInicial: SummaryStockAction = veCostos ? 'RECEIVE' : 'COUNT'
+  const [action, setAction] = useState<SummaryStockAction>(accionInicial)
   const currentStock = action === 'COUNT' ? alAbrir : existenciaDeAhora
   const [amount, setAmount] = useState<string>('')
   const [unitCost, setUnitCost] = useState(defaultUnitCost?.toString() || '')
@@ -937,7 +941,7 @@ function StockEditPopover({
       setAmount('')
       setUnitCost(defaultUnitCost?.toString() || '')
       setSupplierId('')
-      setAction('RECEIVE')
+      setAction(accionInicial)
     }
     setOpen(isOpen)
   }
@@ -1036,14 +1040,15 @@ function StockEditPopover({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="RECEIVE">{t('stockOverview.adjust.receive')}</SelectItem>
+                {veCostos && <SelectItem value="RECEIVE">{t('stockOverview.adjust.receive')}</SelectItem>}
                 <SelectItem value="COUNT">{t('stockOverview.adjust.count')}</SelectItem>
                 <SelectItem value="DAMAGE">{t('stockOverview.adjust.damage')}</SelectItem>
                 <SelectItem value="THEFT">{t('stockOverview.adjust.theft')}</SelectItem>
                 <SelectItem value="LOSS">{t('stockOverview.adjust.loss')}</SelectItem>
-                <SelectItem value="RETURN">{t('stockOverview.adjust.return')}</SelectItem>
+                {veCostos && <SelectItem value="RETURN">{t('stockOverview.adjust.return')}</SelectItem>}
               </SelectContent>
             </Select>
+            {!veCostos && <p className="text-xs text-muted-foreground">{t('costosOcultos.recibir')}</p>}
           </div>
 
           <div className="flex justify-between text-sm">

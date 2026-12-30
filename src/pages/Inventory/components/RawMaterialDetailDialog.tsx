@@ -22,6 +22,7 @@ import { format } from 'date-fns'
 import { es } from 'date-fns/locale'
 
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { useVerCostos } from '@/hooks/use-ver-costos'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { ScrollArea } from '@/components/ui/scroll-area'
@@ -75,6 +76,7 @@ export function RawMaterialDetailDialog({
   const { t } = useTranslation('inventory')
   const { venueId, fullBasePath } = useCurrentVenue()
   const { getShortLabel } = useUnitTranslation()
+  const veCostos = useVerCostos()
   const navigate = useNavigate()
 
   // Lazy-fetch the recipes that use this material (for the "Used in" section)
@@ -125,7 +127,7 @@ export function RawMaterialDetailDialog({
             <span className="truncate">{rawMaterial.name}</span>
           </DialogTitle>
           <DialogDescription className="sr-only">
-            Detalle del ingrediente {rawMaterial.name}: stock, costos, recetas que lo usan e historial.
+            Detalle del ingrediente {rawMaterial.name}: stock{veCostos && ', costos'}, recetas que lo usan e historial.
           </DialogDescription>
           <div className="flex items-center gap-2 flex-wrap pl-7">
             <span className="inline-flex items-center gap-1 text-xs text-muted-foreground tabular-nums">
@@ -214,7 +216,7 @@ export function RawMaterialDetailDialog({
             </section>
 
             {/* Cost section */}
-            <section>
+            {veCostos && <section>
               <h3 className="text-sm font-semibold mb-3 flex items-center gap-2">
                 <DollarSign className="h-4 w-4" />
                 Costos
@@ -246,7 +248,7 @@ export function RawMaterialDetailDialog({
                   hintIcon={<PiggyBank className="h-3 w-3" />}
                 />
               </div>
-            </section>
+            </section>}
 
             {/* Perishable section */}
             {rawMaterial.perishable && (

@@ -2,6 +2,7 @@ import { Plus, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
+import { useVerCostos } from '@/hooks/use-ver-costos'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -142,6 +143,7 @@ export function CombinationsTable(p: { padre: string; filas: FilaVariante[]; onC
   const { t } = useTranslation('variants')
   const [precioTodas, setPrecioTodas] = useState<number>()
   const [costoTodas, setCostoTodas] = useState<number>()
+  const veCostos = useVerCostos()
   const { padre, filas, onChange, conInventario, disabled } = p
   const cambiarFila = (key: string, cambio: Partial<FilaVariante>) => onChange(filas.map(f => (f.key === key ? { ...f, ...cambio } : f)))
   const aplicarATodas = () =>
@@ -158,10 +160,10 @@ export function CombinationsTable(p: { padre: string; filas: FilaVariante[]; onC
           <Label>{t('tabla.precioTodasTitulo')}</Label>
           <CampoNumero label={t('tabla.precioTodas')} value={precioTodas} onChange={setPrecioTodas} disabled={disabled} />
         </div>
-        <div className="min-w-0 flex-1 basis-36 space-y-1">
+        {veCostos && <div className="min-w-0 flex-1 basis-36 space-y-1">
           <Label>{t('tabla.costoTodasTitulo')}</Label>
           <CampoNumero label={t('tabla.costoTodas')} value={costoTodas} onChange={setCostoTodas} disabled={disabled} />
-        </div>
+        </div>}
         <Button type="button" variant="secondary" className="min-h-11" disabled={disabled || (precioTodas === undefined && costoTodas === undefined)} onClick={aplicarATodas} data-tour="product-variants-apply-all">
           {t('tabla.aplicarTodas')}
         </Button>
@@ -174,7 +176,7 @@ export function CombinationsTable(p: { padre: string; filas: FilaVariante[]; onC
             <TableRow>
               <TableHead>{t('tabla.variante')}</TableHead>
               <TableHead>{t('tabla.precioCol')}</TableHead>
-              <TableHead>{t('tabla.costoCol')}</TableHead>
+              {veCostos && <TableHead>{t('tabla.costoCol')}</TableHead>}
               <TableHead>{t('tabla.skuCol')}</TableHead>
               <TableHead>{t('tabla.codigoCol')}</TableHead>
               {conInventario && <TableHead>{t('tabla.existenciasCol')}</TableHead>}
@@ -193,7 +195,7 @@ export function CombinationsTable(p: { padre: string; filas: FilaVariante[]; onC
                     </label>
                   </TableCell>
                   <TableCell data-label={t('tabla.precioCol')} className="block min-w-0 before:mb-1 before:block before:text-sm before:text-muted-foreground before:content-[attr(data-label)] lg:table-cell lg:before:hidden"><CampoNumero field="price" label={t('tabla.precio', { name: nombre })} value={f.price} disabled={disabled || !f.incluida} onChange={price => cambiarFila(f.key, { price })} /></TableCell>
-                  <TableCell data-label={t('tabla.costoCol')} className="block min-w-0 before:mb-1 before:block before:text-sm before:text-muted-foreground before:content-[attr(data-label)] lg:table-cell lg:before:hidden"><CampoNumero field="cost" label={t('tabla.costo', { name: nombre })} value={f.cost} disabled={disabled || !f.incluida} onChange={cost => cambiarFila(f.key, { cost })} /></TableCell>
+                  {veCostos && <TableCell data-label={t('tabla.costoCol')} className="block min-w-0 before:mb-1 before:block before:text-sm before:text-muted-foreground before:content-[attr(data-label)] lg:table-cell lg:before:hidden"><CampoNumero field="cost" label={t('tabla.costo', { name: nombre })} value={f.cost} disabled={disabled || !f.incluida} onChange={cost => cambiarFila(f.key, { cost })} /></TableCell>}
                   <TableCell data-label={t('tabla.skuCol')} className="block min-w-0 before:mb-1 before:block before:text-sm before:text-muted-foreground before:content-[attr(data-label)] lg:table-cell lg:before:hidden">
                     <Input data-variant-field="sku" aria-label={t('tabla.sku', { name: nombre })} className="h-12 w-full min-w-0 bg-transparent text-base" value={f.sku ?? ''}
                       placeholder={sugerirSku(padre, f.values)} disabled={disabled || !f.incluida} onChange={e => cambiarFila(f.key, { sku: e.target.value })} />

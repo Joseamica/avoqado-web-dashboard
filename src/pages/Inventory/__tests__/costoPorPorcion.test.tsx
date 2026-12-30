@@ -33,6 +33,7 @@ const m = vi.hoisted(() => ({
     venue: { id: 'v1', name: 'Mi negocio', timezone: 'America/Mexico_City' },
   },
 }))
+vi.mock('@/hooks/use-ver-costos', () => ({ useVerCostos: () => true }))
 vi.mock('@/api', () => ({ default: { get: m.get, put: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() } }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => m.venue }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => undefined }) }))

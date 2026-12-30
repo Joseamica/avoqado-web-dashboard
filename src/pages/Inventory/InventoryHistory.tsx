@@ -1,4 +1,5 @@
 import DataTable from '@/components/data-table'
+import { useVerCostos } from '@/hooks/use-ver-costos'
 import { FeatureGate } from '@/components/billing/FeatureGate'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -53,6 +54,7 @@ function Historial() {
   const { hasAccess } = useTierFeatureAccess('INVENTORY_TRACKING')
   const { formatUnitWithQuantity: _formatUnitWithQuantity } = useUnitTranslation()
   const { start: startHistoryTour } = useHistoryReviewTour()
+  const veCostos = useVerCostos()
 
   // Detail dialog state
   const [selectedMovement, setSelectedMovement] = useState<GlobalInventoryMovement | null>(null)
@@ -476,8 +478,8 @@ function Historial() {
       { id: 'provider', label: t('history.provider', { defaultValue: 'Proveedor' }), visible: visibleColumns.includes('provider') },
       { id: 'totalCost', label: t('history.totalCost', { defaultValue: 'Costo total' }), visible: visibleColumns.includes('totalCost') },
       { id: 'adjustment', label: t('history.adjustment', { defaultValue: 'Ajuste' }), visible: visibleColumns.includes('adjustment') },
-    ],
-    [t, visibleColumns],
+    ].filter(c => veCostos || c.id !== 'totalCost'),
+    [t, visibleColumns, veCostos],
   )
 
   // ── Exportar ────────────────────────────────────────────────────────────
@@ -515,8 +517,8 @@ function Historial() {
         defaultSelected: false,
       },
       { id: 'movementId', label: 'ID', defaultSelected: false },
-    ],
-    [t],
+    ].filter(c => veCostos || (c.id !== 'cost' && c.id !== 'totalCost')),
+    [t, veCostos],
   )
 
   // Lo que el servidor sabe filtrar: la búsqueda y UN tipo (las fechas las pone el diálogo).
@@ -562,7 +564,10 @@ function Historial() {
   }, [debouncedSearch, serverTypeFilter, skuFilter, providerFilter, totalCostFilter, typeFilter, t])
 
   // Filter columns based on visibility
-  const filteredColumns = useMemo(() => columns.filter(col => visibleColumns.includes(col.id as string)), [columns, visibleColumns])
+  const filteredColumns = useMemo(
+    () => columns.filter(col => visibleColumns.includes(col.id as string) && (veCostos || col.id !== 'totalCost')),
+    [columns, visibleColumns, veCostos],
+  )
 
   return (
     <div className="p-6 space-y-4">
@@ -700,14 +705,14 @@ function Historial() {
           </FilterPill>
 
           {/* 4. Total Cost (Column 5) */}
-          <FilterPill
+          {veCostos && <FilterPill
             label={t('history.totalCost', { defaultValue: 'Costo total' })}
             activeValue={getAmountFilterLabel(totalCostFilter)}
             isActive={totalCostFilter !== null}
             onClear={() => setTotalCostFilter(null)}
           >
             <AmountFilterContent value={totalCostFilter} onApply={setTotalCostFilter} />
-          </FilterPill>
+          </FilterPill>}
 
           {/* 5. Type (Adjustment column - last) */}
           <div data-tour="history-filter-type">
@@ -850,7 +855,7 @@ function Historial() {
                 </div>
 
                 {/* Costo total - Only for PURCHASE/RECEIVED/COUNT */}
-                {['PURCHASE', 'RECEIVED', 'COUNT'].includes(selectedMovement.type.toUpperCase()) && (
+                {veCostos && ['PURCHASE', 'RECEIVED', 'COUNT'].includes(selectedMovement.type.toUpperCase()) && (
                   <div className="flex justify-between">
                     <span className="text-sm font-medium text-muted-foreground">{t('history.totalCost')}</span>
                     <span className="text-sm text-foreground">
@@ -863,7 +868,7 @@ function Historial() {
                 )}
 
                 {/* Corrección de costo: cuánto cambió lo que había */}
-                {isShortfallCorrection(selectedMovement) ? (
+                {!veCostos ? null : isShortfallCorrection(selectedMovement) ? (
                   <div className="flex justify-between">
                     <span className="text-sm font-medium text-muted-foreground">{t('history.detail.costOfSales')}</span>
                     <span className="text-sm text-foreground">
@@ -894,7 +899,7 @@ function Historial() {
                         })()}
                       </span>
                     </div>
-                    <div className="flex justify-between">
+                    {veCostos && <div className="flex justify-between">
                       <span className="text-sm font-medium text-muted-foreground">{t('history.totalCost', { defaultValue: 'Costo total' })}</span>
                       <span className="text-sm text-foreground">
                         {(() => {
@@ -903,7 +908,7 @@ function Historial() {
                           return cost.amount < 0 ? `−${Currency(Math.abs(cost.amount))}` : Currency(cost.amount)
                         })()}
                       </span>
-                    </div>
+                    </div>}
                     {wasteUnrecordedOf(selectedMovement) !== null && (
                       <div className="flex justify-between">
                         <span className="text-sm font-medium text-muted-foreground">{t('history.waste.unrecordedLabel')}</span>

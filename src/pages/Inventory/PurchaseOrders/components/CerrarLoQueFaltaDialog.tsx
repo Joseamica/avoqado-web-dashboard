@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { useVerCostos } from '@/hooks/use-ver-costos'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useDebounce } from '@/hooks/useDebounce'
@@ -44,6 +45,7 @@ const mensajeDelServidor = (response?: Respuesta) =>
  */
 export function CerrarLoQueFaltaDialog({ venueId, order, onClose }: { venueId: string; order: PurchaseOrder; onClose: () => void }) {
   const { t } = useTranslation(['purchaseOrders', 'common'])
+  const veCostos = useVerCostos()
   const { toast } = useToast()
   const { formatUnitWithQuantity } = useUnitTranslation()
   const queryClient = useQueryClient()
@@ -112,7 +114,7 @@ export function CerrarLoQueFaltaDialog({ venueId, order, onClose }: { venueId: s
   })
 
   const alCerrar = (cerrada: PurchaseOrder) => {
-    toast({ description: t('closeRemaining.done', { total: formatPrice(cerrada.total) }) })
+    toast({ description: veCostos ? t('closeRemaining.done', { total: formatPrice(cerrada.total) }) : t('closeRemaining.doneNoAmount') })
     // La ficha y las etiquetas toman la orden cerrada YA: con red lenta la relectura tarda y «Imprimir etiquetas» precargaba lo pedido
     // de antes (Codex r5 #2). Se conserva lo que sólo trae la lectura de la ficha (la revisión del reorden). Un reintento devuelve la
     // respuesta GUARDADA del primer cierre: si la ficha ya trae una versión más nueva, no se pisa (Codex r6 #1).
@@ -185,7 +187,13 @@ export function CerrarLoQueFaltaDialog({ venueId, order, onClose }: { venueId: s
   // El importe no se parte entre dos renglones (con «−» al final de uno y la cifra en el otro).
   const conImporte = (texto: string, r: Renglon) => (
     <>
-      {texto} · <span className="whitespace-nowrap">−{formatPrice(r.importeAntes - r.importeDespues)}</span>
+      {texto}
+      {veCostos && (
+        <>
+          {' · '}
+          <span className="whitespace-nowrap">−{formatPrice(r.importeAntes - r.importeDespues)}</span>
+        </>
+      )}
     </>
   )
   const linea = (item: PurchaseOrderItem, r?: Renglon) => {
@@ -250,7 +258,7 @@ export function CerrarLoQueFaltaDialog({ venueId, order, onClose }: { venueId: s
           {calculando ? (
             <span className="text-muted-foreground">{t('closeRemaining.calculating')}</span>
           ) : vista ? (
-            t('closeRemaining.total', { antes: formatPrice(vista.totalAntes), despues: formatPrice(vista.totalDespues) })
+            veCostos && t('closeRemaining.total', { antes: formatPrice(vista.totalAntes), despues: formatPrice(vista.totalDespues) })
           ) : previa.isError && elegidos ? (
             <span role="alert" className="flex flex-wrap items-center gap-2 text-destructive">
               {mensajeDelServidor((previa.error as { response?: Respuesta }).response) ?? t('closeRemaining.previewError')}

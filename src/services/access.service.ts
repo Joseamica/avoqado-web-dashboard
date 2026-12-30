@@ -21,6 +21,8 @@ export interface UserAccess {
   role: StaffRole
   /** Resolved core permissions (merged defaults + custom from VenueRolePermission) */
   corePermissions: string[]
+  /** Esta persona no ve costos ni márgenes en esta sucursal: el SERVIDOR los manda en `null`. Sin el campo, todo se ve como siempre. */
+  costosOcultos?: boolean
   /** Whether WHITE_LABEL_DASHBOARD module is enabled for this venue */
   whiteLabelEnabled: boolean
   /** List of enabled feature codes (if white-label is enabled) */
