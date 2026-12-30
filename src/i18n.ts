@@ -176,6 +176,8 @@ import receiptLayoutEs from '@/locales/es/receiptLayout.json'
 import receiptLayoutFr from '@/locales/fr/receiptLayout.json'
 import serviceChargesEn from '@/locales/en/serviceCharges.json'
 import serviceChargesEs from '@/locales/es/serviceCharges.json'
+import workOrdersEn from '@/locales/en/workOrders.json'
+import workOrdersEs from '@/locales/es/workOrders.json'
 import tenderTypesEn from '@/locales/en/tenderTypes.json'
 import tenderTypesEs from '@/locales/es/tenderTypes.json'
 import deliveryEn from '@/locales/en/delivery.json'
@@ -822,6 +824,14 @@ i18n
   ] as const
 ).forEach(([lng, bundle]) => {
   i18n.addResourceBundle(lng, 'serviceCharges', bundle as Record<string, unknown>, true, true)
+})
+;(
+  [
+    ['en', workOrdersEn],
+    ['es', workOrdersEs],
+  ] as const
+).forEach(([lng, bundle]) => {
+  i18n.addResourceBundle(lng, 'workOrders', bundle as Record<string, unknown>, true, true)
 })
 ;(
   [

@@ -7,7 +7,9 @@ import {
   IVA_QUERY_KEY,
   type BloqueoIva,
 } from '@/services/menu.service'
-import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { Actualizando, AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { PermissionGate } from '@/components/PermissionGate'
+import { existencia } from '@/lib/existencia'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { recipesApi } from '@/services/inventory.service'
 import AlertDialogWrapper from '@/components/alert-dialog'
@@ -22,13 +24,14 @@ import { Textarea } from '@/components/ui/textarea'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Label } from '@/components/ui/label'
 import { useImageUploader } from '@/hooks/use-image-uploader'
+import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
 import { useBreadcrumb } from '@/context/BreadcrumbContext'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ImageIcon, Package, Store, Beef } from 'lucide-react'
 import Cropper from 'react-easy-crop' // <-- Import del Cropper
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
@@ -45,6 +48,9 @@ import {
   getTypeValidationRules,
   transformSkuToUppercase,
 } from '@/lib/validators/product'
+import { useConVieja } from '@/lib/lecturaVieja'
+import { leerConPlazoTotal } from '@/lib/reintentoSinPermiso'
+import type { Product } from '@/types'
 import { isCanonicalProductType, isLegacyProductType, PRODUCT_TYPES_EN_LA_FICHA, productTypeLabel } from '@/lib/product-types'
 import { AvisoAparatosIva } from '@/pages/Menu/Products/components/AvisoAparatosIva'
 import {
@@ -53,15 +59,17 @@ import {
   ConfirmarEncendidoIva,
   SelectorIva,
   useEstadoIva,
-  type TratamientoElegible,
 } from '@/pages/Menu/Products/components/SelectorIva'
 import { VariantNotice } from '@/features/product-variants/components/VariantNotice'
 import { sinCamposDelPadre } from '@/features/product-variants/families'
+import { cambiosDeLaFicha, costoDe, FICHA_VACIA, fichaDe, mezclarLectura, porCantidad, type FichaDelProducto } from './fichaDelProducto'
+import { AjustarExistencias } from './components/AjustarExistencias'
 import { MarcaDelProductoField } from './components/MarcaDelProductoField'
 import { ListaDeTextosField } from './components/ListaDeTextosField'
-import { limpiarMarca, marcasKey } from './marcaDelProducto'
+import { marcasKey } from './marcaDelProducto'
 import { deriveBusinessCategory } from '@/config/sector-terminology'
 import { codigoDelError } from '@/features/product-variants/errors'
+import { esRespuestaDudosa } from '@/lib/respuestaDudosa'
 import { useInvalidarCatalogo } from '@/features/product-variants/hooks'
 import { VenderEnCanales } from '@/pages/Delivery/components/VenderEnCanales'
 import { useVenderEnCanales } from '@/pages/Delivery/components/useVenderEnCanales'
@@ -81,7 +89,20 @@ import { PaquetesQueDejanDeVenderse } from '@/pages/CreditPacks/PaquetesQueDejan
 //   categories: z.array(z.string()).min(1, { message: 'Selecciona al menos una categoría.' }),
 // })
 
+/** Una ficha por negocio y producto: al pasar de uno a otro, nada de lo pendiente llega al segundo (hz:2cf27d4c:D3). */
 export default function ProductId() {
+  const { productId } = useParams()
+  const { venueId } = useCurrentVenue()
+  return <Ficha key={`${venueId}/${productId}`} />
+}
+
+/** Lo que viaja con UN guardado. Se arma al tocar «Guardar»: lo que otro cambie mientras se confirma el IVA no cuenta como de esta persona. */
+type Envio = ReturnType<typeof cambiosDeLaFicha> & {
+  foto: string | null
+  venderEn?: ReturnType<ReturnType<typeof useVenderEnCanales>['envio']>
+}
+
+function Ficha() {
   const { t, i18n } = useTranslation('menu')
   const { t: tCommon } = useTranslation('common')
   const { productId } = useParams()
@@ -96,39 +117,36 @@ export default function ProductId() {
   // State to handle broken images
   const [imageError, setImageError] = useState(false)
   const [wizardOpen, setWizardOpen] = useState(false)
+  // El producto como estaba al abrir «Ajustar Stock»: si otra lectura moviera la cuenta, un reconteo sumaría dos veces.
+  const [ajustando, setAjustando] = useState<Product | null>(null)
 
-  // State for inventory tracking
-  const [trackInventory, setTrackInventory] = useState<boolean>(false)
-  const [inventoryMethod, setInventoryMethod] = useState<'QUANTITY' | 'RECIPE' | null>(null)
+  // Lo último que el SERVIDOR enseñó o confirmó. Contra esto se decide qué cambió esta persona (hz:2cf27d4c:D3).
+  const [base, setBase] = useState(FICHA_VACIA)
+  const [sinConfirmar, setSinConfirmar] = useState<string[]>([]) // lo de un guardado que no se supo si entró, hasta la siguiente lectura
+  const form = useForm<FichaDelProducto>({ defaultValues: FICHA_VACIA })
 
-  // IVA por producto (6b): lo elegido (sólo si el dueño lo tocó), los bloqueos del 409 y el guardado en espera del aviso de primer encendido
-  const [iva, setIva] = useState<TratamientoElegible | undefined>()
+  // IVA por producto (6b): los bloqueos del 409 y el guardado en espera del aviso de primer encendido
   const [bloqueosIva, setBloqueosIva] = useState<BloqueoIva[] | undefined>()
-  const [porConfirmarIva, setPorConfirmarIva] = useState<any>(null)
+  const [porConfirmarIva, setPorConfirmarIva] = useState<Envio | null>(null)
 
-  // Codex C4: si otra sesión volvió variante este producto con la ficha abierta, guardar da 409 PRODUCT_FIELD_OWNED_BY_GROUP. Se relee
-  // la ficha (pasa a modo variante) y el catálogo. En el error sólo queda esta marca: al llegar la ficha nueva se conserva lo que el
-  // formulario tenga EN ESE MOMENTO (el dueño pudo seguir tecleando mientras recargaba), y el inventario sólo si el dueño lo cambió
-  // respecto de la ficha de antes del 409 (si otra sesión lo activó, no se pisa).
   const invalidarCatalogo = useInvalidarCatalogo()
-  const conservarTrasConflicto = useRef<{
-    fichaAntes: unknown
-    trackInventory: boolean
-    inventoryMethod: 'QUANTITY' | 'RECIPE' | null
-  } | null>(null)
-  // El efecto que adopta la ficha no depende del inventario elegido: lo lee de aquí para no usar un valor de un render viejo.
-  const inventarioElegido = useRef({ trackInventory, inventoryMethod })
-  inventarioElegido.current = { trackInventory, inventoryMethod }
 
   // Traemos la información del producto
-  const productQuery = useQuery({
-    queryKey: ['product', venueId, productId],
-    queryFn: () => getProduct(venueId!, productId!),
-    enabled: !!venueId && !!productId,
-  })
+  const productQuery = useConVieja(
+    useQuery({
+      queryKey: ['product', venueId, productId],
+      queryFn: leerConPlazoTotal(c => getProduct(venueId!, productId!, c)),
+      retry: false, // los reintentos y el tope de 30 s son de `leerConPlazoTotal`
+      enabled: !!venueId && !!productId,
+    }),
+    ['product', venueId, productId],
+  )
   const { data, isLoading, dataUpdatedAt } = productQuery
   // Una variante (talla/color): nombre, descripción, categoría, tipo, foto, IVA y extras son del padre — se ven, no se editan ni se mandan.
   const esVariante = !!data?.productGroupId
+  // Sin permiso la página sirve para ver, como la ventana (hz:e8fc64b1:D6). Sin saber su puesto no se apaga: decide el SERVIDOR.
+  const { can, role } = useAccess()
+  const soloVer = !!role && !can('menu:update')
   const [listaAMedias, setListaAMedias] = useState(false)
   // «Alérgenos» en giros de comida; en los demás, sólo si el producto es de comida o ya trae alguno (para poder quitarlo).
   const conAlergenos =
@@ -153,11 +171,11 @@ export default function ProductId() {
   const { data: modifierGroups } = modifierGroupsQuery
   // Sin la lista, todo modificador parece borrado: se mandaría vacío y el SERVIDOR quitaría los que tiene, mientras la pantalla los sigue enseñando.
   const modificadoresListos = modifierGroups !== undefined
+  // Un grupo ya borrado no se enseña ni cuenta como cambio.
+  const sinGruposBorrados = (f: FichaDelProducto): FichaDelProducto =>
+    modifierGroups ? { ...f, modifierGroups: f.modifierGroups.filter(o => modifierGroups.some(mg => mg.id === o.value)) } : f
 
   const estadoIva = useEstadoIva(venueId)
-  const ivaCambio = iva !== undefined && iva !== data?.ivaTratamiento
-  // Un estado que no dice `encendido: true` (apagado, cargando o con error) nunca se salta el aviso del primer encendido.
-  const pideAvisoIva = ivaCambio && iva !== 'IVA_16' && estadoIva.data?.encendido !== true
 
   // D1 «Vender en»: con la lista vieja por código, el canal reconoce al producto por su código (el de la ficha guardada).
   const venderEn = useVenderEnCanales(venueId ?? '', { id: productId, sku: data?.sku })
@@ -182,99 +200,46 @@ export default function ProductId() {
   const recipeData = recipeQuery.data
 
   const from = (location.state as any)?.from || '/'
-  const listasGuardadas = useRef<{ allergens?: string[]; tags?: string[] }>({})
-  const cambioLaLista = (lista: 'allergens' | 'tags', valor?: string[]) =>
-    JSON.stringify(valor ?? []) !== JSON.stringify(listasGuardadas.current[lista] ?? [])
 
   const saveProduct = useMutation({
-    mutationFn: async (formValues: any) => {
-      // Filter out invalid modifier groups (ones deleted from database)
-      const requestedModifierIds = Array.isArray(formValues.modifierGroups) ? formValues.modifierGroups.map((o: any) => o?.value ?? o) : []
-
-      const validModifierIds = requestedModifierIds.filter((id: string) => modifierGroups?.some(mg => mg.id === id))
-
-      const payload: any = {
-        name: formValues.name,
-        // hz:e8c8a280:D1: vacío = `null` (borrar). `undefined` no viaja en el JSON y el SERVIDOR conservaba el dato de antes.
-        description: formValues.description || null,
-        price: Number(formValues.price),
-        type: formValues.type,
-        sku: formValues.sku,
-        gtin: formValues.gtin || null,
-        categoryId: formValues.categoryId,
-        modifierGroupIds: validModifierIds, // Only send valid modifier groups
-        allowCreditRedemption: formValues.allowCreditRedemption,
-        requireCreditForBooking: formValues.requireCreditForBooking,
-        soldByWeight: formValues.soldByWeight === true,
-        upsellEnabled: formValues.upsellEnabled === true,
-        // Inventory tracking configuration
-        trackInventory: trackInventory,
-        inventoryMethod: trackInventory ? inventoryMethod : null,
-        // IVA por producto (6b): sólo si el dueño lo cambió (reenviar el mismo IVA no es un cambio)
-        ...(iva && iva !== data?.ivaTratamiento ? { ivaTratamiento: iva } : {}),
-        // Foto: sólo la recién subida; reenviar la de antes desharía la que otro le puso.
-        ...(formValues.fotoPorGuardar ? { imageUrl: formValues.fotoPorGuardar } : {}),
-        // Marca (hz:5fad4f26:D18): sólo si cambió; quien no usa marcas manda lo mismo que antes. `null` = quitarla.
-        ...(limpiarMarca(formValues.brand) !== (data?.brand ?? null) ? { brand: limpiarMarca(formValues.brand) } : {}),
-      }
-      // Alérgenos y etiquetas (hz:2cf27d4c:D1): sólo la lista que cambió, completa; vacía = se quitan todos. Se compara con lo último
-      // que esta ficha guardó o leyó: con `data`, reponer uno recién quitado no se mandaba si la recarga aún no llegaba.
-      for (const lista of ['allergens', 'tags'] as const) if (cambioLaLista(lista, formValues[lista])) payload[lista] = formValues[lista]
-
-      // El costo por cantidad viaja si cambió. hz:7dc9092c:D19: al cambiar la forma de venta se pide de nuevo (pieza ↔ kilo), y
-      // hz:fadcb147:D29: entonces viaja SIEMPRE, aunque sea el mismo número (sin él, el SERVIDOR vacía el costo viejo).
-      const costo = Number(formValues.costPerUnit)
-      const cambioLaForma = !!formValues.soldByWeight !== !!data?.soldByWeight
-      if (trackInventory && inventoryMethod === 'QUANTITY' && costo > 0 && (cambioLaForma || costo !== Number(data?.cost)))
-        payload.cost = costo
-
-      // Add unit if tracking inventory
-      if (trackInventory && formValues.unit) {
-        payload.unit = formValues.unit
-      }
-
-      // Venta por peso: fijar unidad a KILOGRAM (aunque no rastree inventario). El
-      // backend también lo fuerza; lo enviamos explícito para dejar el catálogo consistente.
-      if (formValues.soldByWeight === true) {
-        payload.unit = 'KILOGRAM'
-      }
-
-      return await updateProduct(venueId!, productId!, esVariante ? sinCamposDelPadre(payload) : payload)
+    mutationFn: async ({ cuerpo, foto }: Envio) => {
+      // Foto: sólo la recién subida; reenviar la de antes desharía la que otro le puso.
+      const todo = { ...cuerpo, ...(foto ? { imageUrl: foto } : {}) }
+      const payload = esVariante ? sinCamposDelPadre(todo) : todo
+      // Nada que mandar: p. ej. lo único escrito fue un alérgeno que ya estaba.
+      return Object.keys(payload).length ? updateProduct(venueId!, productId!, payload) : undefined
     },
-    onSuccess: async (_data, formValues: any) => {
-      listasGuardadas.current = formValues
+    onSuccess: async (_data, { guardado, foto, venderEn: canales }) => {
+      setBase(b => ({ ...b, ...guardado }))
+      setSinConfirmar([])
       toast({
         title: t('products.detail.toasts.saved'),
         description: t('products.detail.toasts.savedDesc'),
       })
-      // Ya guardada, la foto deja de estar pendiente. No se toca la ficha en memoria: rellenaría el formulario y borraría lo tecleado mientras.
-      if (formValues.fotoPorGuardar) {
-        confirmarFoto(formValues.fotoPorGuardar)
-        quitarPendiente(formValues.fotoPorGuardar)
+      // Ya guardada, la foto deja de estar pendiente.
+      if (foto) {
+        confirmarFoto(foto)
+        quitarPendiente(foto)
       }
       queryClient.invalidateQueries({ queryKey: ['product', venueId, productId] }) // Refetch product data
       // hz:3a184f5b:D5: «No se vende» al día. reset descarta también una lectura que arrancó antes de guardar, aunque sea la
       // primera y todavía no traiga datos (Codex r6 #3, r7 #1, r8 #1).
       queryClient.resetQueries({ queryKey: ['credit-packs', venueId] })
       queryClient.invalidateQueries({ queryKey: marcasKey(venueId) }) // una marca nueva sale en el selector de los demás productos
-      setIva(undefined)
       setBloqueosIva(undefined)
       queryClient.invalidateQueries({ queryKey: IVA_QUERY_KEY(venueId!) })
       // «Vender en» que viajó con ESTE guardado: se aplica ya guardado el producto (si falla, avisa por canal; no deshace nada).
       // Si quedó, la casilla vuelve a seguir al canal (lo tocado ya está en la lectura nueva); si no, se conserva para reintentar.
-      if (formValues.venderEn && (await venderEn.aplicar(productId!, { ...formValues.venderEn, alta: false }))) venderEn.reiniciar()
+      if (canales && (await venderEn.aplicar(productId!, { ...canales, alta: false }))) venderEn.reiniciar()
     },
-    onError: (error: any) => {
+    onError: (error: any, { guardado }) => {
+      if (esRespuestaDudosa(error)) setSinConfirmar(ya => [...ya, ...Object.keys(guardado)])
       if (handleMasterCatalogError(error)) return
-      if (codigoDelError(error) === 'PRODUCT_FIELD_OWNED_BY_GROUP') {
-        conservarTrasConflicto.current = {
-          fichaAntes: data,
-          trackInventory: data?.trackInventory || false,
-          inventoryMethod: data?.inventoryMethod || null,
-        }
-        setIva(undefined) // el IVA es del padre: en una variante ni se elige ni se manda
-        void invalidarCatalogo(venueId!)
-      }
+      // Codex C4: otra sesión lo volvió variante con la ficha abierta. Al releer pasa a modo variante y lo escrito se queda (`mezclarLectura`).
+      if (codigoDelError(error) === 'PRODUCT_FIELD_OWNED_BY_GROUP') void invalidarCatalogo(venueId!)
+      // No se supo si entró, u otro cambió la forma de venta: se relee para enseñar cómo quedó.
+      if (esRespuestaDudosa(error) || codigoDelError(error) === 'PRODUCT_CHANGED')
+        void queryClient.invalidateQueries({ queryKey: ['product', venueId, productId] })
       const bloqueos = bloqueosDelError(error)
       setBloqueosIva(bloqueos)
       toast({
@@ -289,6 +254,16 @@ export default function ProductId() {
       })
     },
   })
+
+  // Un guardado que no ha contestado o no se supo si entró: lo que llevaba sigue contando como de esta persona, aunque lo regrese al de antes.
+  const enDuda = [...sinConfirmar, ...(saveProduct.isPending ? Object.keys(saveProduct.variables.guardado) : [])]
+  const enPantalla = form.watch()
+  const { trackInventory, inventoryMethod } = enPantalla.inventario
+  const cambios = cambiosDeLaFicha(sinGruposBorrados(base), sinGruposBorrados(enPantalla), enDuda)
+  const porGuardar = Object.keys(cambios.cuerpo).length > 0
+  // Un estado que no dice `encendido: true` (apagado, cargando o con error) nunca se salta el aviso del primer encendido.
+  const pideAvisoIva =
+    'ivaTratamiento' in cambios.cuerpo && cambios.cuerpo.ivaTratamiento !== 'IVA_16' && estadoIva.data?.encendido !== true
 
   const deleteImage = useMutation({
     mutationFn: async (_pendiente: string | null) => {
@@ -323,35 +298,6 @@ export default function ProductId() {
         description: mensajeDelServidor4xx(error) ?? t('products.detail.toasts.saveErrorDesc'),
         variant: 'destructive',
       })
-    },
-  })
-
-  // Configuración del formulario
-  const form = useForm({
-    defaultValues: {
-      sku: '',
-      gtin: '',
-      name: '',
-      description: '',
-      brand: '',
-      allergens: [] as string[],
-      tags: [] as string[],
-      price: '',
-      type: 'REGULAR',
-      imageUrl: '',
-      categoryId: '',
-      modifierGroups: [],
-      allowCreditRedemption: true,
-      requireCreditForBooking: false,
-      soldByWeight: false,
-      upsellEnabled: false,
-      // Inventory fields
-      trackInventory: false,
-      inventoryMethod: null as 'QUANTITY' | 'RECIPE' | null,
-      unit: '',
-      currentStock: '',
-      costPerUnit: '',
-      reorderPoint: '10',
     },
   })
 
@@ -401,153 +347,47 @@ export default function ProductId() {
     }
   }, [productId, clearCustomSegment])
 
-  // Mark form as dirty when inventory tracking changes
   useEffect(() => {
-    if (data) {
-      const hasChanged = trackInventory !== (data.trackInventory || false) || inventoryMethod !== (data.inventoryMethod || null)
-      if (hasChanged) {
-        form.setValue('trackInventory', trackInventory, { shouldDirty: true })
-        form.setValue('inventoryMethod', inventoryMethod, { shouldDirty: true })
-      }
-    }
-  }, [trackInventory, inventoryMethod, data, form])
+    if (productId && data?.name) setCustomSegment(productId, data.name)
+  }, [productId, data?.name, setCustomSegment])
 
-  // La ficha con la que ya se llenó el formulario
-  const fichaAdoptada = useRef<unknown>(null)
-
-  // Sincronizar datos del producto con el formulario cuando carguen
+  // Con cada lectura del SERVIDOR, lo escrito se queda y lo demás se pone al día. Corre por la hora y no por `data`, que no cambia si la
+  // lectura vino igual que la anterior (otra persona pudo deshacer lo recién guardado); y sólo por la hora: lo ya leído no se repite.
   useEffect(() => {
-    // Only proceed if we have both product data AND categories loaded
-    if (!data || !categories) return
-
-    // Set custom breadcrumb with product name
-    if (productId && data.name) {
-      setCustomSegment(productId, data.name)
-    }
-
-    const mappedModifierGroups = Array.isArray(data.modifierGroups)
-      ? data.modifierGroups
-          .map((mg: any) => {
-            // FIXED: Use groupId first (the actual ModifierGroup ID), not the join table ID
-            const mapped = {
-              label: mg?.group?.name || mg?.name || '',
-              value: mg?.groupId || mg?.group?.id,
-              disabled: false,
-            }
-            return mapped
-          })
-          .filter((opt: any) => {
-            // Filter out invalid IDs only
-            if (!opt.value) return false
-
-            // If modifier groups query hasn't loaded yet, keep all items temporarily
-            if (!modifierGroups) return true
-
-            // Check if this modifier group still exists in the database
-            const exists = modifierGroups.some(availableMg => availableMg.id === opt.value)
-            return exists
-          })
-      : []
-
-    // La misma ficha: sólo llegaron los modificadores (o cambió una lista). Llenar todo otra vez borraba lo que la persona ya había escrito.
-    if (fichaAdoptada.current === data) {
-      if (!form.getFieldState('modifierGroups').isDirty) form.resetField('modifierGroups', { defaultValue: mappedModifierGroups as any })
-      return
-    }
-    fichaAdoptada.current = data
-    listasGuardadas.current = data
-
-    const categoryId = data.categoryId ?? data.category?.id ?? ''
-
-    // Tras el 409 de «ahora es variante» (Codex C4): lo tecleado AHORA (antes del reset, que lo borra), sólo con la ficha nueva.
-    const marca = conservarTrasConflicto.current
-    const conservar = marca && marca.fichaAntes !== data ? marca : null
-    const tecleado = conservar
-      ? Object.fromEntries(
-          Object.entries(form.getValues() as Record<string, unknown>).filter(
-            // el inventario elegido es estado del componente (abajo); el formulario sólo lo refleja
-            ([k]) => k !== 'trackInventory' && k !== 'inventoryMethod' && form.getFieldState(k as any).isDirty,
-          ),
-        )
-      : {}
-    const inventario = inventarioElegido.current
-    if (conservar) conservarTrasConflicto.current = null
-
-    // Sync inventory state
-    const hasInventory = data.trackInventory || false
-    const method = data.inventoryMethod || null
-    setTrackInventory(hasInventory)
-    setInventoryMethod(method)
-
-    form.reset({
-      sku: data.sku || '',
-      gtin: data.gtin || '',
-      name: data.name || '',
-      description: data.description || '',
-      brand: data.brand || '',
-      allergens: data.allergens ?? [],
-      tags: data.tags ?? [],
-      price: (data.price ?? '').toString(),
-      type: data.type || 'REGULAR',
-      imageUrl: data.imageUrl || '',
-      categoryId: categoryId,
-      modifierGroups: mappedModifierGroups,
-      allowCreditRedemption: data.allowCreditRedemption ?? true,
-      requireCreditForBooking: data.requireCreditForBooking ?? false,
-      soldByWeight: data.soldByWeight ?? false,
-      upsellEnabled: data.upsellEnabled ?? false,
-      // Inventory fields
-      trackInventory: hasInventory,
-      inventoryMethod: method,
-      unit: data.unit || '',
-      currentStock: data.inventory?.currentStock?.toString() || '',
-      costPerUnit: data.cost?.toString() || '',
-      reorderPoint: data.inventory?.minimumStock?.toString() || '10',
-    })
-
-    // …y vuelve, menos los campos del padre si ahora es variante. El inventario, sólo si el dueño lo cambió antes del 409.
-    if (conservar) {
-      const { modifierGroups: _extras, ...sinExtras } = tecleado // en el formulario, `modifierGroupIds` se llama así
-      const campos = data.productGroupId ? sinCamposDelPadre(sinExtras) : tecleado
-      for (const [campo, valor] of Object.entries(campos)) form.setValue(campo as any, valor as any, { shouldDirty: true })
-      // Una sola elección: si cambió cualquiera de los dos, se reponen los dos. Y se marca en el formulario: el efecto que lo marca corrió
-      // ANTES de este `reset` (que borra la marca) y el estado no cambia de valor, así que no vuelve a correr («Guardar» quedaba apagado).
-      if (inventario.trackInventory !== conservar.trackInventory || inventario.inventoryMethod !== conservar.inventoryMethod) {
-        setTrackInventory(inventario.trackInventory)
-        setInventoryMethod(inventario.inventoryMethod)
-        form.setValue('trackInventory', inventario.trackInventory, { shouldDirty: true })
-        form.setValue('inventoryMethod', inventario.inventoryMethod, { shouldDirty: true })
-      }
-    }
-  }, [data, categories, modifierGroups, form, productId, setCustomSegment])
+    if (!data) return
+    const leida = fichaDe(data)
+    const mezcla = mezclarLectura(sinGruposBorrados(base), sinGruposBorrados(form.getValues()), leida, esVariante, enDuda)
+    for (const campo of Object.keys(mezcla) as (keyof FichaDelProducto)[]) form.setValue(campo, mezcla[campo])
+    setBase(leida)
+    setSinConfirmar([]) // con lo recién leído ya no hay duda
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dataUpdatedAt])
 
   // hz:7dc9092c:D19: cada venta guarda el costo del producto por unidad de venta (pieza o kilo). Si cambió la forma de venta, el costo
   // guardado ya no vale: el interruptor lo vacía y no se guarda hasta escribir el nuevo.
-  const costoPorConfirmar = Number(data?.cost) > 0 && !!form.watch('soldByWeight') !== !!data?.soldByWeight
+  const costoPorConfirmar = costoDe(base.costPerUnit) !== null && enPantalla.soldByWeight !== base.soldByWeight
 
-  // Manejador del submit
-  // function onSubmit(formValues: z.infer<typeof FormSchema>) {
-  function onSubmit(formValues: any) {
+  function onSubmit(ficha: FichaDelProducto) {
     if (!modificadoresListos) return
-    if (costoPorConfirmar && trackInventory && inventoryMethod === 'QUANTITY' && !(Number(formValues.costPerUnit) > 0)) {
+    if (costoPorConfirmar && porCantidad(ficha) && costoDe(ficha.costPerUnit) === null) {
       navigate(`${location.pathname}#inventory`, { replace: true })
       form.setError('costPerUnit', { type: 'required', message: t('products.detail.inventory.costChanged') })
       return
     }
-    // Ni `venderEn` ni `fotoPorGuardar` son campos del formulario: viajan con ESTE guardado y su onSuccess los lee.
-    const conCanales = { ...formValues, fotoPorGuardar, ...(venderEn.cambio ? { venderEn: venderEn.envio() } : {}) }
+    const envio: Envio = {
+      ...cambiosDeLaFicha(sinGruposBorrados(base), sinGruposBorrados(ficha), enDuda),
+      foto: fotoPorGuardar,
+      ...(venderEn.cambio ? { venderEn: venderEn.envio() } : {}),
+    }
     if (pideAvisoIva) {
-      setPorConfirmarIva(conCanales) // el guardado espera el «Continuar» del aviso del primer encendido
+      setPorConfirmarIva(envio) // el guardado espera el «Continuar» del aviso del primer encendido
       return
     }
-    saveProduct.mutate(conCanales)
+    saveProduct.mutate(envio)
   }
 
   // Sólo cambió «Vender en»: el producto no se toca (ni se valida), sólo sus canales.
-  // `isDirty` compara con la ficha que se leyó: volver a poner el alérgeno recién quitado no contaba hasta que llegaba la recarga.
-  const porGuardar =
-    form.formState.isDirty || cambioLaLista('allergens', form.watch('allergens')) || cambioLaLista('tags', form.watch('tags'))
-  const soloCanales = venderEn.cambio && !porGuardar && !ivaCambio && !fotoPorGuardar
+  const soloCanales = venderEn.cambio && !porGuardar && !fotoPorGuardar
   async function guardarSoloCanales() {
     setGuardandoCanales(true)
     const quedo = await venderEn.aplicar(productId!, { ...venderEn.envio(), alta: false, soloCanales: true })
@@ -557,7 +397,9 @@ export default function ProductId() {
     toast({ title: t('products.detail.toasts.saved'), description: t('products.detail.toasts.savedDesc') })
   }
 
-  if (!venueId || !productId || isLoading || categoriesQuery.isLoading) {
+  // Hasta que lo leído esté en el formulario no hay ficha que enseñar: salía vacía un instante y, si los modificadores llegaban justo ahí,
+  // «Guardar» se prendía solo (hz:8095744c:D13).
+  if (!venueId || !productId || isLoading || categoriesQuery.isLoading || (data && base === FICHA_VACIA)) {
     return <div>{t('forms.messages.loading')}</div>
   }
 
@@ -568,15 +410,26 @@ export default function ProductId() {
     return <AvisoDeCarga query={productQuery} hayDatos={false} />
   }
 
-  // Sin categorías el formulario nunca se llena (ver el efecto de arriba): saldría la ficha en blanco.
+  // Sin categorías, el selector saldría vacío y parecería que el producto no tiene.
   if (categories === undefined) {
     return <AvisoDeCarga query={categoriesQuery} hayDatos={false} />
   }
+
+  // La guardada siempre está entre las opciones, aunque otra persona la acabe de crear: Radix vacía el selector si su valor no es opción.
+  const guardada = data.category
+  const categoriasALaVista = !guardada || categories.some(c => c.id === guardada.id) ? categories : [...categories, guardada]
 
   const displayedImageUrl = fotoPorGuardar || (fotoEnServidor?.sobre === dataUpdatedAt ? fotoEnServidor.url : data.imageUrl)
 
   // Get current tab from URL or default to "details"
   const currentTab = location.hash.replace('#', '') || 'details'
+
+  const avisoDeRelectura = (
+    <>
+      <Actualizando query={productQuery} />
+      <AvisoDeCarga query={productQuery} hayDatos deUnRegistro />
+    </>
+  )
 
   return (
     <div className="flex flex-col min-h-screen bg-background">
@@ -590,40 +443,46 @@ export default function ProductId() {
           <h1 className="text-xl font-semibold text-foreground">{form.watch('name') || data.name}</h1>
         </div>
         <div className="flex flex-wrap xl:flex-nowrap items-center gap-2">
-          <AlertDialogWrapper
-            triggerTitle={t('products.detail.delete')}
-            title={t('products.detail.deleteTitle')}
-            message={t('products.detail.deleteMessage')}
-            rightButtonLabel={t('products.detail.deleteConfirm')}
-            rightButtonVariant="default"
-            onRightButtonClick={() => deleteProduct.mutate()}
-          />
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setWizardOpen(true)}
-            className="border-primary text-primary hover:bg-primary/10"
-          >
-            <Package className="mr-2 h-4 w-4" />
-            {t('products.detail.configureInventory')}
-          </Button>
-          <LoadingButton
-            loading={saveProduct.isPending || guardandoCanales}
-            onClick={soloCanales ? guardarSoloCanales : form.handleSubmit(onSubmit)}
-            variant="default"
-            size="sm"
-            disabled={
-              !(porGuardar || listaAMedias || ivaCambio || venderEn.cambio || fotoPorGuardar) ||
-              saveProduct.isPending ||
-              deleteImage.isPending || // una a la vez: si las respuestas se cruzan, la pantalla enseñaría otra foto
-              guardandoCanales ||
-              !modificadoresListos ||
-              uploading ||
-              (!!imageForCrop && !esVariante) // una foto que aún no sube se perdería al guardar
-            }
-          >
-            {saveProduct.isPending || guardandoCanales ? t('products.detail.saving') : t('modifiers.forms.save')}
-          </LoadingButton>
+          {(!role || can('menu:delete')) && (
+            <AlertDialogWrapper
+              triggerTitle={t('products.detail.delete')}
+              title={t('products.detail.deleteTitle')}
+              message={t('products.detail.deleteMessage')}
+              rightButtonLabel={t('products.detail.deleteConfirm')}
+              rightButtonVariant="default"
+              onRightButtonClick={() => deleteProduct.mutate()}
+            />
+          )}
+          {!soloVer && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setWizardOpen(true)}
+              className="border-primary text-primary hover:bg-primary/10"
+            >
+              <Package className="mr-2 h-4 w-4" />
+              {t('products.detail.configureInventory')}
+            </Button>
+          )}
+          {(!soloVer || venderEn.visible) && (
+            <LoadingButton
+              loading={saveProduct.isPending || guardandoCanales}
+              onClick={soloCanales ? guardarSoloCanales : form.handleSubmit(onSubmit)}
+              variant="default"
+              size="sm"
+              disabled={
+                !(porGuardar || listaAMedias || venderEn.cambio || fotoPorGuardar) ||
+                saveProduct.isPending ||
+                deleteImage.isPending || // una a la vez: si las respuestas se cruzan, la pantalla enseñaría otra foto
+                guardandoCanales ||
+                !modificadoresListos ||
+                uploading ||
+                (!!imageForCrop && !esVariante) // una foto que aún no sube se perdería al guardar
+              }
+            >
+              {saveProduct.isPending || guardandoCanales ? t('products.detail.saving') : t('modifiers.forms.save')}
+            </LoadingButton>
+          )}
         </div>
       </div>
 
@@ -674,9 +533,14 @@ export default function ProductId() {
                 />
               </div>
             )}
+            {soloVer && (
+              <p role="note" className="mb-6 rounded-xl border border-input bg-muted p-4 text-sm">
+                {t('products.soloVer')}
+              </p>
+            )}
             {/* Details Section */}
             {currentTab === 'details' && (
-              <div className="space-y-6">
+              <fieldset disabled={soloVer} className="min-w-0 space-y-6 [&:disabled_button]:pointer-events-none">
                 <FormField
                   control={form.control}
                   name="sku"
@@ -760,7 +624,7 @@ export default function ProductId() {
                       <MarcaDelProductoField
                         venueId={venueId}
                         value={field.value}
-                        onChange={marca => form.setValue('brand', marca ?? '', { shouldDirty: true })}
+                        onChange={marca => form.setValue('brand', marca ?? '')}
                       />
                     </FormItem>
                   )}
@@ -781,7 +645,7 @@ export default function ProductId() {
                             help={t(`products.${lista}.help`)}
                             placeholder={t(`products.${lista}.placeholder`)}
                             value={field.value ?? []}
-                            onChange={valores => form.setValue(lista, valores, { shouldDirty: true })}
+                            onChange={valores => form.setValue(lista, valores)}
                             onEscribiendo={setListaAMedias}
                           />
                         </FormItem>
@@ -809,11 +673,11 @@ export default function ProductId() {
                 />
                 <SelectorIva
                   venueId={venueId!}
-                  actual={data?.ivaTratamiento}
+                  actual={enPantalla.ivaTratamiento}
                   ajusteDeliveryAlgunaVez={data?.ajusteDeliveryAlgunaVez}
-                  value={iva}
+                  value={undefined}
                   onChange={v => {
-                    setIva(v)
+                    form.setValue('ivaTratamiento', v)
                     setBloqueosIva(undefined)
                   }}
                   bloqueos={bloqueosIva}
@@ -1110,7 +974,7 @@ export default function ProductId() {
                           <SelectContent>
                             <SelectGroup>
                               <SelectLabel>{t('products.create.selectCategory')}</SelectLabel>
-                              {(categories || []).map(category => (
+                              {categoriasALaVista.map(category => (
                                 <SelectItem key={category.id} value={category.id}>
                                   {category.name}
                                 </SelectItem>
@@ -1139,8 +1003,7 @@ export default function ProductId() {
                           checked={field.value}
                           onCheckedChange={checked => {
                             field.onChange(checked)
-                            if (Number(data.cost) > 0)
-                              form.setValue('costPerUnit', checked === !!data.soldByWeight ? String(data.cost) : '')
+                            form.setValue('costPerUnit', checked === base.soldByWeight ? base.costPerUnit : '')
                           }}
                         />
                       </FormControl>
@@ -1202,14 +1065,14 @@ export default function ProductId() {
                     </FormItem>
                   )}
                 />
-
-                <VenderEnCanales estado={venderEn} />
-              </div>
+              </fieldset>
             )}
+            {/* Fuera: quien maneja el reparto lo cambia sin poder tocar el producto. */}
+            {currentTab === 'details' && <VenderEnCanales estado={venderEn} className="mt-6" />}
 
             {/* Inventory Section */}
             {currentTab === 'inventory' && (
-              <div className="space-y-6">
+              <fieldset disabled={soloVer} className="min-w-0 space-y-6 [&:disabled_button]:pointer-events-none">
                 {/* ✅ TOAST POS PATTERN: Progressive disclosure - radio group with conditional fields */}
                 <div className="space-y-4">
                   <div className="space-y-2">
@@ -1217,13 +1080,8 @@ export default function ProductId() {
                     <RadioGroup
                       value={trackInventory ? inventoryMethod || 'QUANTITY' : 'none'}
                       onValueChange={value => {
-                        if (value === 'none') {
-                          setTrackInventory(false)
-                          setInventoryMethod(null)
-                        } else {
-                          setTrackInventory(true)
-                          setInventoryMethod(value as 'QUANTITY' | 'RECIPE')
-                        }
+                        const inventoryMethod = value === 'none' ? null : (value as 'QUANTITY' | 'RECIPE')
+                        form.setValue('inventario', { trackInventory: inventoryMethod !== null, inventoryMethod })
                       }}
                     >
                       {/* No Tracking Option */}
@@ -1286,7 +1144,12 @@ export default function ProductId() {
                           <FormItem>
                             <FormLabel>{t('products.detail.inventory.unit')}</FormLabel>
                             <FormControl>
-                              <Input placeholder={t('products.detail.inventory.unitPlaceholder')} className="max-w-96" {...field} />
+                              <Input
+                                placeholder={t('products.detail.inventory.unitPlaceholder')}
+                                className="max-w-96"
+                                {...field}
+                                {...(enPantalla.soldByWeight ? { value: 'KILOGRAM', disabled: true } : {})} // por peso siempre es kilo
+                              />
                             </FormControl>
                             <FormDescription>{t('products.detail.inventory.unitHelp')}</FormDescription>
                             <FormMessage />
@@ -1296,78 +1159,67 @@ export default function ProductId() {
 
                       <FormField
                         control={form.control}
-                        name="currentStock"
+                        name="costPerUnit"
                         render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>{t('products.detail.inventory.currentStock')}</FormLabel>
+                          <FormItem className="max-w-96">
+                            <FormLabel>
+                              {t(
+                                form.watch('soldByWeight')
+                                  ? 'products.detail.inventory.costPerKg'
+                                  : 'products.detail.inventory.costPerUnit',
+                              )}
+                            </FormLabel>
                             <FormControl>
                               <Input
                                 type="number"
                                 step="0.01"
-                                placeholder={t('products.detail.inventory.currentStockPlaceholder')}
-                                className="max-w-96"
+                                placeholder={t('products.detail.inventory.costPerUnitPlaceholder')}
                                 {...field}
                               />
                             </FormControl>
-                            <FormDescription>{t('products.detail.inventory.currentStockHelp')}</FormDescription>
+                            <FormDescription className="text-xs">
+                              {t(
+                                form.watch('soldByWeight')
+                                  ? 'products.detail.inventory.costPerKgHelp'
+                                  : 'products.detail.inventory.costPerUnitHelp',
+                              )}
+                            </FormDescription>
                             <FormMessage />
                           </FormItem>
                         )}
                       />
 
-                      <div className="grid grid-cols-2 gap-4 max-w-96">
-                        <FormField
-                          control={form.control}
-                          name="costPerUnit"
-                          render={({ field }) => (
-                            <FormItem>
-                              <FormLabel>
-                                {t(
-                                  form.watch('soldByWeight')
-                                    ? 'products.detail.inventory.costPerKg'
-                                    : 'products.detail.inventory.costPerUnit',
-                                )}
-                              </FormLabel>
-                              <FormControl>
-                                <Input
-                                  type="number"
-                                  step="0.01"
-                                  placeholder={t('products.detail.inventory.costPerUnitPlaceholder')}
-                                  {...field}
-                                />
-                              </FormControl>
-                              <FormDescription className="text-xs">
-                                {t(
-                                  form.watch('soldByWeight')
-                                    ? 'products.detail.inventory.costPerKgHelp'
-                                    : 'products.detail.inventory.costPerUnitHelp',
-                                )}
-                              </FormDescription>
-                              <FormMessage />
-                            </FormItem>
-                          )}
-                        />
-
-                        <FormField
-                          control={form.control}
-                          name="reorderPoint"
-                          render={({ field }) => (
-                            <FormItem>
-                              <FormLabel>{t('products.detail.inventory.reorderPoint')}</FormLabel>
-                              <FormControl>
-                                <Input
-                                  type="number"
-                                  step="1"
-                                  placeholder={t('products.detail.inventory.reorderPointPlaceholder')}
-                                  {...field}
-                                />
-                              </FormControl>
-                              <FormDescription className="text-xs">{t('products.detail.inventory.reorderPointHelp')}</FormDescription>
-                              <FormMessage />
-                            </FormItem>
-                          )}
-                        />
-                      </div>
+                      {/* Datos, no cajas: «Guardar» no los manda (hz:e8fc64b1:D2). Las existencias cambian con su movimiento, como en la lista. */}
+                      {porCantidad(fichaDe(data)) ? (
+                        <>
+                          <div className="space-y-1">
+                            <p className="text-sm font-medium">{t('products.detail.inventory.currentStock')}</p>
+                            <p className="text-lg font-semibold">{existencia(Number(data.inventory?.currentStock ?? 0))}</p>
+                            {/* Tras un ajuste, este número espera a releerse: con el de antes no se empieza otro, y si no llega se dice. */}
+                            {avisoDeRelectura}
+                            <PermissionGate permission="menu:update">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={productQuery.vieja}
+                                onClick={() => setAjustando(data)}
+                              >
+                                {t('products.actions.adjustStock')}
+                              </Button>
+                            </PermissionGate>
+                          </div>
+                          <div className="space-y-1">
+                            <p className="text-sm font-medium">{t('products.detail.inventory.reorderPoint')}</p>
+                            <p className="text-lg font-semibold">{existencia(Number(data.inventory?.minimumStock ?? 0))}</p>
+                            <p className="text-xs text-muted-foreground">{t('products.detail.inventory.reorderPointHelp')}</p>
+                          </div>
+                        </>
+                      ) : porCantidad(base) ? (
+                        avisoDeRelectura // ya se guardó: falta releerlo
+                      ) : (
+                        <p className="text-sm text-muted-foreground">{t('products.detail.inventory.saveFirst')}</p>
+                      )}
                     </div>
                   )}
 
@@ -1428,12 +1280,12 @@ export default function ProductId() {
                     </div>
                   )}
                 </div>
-              </div>
+              </fieldset>
             )}
 
             {/* Modifiers Section */}
             {currentTab === 'modifiers' && (
-              <div className="space-y-6">
+              <fieldset disabled={soloVer} className="min-w-0 space-y-6 [&:disabled_button]:pointer-events-none">
                 <FormField
                   control={form.control}
                   name="modifierGroups"
@@ -1443,17 +1295,18 @@ export default function ProductId() {
                       <FormControl>
                         <MultipleSelector
                           {...field}
+                          value={sinGruposBorrados(enPantalla).modifierGroups}
                           options={modifierGroups?.map(mg => ({ label: mg.name, value: mg.id, disabled: false })) || []}
                           hidePlaceholderWhenSelected
                           placeholder={t('products.create.selectGroups')}
-                          disabled={esVariante}
+                          disabled={esVariante || soloVer}
                         />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
                   )}
                 />
-              </div>
+              </fieldset>
             )}
           </div>
         </form>
@@ -1463,11 +1316,13 @@ export default function ProductId() {
       <ConfirmarEncendidoIva
         open={porConfirmarIva !== null}
         onContinuar={() => {
-          saveProduct.mutate(porConfirmarIva)
+          if (porConfirmarIva) saveProduct.mutate(porConfirmarIva)
           setPorConfirmarIva(null)
         }}
         onCancelar={() => setPorConfirmarIva(null)}
       />
+
+      <AjustarExistencias open={!!ajustando} onOpenChange={() => setAjustando(null)} product={ajustando} />
 
       {/* Product Wizard Dialog */}
       <ProductWizardDialog

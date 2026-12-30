@@ -378,6 +378,8 @@ export function crearGuardadoSeguro({ mandar, base, traeProteccion, alcanzable, 
       averiguado.then(v => {
         if (p.soltado) return contar(p, v)
         if (v.tipo === 'hecho') {
+          // Contestó una pregunta («¿cambio estos precios?»): la hace su pantalla, que no se cierra mientras espera. No es un problema.
+          if (/_TO_CONFIRM$/.test(String(leido(v.respuesta)?.code))) return entregar(v.respuesta, config, ok, mal)
           // Se le había dicho que se cortó o que tardaba, y quizá ya se fue a otra página.
           if (p.perdido || edad(p) >= TARDA_MS) contar(p, v, true)
           else if (comoSalio(v.respuesta).bien) alGuardarse.forEach(fn => fn(que, p.desde, p.numero))
@@ -492,7 +494,7 @@ const plazo = ({ data }: InternalAxiosRequestConfig) => PLAZO_DEL_INTENTO_MS + (
 const esHtml = (r: AxiosResponse) => /text\/html/i.test(encabezado(r, 'content-type') ?? '')
 
 /** El cuerpo, si es JSON. */
-function leido(r: AxiosResponse): { message?: unknown; success?: unknown } | null {
+function leido(r: AxiosResponse): { message?: unknown; success?: unknown; code?: unknown } | null {
   try {
     return JSON.parse(String(r.data)) as ReturnType<typeof leido>
   } catch {

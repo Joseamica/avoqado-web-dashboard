@@ -165,4 +165,36 @@ describe('bitácora: cada acción del servidor tiene su texto', () => {
     }
     expect((es as unknown as ConValores).activityLog.detailValues.command.LOCK).toBe('Bloquear')
   })
+
+  it('Encargos: acciones, entidades y datos se leen en los dos idiomas, y nunca «orden de trabajo»', () => {
+    // `anotarPaso` (`services/workOrders/candado.ts`) recibe la acción por posición: el script sólo ve la de los ajustes; las otras 11 salen de
+    // `git grep WORK_ORDER_`.
+    for (const b of [es, en]) {
+      const { actions, entities, detailKeys, detailValues } = b.activityLog as unknown as {
+        actions: Record<string, string>
+        entities: Record<string, string>
+        detailKeys: Record<string, string>
+        detailValues: Record<string, Record<string, string> | undefined>
+      }
+      const suyas = Object.entries(actions).filter(([accion]) => accion.startsWith('WORK_ORDER_'))
+      expect(suyas).toHaveLength(12)
+      const textos = [
+        ...suyas.map(([, texto]) => texto),
+        ...['WorkOrder', 'WorkOrderSettings'].map(k => entities[k]),
+        ...['quoteNumber', 'draftNumber', 'piece', 'photoId', 'promisedOn', 'promisedTime'].map(k => detailKeys[k]),
+        ...['LINK', 'STAFF'].map(k => detailValues.via?.[k]),
+        // `loQueCambio` (`ajustes.service.ts`) guarda los nombres de los campos que cambiaron.
+        ...(
+          'enabled preset itemNoun depositPercent markupPercent validityDays ivaTratamiento terms howToPay contactPhone ' +
+          'satProductKey satUnitKey fields stages'
+        )
+          .split(' ')
+          .map(k => detailValues.cambios_WorkOrderSettings?.[k]),
+      ]
+      for (const texto of textos) {
+        expect(texto).toEqual(expect.stringMatching(/\S/))
+        expect(texto).not.toMatch(/work order|orden de trabajo/i)
+      }
+    }
+  })
 })

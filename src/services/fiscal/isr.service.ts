@@ -122,7 +122,7 @@ export async function getProfitCoefficient(venueId: string, period: string): Pro
 
 export async function setProfitCoefficient(
   venueId: string,
-  input: { period: string; coeficiente: number; ptuPagadaCents?: number },
+  input: { period: string; coeficiente?: number; ptuPagadaCents?: number },
 ): Promise<ProfitCoefficientResponse> {
   const res = await api.put<ProfitCoefficientResponse>(`/api/v1/dashboard/venues/${venueId}/accounting/isr-coefficient`, input)
   return res.data

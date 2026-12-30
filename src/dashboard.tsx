@@ -160,6 +160,7 @@ const routeKeyMap: Record<string, string> = {
   'activos-fijos': 'sidebar:contabilidadMenu.fixedAssets',
   'tender-types': 'sidebar:routes.tenderTypes',
   'service-charges': 'sidebar:routes.serviceCharges',
+  'work-orders': 'sidebar:salesMenu.workOrders',
   'payment-methods': 'sidebar:routes.paymentMethods',
   fiscal: 'sidebar:routes.fiscal',
   cfdi: 'sidebar:routes.cfdi',

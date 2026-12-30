@@ -71,6 +71,7 @@ import { canAccessOperationalFeatures } from '@/lib/kyc-utils'
 import { useWhiteLabelConfig, getFeatureRoute } from '@/hooks/useWhiteLabelConfig'
 import { useTerminology } from '@/hooks/use-terminology'
 import { useHasOpenCashMachineDoubts } from '@/hooks/use-cash-machine-doubts'
+import { useEncargosEnElMenu } from '@/hooks/use-work-orders'
 import api from '@/api'
 import { cn } from '@/lib/utils'
 
@@ -221,6 +222,7 @@ export function AppSidebar({
 
   // Máquina de efectivo: la entrada sólo sale si el negocio tiene cobros de la máquina en duda abiertos (la ruta sigue por URL).
   const hasCashMachineDoubts = useHasOpenCashMachineDoubts(activeVenue?.id, can('cash-machine:resolve'))
+  const { enElMenu: encargosEnElMenu } = useEncargosEnElMenu(activeVenue?.id)
 
   // ========== Sidebar Visibility (Superadmin Toggle) ==========
   const isSuperadmin = effectiveRole === 'SUPERADMIN'
@@ -503,6 +505,27 @@ export function AppSidebar({
         gatedFeature: 'ONLINE_ORDERING',
         keywords: ['pedidos en linea', 'online', 'tienda en linea', 'para recoger', 'pickup', 'bandeja', 'pedir en linea'],
       },
+      // Encargos: sólo si el SERVIDOR la ofrece y está prendida o le quedan encargos vivos.
+      ...(encargosEnElMenu
+        ? [
+            {
+              title: t('sidebar:salesMenu.workOrders'),
+              url: 'work-orders',
+              permission: 'work-orders:read',
+              keywords: [
+                'encargos',
+                'cotización',
+                'cotizar',
+                'presupuesto',
+                'a la medida',
+                'pedido especial',
+                'anticipo',
+                'etapas',
+                'taller',
+              ],
+            },
+          ]
+        : []),
       // «Turnos» de caja: los cortes viven con Ventas; no es RH (fase 1a lo sacó del grupo de personal). Misma URL, permiso y
       // condición enableShifts de siempre.
       ...(activeVenue?.settings?.enableShifts
@@ -618,6 +641,7 @@ export function AppSidebar({
         if (item.url === 'payments' && !canWL('AVOQADO_PAYMENTS')) return false
         if (item.url === 'orders' && !canWL('AVOQADO_ORDERS')) return false
         if (item.url === 'online-ordering') return false
+        if (item.url === 'work-orders') return false
         if (item.url === 'shifts' && !canWL('AVOQADO_SHIFTS')) return false
         if (item.url === '#payment-links' && !canWL('AVOQADO_PAYMENT_LINKS')) return false
         if (item.url === 'ecommerce' && !canWL('AVOQADO_PAYMENT_LINKS')) return false
@@ -1395,6 +1419,7 @@ export function AppSidebar({
     isFeatureEnabled,
     canFeature,
     hasCashMachineDoubts,
+    encargosEnElMenu,
   ])
 
   // Expose sidebar data to parent for command palette

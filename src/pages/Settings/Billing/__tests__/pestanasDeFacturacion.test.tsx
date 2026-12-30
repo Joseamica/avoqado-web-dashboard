@@ -17,6 +17,7 @@ vi.mock('@/hooks/use-access', () => ({
 }))
 vi.mock('@/hooks/use-tier-feature-access', () => ({ useVenueTier: () => ({ hasFeatureAccess: () => true }) }))
 vi.mock('@/hooks/useWhiteLabelConfig', () => ({ useWhiteLabelConfig: () => ({ isWhiteLabelEnabled: false }) }))
+vi.mock('@/hooks/use-work-orders', () => ({ useEncargosEnElMenu: () => ({ ofrecidos: false, enElMenu: false }) }))
 
 import BillingLayout from '../BillingLayout'
 import { PrimeraPestanaDeFacturacion } from '../pestanasDeFacturacion'

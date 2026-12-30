@@ -755,6 +755,7 @@
     "empty": "No se ha registrado actividad aún",
     "system": "Sistema",
     "systemHint": "Lo hizo el sistema, no una persona",
+    "customer": "Cliente",
     "columns": {
       "action": "Acción",
       "entity": "Sobre qué",
@@ -803,6 +804,8 @@
       "retry": "Reintentar"
     },
     "entities": {
+      "WorkOrder": "Encargo",
+      "WorkOrderSettings": "Ajustes de Encargos",
       "AggregatorBooking": "Reserva de pase",
       "AggregatorConnection": "Conexión con la app de pases",
       "AccountMapping": "Mapeo contable",
@@ -1025,6 +1028,12 @@
       "VenueIvaPorProducto": "IVA por producto"
     },
     "detailKeys": {
+      "quoteNumber": "Versión",
+      "draftNumber": "Borrador que se quitó",
+      "piece": "Pieza",
+      "photoId": "Foto",
+      "promisedOn": "Entrega",
+      "promisedTime": "Hora de entrega",
       "autoApplyMinCovers": "Se agrega solo desde (personas)",
       "coupon": "Cupón",
       "provider": "Proveedor",
@@ -2901,6 +2910,7 @@
       "TIME_ENTRY_ADDED_BY_MANAGER": "Checada agregada a mano",
       "TIME_ENTRY_ADDED_REMOVED": "Checada agregada a mano, quitada",
       "TIME_ENTRY_APPROVED": "Checada aprobada",
+      "TIME_ENTRY_BREAK_ADDED": "Descanso agregado",
       "TIME_ENTRY_BREAK_CORRECTED": "Descanso corregido",
       "TIME_ENTRY_FORGOTTEN_CLOCKOUT": "Salida olvidada: la checada se cerró sola",
       "TIME_ENTRY_FORGOTTEN_CLOCKOUT_CORRECTED": "Salida olvidada corregida",
@@ -2974,6 +2984,18 @@
       "WORK_SHIFT_ASSIGNMENTS_UPDATED": "Turnos asignados actualizados",
       "WORK_SHIFT_TEMPLATE_CREATED": "Plantilla de turno creada",
       "WORK_SHIFT_TEMPLATE_UPDATED": "Plantilla de turno actualizada",
+      "WORK_ORDER_CREATED": "Encargo creado",
+      "WORK_ORDER_DRAFT_SAVED": "Borrador de la cotización guardado",
+      "WORK_ORDER_QUOTE_SENT": "Cotización mandada",
+      "WORK_ORDER_APPROVED": "Encargo aprobado",
+      "WORK_ORDER_CHANGE_DISCARDED": "Cambio de la cotización quitado",
+      "WORK_ORDER_DATE_CHANGED": "Fecha de entrega del encargo cambiada",
+      "WORK_ORDER_LINK_RENEWED": "Otra liga para el encargo; la anterior dejó de abrir",
+      "WORK_ORDER_CANCELLED": "Encargo cancelado",
+      "WORK_ORDER_PHOTO_ADDED": "Foto agregada al encargo",
+      "WORK_ORDER_PHOTO_DELETED": "Foto quitada del encargo",
+      "WORK_ORDER_PIECE_MOVED": "Pieza del encargo movida de etapa",
+      "WORK_ORDER_SETTINGS_UPDATED": "Ajustes de Encargos guardados",
       "ZONE_CREATED": "Zona creada",
       "ZONE_DELETED": "Zona eliminada",
       "ZONE_UPDATED": "Zona actualizada",
@@ -3074,6 +3096,22 @@
       "TPV_GEOFENCE_RULE_DELETED": "Geovalla borrada"
     },
     "detailValues": {
+      "cambios_WorkOrderSettings": {
+        "enabled": "Usar Encargos",
+        "preset": "Plantilla",
+        "itemNoun": "Cómo le llamas a cada pieza",
+        "depositPercent": "Anticipo",
+        "markupPercent": "Ganancia",
+        "validityDays": "Vigencia",
+        "ivaTratamiento": "IVA",
+        "terms": "Condiciones",
+        "howToPay": "Cómo pagar",
+        "contactPhone": "Teléfono de WhatsApp",
+        "satProductKey": "Clave del SAT del producto",
+        "satUnitKey": "Clave del SAT de la unidad",
+        "fields": "Datos que pides",
+        "stages": "Etapas"
+      },
       "tipo_TimeEntry": {
         "ENTRADA": "Entrada",
         "SALIDA": "Salida",
@@ -3374,6 +3412,8 @@
         "NINGUNO": "Sin plan de pago"
       },
       "via": {
+        "LINK": "El cliente, desde su liga",
+        "STAFF": "El personal, por el cliente",
         "liga": "Desde la liga del correo",
         "cobro": "Al cobrar el plan",
         "navegador": "Desde el navegador",

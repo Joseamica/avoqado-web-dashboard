@@ -1904,6 +1904,8 @@ export interface User {
   organizationId: string
   // El backend debe transformar StaffVenue en esto para mantener la consistencia
   venues: SessionVenue[]
+  // Donde cobra pero no entra al panel; `venues` ya no las trae (`lib/sinPanel.ts`)
+  sinPanel?: SessionVenue[]
   // El rol más alto que tiene el usuario en todas sus asignaciones
   role: StaffRole
   // Optional during the staged rollout so older auth servers fail closed.
@@ -1927,6 +1929,8 @@ export interface SessionVenue {
   city: string
   timezone: string
   currency: string
+  // `false` = no entra al panel de esta sucursal; sin el campo, sí
+  panel?: boolean
   // El rol que el usuario logueado tiene EN ESTE venue específico
   role: StaffRole
   // Cómo se llama ese puesto en este negocio. A quien es dueño de la organización sin ficha aquí le llega el nombre genérico

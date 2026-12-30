@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import i18n from '@/i18n'
-import { detailValueOf, toDetailRows } from '../formatActivity'
+import { datosDe, detailValueOf, toDetailRows } from '../formatActivity'
 
 // hz:bbceb700:D11 — los nombres de los datos ya se leían en español (D8), pero los valores salían en código:
 // «Unidad: KILOGRAM», «Motivo: DROPPED», «Hecho sin internet: true».
@@ -17,8 +17,7 @@ const renglones = (entidad: string, data: Record<string, unknown>) => {
     detailValueOf(t, entidad),
   )
 }
-const filas = (entidad: string, data: Record<string, unknown>) =>
-  Object.fromEntries(renglones(entidad, data).map(r => [r.key, r.value]))
+const filas = (entidad: string, data: Record<string, unknown>) => Object.fromEntries(renglones(entidad, data).map(r => [r.key, r.value]))
 
 const ID = 'cmx9tv3rs004uwaplusmb9w42'
 
@@ -26,6 +25,17 @@ describe('bitácora: los valores se leen sin códigos', () => {
   const antes = i18n.language
   beforeAll(() => i18n.changeLanguage('es'))
   afterAll(() => i18n.changeLanguage(antes))
+
+  it.each([
+    ['es', 'Listo'],
+    ['en', 'Ready'],
+  ])('una pieza movida a «Listo» o de regreso, con la palabra de la ficha (%s)', (idioma, listo) => {
+    const t = i18n.getFixedT(idioma, 'organization') as unknown as (k: string) => string
+    const de = (data: object, action = 'WORK_ORDER_PIECE_MOVED') => datosDe({ action, data }, t)
+    expect(de({ piece: 'Mesa', from: 'En taller', to: null })).toEqual({ piece: 'Mesa', from: 'En taller', to: listo })
+    expect(de({ piece: 'Mesa', from: null, to: 'En taller' })).toEqual({ piece: 'Mesa', from: listo, to: 'En taller' })
+    expect(de({ from: null, to: null }, 'ORDER_MOVED')).toEqual({ from: null, to: null })
+  })
 
   it('corte de caja cerrado', () => {
     expect(

@@ -328,12 +328,28 @@ export function formatActionFallback(action: string): string {
 
 /**
  * Quién lo hizo. Sin ficha ligada es el sistema, salvo «Abrir cajón» de alguien cuya ficha ya se eliminó: el SERVIDOR manda su
- * `staffName` en `data` y decir «Sistema» sería falso (hz:e255fb63:D1, Codex r2 #3).
+ * `staffName` en `data` y decir «Sistema» sería falso (hz:e255fb63:D1, Codex r2 #3). Un encargo aprobado desde la liga lo aprobó el cliente.
  */
-export function quienLoHizo(log: { action: string; data?: unknown; staff?: { firstName: string; lastName: string } | null }): string | null {
+export function quienLoHizo(
+  log: { action: string; data?: unknown; staff?: { firstName: string; lastName: string } | null },
+  t: (key: string) => string,
+): string | null {
   if (log.staff) return `${log.staff.firstName} ${log.staff.lastName}`.trim()
-  const nombre = log.action === 'CASH_DRAWER_OPENED_NO_SALE' ? (log.data as { staffName?: unknown } | null)?.staffName : null
+  const data = log.data as { staffName?: unknown; via?: unknown } | null | undefined
+  if (log.action.startsWith('WORK_ORDER_') && data?.via === 'LINK') return t('activityLog.customer')
+  const nombre = log.action === 'CASH_DRAWER_OPENED_NO_SALE' ? data?.staffName : null
   return typeof nombre === 'string' && nombre ? nombre : null
+}
+
+/**
+ * El `data` de una acción, listo para `toDetailRows`. Al mover una pieza de un encargo, `null` es «Listo», que no es una etapa del negocio
+ * (`tablero.service.ts` del SERVIDOR), y saldría «—»: se dice con la palabra de la ficha.
+ */
+export function datosDe({ action, data }: { action: string; data?: unknown }, t: (key: string) => string): unknown {
+  if (action !== 'WORK_ORDER_PIECE_MOVED' || !data) return data
+  return Object.fromEntries(
+    Object.entries(data).map(([k, v]) => [k, v === null && (k === 'from' || k === 'to') ? t('workOrders:detail.pieces.ready') : v]),
+  )
 }
 
 /**

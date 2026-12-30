@@ -52,6 +52,7 @@ export const getNameValidationRules = (t: (key: string) => string) => ({
   required: { value: true, message: t('forms.validation.nameRequired') },
   minLength: { value: 3, message: t('forms.validation.nameMinLength') },
   maxLength: { value: PRODUCT_NAME_MAX_LENGTH, message: t('forms.validation.productNameMaxLength') },
+  validate: { enBlanco: (nombre?: string) => !!nombre?.trim() || t('forms.validation.nameRequired') },
 })
 
 // ============================================================================

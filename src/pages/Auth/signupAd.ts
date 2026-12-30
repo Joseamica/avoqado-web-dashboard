@@ -28,7 +28,7 @@ export function canUseGoogle(userAgent = navigator.userAgent) {
 export function signupScreenProps(ad: ReturnType<typeof signupAd>) {
   const userAgent = navigator.userAgent
   return {
-    signup_version: 'email_code_v2',
+    signup_version: 'email_code_v3',
     signup_ad: ad?.id ?? 'generic',
     meta_browser: metaBrowser.test(userAgent),
     google_available: canUseGoogle(userAgent),

@@ -675,7 +675,17 @@
     "needHelp": "Besoin d'aide ?",
     "contactUs": "Contactez-nous",
     "logout": "Se déconnecter",
-    "noPermissionSection": "Vous n'avez pas la permission d'accéder à cette section."
+    "noPermissionSection": "Vous n'avez pas la permission d'accéder à cette section.",
+    "sinPanel": {
+      "titulo": "Votre compte est actif",
+      "caja": "Chez {{venue}}, vous travaillez depuis les appareils du commerce, comme la caisse ou le terminal. Le tableau de bord sur ordinateur n'est pas activé pour vous.",
+      "pide": "Si vous en avez besoin, demandez à votre administrateur de l'activer dans Rôles et permissions.",
+      "misDatos": "Mes informations et mon code PIN",
+      "irA": "Aller à {{venue}}",
+      "yaMeLoActivaron": "C'est activé",
+      "todaviaNo": "Ce n'est pas encore activé pour vous.",
+      "sinRespuesta": "Nous n'avons pas pu vérifier. Réessayez."
+    }
   },
   "templates": {
     "card": {

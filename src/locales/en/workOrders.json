@@ -1,0 +1,619 @@
+{
+  "unavailable": {
+    "title": "This page isn't available",
+    "description": "The address may have changed. Go back to Settings to continue.",
+    "loadError": "We couldn't open it. Check your connection and try again."
+  },
+  "settings": {
+    "title": "Custom orders",
+    "description": "For what you make to order: you send the quote, your customer approves it from a link, and you follow each piece through its stages until it's ready.",
+    "loading": "Loading…",
+    "enabled": {
+      "label": "Use custom orders at this location",
+      "on": "It shows in the menu, under Sales.",
+      "off": "While it's off, it doesn't show in the menu and no custom orders can be created.",
+      "offWithLive": "You still have unfinished custom orders: the menu keeps showing them, but no new ones can be created."
+    },
+    "template": {
+      "title": "Template",
+      "description": "A starting point for your stages and the details you ask for. You can change anything afterwards.",
+      "options": {
+        "general": "General",
+        "jewelry": "Jewelry",
+        "bakery": "Bakery",
+        "auto": "Auto shop"
+      },
+      "confirmTitle": "Replace your stages and details with those from “{{name}}”?",
+      "confirmDescription": "It also changes what you call each piece. Nothing is saved until you tap “Save”.",
+      "confirmPieces_one": "There is {{count}} piece in the stages being removed. It will stay there until you move it.",
+      "confirmPieces_other": "There are {{count}} pieces in the stages being removed. They will stay there until you move them.",
+      "confirm": "Replace"
+    },
+    "itemNoun": {
+      "label": "What do you call each piece?",
+      "hint": "This is how it shows in your custom orders and in your customer's link. For example: piece, cake, vehicle or suit.",
+      "required": "Write what you call each piece."
+    },
+    "stages": {
+      "title": "Stages",
+      "description": "The steps each piece goes through, in order. “Ready” is always the last one.",
+      "name": "Stage {{n}}",
+      "add": "Add stage",
+      "full": "You can have up to {{max}} stages.",
+      "required": "Write the stage name.",
+      "repeated": "Two stages have the same name.",
+      "none": "Keep at least one stage.",
+      "removeTitle": "Remove the stage “{{name}}”?",
+      "removePieces_one": "There is {{count}} piece in this stage. It will stay there until you move it.",
+      "removePieces_other": "There are {{count}} pieces in this stage. They will stay there until you move them."
+    },
+    "fields": {
+      "title": "Details you ask for",
+      "description": "What you write down about each piece when you quote. Turn on the ones you want your customer to see in the link.",
+      "name": "Detail {{n}}",
+      "visible": "Your customer sees it",
+      "visibleLabel": "Your customer sees “{{name}}”",
+      "add": "Add detail",
+      "full": "You can ask for up to {{max}} details.",
+      "required": "Write the name of the detail."
+    },
+    "quote": {
+      "title": "Quote",
+      "description": "Every new quote starts with this. You can change it there.",
+      "deposit": "Deposit (%)",
+      "depositHint": "What you ask your customer for to get started, based on the total.",
+      "markup": "Markup (%)",
+      "markupHint": "On top of your cost: with 30, something that costs you $100 is quoted at $130 plus VAT. Your customer doesn't see it.",
+      "validity": "Valid for (days)",
+      "validityHint": "After that many days your customer can no longer approve it, until you renew it.",
+      "tax": "VAT",
+      "taxOptions": {
+        "IVA_16": "16%",
+        "IVA_8": "8% (border region)",
+        "IVA_0": "0%",
+        "EXENTO": "Exempt"
+      }
+    },
+    "customer": {
+      "title": "What your customer reads",
+      "description": "It shows in the link of every custom order.",
+      "terms": "Terms",
+      "termsHint": "Read before approving. For example: what happens if they cancel or don't pick up.",
+      "howToPay": "How to pay",
+      "howToPayHint": "For example: which account to transfer to and what to write as the reference.",
+      "phone": "WhatsApp phone",
+      "phoneHint": "In the link, asking for a change opens a chat with you."
+    },
+    "invoice": {
+      "title": "Invoice",
+      "description": "The SAT codes used to invoice your custom orders."
+    },
+    "errors": {
+      "tooLong": "Use up to {{max}} characters. You have {{n}}.",
+      "percent": "Write a number from 0 to {{max}}, with up to 2 decimals.",
+      "days": "Write a whole number from 1 to {{max}}.",
+      "phone": "Write a 10-digit phone number."
+    },
+    "moveUp": "Move “{{name}}” up",
+    "moveDown": "Move “{{name}}” down",
+    "remove": "Remove “{{name}}”",
+    "confirmRemove": "Remove",
+    "cancel": "Cancel",
+    "unsaved": "You have unsaved changes.",
+    "save": "Save",
+    "saving": "Saving…",
+    "saved": "Settings saved",
+    "saveError": "It wasn't saved",
+    "unconfirmed": "We don't know if it was saved",
+    "unconfirmedHint": "Check your connection and open this page again before repeating it.",
+    "left": {
+      "saved": "Custom order settings saved for “{{venue}}”",
+      "notSaved": "Custom order settings weren't saved for “{{venue}}”",
+      "unconfirmed": "We don't know if custom order settings were saved for “{{venue}}”",
+      "conflictHint": "Someone else changed them in the meantime. Open them again to see the latest and repeat your change.",
+      "checkHint": "Open them and check how they ended up before repeating your change."
+    },
+    "staleRead": "We couldn't load the latest settings. You can't save until they load.",
+    "conflict": "Someone else changed these settings. Reload to see the latest.",
+    "conflictHint": "What you typed wasn't saved and will be removed when you reload.",
+    "reload": "Reload"
+  },
+  "quote": {
+    "titleNew": "New quote",
+    "titleEdit": "Quote {{folio}}",
+    "loading": "Loading…",
+    "unavailable": "It can't be opened right now. Close it and try again.",
+    "needsApproval": "Your customer has to approve this change.",
+    "customer": {
+      "title": "Customer",
+      "required": "Choose a customer.",
+      "empty": "There are no customers yet. Add the first one.",
+      "noReadPermission": "You need permission to view customers: the order can't be made without one.",
+      "change": "Change customer",
+      "locked": "It may already be saved under {{name}}. Tap the same button again before changing it.",
+      "pending": "The new customer isn't saved yet. Tap “{{save}}” or “{{cancel}}”."
+    },
+    "piece": {
+      "name": "What is it?",
+      "nameRequired": "Write what it is.",
+      "visible": "Your customer sees it",
+      "add": "Add {{noun}}",
+      "full": "You can have up to {{max}} in one order.",
+      "tooManyFields": "You can fill in up to {{max}} details. You have {{n}}.",
+      "fieldChangedVisible": "In Settings this detail is now “{{label}}” and your customer sees it.",
+      "fieldChangedPrivate": "In Settings this detail is now “{{label}}” and your customer doesn't see it.",
+      "fieldUpdate": "Use it like that",
+      "removeTitle": "Remove “{{name}}”?",
+      "removeDescription": "It leaves the quote when you save it.",
+      "removePhotos": "Its photos are deleted too."
+    },
+    "lines": {
+      "title": "What you charge",
+      "hint": "This is what your customer sees. The price already includes VAT.",
+      "hintNoTax": "This is what your customer sees.",
+      "name": "Line {{n}}",
+      "concept": "Description",
+      "conceptRequired": "Write the description.",
+      "quantity": "Quantity",
+      "price": "Price",
+      "unitPrice": "Price per unit",
+      "amount": "{{quantity}} × {{price}} = {{amount}}",
+      "add": "Add line",
+      "full": "You can have up to {{max}} lines."
+    },
+    "calculated": {
+      "price": "Calculated price: {{price}}",
+      "filled": "It comes from what it costs you. You can write another one.",
+      "reference": "It covers all these costs together. You write the price.",
+      "use": "Use the calculated price"
+    },
+    "costs": {
+      "title": "What it costs you",
+      "hint": "Without VAT. Your customer doesn't see it.",
+      "name": "Cost {{n}}",
+      "concept": "Description",
+      "quantity": "Quantity",
+      "unit": "Unit",
+      "unitDefault": "piece",
+      "unitRequired": "Write the unit.",
+      "unitCost": "Cost per unit",
+      "extra": "Extra (%)",
+      "extraHint": "“Extra” is for what gets lost while working on it.",
+      "markup": "Markup (%)",
+      "add": "Add cost",
+      "full": "You can have up to {{max}} costs.",
+      "profit": "Profit: {{amount}} ({{percent}}% over cost)",
+      "profitOnly": "Profit: {{amount}}",
+      "loss": "You're charging {{amount}} less than it costs you.",
+      "revoked": "You no longer have permission to view costs. The ones you wrote here won't be saved; the ones already saved stay the same.",
+      "reopen": "You can now see what it costs you. To see it here, close and reopen the order."
+    },
+    "photos": {
+      "title": "Photos",
+      "hint": "JPG or PNG. Turn on the ones you want your customer to see.",
+      "add": "Add photos",
+      "name": "Photo {{n}}",
+      "visible": "Your customer sees it",
+      "visibleLabel": "Your customer sees photo {{n}}",
+      "remove": "Remove photo {{n}}",
+      "preparing": "Preparing…",
+      "pending": "Uploads when you save",
+      "uploading": "Uploading…",
+      "ready": "Uploaded",
+      "failed": "It didn't upload",
+      "retry": "Retry",
+      "retryLabel": "Retry photo {{n}}",
+      "full": "You can have up to {{max}} photos.",
+      "tooMany_one": "There was only room for {{count}} more: you can have up to {{max}} photos.",
+      "tooMany_other": "There was only room for {{count}} more: you can have up to {{max}} photos.",
+      "unreadable": "We couldn't read this photo. Try another one.",
+      "tooHeavy": "The photo is over 8 MB.",
+      "locked": "Already in a quote you sent",
+      "removeTitle": "Remove this photo?",
+      "removeDescription": "It is deleted from the order right now, even if you don't save the rest.",
+      "removeError": "The photo wasn't removed",
+      "removeUnknown": "We don't know if it uploaded. Check your internet and remove it again."
+    },
+    "delivery": {
+      "title": "Delivery and terms",
+      "promisedOn": "Delivery day (optional)",
+      "promisedTime": "Delivery time (optional)",
+      "past": "That day has already passed. To send it, choose today or a later day.",
+      "dayMissing": "Choose the delivery day too.",
+      "dayIncomplete": "Enter a complete date.",
+      "timeIncomplete": "Enter a complete time.",
+      "validUntil": "Valid until",
+      "validUntilHint": "After that day your customer can no longer approve it.",
+      "validUntilRequired": "Choose the last day it is valid.",
+      "validityPast": "That day has already passed. To send it, choose today or later.",
+      "validityAfterDelivery": "It is valid past the delivery day. To send it, choose that day or an earlier one.",
+      "tax": "VAT",
+      "terms": "Terms",
+      "termsHint": "Your customer reads them before approving."
+    },
+    "money": {
+      "title": "Total and deposit",
+      "total": "Total",
+      "tooMuch": "The total can't be more than $99,999,999.99.",
+      "deposit": "Deposit",
+      "depositAuto": "It's the {{percent}}% from your settings, rounded to the peso. You can change it.",
+      "depositAutoTotal": "It's the {{percent}}% from your settings. You can change it.",
+      "depositToday": "{{percent}}% of this total is {{amount}}",
+      "depositUse": "Use it",
+      "depositTooMuch": "The deposit can't be more than the total."
+    },
+    "errors": {
+      "tooLong": "Use up to {{max}} characters. You have {{n}}.",
+      "quantity": "Write a quantity greater than 0, without commas and with up to 4 decimals.",
+      "amount": "Write an amount with up to 2 decimals.",
+      "percent": "Write a number from 0 to {{max}}, with up to 2 decimals."
+    },
+    "remove": "Remove “{{name}}”",
+    "confirmRemove": "Remove",
+    "cancel": "Cancel",
+    "save": "Save draft",
+    "saveAndSend": "Save and send",
+    "saveAndApprove": "Save and approve",
+    "approveHint": "“Save and approve” is for when your customer already said yes.",
+    "saving": "Saving…",
+    "uploadingPhoto": "Uploading photo {{n}} of {{total}}…",
+    "sending": "Sending…",
+    "approving": "Approving…",
+    "removingPhoto": "Removing the photo…",
+    "preparingPhotos": "Preparing the photos…",
+    "saved": "Quote saved",
+    "approved": "Order approved",
+    "problems": {
+      "review": "Check what is marked in red.",
+      "notSaved": "It wasn't saved",
+      "unconfirmed": "We don't know if it was saved. Tap the same button again: it won't be created twice.",
+      "changed": "This order changed while you were editing it",
+      "changedHint": "What you wrote is still here, but it wasn't saved. Copy it before leaving if you'll need it.",
+      "see": "Leave this and see how it is now",
+      "photoFailed": "The quote was saved, but a photo didn't upload.",
+      "photoFailedNotSent": "The quote was saved, but a photo didn't upload. It wasn't sent.",
+      "photoFailedNotApproved": "The quote was saved, but a photo didn't upload. It wasn't approved.",
+      "settingsChanged": "One of the details changed in Settings. What you wrote is still here: tap “Use it like that” next to it and save again.",
+      "savedNowSend": "It was saved. Check it and tap “Save and send”.",
+      "savedNowApprove": "It was saved. Check it and tap “Save and approve”.",
+      "savedNotSent": "It was saved, but not sent",
+      "savedNotApproved": "It was saved, but not approved",
+      "savedMaybeSent": "It was saved, but we don't know if it was sent",
+      "savedMaybeApproved": "It was saved, but we don't know if it was approved",
+      "checkHere": "Check here how it is before repeating it.",
+      "someoneElse": "Someone else changed this order at that moment. Check it before going on.",
+      "awayNotSaved": "The quote for {{name}} wasn't saved",
+      "awayUnknown": "We don't know if the quote for {{name}} was saved",
+      "awayUnknownHint": "Look for it in Custom orders before making it again.",
+      "awayHalf": "The quote for {{name}} was saved, but you left before it finished",
+      "awayHalfHint": "Open it in Custom orders to see what's missing.",
+      "awaySent": "The quote for {{name}} was already sent",
+      "awaySentHint": "Open it in Custom orders to give your customer the link.",
+      "awayPhoto": "A photo wasn't removed from the quote for {{name}}",
+      "awayPhotoUnknown": "We don't know if a photo was removed from the quote for {{name}}",
+      "awayPhotoUnknownHint": "Open it in Custom orders to see if it's still there."
+    },
+    "leave": {
+      "title": "Leave without saving?",
+      "description": "You lose what you changed since the last time you saved.",
+      "unknown": "We don't know if it was saved. If you leave, look for it in Custom orders before making it again.",
+      "stay": "Stay here",
+      "go": "Leave without saving"
+    }
+  },
+  "detail": {
+    "loading": "Loading…",
+    "back": "Custom orders",
+    "unavailable": "The address may have changed.",
+    "notFound": {
+      "title": "This order doesn't exist",
+      "description": "The address may be mistyped, or the order may belong to another location."
+    },
+    "created": "Created {{date}}",
+    "seller": "Handled by {{name}}",
+    "status": {
+      "draft": "Not sent",
+      "sent": "Waiting for approval",
+      "expired": "Quote expired",
+      "approved": "Approved",
+      "changePending": "Approved, with a pending change",
+      "ready": "Ready",
+      "delivered": "Delivered",
+      "cancelled": "Cancelled"
+    },
+    "cancelledOn": "Cancelled {{date}}",
+    "cancelReason": "Reason: {{reason}}",
+    "delivery": {
+      "title": "Delivery",
+      "dayTime": "{{day}}, {{time}}",
+      "none": "no date",
+      "noDate": "No delivery date",
+      "moved": "Agreed: {{agreed}} · Now: {{now}}"
+    },
+    "actions": {
+      "more": "More actions",
+      "sendQuote": "Send quote",
+      "sendChange": "Send the change",
+      "sendNew": "Send the new one",
+      "sendAgain": "Send again",
+      "sendLink": "Send link",
+      "notifyReady": "Let them know it's ready",
+      "renew": "Renew",
+      "approve": "Approve for the customer",
+      "moveDate": "Change date",
+      "edit": "Edit",
+      "newLink": "Make a new link",
+      "discardDraft": "Discard draft",
+      "discardChange": "Discard the change",
+      "cancel": "Cancel order"
+    },
+    "doing": {
+      "send": "Getting the link ready…",
+      "share": "Checking…",
+      "approve": "Approving…",
+      "discard": "Discarding…",
+      "newLink": "Making a new link…",
+      "moveDate": "Saving…",
+      "movePiece": "Moving…",
+      "cancel": "Cancelling…",
+      "checking": "Checking how it ended up…"
+    },
+    "done": {
+      "send": "{{folio}} is ready to send",
+      "approve": "{{folio}} is approved",
+      "discard": "What was waiting for approval in {{folio}} was discarded",
+      "newLink": "{{folio}} has a new link",
+      "moveDate": "The delivery of {{folio}} was changed",
+      "movePiece": "{{folio}}: “{{piece}}” moved to “{{to}}”",
+      "cancel": "{{folio}} was cancelled",
+      "stillToShare": "Your customer still needs the link. Open the order to send it."
+    },
+    "failed": {
+      "send": "{{folio}} wasn't sent",
+      "approve": "{{folio}} wasn't approved",
+      "discard": "Nothing was discarded from {{folio}}",
+      "newLink": "{{folio}} didn't get a new link",
+      "moveDate": "The delivery of {{folio}} wasn't changed",
+      "movePiece": "“{{piece}}” in {{folio}} wasn't moved",
+      "cancel": "{{folio}} wasn't cancelled"
+    },
+    "unknown": {
+      "send": "We don't know if {{folio}} was sent",
+      "approve": "We don't know if {{folio}} was approved",
+      "discard": "We don't know if the change in {{folio}} was discarded",
+      "newLink": "We don't know if {{folio}} got a new link",
+      "moveDate": "We don't know if the delivery of {{folio}} was changed",
+      "movePiece": "We don't know if “{{piece}}” in {{folio}} was moved",
+      "cancel": "We don't know if {{folio}} was cancelled"
+    },
+    "changed": "This order changed while you had it open.",
+    "changedStatus": "It went from “{{before}}” to “{{now}}”.",
+    "stale": "We couldn't update this order: what you see may be out of date.",
+    "checkHere": "Check here how it ended up before doing it again.",
+    "checkThere": "Open it and check how it ended up before doing it again.",
+    "share": {
+      "title": "Send to {{name}}",
+      "titleReady": "Let {{name}} know",
+      "description": "WhatsApp opens with this message written. You send it.",
+      "to": "It goes to {{phone}}.",
+      "noPhone": "There's no phone number saved: you choose who to send it to in WhatsApp.",
+      "hiddenPhone": "You can't see their phone number: choose who to send it to in WhatsApp.",
+      "incompletePhone": "The saved phone number isn't complete: you choose who to send it to in WhatsApp.",
+      "whatsapp": "Open WhatsApp",
+      "copy": "Copy link",
+      "copied": "Link copied",
+      "copyFailed": "It couldn't be copied for you. Here it is, already selected:",
+      "message": {
+        "quote": "Hi {{name}}, here is your quote {{folio}}: {{link}}",
+        "change": "Hi {{name}}, here is the change to your order {{folio}} for you to review: {{link}}",
+        "order": "Hi {{name}}, you can see your order {{folio}} here: {{link}}",
+        "ready": "Hi {{name}}, your order {{folio}} is ready. You can see it here: {{link}}"
+      }
+    },
+    "approve": {
+      "title": "Approve version {{n}} for the customer?",
+      "description": "It will be approved for {{total}}. Only do it if your customer already said yes.",
+      "out_one": "Leaves the order: {{pieces}}.",
+      "out_other": "Leave the order: {{pieces}}.",
+      "in_one": "Comes in: {{pieces}}.",
+      "in_other": "Come in: {{pieces}}.",
+      "delivery": "The delivery changes: {{now}} → {{next}}"
+    },
+    "discard": {
+      "titleDraft": "Discard your draft?",
+      "titleChange": "Discard the change?",
+      "sentAndDraft": "Version {{n}}, which you already sent, and your draft are discarded. What was approved stays: {{total}}.",
+      "sent": "Version {{n}}, which you already sent, is discarded. What was approved stays: {{total}}.",
+      "draft": "Your draft is discarded. What was approved stays: {{total}}.",
+      "draftKeepsSent": "Your draft is discarded. Version {{n}}, which you already sent, stays: {{total}}."
+    },
+    "newLink": {
+      "title": "Make a new link?",
+      "description": "The previous link will stop opening."
+    },
+    "date": {
+      "title": "Change the delivery date",
+      "description": "Your customer will see the new date in their link.",
+      "day": "Delivery day",
+      "time": "Delivery time (optional)",
+      "clear": "Leave without a date",
+      "past": "That day has already passed. You can save it anyway.",
+      "dayMissing": "Choose the delivery day.",
+      "dayIncomplete": "Enter a complete date.",
+      "timeIncomplete": "Enter a complete time.",
+      "nowOn": "Delivery is now {{date}}.",
+      "nowNone": "It no longer has a delivery date.",
+      "save": "Save date"
+    },
+    "cancel": {
+      "title": "Cancel {{folio}}?",
+      "description": "This can't be undone.",
+      "customerSees": "Your customer will see in their link that it was cancelled. Only your team sees the reason.",
+      "reason": "Why is it cancelled?",
+      "required": "Write why it is cancelled.",
+      "tooLong": "Use up to {{max}} characters. You have {{n}}.",
+      "back": "Go back"
+    },
+    "versions": {
+      "title": "Quotes",
+      "agreed": "What was approved",
+      "pending": "Sent, waiting for approval",
+      "pendingExpired": "Sent, already expired",
+      "draft": "Your draft, not sent",
+      "number": "Version {{n}}",
+      "sentOn": "Sent {{date}}",
+      "approvedByLink": "Approved by {{name}} from their link, {{date}}",
+      "approvedByStaff": "Approved for the customer, {{date}}",
+      "total": "Total",
+      "deposit": "Deposit",
+      "validUntil": "Valid until",
+      "expiredOn": "Expired on",
+      "tax": "VAT",
+      "terms": "Terms",
+      "private": "Your customer doesn't see it",
+      "costLine": "{{quantity}} {{unit}} at {{price}}",
+      "costExtra": "{{percent}}% extra"
+    },
+    "pieces": {
+      "title": "Progress",
+      "progress": "{{ready}} of {{total}} in “Ready”",
+      "ready": "Ready",
+      "archived": "Archived stage",
+      "noStage": "No stage"
+    },
+    "photos": {
+      "title": "Photos",
+      "alt": "Photo {{n}} of {{piece}}",
+      "missing": "It couldn't be shown",
+      "visible": "Your customer sees it",
+      "willSee": "Your customer will see it"
+    },
+    "history": {
+      "title": "History",
+      "more": "Load more",
+      "someone": "Something changed in the order",
+      "created": {
+        "by": "{{by}} created the order",
+        "nobody": "The order was created"
+      },
+      "draftSaved": {
+        "by": "{{by}} saved the draft of version {{n}}",
+        "nobody": "The draft of version {{n}} was saved"
+      },
+      "sent": {
+        "by": "{{by}} sent version {{n}}",
+        "nobody": "Version {{n}} was sent"
+      },
+      "approvedByLink": "{{name}} approved version {{n}} from the link",
+      "approved": {
+        "by": "{{by}} approved version {{n}} for the customer",
+        "nobody": "Version {{n}} was approved for the customer"
+      },
+      "discarded": {
+        "by": "{{by}} discarded version {{n}}",
+        "nobody": "Version {{n}} was discarded"
+      },
+      "discardedBoth": {
+        "by": "{{by}} discarded version {{n}} and draft {{draft}}",
+        "nobody": "Version {{n}} and draft {{draft}} were discarded"
+      },
+      "dateMoved": {
+        "by": "{{by}} changed the delivery: {{before}} → {{after}}",
+        "nobody": "The delivery changed: {{before}} → {{after}}"
+      },
+      "linkRenewed": {
+        "by": "{{by}} made a new link; the previous one stopped opening",
+        "nobody": "A new link was made; the previous one stopped opening"
+      },
+      "cancelled": {
+        "by": "{{by}} cancelled the order",
+        "nobody": "The order was cancelled"
+      },
+      "photoAdded": {
+        "by": "{{by}} added a photo",
+        "nobody": "A photo was added"
+      },
+      "photoDeleted": {
+        "by": "{{by}} removed a photo",
+        "nobody": "A photo was removed"
+      },
+      "pieceMoved": {
+        "by": "{{by}} moved it to “{{to}}”",
+        "nobody": "It was moved to “{{to}}”"
+      }
+    }
+  },
+  "list": {
+    "title": "Custom orders",
+    "new": "New custom order",
+    "loading": "Loading…",
+    "tabs": {
+      "list": "List",
+      "board": "Board"
+    },
+    "off": {
+      "title": "Custom orders are off at this location",
+      "description": "The ones you already have are still here. To create new ones, turn them on in Settings › Custom orders.",
+      "link": "Go to Settings"
+    },
+    "views": {
+      "label": "Show",
+      "active": "Active",
+      "today": "Today",
+      "tomorrow": "Tomorrow",
+      "overdue": "Overdue",
+      "quoted": "Quoted",
+      "cancelled": "Cancelled",
+      "all": "All"
+    },
+    "search": {
+      "open": "Search",
+      "label": "Customer, {{noun}}, number or phone",
+      "clear": "Clear search"
+    },
+    "stage": "Stage",
+    "columns": {
+      "folio": "Number",
+      "customer": "Customer",
+      "title": "Order",
+      "delivery": "Delivery",
+      "status": "Status",
+      "total": "Total"
+    },
+    "andMore": "{{title}} and {{n}} more",
+    "changePending": "With a pending change",
+    "when": {
+      "late": "Overdue",
+      "today": "Today"
+    },
+    "showing": "Showing {{shown}} of {{total}}",
+    "more": "Load more",
+    "refresh": "Refresh",
+    "error": "This couldn't be loaded",
+    "empty": {
+      "none": "You don't have any custom orders yet",
+      "hint": "You quote what you're asked for, your customer approves it from a link, and here you see which stage it's in until it's ready.",
+      "search": "We didn't find custom orders with “{{q}}”",
+      "filter": "There are no custom orders in “{{where}}”",
+      "seeAll": "See all",
+      "searchAll": "Search in all"
+    },
+    "board": {
+      "quoted": "Quoted",
+      "archived": "Archived stages",
+      "ready": "Ready",
+      "column": "Stage",
+      "nothing": "Nothing here",
+      "none": "You have no custom orders in progress",
+      "rest": "With {{n}} more in the order",
+      "move": "Move to",
+      "moveName": "Move to: {{piece}}",
+      "moving": "Moving…",
+      "moved": "“{{piece}}” moved to “{{to}}”",
+      "notMoved": "“{{piece}}” wasn't moved",
+      "changed": "The board changed while you were looking at it, so we're refreshing it.",
+      "unknown": "We don't know if “{{piece}}” was moved",
+      "check": "Check on the board which stage it's in before trying again."
+    }
+  }
+}

@@ -109,7 +109,7 @@ export function useGenerateExpensePolicies() {
       void refrescarGastos(queryClient)
       queryClient.invalidateQueries({ queryKey: ['journal'] })
       if (r.missingMappings.length > 0) {
-        toast({ title: t('expenses.toast.generateMapping'), description: r.missingMappings.join(', '), variant: 'destructive' })
+        toast({ title: t('expenses.toast.generateMapping'), description: t('accountMapping.comoAsignar'), variant: 'destructive' })
       } else if (r.posted === 0) {
         toast({ title: t('expenses.toast.generateNone', { already: r.alreadyPosted }) })
       } else {
