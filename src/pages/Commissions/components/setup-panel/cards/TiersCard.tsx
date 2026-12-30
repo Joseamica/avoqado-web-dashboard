@@ -135,7 +135,7 @@ export default function TiersCard({ state, dispatch }: TiersCardProps) {
                   {state.tiers.items.map((tier, index) => (
                     <div key={index} className="flex items-center gap-3 p-3 rounded-xl border border-input bg-card">
                       <span className="text-xl">{TIER_EMOJIS[index] || '🏅'}</span>
-                      <div className="flex-1 grid grid-cols-3 gap-2">
+                      <div className="flex-1 grid grid-cols-1 gap-2 sm:grid-cols-3">
                         <div>
                           <label className="text-[10px] text-muted-foreground">{t('wizard.advanced.tiers.fromHeader')}</label>
                           {index > 0 && tier.minThresholdType === 'STAFF_GOAL' ? (

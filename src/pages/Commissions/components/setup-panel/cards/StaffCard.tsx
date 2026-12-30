@@ -163,13 +163,13 @@ export default function StaffCard({ state, dispatch, restriccion = 'desconocida'
                   <div
                     key={override.staffId}
                     className={cn(
-                      'flex items-center gap-3 p-3 rounded-lg border',
+                      'flex flex-wrap items-center gap-3 p-3 rounded-lg border',
                       override.excluded
                         ? 'border-destructive/30 bg-destructive/5'
                         : 'border-input',
                     )}
                   >
-                    <div className="flex-1 min-w-0">
+                    <div className="flex-1 basis-full min-w-0 sm:basis-0">
                       <p className="text-sm font-medium truncate">{override.staffName}</p>
                       {override.excluded && (
                         <Badge variant="outline" className="text-[10px] text-destructive border-destructive/30 mt-1">
