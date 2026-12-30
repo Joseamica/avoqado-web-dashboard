@@ -78,3 +78,5 @@
     true,
   )
 })()
+// Siempre la última línea: sin ella, index.html no arranca gtag ni oaiq.
+window.__avqDireccionLimpia = true

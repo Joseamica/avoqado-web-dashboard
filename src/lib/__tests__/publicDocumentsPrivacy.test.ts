@@ -61,6 +61,16 @@ describe('document privacy before any analytics SDK', () => {
     for (const script of headScripts) runInNewContext(script, env)
     expect(env.document.head.appendChild).not.toHaveBeenCalled()
   })
+  it('without the file that strips credentials from the address, Google and OpenAI never start; with it, both do (hz:18da2479:D3)', () => {
+    const cargados = (conArchivo: boolean) => {
+      const env = { ...browser('/auth/entrar', '#boleto=secreto'), dataLayer: [] }
+      if (conArchivo) runInNewContext(privacyScript, env)
+      for (const script of headScripts) runInNewContext(script, env)
+      return env.document.head.appendChild.mock.calls.map(call => new URL(call[0].src).hostname)
+    }
+    expect(cargados(false)).toEqual([])
+    expect(cargados(true)).toEqual(['www.googletagmanager.com', 'bzrcdn.openai.com'])
+  })
   it('does not import dashboard/auth/analytics on the public entry', () => {
     const entry = readFileSync('src/main.tsx', 'utf8')
     expect(entry).toContain("import('./pages/PublicDocuments/main')")

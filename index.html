@@ -89,7 +89,8 @@
       </div>
     </div>
     <!-- Va después del logo: un archivo externo en el <head> deja la pantalla en blanco mientras baja (hz:18da2479:D1).
-         🔴 Y antes que todo lo demás: guarda y borra credenciales de la dirección antes de que gtag, oaiq o PostHog la lean. -->
+         🔴 Y antes que todo lo demás: guarda y borra credenciales de la dirección antes de que gtag, oaiq o PostHog la lean.
+         Si no baja, gtag y oaiq no arrancan: su última línea es la marca que esperan, `__avqDireccionLimpia` (hz:18da2479:D3). -->
     <script src="/document-privacy.js"></script>
     <!-- Google tag (gtag.js) — dual-property setup (keeps product and marketing data apart):
          · G-RHVHM6V578 (GA4 "Avoqado", product property 336228296): ALL dashboard usage.
@@ -106,7 +107,7 @@
       ;(function () {
         var h = window.location.hostname
         var isLocalDev = h === 'localhost' || h === '127.0.0.1' || h.indexOf('192.168.') === 0 || /\.local$/.test(h)
-        if (isLocalDev || /^\/documentos(?:\/|$)/.test(window.location.pathname) || window.__AVOQADO_PRIVATE_DOCUMENTS__) return
+        if (isLocalDev || /^\/documentos(?:\/|$)/.test(window.location.pathname) || window.__AVOQADO_PRIVATE_DOCUMENTS__ || !window.__avqDireccionLimpia) return
         gtag('consent', 'default', {
           ad_storage: 'granted', ad_user_data: 'granted', ad_personalization: 'granted',
           analytics_storage: 'granted', functionality_storage: 'granted', security_storage: 'granted',
@@ -131,7 +132,7 @@
          trackSignup() (src/lib/gtag.ts), el embudo común del alta por correo y por Google. -->
     <script>
       ;(function () {
-        if (/^\/documentos(?:\/|$)/.test(window.location.pathname) || window.__AVOQADO_PRIVATE_DOCUMENTS__ || window.location.hostname !== 'dashboard.avoqado.io') return
+        if (/^\/documentos(?:\/|$)/.test(window.location.pathname) || window.__AVOQADO_PRIVATE_DOCUMENTS__ || !window.__avqDireccionLimpia || window.location.hostname !== 'dashboard.avoqado.io') return
         window.oaiq = window.oaiq || function () { (window.oaiq.q = window.oaiq.q || []).push(arguments) }
         window.oaiq('init', { pixelId: 'CKPpCFauLQSBNmoD6g1hBw' })
         var s = document.createElement('script')
