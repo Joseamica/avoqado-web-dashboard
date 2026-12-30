@@ -7,7 +7,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactElement } from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RecipeDialog } from '../RecipeDialog'
 
 const m = vi.hoisted(() => ({
@@ -63,6 +63,8 @@ beforeEach(() => {
     return { data: { data: {} } }
   })
 })
+
+afterEach(() => vi.restoreAllMocks())
 
 describe('Editar receta', () => {
   it('guardar un ingrediente no regresa «Porciones» a lo guardado', async () => {
@@ -187,6 +189,7 @@ it.each(['prepTime', 'cookTime'])('🔴 %s vaciado y guardado no vuelve a viajar
 it.each([
   ['se perdió la respuesta', new Error('Network Error'), true],
   ['contestó un intermediario', { response: { status: 504, data: { message: 'Gateway Timeout' } } }, true],
+  ['el SERVIDOR falló', { response: { status: 500, data: { message: 'No se guardó' }, headers: { 'x-envio-unico': '1' } } }, false],
   ['el SERVIDOR dijo que no', { response: { status: 400, data: { message: 'No se guardó' } } }, false],
 ])('🔴 guardar la receta y %s: se cierra sólo si no se sabe', async (_caso, error, seCierra) => {
   const onOpenChange = vi.fn()
@@ -206,4 +209,53 @@ it.each([
     await waitFor(() => expect(porciones()).toBeEnabled())
     expect(porciones().value).toBe('12')
   }
+})
+
+// Codex un envío r4 #3 (regresión): sin internet desde antes no salió nada, y la ventana se cerraba con lo escrito.
+it('🔴 guardar sin internet no manda nada: lo dice y lo escrito sigue ahí', async () => {
+  const onOpenChange = vi.fn()
+  m.toast.mockClear()
+  m.put.mockReset()
+  montar(<RecipeDialog open onOpenChange={onOpenChange} mode="edit" product={producto} />)
+  await waitFor(() => expect(porciones().value).toBe('24'))
+  fireEvent.change(porciones(), { target: { value: '12' } })
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  fireEvent.submit(porciones().closest('form')!)
+  await waitFor(() => expect(m.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'wizard.offline.title' })))
+  expect(m.put).not.toHaveBeenCalled()
+  expect(onOpenChange).not.toHaveBeenCalled()
+  expect(porciones().value).toBe('12')
+})
+
+// Codex un envío r4 #4: «Ábrelo otra vez y revisa» enseñaba la copia de antes, y dejarla como se veía no viajaba.
+it('🔴 al volver a abrir tras «no sabemos si se guardó» espera la lectura nueva, no enseña la de antes', async () => {
+  m.put.mockReset().mockRejectedValue(new Error('Network Error'))
+  const ventana = (open: boolean) => <RecipeDialog open={open} onOpenChange={() => undefined} mode="edit" product={producto} />
+  const { rerender } = montar(ventana(true))
+  await waitFor(() => expect(porciones().value).toBe('24'))
+  let contestar!: (r: unknown) => void
+  m.get.mockReturnValue(new Promise(r => (contestar = r)))
+  fireEvent.change(porciones(), { target: { value: '12' } })
+  fireEvent.submit(porciones().closest('form')!)
+  await waitFor(() => expect(m.get).toHaveBeenCalledTimes(2))
+  rerender(ventana(false))
+  rerender(ventana(true))
+  expect(porciones()).toBeNull()
+  contestar({ data: { data: { ...receta(250), portionYield: 12 } } })
+  await waitFor(() => expect(porciones()?.value).toBe('12'))
+})
+
+// Codex un envío r4 #5: el vacío leído y el vacío escrito eran distintos, y viajaba «bórralo» encima de los minutos del gerente.
+it.each(['prepTime', 'cookTime'])('🔴 escribir %s y volver a dejarlo vacío no es un cambio', async campo => {
+  m.put.mockReset().mockResolvedValue({ data: {} })
+  montar(<RecipeDialog open onOpenChange={() => undefined} mode="edit" product={producto} />)
+  await waitFor(() => expect(porciones()?.value).toBe('24'))
+  const input = document.getElementById(campo)!
+  fireEvent.change(input, { target: { value: '6' } })
+  fireEvent.change(input, { target: { value: '' } })
+  fireEvent.change(document.getElementById('notes')!, { target: { value: 'Nueva' } })
+  fireEvent.submit(porciones().closest('form')!)
+  await waitFor(() => expect(m.put).toHaveBeenCalledTimes(1))
+  // Y sin número no se repite sola (r4 #2): el segundo intento escondería que el primero sí entró.
+  expect(m.put.mock.calls[0].slice(1)).toEqual([{ notes: 'Nueva' }, { soloConNumero: true }])
 })

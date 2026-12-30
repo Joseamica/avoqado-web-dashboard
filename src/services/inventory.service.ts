@@ -292,8 +292,8 @@ export interface RecipeLine {
 
 export interface CreateRecipeDto {
   portionYield: number
-  prepTime?: number
-  cookTime?: number
+  prepTime?: number | null
+  cookTime?: number | null
   notes?: string
   lines: Array<{
     rawMaterialId: string
@@ -323,11 +323,13 @@ export interface UpdateRecipeDto {
 }
 
 export const recipesApi = {
-  get: (venueId: string, productId: string) => api.get(`/api/v1/dashboard/venues/${venueId}/inventory/products/${productId}/recipe`),
+  get: (venueId: string, productId: string, config?: AxiosRequestConfig) =>
+    api.get(`/api/v1/dashboard/venues/${venueId}/inventory/products/${productId}/recipe`, config),
 
   create: (venueId: string, productId: string, data: CreateRecipeDto) => api.post(`/api/v1/dashboard/venues/${venueId}/inventory/products/${productId}/recipe`, data),
 
-  update: (venueId: string, productId: string, data: UpdateRecipeDto) => api.put(`/api/v1/dashboard/venues/${venueId}/inventory/products/${productId}/recipe`, data),
+  update: (venueId: string, productId: string, data: UpdateRecipeDto) => 
+    api.put(`/api/v1/dashboard/venues/${venueId}/inventory/products/${productId}/recipe`, data, { soloConNumero: true }),
 
   delete: (venueId: string, productId: string) => api.delete(`/api/v1/dashboard/venues/${venueId}/inventory/products/${productId}/recipe`),
 

@@ -4,17 +4,21 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { AddIngredientDialog } from '../AddIngredientDialog'
 
-const m = vi.hoisted(() => ({ getAll: vi.fn(), grupos: vi.fn(), t: (k: string) => k }))
-vi.mock('@/services/inventory.service', () => ({ recipesApi: { addLine: vi.fn() }, rawMaterialsApi: { getAll: m.getAll } }))
+const m = vi.hoisted(() => ({ getAll: vi.fn(), grupos: vi.fn(), addLine: vi.fn(), toast: vi.fn(), t: (k: string) => k }))
+vi.mock('@/services/inventory.service', () => ({ recipesApi: { addLine: m.addLine }, rawMaterialsApi: { getAll: m.getAll } }))
 vi.mock('@/services/menu.service', () => ({ getModifierGroups: m.grupos }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
-vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => undefined }) }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: m.toast }) }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: m.t, i18n: { language: 'es' } }) }))
 
+afterEach(() => vi.restoreAllMocks())
+
 beforeEach(() => {
+  m.addLine.mockReset()
+  m.toast.mockClear()
   m.getAll.mockResolvedValue({
     data: { data: [{ id: 'rm1', name: 'Leche', sku: 'L', unit: 'LITER', category: 'DAIRY', currentStock: 10, minimumStock: 1, costPerUnit: 20 }] },
   })
@@ -41,4 +45,43 @@ it('🔴 «Opcional» y «Ingrediente Variable» se excluyen, y la ventana dice 
   await userEvent.click(variable)
   expect(opcional).toBeDisabled()
   expect(opcional).toHaveAccessibleDescription('recipes.ingredients.variableNotOptional')
+})
+
+// Codex un envío r4 #6: el ingrediente sí quedaba, la ventana decía «No se pudo agregar» y la receta seguía sin él: la venta lo descontaba.
+it.each([
+  ['se perdió la respuesta', new Error('Network Error'), true, 'wizard.saveUnknown.title', 'recipes.messages.ingredientAddUnknown'],
+  ['el SERVIDOR dijo que no', { response: { status: 400, data: { message: 'Ya está en la receta' } } }, false, 'recipes.messages.ingredientAddFailed', 'Ya está en la receta'],
+])('🔴 agregar un ingrediente y %s', async (_caso, error, seCierra, title, description) => {
+  const onOpenChange = vi.fn()
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  qc.setQueryData(['recipe', 'v1', 'p1'], { lines: [] })
+  m.addLine.mockRejectedValue(error)
+  render(
+    <QueryClientProvider client={qc}>
+      <AddIngredientDialog open onOpenChange={onOpenChange} product={{ id: 'p1', name: 'Latte' }} mode="edit" />
+    </QueryClientProvider>,
+  )
+  await userEvent.click(await screen.findByText('Leche'))
+  await userEvent.type(await screen.findByLabelText(/recipes.ingredients.quantity/), '2')
+  await userEvent.click(screen.getByRole('button', { name: 'save' }))
+  await waitFor(() => expect(m.toast).toHaveBeenCalledTimes(1))
+  expect(m.toast).toHaveBeenCalledWith(expect.objectContaining({ title, description, variant: 'destructive' }))
+  expect(onOpenChange.mock.calls).toEqual(seCierra ? [[false]] : [])
+  expect(qc.getQueryState(['recipe', 'v1', 'p1'])?.isInvalidated).toBe(seCierra)
+})
+
+it('🔴 agregar un ingrediente sin internet no manda nada: lo dice y sigue abierta', async () => {
+  const onOpenChange = vi.fn()
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <AddIngredientDialog open onOpenChange={onOpenChange} product={{ id: 'p1', name: 'Latte' }} mode="edit" />
+    </QueryClientProvider>,
+  )
+  await userEvent.click(await screen.findByText('Leche'))
+  await userEvent.type(await screen.findByLabelText(/recipes.ingredients.quantity/), '2')
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  await userEvent.click(screen.getByRole('button', { name: 'save' }))
+  await waitFor(() => expect(m.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'wizard.offline.title' })))
+  expect(m.addLine).not.toHaveBeenCalled()
+  expect(onOpenChange).not.toHaveBeenCalled()
 })

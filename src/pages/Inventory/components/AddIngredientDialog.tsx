@@ -22,6 +22,7 @@ import { Currency } from '@/utils/currency'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
+import { useAvisosDeGuardado } from './useAvisosDeGuardado'
 import { QuickCreateRawMaterialSheet } from './QuickCreateRawMaterialSheet'
 import { FilterPill } from '@/components/filters/FilterPill'
 import { CheckboxFilterContent } from '@/components/filters/CheckboxFilterContent'
@@ -107,6 +108,7 @@ export function AddIngredientDialog({ open, onOpenChange, product, mode, onAddTe
   const { t: tCommon } = useTranslation('common')
   const { venueId } = useCurrentVenue()
   const { toast } = useToast()
+  const avisos = useAvisosDeGuardado()
   const queryClient = useQueryClient()
   const { formatUnit } = useUnitTranslation()
   const [searchTerm, setSearchTerm] = useState('')
@@ -250,6 +252,14 @@ export function AddIngredientDialog({ open, onOpenChange, product, mode, onAddTe
     }
   }, [isVariable, setValue])
 
+  const cerrarYReleer = () => {
+    for (const lectura of [['products-with-recipes', venueId], ['recipe', venueId, product.id], ['product-recipe', venueId, product.id], ['rawMaterials', venueId]])
+      queryClient.invalidateQueries({ queryKey: lectura })
+    onOpenChange(false)
+    reset()
+    setSelectedRawMaterial(null)
+  }
+
   // Add ingredient mutation
   const addIngredientMutation = useMutation({
     mutationFn: (data: Omit<AddIngredientForm, 'rawMaterialId'> & { rawMaterialId: string }) =>
@@ -258,18 +268,14 @@ export function AddIngredientDialog({ open, onOpenChange, product, mode, onAddTe
         linkedModifierGroupId: data.linkedModifierGroupId || null,
       }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['products-with-recipes', venueId] })
-      queryClient.invalidateQueries({ queryKey: ['recipe', venueId, product.id] })
-      queryClient.invalidateQueries({ queryKey: ['rawMaterials', venueId] })
       toast({
         title: t('recipes.messages.ingredientAdded'),
         variant: 'default',
       })
-      onOpenChange(false)
-      reset()
-      setSelectedRawMaterial(null)
+      cerrarYReleer()
     },
     onError: (error: any) => {
+      if (avisos.noSeSabe(error, selectedRawMaterial?.name, t('recipes.messages.ingredientAddUnknown'))) return cerrarYReleer()
       // WHY: the server message is the ONLY thing that says which ingredient
       // blocks the save (RECIPE_COST_INPUT_INVALID names it), so it is shown
       // verbatim; the local fallback is only for a request that never arrived.
@@ -321,7 +327,7 @@ export function AddIngredientDialog({ open, onOpenChange, product, mode, onAddTe
       onOpenChange(false)
       reset()
       setSelectedRawMaterial(null)
-    } else {
+    } else if (!avisos.sinInternet()) {
       addIngredientMutation.mutate(ingredientData)
     }
   }

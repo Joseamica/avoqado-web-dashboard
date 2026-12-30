@@ -438,6 +438,7 @@
       "noRecipe": "This product doesn't have a recipe yet",
       "noRecipeShort": "No recipe",
       "productsWithoutRecipes": "{{count}} products without recipes",
+      "ingredientAddUnknown": "Check the ingredient list before adding it again.",
       "ingredientAddFailed": "Could not add the ingredient",
       "selectIngredientFirst": "Select an ingredient first",
       "ingredientAddFailedFallback": "Check your connection and try again."

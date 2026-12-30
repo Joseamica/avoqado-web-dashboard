@@ -85,7 +85,7 @@ import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, A
 import { PrintStationField } from '@/components/PrintStationField'
 import { MarcaDelProductoField } from '@/pages/Menu/Products/components/MarcaDelProductoField'
 import { limpiarMarca, marcasKey } from '@/pages/Menu/Products/marcaDelProducto'
-import { noSeSabeSiEntro } from '@/lib/sinRespuestaClara'
+import { useAvisosDeGuardado } from './useAvisosDeGuardado'
 import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import api from '@/api'
 import { cn, includesNormalized } from '@/lib/utils'
@@ -292,6 +292,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
   const navigate = useNavigate()
   const isSpanish = i18n.language.startsWith('es')
   const { toast } = useToast()
+  const avisos = useAvisosDeGuardado()
   const { getShortLabel } = useUnitTranslation()
   const queryClient = useQueryClient()
 
@@ -666,7 +667,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
     mutationFn: ({ venueId: enVenue, productId: deProducto, product, inventory, expectedRecipe }: Edicion) =>
       inventory
         ? productWizardApi.editProduct(enVenue, deProducto, { product, inventory, expectedRecipe })
-        : api.put(`/api/v1/dashboard/venues/${enVenue}/products/${deProducto}`, product),
+        : api.put(`/api/v1/dashboard/venues/${enVenue}/products/${deProducto}`, product, { soloConNumero: true }),
     onMutate: marcarEnvio,
     onSuccess: (_respuesta, { venueId: enVenue, productId: deProducto }, contexto) => {
       // Es una edición: el texto de la ficha («Producto guardado»), no el del alta («Producto creado»).
@@ -675,14 +676,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
     },
     onError: (error: any, { venueId: enVenue, productId: deProducto, nombre }, contexto) => {
       // No se sabe si entró: seguir editando sobre lo de antes podría pisar lo recién guardado o una venta. Se cierra, se relee y se dice.
-      if (noSeSabeSiEntro(error)) {
-        toast({
-          title: t('wizard.saveUnknown.title', { name: nombre }),
-          description: t('wizard.saveUnknown.description'),
-          variant: 'destructive',
-        })
-        return handleWizardComplete(contexto?.sesion, enVenue, deProducto)
-      }
+      if (avisos.noSeSabe(error, nombre)) return handleWizardComplete(contexto?.sesion, enVenue, deProducto)
       if (handleMasterCatalogError(error)) return
       // El aviso pide volver a abrirlo: que entonces enseñe lo de ahora, no la copia con la que se rechazó. Lo escrito no se toca.
       if (error.response?.data?.code === 'PRODUCT_CHANGED') releerProducto(enVenue, deProducto)
@@ -716,7 +710,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
   const poniendoseAlDia = porReleer.length > 0
 
   const releerProducto = (venue: typeof venueId, producto: typeof productId) => {
-    for (const lectura of ['product', 'product-detail', 'product-wizard-progress', 'product-recipe'])
+    for (const lectura of ['product', 'product-detail', 'product-wizard-progress', 'product-recipe', 'recipe'])
       queryClient.invalidateQueries({ queryKey: [lectura, venue, producto], refetchType: 'all' })
   }
 
@@ -1100,10 +1094,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
     if (esVariante) productData = sinCamposDelPadre(productData)
 
     const enviarEdicion = (product: Record<string, unknown>, inventory?: Edicion['inventory']) => {
-      if (!navigator.onLine) {
-        toast({ title: t('wizard.offline.title'), description: t('wizard.offline.description'), variant: 'destructive' })
-        return
-      }
+      if (avisos.sinInternet()) return
       enviando.current = true // también para el doble clic del mismo instante
       guardarEdicion.mutate({
         venueId: venueId!,

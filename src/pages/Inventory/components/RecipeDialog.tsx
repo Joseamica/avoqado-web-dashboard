@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -17,7 +17,9 @@ import { Loader2, Plus, Trash2, Package, Info, RefreshCw, Pencil, Check, X } fro
 import { Currency } from '@/utils/currency'
 import { AddIngredientDialog } from './AddIngredientDialog'
 import { InsigniaVariable } from './InsigniaVariable'
-import { noSeSabeSiEntro } from '@/lib/sinRespuestaClara'
+import { useAvisosDeGuardado } from './useAvisosDeGuardado'
+import { useConVieja } from '@/lib/lecturaVieja'
+import { leerConPlazoTotal } from '@/lib/reintentoSinPermiso'
 import { recipeCostBreakdown, recipeLineBatchCost } from '../recipeCost'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -39,12 +41,16 @@ interface RecipeDialogProps {
   product: ProductWithRecipe | null
 }
 
+/** El vacío leído y el vacío escrito son el mismo: si no, dejarlo como estaba viajaría como «bórralo» (hz:2cf27d4c:D3). */
+const minutosOVacio = (v: unknown) => (v === '' || v == null ? null : Number(v))
+
 export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialogProps) {
   const { t } = useTranslation('inventory')
   const { t: tCommon } = useTranslation('common')
   const { getShortLabel } = useUnitTranslation()
   const { venueId } = useCurrentVenue()
   const { toast } = useToast()
+  const avisos = useAvisosDeGuardado()
   const queryClient = useQueryClient()
   const [addIngredientOpen, setAddIngredientOpen] = useState(false)
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
@@ -76,25 +82,29 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
   } = useForm<Omit<CreateRecipeDto, 'lines'>>({
     defaultValues: {
       portionYield: 1,
-      prepTime: undefined,
-      cookTime: undefined,
+      prepTime: null,
+      cookTime: null,
       notes: '',
     },
   })
 
   // Fetch recipe for edit mode
-  const recipeQuery = useQuery({
-    queryKey: ['recipe', venueId, product?.id],
-    queryFn: async () => {
-      if (!product) return null
-      const response = await recipesApi.get(venueId, product.id)
-      return response.data.data as Recipe
-    },
-    enabled: !!venueId && !!product && mode === 'edit' && open,
-  })
-  const { data: recipe, isLoading: recipeLoading } = recipeQuery
-  // Crear no lee nada. Al editar, sin la lectura no hay qué enseñar ni con qué comparar lo que se cambió.
-  const lecturaLista = mode !== 'edit' || recipe !== undefined
+  const recipeKey = ['recipe', venueId, product?.id]
+  const recipeQuery = useConVieja(
+    useQuery({
+      queryKey: recipeKey,
+      queryFn: leerConPlazoTotal(async c => (await recipesApi.get(venueId, product!.id, c)).data.data as Recipe),
+      retry: false, // los reintentos y el tope de 30 s son de `leerConPlazoTotal`
+      enabled: !!venueId && !!product && mode === 'edit' && open,
+    }),
+    recipeKey,
+  )
+  const { data: recipe } = recipeQuery
+  // La receta que ya llenó el formulario desde que se abrió.
+  const [cargada, setCargada] = useState<string | null>(null)
+  // Crear no lee nada. Al editar, sin la lectura no hay qué enseñar ni con qué comparar lo que se cambió; al abrir tampoco sirve la copia de antes de un
+  // guardado: dejarla «como se ve» no viajaría (hz:2cf27d4c:D3).
+  const lecturaLista = mode !== 'edit' || (recipe !== undefined && (cargada === recipe.id || !recipeQuery.vieja))
 
   // Fetch raw materials to show names in create mode (use same cache as AddIngredientDialog)
   const { data: rawMaterialsData } = useQuery({
@@ -109,220 +119,103 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
   // La receta se vuelve a leer después de guardar, quitar o agregar un ingrediente. Esa relectura no debe pisar lo que
   // el dueño escribió y aún no guarda (p. ej. «Porciones» de 24 a 12): sólo al abrir se carga todo desde la receta
   // (hz:ddfcd1d0:D15).
-  const formularioDe = useRef<string | null>(null)
   useEffect(() => {
-    if (!open) formularioDe.current = null
-    if (open && mode === 'edit' && recipe) {
+    if (!open) setCargada(null)
+    if (open && mode === 'edit' && recipe && lecturaLista) {
       reset(
         {
           portionYield: recipe.portionYield,
-          prepTime: recipe.prepTime || undefined,
-          cookTime: recipe.cookTime || undefined,
+          prepTime: recipe.prepTime || null,
+          cookTime: recipe.cookTime || null,
           notes: recipe.notes || '',
         },
-        { keepDirtyValues: formularioDe.current === recipe.id },
+        { keepDirtyValues: cargada === recipe.id },
       )
-      formularioDe.current = recipe.id
+      setCargada(recipe.id)
     } else if (open && mode === 'create') {
       reset({
         portionYield: 1,
-        prepTime: undefined,
-        cookTime: undefined,
+        prepTime: null,
+        cookTime: null,
         notes: '',
       })
       setTempIngredients([]) // Clear temp ingredients
     }
-  }, [open, mode, recipe, reset])
+  }, [open, mode, recipe, lecturaLista, cargada, reset])
 
-  // Seguir en la ventana sin saber si entró volvería a mandar lo mismo encima de lo que otra persona guarde después: se cierra y se relee.
-  const cerrarSinSaber = () => {
-    toast({
-      title: t('wizard.saveUnknown.title', { name: product?.name }),
-      description: t('wizard.saveUnknown.description'),
-      variant: 'destructive',
-    })
-    onOpenChange(false)
+  const releer = () => {
+    for (const lectura of [['products-with-recipes'], ['recipe', venueId, product?.id], ['product-recipe', venueId, product?.id], ['rawMaterials', venueId]])
+      queryClient.invalidateQueries({ queryKey: lectura })
   }
 
-  // Create mutation
+  const listo = (title: string) => {
+    releer()
+    toast({ title, variant: 'default' })
+  }
+
+  const fallo = (error: any) => {
+    releer()
+    if (avisos.noSeSabe(error, product?.name)) return onOpenChange(false)
+    toast({ title: tCommon('error'), description: error.response.data.message, variant: 'destructive' })
+    // Otra persona ya la creó: se cierra para que se vea.
+    if (error.response.data.message.toLowerCase().includes('already exists')) onOpenChange(false)
+  }
+
   const createMutation = useMutation({
     mutationFn: (data: CreateRecipeDto) => recipesApi.create(venueId, product!.id, data),
     onSuccess: () => {
-      // Invalidate all products-with-recipes queries (includes all filter combinations)
-      queryClient.invalidateQueries({
-        queryKey: ['products-with-recipes'],
-        refetchType: 'active',
-      })
-      queryClient.invalidateQueries({ queryKey: ['recipe', venueId, product?.id] })
-      // Invalidate raw materials to update usage count
-      queryClient.invalidateQueries({ queryKey: ['rawMaterials', venueId] })
-      toast({
-        title: t('recipes.messages.created'),
-        variant: 'default',
-      })
+      listo(t('recipes.messages.created'))
       onOpenChange(false)
       reset()
-      // Clear temp ingredients after successful creation
       setTempIngredients([])
     },
-    onError: (error: any) => {
-      // Always invalidate cache on error to sync with backend state
-      queryClient.invalidateQueries({
-        queryKey: ['products-with-recipes'],
-        refetchType: 'active',
-      })
-      queryClient.invalidateQueries({ queryKey: ['recipe', venueId, product?.id] })
-      queryClient.invalidateQueries({ queryKey: ['rawMaterials', venueId] })
-
-      if (noSeSabeSiEntro(error)) return cerrarSinSaber()
-      const errorMessage = error.response.data.message
-
-      toast({
-        title: 'Error',
-        description: errorMessage,
-        variant: 'destructive',
-      })
-
-      // If recipe already exists, close dialog and let user see updated state
-      if (errorMessage.toLowerCase().includes('already exists')) {
-        onOpenChange(false)
-      }
-    },
+    onError: fallo,
   })
 
-  // Update mutation
   const updateMutation = useMutation({
     mutationFn: (data: UpdateRecipeDto) => recipesApi.update(venueId, product!.id, data),
     onSuccess: () => {
       // La ventana sigue abierta y mientras guardaba no se pudo escribir: lo que se ve es lo guardado, y desde ahí se cuenta el siguiente cambio.
       // Sin esto volvería a viajar encima de lo que otra persona guarde después.
       reset(getValues(), { keepValues: true })
-      // Invalidate all products-with-recipes queries (includes all filter combinations)
-      queryClient.invalidateQueries({
-        queryKey: ['products-with-recipes'],
-        refetchType: 'active',
-      })
-      queryClient.invalidateQueries({ queryKey: ['recipe', venueId, product?.id] })
-      // Invalidate raw materials to update usage count
-      queryClient.invalidateQueries({ queryKey: ['rawMaterials', venueId] })
-      toast({
-        title: t('recipes.messages.updated'),
-        variant: 'default',
-      })
+      listo(t('recipes.messages.updated'))
     },
-    onError: (error: any) => {
-      // Always invalidate cache on error to sync with backend state
-      queryClient.invalidateQueries({
-        queryKey: ['products-with-recipes'],
-        refetchType: 'active',
-      })
-      queryClient.invalidateQueries({ queryKey: ['recipe', venueId, product?.id] })
-      queryClient.invalidateQueries({ queryKey: ['rawMaterials', venueId] })
-
-      if (noSeSabeSiEntro(error)) return cerrarSinSaber()
-      toast({
-        title: 'Error',
-        description: error.response.data.message,
-        variant: 'destructive',
-      })
-    },
+    onError: fallo,
   })
 
-  // Delete mutation
   const deleteMutation = useMutation({
     mutationFn: () => recipesApi.delete(venueId, product!.id),
     onSuccess: () => {
-      // Invalidate all products-with-recipes queries (includes all filter combinations)
-      queryClient.invalidateQueries({
-        queryKey: ['products-with-recipes'],
-        refetchType: 'active',
-      })
-      queryClient.invalidateQueries({ queryKey: ['recipe', venueId, product?.id] })
-      // Invalidate raw materials to update usage count
-      queryClient.invalidateQueries({ queryKey: ['rawMaterials', venueId] })
-      toast({
-        title: t('recipes.messages.deleted'),
-        variant: 'default',
-      })
+      listo(t('recipes.messages.deleted'))
       onOpenChange(false)
       reset()
     },
-    onError: (error: any) => {
-      // Always invalidate cache on error to sync with backend state
-      queryClient.invalidateQueries({
-        queryKey: ['products-with-recipes'],
-        refetchType: 'active',
-      })
-      queryClient.invalidateQueries({ queryKey: ['recipe', venueId, product?.id] })
-      queryClient.invalidateQueries({ queryKey: ['rawMaterials', venueId] })
-
-      toast({
-        title: 'Error',
-        description: error.response?.data?.message || 'Failed to delete recipe',
-        variant: 'destructive',
-      })
-    },
+    onError: fallo,
   })
 
-  // Inline edit ingredient mutation
   const updateLineMutation = useMutation({
     mutationFn: ({ recipeLineId, quantity }: { recipeLineId: string; quantity: number }) =>
       recipesApi.updateLine(venueId, product!.id, recipeLineId, { quantity }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['products-with-recipes'], refetchType: 'active' })
-      queryClient.invalidateQueries({ queryKey: ['recipe', venueId, product?.id] })
-      queryClient.invalidateQueries({ queryKey: ['rawMaterials', venueId] })
       setEditingLineId(null)
       setEditQuantity('')
-      toast({
-        title: t('recipes.messages.ingredientUpdated', { defaultValue: 'Ingrediente actualizado' }),
-        variant: 'default',
-      })
+      listo(t('recipes.messages.ingredientUpdated', { defaultValue: 'Ingrediente actualizado' }))
     },
-    onError: (error: any) => {
-      toast({
-        title: 'Error',
-        description: error.response?.data?.message || 'Failed to update ingredient',
-        variant: 'destructive',
-      })
-    },
+    onError: fallo,
   })
+  const guardarCantidad = (recipeLineId: string) => {
+    const quantity = parseFloat(editQuantity)
+    if (quantity > 0 && !avisos.sinInternet()) updateLineMutation.mutate({ recipeLineId, quantity })
+  }
 
-  // Remove ingredient mutation
   const removeIngredientMutation = useMutation({
     mutationFn: (recipeLineId: string) => recipesApi.removeLine(venueId, product!.id, recipeLineId),
-    onSuccess: () => {
-      // Invalidate all products-with-recipes queries (includes all filter combinations)
-      queryClient.invalidateQueries({
-        queryKey: ['products-with-recipes'],
-        refetchType: 'active',
-      })
-      queryClient.invalidateQueries({ queryKey: ['recipe', venueId, product?.id] })
-      // Invalidate raw materials to update usage count
-      queryClient.invalidateQueries({ queryKey: ['rawMaterials', venueId] })
-      toast({
-        title: t('recipes.messages.ingredientRemoved'),
-        variant: 'default',
-      })
-    },
-    onError: (error: any) => {
-      // Always invalidate cache on error to sync with backend state
-      queryClient.invalidateQueries({
-        queryKey: ['products-with-recipes'],
-        refetchType: 'active',
-      })
-      queryClient.invalidateQueries({ queryKey: ['recipe', venueId, product?.id] })
-      queryClient.invalidateQueries({ queryKey: ['rawMaterials', venueId] })
-
-      toast({
-        title: 'Error',
-        description: error.response?.data?.message || 'Failed to remove ingredient',
-        variant: 'destructive',
-      })
-    },
+    onSuccess: () => listo(t('recipes.messages.ingredientRemoved')),
+    onError: fallo,
   })
 
   const onSubmit = (data: Omit<CreateRecipeDto, 'lines'>) => {
+    if (avisos.sinInternet()) return
     if (mode === 'create') {
       // For create mode, validate we have at least one ingredient
       if (tempIngredients.length === 0) {
@@ -350,7 +243,7 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
   }
 
   const handleDeleteConfirm = () => {
-    deleteMutation.mutate()
+    if (!avisos.sinInternet()) deleteMutation.mutate()
   }
 
   if (!product) return null
@@ -380,7 +273,7 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
           </DialogHeader>
 
           <AvisoDeCarga query={recipeQuery} hayDatos={lecturaLista} />
-          {recipeLoading && mode === 'edit' ? (
+          {!lecturaLista && recipeQuery.isFetching ? (
             <div className="flex items-center justify-center py-8">
               <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
             </div>
@@ -426,12 +319,12 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
 
                 <div className="space-y-2">
                   <Label htmlFor="prepTime">{t('recipes.fields.prepTime')}</Label>
-                  <Input id="prepTime" type="number" step="1" disabled={isLoading} {...register('prepTime', { valueAsNumber: true })} />
+                  <Input id="prepTime" type="number" step="1" disabled={isLoading} {...register('prepTime', { setValueAs: minutosOVacio })} />
                 </div>
 
                 <div className="space-y-2">
                   <Label htmlFor="cookTime">{t('recipes.fields.cookTime')}</Label>
-                  <Input id="cookTime" type="number" step="1" disabled={isLoading} {...register('cookTime', { valueAsNumber: true })} />
+                  <Input id="cookTime" type="number" step="1" disabled={isLoading} {...register('cookTime', { setValueAs: minutosOVacio })} />
                 </div>
               </div>
 
@@ -583,8 +476,7 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
                                         onKeyDown={e => {
                                           if (e.key === 'Enter') {
                                             e.preventDefault()
-                                            const qty = parseFloat(editQuantity)
-                                            if (qty > 0) updateLineMutation.mutate({ recipeLineId: line.id, quantity: qty })
+                                            guardarCantidad(line.id)
                                           }
                                           if (e.key === 'Escape') {
                                             setEditingLineId(null)
@@ -616,10 +508,7 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
                                       type="button"
                                       variant="ghost"
                                       size="sm"
-                                      onClick={() => {
-                                        const qty = parseFloat(editQuantity)
-                                        if (qty > 0) updateLineMutation.mutate({ recipeLineId: line.id, quantity: qty })
-                                      }}
+                                      onClick={() => guardarCantidad(line.id)}
                                       disabled={updateLineMutation.isPending || !editQuantity || parseFloat(editQuantity) <= 0}
                                       title={tCommon('save', { defaultValue: 'Guardar' })}
                                     >
@@ -661,7 +550,7 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
                                       type="button"
                                       variant="ghost"
                                       size="sm"
-                                      onClick={() => removeIngredientMutation.mutate(line.id)}
+                                      onClick={() => !avisos.sinInternet() && removeIngredientMutation.mutate(line.id)}
                                       disabled={removeIngredientMutation.isPending}
                                     >
                                       <Trash2 className="h-4 w-4 text-destructive" />

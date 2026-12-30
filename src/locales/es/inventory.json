@@ -438,6 +438,7 @@
       "noRecipe": "Este producto aún no tiene receta",
       "noRecipeShort": "Sin receta",
       "productsWithoutRecipes": "{{count}} productos sin receta",
+      "ingredientAddUnknown": "Revisa la lista de ingredientes antes de agregarlo otra vez.",
       "ingredientAddFailed": "No se pudo agregar el ingrediente",
       "selectIngredientFirst": "Selecciona primero un ingrediente",
       "ingredientAddFailedFallback": "Revisa tu conexión e intenta de nuevo."

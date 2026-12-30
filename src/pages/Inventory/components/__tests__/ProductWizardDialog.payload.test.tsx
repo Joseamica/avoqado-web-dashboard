@@ -426,6 +426,9 @@ describe('ProductWizardDialog: observed request contracts before the visual move
             "expectedInventoryMethod": null,
             "trackInventory": false,
           },
+          {
+            "soloConNumero": true,
+          },
         ],
       ]
     `)
@@ -485,7 +488,7 @@ describe('ProductWizardDialog: observed request contracts before the visual move
   // Una sola petición (hz:2cf27d4c:D3): si no se guardó la receta, tampoco cambió el método. Volver a «Por cantidad» no tiene qué corregir.
   it('after a failed switch to recipe nothing was saved, so going back to quantity only saves the product', async () => {
     inventory.productWizardApi.getWizardProgress.mockResolvedValue(conStock())
-    editProduct.mockRejectedValueOnce({ response: { status: 500, data: { message: 'Falló la receta' } } })
+    editProduct.mockRejectedValueOnce({ response: { status: 500, data: { message: 'Falló la receta' }, headers: { 'x-envio-unico': '1' } } })
     mount({ mode: 'edit' })
     await screen.findByDisplayValue('Café en grano')
     await screen.findByDisplayValue('7')
@@ -526,7 +529,7 @@ describe('ProductWizardDialog: observed request contracts before the visual move
   // Un fallo claro no guardó nada: lo que manda es lo que quede escrito.
   it('after a failed stock save, the number typed last is the one that counts', async () => {
     inventory.productWizardApi.getWizardProgress.mockResolvedValue(conStock())
-    editProduct.mockRejectedValueOnce({ response: { status: 500, data: { message: 'Falló' } } })
+    editProduct.mockRejectedValueOnce({ response: { status: 500, data: { message: 'Falló' }, headers: { 'x-envio-unico': '1' } } })
     mount({ mode: 'edit' })
     await screen.findByDisplayValue('Café en grano')
     const existencias = await screen.findByDisplayValue('7')
@@ -991,7 +994,7 @@ describe('ProductWizardDialog: un solo guardado por clic', () => {
     envio.mockReturnValueOnce(put.promise)
     await userEvent.click(guardarBtn())
     await waitFor(() => expect(guardarBtn()).toBeDisabled())
-    await act(async () => { put.reject({ response: { status: 500, data: { message: 'Falló' } } }); await put.promise.catch(() => undefined) })
+    await act(async () => { put.reject({ response: { status: 500, data: { message: 'Falló' }, headers: { 'x-envio-unico': '1' } } }); await put.promise.catch(() => undefined) })
     await waitFor(() => expect(guardarBtn()).toBeEnabled())
     expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'Falló', variant: 'destructive' }))
     await userEvent.click(guardarBtn())
@@ -1090,7 +1093,7 @@ describe('ProductWizardDialog: guarda sólo lo que cambió esa persona', () => {
       (a, b) => Math.max(0, ...b.mock.invocationCallOrder) - Math.max(0, ...a.mock.invocationCallOrder),
     )
     const llamada = ultimo.mock.calls[ultimo.mock.calls.length - 1]
-    return llamada[llamada.length - 1]
+    return llamada[ultimo === http.put ? 1 : 2]
   }
   const falla = (status: number, code?: string) => Object.assign(new Error('x'), { response: { status, data: { code, message: 'No' } } })
 
