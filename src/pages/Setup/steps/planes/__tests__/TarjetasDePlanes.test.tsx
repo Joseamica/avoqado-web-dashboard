@@ -553,7 +553,7 @@ describe('🔴 con la versión del editor, cada viñeta sólo promete lo que su 
       'Todo lo de Pro',
       'Facturación CFDI',
       'Inventario con recetas y costeo',
-      'Delivery: Uber Eats, Rappi y DiDi',
+      'Delivery: pedidos de Rappi',
     ])
   })
 

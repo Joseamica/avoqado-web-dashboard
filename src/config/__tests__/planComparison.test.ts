@@ -36,6 +36,10 @@ describe('tabla de comparación de planes', () => {
     expect(fila('balance').codes).toEqual(['AVAILABLE_BALANCE'])
   })
 
+  it('el chatbot del panel es legacy: no sale en la tabla (hz:957077e6:D1)', () => {
+    expect(PLAN_COMPARISON.flatMap(c => c.rows.flatMap(r => r.codes ?? []))).not.toContain('CHATBOT')
+  })
+
   it('la pantalla de cocina ya se anuncia: tiene su fila y no está «sin lanzar» (founder, 1-nov)', () => {
     const enTabla = new Set(PLAN_COMPARISON.flatMap(c => c.rows.flatMap(r => r.codes ?? [])))
     expect(enTabla.has('KITCHEN_DISPLAY')).toBe(true)
@@ -47,10 +51,9 @@ describe('tabla de comparación de planes', () => {
     expect(FUNCIONES_SIN_LANZAR.filter(code => !delCatalogo.has(code))).toEqual([])
   })
 
-  it('las palomitas siguen al catálogo: CFDI sólo Premium, lealtad desde Pro, chatbot en todos', () => {
+  it('las palomitas siguen al catálogo: CFDI sólo Premium, lealtad desde Pro', () => {
     expect(TIERS_COMPARADOS.map(t => valorDeCelda(fila('cfdi'), t))).toEqual([false, false, true])
     expect(TIERS_COMPARADOS.map(t => valorDeCelda(fila('loyalty'), t))).toEqual([false, true, true])
-    expect(TIERS_COMPARADOS.map(t => valorDeCelda(fila('chatbot'), t))).toEqual([true, true, true])
     expect(TIERS_COMPARADOS.map(t => valorDeCelda(fila('scale'), t))).toEqual([false, false, true])
   })
 
@@ -127,7 +130,12 @@ describe('con las listas del servidor (planes editables, fase 2)', () => {
   it('lo «sin lanzar» no gana fila generada, y sin listas no se genera nada', () => {
     expect(filaDe('GIFT_CARDS')).toBeUndefined()
     // Menú del aparato ya tiene su fila escrita: no gana otra generada.
-    expect(categorias.flatMap(c => c.rows).filter(r => r.codes?.includes('DEVICE_MENUS')).map(r => r.key)).toEqual(['deviceMenus'])
+    expect(
+      categorias
+        .flatMap(c => c.rows)
+        .filter(r => r.codes?.includes('DEVICE_MENUS'))
+        .map(r => r.key),
+    ).toEqual(['deviceMenus'])
     expect(comparacionConNombres(undefined)).toBe(PLAN_COMPARISON)
   })
 

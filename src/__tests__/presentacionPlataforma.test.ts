@@ -249,7 +249,7 @@ describe('presentación de la plataforma: con la oferta de hoy', () => {
       'GratisLo esencial para empezar: POS, cobro y básicos.$0',
       'ProServicio de mesas, Reservas y citas, Programa de lealtad$799 + IVA/mes',
       'Más completoPremiumTodo lo de Pro + Facturación CFDI, Comisiones$1,269 + IVA/mes',
-      'ENTERPRISEPaquetes a la medida, SLA y soporte prioritario.Cotización',
+      'ENTERPRISEPaquetes a la medida, marca propia, SLA y soporte prioritario.Cotización',
     ],
     nota: 'Precios + IVA, facturación mensual. Con pago anual: Pro $7,790/año (ahorras $2,085.68 al año, IVA incluido) · Premium $12,690/año (2 meses gratis). Esquema de comisiones para socios disponible aparte.',
   }
@@ -296,7 +296,7 @@ describe('presentación de la plataforma: con la escalera de la oferta nueva', (
         'BásicoTodo lo de Gratis + Servicio de mesas, Reservas y citas$499 + IVA/mes',
         'ProTodo lo de Básico + Programa de lealtad$799 + IVA/mes',
         'Más completoPremiumTodo lo de Pro + Facturación CFDI, Comisiones$1,269 + IVA/mes',
-        'ENTERPRISEPaquetes a la medida, SLA y soporte prioritario.Cotización',
+        'ENTERPRISEPaquetes a la medida, marca propia, SLA y soporte prioritario.Cotización',
       ],
       nota: 'Precios + IVA, facturación mensual. Con pago anual: 2 meses gratis (Básico $4,990/año · Pro $7,990/año · Premium $12,690/año). Esquema de comisiones para socios disponible aparte.',
     })
