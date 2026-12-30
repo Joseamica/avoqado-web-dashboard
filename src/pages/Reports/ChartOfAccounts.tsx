@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { FeatureGate } from '@/components/billing/FeatureGate'
 import { AccountingErrorState } from '@/components/accounting/AccountingErrorState'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
@@ -235,6 +236,7 @@ function AddAccountModal({ accounts, onClose }: { accounts: LedgerAccount[]; onC
         </Button>
       }
     >
+      <NoCerrarMientras guarda={createMutation.isPending} sePuedeSalir />
       <div className="mx-auto max-w-xl space-y-4 p-4">
         <div className="space-y-2">
           <Label>{t('chartOfAccounts.modal.code')}</Label>

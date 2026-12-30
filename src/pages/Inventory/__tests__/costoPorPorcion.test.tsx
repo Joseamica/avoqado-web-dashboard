@@ -376,7 +376,7 @@ describe('Ordenar la lista por costo, % y contribución', () => {
   })
 
   it.each([
-    ['Recetas', 'Food Cost %'],
+    ['Recetas', 'pricing.fields.foodCostPercentage'],
     ['Precios', 'pricing.fields.foodCostPercentage'],
   ])('pestaña %s, «%s»: sin precio de venta va al final, no desordena', async (pestana, encabezado) => {
     m.get.mockImplementation((url: string) => {
@@ -397,7 +397,7 @@ describe('Ordenar la lista por costo, % y contribución', () => {
 
   it.each([
     ['Recetas', 'recipes.fields.totalCost', ['Agua fresca', 'Café', 'Bolillo']],
-    ['Recetas', 'Food Cost %', ['Bolillo', 'Café', 'Agua fresca']],
+    ['Recetas', 'pricing.fields.foodCostPercentage', ['Bolillo', 'Café', 'Agua fresca']],
     ['Precios', 'pricing.fields.recipeCost', ['Bolillo', 'Agua fresca', 'Café']],
     ['Precios', 'pricing.fields.foodCostPercentage', ['Bolillo', 'Café', 'Agua fresca']],
     ['Precios', 'pricing.fields.contribution', ['Agua fresca', 'Café', 'Bolillo']],

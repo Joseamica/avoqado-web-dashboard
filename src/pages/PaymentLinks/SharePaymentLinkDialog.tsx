@@ -2,6 +2,7 @@ import { ExternalLink, Loader2, MessageCircle, Send } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { DatoOculto } from '@/components/ContactoOculto'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -125,6 +126,11 @@ function SharePaymentLinkForm({ open, onOpenChange, link, venueId, checkoutBaseU
                 autoFocus
               />
             </div>
+            {link?.customer?.contactoOculto?.telefono && (
+              <div className="mt-1.5 text-sm text-muted-foreground">
+                <DatoOculto de={link.customer} dato="telefono" />
+              </div>
+            )}
             <p className="mt-1.5 text-xs text-muted-foreground">
               {t('share.phoneHint', {
                 defaultValue: 'El cliente debe haber dado este número expresamente para recibir la liga.',

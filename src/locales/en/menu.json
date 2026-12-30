@@ -1127,7 +1127,7 @@
     },
     "step4": {
       "title": "Selling price",
-      "description": "Price for the customer. Later you'll see your <b>Food Cost %</b> (what % of the price is ingredients)."
+      "description": "Price for the customer. Later you'll see your <b>Cost %</b> (what % of the price is ingredients)."
     },
     "stepSku": {
       "title": "SKU (internal code)",
@@ -1163,7 +1163,7 @@
     },
     "step11": {
       "title": "Save the recipe",
-      "description": "When you're done adding ingredients, click <b>Finish</b>. The system computes <b>Total Cost</b> and <b>Food Cost %</b> automatically."
+      "description": "When you're done adding ingredients, click <b>Finish</b>. The system computes <b>Total Cost</b> and <b>Cost %</b> automatically."
     },
     "complete": {
       "title": "🎉 All set!",

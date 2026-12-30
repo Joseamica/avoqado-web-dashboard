@@ -11,6 +11,8 @@ export interface RolePermission {
   /** Los SERVIDORES de antes de la fase 6 mandaban aquí lo quitado; ahora siempre viene vacío. */
   deniedPermissions?: string[]
   isCustom: boolean
+  /** ¿Hay una lista guardada que restablecer? Aparte de «Personalizado» (hz:e255fb63:D1). Un SERVIDOR viejo no lo manda: vale `isCustom`. */
+  puedeRestablecer?: boolean
   modifiedBy: {
     id: string
     firstName: string

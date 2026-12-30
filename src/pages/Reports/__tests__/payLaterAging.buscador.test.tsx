@@ -85,3 +85,52 @@ describe('Cuentas por cobrar — buscador', () => {
     await waitFor(() => expect(TODAS.filter(o => screen.queryByText(o))).toEqual(esperadas))
   })
 })
+
+describe('Cuentas por cobrar — buscar a quien tiene el teléfono oculto (hz:e255fb63:D1)', () => {
+  const RUTA = '/api/v1/dashboard/venues/v1/customers'
+  const oculta = { ...cuenta(71, 'Rosa Lirio', null, null), customerId: 'c1', contactoOculto: undefined as unknown }
+  Object.assign(oculta.customer!, { contactoOculto: { telefono: true, correo: false } })
+  const buscar = async (texto: string) => {
+    const user = userEvent.setup()
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter>
+          <PayLaterAging />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    await screen.findByText('ORD-71')
+    await user.type(screen.getByPlaceholderText(reports.payLaterAging.searchPlaceholder), texto)
+  }
+  beforeEach(() => {
+    m.permissions = ['customers:read']
+    const reporte = { data: { success: true, data: { summary: { total_count: 2 }, orders: { aging_0_30: [oculta, cuenta(82, 'Eva', null, null)], aging_31_60: [], aging_61_90: [], aging_90_plus: [] } } } }
+    m.get.mockImplementation(async (url: string) => (url.startsWith(RUTA) ? { data: { data: [{ id: 'c1' }], meta: {} } } : reporte))
+  })
+
+  it('🔴 el SERVIDOR dice de quién es el número completo y su cuenta sale', async () => {
+    await buscar('5512345678')
+    await waitFor(() => expect(screen.queryByText('ORD-82')).not.toBeInTheDocument())
+    expect(await screen.findByText('ORD-71')).toBeInTheDocument()
+    const pedidas = m.get.mock.calls.filter(([url]) => String(url).startsWith(RUTA))
+    expect(JSON.stringify(pedidas)).toContain('5512345678')
+  })
+
+  it('si esa pregunta falla lo dice: no es que nadie deba', async () => {
+    const reporte = await m.get('/reporte')
+    m.get.mockImplementation(async (url: string) => {
+      if (url.startsWith(RUTA)) throw Object.assign(new Error('sin permiso'), { response: { status: 403 } })
+      return reporte
+    })
+    await buscar('5512345678')
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(screen.queryByText('no_results')).not.toBeInTheDocument()
+  })
+
+  it('por nombre no hace falta preguntarle', async () => {
+    await buscar('rosa')
+    await waitFor(() => expect(screen.queryByText('ORD-82')).not.toBeInTheDocument())
+    expect(screen.getByText('ORD-71')).toBeInTheDocument()
+    expect(m.get.mock.calls.filter(([url]) => String(url).startsWith(RUTA))).toEqual([])
+  })
+})

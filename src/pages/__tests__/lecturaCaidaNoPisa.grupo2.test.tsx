@@ -175,6 +175,8 @@ type Caso = {
   tocar?: () => void
   /** Lo que ya estaba en caché al abrir. */
   cache?: [unknown[], unknown]
+  /** Ya abierta no se vuelve a leer (founder, 29-dic: precedentes.md): no hay recarga que falle ni aviso que dar. */
+  quedaComoAbrio?: true
 }
 
 const CASOS: Caso[] = [
@@ -232,6 +234,7 @@ const CASOS: Caso[] = [
     lectura: /products\/svc1/,
     dato: valor('Servicio Real'),
     guardar: () => boton(/^save$/),
+    quedaComoAbrio: true,
   },
   {
     nombre: 'Grupo de modificadores',
@@ -410,7 +413,8 @@ describe('Con la lectura sana, igual que hoy', () => {
     await c.dato()
     leeAsi(c.lectura, () => Promise.reject(new Error('500')))
     await client.refetchQueries()
-    await hayAviso()
+    if (c.quedaComoAbrio) sinAviso()
+    else await hayAviso()
     await c.dato()
     c.tocar?.()
     await waitFor(() => expect(c.guardar()).toBeEnabled())

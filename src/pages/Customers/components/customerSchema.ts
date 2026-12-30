@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { ConContactoOculto } from '@/components/ContactoOculto'
 
 /**
  * Validación del alta y edición de un cliente.
@@ -14,7 +15,7 @@ import { z } from 'zod'
  */
 export const createCustomerSchema = (
 	t: (key: string) => string,
-	original?: { email?: string | null; phone?: string | null },
+	original?: ConContactoOculto & { email?: string | null; phone?: string | null },
 ) =>
   z
     .object({
@@ -51,7 +52,9 @@ export const createCustomerSchema = (
         ctx.addIssue({ code: 'custom', path: ['phone'], message: t('form.validation.phoneCannotBeCleared') })
         vaciado = true
       }
-      if (!vaciado && !data.email && !data.phone) {
+      // Uno oculto (hz:e255fb63:D1) cuenta como que sí lo tiene.
+      const oculto = original?.contactoOculto?.correo || original?.contactoOculto?.telefono
+      if (!vaciado && !oculto && !data.email && !data.phone) {
         ctx.addIssue({ code: 'custom', path: ['email'], message: t('form.validation.emailOrPhoneRequired') })
       }
     })
