@@ -600,6 +600,7 @@ const settingsSchema = z.object({
   /** De la mesa reservada en línea; `null` = automática, según el grupo. */
   tableDurationMin: nullableNumber(z.number().min(15).max(480)),
   autoConfirm: z.boolean(),
+  calendarInPos: z.boolean(),
   maxAdvanceDays: z.coerce.number().min(1).max(365),
   minNoticeMin: z.coerce.number().min(0).max(10080),
   noShowGraceMin: z.coerce.number().min(0).max(120),
@@ -739,6 +740,7 @@ export default function ReservationSettings() {
       defaultDurationMin: 60,
       tableDurationMin: null,
       autoConfirm: true,
+      calendarInPos: false,
       maxAdvanceDays: 60,
       minNoticeMin: 60,
       noShowGraceMin: 15,
@@ -792,7 +794,9 @@ export default function ReservationSettings() {
     if (settings) {
       const relectura = formularioDe.current === venueId
       formularioDe.current = venueId
-      const elegida = relectura && getFieldState('tableDurationMin').isTouched ? getValues('tableDurationMin') : undefined
+      const elegidas = (['tableDurationMin', 'calendarInPos'] as const)
+        .filter(campo => relectura && getFieldState(campo).isTouched)
+        .map(campo => [campo, getValues(campo)] as const)
       const staffAwareSettings = readStaffAwareSettings(settings)
       setOperatingHours(settings.operatingHours)
       reset(
@@ -801,6 +805,7 @@ export default function ReservationSettings() {
           defaultDurationMin: settings.scheduling.defaultDurationMin,
           tableDurationMin: settings.scheduling.tableDurationMin ?? null,
           autoConfirm: settings.scheduling.autoConfirm,
+          calendarInPos: settings.calendarInPos ?? false,
           maxAdvanceDays: settings.scheduling.maxAdvanceDays,
           minNoticeMin: settings.scheduling.minNoticeMin,
           noShowGraceMin: settings.scheduling.noShowGraceMin,
@@ -844,7 +849,7 @@ export default function ReservationSettings() {
       )
       // `keepDirtyValues` sólo cuida lo que es distinto de lo leído antes: si se perdió la respuesta de un guardado y la regresó a como estaba,
       // también es lo que eligió.
-      if (elegida !== undefined) setValue('tableDurationMin', elegida, { shouldDirty: true, shouldTouch: true })
+      elegidas.forEach(([campo, valor]) => setValue(campo, valor, { shouldDirty: true, shouldTouch: true }))
     }
   }, [settings, reset, venueId, getFieldState, getValues, setValue])
 
@@ -856,6 +861,8 @@ export default function ReservationSettings() {
       })
       // Transform flat form → nested API shape + include operatingHours
       return reservationService.updateSettings(venueId, {
+        // Sólo si lo movió: mientras nadie decide, el SERVIDOR lo enseña según el giro o si ya hay reservas (hz:d3f49dab:D1).
+        ...(touchedFields.calendarInPos ? { calendarInPos: data.calendarInPos } : {}),
         scheduling: {
           slotIntervalMin: data.slotIntervalMin,
           defaultDurationMin: data.defaultDurationMin,
@@ -1251,6 +1258,14 @@ export default function ReservationSettings() {
                     onCheckedChange={v => setValue('autoConfirm', v, { shouldDirty: true })}
                     tourId="reservation-auto-confirm"
                   />
+                  {settings?.calendarInPos !== undefined && (
+                    <SettingToggleRow
+                      label={t('settings.scheduling.calendarInPos')}
+                      tooltip={t('settings.scheduling.calendarInPosHelp')}
+                      checked={formValues.calendarInPos}
+                      onCheckedChange={v => setValue('calendarInPos', v, { shouldDirty: true, shouldTouch: true })}
+                    />
+                  )}
                   {/*
                     Fase 9 del kiosco. Apagado por defecto y con interruptor VISIBLE aquí,
                     no sólo en la base: el mensaje sale con el nombre del negocio, así que

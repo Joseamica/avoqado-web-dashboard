@@ -798,6 +798,8 @@
       "defaultDurationHelp": "How long a reservation lasts when its service has no duration of its own.",
       "autoConfirm": "Auto-confirm",
       "autoConfirmHelp": "Reservations are confirmed upon creation",
+      "calendarInPos": "Calendar on the register",
+      "calendarInPosHelp": "Shows “Calendar” on every register at this location.",
       "nightlyOutreach": "Nightly renewal reminder",
       "nightlyOutreachHelp": "Emails customers whose pack is running out or about to expire, with a link to renew. Only those who opted in to marketing.",
       "maxAdvanceDays": "Max advance days",

@@ -285,6 +285,8 @@ export interface OperatingHours {
 }
 
 export interface ReservationSettings {
+  /** «Calendario» sale en todas las cajas de la sucursal (hz:d3f49dab:D1). Un SERVIDOR de antes no lo manda. */
+  calendarInPos?: boolean
   scheduling: {
     slotIntervalMin: number
     defaultDurationMin: number
