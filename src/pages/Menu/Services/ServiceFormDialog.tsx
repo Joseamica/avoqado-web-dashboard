@@ -396,14 +396,16 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
       }
     >
       <NoCerrarMientras guarda={isSaving} />
-      <LugaresReservadosDialog
-        reservados={reservados}
-        onVolver={() => setReservados(null)}
-        onGuardar={() => {
-          setReservados(null)
-          editMutation.mutate({ ...reservados!.cambios, reservasSinLugar: reservados!.total })
-        }}
-      />
+      {reservados && (
+        <LugaresReservadosDialog
+          reservados={reservados}
+          onVolver={() => setReservados(null)}
+          onGuardar={() => {
+            setReservados(null)
+            editMutation.mutate({ ...reservados.cambios, reservasSinLugar: reservados.total })
+          }}
+        />
+      )}
       {lecturaPendiente && falloDeCarga(productQuery) ? (
         <div className="max-w-5xl mx-auto p-6">
           <AvisoDeCarga query={productQuery} hayDatos={false} deUnRegistro />

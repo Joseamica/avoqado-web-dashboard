@@ -25,18 +25,16 @@ export function lugaresReservadosDe(error: unknown): LugaresReservados | null {
 
 /** Quitar del mapa un lugar que alguien ya reservó: se dice de quién es antes de guardar (hz:3558a552:D6). */
 export function LugaresReservadosDialog({
-  reservados,
+  reservados: { total, reservas },
   onVolver,
   onGuardar,
 }: {
-  reservados: LugaresReservados | null
+  reservados: LugaresReservados
   onVolver: () => void
   onGuardar: () => void
 }) {
   const { t } = useTranslation('menu')
   const { formatDateTime } = useVenueDateTime()
-  if (!reservados) return null
-  const { total, reservas } = reservados
   return (
     <AlertDialog open onOpenChange={abierto => !abierto && onVolver()}>
       <AlertDialogContent>
