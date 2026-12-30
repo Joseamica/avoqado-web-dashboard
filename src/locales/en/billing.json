@@ -219,7 +219,6 @@
         "staffPay": "Staff pay (classes, commissions and tips)",
         "commissions": "Commissions",
         "attendance": "Attendance clock",
-        "chatbot": "Chatbot",
         "aiAssistant": "AI assistant and MCP",
         "offline": "Devices in sync without internet"
       },

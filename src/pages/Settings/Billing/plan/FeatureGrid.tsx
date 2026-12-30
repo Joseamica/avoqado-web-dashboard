@@ -35,7 +35,7 @@ export interface FeatureGridProps {
 
 /** All 40 functions at once, by area (the founder's choice, Odoo-style): nothing hidden, nothing paged. */
 export function FeatureGrid({
-  entries,
+  entries: todas,
   purchasesEnabled,
   mode,
   marked,
@@ -47,6 +47,8 @@ export function FeatureGrid({
   preferList,
   soloAgregar,
 }: FeatureGridProps) {
+  // Legacy: el plan lo sigue trayendo, pero ya no se enseña (founder, 29-sep-2026: docs/agentes/legacy.md).
+  const entries = todas.filter(entry => entry.featureCode !== 'CHATBOT')
   const { t, i18n } = useTranslation('billing')
   const tierName = useNombresDelPlan()
   const { formatDate } = useVenueDateTime()
