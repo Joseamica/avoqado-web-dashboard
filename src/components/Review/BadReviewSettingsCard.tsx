@@ -14,7 +14,6 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Checkbox } from '@/components/ui/checkbox'
-import { hastaReleer } from '@/lib/hastaReleer'
 import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { preguntasDelGiro } from '@/config/preguntasDelGiro'
 import { deriveBusinessCategory } from '@/config/sector-terminology'
@@ -88,14 +87,16 @@ export function BadReviewSettingsDialog({ open, onOpenChange }: BadReviewSetting
 
   // Initialize settings from fetched data
   useEffect(() => {
-    if (venueSettings) {
+    // Lo que se escribe mientras llega la lectura no se borra (hz:3558a552:D2).
+    if (venueSettings && !isDirty) {
       setSettings({
         notifyBadReviews: venueSettings.notifyBadReviews ?? true,
         badReviewThreshold: venueSettings.badReviewThreshold ?? 3,
         badReviewAlertRoles: venueSettings.badReviewAlertRoles ?? [StaffRole.OWNER, StaffRole.ADMIN, StaffRole.MANAGER],
       })
-      setIsDirty(false)
     }
+    // Sin `isDirty`: al guardar se apaga y repondría la lectura de antes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [venueSettings])
 
   // Update mutation
@@ -109,8 +110,7 @@ export function BadReviewSettingsDialog({ open, onOpenChange }: BadReviewSetting
     onSuccess: () => {
       toast({ title: t('settings.badReviews.toasts.updateSuccess') })
       setIsDirty(false)
-      // Sigue «guardando» hasta releerlo: la lectura repone los campos y borraría lo que se escriba en medio.
-      return hastaReleer(queryClient.invalidateQueries({ queryKey: ['venue-settings', venueId] }))
+      queryClient.invalidateQueries({ queryKey: ['venue-settings', venueId] })
     },
     onError: () => {
       toast({

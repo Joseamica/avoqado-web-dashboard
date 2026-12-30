@@ -23,14 +23,19 @@ const server = vi.hoisted(() => ({
   rechazaVincular: {} as Record<string, string>,
   /** Si está, la respuesta del grupo se queda pendiente hasta que la prueba la suelte. */
   grupoPendiente: null as null | { soltar?: () => void },
+  /** Si está, la lista de productos se queda pendiente hasta que la prueba la suelte. */
+  listaPendiente: null as null | Promise<void>,
 }))
 
 vi.mock('@/services/menu.service', () => ({
   getModifierGroup: async () => ({ ...server.grupo }),
-  getProducts: async () => [
-    { id: 'prod-2', name: 'Tacos', modifierGroups: [] },
-    { id: 'prod-3', name: 'Tortas', modifierGroups: [] },
-  ],
+  getProducts: async () => {
+    await server.listaPendiente
+    return [
+      { id: 'prod-2', name: 'Tacos', modifierGroups: [] },
+      { id: 'prod-3', name: 'Tortas', modifierGroups: [] },
+    ]
+  },
   updateModifierGroup: async (...args: unknown[]) => {
     server.pasos.push({ que: 'grupo', args })
     if (server.grupoPendiente) await new Promise<void>(r => (server.grupoPendiente!.soltar = r))
@@ -118,6 +123,7 @@ describe('ModifiersManagerDialog — Guardar el grupo', () => {
     server.rechazaElGrupo = null
     server.rechazaVincular = {}
     server.grupoPendiente = null
+    server.listaPendiente = null
   })
 
   it('renombrar un grupo heredado (mínimo 4, máximo 2) manda sólo el nombre', async () => {
@@ -268,5 +274,39 @@ describe('ModifiersManagerDialog — Guardar el grupo', () => {
     await act(async () => server.grupoPendiente!.soltar!())
     await new Promise(r => setTimeout(r, 50))
     expect(que()).toEqual(['grupo'])
+  })
+
+  it('lo que se escribe mientras llega la relectura del guardado no se borra (hz:3558a552:D2)', async () => {
+    const user = userEvent.setup()
+    renderDialog()
+    await user.type(await screen.findByDisplayValue('Salsas'), ' picantes')
+    let soltar = () => {}
+    server.listaPendiente = new Promise(r => (soltar = r))
+    await user.click(guardar())
+    await waitFor(() => expect(server.grupo.name).toBe('Salsas picantes'))
+    await waitFor(() => expect(guardar()).toBeDisabled())
+    await user.type(await screen.findByDisplayValue('Salsas picantes'), ' y dulces')
+    await act(async () => soltar())
+    await new Promise(r => setTimeout(r, 50))
+    expect(screen.getByDisplayValue('Salsas picantes y dulces')).toBeInTheDocument()
+    expect(guardar()).toBeEnabled()
+    await user.click(guardar())
+    await waitFor(() => expect(server.grupo.name).toBe('Salsas picantes y dulces'))
+  })
+
+  it('tras un guardado a medias, el reintento sólo manda el que faltó aunque la lista no haya llegado (hz:3558a552:D2)', async () => {
+    server.rechazaVincular = { 'prod-3': 'No se pudo.' }
+    const user = userEvent.setup()
+    renderDialog()
+    await screen.findByDisplayValue('Salsas')
+    await user.click(screen.getByRole('button', { name: 'Agregar Tacos' }))
+    await user.click(screen.getByRole('button', { name: 'Agregar Tortas' }))
+    server.listaPendiente = new Promise(() => {})
+    await user.click(guardar())
+    await screen.findByText(/«Tortas»: No se pudo\./)
+    server.rechazaVincular = {}
+    await waitFor(() => expect(guardar()).toBeEnabled())
+    await user.click(guardar())
+    await waitFor(() => expect(server.pasos.filter(p => p.que === 'vincular').map(p => p.args[1])).toEqual(['prod-2', 'prod-3', 'prod-3']))
   })
 })

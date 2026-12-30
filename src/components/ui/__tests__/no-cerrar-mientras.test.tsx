@@ -306,6 +306,37 @@ describe('lo que cambia adentro mientras guarda (Codex r1 de hz:3558a552:D2)', (
     expect(screen.getByText('Guardar')).toHaveFocus()
   })
 
+  it('una lista que se recorre se abre: quieto cada renglón, no la lista', () => {
+    const Lista = ({ guarda }: { guarda: boolean }) => (
+      <Dialog open>
+        <DialogContent>
+          <DialogTitle>v</DialogTitle>
+          <NoCerrarMientras guarda={guarda} />
+          <div className="max-h-[50vh] overflow-y-auto" data-testid="lista">
+            <button>Uno</button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    )
+    const { rerender } = render(<Lista guarda={false} />)
+    rerender(<Lista guarda />)
+    expect(quieto(screen.getByTestId('lista'))).toBe(false)
+    expect(quieto(screen.getByText('Uno'))).toBe(true)
+  })
+
+  it('con el foco en la página de atrás (reabierta desde un menú), Tab lo regresa a la ventana', () => {
+    render(
+      <div aria-hidden="true">
+        <button>Fila 2</button>
+      </div>,
+    )
+    const { rerender } = render(<Ventana guarda={false} />)
+    rerender(<Ventana guarda />)
+    act(() => screen.getByText('Fila 2').focus())
+    fireEvent.keyDown(document.activeElement!, { key: 'Tab' })
+    expect(screen.getByRole('dialog')).toHaveFocus()
+  })
+
   it('`tambienAlAbrir`: reabierta a medio guardar, sigue quieta', () => {
     render(<Ventana guarda alAbrir />)
     expect(quieto(campo())).toBe(true)

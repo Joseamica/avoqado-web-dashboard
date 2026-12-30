@@ -61,19 +61,21 @@ export function NoCerrarMientras({ guarda, sePuedeSalir = false, tambienAlAbrir 
   return null
 }
 
-const CONTROLES = 'button, a, input, select, textarea, [contenteditable="true"], [role="combobox"], [role="slider"]'
+const CONTROLES = 'button, a, input, select, textarea, [contenteditable="true"], [role="button"], [role="combobox"], [role="slider"]'
+const SE_RECORREN = '[data-fsm-content], [class*="overflow-y-auto"], [class*="overflow-auto"]'
 const AVISOS = '[role="status"], [role="alert"], [aria-live]'
+const SE_ABREN = `[data-cierra-ventana], ${SE_RECORREN}, ${AVISOS}`
 
 /**
  * Los pedazos de la ventana que se quedan quietos: todos, menos los botones que la cierran y los avisos («Sin conexión: …»), que un lector de pantalla
- * tiene que seguir leyendo. El `main` se abre para que se pueda seguir recorriendo.
+ * tiene que seguir leyendo. Lo que se recorre se abre: `inert` en él mismo también frenaría la rueda y el dedo.
  */
 const pedazos = (de: Element): Element[] =>
   [...de.children].flatMap(e => {
     if (e.matches('[data-cierra-ventana]')) return []
     if (e.matches(CONTROLES)) return [e]
     if (e.matches(AVISOS)) return [...e.querySelectorAll(CONTROLES)]
-    return e.matches('[data-fsm-content]') || e.querySelector(`[data-cierra-ventana], ${AVISOS}`) ? pedazos(e) : [e]
+    return e.matches(SE_ABREN) || e.querySelector(SE_ABREN) ? pedazos(e) : [e]
   })
 
 /**
@@ -98,8 +100,12 @@ function dejarQuieto(contenido: HTMLElement, enfocado: HTMLElement | null) {
   observador.observe(contenido, { childList: true, subtree: true })
 
   // El foco se queda en la ventana y no en la página de atrás. Suele estar en `body`: el botón de guardar ya se apagó.
+  // La página de atrás es la que Radix esconde con `aria-hidden`; una ventana encima de ésta no lo está.
   const enfocar = (e: HTMLElement) => e.focus({ preventScroll: true })
-  const sinFoco = () => document.activeElement === document.body
+  const sinFoco = () => {
+    const foco = document.activeElement
+    return !foco || foco === document.body || (!contenido.contains(foco) && !!foco.closest('[aria-hidden="true"]'))
+  }
   const loPierde = sinFoco() || [...quietos].some(e => e.contains(document.activeElement))
   if (loPierde) enfocar(contenido)
   const alTabular = (e: KeyboardEvent) => {

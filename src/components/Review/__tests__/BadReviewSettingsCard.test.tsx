@@ -145,3 +145,18 @@ it('si el SERVIDOR todavía no las conoce, no las ofrece', async () => {
   await abrir({ reviewExtraQuestions: undefined })
   expect(screen.queryByText('settings.question.addExtra')).not.toBeInTheDocument()
 })
+
+it('lo que se escribe mientras llega la relectura del guardado no se borra (hz:3558a552:D2)', async () => {
+  const campo = await abrir({ reviewQuestion: '¿Qué tal?' })
+  fireEvent.change(campo, { target: { value: 'A' } })
+  let soltar: (v: unknown) => void = () => undefined
+  m.get.mockReturnValue(new Promise(r => (soltar = r)))
+  guardar()
+  await waitFor(() => expect(m.toast).toHaveBeenCalled())
+  fireEvent.change(campo, { target: { value: 'B' } })
+  soltar({
+    data: { notifyBadReviews: true, badReviewThreshold: 3, badReviewAlertRoles: ['OWNER'], reviewExtraQuestions: [], reviewQuestion: 'A' },
+  })
+  await new Promise(r => setTimeout(r, 50))
+  expect(campo.value).toBe('B')
+})

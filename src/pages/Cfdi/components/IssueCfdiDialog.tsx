@@ -321,7 +321,7 @@ export function IssueCfdiDialog({ open, onOpenChange, orderId, onIssued }: Issue
         </Button>
       }
     >
-      <NoCerrarMientras guarda={issueMutation.isPending} sePuedeSalir />
+      <NoCerrarMientras guarda={issueMutation.isPending} sePuedeSalir tambienAlAbrir />
       <div className="mx-auto max-w-2xl p-6 space-y-5">
         {confirmadoSinEmitir && (
           <div role="status" className="rounded-2xl border border-input bg-card p-4 text-sm font-medium">

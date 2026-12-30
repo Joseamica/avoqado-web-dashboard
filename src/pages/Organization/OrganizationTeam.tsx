@@ -45,7 +45,6 @@ import {
 } from '@/components/ui/alert-dialog'
 import { RATO_DEL_DOBLE_CLIC_MS, useCandado } from '@/lib/llaveDeEnvio'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { hastaReleer } from '@/lib/hastaReleer'
 import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import InviteTeamMemberDialog from '@/pages/Team/components/InviteTeamMemberDialog'
 import { AuditLogTerminal, type AuditLogEntry } from '@/pages/playtelecom/Users/components/AuditLogTerminal'
@@ -240,11 +239,14 @@ const OrganizationTeam: React.FC = () => {
   const updateEmployeeCodeMutation = useMutation({
     mutationFn: ({ staffId, employeeCode }: { staffId: string; employeeCode: string | null }) =>
       updateOrgTeamMemberEmployeeCode(orgId!, staffId, employeeCode),
-    onSuccess: () => {
+    onSuccess: (_r, { staffId, employeeCode }) => {
       toast({ title: t('organization:team.employeeCodeUpdated', { defaultValue: 'ID actualizado' }) })
       queryClient.invalidateQueries({ queryKey: ['team-member-activity'] })
-      // Sigue «guardando» hasta releerlo: la lectura repone el campo y borraría lo que se escriba en medio.
-      return hastaReleer(queryClient.invalidateQueries({ queryKey: ['organization', 'team', orgId] }))
+      // Lo guardado, de una vez en la lista: si lo trajera la relectura, repondría el campo y borraría lo que se escriba en medio (hz:3558a552:D2).
+      queryClient.setQueryData<typeof orgTeam>(['organization', 'team', orgId], equipo =>
+        equipo?.map(m => (m.id === staffId ? { ...m, employeeCode } : m)),
+      )
+      queryClient.invalidateQueries({ queryKey: ['organization', 'team', orgId] })
     },
     onError: (error: any) => {
       toast({

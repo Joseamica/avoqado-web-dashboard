@@ -22,7 +22,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { hastaReleer } from '@/lib/hastaReleer'
 import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import { falloDeCarga } from '@/lib/falloDeCarga'
@@ -127,10 +126,22 @@ export function ModifiersManagerDialog({ venueId, modifierGroupId, onClose }: Mo
   })
   const watchRequired = form.watch('required')
 
+  const lleno = useRef<string | null>(null)
+  // Los productos que sí cambiaron en un guardado a medias, hasta que llegue la lista nueva: el reintento sólo manda los que faltan.
+  const yaQuedaron = useRef<{ agregados: string[]; quitados: string[] } | null>(null)
+  useEffect(() => {
+    yaQuedaron.current = null
+  }, [allProducts, modifierGroupId])
+
   // Sync form when the group (or its product assignments) load
   useEffect(() => {
+    if (!group) lleno.current = null
     if (!group || !allProducts) return
-    form.reset({
+    // Una relectura del mismo grupo no borra lo que se está escribiendo, y espera a que lleguen las dos lecturas (hz:3558a552:D2).
+    const esElMismo = lleno.current === group.id
+    if (esElMismo && (groupQuery.isFetching || productsQuery.isFetching)) return
+    lleno.current = group.id
+    const guardado: GroupFormValues = {
       name: group.name ?? '',
       description: group.description ?? '',
       required: group.required ?? false,
@@ -142,18 +153,15 @@ export function ModifiersManagerDialog({ venueId, modifierGroupId, onClose }: Mo
       products: allProducts
         .filter(p => p.modifierGroups?.some(mg => mg.groupId === group.id))
         .map(p => ({ label: p.name, value: p.id, fixed: !!p.productGroupId })),
-    })
+    }
+    form.reset(guardado, esElMismo ? { keepDirty: true, keepDirtyValues: true } : undefined)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [group, allProducts])
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ['modifier-groups', venueId] })
-    return hastaReleer(
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['modifier-group', modifierGroupId, venueId] }),
-        queryClient.invalidateQueries({ queryKey: ['products', venueId] }),
-      ]),
-    )
+    queryClient.invalidateQueries({ queryKey: ['modifier-group', modifierGroupId, venueId] })
+    queryClient.invalidateQueries({ queryKey: ['products', venueId] })
   }
 
   /**
@@ -187,7 +195,10 @@ export function ModifiersManagerDialog({ venueId, modifierGroupId, onClose }: Mo
     }
     const desiredIds = editado.products ? values.products.map(p => p.value) : []
     const currentIds = editado.products
-      ? (allProducts ?? []).filter(p => p.modifierGroups?.some(mg => mg.groupId === modifierGroupId)).map(p => p.id)
+      ? (allProducts ?? [])
+          .filter(p => p.modifierGroups?.some(mg => mg.groupId === modifierGroupId) && !yaQuedaron.current?.quitados.includes(p.id))
+          .map(p => p.id)
+          .concat(yaQuedaron.current?.agregados ?? [])
       : []
     return {
       cambiosDelGrupo,
@@ -216,10 +227,10 @@ export function ModifiersManagerDialog({ venueId, modifierGroupId, onClose }: Mo
     },
     onSuccess: () => {
       toast({ title: t('modifiers.toasts.updated'), description: t('modifiers.toasts.saved') })
-      // Sigue «guardando» hasta releerlos: las lecturas reponen el formulario y borrarían lo que se escriba en medio.
-      return invalidate()
+      form.reset(form.getValues()) // lo guardado ya no cuenta como editado: lo que se escriba desde aquí, sí
+      invalidate()
     },
-    onError: (error: any) => {
+    onError: (error: any, plan) => {
       if (error instanceof VinculosAMedias) {
         const ok = error.quedaron.length ? ` ${t('modifiers.editor.vinculosQuedaron', { ok: nombresDe(error.quedaron, allProducts) })}` : ''
         toast({
@@ -227,7 +238,12 @@ export function ModifiersManagerDialog({ venueId, modifierGroupId, onClose }: Mo
           description: `${t('modifiers.editor.vinculosAMedias', { fallaron: fallaronDe(error, allProducts) })}${ok}`,
           variant: 'destructive',
         })
-        return invalidate()
+        yaQuedaron.current = {
+          agregados: plan.agregar.filter(id => error.quedaron.includes(id)),
+          quitados: plan.quitar.filter(id => error.quedaron.includes(id)),
+        }
+        invalidate()
+        return
       }
       toast({
         title: t('modifiers.toasts.updateError'),
