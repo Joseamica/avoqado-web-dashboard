@@ -348,8 +348,8 @@ describe('simple product sections', () => {
     expect(inventory.productWizardApi.createProductWithInventory).not.toHaveBeenCalled()
   })
   it('an unchanged server rejection keeps the inventory section and entered core values', async () => {
-    inventory.productWizardApi.createProductWithInventory.mockRejectedValue({ response: { status: 400, data: { message: 'Costo requerido' } } })
-    mount(); await fillProduct(); await openOptional('inventory'); changeValue('initialStock', '3')
+    inventory.productWizardApi.createProductWithInventory.mockRejectedValue({ response: { status: 400, data: { message: 'No se pudo' } } })
+    mount(); await fillProduct(); await openOptional('inventory'); changeValue('initialStock', '3'); changeValue('costPerUnit', '12')
     await userEvent.click(screen.getByRole('button', { name: 'wizard.finish' }))
     await waitFor(() => expect(inventory.productWizardApi.createProductWithInventory).toHaveBeenCalledTimes(1))
     expect(section('inventory')).toBeVisible()

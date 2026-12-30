@@ -661,6 +661,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
   const tipoAdmiteVariantes = (ALLOWED_GROUP_TYPES as readonly string[]).includes(String(effectiveProductType ?? ''))
   const [conVariantes, setConVariantes] = useState(false)
   const [variantes, setVariantes] = useState<ValorVariantes>(VARIANTES_INICIALES)
+  const [costoVaciado, setCostoVaciado] = useState(false) // cambió entre pieza y peso y se le vació el costo que había escrito
   const [confirmarDescartar, setConfirmarDescartar] = useState(false) // «¿Descartar cambios?» (ver pedirCerrar)
   const conVariantesActiva = mode === 'create' && tipoAdmiteVariantes && conVariantes
   const enviando = useRef(false) // isPending no cambia entre dos clics del mismo instante
@@ -775,6 +776,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
     reiniciarVenderEn() // igual: la siguiente apertura arranca con «Vender en» como está cada canal
     enviando.current = false
     setVariantes(VARIANTES_INICIALES)
+    setCostoVaciado(false)
     setConfirmarDescartar(false) // la X durante el guardado no deja la pregunta abierta tras cerrar
     resetImage()
     step1Form.reset()
@@ -1194,15 +1196,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
           return
         }
         // El SERVIDOR no acepta guardar existencias sin costo: si tocó la sección, se pide el costo.
-        if (!soloProducto && !(simpleStockData.costPerUnit > 0)) {
-          toast({
-            title: tCommon('error'),
-            description: t(data.soldByWeight ? 'wizard.step3.costPerKgRequired' : 'wizard.step3.costPerUnitMinimum'),
-            variant: 'destructive',
-          })
-          revealSection('inventory', section => section.querySelector<HTMLElement>('#costPerUnit'))
-          return
-        }
+        if (!soloProducto && !(simpleStockData.costPerUnit > 0)) return pedirCosto(data.soldByWeight)
         // Sin tocar la sección, sólo se guarda el producto: el SERVIDOR escribe las existencias como número absoluto, y reenviar las
         // que se leyeron al abrir desharía lo vendido desde entonces (D7).
         if (soloProducto) return enviarEdicion(productData)
@@ -1287,6 +1281,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
       }
       const simpleStockData = step3SimpleForm.getValues()
       if (!Number.isFinite(simpleStockData.initialStock)) return pedirExistencias()
+      if (!(simpleStockData.costPerUnit > 0)) return pedirCosto(data.soldByWeight)
       createProductWithInventoryMutation.mutate({
         product: { ...productData, type: effectiveProductType ?? undefined },
         inventory: inventoryData,
@@ -1490,12 +1485,23 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
     step3SimpleForm.setError('initialStock', { type: 'required', message: t('wizard.step3.initialStockRequired') })
     revealSection('inventory', section => section.querySelector<HTMLElement>('#initialStock'))
   }
+  const pedirCosto = (porPeso?: boolean) => {
+    toast({
+      title: tCommon('error'),
+      description: t(porPeso ? 'wizard.step3.costPerKgRequired' : 'wizard.step3.costPerUnitMinimum'),
+      variant: 'destructive',
+    })
+    revealSection('inventory', section => section.querySelector<HTMLElement>('#costPerUnit'))
+  }
   // hz:7dc9092c:D19: cada venta guarda el costo del producto por unidad de venta (pieza o kilo). Al cambiar la forma de venta, el costo
   // guardado ya no vale y se vacía; el guardado ya exige un costo cuando la sección cambió. Volver a la forma guardada lo regresa.
+  // hz:e8fc64b1:D13: igual en el alta, con el interruptor o con «Quitar» (ahí no hay costo guardado: queda vacío). Las existencias se quedan.
   const cambiarVentaPorPeso = (checked: boolean) => {
+    if (checked === !!step1Form.getValues('soldByWeight')) return
+    const costo = costoAlAbrir(checked)
+    if (step3SimpleForm.getValues('costPerUnit') > 0) setCostoVaciado(!(costo > 0))
     step1Form.setValue('soldByWeight', checked, { shouldDirty: true })
-    if (mode !== 'edit') return
-    step3SimpleForm.setValue('costPerUnit', costoAlAbrir(checked))
+    step3SimpleForm.setValue('costPerUnit', costo)
   }
   const costoPorConfirmar =
     mode === 'edit' &&
@@ -1549,12 +1555,13 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
       step3SimpleForm.reset({ ...existenciasAlAbrir(), costPerUnit }, { keepDefaultValues: true })
       step3RecipeForm.reset(recetaAlAbrir(), { keepDefaultValues: true })
       setAdvancedRecipeOpen(false)
+      setCostoVaciado(false)
     } else if (mode === 'create') {
       switch (id) {
         case 'variants': setConVariantes(false); setVariantes(VARIANTES_INICIALES); break
         case 'codes': step1Form.resetField('sku'); step1Form.resetField('gtin'); break
         case 'description': step1Form.resetField('description'); break
-        case 'weight': step1Form.setValue('soldByWeight', false, { shouldDirty: true }); break
+        case 'weight': cambiarVentaPorPeso(false); break
         case 'preparation': step1Form.setValue('printStationId', null, { shouldDirty: true }); break
         case 'modifiers': step1Form.setValue('modifierGroups', [], { shouldDirty: true }); setModifierGroupSearch(''); break
         case 'fiscal': step1Form.setValue('satProductKey', null, { shouldDirty: true }); step1Form.setValue('satUnitKey', null, { shouldDirty: true }); break
@@ -2139,6 +2146,8 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                                       <p className="text-xs text-amber-700 dark:text-amber-400">
                                         {t('wizard.step3.costChanged', { costo: Currency(inventarioLeido.current?.costPerUnit ?? 0) })}
                                       </p>
+                                    ) : costoVaciado && !(Number(step3SimpleForm.watch('costPerUnit')) > 0) ? (
+                                      <p className="text-xs text-amber-700 dark:text-amber-400">{t('wizard.step3.costCleared')}</p>
                                     ) : (
                                       <p className="text-xs text-muted-foreground">
                                         {t(step1Form.watch('soldByWeight') ? 'wizard.step3.costPerKgHelp' : 'wizard.step3.costPerUnitHelp')}

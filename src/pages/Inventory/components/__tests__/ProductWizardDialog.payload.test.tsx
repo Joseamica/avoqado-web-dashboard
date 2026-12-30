@@ -1039,6 +1039,59 @@ describe('D19: el costo de un producto por peso es por kilo', () => {
     expect(screen.getByText('wizard.step3.simpleStockInfoWeight')).toBeInTheDocument()
   })
 
+  describe('en el alta (hz:e8fc64b1:D13)', () => {
+    const existencias = () => document.getElementById('initialStock') as HTMLInputElement
+    const altaConCosto = async (conPeso: boolean, valor: string) => {
+      mount()
+      await fillProduct('Queso', '180')
+      await openOptional('weight')
+      if (conPeso) await porPeso()
+      await enableInventory()
+      change(existencias(), '7')
+      change(costo(), valor)
+    }
+    const AVISO = 'wizard.step3.costCleared'
+
+    it.each([
+      ['de peso a pieza', true],
+      ['de pieza a peso', false],
+    ])('🔴 %s: el costo se vacía, se dice y se vuelve a pedir; las existencias se quedan', async (_caso, conPeso) => {
+      await altaConCosto(conPeso, '120')
+      expect(screen.queryByText(AVISO)).not.toBeInTheDocument()
+      await porPeso()
+      expect(costo()).toHaveValue(null)
+      expect(existencias()).toHaveValue(7)
+      expect(screen.getByText(AVISO)).toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: 'wizard.finish' }))
+      await new Promise(resolve => setTimeout(resolve, 0))
+      expect(inventory.productWizardApi.createProductWithInventory).not.toHaveBeenCalled()
+      change(costo(), '40')
+      await waitFor(() => expect(screen.queryByText(AVISO)).not.toBeInTheDocument())
+    })
+
+    it('🔴 «Quitar» en «Se vende por peso» también lo vacía', async () => {
+      await altaConCosto(true, '120')
+      await userEvent.click(within(document.querySelector('[data-tour="product-wizard-optional-weight"]') as HTMLElement).getByRole('button', { name: 'wizard.optional.remove' }))
+      await userEvent.click(await screen.findByRole('button', { name: 'wizard.optional.confirmRemove' }))
+      expect(costo()).toHaveValue(null)
+      expect(existencias()).toHaveValue(7)
+      expect(screen.getByText(AVISO)).toBeInTheDocument()
+    })
+
+    it('«Quitar» sin haberla prendido no toca el costo', async () => {
+      await altaConCosto(false, '40')
+      await userEvent.click(within(document.querySelector('[data-tour="product-wizard-optional-weight"]') as HTMLElement).getByRole('button', { name: 'wizard.optional.remove' }))
+      expect(costo()).toHaveValue(40)
+      expect(screen.queryByText(AVISO)).not.toBeInTheDocument()
+    })
+
+    it('sin costo escrito, cambiar la forma de venta no avisa nada', async () => {
+      await altaConCosto(false, '')
+      await porPeso()
+      expect(screen.queryByText(AVISO)).not.toBeInTheDocument()
+    })
+  })
+
   it('pasar de pieza a peso vacía el costo por pieza y no guarda hasta escribir el del kilo', async () => {
     await abrirPorPiezaA40()
     await porPeso()
