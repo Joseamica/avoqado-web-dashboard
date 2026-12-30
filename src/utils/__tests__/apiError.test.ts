@@ -65,6 +65,8 @@ describe('el 403 de falta de permiso se dice en palabras, y sólo ése', () => {
     { error: 'Forbidden', message: "Permission 'menu:update' required", required: 'menu:update', userRole: 'CASHIER' },
     { error: 'Forbidden', message: 'One of these permissions required: a, b', required: ['a', 'b'], userRole: 'CASHIER' },
     { error: 'Forbidden', message: 'No access to this venue' }, // le quitaron la sucursal con el panel abierto
+    { message: "Your role 'ADMIN' does not have access to this feature", code: 'ROLE_NOT_ALLOWED' }, // marca blanca (hz:3558a552:D4)
+    { message: "Feature 'AVOQADO_MENU' is not enabled", code: 'FEATURE_NOT_ENABLED' },
   ])('checkPermission: %o', data => {
     for (const leer of [textoDelServidor, apiErrorDescription, mensajeDelServidor4xx]) expect(leer(con403(data))).toBe(SIN_PERMISO)
   })

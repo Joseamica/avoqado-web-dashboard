@@ -79,11 +79,12 @@ function generateSpots(rows: number, cols: number): LayoutSpot[] {
  * Las reservas guardan el `id` (`Reservation.spotIds`): antes, el id era el número y al apagar una casilla se renumeraban,
  * así que el «lugar 5» de una clienta pasaba a señalar otra máquina. Ahora la clienta conserva SU casilla (aunque su
  * número a la vista se recorra) y una casilla apagada guarda su id por si se vuelve a prender.
- * Una casilla que nunca tuvo id real (las `disabled-…` de los mapas viejos, o una nueva al agrandar) recibe `r{fila}c{col}`:
+ * Una casilla que nunca tuvo id real (las `disabled-…` de los mapas viejos al prenderse, o una nueva al agrandar) recibe `r{fila}c{col}`:
  * los ids sólo se crean en su posición y las posiciones no se mueven, así que nunca chocan con los numéricos de antes.
  */
-function idEstable(spot: Pick<LayoutSpot, 'id' | 'row' | 'col'> | undefined, row: number, col: number): string {
-  return spot && spot.id && !spot.id.startsWith('disabled-') ? spot.id : `r${row}c${col}`
+function idEstable(spot: LayoutSpot | undefined, row: number, col: number): string {
+  // Apagada conserva hasta su `disabled-…`: cambiarlo era un cambio que nadie hizo, y «Guardar» mandaba el mapa entero.
+  return spot?.id && !(spot.enabled && spot.id.startsWith('disabled-')) ? spot.id : `r${row}c${col}`
 }
 
 function renumberSpots(spots: LayoutSpot[]): LayoutSpot[] {

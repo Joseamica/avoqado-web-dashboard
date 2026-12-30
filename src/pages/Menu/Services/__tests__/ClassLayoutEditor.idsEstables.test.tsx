@@ -93,6 +93,15 @@ describe('Mapa de lugares: lo que se quita y vuelve', () => {
     expect(mapa).toEqual(antes)
   })
 
+  it('🔴 un mapa viejo con lugares apagados («disabled-…») también queda idéntico: si no, viajaba entero y pisaba el de otra persona (Codex r1 #1)', () => {
+    const viejo = dado()
+    viejo.spots[8] = { ...viejo.spots[8], id: 'disabled-2-2', label: '', enabled: false }
+    const c = abrir(viejo)
+    tamaño(c, 0)
+    tamaño(c, 1)
+    expect(mapa).toEqual(viejo)
+  })
+
   it('una clase que no tenía mapa empieza con el de 4 × 6', () => {
     abrir(null)
     prenderOApagar()
