@@ -1,10 +1,11 @@
+import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import i18next from 'i18next'
 import { MemoryRouter } from 'react-router-dom'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useIsrProvisional } from '@/hooks/useIsr'
-import type { IsrProvisionalResponse } from '@/services/fiscal/isr.service'
+import { isrKeys, type IsrProvisionalResponse } from '@/services/fiscal/isr.service'
 import Isr from './Isr'
 import en from '@/locales/en/reports.json'
 import es from '@/locales/es/reports.json'
@@ -72,11 +73,13 @@ vi.mock('@/hooks/useFiscalLoss', () => ({
 }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => {} }) }))
 
+const cliente = new QueryClient()
 const pantalla = () =>
   render(
     <MemoryRouter>
       <Isr />
     </MemoryRouter>,
+    { wrapper: ({ children }) => <QueryClientProvider client={cliente}>{children}</QueryClientProvider> },
   )
 
 describe('Isr · los dos errores del reporte (fallo 2 de la ronda 7; Codex r6 R6-2)', () => {
@@ -286,7 +289,7 @@ describe('Isr · sociedad en régimen general (D18b)', () => {
     conRespuesta({ isError: false, error: null, data: SOCIEDAD })
     const vista = pantalla()
     aGeneral()
-    fireEvent.change(screen.getByLabelText('isr.coeficiente.coefLabel'), { target: { value: '0.15' } })
+    fireEvent.input(screen.getByLabelText('isr.coeficiente.coefLabel'), { target: { value: '0.15' } })
     estado.coef = { ...COEF_VACIO, period: '2026-07', coeficiente: 0.1, desde: '2026-01', ptuPagadaCents: 800_000 }
     redibujar(vista)
     expect((screen.getByLabelText('isr.coeficiente.ptuLabel') as HTMLInputElement).value).toBe('8000')
@@ -294,11 +297,24 @@ describe('Isr · sociedad en régimen general (D18b)', () => {
     expect(estado.guardados).toEqual([{ period: expect.any(String), coeficiente: 0.15 }]) // sin PTU: el SERVIDOR conserva la vigente
   })
 
+  it('🔴 cambiar de mes y regresar deja UNA tarjeta de retención, y es la del mes que se ve (hz:45f9fb9c:D2, Codex r10 #1)', () => {
+    const consola = vi.spyOn(console, 'error').mockImplementation(() => {})
+    conRespuesta({ isError: false, error: null, data: SOCIEDAD })
+    pantalla()
+    aGeneral()
+    const mes = screen.getByLabelText('trialBalance.period')
+    for (const value of ['2026-12', '2026-11', '2026-12']) fireEvent.change(mes, { target: { value } })
+    expect(screen.getAllByText('isr.retencion.title')).toHaveLength(1)
+    expect(screen.getAllByText('isr.coeficiente.title')).toHaveLength(1)
+    expect(consola.mock.calls.filter(([m]) => /same key/.test(String(m)))).toEqual([])
+    consola.mockRestore()
+  })
+
   it('🔴 doble clic en «Guardar»: sale UN solo envío aunque `isPending` llegue tarde (full-testing D18b, F2)', () => {
     conRespuesta({ isError: false, error: null, data: SOCIEDAD })
     pantalla()
     aGeneral()
-    fireEvent.change(screen.getByLabelText('isr.coeficiente.coefLabel'), { target: { value: '0.15' } })
+    fireEvent.input(screen.getByLabelText('isr.coeficiente.coefLabel'), { target: { value: '0.15' } })
     guardar()
     guardar() // el segundo clic llega antes de que el botón se apague
     expect(estado.guardados).toHaveLength(1)
@@ -312,7 +328,7 @@ describe('Isr · sociedad en régimen general (D18b)', () => {
     conRespuesta({ isError: false, error: null, data: SOCIEDAD })
     pantalla()
     aGeneral()
-    fireEvent.change(screen.getByLabelText('isr.coeficiente.coefLabel'), { target: { value: '0.2' } })
+    fireEvent.input(screen.getByLabelText('isr.coeficiente.coefLabel'), { target: { value: '0.2' } })
     fireEvent.click(screen.getByRole('button', { name: /isr\.coeficiente\.sav/ })) // «Guardar…» o «Guardando…»
     expect(estado.guardados).toHaveLength(0)
     expect(screen.getByRole('button', { name: 'isr.coeficiente.saving' })).toBeDisabled()
@@ -323,7 +339,7 @@ describe('Isr · sociedad en régimen general (D18b)', () => {
     conRespuesta({ isError: false, error: null, data: SOCIEDAD })
     pantalla()
     aGeneral()
-    fireEvent.change(screen.getByLabelText('isr.coeficiente.ptuLabel'), { target: { value: '-0.004' } })
+    fireEvent.input(screen.getByLabelText('isr.coeficiente.ptuLabel'), { target: { value: '-0.004' } })
     expect(screen.getByText('isr.coeficiente.ptuInvalida')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /isr\.coeficiente\.save/ })).toBeDisabled()
   })
@@ -370,7 +386,7 @@ describe('Isr · sociedad en régimen general (D18b)', () => {
     aGeneral()
     const campo = screen.getByLabelText('isr.coeficiente.coefLabel') as HTMLInputElement
     expect(campo.value).toBe('0.1')
-    fireEvent.change(campo, { target: { value: '0.15' } })
+    fireEvent.input(campo, { target: { value: '0.15' } })
     // Otro contador guardó 0.2 desde julio y llega la recarga.
     estado.coef = { ...COEF_VACIO, period: '2026-07', coeficiente: 0.2, desde: '2026-07', capturadoEnEsteMes: true }
     vista.rerender(
@@ -484,5 +500,17 @@ describe('Isr · sociedad en régimen general (D18b)', () => {
     expect(screen.getByText('isr.deduccionesAcum')).toBeInTheDocument()
     expect(screen.queryByText('isr.costoVentasAcum')).not.toBeInTheDocument()
     expect(screen.queryByText('isr.costoVentasHint')).not.toBeInTheDocument()
+  })
+
+  it('🔴 si se guardó una retención y el ISR todavía es el de antes, dice «Actualizando…»', async () => {
+    conRespuesta({ isError: false, error: null, data: SOCIEDAD })
+    const queryKey = isrKeys.byPeriod('v1', '2026-12', 'RESICO')
+    cliente.setQueryData(queryKey, {})
+    const soltar = new QueryObserver(cliente, { queryKey, queryFn: () => new Promise(() => {}), staleTime: Infinity }).subscribe(() => {})
+    pantalla()
+    expect(screen.queryByText('updating')).not.toBeInTheDocument()
+    act(() => void cliente.invalidateQueries({ queryKey }))
+    expect(await screen.findByText('updating', {}, { timeout: 2000 })).toBeInTheDocument()
+    soltar()
   })
 })

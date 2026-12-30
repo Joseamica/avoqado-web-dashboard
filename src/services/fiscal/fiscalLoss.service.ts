@@ -20,7 +20,8 @@ export async function getFiscalLoss(venueId: string): Promise<FiscalLossResponse
   return res.data
 }
 
-export async function setFiscalLoss(venueId: string, input: { pendingCents: number; note?: string | null }): Promise<FiscalLossResponse> {
+/** Lo que no se manda, el SERVIDOR lo conserva. */
+export async function setFiscalLoss(venueId: string, input: { pendingCents?: number; note?: string | null }): Promise<FiscalLossResponse> {
   const res = await api.put<FiscalLossResponse>(`/api/v1/dashboard/venues/${venueId}/accounting/fiscal-loss`, input)
   return res.data
 }
