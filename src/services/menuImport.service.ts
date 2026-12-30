@@ -541,7 +541,7 @@ const modificadoresDelGrupo = (grupo: string) =>
     .slice(1)
     .filter(mod => mod.trim() !== '')
     .map(entero => {
-      const [, conPrecio, veces] = entero.match(/^(.*:[^:]*):\s*x([1-9]\d?)\s*$/) ?? []
+      const [, conPrecio, veces] = entero.match(/^(.*:[^:]*):\s*x([1-9]\d?)\s*$/s) ?? []
       const mod = conPrecio ?? entero
       const tope = veces ? Number(veces) : null
       const corte = mod.lastIndexOf(':')
@@ -775,7 +775,7 @@ export async function exportCurrentMenu(
         const modifierGroupsStr = grupos
           .map(
             (g: any) =>
-              `${enElArchivo(g.name)}:${g.required ? 'required' : 'optional'}:${g.allowMultiple}:${g.minSelections}:${g.maxSelections || ''}${g.allowRepeat ? ':repeat' : ''}`,
+              `${enElArchivo(g.name)}:${g.required ? 'required' : 'optional'}:${g.allowMultiple}:${g.minSelections}:${g.maxSelections ?? ''}${g.allowRepeat ? ':repeat' : ''}`,
           )
           .join('|')
         // Format: "Size>Small:0.00>Medium:2.00|Toppings>Cheese:1.50>Bacon:2.00"; «:x2» tras el precio si se repite hasta 2 veces

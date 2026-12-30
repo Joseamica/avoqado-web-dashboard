@@ -177,6 +177,14 @@ describe('exportar', () => {
       },
     ])
   })
+  it('🔴 un máximo de 0 no se vuelve «sin máximo», y un nombre con salto de línea no pierde su tope (Codex r1 #4 y #5)', async () => {
+    const reglas = { allowMultiple: true, maxSelections: 0, allowRepeat: true }
+    const fila = await exportar({ name: 'Extras', ...reglas, modifiers: [{ name: 'Mango\npicante', price: 5, maxQuantity: 2 }] })
+    expect(errores(fila)).toEqual([])
+    expect(transformCSVData(leer([fila]))[0].products[0].modifierGroups).toMatchObject([
+      { maxSelections: 0, modifiers: [{ name: 'Mango\npicante', price: 5, maxQuantity: 2 }] },
+    ])
+  })
 })
 
 it('🔴 un tope en un grupo que no se puede repetir, o fuera de 1 a 99, se dice en vez de ignorarse (hz:e8fc64b1:D9)', () => {
