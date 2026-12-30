@@ -449,6 +449,7 @@ describe('Ficha · mandar', () => {
 
   it.each([
     ['Mandar otra vez', MANDADA, `Hola Ana, aquí está tu cotización E-0142: ${LIGA}`],
+    ['Mandar otra vez', CON_CAMBIO, `Hola Ana, aquí está el cambio de tu encargo E-0142 para que lo revises: ${LIGA}`],
     ['Mandar liga', APROBADA, `Hola Ana, aquí puedes ver tu encargo E-0142: ${LIGA}`],
     [
       'Avisar que está listo',
@@ -460,6 +461,15 @@ describe('Ficha · mandar', () => {
     tocar(nombre)
     expect(mensajeDe((await ventanaDeMandar()).getByRole('link', { name: 'Abrir WhatsApp' })).searchParams.get('text')).toBe(mensaje)
     for (const [cual, fn] of Object.entries(srv)) if (!cual.startsWith('get')) expect(fn, cual).not.toHaveBeenCalled()
+  })
+
+  it('un cambio a lo aprobado, recién mandado: el mensaje dice que es un cambio', async () => {
+    await abrir({ ...APROBADA, draft: cotizacion(2) })
+    tocar('Mandar el cambio')
+    const enlace = (await ventanaDeMandar()).getByRole('link', { name: 'Abrir WhatsApp' })
+    expect(mensajeDe(enlace).searchParams.get('text')).toBe(
+      `Hola Ana, aquí está el cambio de tu encargo E-0142 para que lo revises: ${LIGA}`,
+    )
   })
 
   it.each([

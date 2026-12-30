@@ -112,10 +112,10 @@ describe('accionesDe · las situaciones', () => {
       expect(accionesDe(ficha, p => p !== 'work-orders:manage')).toEqual([])
   })
 
-  it('qué mensaje lleva la liga: la cotización por aprobar, el encargo aprobado o el aviso de que está listo', () => {
+  it('qué mensaje lleva la liga: la cotización por aprobar, el cambio a lo aprobado, el encargo aprobado o el aviso de que está listo', () => {
     const lista = [{ id: 'i1', title: 'Mesa', stageId: null, ready: true }]
     expect(de(encargo(0, 1, 0), 'share')?.mensaje).toBe('quote')
-    expect(de(encargo(1, 2, 0), 'share')?.mensaje).toBe('quote')
+    expect(de(encargo(1, 2, 0), 'share')?.mensaje).toBe('change')
     expect(de(encargo(1, 0, 0), 'share')?.mensaje).toBe('order')
     expect(de(encargo(1, 0, 0, { items: lista }), 'share')?.mensaje).toBe('ready')
   })

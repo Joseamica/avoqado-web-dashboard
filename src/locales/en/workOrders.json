@@ -405,6 +405,7 @@
       "copyFailed": "It couldn't be copied for you. Here it is, already selected:",
       "message": {
         "quote": "Hi {{name}}, here is your quote {{folio}}: {{link}}",
+        "change": "Hi {{name}}, here is the change to your order {{folio}} for you to review: {{link}}",
         "order": "Hi {{name}}, you can see your order {{folio}} here: {{link}}",
         "ready": "Hi {{name}}, your order {{folio}} is ready. You can see it here: {{link}}"
       }

@@ -29,7 +29,7 @@ import {
 } from '@/services/workOrder.service'
 import type { AjustesVista, FichaVista } from '@/types/workOrder'
 import { useVenueDateTime } from '@/utils/datetime'
-import { accionesDe, estadoDe, pasoDe, type Accion, type Mensaje } from './acciones'
+import { accionesDe, estadoDe, mensajeDe, pasoDe, type Accion } from './acciones'
 import { PaginaNoDisponible } from './components/PaginaNoDisponible'
 import { CotizadorModal } from './cotizador/CotizadorModal'
 import { CancelarDialog } from './ficha/CancelarDialog'
@@ -168,10 +168,7 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
       </div>
     )
 
-  const abrirMandar = (de: FichaVista) => {
-    const mensaje: Mensaje = de.pending ? 'quote' : 'order'
-    abrir({ tipo: 'share', texto: 'sendAgain', mensaje }, de)
-  }
+  const abrirMandar = (de: FichaVista) => abrir({ tipo: 'share', texto: 'sendAgain', mensaje: mensajeDe(de) }, de)
   const cerrar = () => setAbierta(false)
 
   /**

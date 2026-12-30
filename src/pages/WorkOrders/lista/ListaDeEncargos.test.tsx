@@ -142,6 +142,8 @@ describe('Lista · lo que se lee', () => {
     expect(conCambio).toHaveTextContent(/Aprobado, con un cambio pendiente/) // la misma palabra que en su ficha
     expect(listo).toHaveTextContent(/10 ene.*Hoy.*Listo/) // se entrega hoy, aunque ya esté listo
     expect(cotizado).toHaveTextContent(/sin fecha.*Cotizado/)
+    // Sola en su celda empieza con mayúscula; en el celular va después de «Entrega: ».
+    expect(within(cotizado).getByText('sin fecha')).toHaveClass('inline-block', 'md:first-letter:uppercase')
     fireEvent.click(within(tarde).getByRole('link', { name: 'E-0009' }))
     expect(router.state.location.pathname).toBe('/venues/demo/work-orders/e9')
   })

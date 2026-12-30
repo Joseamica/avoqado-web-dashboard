@@ -405,6 +405,7 @@
       "copyFailed": "No se pudo copiar sola. Aquí está, ya seleccionada:",
       "message": {
         "quote": "Hola {{name}}, aquí está tu cotización {{folio}}: {{link}}",
+        "change": "Hola {{name}}, aquí está el cambio de tu encargo {{folio}} para que lo revises: {{link}}",
         "order": "Hola {{name}}, aquí puedes ver tu encargo {{folio}}: {{link}}",
         "ready": "Hola {{name}}, tu encargo {{folio}} ya está listo. Aquí lo puedes ver: {{link}}"
       }

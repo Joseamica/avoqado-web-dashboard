@@ -16,7 +16,8 @@ export function EntregaDelEncargo({
   return (
     <p className={cn('text-sm', de.when === 'late' && 'text-destructive', className)}>
       <span className="md:sr-only">{t('list.columns.delivery')}: </span>
-      {entrega(de)}
+      {/* «Sin fecha» si va sola; en el celular sigue a «Entrega: ». */}
+      <span className="inline-block md:first-letter:uppercase">{entrega(de)}</span>
       {de.when && <span className="font-medium"> · {t(`list.when.${de.when}`)}</span>}
     </p>
   )

@@ -7,8 +7,10 @@
 import type { TFunction } from 'i18next'
 import type { CotizacionVista, FichaVista } from '@/types/workOrder'
 
-/** El mensaje que acompaña a la liga: una cotización por aprobar, el encargo ya aprobado o el aviso de que está listo. */
-export type Mensaje = 'quote' | 'order' | 'ready'
+/** El mensaje que acompaña a la liga: una cotización por aprobar, un cambio a lo ya aprobado, el encargo aprobado o el aviso de que está listo. */
+export type Mensaje = 'quote' | 'change' | 'order' | 'ready'
+export const mensajeDe = ({ agreed, pending }: Pick<FichaVista, 'agreed' | 'pending'>): Mensaje =>
+  pending ? (agreed ? 'change' : 'quote') : 'order'
 
 /** `texto`: su llave en `detail.actions`. */
 export type Accion =
@@ -32,7 +34,7 @@ export function accionesDe(ficha: FichaVista, puede: (permiso: string) => boolea
   if (pending?.expired || draft?.expired) acciones.push({ tipo: 'renew', texto: 'renew' })
   if (draft && !draft.expired)
     acciones.push({ tipo: 'send', texto: pending ? 'sendNew' : agreed ? 'sendChange' : 'sendQuote', version: draft.number })
-  else if (!draft && pending && !pending.expired) acciones.push({ tipo: 'share', texto: 'sendAgain', mensaje: 'quote' })
+  else if (!draft && pending && !pending.expired) acciones.push({ tipo: 'share', texto: 'sendAgain', mensaje: mensajeDe(ficha) })
   else if (!porAprobar) {
     const listo = ficha.items.length > 0 && ficha.items.every(p => p.ready)
     acciones.push({ tipo: 'share', ...(listo ? { texto: 'notifyReady', mensaje: 'ready' } : { texto: 'sendLink', mensaje: 'order' }) })
