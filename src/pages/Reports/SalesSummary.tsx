@@ -1166,9 +1166,6 @@ export default function SalesSummary() {
     retry: reintentarSalvoSinPermiso, // D3: un 403 (cajero por liga directa) avisa «sin permiso» de inmediato
   })
   const { data: apiResponse } = salesQuery
-  // Vista de movimientos (D9.1): con un método elegido, o con un comercio en un servidor que ya lo trata igual (`filtered`), las
-  // métricas de orden vienen en null y sus renglones no se pintan. `isFiltered` sigue mandando en lo demás (repartos, estado de cuenta).
-  const sinMetricasDeOrden = isFiltered || apiResponse?.filtered === true
 
   // Carril F2: la comparación que se pinta. Sólo si es la de la opción elegida (un SERVIDOR viejo ignora `compareTo` y no la manda).
   const comparacionPedida = hasAccess && compararCon !== 'none'
@@ -1785,9 +1782,9 @@ export default function SalesSummary() {
                               {t(`salesSummary.controls.metrics.options.${metric.key}`)}
                             </p>
                             <p className="text-xs text-muted-foreground leading-relaxed">
-                              {/* Con filtro de pago o de comercio «Reembolsos» sí trae la propina: el mismo texto que la ayuda de su renglón. */}
+                              {/* Con forma de pago o comercio «Reembolsos» sí trae la propina. Por el filtro pedido: vale también mientras carga. */}
                               {t(
-                                sinMetricasDeOrden && metric.key === 'refunds'
+                                (isFiltered || !!apiFilters.merchantAccountId) && metric.key === 'refunds'
                                   ? 'salesSummary.tooltips.refundsMovements'
                                   : `salesSummary.controls.metrics.options.${metric.key}Desc`,
                               )}
@@ -2131,6 +2128,9 @@ export default function SalesSummary() {
   // La barra, la dona y la tabla de arriba: UN arreglo (antes se repetía tres veces). El saldo de tarjeta sale sólo si hubo.
   // Sin nada que repartir, o con un método en negativo (una devolución del día, Codex r1 #1), no se pintan: serían «0 %» o
   // porcentajes imposibles. El total, su conteo y «Métodos de pago» siguen.
+  // Vista de movimientos (D9.1): con un método elegido, o con un comercio en un servidor que ya lo trata igual (`filtered`), las
+  // métricas de orden vienen en null y sus renglones no se pintan. `isFiltered` sigue mandando en lo demás (repartos, estado de cuenta).
+  const sinMetricasDeOrden = isFiltered || apiResponse?.filtered === true
   const mostrarVentasNetas = !sinMetricasDeOrden && selectedMetrics.includes('netSales')
   const cobradoConFiltro = sinMetricasDeOrden && data.summary.chargedAmount !== null
   const mostrarSinCobrar =
