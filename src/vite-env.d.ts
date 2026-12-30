@@ -2,6 +2,7 @@
 
 // `scripts/textos-por-idioma.ts`
 declare module 'virtual:textos/*' {
-  const textos: Record<string, Record<string, unknown>>
-  export default textos
+  type Espacios = Record<string, Record<string, unknown>>
+  const archivo: { textos: Espacios; respaldo: Espacios }
+  export default archivo
 }

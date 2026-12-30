@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
+import '@/i18n'
 import { LoadingScreen, LoadingScreenProvider, Spinner } from './spinner'
 
 describe('Avoqado loading components', () => {
@@ -12,6 +13,13 @@ describe('Avoqado loading components', () => {
       'd',
       expect.stringContaining('M 595 641'),
     )
+  })
+
+  it('sólo una carga ofrece volver a cargar; mientras se guarda algo, no', () => {
+    const { rerender } = render(<LoadingScreen message="Cargando" reloadable />)
+    expect(screen.getByRole('button', { name: 'Volver a cargar', hidden: true })).toBeInTheDocument()
+    rerender(<LoadingScreen message="Creando tu negocio" />)
+    expect(screen.queryByRole('button', { hidden: true })).not.toBeInTheDocument()
   })
 
   it('generates a unique SVG mask for every loader instance', () => {

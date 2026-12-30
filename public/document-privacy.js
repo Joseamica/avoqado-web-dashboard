@@ -1,6 +1,6 @@
 ;(function () {
-  // Boleto del alta con código (/auth/entrar#boleto=...): credencial de un solo uso. Este es el primer
-  // script del <head>, ANTES de gtag/oaiq/PostHog, que leen la URL. Lo guarda y lo borra de ella.
+  // Boleto del alta con código (/auth/entrar#boleto=...): credencial de un solo uso. Es el primer
+  // script de `index.html` que lee la dirección, ANTES de gtag/oaiq/PostHog, que leen la URL. Lo guarda y lo borra de ella.
   // Espejo de src/lib/boleto-de-alta-capture.ts (que lo recoge de aquí).
   if (window.location.pathname === '/auth/entrar') {
     var m = /(?:^#|&)boleto=([^&]+)/.exec(window.location.hash)

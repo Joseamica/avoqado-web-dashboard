@@ -10,6 +10,7 @@ import React, {
 import { cn } from '@/lib/utils'
 import { VariantProps, cva } from 'class-variance-authority'
 import { AvoqadoLoader } from '@/components/avoqado-loader'
+import { useTranslation } from 'react-i18next'
 
 const spinnerVariants = cva('flex-col items-center justify-center gap-3', {
   variants: {
@@ -41,9 +42,14 @@ interface SpinnerContentProps extends VariantProps<typeof spinnerVariants>, Vari
   children?: React.ReactNode
 }
 
-interface LoadingScreenRequest {
-  id: string
+interface LoadingScreenProps {
   message?: React.ReactNode
+  /** Sólo si es una carga: a los 15 s dice que tarda y ofrece volver a cargar. Nunca si se está guardando algo. */
+  reloadable?: boolean
+}
+
+interface LoadingScreenRequest extends LoadingScreenProps {
+  id: string
 }
 
 interface LoadingScreenRegistry {
@@ -62,7 +68,8 @@ export function Spinner({ size, show, children, className }: SpinnerContentProps
   )
 }
 
-function LoadingScreenViewport({ message }: { message?: React.ReactNode }) {
+function LoadingScreenViewport({ message, reloadable }: LoadingScreenProps) {
+  const { t } = useTranslation('common')
   return (
     <div
       className="fixed inset-0 z-[100] flex flex-col items-center justify-center loading-screen bg-background"
@@ -71,6 +78,16 @@ function LoadingScreenViewport({ message }: { message?: React.ReactNode }) {
       <Spinner size="large" className="spinner">
         {message}
       </Spinner>
+      {reloadable ? (
+        // La animación `arranque-tarda` es la de `index.html`: la misma espera, ya con el panel abierto.
+        <p className="invisible absolute top-[calc(50%+72px)] px-6 text-center text-sm font-medium text-muted-foreground [animation:arranque-tarda_0s_15s_forwards]">
+          {t('errors.takingLong')}
+          <br />
+          <button type="button" className="p-2 underline cursor-pointer" onClick={() => window.location.reload()}>
+            {t('errors.reloadPage')}
+          </button>
+        </p>
+      ) : null}
     </div>
   )
 }
@@ -99,23 +116,23 @@ export function LoadingScreenProvider({ children }: { children: React.ReactNode 
   return (
     <LoadingScreenContext.Provider value={registry}>
       {children}
-      {activeRequest ? <LoadingScreenViewport message={activeRequest.message} /> : null}
+      {activeRequest ? <LoadingScreenViewport message={activeRequest.message} reloadable={activeRequest.reloadable} /> : null}
     </LoadingScreenContext.Provider>
   )
 }
 
-export function LoadingScreen({ message }: { message?: React.ReactNode }) {
+export function LoadingScreen({ message, reloadable }: LoadingScreenProps) {
   const registry = useContext(LoadingScreenContext)
   const requestId = useId()
 
   useLayoutEffect(() => {
     if (!registry) return
 
-    registry.register({ id: requestId, message })
+    registry.register({ id: requestId, message, reloadable })
     return () => registry.unregister(requestId)
-  }, [message, registry, requestId])
+  }, [message, reloadable, registry, requestId])
 
   // Standalone rendering keeps component tests, isolated routes and previews
   // useful even when they are not wrapped in the application root provider.
-  return registry ? null : <LoadingScreenViewport message={message} />
+  return registry ? null : <LoadingScreenViewport message={message} reloadable={reloadable} />
 }

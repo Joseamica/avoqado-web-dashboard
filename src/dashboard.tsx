@@ -349,7 +349,7 @@ function DashboardContent() {
 
   // Si está cargando el venue, mostrar estado de carga
   if (isLoading) {
-    return <LoadingScreen message={t('dashboardShell.loadingVenue')} />
+    return <LoadingScreen message={t('dashboardShell.loadingVenue')} reloadable />
   }
 
   // Verificar si el venue está suspendido/cerrado (bloquear acceso completo)

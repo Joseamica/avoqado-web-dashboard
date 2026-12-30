@@ -6,14 +6,20 @@ type Textos = { [llave: string]: unknown }
 const CARPETA = path.resolve(__dirname, '../src/locales')
 const esGrupo = (valor: unknown): valor is Textos => !!valor && typeof valor === 'object' && !Array.isArray(valor)
 
-/** Los textos de `propio`, y los de `respaldo` donde falten. */
-function conRespaldo(propio: Textos, respaldo: Textos): Textos {
-  const todo = { ...propio }
-  for (const [llave, valor] of Object.entries(respaldo)) {
-    if (todo[llave] == null) todo[llave] = valor
-    else if (esGrupo(todo[llave]) && esGrupo(valor)) todo[llave] = conRespaldo(todo[llave], valor)
+/**
+ * Lo del inglés que hace falta con `propio`: lo que ahí no está, y todos los plurales, porque cada idioma escoge el suyo (un millón exacto es `_many`
+ * en español, que nadie escribió, y sale del inglés).
+ */
+function respaldoDe(propio: Textos, ingles: Textos): Textos {
+  const falta: Textos = {}
+  for (const [llave, valor] of Object.entries(ingles)) {
+    const mio = propio[llave]
+    if (esGrupo(valor) && esGrupo(mio)) {
+      const adentro = respaldoDe(mio, valor)
+      if (Object.keys(adentro).length) falta[llave] = adentro
+    } else if (mio == null || esGrupo(valor) || /_(zero|one|two|few|many|other)$/.test(llave)) falta[llave] = valor
   }
-  return todo
+  return falta
 }
 
 const leer = (idioma: string): Textos =>
@@ -28,8 +34,8 @@ const leer = (idioma: string): Textos =>
   )
 
 /**
- * `virtual:textos/es` es UN archivo con todos los `src/locales/es/*.json` (uno nuevo entra solo). Lo que falta en ese idioma ya viene en inglés,
- * que es lo que pintaba `fallbackLng`: así la persona baja su idioma y no los tres (hz:18da2479:D1).
+ * `virtual:textos/es` es UN archivo con todos los `src/locales/es/*.json` (uno nuevo entra solo) y, aparte, el inglés que les falta: i18next lo guarda
+ * como inglés, igual que cuando bajaban los tres idiomas (hz:18da2479:D1). El francés lleva el inglés completo: `usePlanOffer` se lo pide.
  */
 export const textosPorIdioma = (): Plugin => ({
   name: 'textos-por-idioma',
@@ -40,6 +46,8 @@ export const textosPorIdioma = (): Plugin => ({
     for (const carpeta of new Set([idioma, 'en']))
       for (const archivo of fs.readdirSync(path.join(CARPETA, carpeta))) this.addWatchFile(path.join(CARPETA, carpeta, archivo))
     // `JSON.parse` de una cadena se lee más rápido que el mismo objeto escrito en JavaScript.
-    return `export default JSON.parse(${JSON.stringify(JSON.stringify(conRespaldo(leer(idioma), leer('en'))))})`
+    const textos = leer(idioma)
+    const respaldo = idioma === 'en' ? {} : idioma === 'fr' ? leer('en') : respaldoDe(textos, leer('en'))
+    return `export default JSON.parse(${JSON.stringify(JSON.stringify({ textos, respaldo }))})`
   },
 })

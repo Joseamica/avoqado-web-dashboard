@@ -11,7 +11,7 @@ const RUTA = '/auth/entrar'
 // Respaldo si el sessionStorage está bloqueado (navegación privada, políticas).
 let enMemoria: string | null = null
 
-// /document-privacy.js (primer script del <head>) ya lo limpia antes de gtag/PostHog y deja este respaldo.
+// /document-privacy.js (corre antes que cualquier otro que lea la dirección) ya lo limpia antes de gtag/PostHog y deja este respaldo.
 declare global {
   interface Window {
     __avqBoletoAlta?: string

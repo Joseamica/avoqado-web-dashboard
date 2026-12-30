@@ -35,6 +35,7 @@ it('mientras bajan los textos el botón espera apagado (hz:18da2479:D1)', async 
 it('si no bajan, lo dice y el botón vuelve a servir', async () => {
   vi.spyOn(i18n, 'changeLanguage').mockRejectedValue(new Error('sin red'))
   await elegirInglés()
-  expect(await screen.findByText('Problema de conexión')).toBeInTheDocument()
+  expect(await screen.findByText('No pudimos cambiar el idioma')).toBeInTheDocument()
+  expect(localStorage.setItem).not.toHaveBeenCalledWith('lang', 'en')
   expect(screen.getByRole('button', { name: 'Español' })).toBeEnabled()
 })

@@ -11,6 +11,7 @@ import './theme.css'
 import { capturarBoletoDeAlta } from './lib/boleto-de-alta-capture'
 import { captureDemoTourParams } from './lib/demo-tour-capture'
 import { capturarLigaDelPlan } from './lib/ligaDelPlan'
+import { bajandoTextos } from './lib/idioma'
 import { reloadForChunkError } from './lib/lazyWithRetry'
 import { initPostHog } from './lib/posthog'
 import { avisarDeGuardados } from './lib/avisosDeGuardado'
@@ -33,8 +34,9 @@ initPostHog()
 
 // Handle Vite preload errors (CSS/JS chunks missing after deploy)
 // Vite emits this event when a dynamic import's preloaded dependency fails to load
+// Si lo que falló son los textos de otro idioma, no: recargar borraría lo que la persona llevaba escrito.
 window.addEventListener('vite:preloadError', () => {
-  reloadForChunkError()
+  if (!bajandoTextos()) reloadForChunkError()
 })
 
 const queryClient = crearQueryClient()

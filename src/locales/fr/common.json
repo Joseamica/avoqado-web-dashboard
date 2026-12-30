@@ -493,6 +493,10 @@
     "retry": "Réessayer"
   },
   "errors": {
+    "languageNotChanged": "Impossible de changer la langue",
+    "languageNotChangedHint": "Vérifiez votre connexion internet et réessayez. Si le problème persiste, rechargez la page.",
+    "takingLong": "Le chargement prend plus de temps que d'habitude. Vérifiez votre connexion internet.",
+    "reloadPage": "Recharger",
     "unauthorized": "Non autorisé",
     "noPermission": "Vous n'avez pas la permission d'effectuer cette action",
     "missingPermission": "Vous n'avez pas la permission de faire ceci. Demandez à la personne qui gère l'établissement.",

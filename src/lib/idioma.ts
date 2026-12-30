@@ -1,6 +1,8 @@
 // Lo mínimo para pedir los textos ANTES de que baje el resto del panel: `main.tsx` lo usa y no debe arrastrar i18next.
 export type Idioma = 'es' | 'en' | 'fr'
-type Textos = Record<string, Record<string, unknown>>
+export type Espacios = Record<string, Record<string, unknown>>
+/** `respaldo`: el inglés de lo que falta en ese idioma. */
+export type Textos = { textos: Espacios; respaldo: Espacios }
 
 const esIdioma = (valor: string): valor is Idioma => valor === 'es' || valor === 'en' || valor === 'fr'
 
@@ -31,5 +33,16 @@ const ARCHIVOS: Record<Idioma, () => Promise<{ default: Textos }>> = {
   fr: () => import('virtual:textos/fr'),
 }
 
+let bajando = 0
+/** Mientras sea cierto, un `vite:preloadError` puede ser de los textos, y ése lo atiende quien los pidió. */
+export const bajandoTextos = () => bajando > 0
+
 /** El archivo de un idioma. El navegador lo baja una sola vez aunque se pida varias. */
-export const bajarTextos = (idioma: Idioma): Promise<Textos> => ARCHIVOS[idioma]().then(archivo => archivo.default)
+export const bajarTextos = async (idioma: Idioma): Promise<Textos> => {
+  bajando++
+  try {
+    return (await ARCHIVOS[idioma]()).default
+  } finally {
+    bajando--
+  }
+}

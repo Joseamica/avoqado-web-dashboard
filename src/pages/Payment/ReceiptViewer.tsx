@@ -74,7 +74,7 @@ export default function ReceiptViewer() {
   // Apply language override for public receipt pages via ?lang=es param
   useEffect(() => {
     if (langParam && ['es', 'en'].includes(langParam) && i18n.language !== langParam) {
-      i18n.changeLanguage(langParam)
+      i18n.changeLanguage(langParam).catch(() => {}) // sin red se queda en el idioma en que abrió
     }
   }, [langParam, i18n])
 
@@ -85,7 +85,7 @@ export default function ReceiptViewer() {
       // Spanish-speaking countries
       const spanishCountries = ['mx', 'mexico', 'méxico', 'es', 'spain', 'españa', 'ar', 'argentina', 'co', 'colombia', 'cl', 'chile', 'pe', 'peru', 'perú']
       if (spanishCountries.some(c => country.includes(c)) && i18n.language !== 'es') {
-        i18n.changeLanguage('es')
+        i18n.changeLanguage('es').catch(() => {})
       }
     }
   }, [langParam, isPublicView, receipt?.dataSnapshot?.venue?.country, i18n])

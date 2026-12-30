@@ -49,13 +49,15 @@ const LanguageSwitcher: React.FC = () => {
   ]
 
   const changeLang = async (lng: SupportedLanguage) => {
-    // Antes de bajar los textos: si el panel se recarga porque hay versión nueva, abre en el idioma que pidió.
-    localStorage.setItem('lang', lng)
     setCambiando(true)
     try {
       await i18n.changeLanguage(lng)
     } catch {
-      toast({ title: t('common:errors.connectionIssue'), description: t('common:errors.checkConnection'), variant: 'destructive' })
+      toast({
+        title: t('common:errors.languageNotChanged'),
+        description: t('common:errors.languageNotChangedHint'),
+        variant: 'destructive',
+      })
     } finally {
       setCambiando(false)
     }

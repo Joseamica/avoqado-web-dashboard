@@ -2,15 +2,83 @@
 <html lang="es">
   <head>
     <meta charset="UTF-8" />
-    <script src="/document-privacy.js"></script>
     <link rel="icon" id="favicon" type="image/svg+xml" href="/favicon.svg?v=3" />
     <link rel="icon" href="/favicon.ico?v=3" sizes="32x32" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=3" />
     <link rel="manifest" href="/site.webmanifest" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title id="page-title">Avoqado | Dashboard</title>
-    <!-- App init (theme/env) moved to external script for CSP compliance -->
-    <script src="/app-init.js"></script>
+    <!-- Geist (variable) + Geist Mono for Sidebar; Inter (variable) for content -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <!-- `media="print"` hasta que baja: una hoja de estilos normal deja la pantalla en blanco mientras Google contesta (hz:18da2479:D1). -->
+    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@100..900&family=Geist+Mono:wght@100..900&family=Inter:wght@100..900&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+    <script>
+      ;(function () {
+        // Theme detection
+        const storageKey = 'vite-ui-theme'
+        const getSystemTheme = () => (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+        const leer = llave => { try { return localStorage.getItem(llave) } catch (e) { return null } }
+        const setting = leer(storageKey) || 'system'
+        const theme = setting === 'system' ? getSystemTheme() : setting
+        if (theme === 'dark') document.documentElement.classList.add('dark')
+
+        // El idioma de la espera inicial; igual que `detectarIdioma` (src/lib/idioma.ts), que manda en cuanto baja el panel.
+        const idioma = new URLSearchParams(window.location.search).get('lang') || leer('lang') || navigator.language || ''
+        document.documentElement.lang = idioma.startsWith('es') ? 'es' : 'en'
+
+        // Environment detection and favicon/title setting
+        const hostname = window.location.hostname
+        const pathname = window.location.pathname
+        const isLocal =
+          hostname === 'localhost' || hostname === '127.0.0.1' || hostname.startsWith('192.168.') || hostname.endsWith('.local')
+        const isStaging = hostname.includes('staging') || hostname.includes('develop')
+        const isSuperadminRoute = pathname.startsWith('/superadmin')
+        const favicon = document.getElementById('favicon')
+        const pageTitle = document.getElementById('page-title')
+        let baseFaviconHref = '/favicon.svg?v=3'
+
+        if (isLocal) {
+          baseFaviconHref = '/favicon-development.svg'
+          pageTitle.textContent = 'Avoqado | Dashboard (DEV)'
+          document.documentElement.setAttribute('data-env', 'development')
+        } else if (isStaging) {
+          baseFaviconHref = '/favicon-staging.svg'
+          pageTitle.textContent = 'Avoqado | Dashboard (STAGING)'
+          document.documentElement.setAttribute('data-env', 'staging')
+        } else {
+          pageTitle.textContent = 'Avoqado | Dashboard'
+          document.documentElement.setAttribute('data-env', 'production')
+        }
+
+        // Production (non-superadmin) shows the crisp vector logo; dev/staging + superadmin keep their badge.
+        favicon.href = (isSuperadminRoute && (isLocal || isStaging)) ? '/favicon-superadmin.svg' : baseFaviconHref
+      })()
+    </script>
+    <!-- Lo que se ve mientras baja el panel. Va aquí adentro, sin depender de ningún otro archivo, y React lo quita al pintar (hz:18da2479:D1). -->
+    <style>
+      .arranque { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; font: 500 14px/1.5 system-ui, sans-serif; background: #fefdfc; color: #52525b; }
+      .dark .arranque { background: #18181b; color: #d4d4d8; }
+      .arranque svg { width: 80px; height: 80px; animation: arranque-late 1.8s ease-in-out infinite; }
+      .arranque p { position: absolute; top: calc(50% + 56px); margin: 0; padding: 0 24px; visibility: hidden; animation: arranque-tarda 0s 15s forwards; }
+      .arranque a { color: inherit; text-decoration: underline; display: inline-block; padding: 8px; }
+      html:lang(en) .arranque [lang='es'], html:not(:lang(en)) .arranque [lang='en'] { display: none; }
+      @keyframes arranque-late { 50% { opacity: 0.45; } }
+      @keyframes arranque-tarda { to { visibility: visible; } }
+      @media (prefers-reduced-motion: reduce) { .arranque svg { animation: none; } }
+    </style>
+  </head>
+  <body>
+    <div id="root">
+      <div class="arranque">
+        <svg viewBox="0 0 800 800" role="img" aria-label="Avoqado"><g transform="translate(0 800) scale(.1 -.1)"><path fill="#7add2c" d="M3955 7773 c-191 -10 -668 -83 -870 -132 -664 -164 -1341 -588 -1748 -1096 -394 -492 -612 -1055 -668 -1730 -16 -190 -6 -566 20 -761 81 -601 278 -1135 596 -1614 181 -272 364 -482 580 -664 240 -204 387 -301 640 -426 321 -158 635 -247 990 -280 143 -13 947 -13 1090 0 166 16 289 38 405 75 183 58 226 56 292 -13 19 -20 114 -152 211 -292 192 -279 249 -348 363 -439 156 -126 278 -164 524 -165 185 -1 215 5 308 62 171 103 294 228 367 373 53 107 70 196 62 329 -7 119 -34 216 -98 349 -58 122 -108 194 -218 316 -140 154 -211 277 -211 367 0 47 24 91 109 197 351 442 566 971 627 1551 19 188 15 558 -10 748 -125 956 -596 1868 -1266 2456 -536 471 -1137 734 -1794 786 -124 10 -168 10 -301 3z m103 -1534 c399 -43 787 -196 1122 -442 120 -88 337 -305 417 -417 260 -366 351 -758 268 -1165 -79 -390 -224 -816 -360 -1055 -215 -380 -423 -526 -850 -598 -238 -41 -984 -79 -1195 -62 -389 31 -671 149 -895 375 -245 245 -385 584 -426 1029 -28 302 12 842 82 1118 138 544 506 946 1031 1127 259 89 536 120 806 90z" /><path fill="#d97452" d="M3882 5326 c-239 -46 -438 -152 -611 -327 -212 -214 -324 -475 -323 -759 0 -283 99 -473 354 -686 174 -145 264 -183 574 -241 180 -34 215 -37 369 -37 146 -1 182 3 254 22 256 69 409 219 481 472 31 108 38 328 16 473 -58 367 -210 696 -409 883 -98 92 -185 142 -312 179 -112 33 -283 42 -393 21z" /></g></svg>
+        <p lang="es">Está tardando más de lo normal. Revisa tu internet.<br /><a href="" onclick="location.reload(); return false">Volver a cargar</a></p>
+        <p lang="en">This is taking longer than usual. Check your internet.<br /><a href="" onclick="location.reload(); return false">Reload</a></p>
+      </div>
+    </div>
+    <!-- Va después del logo: un archivo externo en el <head> deja la pantalla en blanco mientras baja (hz:18da2479:D1).
+         🔴 Y antes que todo lo demás: guarda y borra credenciales de la dirección antes de que gtag, oaiq o PostHog la lean. -->
+    <script src="/document-privacy.js"></script>
     <!-- Google tag (gtag.js) — dual-property setup (keeps product and marketing data apart):
          · G-RHVHM6V578 (GA4 "Avoqado", product property 336228296): ALL dashboard usage.
          · G-F6JCDF9K3P (GA4 "Avoqado Web", marketing property 540042836): NOT configured here —
@@ -60,73 +128,6 @@
         document.head.appendChild(s)
       })()
     </script>
-    <!-- Geist (variable) + Geist Mono for Sidebar; Inter (variable) for content -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin>
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <!-- `media="print"` hasta que baja: una hoja de estilos normal deja la pantalla en blanco mientras Google contesta (hz:18da2479:D1). -->
-    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@100..900&family=Geist+Mono:wght@100..900&family=Inter:wght@100..900&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
-    <script>
-      ;(function () {
-        // Theme detection
-        const storageKey = 'vite-ui-theme'
-        const getSystemTheme = () => (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
-        const setting = localStorage.getItem(storageKey) || 'system'
-        const theme = setting === 'system' ? getSystemTheme() : setting
-        if (theme === 'dark') document.documentElement.classList.add('dark')
-
-        // El idioma de la espera inicial; igual que `detectarIdioma` (src/lib/idioma.ts), que manda en cuanto baja el panel.
-        const idioma = new URLSearchParams(window.location.search).get('lang') || localStorage.getItem('lang') || navigator.language || ''
-        document.documentElement.lang = idioma.startsWith('es') ? 'es' : 'en'
-
-        // Environment detection and favicon/title setting
-        const hostname = window.location.hostname
-        const pathname = window.location.pathname
-        const isLocal =
-          hostname === 'localhost' || hostname === '127.0.0.1' || hostname.startsWith('192.168.') || hostname.endsWith('.local')
-        const isStaging = hostname.includes('staging') || hostname.includes('develop')
-        const isSuperadminRoute = pathname.startsWith('/superadmin')
-        const favicon = document.getElementById('favicon')
-        const pageTitle = document.getElementById('page-title')
-        let baseFaviconHref = '/favicon.svg?v=3'
-
-        if (isLocal) {
-          baseFaviconHref = '/favicon-development.svg'
-          pageTitle.textContent = 'Avoqado | Dashboard (DEV)'
-          document.documentElement.setAttribute('data-env', 'development')
-        } else if (isStaging) {
-          baseFaviconHref = '/favicon-staging.svg'
-          pageTitle.textContent = 'Avoqado | Dashboard (STAGING)'
-          document.documentElement.setAttribute('data-env', 'staging')
-        } else {
-          pageTitle.textContent = 'Avoqado | Dashboard'
-          document.documentElement.setAttribute('data-env', 'production')
-        }
-
-        // Production (non-superadmin) shows the crisp vector logo; dev/staging + superadmin keep their badge.
-        favicon.href = (isSuperadminRoute && (isLocal || isStaging)) ? '/favicon-superadmin.svg' : baseFaviconHref
-      })()
-    </script>
-    <!-- Lo que se ve mientras baja el panel. Va aquí adentro, sin depender de ningún otro archivo, y React lo quita al pintar (hz:18da2479:D1). -->
-    <style>
-      .arranque { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; font: 500 14px/1.5 system-ui, sans-serif; background: #fefdfc; color: #52525b; }
-      .dark .arranque { background: #18181b; color: #d4d4d8; }
-      .arranque svg { width: 80px; height: 80px; animation: arranque-late 1.8s ease-in-out infinite; }
-      .arranque p { position: absolute; top: calc(50% + 56px); margin: 0; padding: 0 24px; visibility: hidden; animation: arranque-tarda 0s 15s forwards; }
-      .arranque a { color: inherit; text-decoration: underline; display: inline-block; padding: 8px; }
-      html:lang(en) .arranque [lang='es'], html:not(:lang(en)) .arranque [lang='en'] { display: none; }
-      @keyframes arranque-late { 50% { opacity: 0.45; } }
-      @keyframes arranque-tarda { to { visibility: visible; } }
-      @media (prefers-reduced-motion: reduce) { .arranque svg { animation: none; } }
-    </style>
-  </head>
-  <body>
-    <div id="root">
-      <div class="arranque">
-        <svg viewBox="0 0 800 800" role="img" aria-label="Avoqado"><g transform="translate(0 800) scale(.1 -.1)"><path fill="#7add2c" d="M3955 7773 c-191 -10 -668 -83 -870 -132 -664 -164 -1341 -588 -1748 -1096 -394 -492 -612 -1055 -668 -1730 -16 -190 -6 -566 20 -761 81 -601 278 -1135 596 -1614 181 -272 364 -482 580 -664 240 -204 387 -301 640 -426 321 -158 635 -247 990 -280 143 -13 947 -13 1090 0 166 16 289 38 405 75 183 58 226 56 292 -13 19 -20 114 -152 211 -292 192 -279 249 -348 363 -439 156 -126 278 -164 524 -165 185 -1 215 5 308 62 171 103 294 228 367 373 53 107 70 196 62 329 -7 119 -34 216 -98 349 -58 122 -108 194 -218 316 -140 154 -211 277 -211 367 0 47 24 91 109 197 351 442 566 971 627 1551 19 188 15 558 -10 748 -125 956 -596 1868 -1266 2456 -536 471 -1137 734 -1794 786 -124 10 -168 10 -301 3z m103 -1534 c399 -43 787 -196 1122 -442 120 -88 337 -305 417 -417 260 -366 351 -758 268 -1165 -79 -390 -224 -816 -360 -1055 -215 -380 -423 -526 -850 -598 -238 -41 -984 -79 -1195 -62 -389 31 -671 149 -895 375 -245 245 -385 584 -426 1029 -28 302 12 842 82 1118 138 544 506 946 1031 1127 259 89 536 120 806 90z" /><path fill="#d97452" d="M3882 5326 c-239 -46 -438 -152 -611 -327 -212 -214 -324 -475 -323 -759 0 -283 99 -473 354 -686 174 -145 264 -183 574 -241 180 -34 215 -37 369 -37 146 -1 182 3 254 22 256 69 409 219 481 472 31 108 38 328 16 473 -58 367 -210 696 -409 883 -98 92 -185 142 -312 179 -112 33 -283 42 -393 21z" /></g></svg>
-        <p lang="es">Está tardando más de lo normal. Revisa tu internet.<br /><a href="">Volver a cargar</a></p>
-        <p lang="en">This is taking longer than usual. Check your internet.<br /><a href="">Reload</a></p>
-      </div>
-    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

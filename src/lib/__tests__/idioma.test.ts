@@ -1,96 +1,179 @@
 // hz:18da2479:D1: el panel bajaba los textos de los tres idiomas y todo el superadmin antes de pintar nada (2 MB: 12 s en blanco a 1.6 Mbps).
 import { readdirSync, readFileSync } from 'node:fs'
+import i18next, { createInstance, type i18n as I18n } from 'i18next'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const pendientes: Array<() => void> = []
-let falla = false
+const pedidos: Array<{ idioma: string; llega: () => void; falla: () => void }> = []
+let detectado = 'es'
 vi.mock('@/lib/idioma', () => ({
-  detectarIdioma: () => 'es',
+  detectarIdioma: () => detectado,
   bajarTextos: (idioma: string) =>
-    new Promise((resolve, reject) => {
-      const listo = () =>
-        falla ? reject(new Error('Failed to fetch dynamically imported module')) : resolve({ common: { hola: `hola en ${idioma}` } })
-      // Los de arranque llegan solos; los que se piden después, cuando la prueba lo dice.
-      if (pendientes.length || arrancado) pendientes.push(listo)
-      else listo()
-    }),
+    new Promise((resolve, reject) =>
+      pedidos.push({
+        idioma,
+        llega: () => resolve({ textos: { common: { hola: `hola en ${idioma}` } }, respaldo: { common: { falta: 'missing' } } }),
+        falla: () => reject(new Error('Failed to fetch dynamically imported module')),
+      }),
+    ),
 }))
-let arrancado = false
 
-const nuevo = async () => {
+/** Como en producción: sólo el idioma detectado. Con `MODE` de pruebas se cargarían los tres. */
+const abrir = async () => {
   vi.resetModules()
-  const { default: i18n } = await import('@/i18n')
-  arrancado = true
-  for (const idioma of ['en', 'fr']) i18n.removeResourceBundle(idioma, 'translation')
+  const modulo = await import('@/i18n')
+  return { i18n: modulo.default, listos: modulo.textosListos }
+}
+const abierto = async () => {
+  const { i18n, listos } = await abrir()
+  pedidos.shift()!.llega()
+  await listos
   return i18n
 }
 
+const guardado = () => vi.mocked(localStorage.setItem).mock.calls.slice(-1)[0]
+const reload = vi.fn()
+// `vi.resetModules` no alcanza a i18next: cada apertura envolvería otra vez el mismo `changeLanguage`.
+const cambiarDeFabrica = i18next.changeLanguage
 beforeEach(() => {
-  arrancado = false
-  falla = false
-  pendientes.length = 0
+  i18next.changeLanguage = cambiarDeFabrica
+  vi.mocked(localStorage.setItem).mockReset()
+  vi.stubEnv('MODE', 'production')
+  vi.stubGlobal('location', { ...window.location, reload })
+  detectado = 'es'
+  pedidos.length = 0
+  reload.mockClear()
 })
-afterEach(() => localStorage.clear())
+afterEach(() => {
+  vi.unstubAllEnvs()
+  vi.unstubAllGlobals()
+  sessionStorage.clear()
+})
+
+describe('al abrir', () => {
+  it('otra pestaña cambia el idioma mientras bajan los textos: ésta abre en el que pidió y no pisa lo elegido allá', async () => {
+    const { i18n, listos } = await abrir()
+    detectado = 'en'
+    vi.mocked(localStorage.setItem).mockClear()
+    pedidos.shift()!.llega()
+    await listos
+    expect(i18n.t('hola')).toBe('hola en es')
+    expect(localStorage.setItem).not.toHaveBeenCalled()
+  })
+
+  it('si no bajan, recarga una sola vez aunque cada intento tarde más de 30 s; al abrir bien, vuelve a poder', async () => {
+    for (let intento = 0; intento < 3; intento++) {
+      await abrir()
+      pedidos.shift()!.falla()
+      await new Promise(listo => setTimeout(listo))
+    }
+    expect(reload).toHaveBeenCalledTimes(1)
+    await abierto()
+    await abrir()
+    pedidos.shift()!.falla()
+    await new Promise(listo => setTimeout(listo))
+    expect(reload).toHaveBeenCalledTimes(2)
+  })
+})
 
 describe('cambiar de idioma con sus textos sin bajar', () => {
-  it('no cambia hasta que llegan: la pantalla nunca enseña claves', async () => {
-    const i18n = await nuevo()
+  it('no cambia hasta que llegan: la pantalla nunca enseña claves, aunque del inglés ya esté el respaldo', async () => {
+    const i18n = await abierto()
+    expect(i18n.t('falta')).toBe('missing')
     const cambio = i18n.changeLanguage('en')
-    expect(i18n.language).toBe('es')
     expect(i18n.t('hola')).toBe('hola en es')
 
-    pendientes.forEach(listo => listo())
+    pedidos.shift()!.llega()
     await cambio
-    expect(i18n.language).toBe('en')
     expect(i18n.t('hola')).toBe('hola en en')
+    expect(guardado()).toEqual(['lang', 'en'])
   })
 
   it('gana el último que se pidió, aunque el primero llegue después', async () => {
-    const i18n = await nuevo()
+    const i18n = await abierto()
     const lento = i18n.changeLanguage('en')
     await i18n.changeLanguage('es')
-    pendientes.forEach(listo => listo())
+    pedidos.shift()!.llega()
     await lento
     expect(i18n.language).toBe('es')
   })
 
-  it('si no bajan, se queda en el que estaba y lo dice', async () => {
-    const i18n = await nuevo()
-    falla = true
+  it('si no bajan, se queda en el que estaba, no lo guarda y se puede volver a pedir', async () => {
+    const i18n = await abierto()
     const cambio = i18n.changeLanguage('en')
-    pendientes.forEach(listo => listo())
+    pedidos.shift()!.falla()
     await expect(cambio).rejects.toThrow('Failed to fetch')
-    expect(i18n.language).toBe('es')
     expect(i18n.t('hola')).toBe('hola en es')
+    expect(guardado()).toEqual(['lang', 'es'])
+
+    const otro = i18n.changeLanguage('en')
+    pedidos.shift()!.llega()
+    await otro
+    expect(i18n.language).toBe('en')
+  })
+
+  it('cambia aunque el navegador no deje guardar la preferencia', async () => {
+    const i18n = await abierto()
+    vi.mocked(localStorage.setItem).mockImplementation(() => {
+      throw new Error('lleno')
+    })
+    const cambio = i18n.changeLanguage('en')
+    pedidos.shift()!.llega()
+    await cambio
+    expect(i18n.language).toBe('en')
   })
 })
 
-describe('los textos de un idioma ya vienen completos (`scripts/textos-por-idioma.ts`)', () => {
+describe('cada idioma dice lo mismo que cuando bajaban los tres (`scripts/textos-por-idioma.ts`)', () => {
   type Hojas = Record<string, unknown>
-  const hojas = (o: unknown, clave = ''): Hojas =>
+  const claves = (o: unknown, clave = ''): string[] =>
     o && typeof o === 'object' && !Array.isArray(o)
-      ? Object.assign({}, ...Object.entries(o).map(([k, v]) => hojas(v, clave ? `${clave}.${k}` : k)))
-      : { [clave]: o }
-  const escritos = (idioma: string): Hojas =>
-    Object.assign(
-      {},
-      ...readdirSync(`src/locales/${idioma}`)
+      ? Object.entries(o).flatMap(([k, v]) => claves(v, clave ? `${clave}.${k}` : k))
+      : [clave]
+  const escritos = (idioma: string): Record<string, Hojas> =>
+    Object.fromEntries(
+      readdirSync(`src/locales/${idioma}`)
         .filter(archivo => archivo.endsWith('.json'))
-        .map(archivo =>
-          hojas(JSON.parse(readFileSync(`src/locales/${idioma}/${archivo}`, 'utf8').replace(/^\uFEFF/, '')), archivo.slice(0, -5)),
-        ),
+        .map(archivo => [
+          archivo.slice(0, -5),
+          JSON.parse(readFileSync(`src/locales/${idioma}/${archivo}`, 'utf8').replace(/^\uFEFF/, '')),
+        ]),
     )
+  const con = async (lng: string, resources: Record<string, Record<string, Hojas>>): Promise<I18n> => {
+    const i18n = createInstance()
+    await i18n.init({ lng, resources, fallbackLng: 'en', supportedLngs: ['en', 'es', 'fr'], interpolation: { escapeValue: false } })
+    return i18n
+  }
 
-  it('en español está todo lo escrito, y lo que falta sale en inglés, como antes', async () => {
-    const es = escritos('es')
-    const en = escritos('en')
-    const bajado = hojas((await import('virtual:textos/es')).default)
-    expect(bajado).toMatchObject(es)
+  it.each([
+    ['es', () => import('virtual:textos/es')],
+    ['en', () => import('virtual:textos/en')],
+    ['fr', () => import('virtual:textos/fr')],
+  ])(
+    '%s: todas las claves, con 0, 1, 2 y un millón',
+    async (idioma, bajar) => {
+      const todos = { es: escritos('es'), en: escritos('en'), fr: escritos('fr') }
+      const { textos, respaldo } = (await bajar()).default
+      const antes = await con(idioma, todos)
+      const ahora = await con(idioma, { en: respaldo, [idioma]: textos })
 
-    const faltaban = Object.keys(en).filter(clave => !(clave in es))
-    expect(faltaban.filter(clave => bajado[clave] !== en[clave])).toEqual([])
-    expect(bajado['superadmin.profitAnalytics.title']).toBe(en['superadmin.profitAnalytics.title'])
-  })
+      const distintos: string[] = []
+      let vistas = 0
+      for (const espacio of new Set([...Object.keys(todos.en), ...Object.keys(todos[idioma as 'es'])])) {
+        const todas = [...claves(todos.en[espacio] ?? {}), ...claves(todos[idioma as 'es'][espacio] ?? {})]
+        const raices = todas.map(clave => clave.replace(/_(zero|one|two|few|many|other)$/, ''))
+        for (const clave of new Set([...todas, ...raices]))
+          for (const count of [undefined, 0, 1, 2, 1_000_000]) {
+            vistas++
+            const opciones = { ns: espacio, count, returnObjects: true }
+            if (JSON.stringify(antes.t(clave, opciones)) !== JSON.stringify(ahora.t(clave, opciones)))
+              distintos.push(`${espacio}:${clave} (${count})`)
+          }
+      }
+      expect(distintos).toEqual([])
+      expect(vistas).toBeGreaterThan(50_000)
+    },
+    60_000,
+  )
 })
 
 describe('lo que se baja al abrir', () => {
@@ -102,5 +185,11 @@ describe('lo que se baja al abrir', () => {
     const html = readFileSync('index.html', 'utf8')
     expect(html).toMatch(/<div id="root">\s*<div class="arranque">\s*<svg/)
     for (const hoja of html.match(/<link[^>]+rel="stylesheet"[^>]*>/g) ?? []) expect(hoja).toContain('media="print"')
+    expect(html.slice(0, html.indexOf('class="arranque"'))).not.toContain('<script src=')
+  })
+
+  it('«Volver a cargar» conserva lo que va después del `#`: ahí viaja la clave de la liga de documentos', () => {
+    const html = readFileSync('index.html', 'utf8')
+    for (const boton of html.match(/<a href=""[^>]*>/g) ?? ['']) expect(boton).toContain('location.reload(); return false')
   })
 })
