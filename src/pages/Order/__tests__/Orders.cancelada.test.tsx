@@ -12,7 +12,7 @@ const m = vi.hoisted(() => ({
   colgada: false,
   /** Lo que contesta la ficha en vez de la venta: un 404, un 500… */
   falla: 0,
-  enEspera: [] as Array<{ plazo?: number; vencer: (e?: object) => void }>,
+  enEspera: [] as Array<{ plazo?: number; repetible?: boolean; vencer: (e?: object) => void }>,
   t: (key: string, o?: { defaultValue?: string }) => o?.defaultValue ?? key,
 }))
 vi.mock('@/api', () => {
@@ -32,12 +32,13 @@ vi.mock('@/api', () => {
     items: [{ id: 'i1', productName: 'Café', quantity: 1, unitPrice: 69, total: 69 }],
     orderCustomers: [{ customerId: 'c1', isPrimary: true, customer: { id: 'c1', firstName: 'Ana', lastName: 'López' } }],
   })
-  const get = async (url: string, config?: { timeout?: number }) => {
+  const get = async (url: string, config?: { timeout?: number; repetible?: boolean }) => {
     if (url.endsWith('/orders')) return { data: { data: [venta()], meta: { total: 1, page: 1, totalPages: 1 } } }
     if (url.endsWith('/orders/o1') && m.colgada)
       return new Promise((_, no) => {
         m.enEspera.push({
           plazo: config?.timeout,
+          repetible: config?.repetible,
           vencer: (e = { code: 'ECONNABORTED' }) => no(Object.assign(new Error('sin respuesta'), e)),
         })
       })
@@ -140,7 +141,8 @@ it('🔴 la lectura de la ficha se queda colgada: a los 30 s se vence y se lee o
   m.colgada = true
   avisar()
   await waitFor(() => expect(m.enEspera).toHaveLength(1))
-  expect(m.enEspera[0].plazo).toBe(30_000)
+  // Sin `repetible: false`, `src/api.ts` la repetía tras un corte con otros 30 s completos: 53 s sin aviso (Codex r4 · 1).
+  expect(m.enEspera[0]).toMatchObject({ plazo: 30_000, repetible: false })
   m.estado = 'CANCELLED'
   avisar()
   await new Promise(r => setTimeout(r, 2_200)) // el aviso se junta 2 s: ya pidió su otra vuelta
@@ -186,11 +188,33 @@ it('🔴 ya abierta, un error del SERVIDOR se dice al primer intento: repetirlo 
   expect(await within(ficha).findByText('loadFailure.partial', {}, { timeout: 500 })).toBeInTheDocument()
 })
 
+it('🔴 vuelve el internet: el aviso sigue hasta que llega el dato nuevo, no sólo hasta que se empieza a leer (Codex r4 · 2)', async () => {
+  const ficha = await abrirFicha()
+  try {
+    onlineManager.setOnline(false)
+    avisar()
+    expect(await within(ficha).findByText('loadFailure.partial')).toBeInTheDocument()
+    m.colgada = true
+    act(() => onlineManager.setOnline(true))
+    await waitFor(() => expect(m.enEspera).toHaveLength(1))
+    expect(within(ficha).getByText('loadFailure.partial')).toBeInTheDocument()
+    m.colgada = false
+    m.estado = 'CANCELLED'
+    act(() => m.enEspera[0].vencer())
+    await waitFor(() => expect(within(ficha).getByRole('button', { name: 'retry' })).toBeEnabled())
+    act(() => within(ficha).getByRole('button', { name: 'retry' }).click())
+    await quedoCancelada(ficha)
+    expect(within(ficha).queryByText('loadFailure.partial')).toBeNull()
+  } finally {
+    onlineManager.setOnline(true)
+  }
+})
+
 it('🔴 la PRIMERA carga no tiene plazo y se repite como siempre, también si el navegador la corta (Codex r3 · 2)', async () => {
   m.colgada = true
   abrir('/venues/demo/orders/o1')
   await waitFor(() => expect(m.enEspera).toHaveLength(1))
-  expect(m.enEspera[0].plazo).toBeUndefined()
+  expect(m.enEspera[0]).toMatchObject({ plazo: undefined, repetible: undefined })
   m.colgada = false
   act(() => m.enEspera[0].vencer())
   await waitFor(() => expect(deuda(screen.getByRole('dialog'))).toHaveLength(2), { timeout: 5_000 })

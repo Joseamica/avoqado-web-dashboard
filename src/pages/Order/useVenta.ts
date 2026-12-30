@@ -11,7 +11,8 @@ export function useVenta(venueId: string, orderId: string | undefined) {
   const queryKey = ['order', venueId, orderId]
   return useQuery({
     queryKey,
-    queryFn: () => orderService.getOrder(venueId, orderId!, queryClient.getQueryData(queryKey) ? { timeout: 30_000 } : undefined),
+    queryFn: () =>
+      orderService.getOrder(venueId, orderId!, queryClient.getQueryData(queryKey) ? { timeout: 30_000, repetible: false } : undefined),
     retry: veces => veces < 3 && !queryClient.getQueryData(queryKey),
     enabled: !!orderId,
   })

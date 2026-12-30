@@ -62,8 +62,8 @@ export function Actualizando({ query, className, flotante }: { query: EstadoDeCa
  * `motivoDelServidor`: lo que explicó el SERVIDOR en un 403 (o en el 404 de `deUnRegistro`); vacío ⇒ el texto genérico. En un 401
  * (sesión vencida) no: su texto es técnico y en inglés.
  * `textoConDatos`: en vez de «No pudimos actualizar esta lista…», cuando lo que se ve no es una lista.
- * `fijo`: se queda mientras se lee otra vez, con el botón apagado. Para lo que se relee solo: con lecturas atoradas en fila aparecía un
- * instante y volvía a esconderse (hz:06682717:D1).
+ * `fijo`: una vez que sale, sólo lo quita un dato nuevo; mientras se lee otra vez sigue, con el botón apagado. Para lo que se relee solo:
+ * se escondía con lecturas atoradas en fila y al volver el internet, antes de saber si lo que se ve seguía siendo cierto (hz:06682717:D1).
  */
 export function AvisoDeCarga({
   query,
@@ -83,7 +83,12 @@ export function AvisoDeCarga({
   fijo?: boolean
 }) {
   const { t } = useTranslation('common')
-  if (!query || !falloDeCarga(fijo ? { ...query, isFetching: false } : query)) return null
+  const fallo = falloDeCarga(query && fijo ? { ...query, isFetching: false } : query)
+  /** Con `fijo`: de cuándo es el dato por el que ya se avisó. */
+  const [avisado, setAvisado] = useState<number>()
+  if (fijo && fallo && avisado !== query?.dataUpdatedAt) setAvisado(query?.dataUpdatedAt)
+  const sigueViejo = fijo && avisado !== undefined && avisado === query?.dataUpdatedAt
+  if (!query || !(fallo || sigueViejo)) return null
 
   const sinPermiso = esSinPermiso(query.error)
   const noExiste = !!deUnRegistro && esNoEncontrado(query.error)
