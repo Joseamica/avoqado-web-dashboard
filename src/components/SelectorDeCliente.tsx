@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label'
 import { useAccess } from '@/hooks/use-access'
 import { useDebounce } from '@/hooks/useDebounce'
 import { falloDeCarga } from '@/lib/falloDeCarga'
+import { conTope } from '@/lib/lecturaVieja'
 import customerService from '@/services/customer.service'
 import type { PaymentLinkCustomer } from '@/services/paymentLink.service'
 import { CountryCodePicker, DEFAULT_COUNTRY, type Country } from '@/pages/PaymentLinks/CountryCodePicker'
@@ -141,8 +142,10 @@ export function SelectorDeCliente({
       const status = (err as { response?: { status?: number } }).response?.status
       if (status === undefined || status === 400 || status === 409) {
         try {
-          const matches = await customerService.getCustomers(venueId, { page: 1, pageSize: 20, search: data.email || data.phone })
+          // Con tope: un SERVIDOR mudo dejaría apagados los botones sin fin. Sin saber es lo mismo que no poder buscar.
+          const matches = await conTope(customerService.getCustomers(venueId, { page: 1, pageSize: 20, search: data.email || data.phone }))
           if (!alive.current) return
+          if (!matches) return setError('createFailed')
           const exact = matches.data.filter(
             c =>
               c.active === true &&

@@ -761,6 +761,36 @@ describe('Cotizador · abrir', () => {
     expect(screen.queryByText(dice)).toBeNull()
   })
 
+  it('el alta falló y el SERVIDOR se quedó mudo al buscarlo: lo dice, y se puede repetir o cancelar; salir, en todo momento', async () => {
+    const pideSalir = async () => {
+      tocar('Cerrar')
+      const pregunta = within(await screen.findByRole('alertdialog', { name: '¿Salir sin guardar?' }))
+      expect(pregunta.getByRole('button', { name: 'Salir sin guardar' })).toBeEnabled()
+      fireEvent.click(pregunta.getByRole('button', { name: 'Seguir aquí' }))
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    }
+    await abrir()
+    await llenar()
+    tocar('Cambiar cliente')
+    tocar('Nuevo cliente')
+    escribir(screen.getByLabelText('Teléfono'), OTRO.phone)
+    seQuedaMudo()
+    const { promesa, fallar } = aplazada<unknown>()
+    clientes.createCustomer.mockReturnValueOnce(promesa)
+    clientes.getCustomers.mockReturnValue(new Promise(() => undefined))
+    tocar('Guardar cliente')
+    await pideSalir()
+    await act(async () => fallar(SIN_RED))
+    expect(await screen.findByText(/^No se pudo confirmar el alta del cliente\./)).toBeInTheDocument()
+    expect(screen.getByLabelText('Teléfono')).toHaveValue(OTRO.phone)
+    expect(boton('Guardar cliente')).toBeEnabled()
+    await pideSalir()
+    tocar('Cancelar alta')
+    tocar('Guardar borrador')
+    await termino()
+    expect(alta().customerId).toBe('c1')
+  })
+
   describe('con un cliente nuevo a medio escribir', () => {
     const FALTA = 'Falta guardar al cliente nuevo. Toca «Guardar cliente» o «Cancelar alta».'
     async function aMedias() {

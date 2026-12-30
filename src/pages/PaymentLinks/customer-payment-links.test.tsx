@@ -409,6 +409,28 @@ describe('customer payment links', () => {
     expect(screen.queryByText(/Taken$/)).not.toBeInTheDocument()
   })
 
+  it('gives up looking for the record when the server goes silent, and leaves every way out', async () => {
+    const { setTimeout: real } = globalThis
+    vi.stubGlobal('setTimeout', (f: () => void, ms?: number, ...a: unknown[]) => real(f, ms === 10_000 ? 0 : ms, ...a))
+    try {
+      mocks.customerCreate.mockRejectedValue(new Error('Lost response'))
+      mocks.customers.mockImplementation((_venue, params) => (params.search ? new Promise(() => {}) : Promise.resolve(page())))
+      render(wrap(<CreatePaymentLinkDialog open onClose={vi.fn()} />))
+      await details()
+      fireEvent.click(screen.getByText('customer.new'))
+      fireEvent.change(screen.getByLabelText('customer.phone'), { target: { value: '5512345678' } })
+      fireEvent.click(screen.getByText('customer.save'))
+      expect(await screen.findByText('customer.createFailed')).toBeInTheDocument()
+      expect(screen.getByLabelText('customer.phone')).toHaveValue('5512345678')
+      expect(screen.getByText('customer.save')).toBeEnabled()
+      expect(screen.getByText('form.save')).toBeEnabled()
+      fireEvent.click(screen.getByText('customer.cancelNew'))
+      expect(screen.queryByLabelText('customer.phone')).not.toBeInTheDocument()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('does not recover another identity that matches only one contact', async () => {
     mocks.customerCreate.mockRejectedValue({ response: { status: 400 } })
     render(wrap(<CreatePaymentLinkDialog open onClose={vi.fn()} />))
