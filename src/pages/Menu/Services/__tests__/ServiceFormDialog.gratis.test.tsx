@@ -64,3 +64,11 @@ it.each([
   expect(await screen.findByText(aviso)).toBeInTheDocument()
   expect(m.put).not.toHaveBeenCalled()
 })
+
+it('🔴 un nombre de puros espacios no se guarda y lo dice (hz:e8fc64b1:D6)', async () => {
+  await abrir('CLASS', 100)
+  fireEvent.change(screen.getByDisplayValue('Yoga'), { target: { value: '    ' } })
+  guardar()
+  expect(await screen.findByText('forms.validation.nameRequired')).toBeInTheDocument()
+  expect(m.put).not.toHaveBeenCalled()
+})

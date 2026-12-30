@@ -24,6 +24,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Label } from '@/components/ui/label'
 import { useImageUploader } from '@/hooks/use-image-uploader'
+import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
 import { useBreadcrumb } from '@/context/BreadcrumbContext'
@@ -143,6 +144,9 @@ function Ficha() {
   const { data, isLoading, dataUpdatedAt } = productQuery
   // Una variante (talla/color): nombre, descripción, categoría, tipo, foto, IVA y extras son del padre — se ven, no se editan ni se mandan.
   const esVariante = !!data?.productGroupId
+  // Sin permiso la página sirve para ver, como la ventana (hz:e8fc64b1:D6). Sin saber su puesto no se apaga: decide el SERVIDOR.
+  const { can, role } = useAccess()
+  const soloVer = !!role && !can('menu:update')
   const [listaAMedias, setListaAMedias] = useState(false)
   // «Alérgenos» en giros de comida; en los demás, sólo si el producto es de comida o ya trae alguno (para poder quitarlo).
   const conAlergenos =
@@ -439,40 +443,46 @@ function Ficha() {
           <h1 className="text-xl font-semibold text-foreground">{form.watch('name') || data.name}</h1>
         </div>
         <div className="flex flex-wrap xl:flex-nowrap items-center gap-2">
-          <AlertDialogWrapper
-            triggerTitle={t('products.detail.delete')}
-            title={t('products.detail.deleteTitle')}
-            message={t('products.detail.deleteMessage')}
-            rightButtonLabel={t('products.detail.deleteConfirm')}
-            rightButtonVariant="default"
-            onRightButtonClick={() => deleteProduct.mutate()}
-          />
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setWizardOpen(true)}
-            className="border-primary text-primary hover:bg-primary/10"
-          >
-            <Package className="mr-2 h-4 w-4" />
-            {t('products.detail.configureInventory')}
-          </Button>
-          <LoadingButton
-            loading={saveProduct.isPending || guardandoCanales}
-            onClick={soloCanales ? guardarSoloCanales : form.handleSubmit(onSubmit)}
-            variant="default"
-            size="sm"
-            disabled={
-              !(porGuardar || listaAMedias || venderEn.cambio || fotoPorGuardar) ||
-              saveProduct.isPending ||
-              deleteImage.isPending || // una a la vez: si las respuestas se cruzan, la pantalla enseñaría otra foto
-              guardandoCanales ||
-              !modificadoresListos ||
-              uploading ||
-              (!!imageForCrop && !esVariante) // una foto que aún no sube se perdería al guardar
-            }
-          >
-            {saveProduct.isPending || guardandoCanales ? t('products.detail.saving') : t('modifiers.forms.save')}
-          </LoadingButton>
+          {(!role || can('menu:delete')) && (
+            <AlertDialogWrapper
+              triggerTitle={t('products.detail.delete')}
+              title={t('products.detail.deleteTitle')}
+              message={t('products.detail.deleteMessage')}
+              rightButtonLabel={t('products.detail.deleteConfirm')}
+              rightButtonVariant="default"
+              onRightButtonClick={() => deleteProduct.mutate()}
+            />
+          )}
+          {!soloVer && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setWizardOpen(true)}
+              className="border-primary text-primary hover:bg-primary/10"
+            >
+              <Package className="mr-2 h-4 w-4" />
+              {t('products.detail.configureInventory')}
+            </Button>
+          )}
+          {(!soloVer || venderEn.visible) && (
+            <LoadingButton
+              loading={saveProduct.isPending || guardandoCanales}
+              onClick={soloCanales ? guardarSoloCanales : form.handleSubmit(onSubmit)}
+              variant="default"
+              size="sm"
+              disabled={
+                !(porGuardar || listaAMedias || venderEn.cambio || fotoPorGuardar) ||
+                saveProduct.isPending ||
+                deleteImage.isPending || // una a la vez: si las respuestas se cruzan, la pantalla enseñaría otra foto
+                guardandoCanales ||
+                !modificadoresListos ||
+                uploading ||
+                (!!imageForCrop && !esVariante) // una foto que aún no sube se perdería al guardar
+              }
+            >
+              {saveProduct.isPending || guardandoCanales ? t('products.detail.saving') : t('modifiers.forms.save')}
+            </LoadingButton>
+          )}
         </div>
       </div>
 
@@ -523,9 +533,14 @@ function Ficha() {
                 />
               </div>
             )}
+            {soloVer && (
+              <p role="note" className="mb-6 rounded-xl border border-input bg-muted p-4 text-sm">
+                {t('products.soloVer')}
+              </p>
+            )}
             {/* Details Section */}
             {currentTab === 'details' && (
-              <div className="space-y-6">
+              <fieldset disabled={soloVer} className="min-w-0 space-y-6 [&:disabled_button]:pointer-events-none">
                 <FormField
                   control={form.control}
                   name="sku"
@@ -1050,14 +1065,14 @@ function Ficha() {
                     </FormItem>
                   )}
                 />
-
-                <VenderEnCanales estado={venderEn} />
-              </div>
+              </fieldset>
             )}
+            {/* Fuera: quien maneja el reparto lo cambia sin poder tocar el producto. */}
+            {currentTab === 'details' && <VenderEnCanales estado={venderEn} className="mt-6" />}
 
             {/* Inventory Section */}
             {currentTab === 'inventory' && (
-              <div className="space-y-6">
+              <fieldset disabled={soloVer} className="min-w-0 space-y-6 [&:disabled_button]:pointer-events-none">
                 {/* ✅ TOAST POS PATTERN: Progressive disclosure - radio group with conditional fields */}
                 <div className="space-y-4">
                   <div className="space-y-2">
@@ -1265,12 +1280,12 @@ function Ficha() {
                     </div>
                   )}
                 </div>
-              </div>
+              </fieldset>
             )}
 
             {/* Modifiers Section */}
             {currentTab === 'modifiers' && (
-              <div className="space-y-6">
+              <fieldset disabled={soloVer} className="min-w-0 space-y-6 [&:disabled_button]:pointer-events-none">
                 <FormField
                   control={form.control}
                   name="modifierGroups"
@@ -1284,14 +1299,14 @@ function Ficha() {
                           options={modifierGroups?.map(mg => ({ label: mg.name, value: mg.id, disabled: false })) || []}
                           hidePlaceholderWhenSelected
                           placeholder={t('products.create.selectGroups')}
-                          disabled={esVariante}
+                          disabled={esVariante || soloVer}
                         />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
                   )}
                 />
-              </div>
+              </fieldset>
             )}
           </div>
         </form>

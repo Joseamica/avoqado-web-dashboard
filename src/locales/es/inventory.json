@@ -934,6 +934,7 @@
     "discard": {
       "title": "¿Descartar cambios?",
       "description": "Lo que capturaste de este producto se va a perder.",
+      "editDescription": "Lo que cambiaste no se ha guardado. El producto se queda como estaba.",
       "confirm": "Descartar",
       "keepEditing": "Seguir editando"
     },

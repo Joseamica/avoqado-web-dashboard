@@ -506,6 +506,7 @@
   },
   "products": {
     "title": "Products",
+    "soloVer": "You can only view this product. To change it, ask an administrator for permission.",
     "new": "New product",
     "imageAlt": "Product",
     "tabs": {
