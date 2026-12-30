@@ -6,6 +6,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { getProducts } from '@/services/menu.service'
 import reservationService from '@/services/reservation.service'
 import { PersonaDeLaCita } from '../components/PersonaDeLaCita'
 import { ReservationStaffConfiguration } from '../components/ReservationStaffConfiguration'
@@ -40,6 +41,7 @@ vi.mock('@/services/reservation.service', () => ({
   default: {
     getSettings: vi.fn(),
     updateSettings: vi.fn(),
+    getReservation: vi.fn(),
     updateReservation: vi.fn(),
     getProductStaff: vi.fn(),
     replaceProductStaff: vi.fn(),
@@ -55,7 +57,13 @@ vi.mock('@/services/team.service', () => {
     email: `${id}@x.test`,
     active: true,
   })
-  const api = { getTeamMembers: vi.fn(async () => ({ data: [persona('ana', 'Ana'), persona('bea', 'Bea')] })) }
+  // Bea viene en la segunda página: el SERVIDOR da 100 por página.
+  const api = {
+    getTeamMembers: vi.fn(async (_v: string, page: number) => ({
+      data: page === 1 ? [persona('ana', 'Ana')] : [persona('bea', 'Bea')],
+      meta: { totalPages: 2 },
+    })),
+  }
   return { default: api, teamService: api }
 })
 vi.mock('@/services/menu.service', () => ({
@@ -89,6 +97,8 @@ const ajustes = (capacityMode: 'pacing' | 'per_staff', extra: object = {}) => {
     ...extra,
   } as never
 }
+/** La cita en el SERVIDOR; `updateReservation` la cambia, como él. */
+let enServidor: Record<string, unknown>
 const rechazo = (status: number, data: object) => Object.assign(new Error('x'), { response: { status, data } })
 const elegir = (quien: string) =>
   fireEvent.change(screen.getByRole('combobox', { name: 'Personal asignado' }), { target: { value: quien } })
@@ -98,17 +108,25 @@ beforeEach(() => {
   m.permisos = new Set(['reservations:configure', 'reservations:update', 'teams:read', 'menu:read', 'menu:update'])
   api.getSettings.mockResolvedValue(ajustes('pacing'))
   api.getProductStaff.mockResolvedValue(mapa('ana'))
-  api.updateReservation.mockResolvedValue({} as never)
+  enServidor = {
+    startsAt: '2027-01-04T16:00:00.000Z',
+    status: 'CONFIRMED',
+    assignedStaffId: null,
+    assignedStaff: null,
+    productId: 'masaje',
+  }
+  api.getReservation.mockImplementation(async (_v, id) => ({ id, ...enServidor }) as never)
+  api.updateReservation.mockImplementation(async (_v, _id, { assignedStaffId: id }) => {
+    enServidor = { ...enServidor, assignedStaffId: id, assignedStaff: { id, firstName: id === 'ana' ? 'Ana' : 'Bea', lastName: 'Ruiz' } }
+    return {} as never
+  })
 })
 
 describe('la ficha de la cita', () => {
   const pintar = (extra: Partial<Parameters<typeof PersonaDeLaCita>[0]> = {}) =>
-    render(
-      <PersonaDeLaCita venueId="v1" cita={{ id: 'r1', productId: 'masaje' }} cliente="Laura" persona={null} puedeCambiar {...extra} />,
-      {
-        wrapper: envolver,
-      },
-    )
+    render(<PersonaDeLaCita venueId="v1" cita={{ id: 'r1' }} cliente="Laura" persona={null} puedeCambiar {...extra} />, {
+      wrapper: envolver,
+    })
   const abrir = async (boton = 'Asignar quién atiende a Laura') => {
     fireEvent.click(screen.getByRole('button', { name: boton }))
     await screen.findByRole('combobox', { name: 'Personal asignado' })
@@ -122,7 +140,9 @@ describe('la ficha de la cita', () => {
     elegir('bea') // por cupo, como al crear la cita, puede cualquiera
     fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
     await waitFor(() => expect(m.toast).toHaveBeenCalledWith({ title: 'Listo: Bea Ruiz atiende a Laura' }))
-    expect(api.updateReservation.mock.calls).toEqual([['v1', 'r1', { assignedStaffId: 'bea' }]])
+    expect(api.updateReservation.mock.calls).toEqual([
+      ['v1', 'r1', { assignedStaffId: 'bea', expectedStartsAt: '2027-01-04T16:00:00.000Z', expectedStaffId: null }],
+    ])
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
@@ -139,6 +159,7 @@ describe('la ficha de la cita', () => {
 
   it('🔴 agendando por profesionista, quien no hace el servicio sale apagado', async () => {
     api.getSettings.mockResolvedValue(ajustes('per_staff'))
+    enServidor.assignedStaffId = 'bea'
     pintar({ persona: { id: 'bea', nombre: 'Bea Ruiz' } })
     await abrir('Cambiar quién atiende a Laura')
     expect(await screen.findByRole('option', { name: 'bea' })).toBeDisabled()
@@ -158,6 +179,46 @@ describe('la ficha de la cita', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
     await waitFor(() => expect(m.toast.mock.calls[1]?.[0].title).toMatch(/^No supimos si el cambio quedó/))
     expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('🔴 si otra persona ya la movió y le puso a alguien, no la pisa: enseña cómo quedó', async () => {
+    pintar()
+    await abrir()
+    elegir('bea')
+    api.updateReservation.mockRejectedValueOnce(
+      rechazo(409, { code: 'APPOINTMENT_CHANGED', message: 'Alguien acaba de cambiar esta cita.' }),
+    )
+    Object.assign(enServidor, { startsAt: '2027-01-04T18:00:00.000Z', assignedStaffId: 'ana' })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+    expect(await screen.findByText('2027-01-04 18:00')).toBeVisible()
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Personal asignado' })).toHaveValue('ana'))
+    expect(screen.getByRole('button', { name: 'Guardar' })).toBeDisabled()
+  })
+
+  it('🔴 con dos servicios sólo se puede elegir a quien hace los dos; al prenderlo, uno apagado sin nadie no estorba', async () => {
+    api.getSettings.mockResolvedValue(ajustes('per_staff'))
+    enServidor.productIds = ['masaje', 'facial']
+    api.getProductStaff.mockImplementation(async (_v, id) => (id === 'masaje' ? mapa('ana', 'bea') : mapa('bea')) as never)
+    const { unmount } = pintar()
+    await abrir()
+    expect(screen.getByRole('option', { name: 'ana' })).toBeDisabled()
+    expect(screen.getByRole('option', { name: 'bea' })).toBeEnabled()
+    unmount()
+    api.getProductStaff.mockImplementation(async (_v, id) => (id === 'masaje' ? mapa('ana') : mapa()) as never)
+    pintar({ prendiendo: true })
+    await abrir()
+    expect(screen.getByRole('option', { name: 'ana' })).toBeEnabled()
+    expect(screen.getByRole('option', { name: 'bea' })).toBeDisabled()
+  })
+
+  it('🔴 si no se pudo leer quién hace el servicio, lo dice y no deja elegir a cualquiera', async () => {
+    api.getSettings.mockResolvedValue(ajustes('per_staff'))
+    api.getProductStaff.mockRejectedValue(rechazo(500, {}))
+    pintar()
+    fireEvent.click(screen.getByRole('button', { name: 'Asignar quién atiende a Laura' }))
+    expect(await screen.findByRole('button', { name: 'Reintentar' })).toBeVisible()
+    expect(screen.queryByRole('combobox')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Guardar' })).toBeDisabled()
   })
 
   it('sin permiso se ve quién la atiende, sin botón', () => {
@@ -221,6 +282,58 @@ describe('Ajustes › Citas', () => {
     await waitFor(() => expect(api.updateSettings).toHaveBeenCalledTimes(2))
     expect(api.updateSettings.mock.calls[1][1]).toMatchObject({ scheduling: { capacityMode: 'per_staff' } })
     await waitFor(() => expect(screen.queryByText(/quién atiende 1 cita próxima/)).toBeNull())
+  })
+
+  it('🔴 si se pierde la respuesta, la lista la vuelve a leer y dice cómo quedó', async () => {
+    api.updateSettings.mockRejectedValue(
+      rechazo(409, { code: 'APPOINTMENTS_WITHOUT_STAFF', message: 'x', details: { total: 1, reservations: [cita('A')] } }),
+    )
+    await prender()
+    guardar()
+    fireEvent.click(await screen.findByRole('button', { name: 'Asignar quién atiende a Clienta A' }))
+    await screen.findByRole('combobox', { name: 'Personal asignado' })
+    elegir('ana')
+    const deVerdad = api.updateReservation.getMockImplementation()!
+    api.updateReservation.mockImplementationOnce(async (...a) => {
+      await deVerdad(...a)
+      throw new Error('Network Error')
+    })
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Guardar' }))
+    expect(await screen.findByText('Ana Ruiz')).toBeVisible()
+    expect(screen.getByText('Listo: ya puedes guardar los cambios.')).toBeVisible()
+  })
+
+  it('🔴 quien no puede ver al equipo o editar reservaciones no recibe la instrucción de asignar aquí', async () => {
+    api.updateSettings.mockRejectedValue(
+      rechazo(409, { code: 'APPOINTMENTS_WITHOUT_STAFF', message: 'x', details: { total: 1, reservations: [cita('A')] } }),
+    )
+    m.permisos.delete('teams:read')
+    renderSettings([`${SETTINGS_PATH}#citas`])
+    fireEvent.change((await waitFor(() => within(panel('citas')).getAllByRole('combobox')))[0], { target: { value: 'per_staff' } })
+    guardar()
+    expect(await screen.findByText(/^Falta decir quién atiende 1 cita próxima\. Pídele a quien pueda/)).toBeVisible()
+    expect(screen.queryByRole('button', { name: /^Asignar/ })).toBeNull()
+  })
+
+  it('🔴 cambiar de servicio mientras se guarda no le pone a uno la gente del otro', async () => {
+    vi.mocked(getProducts).mockResolvedValue([
+      { id: 'masaje', name: 'Masaje', active: true, type: 'APPOINTMENTS_SERVICE' },
+      { id: 'facial', name: 'Facial', active: true, type: 'APPOINTMENTS_SERVICE' },
+    ] as never)
+    api.getProductStaff.mockImplementation(async (_v, id) => (id === 'masaje' ? mapa('ana') : mapa('bea')) as never)
+    let contesta = (_: unknown) => {}
+    api.replaceProductStaff.mockImplementation(() => new Promise(ok => (contesta = ok as never)))
+    render(<ReservationStaffConfiguration venueId="v1" venueHours={null} />, { wrapper: envolver })
+    await screen.findByText('Profesionistas por servicio')
+    fireEvent.change(screen.getAllByRole('combobox')[0], { target: { value: 'masaje' } })
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Ana Ruiz' })).toBeChecked())
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar asignación' }))
+    fireEvent.change(screen.getAllByRole('combobox')[0], { target: { value: 'facial' } })
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Bea Ruiz' })).toBeChecked())
+    contesta(mapa('ana'))
+    await waitFor(() => expect(m.toast).toHaveBeenCalled())
+    expect(screen.getByRole('checkbox', { name: 'Bea Ruiz' })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'Ana Ruiz' })).not.toBeChecked()
   })
 
   it('🔴 un servicio que no atiende nadie se abre con la lista y nadie marcado, y no se puede guardar así', async () => {

@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -10,16 +10,29 @@ import { Label } from '@/components/ui/label'
 import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useToast } from '@/hooks/use-toast'
+import { falloDeCarga } from '@/lib/falloDeCarga'
 import { esRespuestaDudosa } from '@/lib/respuestaDudosa'
+import { equipoCompleto } from '@/pages/Attendance/equipo'
 import reservationService from '@/services/reservation.service'
-import teamService from '@/services/team.service'
+import { useVenueDateTime } from '@/utils/datetime'
 
-import { buildStaffSelectionOptions, isStaffAwareSettings, type StaffSelectionOption } from '../create-reservation-staff'
+import type { Reservation } from '@/types/reservation'
+import {
+  buildStaffSelectionOptions,
+  getReservationConflictCode,
+  isStaffAwareSettings,
+  type StaffSelectionOption,
+} from '../create-reservation-staff'
 
-interface Cita {
-  id: string
-  productId: string | null
-}
+/** Asignar pide editar la cita, leer al equipo y leer quién hace cada servicio: sin alguno, la ventana salía vacía. */
+export const puedeAsignarPersona = (can: (permiso: string) => boolean) =>
+  ['reservations:update', 'teams:read', 'menu:read'].every(p => can(p))
+
+/** La cita como está ahora; la misma llave que su ficha. */
+export const citaDeAhora = (venueId: string, id: string) => ({
+  queryKey: ['reservation', venueId, id],
+  queryFn: () => reservationService.getReservation(venueId, id),
+})
 
 const nombreDe = (p: Pick<StaffSelectionOption, 'firstName' | 'lastName' | 'staffId'>) =>
   [p.firstName, p.lastName].filter(Boolean).join(' ') || p.staffId
@@ -35,16 +48,14 @@ export function PersonaDeLaCita({
   persona,
   puedeCambiar,
   prendiendo,
-  alGuardar,
 }: {
   venueId: string
-  cita: Cita
+  cita: { id: string }
   cliente: string
   persona: { id: string; nombre: string } | null
   puedeCambiar: boolean
   /** Se está por prender «Personal disponible»: ya cuenta quién hace cada servicio. */
   prendiendo?: boolean
-  alGuardar?: (persona: { id: string; nombre: string }) => void
 }) {
   const { t } = useTranslation('reservations')
   const [abierta, setAbierta] = useState(false)
@@ -63,15 +74,7 @@ export function PersonaDeLaCita({
         </Button>
       )}
       {abierta && (
-        <ElegirPersona
-          venueId={venueId}
-          cita={cita}
-          cliente={cliente}
-          deAhora={persona?.id ?? ''}
-          prendiendo={prendiendo}
-          alGuardar={alGuardar}
-          onClose={() => setAbierta(false)}
-        />
+        <ElegirPersona venueId={venueId} citaId={cita.id} cliente={cliente} prendiendo={prendiendo} onClose={() => setAbierta(false)} />
       )}
     </span>
   )
@@ -79,34 +82,31 @@ export function PersonaDeLaCita({
 
 function ElegirPersona({
   venueId,
-  cita,
+  citaId,
   cliente,
-  deAhora,
   prendiendo = false,
-  alGuardar,
   onClose,
 }: {
   venueId: string
-  cita: Cita
+  citaId: string
   cliente: string
-  deAhora: string
   prendiendo?: boolean
-  alGuardar?: (persona: { id: string; nombre: string }) => void
   onClose: () => void
 }) {
   const { t } = useTranslation('reservations')
   const { t: tCommon } = useTranslation()
   const { toast } = useToast()
+  const { formatDate, formatTime } = useVenueDateTime()
   const queryClient = useQueryClient()
   const campo = useId()
-  const [elegida, setElegida] = useState(deAhora)
+  const [marcada, setMarcada] = useState<string>()
   const enviando = useRef(false) // dos toques seguidos llegan antes de que el botón se apague
 
-  const equipo = useQuery({
-    queryKey: ['team', venueId, 'active'],
-    queryFn: () => teamService.getTeamMembers(venueId, 1, 100),
-    staleTime: 60_000,
-  })
+  // Se lee al abrir: mientras la lista estaba a la vista, otra persona pudo moverla o ponerle a alguien.
+  const cita = useQuery({ ...citaDeAhora(venueId, citaId), refetchOnMount: 'always' })
+  const deAhora = cita.data?.assignedStaffId ?? ''
+  const elegida = marcada ?? deAhora
+  const equipo = useQuery({ ...equipoCompleto(venueId), staleTime: 60_000 })
   const ajustes = useQuery({
     queryKey: ['reservation-settings', venueId],
     queryFn: () => reservationService.getSettings(venueId),
@@ -120,23 +120,47 @@ function ElegirPersona({
         capacityMode: ajustes.data.scheduling.capacityMode,
         showStaffPicker: ajustes.data.publicBooking.showStaffPicker,
       }))
-  const hacen = useQuery({
-    queryKey: ['reservation-product-staff', venueId, cita.productId],
-    queryFn: () => reservationService.getProductStaff(venueId, cita.productId!),
-    enabled: porProfesionista && !!cita.productId,
-    staleTime: 60_000,
+  const servicios = cita.data?.productIds?.length ? cita.data.productIds : cita.data?.productId ? [cita.data.productId] : []
+  const hacen = useQueries({
+    queries: servicios.map(id => ({
+      queryKey: ['reservation-product-staff', venueId, id],
+      queryFn: () => reservationService.getProductStaff(venueId, id),
+      enabled: porProfesionista,
+      staleTime: 60_000,
+    })),
   })
-  const opciones = buildStaffSelectionOptions({ members: equipo.data?.data ?? [], mapping: porProfesionista ? hacen.data : undefined })
+  // Quien la atiende hace TODOS sus servicios. Uno apagado que nadie tiene asignado no sale en «Profesionistas por servicio»: no estorba para prenderlo.
+  const listas = porProfesionista ? hacen.flatMap(h => (h.data && !(prendiendo && !h.data.staff.length) ? [h.data] : [])) : []
+  const mapping = listas.length
+    ? { ...listas[0], staff: listas[0].staff.filter(p => listas.every(l => l.staff.some(otra => otra.staffId === p.staffId))) }
+    : undefined
+  const opciones = buildStaffSelectionOptions({ members: equipo.data?.data ?? [], mapping })
   const nadie = !!equipo.data && opciones.every(o => o.disabled)
-  const cargando = equipo.isLoading || ajustes.isLoading || hacen.isLoading
+  const lecturas = [cita, equipo, ajustes, ...hacen]
+  const fallo = lecturas.find(falloDeCarga)
+  const cargando = !fallo && (lecturas.some(q => q.isLoading) || (cita.isFetching && marcada === undefined))
 
   const guardar = useMutation({
-    mutationFn: (assignedStaffId: string) => reservationService.updateReservation(venueId, cita.id, { assignedStaffId }),
+    // Con lo que se está viendo: si alguien la movió o ya le puso a otra persona, el SERVIDOR lo dice en vez de pisarlo.
+    mutationFn: (assignedStaffId: string) =>
+      reservationService.updateReservation(venueId, citaId, {
+        assignedStaffId,
+        expectedStartsAt: cita.data!.startsAt,
+        expectedStaffId: cita.data!.assignedStaffId,
+      }),
     networkMode: 'always', // sin red falla y lo dice, en vez de quedarse en «Guardando…»
     onSuccess: (_, staffId) => {
-      const nombre = nombreDe(opciones.find(o => o.staffId === staffId) ?? { staffId })
-      toast({ title: t('person.success', { staff: nombre, name: cliente }) })
-      alGuardar?.({ id: staffId, nombre })
+      const quien = opciones.find(o => o.staffId === staffId)!
+      queryClient.setQueryData<Reservation>(
+        ['reservation', venueId, citaId],
+        antes =>
+          antes && {
+            ...antes,
+            assignedStaffId: staffId,
+            assignedStaff: { id: staffId, firstName: quien.firstName ?? '', lastName: quien.lastName ?? '' },
+          },
+      )
+      toast({ title: t('person.success', { staff: nombreDe(quien), name: cliente }) })
       onClose()
     },
     onError: (error: any) => {
@@ -145,12 +169,13 @@ function ElegirPersona({
         toast({ title: t('person.unknownOutcome'), variant: 'destructive' })
         return onClose()
       }
-      // Se queda abierta: el SERVIDOR dice por qué no puede (ya tiene otra cita, no trabaja a esa hora) y se elige a otra.
+      // Se queda abierta: el SERVIDOR dice por qué no puede (ya tiene otra cita, alguien acaba de cambiarla) y se elige a otra.
       toast({ title: error?.response?.data?.message ?? t('toasts.error'), variant: 'destructive' })
+      if (getReservationConflictCode(error) === 'APPOINTMENT_CHANGED') setMarcada(undefined) // enseña cómo quedó
     },
     onSettled: () => {
       enviando.current = false
-      queryClient.invalidateQueries({ queryKey: ['reservation', venueId, cita.id] })
+      queryClient.invalidateQueries({ queryKey: ['reservation', venueId, citaId] })
       queryClient.invalidateQueries({ queryKey: ['reservations', venueId] })
       queryClient.invalidateQueries({ queryKey: ['reservation-calendar', venueId] })
     },
@@ -170,11 +195,17 @@ function ElegirPersona({
           </div>
         ) : (
           <div className="space-y-2">
-            <AvisoDeCarga query={equipo} hayDatos={equipo.data !== undefined} />
-            {equipo.data && (
+            <AvisoDeCarga query={fallo ?? null} hayDatos={false} />
+            {!fallo && cita.data && (
               <>
+                <p className="text-sm text-muted-foreground">
+                  {[
+                    `${formatDate(cita.data.startsAt)} ${formatTime(cita.data.startsAt)}`,
+                    ...(cita.data.services ?? []).map(s => s.name),
+                  ].join(' · ')}
+                </p>
                 <Label htmlFor={campo}>{t('form.fields.staff')}</Label>
-                <Select value={elegida} onValueChange={setElegida} disabled={guardar.isPending}>
+                <Select value={elegida} onValueChange={setMarcada} disabled={guardar.isPending}>
                   <SelectTrigger id={campo} aria-label={t('form.fields.staff')}>
                     <SelectValue placeholder={t('form.selectStaff')} />
                   </SelectTrigger>
@@ -202,7 +233,7 @@ function ElegirPersona({
               enviando.current = true
               guardar.mutate(elegida)
             }}
-            disabled={guardar.isPending || !elegida || elegida === deAhora}
+            disabled={guardar.isPending || cargando || !!fallo || !elegida || elegida === deAhora}
           >
             {guardar.isPending ? t('detail.changeClass.saving') : tCommon('save')}
           </Button>

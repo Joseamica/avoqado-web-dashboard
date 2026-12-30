@@ -30,6 +30,7 @@ import { GoogleCalendarConnectionCard } from '@/pages/GoogleCalendar/components/
 import { GoogleCalendarDeadLetterBanner } from './components/GoogleCalendarDeadLetterBanner'
 import { GoogleCalendarPrivacySection } from './components/GoogleCalendarPrivacySection'
 import { AvisoDeCitasSinNadie, AvisoDeServiciosSinNadie } from './components/AvisosDeProfesionistas'
+import { puedeAsignarPersona } from './components/PersonaDeLaCita'
 import { ReservationStaffConfiguration } from './components/ReservationStaffConfiguration'
 import { getReservationConflictCode, isStaffAwareSettings } from './create-reservation-staff'
 import { useMesaDelGiro } from './mesa-del-giro'
@@ -1744,7 +1745,8 @@ export default function ReservationSettings() {
                 key={updateMutation.submittedAt}
                 venueId={venueId}
                 citas={citasSinNadie}
-                puedeAsignar={can('reservations:update')}
+                desde={updateMutation.submittedAt}
+                puedeAsignar={puedeAsignarPersona(can)}
               />
             )}
 

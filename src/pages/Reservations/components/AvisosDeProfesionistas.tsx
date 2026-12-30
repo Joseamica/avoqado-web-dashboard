@@ -1,11 +1,12 @@
+import { useQueries } from '@tanstack/react-query'
 import { AlertTriangle } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import type { CitasSinNadie } from '@/types/reservation'
 import { useVenueDateTime } from '@/utils/datetime'
 
-import { PersonaDeLaCita } from './PersonaDeLaCita'
+import { citaDeAhora, PersonaDeLaCita } from './PersonaDeLaCita'
 
 function Aviso({ role, titulo, children }: { role: 'status' | 'alert'; titulo: string; children?: ReactNode }) {
   return (
@@ -43,38 +44,61 @@ export function AvisoDeServiciosSinNadie({ servicios }: { servicios: Array<{ id:
 }
 
 /** Las citas próximas sin nadie que frenaron el último «Guardar»: aquí mismo se les pone a alguien, sin perder lo que no se ha guardado. */
-export function AvisoDeCitasSinNadie({ venueId, citas, puedeAsignar }: { venueId: string; citas: CitasSinNadie; puedeAsignar: boolean }) {
+export function AvisoDeCitasSinNadie({
+  venueId,
+  citas,
+  desde,
+  puedeAsignar,
+}: {
+  venueId: string
+  citas: CitasSinNadie
+  /** Cuándo lo dijo el SERVIDOR: lo leído después (al abrir «Asignar») manda sobre esta lista. */
+  desde: number
+  puedeAsignar: boolean
+}) {
   const { t } = useTranslation('reservations')
   const { formatDate, formatTime } = useVenueDateTime()
-  const [puestas, setPuestas] = useState<Record<string, { id: string; nombre: string }>>({})
-  const faltan = citas.reservations.filter(c => !puestas[c.id]).length
+  const leidas = useQueries({
+    queries: citas.reservations.map(c => ({
+      ...citaDeAhora(venueId, c.id),
+      enabled: (q: { state: { dataUpdatedAt: number } }) => q.state.dataUpdatedAt > desde,
+    })),
+  })
+  const filas = citas.reservations.map((c, i) => {
+    const ahora = leidas[i].dataUpdatedAt > desde ? leidas[i].data : undefined
+    return { ...c, startsAt: ahora?.startsAt ?? c.startsAt, status: ahora?.status ?? c.status, persona: ahora?.assignedStaff ?? null }
+  })
+  const faltan = filas.filter(c => !c.persona && ['PENDING', 'CONFIRMED', 'CHECKED_IN'].includes(c.status)).length
   const lasDemas = citas.total - citas.reservations.length
   return (
     <Aviso
       role="alert"
       titulo={
         faltan > 0
-          ? t('settings.staffing.appointmentsWithoutStaff', { count: faltan + lasDemas })
+          ? t(puedeAsignar ? 'settings.staffing.appointmentsWithoutStaff' : 'settings.staffing.appointmentsWithoutStaffNoAccess', {
+              count: faltan + lasDemas,
+            })
           : t(lasDemas > 0 ? 'settings.staffing.appointmentsNextBatch' : 'settings.staffing.appointmentsReady')
       }
     >
       <ul className="max-h-80 divide-y divide-amber-500/30 overflow-y-auto">
-        {citas.reservations.map(c => {
+        {filas.map(c => {
           const cliente = c.customerName ?? t('unnamedGuest')
           return (
             <li key={c.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2">
               <span>{[`${formatDate(c.startsAt)} ${formatTime(c.startsAt)}`, cliente, c.serviceName].filter(Boolean).join(' · ')}</span>
-              {c.status === 'CHECKED_IN' ? (
-                <span className="text-xs">{t('settings.staffing.appointmentInProgress')}</span>
+              {!['PENDING', 'CONFIRMED'].includes(c.status) ? (
+                <span className="text-xs">
+                  {c.status === 'CHECKED_IN' ? t('settings.staffing.appointmentInProgress') : t(`status.${c.status}`)}
+                </span>
               ) : (
                 <PersonaDeLaCita
                   venueId={venueId}
                   cita={c}
                   cliente={cliente}
-                  persona={puestas[c.id] ?? null}
+                  persona={c.persona && { id: c.persona.id, nombre: [c.persona.firstName, c.persona.lastName].filter(Boolean).join(' ') }}
                   puedeCambiar={puedeAsignar}
                   prendiendo
-                  alGuardar={persona => setPuestas(antes => ({ ...antes, [c.id]: persona }))}
                 />
               )}
             </li>

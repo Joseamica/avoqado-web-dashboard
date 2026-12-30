@@ -69,7 +69,7 @@ import {
 import { AnticipoCard } from './components/AnticipoCard'
 import { CambiarDeClase } from './components/CambiarDeClase'
 import { LugarEnElMapa } from './components/LugarEnElMapa'
-import { PersonaDeLaCita } from './components/PersonaDeLaCita'
+import { PersonaDeLaCita, puedeAsignarPersona } from './components/PersonaDeLaCita'
 import { DepositoAlCancelar, DepositoAlNoVenir } from './components/DestinoDelDeposito'
 import { DevolverDeposito } from './components/DevolverDeposito'
 import { PreguntaDelAnticipo } from './components/PreguntaDelAnticipo'
@@ -825,7 +825,7 @@ function FichaDeReserva() {
                           }
                         }
                         puedeCambiar={
-                          puedeModificar && !reservation.classSessionId && ['PENDING', 'CONFIRMED'].includes(reservation.status)
+                          puedeAsignarPersona(can) && !reservation.classSessionId && ['PENDING', 'CONFIRMED'].includes(reservation.status)
                         }
                       />
                     </div>

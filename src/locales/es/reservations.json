@@ -861,6 +861,8 @@
       "servicesWithoutStaffMore_other": "Falta decir quién atiende: {{services}} y {{count}} más. Por profesionista, un servicio sin nadie no se puede reservar en línea. Elígelo aquí abajo, en «Profesionistas por servicio».",
       "appointmentsWithoutStaff_one": "Falta decir quién atiende 1 cita próxima. Asígnala aquí y vuelve a guardar.",
       "appointmentsWithoutStaff_other": "Falta decir quién atiende {{count}} citas próximas. Asígnalas aquí y vuelve a guardar.",
+      "appointmentsWithoutStaffNoAccess_one": "Falta decir quién atiende 1 cita próxima. Pídele a quien pueda editar reservaciones y ver al equipo que la asigne, y vuelve a guardar.",
+      "appointmentsWithoutStaffNoAccess_other": "Falta decir quién atiende {{count}} citas próximas. Pídele a quien pueda editar reservaciones y ver al equipo que las asigne, y vuelve a guardar.",
       "appointmentsReady": "Listo: ya puedes guardar los cambios.",
       "appointmentsNextBatch": "Vuelve a guardar para ver las que faltan.",
       "appointmentInProgress": "Ya llegó: podrás guardar cuando termine su cita.",

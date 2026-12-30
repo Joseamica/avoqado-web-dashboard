@@ -16,8 +16,9 @@ import { useAccess } from '@/hooks/use-access'
 import { useToast } from '@/hooks/use-toast'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { getProducts } from '@/services/menu.service'
+import { equipoCompleto } from '@/pages/Attendance/equipo'
 import reservationService from '@/services/reservation.service'
-import teamService, { type TeamMember } from '@/services/team.service'
+import type { TeamMember } from '@/services/team.service'
 import type { OperatingHours, StaffScheduleException } from '@/types/reservation'
 import {
   createDefaultWeeklySchedule,
@@ -75,7 +76,7 @@ function ProductStaffEditor({
   }, [mappingQuery.data, members])
 
   const saveMutation = useMutation({
-    mutationFn: () => {
+    mutationFn: (productId: string) => {
       const staffVenueIds = prepareProductStaffIds(
         restrictToSelected,
         selectedIds,
@@ -84,8 +85,9 @@ function ProductStaffEditor({
       if (staffVenueIds === null) throw new Error('EMPTY_EXPLICIT_MAPPING')
       return reservationService.replaceProductStaff(venueId, productId, staffVenueIds)
     },
-    onSuccess: result => {
-      queryClient.setQueryData(['reservation-product-staff', venueId, productId], result)
+    // Del servicio que se guardó: mientras contestaba pudo elegirse otro, y su lista salía con la gente de éste.
+    onSuccess: (result, guardado) => {
+      queryClient.setQueryData(['reservation-product-staff', venueId, guardado], result)
       queryClient.invalidateQueries({ queryKey: ['reservation-settings', venueId] }) // trae cuáles siguen sin nadie
       toast({ title: t('settings.staffing.mappingSaved') })
     },
@@ -191,7 +193,7 @@ function ProductStaffEditor({
               <div className="flex justify-end">
                 <Button
                   type="button"
-                  onClick={() => saveMutation.mutate()}
+                  onClick={() => saveMutation.mutate(productId)}
                   disabled={
                     !canUpdate || saveMutation.isPending || members.length === 0 || (restrictToSelected && selectedIds.length === 0)
                   }
@@ -469,8 +471,7 @@ export function ReservationStaffConfiguration({ venueId, venueHours }: Reservati
   const canReadMenu = can('menu:read')
 
   const teamQuery = useQuery({
-    queryKey: ['team', venueId, 'reservation-staff-configuration'],
-    queryFn: () => teamService.getTeamMembers(venueId, 1, 100),
+    ...equipoCompleto(venueId),
     enabled: !accessLoading && canReadTeam,
     staleTime: 60_000,
   })
