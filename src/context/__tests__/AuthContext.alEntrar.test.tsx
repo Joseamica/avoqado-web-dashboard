@@ -23,6 +23,7 @@ vi.mock('@/features/master-catalog/use-master-catalog-access', () => ({
 }))
 
 import { AuthProvider, useAuth } from '../AuthContext'
+import { avisarSinPanel, separarSinPanel } from '@/lib/sinPanel'
 import { AdminProtectedRoute } from '@/routes/AdminProtectedRoute'
 import { DashboardRouteResolver } from '@/routes/DashboardRouteResolver'
 import { MasterCatalogProtectedRoute } from '@/routes/MasterCatalogProtectedRoute'
@@ -155,6 +156,38 @@ describe('A dónde llega al entrar', () => {
       h.getAuthStatus.mockResolvedValue(respuesta)
       await llegaA(pintar(ruta), ruta === '/go/home' ? porGo : destino)
     }
+  })
+
+  it('sin panel en ninguna sucursal: se queda en «/» y no la manda al alta ni a crear un negocio (hz:e255fb63:D1)', async () => {
+    const respuesta = separarSinPanel(
+      sesion({ role: 'CASHIER', onboardingCompleted: false, venues: [sucursal('caja', 'CASHIER', { panel: false })] }) as never,
+    )
+    await llegaA(await conContrasena(respuesta), '/')
+    document.body.innerHTML = ''
+    await llegaA(pintar('/login'), '/')
+    document.body.innerHTML = ''
+    await llegaA(pintar('/venues/caja/orders'), '/venues/caja/orders')
+  })
+
+  it('con panel en una y no en la otra: entra a la que sí; la liga de la otra se queda ahí', async () => {
+    const respuesta = separarSinPanel(
+      sesion({ role: 'MANAGER', venues: [sucursal('lago', 'CASHIER', { panel: false }), sucursal('gerencia', 'MANAGER')] }) as never,
+    )
+    await llegaA(await conContrasena(respuesta), '/venues/gerencia/home')
+    document.body.innerHTML = ''
+    await llegaA(pintar('/venues/lago/orders'), '/venues/lago/orders')
+  })
+
+  it('🔴 le quitan el panel con la pestaña abierta: una petición negada vuelve a leer la sesión, una sola vez aunque nieguen diez', async () => {
+    const antes = sesion({ role: 'CASHIER', venues: [sucursal('caja', 'CASHIER')] })
+    h.getAuthStatus.mockResolvedValue(antes)
+    pintar('/venues/caja/orders')
+    await screen.findByText('activa: caja en caja')
+    h.getAuthStatus.mockClear()
+    h.getAuthStatus.mockResolvedValue(separarSinPanel(sesion({ role: 'CASHIER', venues: [sucursal('caja', 'CASHIER', { panel: false })] }) as never))
+    act(() => Array.from({ length: 10 }).forEach(avisarSinPanel))
+    await screen.findByText('activa: undefined en caja')
+    expect(h.getAuthStatus).toHaveBeenCalledTimes(1)
   })
 
   it('returnTo gana: con contraseña y con la sesión ya abierta', async () => {

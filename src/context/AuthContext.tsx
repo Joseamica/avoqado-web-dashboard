@@ -13,6 +13,7 @@ import { User, Venue, SessionVenue, StaffRole } from '@/types'
 import { soloTieneSuAltaAMedias } from '@/lib/altaAMedias'
 import { guardados } from '@/api'
 import { PAGINAS_PUBLICAS } from '@/lib/paginasPublicas'
+import { alPerderElPanel, sucursalSinPanel } from '@/lib/sinPanel'
 import { identifyUser, resetUser } from '@/lib/posthog'
 import { aceptacionEnviada, prepareInviteTokenForGoogle, resolvePostLoginRedirect } from '@/lib/pendingInvitation'
 import { FEATURE_ROUTE_MAP } from '@/hooks/useWhiteLabelConfig'
@@ -139,6 +140,23 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     refetchInterval: query =>
       location.pathname.startsWith('/my-businesses') && query.state.data?.user?.businessPanel === null ? 30_000 : false,
   })
+
+  // hz:e255fb63:D1: un 403 «sin panel» no saca a nadie por sí solo (puede llegar tarde, de otra sucursal): se vuelve a leer la sesión. Si lo
+  // confirma, `ProtectedRoute` enseña «Tu cuenta está activa». Con descanso, para que muchas negadas a la vez no la pidan en bucle.
+  const leyendoPanel = useRef(0)
+  useEffect(
+    () =>
+      alPerderElPanel(async () => {
+        if (Date.now() - leyendoPanel.current < 3_000) return
+        leyendoPanel.current = Date.now()
+        try {
+          await queryClient.fetchQuery({ queryKey: ['status'], queryFn: () => authService.getAuthStatus(), staleTime: 0 })
+        } catch {
+          // Sin red: se queda como estaba; la siguiente petición negada vuelve a preguntar.
+        }
+      }),
+    [queryClient],
+  )
 
   const isAuthenticated = !!statusData?.authenticated
   const user = selectAuthenticatedUser(statusData)
@@ -354,6 +372,13 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         navigate(returnTo, { replace: true })
         return
       }
+    }
+
+    // La pantalla «Tu cuenta está activa» (`ProtectedRoute`) se queda donde está: ni al alta ni a otra sucursal sin que lo pida.
+    if (sucursalSinPanel(user, location.pathname)) {
+      if (activeVenue) setActiveVenue(null) // si no, los avisos en vivo seguirían tocando la puerta de la que se cerró
+      if (location.pathname === '/login') navigate('/', { replace: true })
+      return
     }
 
     // World-Class Pattern (Stripe/Shopify): OWNER who hasn't finished onboarding →
@@ -572,6 +597,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         console.log('[AUTH] 👑 SUPERADMIN redirect to /superadmin')
         toast({ title: t('toast.login_success') })
         navigate('/superadmin', { replace: true })
+        setLoginError(null)
+        return true
+      }
+
+      if (sucursalSinPanel(freshUser, '/')) {
+        navigate('/', { replace: true })
         setLoginError(null)
         return true
       }

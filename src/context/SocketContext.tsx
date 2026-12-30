@@ -42,7 +42,9 @@ export const SocketProvider: React.FC<SocketProviderProps> = ({ children }) => {
   const intento = useRef(TRAS_UN_RECHAZO)
   const conectadaDesde = useRef(0)
   const pendiente = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const { isAuthenticated, isLoading, activeVenue } = useAuth()
+  const { isAuthenticated: conSesion, isLoading, activeVenue, user } = useAuth()
+  // Quien no entra al panel de ninguna de sus sucursales no abre avisos en vivo: el SERVIDOR los rechazaría una y otra vez (hz:e255fb63:D1).
+  const isAuthenticated = conSesion && !(user?.sinPanel?.length && !user.venues.length)
   // La que se VE, no la de la sesión: ésa puede ser otra (hz:nube0000:na9ffc0c). Fuera de una sucursal, la última que se vio.
   const { venueId: venueDeLaRuta } = useVenueDeLaRuta()
   const venueId = venueDeLaRuta ?? activeVenue?.id
