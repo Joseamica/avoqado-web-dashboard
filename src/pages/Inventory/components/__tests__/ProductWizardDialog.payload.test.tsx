@@ -1714,7 +1714,7 @@ describe('ProductWizardDialog: ver sin permiso, nombre en blanco y cerrar con ca
       menu.getModifierGroups.mockResolvedValue([{ id: 'm1', name: 'Empaque nuevo', modifiers: [] }])
       await abrir()
       const grupo = (await screen.findByText('Empaque de regalo')).closest('.items-start') as HTMLElement
-      await userEvent.click(within(grupo).getAllByRole('button').at(-1)!)
+      await userEvent.click(within(grupo).getAllByRole('button').pop()!)
       await waitFor(() => expect(screen.queryByText('Empaque de regalo')).not.toBeInTheDocument())
       await userEvent.click(screen.getByPlaceholderText('wizard.step1.selectModifierGroups'))
       await userEvent.click(await screen.findByRole('option', { name: 'Empaque nuevo' }))
