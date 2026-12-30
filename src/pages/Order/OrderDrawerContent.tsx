@@ -1,5 +1,5 @@
 import { ExchangeLinksCard } from '@/pages/Payment/components/ExchangeLinksCard'
-import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { Actualizando, AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useBreadcrumb } from '@/context/BreadcrumbContext'
@@ -105,9 +105,13 @@ export function OrderDrawerContent({ orderId, onClose }: Props) {
     <div data-print-root className="flex flex-col h-full bg-background">
       {/* Sticky header */}
       <div className="sticky top-0 z-10 flex items-center justify-between px-4 py-3 border-b border-border bg-background" data-print-hide>
-        <Button variant="ghost" size="icon" onClick={onClose} className="rounded-full">
-          <X className="w-5 h-5" />
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="ghost" size="icon" onClick={onClose} className="rounded-full">
+            <X className="w-5 h-5" />
+          </Button>
+          {/* Lo que se ve puede ser de antes mientras se relee: se dice desde el primer segundo, tarde lo que tarde (hz:06682717:D1). */}
+          <Actualizando query={{ ...orderQuery, vieja: orderQuery.isFetching }} />
+        </div>
         <div className="flex items-center gap-1">
           <Button variant="ghost" size="icon" onClick={() => window.print()} className="rounded-full" title={t('drawer.actions.print')}>
             <Printer className="w-5 h-5" />

@@ -12,7 +12,7 @@ const m = vi.hoisted(() => ({
   colgada: false,
   /** Lo que contesta la ficha en vez de la venta: un 404, un 500… */
   falla: 0,
-  enEspera: [] as Array<{ plazo?: number; repetible?: boolean; vencer: (e?: object) => void }>,
+  enEspera: [] as Array<{ plazo?: number; repetible?: boolean; vencer: (e?: object) => void; llega: () => void }>,
   t: (key: string, o?: { defaultValue?: string }) => o?.defaultValue ?? key,
 }))
 vi.mock('@/api', () => {
@@ -35,8 +35,10 @@ vi.mock('@/api', () => {
   const get = async (url: string, config?: { timeout?: number; repetible?: boolean }) => {
     if (url.endsWith('/orders')) return { data: { data: [venta()], meta: { total: 1, page: 1, totalPages: 1 } } }
     if (url.endsWith('/orders/o1') && m.colgada)
-      return new Promise((_, no) => {
+      return new Promise((si, no) => {
+        const deAntes = { data: venta() } // lo que el SERVIDOR leyó al salir la petición, no al contestar
         m.enEspera.push({
+          llega: () => si(deAntes),
           plazo: config?.timeout,
           repetible: config?.repetible,
           vencer: (e = { code: 'ECONNABORTED' }) => no(Object.assign(new Error('sin respuesta'), e)),
@@ -212,6 +214,25 @@ it('🔴 vuelve el internet: el aviso sigue hasta que llega el dato nuevo, no s�
   } finally {
     onlineManager.setOnline(true)
   }
+})
+
+it('🔴 mientras se relee, la ficha lo dice: ni un minuto con lecturas lentas en fila se ve la deuda sin decir nada (Codex r5 · 1)', async () => {
+  const ficha = await abrirFicha()
+  expect(within(ficha).queryByText('updating')).toBeNull()
+  m.colgada = true
+  avisar() // otra venta: esta lectura sale antes de la cancelación
+  await waitFor(() => expect(m.enEspera).toHaveLength(1))
+  expect(await within(ficha).findByText('updating')).toBeInTheDocument()
+  m.estado = 'CANCELLED'
+  avisar()
+  await new Promise(r => setTimeout(r, 2_200))
+  act(() => m.enEspera[0].llega()) // contesta bien, con la deuda de antes
+  await waitFor(() => expect(m.enEspera).toHaveLength(2))
+  expect(deuda(ficha)).toHaveLength(2)
+  expect(await within(ficha).findByText('updating')).toBeInTheDocument()
+  act(() => m.enEspera[1].llega())
+  await quedoCancelada(ficha)
+  expect(within(ficha).queryByText('updating')).toBeNull()
 })
 
 it('🔴 el aviso de una venta no pasa a otra que se leyó en el mismo milisegundo (Codex r5 · 2)', async () => {
