@@ -4,11 +4,11 @@
   "export": {
     "title": "Exportar Tu Menú Actual",
     "yourData": "Tus Datos",
-    "description": "Descarga tu menú existente para editarlo y re-importarlo después. Todos tus productos, categorías y configuraciones serán exportados.",
+    "description": "Descarga tus productos con su categoría para editarlos y volver a subirlos. El avanzado también trae costo, etiquetas, alérgenos y modificadores.",
     "basicButton": "Exportar Básico",
     "advancedButton": "Exportar Avanzado",
     "basicDesc": "Formato básico exportado",
-    "advancedDesc": "Formato avanzado con todos los detalles exportado",
+    "advancedDesc": "Formato avanzado exportado",
     "success": "¡Menú exportado exitosamente!",
     "error": "Error al exportar el menú",
     "noData": "No hay datos de menú para exportar",
@@ -20,7 +20,7 @@
     "basic": "Plantilla Básica",
     "basicDesc": "Menú simple con categorías y productos (nombre, SKU, precio, descripción)",
     "advanced": "Plantilla Avanzada",
-    "advancedDesc": "Menú completo con inventario, modificadores, alérgenos, etiquetas y más"
+    "advancedDesc": "Menú completo con costo, modificadores, alérgenos, etiquetas y más"
   },
   "download": {
     "button": "Descargar Plantilla",
@@ -37,7 +37,8 @@
   "mapping": {
     "title": "Asignar Columnas",
     "description": "Confirma que las columnas de tu CSV coincidan con los campos requeridos.",
-    "info": "Revisa la asignación a continuación. Intentamos emparejar tus columnas automáticamente.",
+    "info": "Asignamos las columnas que reconocemos por su nombre. Revísalas y elige las que falten.",
+    "sinAsignar": "Estas columnas de tu archivo no se van a importar: {{columnas}}",
     "systemField": "Campo Avoqado",
     "csvColumn": "Columna CSV",
     "preview": "Valores de Muestra",
@@ -49,12 +50,13 @@
       "sku": { "label": "SKU", "description": "Código identificador único" },
       "price": { "label": "Precio", "description": "Precio de venta" },
       "category": { "label": "Categoría", "description": "Categoría del menú" },
-      "description": { "label": "Descripción", "description": "Detalles del artículo" },
+      "description": { "label": "Descripción", "description": "Detalles del artículo. Vacía = no se cambia" },
       "type": { "label": "Tipo", "description": "FOOD, REGULAR, APPOINTMENTS_SERVICE (cita), CLASS (clase), EVENT (evento), etc." },
       "duration": { "label": "Duración", "description": "Minutos que dura la cita o la clase. Vacía = no se cambia" },
-      "cost": { "label": "Costo", "description": "Costo del artículo" },
+      "cost": { "label": "Costo", "description": "Costo del artículo. Vacío = no se cambia" },
       "brand": { "label": "Marca", "description": "Marca del producto, por ejemplo Sabritas (no el proveedor). Vacía = no se cambia" },
-      "tags": { "label": "Etiquetas", "description": "Etiquetas separadas por pipe (|)" },
+      "tags": { "label": "Etiquetas", "description": "Etiquetas separadas por una barra (|). Vacía = no se cambian; para quitarlas, abre el producto" },
+      "allergens": { "label": "Alérgenos", "description": "Alérgenos separados por una barra (|). Vacía = no se cambian; para quitarlos, abre el producto" },
       "modifier_groups": { "label": "Grupos de Modificadores", "description": "Configuración de grupos de modificadores" },
       "modifiers": { "label": "Modificadores", "description": "Configuración de modificadores individuales" },
       "family": {
@@ -72,10 +74,10 @@
   "mode": {
     "title": "Modo de Importación",
     "merge": "Agregar / Actualizar",
-    "mergeDesc": "Agrega nuevos productos y categorías. Actualiza productos existentes por SKU. No elimina nada.",
+    "mergeDesc": "Apagado: agrega los productos nuevos y actualiza los que ya tienes, por SKU. Los que no vengan en tu archivo se quedan.",
     "replace": "Reemplazar Todo",
-    "replaceDesc": "Elimina todos los datos del menú existente y reemplaza con el contenido del CSV. ¡Esto no se puede deshacer!",
-    "warning": "⚠️ Advertencia: El modo Reemplazar eliminará permanentemente tu menú actual y lo que muestra cada aparato (vuelven a mostrar todo)"
+    "replaceDesc": "Encendido: además, quita los productos y modificadores que no vengan en tu archivo, y borra tus menús con sus horarios. No se puede deshacer.",
+    "warning": "⚠️ Se quitan los productos y modificadores que no vengan en tu archivo; los modificadores de un producto con variantes se quedan. Tus menús y sus horarios se borran, queda uno solo con todo, y cada aparato vuelve a mostrar todo"
   },
   "preview": {
     "title": "Vista Previa",
@@ -85,6 +87,7 @@
     "products_other": "{{count}} productos",
     "modifiers_one": "{{count}} grupo de modificadores",
     "modifiers_other": "{{count}} grupos de modificadores",
+    "sinExistencias": "Tu archivo trae existencias, y ésas no se importan. Las de tus productos se quedan como están; cámbialas en Inventario › Resumen de existencias.",
     "noData": "No hay datos para previsualizar. Sube primero un archivo CSV."
   },
   "validation": {
@@ -100,8 +103,9 @@
       "ilegible": "Fila {{fila}}: no se pudo leer; revisa que las comillas estén cerradas.",
       "falta": "Fila {{fila}}: falta «{{campo}}»",
       "skuRepetido": "Fila {{fila}}: el SKU «{{sku}}» está repetido (ya está en la fila {{otra}})",
-      "precio": "Fila {{fila}}: el precio «{{valor}}» no es un número",
-      "costo": "Fila {{fila}}: el costo «{{valor}}» no es un número",
+      "precio": "Fila {{fila}}: no podemos leer el precio «{{valor}}». Escríbelo sin comas y con dos decimales como máximo, por ejemplo 1250.50",
+      "costo": "Fila {{fila}}: no podemos leer el costo «{{valor}}». Escríbelo sin comas y con dos decimales como máximo, por ejemplo 1250.50",
+      "modificador": "Fila {{fila}}: no podemos leer el precio «{{valor}}» del modificador «{{nombre}}». Escríbelo sin comas y con dos decimales como máximo, por ejemplo 12.50",
       "existencia": "Fila {{fila}}: la existencia «{{valor}}» no es un número",
       "minimo": "Fila {{fila}}: la existencia mínima «{{valor}}» no es un número",
       "duracion": "Fila {{fila}}: la duración «{{valor}}» debe ser un número entero de minutos, de 1 a 1440"

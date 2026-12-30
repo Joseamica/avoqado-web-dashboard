@@ -41,7 +41,7 @@ async function navigateToStockPage(page: Page) {
 async function openBulkUploadDialog(page: Page) {
   const uploadBtn = page.getByRole('button', { name: /cargar|upload|inventario/i })
   await uploadBtn.waitFor({ state: 'visible', timeout: 10_000 })
-  await uploadBtn.click({ force: true })
+  await uploadBtn.click()
 
   const dialog = page.locator('[role="dialog"]')
   await expect(dialog).toBeVisible({ timeout: 5_000 })
@@ -149,16 +149,16 @@ test.describe('Bulk Upload - Org Level Toggle', () => {
     // Enable org toggle (should already be a switch button)
     const orgToggle = dialog.locator('button[role="switch"]')
     await expect(orgToggle).toBeVisible({ timeout: 5_000 })
-    await orgToggle.click({ force: true })
+    await orgToggle.click()
 
     // Select a category from the dropdown
     const categoryTrigger = dialog.locator('[role="combobox"]').first()
-    await categoryTrigger.click({ force: true })
+    await categoryTrigger.click()
 
     // Wait for options to appear and select the first one
     const option = page.locator('[role="option"]').first()
     await expect(option).toBeVisible({ timeout: 5_000 })
-    await option.click({ force: true })
+    await option.click()
 
     // Enter serial numbers in manual mode
     const textarea = dialog.locator('textarea')
@@ -166,7 +166,7 @@ test.describe('Bulk Upload - Org Level Toggle', () => {
 
     // Submit
     const uploadBtn = dialog.getByRole('button', { name: /cargar/i }).last()
-    await uploadBtn.click({ force: true })
+    await uploadBtn.click()
 
     // Wait for request
     await page.waitForTimeout(2_000)
@@ -201,11 +201,11 @@ test.describe('Bulk Upload - Org Level Toggle', () => {
 
     // Select a category
     const categoryTrigger = dialog.locator('[role="combobox"]').first()
-    await categoryTrigger.click({ force: true })
+    await categoryTrigger.click()
 
     const option = page.locator('[role="option"]').first()
     await expect(option).toBeVisible({ timeout: 5_000 })
-    await option.click({ force: true })
+    await option.click()
 
     // Enter serial numbers
     const textarea = dialog.locator('textarea')
@@ -213,7 +213,7 @@ test.describe('Bulk Upload - Org Level Toggle', () => {
 
     // Submit
     const uploadBtn = dialog.getByRole('button', { name: /cargar/i }).last()
-    await uploadBtn.click({ force: true })
+    await uploadBtn.click()
 
     await page.waitForTimeout(2_000)
     expect(venueUploadCalled).toBe(true)

@@ -479,10 +479,9 @@ export const useDashboardData = ({
 
   // Calculate transaction metrics (for RETAIL and other sectors)
   const totalTransactions = summary ? summary.totalTransactions : filteredPayments.length
-  const avgTicket = useMemo(() => {
-    if (totalTransactions === 0) return 0
-    return totalAmount / totalTransactions
-  }, [totalAmount, totalTransactions])
+  // «Venta media» divide entre ventas: una pagada en varios cobros es una sola (hz:57ef22f9:D5).
+  const salesCount = summary?.salesCount ?? totalTransactions
+  const avgTicket = salesCount > 0 ? totalAmount / salesCount : 0
 
   // Calculate tip-related metrics
   const tipStats = useMemo(() => {
@@ -544,10 +543,8 @@ export const useDashboardData = ({
 
   const compareTotalTransactions = compareSummary ? compareSummary.totalTransactions : comparePayments.length
   const comparePerformanceByWeekday = useMemo(() => compareData?.performanceByWeekday, [compareData?.performanceByWeekday])
-  const compareAvgTicket = useMemo(() => {
-    if (compareTotalTransactions === 0) return 0
-    return compareAmount / compareTotalTransactions
-  }, [compareAmount, compareTotalTransactions])
+  const compareSalesCount = compareSummary?.salesCount ?? compareTotalTransactions
+  const compareAvgTicket = compareSalesCount > 0 ? compareAmount / compareSalesCount : 0
 
   const compareTipStats = useMemo(() => {
     if (compareSummary)

@@ -227,11 +227,11 @@ test.describe('PlayTelecom Sales Review (back-office)', () => {
 
     await gotoSalesPage(page)
 
-    await page.getByTestId('btn-approve-sv-pending-1').click({ force: true })
+    await page.getByTestId('btn-approve-sv-pending-1').click()
 
     // The review dialog title appears
     await expect(page.getByRole('heading', { name: 'Aprobar venta' })).toBeVisible({ timeout: 10000 })
-    await page.getByRole('button', { name: 'Aprobar venta' }).click({ force: true })
+    await page.getByRole('button', { name: 'Aprobar venta' }).click()
 
     await expect.poll(() => patchSeen, { timeout: 10000 }).toBe(true)
   })
@@ -252,7 +252,7 @@ test.describe('PlayTelecom Sales Review (back-office)', () => {
 
     await gotoSalesPage(page)
 
-    await page.getByTestId('btn-reject-sv-pending-1').click({ force: true })
+    await page.getByTestId('btn-reject-sv-pending-1').click()
 
     const submit = page.getByRole('button', { name: 'Marcar para revisar' })
     await expect(submit).toBeDisabled()
@@ -287,12 +287,12 @@ test.describe('PlayTelecom Sales Review (back-office)', () => {
 
     await gotoSalesPage(page)
 
-    await page.getByTestId('btn-reject-sv-pending-1').click({ force: true })
+    await page.getByTestId('btn-reject-sv-pending-1').click()
 
     // Tick the portability reason
     await page.getByLabel('Falta imagen de portabilidad').check()
     await page.getByLabel('Observaciones *').fill('La imagen de portabilidad no se alcanza a leer')
-    await page.getByRole('button', { name: 'Marcar para revisar' }).click({ force: true })
+    await page.getByRole('button', { name: 'Marcar para revisar' }).click()
 
     await expect
       .poll(() => capturedBody, { timeout: 10000 })

@@ -11,6 +11,7 @@ import DashboardCommandPalette from './components/Sidebar/DashboardCommandPalett
 import type { SidebarMeta } from './components/Sidebar/app-sidebar'
 import { DemoBanner } from './components/DemoBanner'
 import { AvisoDeImpresoraQueNoImprime } from '@/components/AvisoDeImpresoraQueNoImprime'
+import { AvisoDeZonaHoraria } from '@/components/AvisoDeZonaHoraria'
 import { TrialStatusBanner } from './components/TrialStatusBanner'
 import { PaymentSetupAlert } from './components/PaymentSetupAlert'
 import { VenueSuspendedScreen } from './components/VenueSuspendedScreen'
@@ -547,6 +548,9 @@ function DashboardContent() {
 
         {/* Una impresora de cocina que no imprime se ve desde cualquier página (hz:ffa5d034:D3). */}
         <AvisoDeImpresoraQueNoImprime />
+
+        {/* Cambió la zona horaria de la sucursal con el panel abierto (hz:5c5a6715:D9). */}
+        <AvisoDeZonaHoraria />
 
         <div className="flex flex-col flex-1 gap-4 p-4">
           {/* Main Content */}
