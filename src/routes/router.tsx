@@ -20,7 +20,6 @@ import {
   Dashboard,
   EcommerceMerchants,
   EmailVerification,
-  ErrorPage,
   ForgotPassword,
   GlobalConfig,
   GoogleCalendarPicker,
@@ -126,6 +125,8 @@ import {
   CelularesDePromotores,
 } from './lazyComponents'
 
+// Directa: es la salida cuando una pieza no baja, así que no puede ser otra pieza que baja aparte (hz:18da2479:D1).
+import ErrorPage from '@/error-page'
 import Root from '@/root'
 import { DashboardRouteResolver } from './DashboardRouteResolver'
 import { EmailVerifiedRoute } from './EmailVerifiedRoute'
