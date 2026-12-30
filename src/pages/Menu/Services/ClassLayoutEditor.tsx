@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Minus, Plus, RotateCcw, User } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -179,9 +179,13 @@ export function ClassLayoutEditor({ value, onChange }: ClassLayoutEditorProps) {
     [layout.spots],
   )
 
+  // Lo que se quitó con la ventana abierta, por si vuelve: con un id nuevo, quien ya reservó ahí se quedaba sin su lugar (hz:3558a552:D4).
+  const mapaApagado = useRef<LayoutConfig | null>(null)
+  const casillasQuitadas = useRef<LayoutSpot[]>([])
+
   const handleToggle = useCallback((checked: boolean) => {
     if (checked) {
-      onChange({
+      onChange(mapaApagado.current ?? {
         iconType: 'circle',
         rows: DEFAULT_ROWS,
         cols: DEFAULT_COLS,
@@ -189,9 +193,10 @@ export function ClassLayoutEditor({ value, onChange }: ClassLayoutEditorProps) {
         spots: generateSpots(DEFAULT_ROWS, DEFAULT_COLS),
       })
     } else {
+      mapaApagado.current = value
       onChange(null)
     }
-  }, [onChange])
+  }, [value, onChange])
 
   const handleIconTypeChange = useCallback((iconType: SpotIconType) => {
     onChange({ ...layout, iconType })
@@ -202,7 +207,9 @@ export function ClassLayoutEditor({ value, onChange }: ClassLayoutEditorProps) {
       rows: Math.max(1, Math.min(20, newRows)),
       cols: Math.max(1, Math.min(20, newCols)),
     }
-    const numbered = resizeSpots(layout.spots, clamped.rows, clamped.cols)
+    const conocidas = [...layout.spots, ...casillasQuitadas.current]
+    casillasQuitadas.current = conocidas.filter(s => s.row >= clamped.rows || s.col >= clamped.cols)
+    const numbered = resizeSpots(conocidas, clamped.rows, clamped.cols)
     onChange({
       ...layout,
       rows: clamped.rows,
