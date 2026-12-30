@@ -540,6 +540,43 @@ describe('Ajustes › Citas', () => {
     expect(screen.getByRole('checkbox', { name: 'Bea Ruiz' })).not.toBeChecked()
   })
 
+  it('🔴 una lectura que venía de antes no deshace lo que se acaba de guardar', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={client}>
+        <ReservationStaffConfiguration venueId="v1" venueHours={null} />
+      </QueryClientProvider>,
+    )
+    await screen.findByText('Profesionistas por servicio')
+    api.replaceProductStaff.mockResolvedValue(mapa('bea') as never)
+    fireEvent.change(screen.getAllByRole('combobox')[0], { target: { value: 'masaje' } })
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Bea Ruiz' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Ana Ruiz' }))
+    // Vuelve a la pestaña: sale una lectura que todavía trae a Ana.
+    let tarde!: (v: never) => void
+    api.getProductStaff.mockReturnValueOnce(new Promise(ok => (tarde = ok)))
+    const leidas = api.getProductStaff.mock.calls.length
+    void client.refetchQueries({ queryKey: ['reservation-product-staff'] })
+    await waitFor(() => expect(api.getProductStaff.mock.calls.length).toBe(leidas + 1))
+    // Y «Asignar» se abrió mientras tanto: su lectura es otra, no se cancela.
+    const alAsignar = client.fetchQuery({
+      queryKey: ['reservation-product-staff', 'v1', 'masaje', 'al-asignar'],
+      queryFn: async () => {
+        await waitFor(() => expect(m.toast).toHaveBeenCalled())
+        return 'llegó'
+      },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar asignación' }))
+    await waitFor(() => expect(m.toast).toHaveBeenCalled())
+    await act(async () => {
+      tarde(mapa('ana') as never)
+      await new Promise(ok => setTimeout(ok, 20))
+    })
+    expect(screen.getByRole('checkbox', { name: 'Bea Ruiz' })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'Ana Ruiz' })).not.toBeChecked()
+    await expect(alAsignar).resolves.toBe('llegó')
+  })
+
   it('🔴 al volver a abrir «Asignar» no ofrece a quien ya quitaron del servicio, aunque la primera lectura conteste tarde', async () => {
     let tarde!: (v: never) => void
     api.getProductStaff.mockReturnValueOnce(new Promise(ok => (tarde = ok)))

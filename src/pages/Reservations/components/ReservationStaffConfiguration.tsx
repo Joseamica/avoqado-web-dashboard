@@ -90,8 +90,10 @@ function ProductStaffEditor({
       return reservationService.replaceProductStaff(venueId, productId, staffVenueIds)
     },
     // Del servicio que se guardó: mientras contestaba pudo elegirse otro, y su lista salía con la gente de éste.
-    onSuccess: (result, guardado) => {
-      queryClient.setQueryData(['reservation-product-staff', venueId, guardado], result)
+    onSuccess: async (result, guardado) => {
+      const lectura = ['reservation-product-staff', venueId, guardado]
+      await queryClient.cancelQueries({ queryKey: lectura, exact: true }) // una que salió antes de guardar llegaba después y lo deshacía
+      queryClient.setQueryData(lectura, result)
       descartar()
       queryClient.invalidateQueries({ queryKey: ['reservation-settings', venueId] }) // trae cuáles siguen sin nadie
       toast({ title: t('settings.staffing.mappingSaved') })
