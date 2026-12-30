@@ -306,7 +306,7 @@
       "created": "Póliza #{{folio}} registrada",
       "createError": "No se pudo registrar la póliza",
       "generated": "{{posted}} pólizas generadas desde tus pagos",
-      "generateNone": "Sin pólizas nuevas — ya estaban generadas",
+      "generateNone": "No hay pólizas nuevas por generar",
       "generateMapping": "Faltan cuentas por asignar en Configuración contable",
       "generateError": "No se pudieron generar las pólizas",
       "generatePeriodClosed": "El mes {{period}} está cerrado. Reábrelo desde «Cierre de periodo» para generar sus pólizas.",

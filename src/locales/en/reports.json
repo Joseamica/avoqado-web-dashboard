@@ -306,7 +306,7 @@
       "created": "Entry #{{folio}} recorded",
       "createError": "Could not record the entry",
       "generated": "{{posted}} entries generated from your payments",
-      "generateNone": "No new entries — already generated",
+      "generateNone": "No new entries to generate",
       "generateMapping": "Some accounts are unmapped in Accounting setup",
       "generateError": "Could not generate the entries",
       "generatePeriodClosed": "{{period}} is closed. Reopen it from “Period close” to generate its entries.",
