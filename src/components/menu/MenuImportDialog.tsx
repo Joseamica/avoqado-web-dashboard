@@ -415,7 +415,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
       if (respuesta?.code === 'MENU_IMPORT_PRICES_TO_CONFIRM') {
         // Se fue de la página con «Atrás» mientras esperaba: ya no hay ventana donde preguntarle (hz:2cf27d4c:D2).
         if (!enPantalla.current) {
-          toast({ title: t('errors.sinConfirmar'), description: t('errors.sinConfirmarDetalle'), duration: Infinity, fijo: true })
+          toast({ title: t('errors.sinConfirmar', { sucursal: venue?.name }), description: t('errors.sinConfirmarDetalle'), duration: Infinity, fijo: true })
           return
         }
         const { precios, vista } = respuesta.details
@@ -474,7 +474,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
     } finally {
       setIsImporting(false)
     }
-  }, [venueId, parsedData, porConfirmar, importMode, toast, t, onOpenChange, queryClient, handleMasterCatalogError])
+  }, [venueId, venue?.name, parsedData, porConfirmar, importMode, toast, t, onOpenChange, queryClient, handleMasterCatalogError])
 
   const sinAsignar = columnasSinImportar(rawHeaders, columnMapping)
 

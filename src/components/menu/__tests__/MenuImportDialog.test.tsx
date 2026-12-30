@@ -25,7 +25,7 @@ vi.mock('react-i18next', () => ({ useTranslation: () => estables.i18n }))
 vi.mock('@/services/menuImport.service', async o => ({ ...(await o<object>()), ...importar }))
 vi.mock('@/services/menu.service', async o => ({ ...(await o<object>()), ...menu }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: avisos.toast }) }))
-vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', venue: { id: 'v1', organizationId: 'o1' } }) }))
+vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', venue: { id: 'v1', name: 'Centro', organizationId: 'o1' } }) }))
 vi.mock('@/features/master-catalog/use-master-catalog-error', () => ({ useMasterCatalogError: () => () => false }))
 
 import { tieneFamilias } from '@/services/menuImport.service'
@@ -302,7 +302,11 @@ describe('MenuImportDialog — familias de punta a punta', () => {
       contesta(pregunta(mediano))
       await waitFor(() =>
         expect(avisos.toast).toHaveBeenCalledWith(
-          expect.objectContaining({ title: 'errors.sinConfirmar', description: 'errors.sinConfirmarDetalle', duration: Infinity }),
+          expect.objectContaining({
+            title: expect.stringMatching(/^errors.sinConfirmar\b.*Centro/), // puede estar ya en otra sucursal (r9 #5)
+            description: 'errors.sinConfirmarDetalle',
+            duration: Infinity,
+          }),
         ),
       )
     })
