@@ -59,7 +59,11 @@ vi.mock('../ClassLayoutEditor', () => ({
       <button
         type="button"
         onClick={() =>
-          onChange({ ...value, rows: value!.rows + 1, spots: [...value!.spots, { ...salon(value!.rows + 1).spots.at(-1)!, id: 'otro' }] })
+          onChange({
+            ...value,
+            rows: value!.rows + 1,
+            spots: [...value!.spots, { ...salon(value!.rows + 1).spots[value!.rows], id: 'otro' }],
+          })
         }
       >
         una fila más
