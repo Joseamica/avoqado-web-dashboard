@@ -5,6 +5,7 @@ import { Clock, UserCheck } from 'lucide-react'
 import { DateTime } from 'luxon'
 
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { Contacto } from '@/components/ContactoOculto'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -123,7 +124,11 @@ export function CustomersAwaitingApproval({ venueId }: { venueId: string }) {
                     a la persona, y en un gimnasio o estética se identifica por teléfono. Con
                     `email ?? phone` una fila con correo escondía el único dato reconocible. */}
                 <p className="truncate text-xs text-muted-foreground">
-                  {[customer.email, customer.phone].filter(Boolean).join(' · ') || '—'}
+                  {customer.contactoOculto ? (
+                    <Contacto de={customer} />
+                  ) : (
+                    [customer.email, customer.phone].filter(Boolean).join(' · ') || '—'
+                  )}
                 </p>
               </div>
 
@@ -195,7 +200,7 @@ export function CustomersAwaitingApproval({ venueId }: { venueId: string }) {
                   enviará por correo" a esa persona es mentira: hoy el aviso sólo sale por
                   email. Se dice lo que de verdad va a pasar. */}
               <DialogDescription>
-                {rejecting.email ? t('approval.reject.description') : t('approval.reject.descriptionNoEmail')}
+                {rejecting.email || rejecting.contactoOculto?.correo ? t('approval.reject.description') : t('approval.reject.descriptionNoEmail')}
               </DialogDescription>
             </DialogHeader>
 

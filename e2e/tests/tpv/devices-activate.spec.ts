@@ -128,6 +128,8 @@ test.describe('Dispositivos — «Activar» enseña el código', () => {
 
     soltar()
     await expect(page.getByRole('dialog').getByRole('tab', { name: 'Código QR' })).toBeVisible()
+    // La ventana oye Escape cuando ya tiene el foco: antes, en un CI lento, la tecla se perdía y se quedaba abierta (D10).
+    await expect(page.getByRole('dialog').locator(':focus')).toHaveCount(1)
     await page.keyboard.press('Escape')
     await expect(boton).toBeEnabled()
   })

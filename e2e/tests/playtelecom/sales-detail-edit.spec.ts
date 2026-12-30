@@ -109,7 +109,7 @@ test.describe('SalesDetail — admin edit', () => {
     await expect(page.getByRole('heading', { name: 'Ventas — Detalle' })).toBeVisible({ timeout: 15_000 })
 
     // The Editar button exists on the stuck row (this fails before Task 8).
-    await page.getByRole('button', { name: 'Editar' }).first().click({ force: true })
+    await page.getByRole('button', { name: 'Editar' }).first().click()
 
     // Modal opens; correct monto + forma de pago + estado + motivo.
     await expect(page.getByRole('heading', { name: 'Editar venta' })).toBeVisible()
@@ -153,12 +153,12 @@ test.describe('SalesDetail — admin edit', () => {
     await expect(page.getByRole('heading', { name: 'Ventas — Detalle' })).toBeVisible({ timeout: 15_000 })
 
     // The "Rechazar" action is available on the PENDING row.
-    await page.getByRole('button', { name: 'Rechazar', exact: true }).first().click({ force: true })
+    await page.getByRole('button', { name: 'Rechazar', exact: true }).first().click()
 
     // Terminal dialog: distinct from "Revisar", says it will mark the sale RECHAZADA.
     await expect(page.getByRole('heading', { name: 'Rechazar venta' })).toBeVisible()
     await expect(page.getByText('RECHAZADA', { exact: true })).toBeVisible()
-    await page.getByRole('button', { name: 'Rechazar venta' }).click({ force: true })
+    await page.getByRole('button', { name: 'Rechazar venta' }).click()
 
     await expect.poll(() => reviewBody).not.toBeNull()
     expect(reviewBody.decision).toBe('REJECT_FINAL')

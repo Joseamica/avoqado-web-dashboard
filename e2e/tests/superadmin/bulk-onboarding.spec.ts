@@ -114,12 +114,12 @@ async function navigateToBulkOnboarding(page: Page) {
 
 async function selectOrganization(page: Page, orgName: string) {
   const orgSelect = page.getByRole('combobox').first()
-  await orgSelect.click({ force: true })
+  await orgSelect.click()
   await page.getByRole('option', { name: new RegExp(orgName) }).click()
 }
 
 async function clickContinue(page: Page) {
-  await page.getByRole('button', { name: /Continuar/i }).click({ force: true })
+  await page.getByRole('button', { name: /Continuar/i }).click()
 }
 
 async function goToStep3(page: Page) {
@@ -130,11 +130,11 @@ async function goToStep3(page: Page) {
 }
 
 async function addVenuesViaQuickAdd(page: Page, names: string[]) {
-  await page.getByRole('button', { name: /Agregar múltiples/i }).first().click({ force: true })
+  await page.getByRole('button', { name: /Agregar múltiples/i }).first().click()
   const dialog = page.locator('[role="dialog"]')
   await expect(dialog).toBeVisible({ timeout: 5_000 })
   await dialog.locator('textarea').fill(names.join('\n'))
-  await dialog.getByRole('button', { name: new RegExp(`Agregar ${names.length} venues`) }).click({ force: true })
+  await dialog.getByRole('button', { name: new RegExp(`Agregar ${names.length} venues`) }).click()
   // Wait for venues to appear
   await expect(page.getByText(names[0])).toBeVisible({ timeout: 5_000 })
 }
@@ -230,7 +230,7 @@ test.describe('Bulk Onboarding Wizard', () => {
 
     // Add a single venue — the "Agregar Venue" button (not "Agregar múltiples")
     const addBtn = page.getByRole('button', { name: 'Agregar Venue' }).first()
-    await addBtn.click({ force: true })
+    await addBtn.click()
 
     // Editor drawer should open (Sheet component)
     await expect(page.getByText('Editar Venue')).toBeVisible({ timeout: 5_000 })
@@ -305,12 +305,12 @@ test.describe('Bulk Onboarding Wizard', () => {
     await expect(page.getByText('Configuración por defecto')).toBeVisible({ timeout: 5_000 })
 
     // Click submit button
-    await page.getByRole('button', { name: /Crear 3 Venues/i }).click({ force: true })
+    await page.getByRole('button', { name: /Crear 3 Venues/i }).click()
 
     // Confirmation dialog
     const confirmDialog = page.locator('[role="alertdialog"]')
     await expect(confirmDialog).toBeVisible({ timeout: 5_000 })
-    await confirmDialog.getByRole('button', { name: /Crear Venues/i }).click({ force: true })
+    await confirmDialog.getByRole('button', { name: /Crear Venues/i }).click()
 
     // Step 5: Results should appear
     await expect(page.getByText('Creación completada')).toBeVisible({ timeout: 15_000 })
@@ -340,7 +340,7 @@ test.describe('Bulk Onboarding Wizard', () => {
     await goToStep3(page)
 
     // Open import dialog
-    await page.getByRole('button', { name: /Importar JSON/i }).click({ force: true })
+    await page.getByRole('button', { name: /Importar JSON/i }).click()
     const importDialog = page.locator('[role="dialog"]')
     await expect(importDialog).toBeVisible({ timeout: 5_000 })
 
@@ -350,7 +350,7 @@ test.describe('Bulk Onboarding Wizard', () => {
       { name: 'Imported Venue 2', city: 'Monterrey' },
     ]))
 
-    await importDialog.getByRole('button', { name: /Importar/i }).click({ force: true })
+    await importDialog.getByRole('button', { name: /Importar/i }).click()
 
     // Venues should appear in the table
     await expect(page.getByText('Imported Venue 1')).toBeVisible({ timeout: 5_000 })
@@ -388,7 +388,7 @@ test.describe('Bulk Onboarding Wizard', () => {
     await expect(page.getByText('Tasas por Tipo de Tarjeta')).toBeVisible({ timeout: 5_000 })
 
     // Go back
-    await page.getByRole('button', { name: /Atrás/i }).click({ force: true })
+    await page.getByRole('button', { name: /Atrás/i }).click()
 
     // Should be back on step 1 — check for step 1-specific content
     await expect(page.getByText('Todos los venues se crearán dentro de esta organización')).toBeVisible({ timeout: 5_000 })
@@ -401,7 +401,7 @@ test.describe('Bulk Onboarding Wizard', () => {
     // Step 1 should have "Volver" not "Atrás"
     const backBtn = page.getByRole('button', { name: /Volver/i })
     await expect(backBtn).toBeVisible()
-    await backBtn.click({ force: true })
+    await backBtn.click()
 
     await page.waitForURL('**/superadmin/venues**', { timeout: 10_000 })
   })

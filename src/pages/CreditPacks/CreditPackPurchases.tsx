@@ -5,6 +5,7 @@ import { useState, useCallback, useEffect, useMemo, useRef, type ReactNode } fro
 import { useTranslation } from 'react-i18next'
 
 import DataTable from '@/components/data-table'
+import { DatoOculto, useContacto } from '@/components/ContactoOculto'
 import { FilterPill, CheckboxFilterContent } from '@/components/filters'
 import { PermissionGate } from '@/components/PermissionGate'
 import {
@@ -82,6 +83,7 @@ export default function CreditPackPurchasesTab() {
   const { toast } = useToast()
   const queryClient = useQueryClient()
   const { t, i18n } = useTranslation('creditPacks')
+  const { nombre } = useContacto()
   const { t: tCommon } = useTranslation()
 
   const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 20 })
@@ -368,7 +370,9 @@ export default function CreditPackPurchasesTab() {
           return (
             <div>
               <div className="font-medium">{[c.firstName, c.lastName].filter(Boolean).join(' ') || '—'}</div>
-              <div className="text-sm text-muted-foreground">{c.email || c.phone || ''}</div>
+              <div className="text-sm text-muted-foreground">
+                {c.email || c.phone || <DatoOculto de={c} />}
+              </div>
             </div>
           )
         },
@@ -555,11 +559,7 @@ export default function CreditPackPurchasesTab() {
               <AlertDialogDescription>
                 {t('refund.description', {
                   pack: refundingPurchase.creditPack.name,
-                  customer:
-                    [refundingPurchase.customer.firstName, refundingPurchase.customer.lastName].filter(Boolean).join(' ') ||
-                    refundingPurchase.customer.email ||
-                    refundingPurchase.customer.phone ||
-                    '—',
+                  customer: nombre(refundingPurchase.customer) || '—',
                   amount: formatPrice(refundingPurchase.amountPaid),
                 })}
               </AlertDialogDescription>

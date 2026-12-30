@@ -10,6 +10,7 @@
  */
 
 import api from '@/api'
+import { type ConContactoOculto, NombreRepetido, useContacto } from '@/components/ContactoOculto'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -19,24 +20,19 @@ import { useDebounce } from '@/hooks/useDebounce'
 import { useToast } from '@/hooks/use-toast'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Search, X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 // ==========================================================================
 // Types
 // ==========================================================================
 
-export interface Customer {
+export interface Customer extends ConContactoOculto {
   id: string
   firstName?: string | null
   lastName?: string | null
   email?: string | null
   phone?: string | null
-}
-
-function fullName(c: Customer | null | undefined): string {
-  if (!c) return ''
-  return `${c.firstName ?? ''} ${c.lastName ?? ''}`.trim() || c.email || c.phone || '—'
 }
 
 // ==========================================================================
@@ -56,6 +52,7 @@ interface AddCustomerSheetProps {
 export function AddCustomerSheet({ venueId, open, onOpenChange, onConfirm, onCreateNew, saving }: AddCustomerSheetProps) {
   const { t } = useTranslation('payment')
   const { t: tCommon } = useTranslation('common')
+  const { correo, telefono, nombre } = useContacto()
   const [search, setSearch] = useState('')
   const debouncedSearch = useDebounce(search, 250)
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -131,8 +128,9 @@ export function AddCustomerSheet({ venueId, open, onOpenChange, onConfirm, onCre
                   onClick={() => setSelectedId(c.id)}
                   className={`w-full text-left px-6 py-3 hover:bg-muted/40 transition-colors ${selectedId === c.id ? 'bg-muted/60' : ''}`}
                 >
-                  <p className="font-medium text-foreground">{fullName(c)}</p>
-                  <p className="text-xs text-muted-foreground">{c.email ?? c.phone ?? ''}</p>
+                  <p className="font-medium text-foreground">{nombre(c) || '—'}</p>
+                  <p className="text-xs text-muted-foreground">{correo(c) || telefono(c)}</p>
+                  <NombreRepetido de={c} />
                 </button>
               ))}
             </div>
@@ -261,7 +259,9 @@ export function CustomerFormSheet({
     },
   })
 
-  const canSave = (firstName.trim() || lastName.trim()) && (email.trim() || phone.trim())
+  // Un dato oculto sale apagado, no viaja en la petición y cuenta como que sí lo tiene (hz:e255fb63:D1).
+  const oculto = customer?.contactoOculto
+  const canSave = (firstName.trim() || lastName.trim()) && (email.trim() || phone.trim() || oculto?.correo || oculto?.telefono)
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -298,14 +298,21 @@ export function CustomerFormSheet({
               value={email}
               onChange={setEmail}
               type="email"
-              placeholder="cliente@ejemplo.com"
+              placeholder={oculto?.correo ? tCommon('contactoOculto.correo') : 'cliente@ejemplo.com'}
+              disabled={oculto?.correo}
+              hint={oculto?.correo && tCommon('contactoOculto.correoAyuda')}
             />
             <Field
               label={t('customer.form.phone', { defaultValue: 'Teléfono' })}
               value={phone}
               onChange={setPhone}
-              placeholder="+52 55 1234 5678"
-              hint={t('customer.form.phoneHint', { defaultValue: 'Incluye código de país (10 a 15 dígitos)' })}
+              placeholder={oculto?.telefono ? tCommon('contactoOculto.telefono') : '+52 55 1234 5678'}
+              disabled={oculto?.telefono}
+              hint={
+                oculto?.telefono
+                  ? tCommon('contactoOculto.telefonoAyuda')
+                  : t('customer.form.phoneHint', { defaultValue: 'Incluye código de país (10 a 15 dígitos)' })
+              }
             />
             {creado && !saveMutation.isPending && (
               <p role="status" className="text-sm text-foreground">
@@ -357,20 +364,38 @@ function Field({
   placeholder,
   hint,
   autoFocus,
+  disabled,
 }: {
   label: string
   value: string
   onChange: (v: string) => void
   type?: string
   placeholder?: string
-  hint?: string
+  hint?: string | false
   autoFocus?: boolean
+  disabled?: boolean
 }) {
+  const id = useId()
   return (
     <div className="space-y-1.5">
-      <Label className="text-sm text-muted-foreground">{label}</Label>
-      <Input type={type} value={value} placeholder={placeholder} onChange={e => onChange(e.target.value)} autoFocus={autoFocus} />
-      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+      <Label htmlFor={id} className="text-sm text-muted-foreground">
+        {label}
+      </Label>
+      <Input
+        id={id}
+        type={type}
+        value={value}
+        placeholder={placeholder}
+        onChange={e => onChange(e.target.value)}
+        autoFocus={autoFocus}
+        disabled={disabled}
+        aria-describedby={hint ? `${id}-hint` : undefined}
+      />
+      {hint && (
+        <p id={`${id}-hint`} className="text-xs text-muted-foreground">
+          {hint}
+        </p>
+      )}
     </div>
   )
 }
