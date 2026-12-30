@@ -7,17 +7,22 @@ const html = existsSync('public/medicion.html') ? readFileSync('public/medicion.
 const codigo = /<script>([\s\S]*?)<\/script>/.exec(html)?.[1] ?? ''
 
 /** Abre la página vacía como la abre el panel: dentro de un marco invisible. */
-function abrir(hash: string, enMarco = true) {
-  const w: Record<string, unknown> & { dataLayer?: IArguments[] } = { location: { hash } }
+function abrir(hash: string, enMarco = true, { hostname = 'demo.dashboard.avoqado.io', search = '' } = {}) {
+  const w: Record<string, unknown> & { dataLayer?: IArguments[]; oaiq?: { q: IArguments[] } } = { location: { hash, hostname, search } }
   w.parent = enMarco ? {} : w
   const appendChild = vi.fn()
   runInNewContext(codigo, { window: w, URLSearchParams, Date, document: { createElement: () => ({}), head: { appendChild } } })
-  return { w, capa: (w.dataLayer ?? []).map(a => [...a]), scripts: appendChild.mock.calls.map(c => c[0].src) }
+  return {
+    w,
+    capa: (w.dataLayer ?? []).map(a => [...a]),
+    scripts: appendChild.mock.calls.map(c => c[0].src),
+    chatgpt: (w.oaiq?.q ?? []).map(a => [...a]),
+  }
 }
 const evento = (capa: unknown[][]) => capa.find(a => a[0] === 'event') as [string, string, Record<string, unknown>]
 const pagina = encodeURIComponent('https://dashboard.avoqado.io/setup?gclid=G1')
 
-describe('medicion.html — la página vacía que manda las conversiones a marketing', () => {
+describe('medicion.html — la página vacía que le avisa a Google y a ChatGPT', () => {
   it('manda el cobro en pesos, sólo a marketing, con la dirección que le dio el panel', () => {
     const { capa, scripts } = abrir(`#evento=purchase&pagina=${pagina}&valor=22&oferta=pos-22-mx`)
     expect(scripts).toEqual([`https://www.googletagmanager.com/gtag/js?id=${MARKETING}`])
@@ -45,13 +50,34 @@ describe('medicion.html — la página vacía que manda las conversiones a marke
     expect(w[`ga-disable-${MARKETING}`]).toBe(true)
   })
 
+  const PRODUCCION = { hostname: 'dashboard.avoqado.io' }
+  const INIT = ['init', { pixelId: 'CKPpCFauLQSBNmoD6g1hBw' }]
+
+  it('en producción el alta también se le avisa a ChatGPT; el cobro no', () => {
+    const alta = abrir(`#evento=sign_up&pagina=${pagina}&method=email`, true, PRODUCCION)
+    expect(alta.chatgpt).toEqual([INIT, ['measure', 'registration_completed', { type: 'customer_action' }]])
+    expect(alta.scripts).toContain('https://bzrcdn.openai.com/sdk/oaiq.min.js')
+    expect(abrir(`#evento=purchase&pagina=${pagina}&valor=22`, true, PRODUCCION).chatgpt).toEqual([])
+    // En demo el equipo hace altas de prueba: mandarían un registro falso a la campaña.
+    expect(abrir(`#evento=sign_up&pagina=${pagina}&method=email`).chatgpt).toEqual([])
+  })
+
+  it('con el clic de un anuncio de ChatGPT y sin alta, sólo lo guarda', () => {
+    const { chatgpt, scripts, capa } = abrir('', true, { ...PRODUCCION, search: '?oppref=CLIC1' })
+    expect(chatgpt).toEqual([INIT])
+    expect(scripts).toEqual(['https://bzrcdn.openai.com/sdk/oaiq.min.js'])
+    expect(capa).toEqual([])
+  })
+
   it.each([
     ['#evento=otro', true],
     ['', true],
     ['#evento=purchase&valor=x', true],
     ['#evento=purchase', true],
     [`#evento=sign_up&pagina=${pagina}&method=email`, false],
-  ])('con «%s» (en marco: %s) no carga nada', (hash, enMarco) => expect(abrir(hash, enMarco)).toMatchObject({ capa: [], scripts: [] }))
+  ])('con «%s» (en marco: %s) no carga nada', (hash, enMarco) =>
+    expect(abrir(hash, enMarco)).toMatchObject({ capa: [], scripts: [], chatgpt: [] }),
+  )
 
   // Cloudflare Pages sirve `medicion.html` en `/medicion`. Con el DENY de todo el panel el navegador no la abre y se pierde la cuenta.
   it('es la única página que el panel puede abrir dentro de sí', () => {

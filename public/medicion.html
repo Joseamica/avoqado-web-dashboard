@@ -5,10 +5,12 @@
     <meta name="robots" content="noindex" />
     <title>Medición</title>
     <script>
-      // Página vacía que el panel abre, invisible, sólo al nacer una cuenta o al primer cobro (`convertir`, src/lib/gtag.ts).
-      // 🔴 La propiedad de marketing trae prendida la «medición mejorada»: donde corre, manda sola búsquedas y enlaces de salida con
-      // su dirección completa. Aquí no hay nada que leer, así que nunca corre en una página con datos de clientes.
+      // Página vacía que el panel abre, invisible, sólo al nacer una cuenta, al activar un plan o al llegar de un anuncio de ChatGPT
+      // (src/lib/gtag.ts). Desde aquí se le avisa a Google (marketing) y a ChatGPT Ads.
+      // 🔴 Ninguno de los dos corre en el panel: leen solos la página donde están. Google manda búsquedas y enlaces de salida con su
+      // dirección completa; ChatGPT, la huella de lo escrito en los formularios. Aquí no hay nada que leer.
       ;(function () {
+        if (window.parent === window) return
         var MARKETING = 'G-F6JCDF9K3P'
         var dato = new URLSearchParams(window.location.hash.slice(1))
         var evento = dato.get('evento')
@@ -21,7 +23,27 @@
         } else if (evento === 'purchase' && valor >= 0) {
           datos = { value: valor, currency: 'MXN', items: [{ item_id: oferta || 'plan' }] }
         }
-        if (!datos || window.parent === window) return
+
+        function cargar(src) {
+          var script = document.createElement('script')
+          script.async = true
+          script.src = src
+          document.head.appendChild(script)
+        }
+
+        // 🔴 ChatGPT sólo en producción (lista blanca): en otro dominio, un alta de prueba mandaría un registro falso a la campaña.
+        // Al cargar guarda solo el clic del anuncio (`oppref`) si viene en la dirección.
+        var alta = evento === 'sign_up'
+        if (window.location.hostname === 'dashboard.avoqado.io' && (alta || /[?&]oppref=/.test(window.location.search))) {
+          window.oaiq = function () {
+            window.oaiq.q.push(arguments)
+          }
+          window.oaiq.q = []
+          window.oaiq('init', { pixelId: 'CKPpCFauLQSBNmoD6g1hBw' })
+          if (alta) window.oaiq('measure', 'registration_completed', { type: 'customer_action' })
+          cargar('https://bzrcdn.openai.com/sdk/oaiq.min.js')
+        }
+        if (!datos) return
 
         window.dataLayer = []
         function gtag() {
@@ -43,10 +65,7 @@
         }
         gtag('event', evento, datos)
 
-        var script = document.createElement('script')
-        script.async = true
-        script.src = 'https://www.googletagmanager.com/gtag/js?id=' + MARKETING
-        document.head.appendChild(script)
+        cargar('https://www.googletagmanager.com/gtag/js?id=' + MARKETING)
       })()
     </script>
   </head>

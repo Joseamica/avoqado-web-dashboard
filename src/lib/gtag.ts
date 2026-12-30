@@ -14,7 +14,6 @@ const GOOGLE_ADS = 'AW-18201754401'
 type Ventana = {
   dataLayer?: unknown[]
   gtag?: (...a: unknown[]) => void
-  oaiq?: ((...a: unknown[]) => void) & { q?: unknown[] }
 }
 
 function agregarScript(src: string): void {
@@ -28,7 +27,7 @@ function agregarScript(src: string): void {
  * ¿Esta página se abre con una llave en la dirección (cambiar contraseña, invitación, recibo…), o en el mismo segundo puede pasar a
  * una (la vuelta de Google y el login que regresa a una invitación)?
  *
- * 🔴 Ahí ni se cargan las etiquetas ni se cuenta nada: Google Ads, ChatGPT y Meta mandan la ruta real aunque se les dé otra, y Google
+ * 🔴 Ahí ni se cargan las etiquetas ni se cuenta nada: Google Ads y Meta mandan la ruta real aunque se les dé otra, y Google
  * lee la de esta página también desde `/medicion` (medido el 29 y 30-dic).
  */
 const paginaConLlave = ({ pathname, search }: Location): boolean =>
@@ -42,13 +41,7 @@ function contar(manda: () => void): void {
   anotarPagina()
 }
 
-/**
- * ChatGPT recuerda lo que se escribe en los formularios de la pestaña y manda su huella con el alta («coincidencia avanzada»). Quien
- * ya usó el panel ahí pudo escribir los datos de un cliente.
- */
-let usoElPanel = false
-
-/** Carga Google y ChatGPT Ads, una sola vez, en la primera página que se pueda. */
+/** Carga Google, una sola vez, en la primera página que se pueda. */
 function cargarEtiquetas(): void {
   const { hostname } = window.location
   const w = window as unknown as Ventana
@@ -75,16 +68,8 @@ function cargarEtiquetas(): void {
   gtag('config', GOOGLE_ADS)
   agregarScript(`https://www.googletagmanager.com/gtag/js?id=${GA_PRODUCTO}`)
 
-  // 🔴 ChatGPT SÓLO en producción (lista blanca, no «todo menos local»): en otro dominio, un alta de PRUEBA mandaría un
-  // `registration_completed` falso a la campaña. Encola, así que un `measure` antes de que baje su script no se pierde.
-  if (hostname !== 'dashboard.avoqado.io') return
-  const cola: NonNullable<Ventana['oaiq']> = function () {
-    // eslint-disable-next-line prefer-rest-params
-    ;(cola.q = cola.q || []).push(arguments)
-  }
-  w.oaiq = w.oaiq || cola
-  oaiq('init', { pixelId: 'CKPpCFauLQSBNmoD6g1hBw' })
-  agregarScript('https://bzrcdn.openai.com/sdk/oaiq.min.js')
+  // Llegó de un anuncio de ChatGPT: su programa guarda el clic, y nunca corre en el panel.
+  if (/[?&]oppref=/.test(window.location.search)) abrirMedicion()
 }
 
 let paginaAnotada = ''
@@ -100,7 +85,6 @@ function decirPagina(): void {
 /** Al abrir (`main.tsx`, antes que el panel) y en cada cambio de página (`App.tsx`). */
 export function anotarPagina(): void {
   if (typeof window === 'undefined') return
-  if (!/^\/($|login|signup|setup|onboarding|auth|invite)/i.test(window.location.pathname)) usoElPanel = true
   cargarEtiquetas()
   if ((window as unknown as Ventana).gtag) decirPagina()
   if (!paginaConLlave(window.location)) porContar.splice(0).forEach(manda => manda())
@@ -116,20 +100,6 @@ function gtag(...args: unknown[]): void {
   }
 }
 
-/**
- * Píxel de ChatGPT Ads (OpenAI). Mismo patrón que `gtag`: si un bloqueador
- * de anuncios lo tumba, o no existe (local), no hace nada.
- */
-function oaiq(...args: unknown[]): void {
-  if (typeof window === 'undefined' || isPrivateDocumentPage()) return
-  const w = window as unknown as { oaiq?: (...a: unknown[]) => void }
-  try {
-    w.oaiq?.(...args)
-  } catch {
-    /* medir nunca rompe la app */
-  }
-}
-
 const META_PIXEL_ID = '986897617411127'
 
 type Fbq = ((...args: unknown[]) => void) & {
@@ -141,7 +111,7 @@ type Fbq = ((...args: unknown[]) => void) & {
 }
 
 /**
- * Píxel de Meta (Facebook e Instagram Ads). NO se carga al abrir, como el de ChatGPT: el DASHBOARD es una app con datos de
+ * Píxel de Meta (Facebook e Instagram Ads). NO se carga al abrir: el DASHBOARD es una app con datos de
  * los negocios y el script de Meta no tiene nada que hacer en cada pantalla. Se carga aquí, la primera vez que se le pide
  * algo (hoy sólo al nacer una cuenta), y sólo en producción: local y pruebas no ensucian la campaña.
  * `autoConfig` apagado: Meta no lee por su cuenta botones ni datos de la página.
@@ -176,24 +146,24 @@ function fbq(...args: unknown[]): void {
 }
 
 /**
- * Una conversión para la propiedad de marketing de Google (`G-F6JCDF9K3P`).
+ * Abre `public/medicion.html`, vacía e invisible, que le avisa a la propiedad de marketing de Google (`G-F6JCDF9K3P`) y a ChatGPT Ads.
  *
- * 🔴 Esa etiqueta nunca corre en una página del panel: trae prendida la «medición mejorada» y manda sola búsquedas y enlaces de salida
- * con su dirección completa (el WhatsApp a un cliente, con su nombre y su pase). Callarla después no alcanza: junta lo que pasa
- * mientras y lo manda con la siguiente conversión (medido el 29-dic). Por eso sale de una página vacía, `public/medicion.html`.
+ * 🔴 Esos dos programas nunca corren en una página del panel, porque la leen solos: Google manda búsquedas y enlaces de salida con su
+ * dirección completa (el WhatsApp a un cliente, con su nombre y su pase), y ChatGPT la huella de lo escrito en los formularios.
+ * Callarlos después no alcanza: guardan lo que pasa mientras y lo mandan con la siguiente conversión (medido el 29 y 30-dic).
  */
-function convertir(evento: string, datos: Record<string, string | undefined>): void {
-  if (typeof window === 'undefined' || isPrivateDocumentPage()) return
-  if (!(window as unknown as Ventana).gtag) return
+function abrirMedicion(datos: Record<string, string | undefined> = {}): void {
+  if (isPrivateDocumentPage() || !(window as unknown as Ventana).gtag) return
   try {
     const pagina = limpiarPagina(window.location.href)
-    const dato = new URLSearchParams({ evento, pagina })
+    const dato = new URLSearchParams()
     for (const [llave, valor] of Object.entries(datos)) if (valor) dato.set(llave, valor)
+    if (datos.evento) dato.set('pagina', pagina)
     const marco = document.createElement('iframe')
     marco.hidden = true
     marco.referrerPolicy = 'no-referrer'
-    // Sin `.html`: Cloudflare Pages lo quita, y `_headers` abre sólo esta ruta. El anuncio va en su dirección porque Google guarda el
-    // clic leyéndola.
+    // Sin `.html`: Cloudflare Pages lo quita, y `_headers` abre sólo esta ruta. El anuncio va en su dirección porque Google y ChatGPT
+    // guardan el clic leyéndola.
     marco.src = `${window.location.origin}/medicion${new URL(pagina).search}#${dato}`
     document.body.appendChild(marco)
   } catch {
@@ -207,18 +177,12 @@ function convertir(evento: string, datos: Record<string, string | undefined>): v
  * ad-driven signups attribute without a separate native Ads conversion action.
  */
 export function trackSignup(method = 'email', launchOfferCode?: string): void {
-  contar(() => avisarAlta(method, launchOfferCode))
-}
-
-function avisarAlta(method: string, launchOfferCode?: string): void {
-  convertir('sign_up', { method, oferta: launchOfferCode })
-  // ChatGPT Ads. Va AQUÍ y no en las pantallas porque esta función ya es el embudo único de las
-  // dos puertas del alta — correo y Google —, así que una sola línea cubre ambas y no pueden
-  // divergir con el tiempo. Se llama DESPUÉS de crear la cuenta: un correo que ya existe no llega.
-  if (!usoElPanel) oaiq('measure', 'registration_completed', { type: 'customer_action' })
-  // Meta: `Lead`, el MISMO evento que manda el formulario de la LANDING al crear la cuenta (GTM, tag 56). Así una campaña
-  // que optimiza por «Lead» cuenta igual a quien se registra aquí, sin cambiar nada en Meta.
-  fbq('track', 'Lead')
+  contar(() => {
+    abrirMedicion({ evento: 'sign_up', method, oferta: launchOfferCode })
+    // Meta: `Lead`, el MISMO evento que manda el formulario de la LANDING al crear la cuenta (GTM, tag 56). Así una campaña
+    // que optimiza por «Lead» cuenta igual a quien se registra aquí, sin cambiar nada en Meta.
+    fbq('track', 'Lead')
+  })
 }
 
 /**
@@ -230,5 +194,5 @@ function avisarAlta(method: string, launchOfferCode?: string): void {
  * convierte una sola vez, desde los centavos que devolvió el servidor.
  */
 export function trackPurchase(valueMXN: number, launchOfferCode?: string): void {
-  contar(() => convertir('purchase', { valor: String(valueMXN), oferta: launchOfferCode }))
+  contar(() => abrirMedicion({ evento: 'purchase', valor: String(valueMXN), oferta: launchOfferCode }))
 }
