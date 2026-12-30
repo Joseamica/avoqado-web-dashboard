@@ -1,4 +1,5 @@
 import api from '@/api'
+import { PLAZO_CON_LLAVE } from '@/lib/respuestaDudosa'
 
 /**
  * Asistencia (checador).
@@ -258,6 +259,15 @@ export const attendanceService = {
     },
   ) {
     const response = await api.put(`/api/v1/dashboard/venues/${venueId}/time-entries/${timeEntryId}/breaks/${breakId}`, cambio)
+    return response.data as { timeEntryId: string; totalHours: number | null; breakMinutes: number | null; repetida: boolean }
+  },
+  /** `llave`: una por ventana; repetido tras quedarse sin respuesta, `repetida`: ya estaba, no se agrega otro. */
+  async agregarDescanso(
+    venueId: string,
+    timeEntryId: string,
+    descanso: { llave: string; despues: { startTime: string; endTime: string }; motivo: string },
+  ) {
+    const response = await api.post(`/api/v1/dashboard/venues/${venueId}/time-entries/${timeEntryId}/breaks`, descanso, PLAZO_CON_LLAVE)
     return response.data as { timeEntryId: string; totalHours: number | null; breakMinutes: number | null; repetida: boolean }
   },
   /** `vista`: cómo estaba su revisión al confirmar; si ya cambió, el servidor no la quita y lo dice. */

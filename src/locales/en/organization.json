@@ -2910,6 +2910,7 @@
       "TIME_ENTRY_ADDED_BY_MANAGER": "Time entry added by hand",
       "TIME_ENTRY_ADDED_REMOVED": "Time entry added by hand, removed",
       "TIME_ENTRY_APPROVED": "Time entry approved",
+      "TIME_ENTRY_BREAK_ADDED": "Break added",
       "TIME_ENTRY_BREAK_CORRECTED": "Break corrected",
       "TIME_ENTRY_FORGOTTEN_CLOCKOUT": "Missed clock-out: time entry closed automatically",
       "TIME_ENTRY_FORGOTTEN_CLOCKOUT_CORRECTED": "Missed clock-out corrected",
