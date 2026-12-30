@@ -988,9 +988,9 @@
   },
   "layout": {
     "reservedSpots": {
-      "title_one": "{{count}} booking uses a spot you removed",
+      "title_one": "{{count}} booking uses spots you removed",
       "title_other": "{{count}} bookings use spots you removed",
-      "description": "Nothing has been saved yet. If you save anyway, they stay in their class but without an assigned spot, and Avoqado won't notify them.",
+      "description": "Nothing has been saved yet. If you save anyway, they stay in their class but lose the spots you removed, and Avoqado won't notify them.",
       "spot_one": "Spot {{spots}}",
       "spot_other": "Spots {{spots}}",
       "noName": "No name",
