@@ -51,13 +51,17 @@ const buscarCategoria = (value: string) => {
   fireEvent.focus(campo)
   fireEvent.change(campo, { target: { value } })
 }
+const CATEGORIAS = [
+  { id: 'cat0', name: 'Barba' },
+  { id: 'cat1', name: 'Cabello' },
+]
 const PREGUNTA = 'services.discard.title'
 
 beforeEach(() => {
   qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   m.permisos = ['menu:update', 'menu:create']
   m.get.mockImplementation(async (url: string) => ({
-    data: /products\/p1/.test(url) ? { data: CORTE } : /menucategories/.test(url) ? [{ id: 'cat1', name: 'Cabello' }] : [],
+    data: /products\/p1/.test(url) ? { data: CORTE } : /menucategories/.test(url) ? CATEGORIAS : [],
   }))
 })
 afterEach(() => {
@@ -128,6 +132,18 @@ describe('al editar', () => {
     cerrar()
     expect(screen.queryByText(PREGUNTA)).not.toBeInTheDocument()
     expect(m.cerrar).toHaveBeenCalledWith(false)
+  })
+
+  it('🔴 si la reescribe y da Enter, se queda la suya y no la primera de la lista', async () => {
+    m.put.mockResolvedValue({ data: {} })
+    await abrir()
+    escribir(/priceLabel/, '400')
+    buscarCategoria('Cabell')
+    buscarCategoria('Cabello')
+    fireEvent.keyDown(screen.getByPlaceholderText('products.create.categoryPlaceholder'), { key: 'Enter' })
+    fireEvent.click(screen.getByRole('button', { name: 'save' }))
+    await waitFor(() => expect(m.put).toHaveBeenCalled())
+    expect(m.put.mock.calls[0][1]).toEqual({ price: 400 })
   })
 
   it('🔴 «Guardar» con una categoría escrita que no quedó puesta no dice «guardado»: pide elegirla', async () => {
