@@ -659,14 +659,14 @@ export function EcommercePaymentsSection({ venueId }: { venueId: string }) {
                   key={m.id}
                   className="flex flex-col gap-2 rounded-xl border border-input p-4 hover:bg-muted/30 transition-colors group"
                 >
-                  <div className="flex items-center justify-between gap-4">
+                  <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
                     <button
                       type="button"
                       onClick={() => {
                         setWizardMerchant(m)
                         setWizardOpen(true)
                       }}
-                      className="flex flex-1 min-w-0 items-center justify-between gap-3 text-left cursor-pointer"
+                      className="flex flex-1 basis-full sm:basis-0 min-w-0 items-center justify-between gap-3 text-left cursor-pointer"
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
@@ -707,21 +707,21 @@ export function EcommercePaymentsSection({ venueId }: { venueId: string }) {
                           <Link2 className="h-4 w-4 text-blue-600" />
                         </Button>
                       ))}
-                    {requiresSoftDelete(m) ? (
-                      /* COMPLETED Stripe → toggle active (soft delete). Hard
-                         delete needs Superadmin offboarding because the live
-                         acct_* in Stripe must be properly closed. */
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => toggleActiveMutation.mutate({ merchantId: m.id, active: !m.active })}
-                        disabled={toggleActiveMutation.isPending}
-                        className="h-8 w-8 shrink-0 opacity-60 group-hover:opacity-100 transition-opacity cursor-pointer"
-                        title={m.active ? 'Desactivar canal (pausa pagos sin eliminar)' : 'Reactivar canal'}
-                      >
-                        <Power className={`h-4 w-4 ${m.active ? 'text-emerald-600' : 'text-muted-foreground'}`} />
-                      </Button>
-                    ) : (
+                    {/* hz:3e3883b6:D4: sale en todos los canales, porque es lo que el servidor pide cuando uno no se puede eliminar. */}
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => toggleActiveMutation.mutate({ merchantId: m.id, active: !m.active })}
+                      disabled={toggleActiveMutation.isPending}
+                      className="h-8 w-8 shrink-0 opacity-60 group-hover:opacity-100 transition-opacity cursor-pointer"
+                      title={m.active ? 'Desactivar canal (pausa pagos sin eliminar)' : 'Reactivar canal'}
+                    >
+                      <Power className={`h-4 w-4 ${m.active ? 'text-emerald-600' : 'text-muted-foreground'}`} />
+                    </Button>
+                    {/* COMPLETED Stripe → only toggle active (soft delete). Hard
+                        delete needs Superadmin offboarding because the live
+                        acct_* in Stripe must be properly closed. */}
+                    {!requiresSoftDelete(m) && (
                       <Button
                         variant="ghost"
                         size="icon"
