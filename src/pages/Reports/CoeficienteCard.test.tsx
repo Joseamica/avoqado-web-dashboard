@@ -91,7 +91,22 @@ it('🔴 «Guardar» no se apaga porque la pantalla no vea cambios: otra persona
   fireEvent.change(ptu, { target: { value: '' } })
   fireEvent.change(ptu, { target: { value: '100' } })
   await act(async () => void fireEvent.click(boton))
-  expect(vi.mocked(setProfitCoefficient).mock.lastCall?.[1]).toEqual({ period: '2026-07', coeficiente: 0.1, ptuPagadaCents: 100_00 })
+  expect(vi.mocked(setProfitCoefficient).mock.lastCall?.[1]).toEqual({ period: '2026-07', ptuPagadaCents: 100_00 }) // sin el coeficiente: el SERVIDOR conserva el vigente (D7)
+})
+
+it('volver a escribir el coeficiente sí lo manda; borrarlo no se puede guardar', async () => {
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <CoeficienteCard period="2026-07" enabled />
+    </QueryClientProvider>,
+  )
+  const boton = screen.getByRole('button', { name: /isr\.coeficiente\.save/ })
+  await waitFor(() => expect(coef()).toHaveValue(0.1)) // heredado de enero
+  fireEvent.change(coef(), { target: { value: '' } })
+  expect(boton).toBeDisabled()
+  fireEvent.change(coef(), { target: { value: '0.1' } })
+  await act(async () => void fireEvent.click(boton))
+  expect(vi.mocked(setProfitCoefficient).mock.lastCall?.[1]).toEqual({ period: '2026-07', coeficiente: 0.1 })
 })
 
 it('🔴 entró otra cuenta en este navegador: ya lo dice el aviso del panel, y la tarjeta no agrega otro que lo contradiga', async () => {

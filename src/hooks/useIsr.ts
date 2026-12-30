@@ -64,7 +64,7 @@ export function useSetProfitCoefficient(alTerminar: (error: unknown) => void) {
   const qc = useQueryClient()
   return useMutation({
     mutationKey: guardadoDelCoeficiente(venueId),
-    mutationFn: (input: { period: string; coeficiente: number; ptuPagadaCents?: number }) => setProfitCoefficient(venueId!, input),
+    mutationFn: (input: { period: string; coeficiente?: number; ptuPagadaCents?: number }) => setProfitCoefficient(venueId!, input),
     // También si falla: se pudo perder sólo la respuesta.
     onSettled: (guardado, error, { period }) => {
       if (guardado) qc.setQueryData(profitCoefficientKeys.byPeriod(venueId, period), guardado)

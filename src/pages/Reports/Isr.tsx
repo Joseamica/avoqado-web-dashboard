@@ -272,7 +272,7 @@ export function CoeficienteCard({ period, enabled }: { period: string; enabled: 
   const guardando = mutation.isPending || guardandoEnOtra
   const puedeCambiar = useAccess().can('accounting:manage')
   // Igual que en `RetencionCard`: una recarga no pisa lo que se está escribiendo (Codex código r1 #8), el campo que nadie tocó sigue a lo
-  // guardado, y la PTU sólo se manda si se tocó: así no se borra la que otro acaba de guardar (Codex código r2 #2).
+  // guardado, y sólo se manda lo que se tocó: así no se regresa lo que otro acaba de guardar (Codex código r2 #2, hz:f2a864fc:D7).
   const [tocado, setTocado] = useState<{ coef?: string; ptu?: string }>({})
   // Candado síncrono: el `isPending` de la mutación llega tarde y un doble clic mandaba dos PUT (full-testing D18b, F2).
   const enVuelo = useRef(false)
@@ -290,7 +290,11 @@ export function CoeficienteCard({ period, enabled }: { period: string; enabled: 
     if (coeficiente === undefined || !ptuValida || enVuelo.current || guardando) return
     enVuelo.current = true
     mutation.mutate(
-      { period, coeficiente, ...(tocado.ptu !== undefined && { ptuPagadaCents: enCentavos(tocado.ptu) }) },
+      {
+        period,
+        ...(tocado.coef !== undefined && { coeficiente }),
+        ...(tocado.ptu !== undefined && { ptuPagadaCents: enCentavos(tocado.ptu) }),
+      },
       {
         onSettled: () => {
           enVuelo.current = false
