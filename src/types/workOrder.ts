@@ -210,6 +210,7 @@ export interface PaginaDeColumna {
   pageSize: number
 }
 export interface EventoDeEncargo {
+  id: string
   action: string
   at: string
   by: string | null

@@ -1487,7 +1487,9 @@ describe('Ficha · el Cotizador', () => {
 })
 
 describe('Ficha · el historial', () => {
+  let n = 0
   const paso = (action: string, by: string | null, data: Record<string, unknown> = {}) => ({
+    id: `p${++n}`,
     action: `WORK_ORDER_${action}`,
     at: '2027-01-09T18:00:00.000Z',
     by,
@@ -1540,6 +1542,17 @@ describe('Ficha · el historial', () => {
     await waitFor(() => expect(region('Historial').getAllByRole('listitem')).toHaveLength(60))
     expect(srv.getWorkOrderHistory).toHaveBeenLastCalledWith('v1', 'e1', { page: 2, pageSize: 50 })
     expect(region('Historial').queryByRole('button', { name: 'Cargar más' })).toBeNull()
+  })
+
+  it('si entró otro paso entre una página y otra, el último no sale dos veces', async () => {
+    pasos = Array.from({ length: 60 }, (_, i) => paso('DRAFT_SAVED', 'María', { quoteNumber: 60 - i }))
+    await abrir()
+    expect(await region('Historial').findAllByRole('listitem')).toHaveLength(50)
+    pasos = [paso('QUOTE_SENT', 'María', { quoteNumber: 61 }), ...pasos]
+    fireEvent.click(region('Historial').getByRole('button', { name: 'Cargar más' }))
+    await waitFor(() => expect(region('Historial').getAllByRole('listitem').length).toBeGreaterThan(50))
+    expect(region('Historial').getAllByText('María guardó el borrador de la versión 11')).toHaveLength(1)
+    expect(region('Historial').getAllByRole('listitem')).toHaveLength(60)
   })
 
   it('si no carga, el resto de la ficha sigue y lo dice', async () => {

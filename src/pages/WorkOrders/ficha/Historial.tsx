@@ -15,7 +15,8 @@ export function Historial({ venueId, id }: { venueId: string; id: string }) {
   const { formatDateTime } = useVenueDateTime()
   const { entrega } = useDias()
   const query = useWorkOrderHistory(venueId, id)
-  const eventos = query.data?.pages.flatMap(p => p.events) ?? []
+  // Si entró otro paso entre una página y otra, el último de la anterior llega otra vez.
+  const eventos = [...new Map(query.data?.pages.flatMap(p => p.events.map(e => [e.id, e] as const))).values()]
 
   const frase = ({ action, by, data }: EventoDeEncargo): string => {
     // Sin persona (la cuenta maestra, o alguien que ya se borró) se cuenta en impersonal.
@@ -60,8 +61,8 @@ export function Historial({ venueId, id }: { venueId: string; id: string }) {
         </div>
       )}
       <ul className="mt-3 flex flex-col gap-4 text-sm">
-        {eventos.map((e, i) => (
-          <li key={`${e.at}-${i}`}>
+        {eventos.map(e => (
+          <li key={e.id}>
             <p className="break-words">{frase(e)}</p>
             <p className="break-words text-muted-foreground">
               {[e.data.piece as string | undefined, formatDateTime(e.at)].filter(Boolean).join(' · ')}
