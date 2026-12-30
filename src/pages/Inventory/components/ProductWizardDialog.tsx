@@ -1395,10 +1395,12 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
   const existenciasAlAbrir = () => inventarioLeido.current ?? (step3SimpleForm.formState.defaultValues as Step3SimpleStockFormData)
   const recetaAlAbrir = () => recetaLeida.current?.enPantalla ?? (step3RecipeForm.formState.defaultValues as Step3RecipeFormData)
   // Cancelar, la X y Esc preguntan antes de tirar lo capturado (guardar con éxito cierra por handleWizardComplete, sin preguntar). Una sola
-  // regla para el alta y la edición (Codex r3): lo que está escrito contra lo que se enseñó al abrir, esté a la vista o no. Ni `isDirty`
-  // (sale `true` sin tocar nada) ni `dirtyFields` (se pierde al desmontar un campo, y vaciar un texto o volver a escribirlo igual lo
-  // engaña). En variantes cuenta lo escrito, no el identificador interno de cada opción (agregar y quitar opciones vacías no es captura), y
-  // también un valor en las fichas que aún no es ficha (`data-por-confirmar`).
+  // regla para el alta y la edición (Codex r3): lo escrito, tal cual, contra lo que se enseñó al abrir, esté a la vista o no. No se usa:
+  // - `comoViaja`: no trae las claves del SAT mientras el plan se vuelve a consultar (Codex r4);
+  // - `isDirty`: sale `true` sin tocar nada;
+  // - `dirtyFields`: se pierde al desmontar un campo, y no ve que se vació un texto guardado.
+  // En variantes cuenta lo escrito, no el identificador interno de cada opción (agregar y quitar opciones vacías no es captura), y también
+  // un valor en las fichas que aún no es ficha (`data-por-confirmar`).
   // Mientras se guarda un alta cierra directo, sin «descartar»: sigue hasta el final y avisa si falla (D9); sin red no se queda sin salida
   // (Codex r2). Una edición no se cierra mientras guarda (`NoCerrarMientras`).
   const hayCambios = () => {
@@ -1406,7 +1408,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
     const distinto = (a: object, b: object) => conDatos(a) !== conDatos(b)
     const { useInventory, inventoryMethod } = step2Form.getValues()
     return (
-      distinto(comoViaja(step1Form.getValues()), comoViaja(cargado.current ?? (step1Form.formState.defaultValues as Step1FormData))) ||
+      distinto(step1Form.getValues(), cargado.current ?? step1Form.formState.defaultValues!) ||
       distinto(step3SimpleForm.getValues(), existenciasAlAbrir()) ||
       distinto(step3RecipeForm.getValues(), recetaAlAbrir()) ||
       // En el alta, abrir el inventario sin escribir nada no es captura; al editar, prenderlo, quitarlo o cambiar de método se guarda.
@@ -2020,6 +2022,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                             <p className="text-xs text-muted-foreground">{t('wizard.step2.inventoryMethodQuestion')}</p>
 
                             <RadioGroup
+                              disabled={soloVer}
                               value={step2Form.watch('inventoryMethod') || ''}
                               onValueChange={value => {
                                 // RECIPE is a Premium (INVENTORY_TRACKING) capability — block selection

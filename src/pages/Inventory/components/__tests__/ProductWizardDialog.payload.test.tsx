@@ -1739,6 +1739,34 @@ describe('ProductWizardDialog: ver sin permiso, nombre en blanco y cerrar con ca
     expect(http.put).not.toHaveBeenCalled()
   })
 
+  // Codex r4: la comparación usaba lo que viaja, y las claves del SAT no viajan mientras el plan se vuelve a consultar.
+  it.each(['alta', 'edición'])('🔴 la clave del SAT elegida cuenta aunque el plan deje de contestar (%s)', async caso => {
+    access.cfdi = true
+    const alta = caso === 'alta'
+    http.get.mockResolvedValue({ data: { data: existingProduct } })
+    const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const ventana = () => (
+      <QueryClientProvider client={cliente}>
+        <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+          <ProductWizardDialog open onOpenChange={cierra} mode={alta ? 'create' : 'edit'} productType="REGULAR" productId={alta ? undefined : 'p1'} />
+        </MemoryRouter>
+      </QueryClientProvider>
+    )
+    const { rerender } = render(ventana())
+    if (!alta) {
+      await screen.findByDisplayValue('250')
+      await openOptional('fiscal')
+    }
+    const sat = within((await waitFor(() => document.querySelector('[data-tour="product-sat-keys"]') ?? Promise.reject())) as HTMLElement)
+    await userEvent.click(sat.getAllByRole('combobox')[0])
+    await userEvent.click(await screen.findByRole('option', { name: /53121603/ }))
+    access.cfdi = false
+    rerender(ventana())
+    await userEvent.click(screen.getByRole('button', { name: 'cancel' }))
+    expect(pregunta()).toBeInTheDocument()
+    expect(cierra).not.toHaveBeenCalled()
+  })
+
   it('🔴 en el alta tampoco', async () => {
     mount()
     await fillProduct('   ')
@@ -1763,6 +1791,7 @@ describe('ProductWizardDialog: ver sin permiso, nombre en blanco y cerrar con ca
       expect(screen.queryByRole('button', { name: 'save' })).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'cancel' })).not.toBeInTheDocument()
       expect(await screen.findByLabelText(/^wizard\.step3\.reorderPoint/)).toBeDisabled()
+      expect(screen.getByRole('radiogroup')).toHaveAttribute('tabindex', '-1') // el teclado no se detiene en un grupo apagado
       for (const campo of document.querySelectorAll('form input, form textarea, form button')) expect(campo).toBeDisabled()
       // Sólo lo que el producto trae: ofrecerle «Agregar…» apagados no le sirve.
       expect(document.querySelector('[data-tour^="product-wizard-add-"]')).toBeNull()
