@@ -9,13 +9,15 @@ import i18next from 'i18next'
 import type { CaptureResult, PostHog } from 'posthog-js'
 
 export const OCULTO = '[oculto]'
+const TEXTO_OCULTO = `text="${OCULTO}"`
 
 /** Con esto se miden los anuncios (los de `CAMPAIGN_PARAMS` de posthog-js) y el alta; ningún otro parámetro sale. */
 const PARAMETRO_DE_ANUNCIO =
   /^(utm_\w+|gad_source|gclid|gclsrc|gbraid|wbraid|dclid|fbclid|msclkid|ttclid|twclid|igshid|li_fat_id|rdt_cid|epik|qclid|sccid|irclid|mc_cid|_kx|oferta|hybridOffer)=/
 
-/** Rutas cuyo último tramo abre algo sin contraseña (`router.tsx`). */
-const LLAVE_EN_LA_RUTA = /(\/(?:auth\/reset-password|invite|receipts\/public|reports\/settlement|book\/[^/]+\/manage)\/).+/i
+/** Rutas cuyo último tramo abre algo sin contraseña (`router.tsx`). Desde el principio: `/venues/invite/…` es un negocio. */
+const LLAVE_EN_LA_RUTA =
+  /^((?:https?:\/\/[^/]+)?\/+(?:auth\/reset-password|invite|receipts\/public|reports\/settlement|book\/[^/]+\/manage)\/).+/i
 
 /** Atributos que escribe la app, nunca un dato. Los demás (aria-label, title, value, data-*…) sólo pasan si su texto es de la app. */
 const ATRIBUTO_DE_LA_APP =
@@ -36,6 +38,7 @@ function limpiarPagina(url: string): string {
   const [ruta, ...consulta] = url.split('#', 1)[0].split('?')
   const anuncio = consulta
     .join('?')
+    .replace(/^\?+/, '')
     .split('&')
     .filter(par => PARAMETRO_DE_ANUNCIO.test(par))
   return limpiarRuta(ruta) + (anuncio.length ? `?${anuncio.join('&')}` : '')
@@ -56,8 +59,9 @@ const normalizar = (texto: string) => texto.replace(/\s+/g, ' ').trim().slice(0,
 
 let textos = { idioma: '', propios: new Set<string>() }
 
-/** Los ejemplos de un campo («Juan Pérez») no cuentan: hay clientes que se llaman así. */
-const LLAVE_DE_EJEMPLO = /placeholder|example/i
+/** Los ejemplos de un campo («Juan Pérez», «cliente@correo.com») no cuentan: hay clientes que se llaman así. */
+const NOMBRE_DE_EJEMPLO = /name\w*placeholder/i
+const CORREO = /^\S+@\S+$/
 
 /** ¿Es un texto de la app (de `src/locales`)? El de un cliente no está ahí, y uno con un dato adentro («Hola, Ana») tampoco coincide. */
 function esTextoDeLaApp(texto: string): boolean {
@@ -65,8 +69,8 @@ function esTextoDeLaApp(texto: string): boolean {
   if (textos.idioma !== idioma) {
     const propios = new Set<string>()
     const juntar = (valor: unknown) => {
-      if (typeof valor === 'string') propios.add(normalizar(valor))
-      else if (valor && typeof valor === 'object') Object.entries(valor).forEach(([llave, v]) => LLAVE_DE_EJEMPLO.test(llave) || juntar(v))
+      if (typeof valor === 'string') CORREO.test(valor) || propios.add(normalizar(valor))
+      else if (valor && typeof valor === 'object') Object.entries(valor).forEach(([llave, v]) => NOMBRE_DE_EJEMPLO.test(llave) || juntar(v))
     }
     juntar(i18next.getDataByLanguage(idioma))
     textos = { idioma, propios }
@@ -76,9 +80,12 @@ function esTextoDeLaApp(texto: string): boolean {
 
 const limpiarTexto = (texto: string) => (!texto || esTextoDeLaApp(texto) ? texto : OCULTO)
 
-/** `$elements_chain` es una sola cadena: `button.clase:attr__title="…"text="…";div:…`, con las comillas de adentro como `\"`. */
+/**
+ * `$elements_chain` es una sola cadena: `button.clase:attr__title="…"text="…";div:…`, con las comillas de adentro como `\"`.
+ * Si algún texto del botón no es de la app, se tapan todos: una clienta «Flor» se llama igual que un ícono, pero junto va su teléfono.
+ */
 function limpiarCadena(cadena: string): string {
-  return cadena.replace(
+  const limpia = cadena.replace(
     /(attr__[^="]+|attr_id|href|text|nth-child|nth-of-type)="((?:\\"|[^"])*)"/g,
     (todo, nombre: string, valor: string) => {
       const texto = valor.replace(/\\"/g, '"')
@@ -86,6 +93,7 @@ function limpiarCadena(cadena: string): string {
       return ATRIBUTO_DE_LA_APP.test(nombre) || limpiarTexto(texto) === texto ? todo : `${nombre}="${OCULTO}"`
     },
   )
+  return limpia.includes(TEXTO_OCULTO) ? limpia.replace(/\btext="(?:\\"|[^"])*"/g, TEXTO_OCULTO) : limpia
 }
 
 /** Para `before_send`: limpia el evento ahí mismo. */
@@ -102,6 +110,7 @@ export function limpiarEventoDePostHog(event: CaptureResult): void {
   }
   // Lo mismo que `$elements_chain`, en lista y sin limpiar. PostHog usa la cadena; esto es de versiones viejas.
   if (event.properties?.$elements_chain) delete event.properties.$elements
+  if (event.properties?.$el_text && event.properties.$elements_chain?.includes(TEXTO_OCULTO)) event.properties.$el_text = OCULTO
 }
 
 /**

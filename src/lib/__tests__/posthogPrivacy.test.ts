@@ -33,6 +33,8 @@ beforeAll(async () => {
     elegir: { cliente: 'Elegir  cliente' },
     saludo: 'Hola, {{name}}',
     contactNamePlaceholder: 'Juan Pérez',
+    satKeys: { searchPlaceholder: 'Busca por clave o descripción…' },
+    icono: 'Flor',
     comillas: 'Escribe "sí" para seguir',
   })
 })
@@ -83,6 +85,17 @@ describe('clics', () => {
     expect(clic('<button>Juan Pérez</button>', 'button').todo).not.toContain('Juan')
   })
 
+  it('un cliente que se llama como una palabra de la app se tapa si su botón trae algo más de él', () => {
+    const lista = '<button><span><span id="nombre">Flor</span><span>55 1234 5678</span></span></button>'
+    const { props, todo } = clic(lista, '#nombre')
+    expect(props.$el_text).toBe(OCULTO)
+    expect(todo).not.toContain('Flor')
+  })
+
+  it('un botón cuyo texto es el de un buscador se queda', () => {
+    expect(clic('<button>Busca por clave o descripción…</button>', 'button').props.$el_text).toBe('Busca por clave o descripción…')
+  })
+
   it('tapa a los de arriba del botón y no se confunde con comillas', () => {
     const { props, todo } = clic(
       `<div title='Nota de "Ana"; href="x"' id="fila" class="fila activa"><button data-tour="cobrar">Escribe "sí" para seguir</button></div>`,
@@ -130,6 +143,15 @@ describe('páginas', () => {
   it('no pierde el anuncio con gad_source ni con un segundo «?» en la dirección', () => {
     const url = 'https://dashboard.example/signup?utm_content=promo?A&gad_source=1&gclid=abc'
     expect(pagina({ $current_url: url }).$current_url).toBe(url)
+  })
+
+  it('no pierde el primer parámetro si la liga del anuncio trae «??»', () => {
+    const p = pagina({ $current_url: 'https://dashboard.example/signup??utm_source=meta&oferta=pro' })
+    expect(p.$current_url).toBe('https://dashboard.example/signup?utm_source=meta&oferta=pro')
+  })
+
+  it('un negocio que se llama como una ruta con llave conserva sus páginas', () => {
+    expect(pagina({ $pathname: '/venues/invite/sales-summary' }).$pathname).toBe('/venues/invite/sales-summary')
   })
 
   it('no toca una ruta normal', () => {
