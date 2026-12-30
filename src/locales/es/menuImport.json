@@ -159,9 +159,8 @@
     "uploadError": "Error al subir el menú",
     "emptyFile": "El archivo CSV está vacío",
     "invalidFormat": "Formato de CSV inválido",
-    "serverError": "Error del servidor: {{message}}",
     "familyRowsRejected": "Algunas filas de familia no se pueden importar; corrígelas y vuelve a intentar. El menú no se reemplazó.",
-    "modifiersRejected": "Un modificador tiene un solo precio en su grupo, y tu archivo trae dos. Corrígelo y vuelve a subirlo; no se guardó nada."
+    "modifiersRejected": "No se guardó nada. Corrige esto y vuelve a subir el archivo:"
   },
   "resumen": {
     "titulo": "Productos con variantes",

@@ -155,9 +155,8 @@
     "uploadError": "Failed to upload menu",
     "emptyFile": "CSV file is empty",
     "invalidFormat": "Invalid CSV format",
-    "serverError": "Server error: {{message}}",
     "familyRowsRejected": "Some family rows can't be imported; fix them and try again. The menu was not replaced.",
-    "modifiersRejected": "A modifier has a single price in its group, and your file has two. Fix it and upload it again; nothing was saved."
+    "modifiersRejected": "Nothing was saved. Fix this and upload the file again:"
   },
   "resumen": {
     "titulo": "Products with variants",

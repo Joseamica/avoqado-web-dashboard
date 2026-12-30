@@ -3,6 +3,7 @@
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { AxiosError } from 'axios'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import en from '@/locales/en/menuImport.json'
 import es from '@/locales/es/menuImport.json'
@@ -300,6 +301,15 @@ describe('MenuImportDialog — familias de punta a punta', () => {
       expect(await screen.findByText(ejemplos[0])).toBeInTheDocument()
       expect(screen.getByText('resumen.rechazadasOcultas:52')).toBeInTheDocument()
       expect(botonImportar()).not.toBeInTheDocument()
+    })
+
+    it('🔴 si el SERVIDOR dice por qué no, sale su motivo y no «Algo inesperado sucedió»', async () => {
+      const message = 'Alguien cambió «Mediano», del grupo «Tamaño», mientras se importaba. No se guardó nada: vuelve a importar.'
+      importar.importMenu.mockRejectedValue(new AxiosError('Algo inesperado sucedió', undefined, undefined, undefined, { status: 409, data: { message } } as never))
+      await hastaVistaPrevia()
+      fireEvent.click(botonImportar()!)
+      await waitFor(() => expect(avisos.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'errors.uploadError', description: message })))
+      expect(botonImportar()).toBeEnabled()
     })
   })
 

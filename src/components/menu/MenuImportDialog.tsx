@@ -457,7 +457,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
       }
       toast({
         title: t('errors.uploadError'),
-        description: t('errors.serverError', { message: error.message }),
+        description: motivoParaAviso(error),
         variant: 'destructive',
       })
     } finally {
