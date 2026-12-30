@@ -361,6 +361,8 @@ export interface UpdateCommissionTierInput {
   rate?: number
   period?: TierPeriod
   active?: boolean
+  /** El `updatedAt` que se estaba viendo: si cambió, el SERVIDOR contesta 409 y no guarda. */
+  expectedUpdatedAt: string
 }
 
 export interface CreateCommissionOverrideInput {
@@ -379,6 +381,8 @@ export interface UpdateCommissionOverrideInput {
   effectiveFrom?: string
   effectiveTo?: string | null
   active?: boolean
+  /** El `updatedAt` que se estaba viendo: si cambió, el SERVIDOR contesta 409 y no guarda. */
+  expectedUpdatedAt: string
 }
 
 export interface CreatePayoutInput {

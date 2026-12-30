@@ -193,9 +193,10 @@ export function useUpdateCommissionTier(configId: string) {
 	const queryClient = useQueryClient()
 
 	return useMutation({
-		mutationFn: ({ tierId, data }: { tierId: string; data: UpdateCommissionTierInput }) =>
-			commissionService.updateTier(venueId!, tierId, data),
-		onSuccess: () => {
+		mutationFn: ({ tierId, data, clave }: { tierId: string; data: UpdateCommissionTierInput; clave?: string }) =>
+			commissionService.updateTier(venueId!, tierId, data, clave),
+		// También si no se guardó: con un 409 la lista enseña lo que dejó la otra persona.
+		onSettled: () => {
 			queryClient.invalidateQueries({ queryKey: commissionKeys.tiers(venueId, configId) })
 			queryClient.invalidateQueries({ queryKey: commissionKeys.config(venueId, configId) })
 		},
@@ -275,9 +276,10 @@ export function useUpdateCommissionOverride(configId: string) {
 	const queryClient = useQueryClient()
 
 	return useMutation({
-		mutationFn: ({ overrideId, data }: { overrideId: string; data: UpdateCommissionOverrideInput }) =>
-			commissionService.updateOverride(venueId!, overrideId, data),
-		onSuccess: () => {
+		mutationFn: ({ overrideId, data, clave }: { overrideId: string; data: UpdateCommissionOverrideInput; clave?: string }) =>
+			commissionService.updateOverride(venueId!, overrideId, data, clave),
+		// También si no se guardó: con un 409 la lista enseña lo que dejó la otra persona.
+		onSettled: () => {
 			queryClient.invalidateQueries({ queryKey: commissionKeys.overrides(venueId, configId) })
 			queryClient.invalidateQueries({ queryKey: commissionKeys.config(venueId, configId) })
 		},

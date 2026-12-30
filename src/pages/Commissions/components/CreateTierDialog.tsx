@@ -14,7 +14,7 @@ import { useEffect } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
-import { noSeSupo, type Paso, useEnvioUnico } from '../envioUnico'
+import { noSeSupo, type Paso, useEnvioUnico, yaCambio } from '../envioUnico'
 import { enPorcentaje } from '../tasaDelEsquema'
 import CampoPorcentaje from './CampoPorcentaje'
 import PistaDeMeta from './PistaDeMeta'
@@ -88,7 +88,7 @@ export default function CreateTierDialog({ open, onOpenChange, configId, tier, o
 
   const onSubmit = async (data: TierFormData) => {
     try {
-      await envio.enviar(`nivel:${configId}:${tier?.id ?? ''}:${JSON.stringify(data)}`, paso => guardar(data, paso))
+      await envio.enviar(`nivel:${configId}:${tier?.id ?? ''}:${tier?.updatedAt ?? ''}:${JSON.stringify(data)}`, paso => guardar(data, paso))
     } catch (error: any) {
       if (noSeSupo(error)) return void toast({ title: t('errors.uncertainTitle'), description: t('errors.uncertain'), variant: 'destructive' })
       toast({
@@ -96,10 +96,11 @@ export default function CreateTierDialog({ open, onOpenChange, configId, tier, o
         description: error.response?.data?.message || tCommon('common.error'),
         variant: 'destructive',
       })
+      if (yaCambio(error)) onOpenChange(false) // la lista ya se volvió a leer: enseña cómo quedó
     }
   }
 
-  // Al editar sólo viaja lo que se cambió aquí: lo demás pudo cambiarlo otra persona mientras tanto (hz:15ec4b14:D21).
+  // Al editar viaja lo que se cambió aquí y la versión que se estaba viendo: encima de lo que otra persona acaba de cambiar no se guarda.
   const { dirtyFields } = form.formState
   const primero = !tier && !otro
 
@@ -108,19 +109,18 @@ export default function CreateTierDialog({ open, onOpenChange, configId, tier, o
 
     if (isEditing && tier) {
       const d = dirtyFields
-      await updateTierMutation.mutateAsync({
-        tierId: tier.id,
-        data: {
-          ...(d.tierName && { name: data.tierName }),
-          ...(d.tierType && { tierType: data.tierType }),
-          ...(d.tierPeriod && { period: data.tierPeriod }),
-          ...(d.minThreshold && { minThreshold: data.minThreshold }),
-          ...(d.maxThreshold && { maxThreshold: data.maxThreshold }),
-          ...(d.minThresholdType && { minThresholdType: data.minThresholdType }),
-          ...(d.maxThresholdType && { maxThresholdType: data.maxThresholdType }),
-          ...(d.rate && { rate }),
-        },
-      })
+      const cambios = {
+        expectedUpdatedAt: tier.updatedAt,
+        ...(d.tierName && { name: data.tierName }),
+        ...(d.tierType && { tierType: data.tierType }),
+        ...(d.tierPeriod && { period: data.tierPeriod }),
+        ...(d.minThreshold && { minThreshold: data.minThreshold }),
+        ...(d.maxThreshold && { maxThreshold: data.maxThreshold }),
+        ...(d.minThresholdType && { minThresholdType: data.minThresholdType }),
+        ...(d.maxThresholdType && { maxThresholdType: data.maxThresholdType }),
+        ...(d.rate && { rate }),
+      }
+      await paso('nivel', clave => updateTierMutation.mutateAsync({ tierId: tier.id, data: cambios, clave }))
       toast({
         title: t('success.tierUpdated'),
       })

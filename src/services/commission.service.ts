@@ -128,8 +128,8 @@ export const commissionService = {
 	},
 
 	// Update a tier
-	async updateTier(venueId: string, tierId: string, data: UpdateCommissionTierInput): Promise<CommissionTier> {
-		const response = await api.put(`${BASE_URL}/venues/${venueId}/tiers/${tierId}`, data)
+	async updateTier(venueId: string, tierId: string, data: UpdateCommissionTierInput, clave?: string): Promise<CommissionTier> {
+		const response = await api.put(`${BASE_URL}/venues/${venueId}/tiers/${tierId}`, data, conClave(clave))
 		return response.data
 	},
 
@@ -172,8 +172,8 @@ export const commissionService = {
 	},
 
 	// Update an override
-	async updateOverride(venueId: string, overrideId: string, data: UpdateCommissionOverrideInput): Promise<CommissionOverride> {
-		const response = await api.put(`${BASE_URL}/venues/${venueId}/overrides/${overrideId}`, data)
+	async updateOverride(venueId: string, overrideId: string, data: UpdateCommissionOverrideInput, clave?: string): Promise<CommissionOverride> {
+		const response = await api.put(`${BASE_URL}/venues/${venueId}/overrides/${overrideId}`, data, conClave(clave))
 		return response.data
 	},
 

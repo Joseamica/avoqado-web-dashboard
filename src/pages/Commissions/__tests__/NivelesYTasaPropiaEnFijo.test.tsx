@@ -375,6 +375,7 @@ describe('Niveles y tasa propia en un esquema de monto fijo (final-fijo-niveles)
       const EXCEPCION = {
         id: 'o1', configId: 'c1', staffId: 's-ana', staff: { firstName: 'Ana', lastName: 'Ruiz' }, customRate: 0.05,
         excludeFromCommissions: true, notes: null, effectiveFrom: '2026-01-01T06:00:00.000Z', effectiveTo: null, active: true,
+        updatedAt: '2026-12-30T10:00:00.000Z',
       } as unknown as CommissionOverride
 
       it('🔴 en un fijo no ofrece tasa propia ni la manda, y no deja quitar «Excluir» (no habría qué ponerle)', async () => {
@@ -388,7 +389,7 @@ describe('Niveles y tasa propia en un esquema de monto fijo (final-fijo-niveles)
         fireEvent.click(excluir)
         fireEvent.click(screen.getByRole('button', { name: 'actions.save' }))
         await waitFor(() => expect(m.guardarExcepcion).toHaveBeenCalled())
-        expect(m.guardarExcepcion.mock.calls[0][0]).toEqual({ overrideId: 'o1', data: {} })
+        expect(m.guardarExcepcion.mock.calls[0][0]).toMatchObject({ overrideId: 'o1', data: { expectedUpdatedAt: EXCEPCION.updatedAt } })
       })
 
       it('🔴 en un fijo, una excepción de % heredada se puede editar sin tener que excluir a la persona, y dice qué cuenta', () => {
@@ -447,7 +448,10 @@ describe('Niveles y tasa propia en un esquema de monto fijo (final-fijo-niveles)
         fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '7' } })
         fireEvent.click(screen.getByRole('button', { name: 'actions.save' }))
         await waitFor(() => expect(m.guardarExcepcion).toHaveBeenCalled())
-        expect(m.guardarExcepcion.mock.calls[0][0]).toEqual({ overrideId: 'o1', data: { customRate: 0.07 } })
+        expect(m.guardarExcepcion.mock.calls[0][0]).toMatchObject({
+          overrideId: 'o1',
+          data: { customRate: 0.07, expectedUpdatedAt: EXCEPCION.updatedAt },
+        })
       })
     })
   })

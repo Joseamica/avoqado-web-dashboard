@@ -48,7 +48,7 @@ import type { CommissionCalcType, CommissionOverride, CreateCommissionOverrideIn
 import { enPorcentaje, ofreceTasaPorPersona } from '../tasaDelEsquema'
 import CampoPorcentaje from './CampoPorcentaje'
 import { diaEnLaSede, finDelDiaEnLaSede, inicioDelDiaEnLaSede, useZonaDeLaSede } from '../fechasDeVigencia'
-import { noSeSupo, type Paso, useEnvioUnico } from '../envioUnico'
+import { noSeSupo, type Paso, useEnvioUnico, yaCambio } from '../envioUnico'
 import { cn } from '@/lib/utils'
 
 const createOverrideSchema = z.object({
@@ -163,7 +163,7 @@ export default function CreateOverrideDialog({
 
 	const onSubmit = async (data: OverrideFormData) => {
 		try {
-			await envio.enviar(`excepcion:${configId}:${override?.id ?? ''}:${JSON.stringify(data)}`, paso => guardar(data, paso))
+			await envio.enviar(`excepcion:${configId}:${override?.id ?? ''}:${override?.updatedAt ?? ''}:${JSON.stringify(data)}`, paso => guardar(data, paso))
 		} catch (error: any) {
 			if (noSeSupo(error)) return void toast({ title: t('errors.uncertainTitle'), description: t('errors.uncertain'), variant: 'destructive' })
 			toast({
@@ -171,10 +171,11 @@ export default function CreateOverrideDialog({
 				description: error.response?.data?.message || tCommon('common.error'),
 				variant: 'destructive',
 			})
+			if (yaCambio(error)) onOpenChange(false) // la lista ya se volvió a leer: enseña cómo quedó
 		}
 	}
 
-	// Al editar sólo viaja lo que se cambió aquí: corregir una nota no regresa a quien otra persona acaba de excluir (hz:15ec4b14:D15).
+	// Al editar viaja lo que se cambió aquí y la versión que se estaba viendo: encima de lo que otra persona acaba de cambiar no se guarda.
 	const { dirtyFields } = form.formState
 
 	const guardar = async (data: OverrideFormData, paso: Paso) => {
@@ -184,17 +185,16 @@ export default function CreateOverrideDialog({
 
 		if (isEditing && override) {
 			const d = dirtyFields
-			await updateOverrideMutation.mutateAsync({
-				overrideId: override.id,
-				data: {
-					...(d.customRate && { customRate }),
-					...(d.excludeFromCommissions && { excludeFromCommissions: data.excludeFromCommissions }),
-					...(d.notes && { notes: data.notes || null }),
-					...(d.effectiveFrom && { effectiveFrom }),
-					...(d.effectiveTo && { effectiveTo }),
-					...(d.active && { active: data.active }),
-				},
-			})
+			const cambios = {
+				expectedUpdatedAt: override.updatedAt,
+				...(d.customRate && { customRate }),
+				...(d.excludeFromCommissions && { excludeFromCommissions: data.excludeFromCommissions }),
+				...(d.notes && { notes: data.notes || null }),
+				...(d.effectiveFrom && { effectiveFrom }),
+				...(d.effectiveTo && { effectiveTo }),
+				...(d.active && { active: data.active }),
+			}
+			await paso('excepcion', clave => updateOverrideMutation.mutateAsync({ overrideId: override.id, data: cambios, clave }))
 			toast({
 				title: t('success.overrideUpdated'),
 			})
@@ -402,29 +402,31 @@ export default function CreateOverrideDialog({
 							)}
 						/>
 
-						{/* Active Toggle */}
-						<FormField
-							control={form.control}
-							name="active"
-							render={({ field }) => (
-								<FormItem className="flex items-center justify-between rounded-lg border p-3">
-									<div className="space-y-0.5">
-										<FormLabel className="text-base">
-											{t('overrides.active')}
-										</FormLabel>
-										<FormDescription>
-											{t('overrides.activeDescription')}
-										</FormDescription>
-									</div>
-									<FormControl>
-										<Switch
-											checked={field.value}
-											onCheckedChange={field.onChange}
-										/>
-									</FormControl>
-								</FormItem>
-							)}
-						/>
+						{/* Sólo al editar: una excepción se agrega para que aplique */}
+						{isEditing && (
+							<FormField
+								control={form.control}
+								name="active"
+								render={({ field }) => (
+									<FormItem className="flex items-center justify-between rounded-lg border p-3">
+										<div className="space-y-0.5">
+											<FormLabel className="text-base">
+												{t('overrides.active')}
+											</FormLabel>
+											<FormDescription>
+												{t('overrides.activeDescription')}
+											</FormDescription>
+										</div>
+										<FormControl>
+											<Switch
+												checked={field.value}
+												onCheckedChange={field.onChange}
+											/>
+										</FormControl>
+									</FormItem>
+								)}
+							/>
+						)}
 
 						<DialogFooter>
 							<Button

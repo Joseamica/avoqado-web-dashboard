@@ -221,10 +221,11 @@ describe('D15 · «Agregar excepción» deja poner otro porcentaje', () => {
     expect(screen.getByRole('spinbutton')).toHaveValue(null)
   })
 
-  it('🔴 «Editar excepción» manda sólo lo que se cambió: una nota no regresa a quien otra persona acaba de excluir, y borrar borra', async () => {
+  it('🔴 «Editar excepción» manda lo que se cambió y la versión que se veía, con su llave; borrar borra', async () => {
     const o = {
       id: 'o1', staffId: 's-ana', staff: { firstName: 'Ana', lastName: 'Ruiz' }, customRate: '0.12', excludeFromCommissions: false, active: true,
       notes: 'x', effectiveFrom: '2026-01-01T06:00:00.000Z', effectiveTo: '2026-02-01T05:59:59.999Z',
+      updatedAt: '2026-12-30T10:00:00.000Z',
     }
     const ventana = (key: string, calcType: 'PERCENTAGE' | 'FIXED') => (
       <CreateOverrideDialog key={key} open onOpenChange={() => {}} configId="c1" override={o as never} calcType={calcType} />
@@ -233,17 +234,23 @@ describe('D15 · «Agregar excepción» deja poner otro porcentaje', () => {
       m.excepcion.mockClear()
       await userEvent.click(screen.getByRole('button', { name: es.actions.save }))
       await waitFor(() => expect(m.excepcion).toHaveBeenCalled())
+      expect(m.excepcion.mock.calls[0][0].clave).toBeTruthy()
       return m.excepcion.mock.calls[0][0].data
     }
     const { rerender } = render(ventana('1', 'PERCENTAGE'), { wrapper: envolver })
     fireEvent.change(screen.getByLabelText(es.overrides.notes), { target: { value: 'y' } })
-    expect(await guardar()).toEqual({ notes: 'y' })
+    expect(await guardar()).toEqual({ notes: 'y', expectedUpdatedAt: o.updatedAt })
 
     // En un monto fijo (la regla era de %) también se edita, sin tener que excluir a la persona.
     rerender(ventana('2', 'FIXED'))
     fireEvent.change(screen.getByLabelText(es.overrides.notes), { target: { value: '' } })
     fireEvent.change(screen.getByLabelText(es.overrides.effectiveTo), { target: { value: '' } })
-    expect(await guardar()).toEqual({ notes: null, effectiveTo: null })
+    expect(await guardar()).toEqual({ notes: null, effectiveTo: null, expectedUpdatedAt: o.updatedAt })
+
+    // «Activa» sólo al editar: al agregar no se guardaba y la excepción nacía activa.
+    expect(screen.getByRole('switch', { name: es.overrides.active })).toBeVisible()
+    rerender(<CreateOverrideDialog key="3" open onOpenChange={() => {}} configId="c1" calcType="PERCENTAGE" />)
+    expect(screen.queryByRole('switch', { name: es.overrides.active })).toBeNull()
   })
 
   it('🔴 en la ficha, a un excluido le sale «Excluido» y no una tasa que no cobra', () => {
@@ -310,7 +317,7 @@ describe('D21 · el panel dice qué meta cuenta', () => {
   // Los importes llegan del SERVIDOR como texto; con ellos el formulario rechazaba guardar y no decía por qué.
   const guardado = {
     id: 't1', tierLevel: 1, tierName: 'Bajo', tierType: 'BY_AMOUNT', tierPeriod: 'MONTHLY', rate: '0.07', active: true,
-    minThreshold: '0', maxThreshold: '10000', minThresholdType: 'FIXED', maxThresholdType: 'FIXED',
+    minThreshold: '0', maxThreshold: '10000', minThresholdType: 'FIXED', maxThresholdType: 'FIXED', updatedAt: '2026-12-30T10:00:00.000Z',
   } as unknown as CommissionTier
 
   it('🔴 un nivel ya guardado se puede editar y manda sólo lo que se cambió; su número no se mueve', async () => {
@@ -322,7 +329,25 @@ describe('D21 · el panel dice qué meta cuenta', () => {
     await userEvent.click(screen.getAllByRole('button', { name: es.wizard.advanced.tiers.useGoalBoundary })[0])
     await userEvent.click(screen.getByRole('button', { name: es.actions.save }))
     await waitFor(() => expect(m.nivel).toHaveBeenCalled())
-    expect(m.nivel.mock.calls[0][0].data).toEqual({ maxThreshold: 9000, minThresholdType: 'STAFF_GOAL' })
+    expect(m.nivel.mock.calls[0][0].data).toEqual({
+      maxThreshold: 9000,
+      minThresholdType: 'STAFF_GOAL',
+      expectedUpdatedAt: guardado.updatedAt,
+    })
+  })
+
+  it('🔴 si otra persona lo cambió mientras estaba abierto, se cierra para ver cómo quedó; otro rechazo la deja abierta', async () => {
+    const cerrar = vi.fn()
+    render(<CreateTierDialog open onOpenChange={cerrar} configId="c1" nextLevel={2} tier={guardado} />, { wrapper: envolver })
+    fireEvent.change(screen.getAllByRole('spinbutton')[2], { target: { value: '9000' } })
+    m.nivel.mockRejectedValueOnce({ response: { status: 400, data: { message: 'El rango se sobrepone' } } })
+    await userEvent.click(screen.getByRole('button', { name: es.actions.save }))
+    await waitFor(() => expect(m.nivel).toHaveBeenCalledTimes(1))
+    expect(cerrar).not.toHaveBeenCalled()
+    m.nivel.mockRejectedValueOnce({ response: { status: 409, data: { code: 'CAMBIO_MIENTRAS_EDITABAS', message: 'Cambió' } } })
+    await waitFor(() => expect(screen.getByRole('button', { name: es.actions.save })).toBeEnabled())
+    await userEvent.click(screen.getByRole('button', { name: es.actions.save }))
+    await waitFor(() => expect(cerrar).toHaveBeenCalledWith(false))
   })
 
   it('🔴 el % de un nivel se queda como se teclea también en su ventana, y ningún texto sale en clave', () => {

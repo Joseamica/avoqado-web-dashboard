@@ -40,11 +40,13 @@ describe('commissionService: Idempotency-Key al crear', () => {
   })
 
   it('🔴 editar un nivel y una excepción va por PUT: con PATCH el SERVIDOR contestaba 404 siempre (hz:15ec4b14:D15, D21)', async () => {
-    await commissionService.updateTier('v1', 't1', { rate: 0.1 })
-    await commissionService.updateOverride('v1', 'o1', { customRate: 0.1 })
+    await commissionService.updateTier('v1', 't1', { rate: 0.1, expectedUpdatedAt: 'x' }, 'k1')
+    await commissionService.updateOverride('v1', 'o1', { customRate: 0.1, expectedUpdatedAt: 'x' }, 'k2')
     expect(m.put.mock.calls.map(c => c[0])).toEqual([
       '/api/v1/dashboard/commissions/venues/v1/tiers/t1',
       '/api/v1/dashboard/commissions/venues/v1/overrides/o1',
     ])
+    // Con llave: si se pierde la respuesta, el reintento no se topa con la versión que él mismo acaba de guardar.
+    expect(m.put.mock.calls.map(c => (c[2] as { headers: Record<string, string> }).headers['Idempotency-Key'])).toEqual(['k1', 'k2'])
   })
 })
