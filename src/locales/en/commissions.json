@@ -792,7 +792,9 @@
         "tiersEnabled": "Tiered commission enabled",
         "roleRatesDisabled": "\"Role rates\" was disabled because both options cannot be active at the same time.",
         "roleRatesEnabled": "Role rates enabled",
-        "tiersDisabled": "\"Tiered commission\" was disabled because both options cannot be active at the same time."
+        "tiersDisabled": "\"Tiered commission\" was disabled because both options cannot be active at the same time.",
+        "goalTierEnabled": "Goal as tier enabled",
+        "goalTierDisabled": "\"Goal as tier\" was disabled because both options cannot be active at the same time."
       }
     },
     "buttons": {
@@ -820,18 +822,18 @@
   },
   "orgConfig": {
     "title": "Organization Configuration",
-    "description": "Default configurations inherited by all stores without custom configuration",
+    "description": "Default configurations inherited by all locations without custom configuration. In tiered commissions, each location only counts what is sold there.",
     "source": {
-      "venue": "Store",
+      "venue": "Location",
       "organization": "Organization"
     },
     "inherited": "Inherited from organization",
     "custom": "Custom configuration",
     "customize": "Customize",
     "revertToOrg": "Revert to organization",
-    "revertConfirm": "Delete the custom configuration? The store will inherit the organization configuration.",
+    "revertConfirm": "Delete the custom configuration? The location will inherit the organization configuration.",
     "empty": "No organization configurations",
-    "emptyDescription": "Organization configurations serve as default values for all stores",
+    "emptyDescription": "Organization configurations serve as default values for all locations",
     "createSuccess": "Organization configuration created",
     "updateSuccess": "Organization configuration updated",
     "deleteSuccess": "Organization configuration deleted",
@@ -839,7 +841,7 @@
   },
   "orgPayout": {
     "title": "Organization Payout Configuration",
-    "description": "Default payout rules for all stores",
+    "description": "Default payout rules for all locations",
     "aggregationPeriod": "Aggregation Period",
     "requireApproval": "Require Approval",
     "paymentMethods": "Payment Methods",
@@ -860,7 +862,7 @@
     "empty": "No payout configuration",
     "emptyDescription": "Configure default payout rules for the organization",
     "source": {
-      "venue": "Store",
+      "venue": "Location",
       "organization": "Organization"
     }
   }
