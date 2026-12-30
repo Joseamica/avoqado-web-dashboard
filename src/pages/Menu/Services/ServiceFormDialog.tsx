@@ -20,8 +20,10 @@ import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useImageUploader } from '@/hooks/use-image-uploader'
 import { createMenuCategory, getMenuCategories, getProduct, updateProduct } from '@/services/menu.service'
 import { productWizardApi, type ProductType } from '@/services/inventory.service'
+import { mensajeDelServidor4xx } from '@/utils/apiError'
 import { Currency } from '@/utils/currency'
 import { ClassLayoutEditor, type LayoutConfig } from './ClassLayoutEditor'
+import { LugaresReservadosDialog, lugaresReservadosDe, type LugaresReservados } from './LugaresReservadosDialog'
 import { includesNormalized } from '@/lib/utils'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { leerConPlazoTotal } from '@/lib/reintentoSinPermiso'
@@ -307,14 +309,16 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
       // «Crear cita» deja elegido lo recién creado pero sólo pinta activos: uno apagado quedaría puesto sin verse.
       if (data.active) onSuccess?.(productId, isAppointment && data.duration ? Number(data.duration) : undefined)
     },
-    onError: () => {
+    onError: error => {
       toast({
         title: tCommon('error'),
-        description: t('services.toasts.errorDesc'),
+        description: mensajeDelServidor4xx(error) ?? t('services.toasts.errorDesc'),
         variant: 'destructive',
       })
     },
   })
+
+  const [reservados, setReservados] = useState<(LugaresReservados & { cambios: Cuerpo }) | null>(null)
 
   // Edit mutation
   const editMutation = useMutation({
@@ -334,9 +338,12 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
     },
     onError: (error, cambios) => {
       if (esRespuestaDudosa(error)) Object.keys(cambios).forEach(campo => enDuda.current.add(campo))
+      // No se guardó nada: quitó del mapa lugares que alguien ya reservó, y decide sabiendo de quién son (hz:3558a552:D6).
+      const deQuien = lugaresReservadosDe(error)
+      if (deQuien) return setReservados({ ...deQuien, cambios })
       toast({
         title: tCommon('error'),
-        description: t('services.toasts.errorDesc'),
+        description: mensajeDelServidor4xx(error) ?? t('services.toasts.errorDesc'),
         variant: 'destructive',
       })
     },
@@ -389,6 +396,16 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
       }
     >
       <NoCerrarMientras guarda={isSaving} />
+      {reservados && (
+        <LugaresReservadosDialog
+          reservados={reservados}
+          onVolver={() => setReservados(null)}
+          onGuardar={() => {
+            setReservados(null)
+            editMutation.mutate({ ...reservados.cambios, lugaresReservadosVistos: reservados.huella })
+          }}
+        />
+      )}
       {lecturaPendiente && falloDeCarga(productQuery) ? (
         <div className="max-w-5xl mx-auto p-6">
           <AvisoDeCarga query={productQuery} hayDatos={false} deUnRegistro />

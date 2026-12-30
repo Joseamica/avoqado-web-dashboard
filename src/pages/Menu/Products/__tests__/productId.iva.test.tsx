@@ -89,8 +89,7 @@ const producto = (over = {}) => ({
   ...over,
 })
 
-function renderFicha() {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+function renderFicha(qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return render(
     <QueryClientProvider client={qc}>
       <MemoryRouter initialEntries={['/menumaker/products/p1']}>
@@ -121,6 +120,19 @@ describe('ficha de producto: el IVA junto al precio (6b)', () => {
     await userEvent.click(guardarBtn())
     await waitFor(() => expect(svc.updateProduct).toHaveBeenCalled())
     expect(svc.updateProduct.mock.calls[0][2]).toMatchObject({ ivaTratamiento: 'IVA_0' })
+  })
+
+  it('🔴 al volver a la página (la lectura ya está en memoria) el IVA no se vacía solo ni se prende «Guardar»', async () => {
+    svc.getProduct.mockResolvedValue(producto())
+    svc.getIvaPorProducto.mockResolvedValue(estado())
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
+    qc.setQueryData(['product', 'v1', 'p1'], producto())
+    qc.setQueryData(['menu-categories', 'v1'], [{ id: 'c1', name: 'Café' }])
+    renderFicha(qc)
+    const iva = await screen.findByRole('combobox', { name: 'iva.label' })
+    await new Promise(r => setTimeout(r, 50)) // el aviso vacío de Radix llega después de pintar
+    expect(iva).toHaveTextContent('iva.opciones.IVA_16')
+    expect(guardarBtn()).toBeDisabled()
   })
 
   it('sin tocar el IVA, el guardado NO lo manda (Review Focus 3)', async () => {
@@ -213,9 +225,7 @@ describe('ficha de producto: el IVA junto al precio (6b)', () => {
     await userEvent.click(await screen.findByRole('option', { name: 'iva.opciones.EXENTO' }))
     expect(guardar).toBeEnabled()
     await userEvent.click(guardar)
-    await waitFor(() =>
-      expect(svc.updateProduct.mock.calls[0][2]).toMatchObject({ ivaTratamiento: 'EXENTO', price: 250, name: 'Café en grano' }),
-    )
+    await waitFor(() => expect(svc.updateProduct.mock.calls[0][2]).toEqual({ ivaTratamiento: 'EXENTO' }))
   })
 
   it('primer encendido: Guardar pide confirmación y sin «Continuar» no guarda (decisión del founder, 12-oct)', async () => {

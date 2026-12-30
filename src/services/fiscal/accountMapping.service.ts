@@ -10,7 +10,7 @@
 import api from '@/api'
 
 export type MovementSide = 'DEBIT' | 'CREDIT' | 'BOTH'
-export type MovementGroup = 'INGRESOS' | 'TESORERIA' | 'CARTERA' | 'INVENTARIO' | 'COSTOS_GASTOS' | 'RESULTADO'
+export type MovementGroup = 'INGRESOS' | 'TESORERIA' | 'CARTERA' | 'INVENTARIO' | 'COSTOS_GASTOS' | 'IMPUESTOS' | 'NOMINA' | 'RESULTADO'
 
 export interface MappedAccount {
   id: string

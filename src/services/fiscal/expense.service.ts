@@ -70,6 +70,16 @@ export interface NewExpense {
   fechaEmision: string
   subtotalCents: number
   ivaCents?: number
+  /** Cuánto se compró a cada tasa, sin IVA (la DIOT lo pide). Entre las cinco suman la compra; `noObjeto` es lo que no causa IVA. */
+  iva16BaseCents?: number
+  iva8BaseCents?: number
+  iva0BaseCents?: number
+  exentoBaseCents?: number
+  noObjetoBaseCents?: number
+  /** El IVA no sale de lo comprado, y quien captura confirmó que así viene en su factura. */
+  ivaComoEnLaFactura?: boolean
+  /** Cuánto del IVA fue al 8 %: sólo si la misma factura trae compras al 16 % y al 8 %. */
+  iva8Cents?: number
   totalCents: number
   descuentoCents?: number
   iepsCents?: number
@@ -133,6 +143,8 @@ export interface DiotResponse {
     ivaRetenidoCents: number
     ivaAcreditableCents: number
     ivaNoAcreditableCents?: number
+    /** Con IVA y sin decir cuánto se compró a esa tasa: ese importe se calculó. Ausente con un SERVIDOR anterior a hz:45f9fb9c:D1. */
+    comprobantesSinTasa?: number
   }
   cuadraConIvaFlujo: boolean
 }

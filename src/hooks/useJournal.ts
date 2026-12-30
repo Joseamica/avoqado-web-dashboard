@@ -80,7 +80,7 @@ export function useGeneratePolicies() {
           .filter(Boolean)
           .join(' ') || undefined
       if (r.missingMappings.length > 0) {
-        toast({ title: t('journal.toast.generateMapping'), description: r.missingMappings.join(', '), variant: 'destructive' })
+        toast({ title: t('journal.toast.generateMapping'), description: t('accountMapping.comoAsignar'), variant: 'destructive' })
       } else if (r.posted === 0) {
         toast({ title: t('journal.toast.generateNone', { already: r.alreadyPosted }), description: descripcion })
       } else {

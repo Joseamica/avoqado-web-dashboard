@@ -84,6 +84,13 @@
     "modifiers_one": "{{count}} modifier group",
     "modifiers_other": "{{count}} modifier groups",
     "sinExistencias": "Your file includes stock, which is not imported. Your products keep the stock they have; change it in Inventory › Stock Overview.",
+    "precios_one": "The price of {{count}} modifier you already have changes",
+    "precios_other": "The prices of {{count}} modifiers you already have change",
+    "preciosDetalle": "Nothing has been saved yet. Once you import, the new price is charged on every product that uses the group, including those not in your file.",
+    "preciosDeNuevo": "While you were reviewing, someone changed a price or which products use these modifiers. This is the list now; nothing has been saved yet.",
+    "preciosNinguno": "While you were reviewing, someone changed your menu: your file no longer changes the price of any modifier you already have. Nothing has been saved yet.",
+    "precio_one": "{{precio}} → {{precioDelArchivo}} · used by {{count}} product",
+    "precio_other": "{{precio}} → {{precioDelArchivo}} · used by {{count}} products",
     "noData": "No data to preview. Upload a CSV file first."
   },
   "validation": {
@@ -94,6 +101,7 @@
     "errors_one": "and {{count}} more error",
     "errors_other": "and {{count}} more errors",
     "ilegible": "The file could not be read. Save it again as CSV.",
+    "unaColumna": "Your file has only one of the two modifier columns (the groups, or the modifiers in each group). In “Review Columns”, assign both or neither.",
     "fila": {
       "columnas": "Row {{fila}}: it has missing or extra columns.",
       "ilegible": "Row {{fila}}: could not be read; check that its quotes are closed.",
@@ -102,6 +110,9 @@
       "precio": "Row {{fila}}: we can't read the price “{{valor}}”. Write it without commas and with at most two decimals, for example 1250.50",
       "costo": "Row {{fila}}: we can't read the cost “{{valor}}”. Write it without commas and with at most two decimals, for example 1250.50",
       "modificador": "Row {{fila}}: we can't read the price “{{valor}}” of the modifier “{{nombre}}”. Write it without commas and with at most two decimals, for example 12.50",
+      "grupoSinPareja": "Row {{fila}}: “{{grupo}}” is in only one of the two modifier columns. Write the same group name in both, for example Size:required:false:1:1 and Size>Small:0.00>Large:20.00",
+      "grupoRepetido": "Row {{fila}}: the group “{{grupo}}” appears twice. Keep it only once",
+      "grupoVacio": "Row {{fila}}: the group “{{grupo}}” has no modifiers. Write at least one, for example Size>Small:0.00, or remove the group from both columns",
       "existencia": "Row {{fila}}: stock “{{valor}}” is not a number",
       "minimo": "Row {{fila}}: minimum stock “{{valor}}” is not a number",
       "duracion": "Row {{fila}}: duration “{{valor}}” must be a whole number of minutes, from 1 to 1440"
@@ -124,6 +135,8 @@
   "actions": {
     "cancel": "Cancel",
     "import": "Import Menu",
+    "importPrecios_one": "Import and change {{count}} price",
+    "importPrecios_other": "Import and change {{count}} prices",
     "importing": "Importing...",
     "close": "Close",
     "back": "Back",
@@ -140,10 +153,12 @@
     "parseError": "Failed to parse CSV file",
     "validationError": "CSV validation failed",
     "uploadError": "Failed to upload menu",
+    "sinConfirmar": "The menu for {{sucursal}} wasn't imported",
+    "sinConfirmarDetalle": "The prices of your modifiers have to be reviewed before saving. Nothing was saved: import the file again.",
     "emptyFile": "CSV file is empty",
     "invalidFormat": "Invalid CSV format",
-    "serverError": "Server error: {{message}}",
-    "familyRowsRejected": "Some family rows can't be imported; fix them and try again. The menu was not replaced."
+    "familyRowsRejected": "Some family rows can't be imported; fix them and try again. The menu was not replaced.",
+    "modifiersRejected": "Nothing was saved. Fix this and upload the file again:"
   },
   "resumen": {
     "titulo": "Products with variants",

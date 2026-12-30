@@ -162,11 +162,7 @@ describe('ficha de una variante (Tarea 13)', () => {
     pintar()
     await cambiarPrecioYGuardar()
     await waitFor(() => expect(svc.updateProduct).toHaveBeenCalledTimes(1))
-    const body = svc.updateProduct.mock.calls[0][2]
-    expect(body).toMatchObject({ price: 219, sku: 'PLA-M' })
-    for (const campo of ['name', 'description', 'type', 'imageUrl', 'categoryId', 'modifierGroupIds', 'ivaTratamiento']) {
-      expect(body).not.toHaveProperty(campo)
-    }
+    expect(svc.updateProduct.mock.calls[0][2]).toEqual({ price: 219, expectedSoldByWeight: false })
     await waitFor(() =>
       expect(toastMock).toHaveBeenCalledWith(
         expect.objectContaining({ description: 'Este dato se edita en el producto «Playera», no en cada variante.' }),
@@ -174,15 +170,17 @@ describe('ficha de una variante (Tarea 13)', () => {
     )
   })
 
-  it('🔴 regresión: un producto suelto se ve y se guarda igual que hoy (sin aviso, nombre habilitado, manda nombre y categoría)', async () => {
+  it('🔴 regresión: un producto suelto sí deja cambiar el nombre y lo manda (sin aviso de variante)', async () => {
     svc.getProduct.mockResolvedValue(suelto)
     pintar()
-    expect(await screen.findByDisplayValue('Playera · M')).toBeEnabled()
+    const nombre = await screen.findByDisplayValue('Playera · M')
+    expect(nombre).toBeEnabled()
     expect(screen.queryByText('variante.aviso')).not.toBeInTheDocument()
     expect(screen.getByRole('combobox', { name: 'products.create.type' })).toBeEnabled()
+    await userEvent.type(nombre, ' azul')
     await cambiarPrecioYGuardar()
     await waitFor(() => expect(svc.updateProduct).toHaveBeenCalledTimes(1))
-    expect(svc.updateProduct.mock.calls[0][2]).toMatchObject({ name: 'Playera · M', type: 'REGULAR', categoryId: 'c1', price: 219 })
+    expect(svc.updateProduct.mock.calls[0][2]).toEqual({ name: 'Playera · M azul', price: 219, expectedSoldByWeight: false })
   })
 
   it('🔴 QA ALTO-1: una variante con nombre más largo que el tope SÍ guarda (el nombre es del padre: no se valida ni se manda)', async () => {
@@ -211,7 +209,7 @@ describe('ficha de una variante (Tarea 13)', () => {
     pintar()
     await cambiarPrecioYGuardar()
     await waitFor(() => expect(svc.updateProduct).toHaveBeenCalledTimes(1))
-    expect(svc.updateProduct.mock.calls[0][2]).toMatchObject({ name: 'Playera QA Pro · S · Azul · Corta', price: 219 })
+    expect(svc.updateProduct.mock.calls[0][2]).toEqual({ price: 219, expectedSoldByWeight: false })
   })
 
   it('🔴 Codex C4: si otra sesión lo volvió variante, el 409 relee la ficha (modo variante) y conserva el precio tecleado', async () => {
@@ -224,6 +222,7 @@ describe('ficha de una variante (Tarea 13)', () => {
       },
     })
     pintar()
+    await userEvent.type(await screen.findByDisplayValue('Playera · M'), ' azul')
     await cambiarPrecioYGuardar()
     await waitFor(() => expect(svc.updateProduct).toHaveBeenCalledTimes(1))
     expect(svc.updateProduct.mock.calls[0][2]).toHaveProperty('name') // como suelto mandó el nombre
@@ -234,11 +233,7 @@ describe('ficha de una variante (Tarea 13)', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'modifiers.forms.save' }))
     await waitFor(() => expect(svc.updateProduct).toHaveBeenCalledTimes(2))
-    const body = svc.updateProduct.mock.calls[1][2]
-    expect(body).toMatchObject({ price: 219, sku: 'PLA-M' })
-    for (const campo of ['name', 'description', 'type', 'imageUrl', 'categoryId', 'modifierGroupIds', 'ivaTratamiento']) {
-      expect(body).not.toHaveProperty(campo)
-    }
+    expect(svc.updateProduct.mock.calls[1][2]).toEqual({ price: 219, expectedSoldByWeight: false }) // ya sin el nombre: es de la familia
   })
 
   const conflicto = {
@@ -270,7 +265,7 @@ describe('ficha de una variante (Tarea 13)', () => {
     expect(svc.updateProduct.mock.calls[1][2]).toMatchObject({ price: 230 })
   })
 
-  it('🔴 ronda 3 (Codex N2): sin tocar el inventario, el que activó otra sesión se queda (el PUT siguiente no lo apaga)', async () => {
+  it('🔴 ronda 3 (Codex N2): sin tocar el inventario, el que activó otra sesión se queda (ningún guardado lo manda)', async () => {
     svc.getProduct
       .mockResolvedValueOnce({ ...suelto, trackInventory: false, inventoryMethod: null })
       .mockResolvedValue({ ...variante, trackInventory: true, inventoryMethod: 'QUANTITY' })
@@ -278,12 +273,12 @@ describe('ficha de una variante (Tarea 13)', () => {
     pintar()
     await cambiarPrecioYGuardar()
     await waitFor(() => expect(svc.updateProduct).toHaveBeenCalledTimes(1))
-    expect(svc.updateProduct.mock.calls[0][2]).toMatchObject({ trackInventory: false })
+    expect(svc.updateProduct.mock.calls[0][2]).toEqual({ price: 219, expectedSoldByWeight: false })
 
     expect(await screen.findByText('variante.aviso')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'modifiers.forms.save' }))
     await waitFor(() => expect(svc.updateProduct).toHaveBeenCalledTimes(2))
-    expect(svc.updateProduct.mock.calls[1][2]).toMatchObject({ price: 219, trackInventory: true, inventoryMethod: 'QUANTITY' })
+    expect(svc.updateProduct.mock.calls[1][2]).toEqual({ price: 219, expectedSoldByWeight: false })
   })
 
   it('🔴 ronda 4: si SÓLO cambió el inventario («por cantidad») y llega el 409, tras recargar «Guardar» sigue habilitado y manda su elección', async () => {

@@ -1,8 +1,8 @@
 /**
  * IVA en flujo de efectivo service — read-model HONESTO sobre las pólizas de cobro. Gated PREMIUM (CFDI).
  *   GET /api/v1/dashboard/venues/:venueId/accounting/vat-flow?period=YYYY-MM
- * Money en CENTAVOS enteros. El número grande es "IVA trasladado cobrado" (lado ventas); el "a pagar"
- * es un TECHO preliminar (falta el IVA acreditable de gastos, Fase 2). DIOT no disponible (lado proveedores).
+ * Money en CENTAVOS enteros. El número grande es "IVA trasladado cobrado" (lado ventas); el "a pagar" ya restó el IVA acreditable
+ * de gastos y, si se capturaron, las retenciones de clientes (`retencionesCents`; null = sin capturar).
  */
 import api from '@/api'
 
@@ -23,12 +23,16 @@ export interface IvaCashflowResponse {
   noObjetoBaseCents?: number
   /** B4b · ventas y devoluciones con IVA aproximado; 0 = todo se pudo atribuir; ausente = no se sabe (no se afirma nada). */
   movimientosConIvaAproximado?: number
-  /** B4b · devoluciones del periodo en todos los locales del RFC (con `zeroActivity`: sin ventas NI devoluciones). */
+  /** B4b · devoluciones del periodo en todos los locales del RFC (con `zeroActivity`: sin ventas, devoluciones, gastos pagados ni retenciones). */
   refundCount?: number
   ivaTrasladadoCobradoCents: number
   ivaAmparadoPorCfdiCents: number
   cfdiCount: number
   acreditablePagadoCents: number | null
+  /** Ya dentro de `acreditablePagadoCents`: el IVA retenido a proveedores el mes anterior. Un servidor anterior no lo manda. */
+  retenidoMesAnteriorCents?: number
+  /** IVA retenido a proveedores este mes: se resta el mes siguiente. */
+  retenidoPorAcreditarCents?: number
   retencionesCents: number | null
   ivaRetenidoTercerosCents: number | null
   saldoAFavorAplicadoCents: number | null
