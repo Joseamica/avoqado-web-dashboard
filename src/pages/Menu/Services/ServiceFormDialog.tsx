@@ -23,6 +23,7 @@ import { productWizardApi, type ProductType } from '@/services/inventory.service
 import { mensajeDelServidor4xx } from '@/utils/apiError'
 import { Currency } from '@/utils/currency'
 import { ClassLayoutEditor, type LayoutConfig } from './ClassLayoutEditor'
+import { LugaresReservadosDialog, lugaresReservadosDe, type LugaresReservados } from './LugaresReservadosDialog'
 import { includesNormalized } from '@/lib/utils'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { leerConPlazoTotal } from '@/lib/reintentoSinPermiso'
@@ -317,6 +318,8 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
     },
   })
 
+  const [reservados, setReservados] = useState<(LugaresReservados & { cambios: Cuerpo }) | null>(null)
+
   // Edit mutation
   const editMutation = useMutation({
     // Sin cambios no hay nada que mandar: se cierra como siempre.
@@ -335,6 +338,9 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
     },
     onError: (error, cambios) => {
       if (esRespuestaDudosa(error)) Object.keys(cambios).forEach(campo => enDuda.current.add(campo))
+      // No se guardó nada: quitó del mapa lugares que alguien ya reservó, y decide sabiendo de quién son (hz:3558a552:D6).
+      const deQuien = lugaresReservadosDe(error)
+      if (deQuien) return setReservados({ ...deQuien, cambios })
       toast({
         title: tCommon('error'),
         description: mensajeDelServidor4xx(error) ?? t('services.toasts.errorDesc'),
@@ -390,6 +396,16 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
       }
     >
       <NoCerrarMientras guarda={isSaving} />
+      {reservados && (
+        <LugaresReservadosDialog
+          reservados={reservados}
+          onVolver={() => setReservados(null)}
+          onGuardar={() => {
+            setReservados(null)
+            editMutation.mutate({ ...reservados.cambios, lugaresReservadosVistos: reservados.huella })
+          }}
+        />
+      )}
       {lecturaPendiente && falloDeCarga(productQuery) ? (
         <div className="max-w-5xl mx-auto p-6">
           <AvisoDeCarga query={productQuery} hayDatos={false} deUnRegistro />

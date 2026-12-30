@@ -17,6 +17,7 @@ vi.mock('@/firebase', () => ({ storage: {} }))
 vi.mock('@/hooks/use-current-venue', () => ({
   useCurrentVenue: () => ({ venueId: 'v1', venue: { id: 'v1' }, fullBasePath: '/venues/negocio' }),
 }))
+vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatDateTime: (d: string) => `el ${d}` }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: m.toast }), toast: m.toast }))
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: m.t, i18n: { language: 'es' } }),
@@ -629,5 +630,75 @@ describe('«Guardar» falla', () => {
     fireEvent.click(screen.getByText('apagar lugares'))
     await guardar()
     expect(m.toast).toHaveBeenLastCalledWith(expect.objectContaining({ description: dice, variant: 'destructive' }))
+  })
+})
+
+describe('quitar del mapa un lugar que alguien ya reservó (hz:3558a552:D6)', () => {
+  const rechazo = (total: number) => ({
+    response: {
+      status: 409,
+      data: {
+        code: 'LUGARES_RESERVADOS',
+        message: 'texto del SERVIDOR',
+        details: {
+          total,
+          huella: `huella-${total}`,
+          reservas: [
+            { id: 'r1', nombre: 'Ana López', lugares: ['2'], startsAt: '2027-01-08T01:00:00.000Z', instructora: 'Mar Díaz' },
+            { id: 'r2', nombre: null, lugares: ['2'], startsAt: '2027-01-09T01:00:00.000Z', instructora: null },
+          ],
+        },
+      },
+    },
+  })
+  const quitarFila = async (total = 2) => {
+    m.put.mockRejectedValueOnce(rechazo(total))
+    await abrir(YOGA)
+    fireEvent.click(screen.getByRole('button', { name: 'una fila menos' }))
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: /^save$/ })))
+    return screen.findByRole('alertdialog')
+  }
+
+  it('dice de quién es, y volver al mapa no guarda ni pierde lo escrito', async () => {
+    const aviso = await quitarFila()
+    expect(aviso).toHaveTextContent('Ana López')
+    expect(aviso).toHaveTextContent('el 2027-01-08T01:00:00.000Z · Mar Díaz')
+    expect(aviso).toHaveTextContent('layout.reservedSpots.noName')
+    expect(aviso).not.toHaveTextContent('layout.reservedSpots.more')
+    fireEvent.click(screen.getByRole('button', { name: 'layout.reservedSpots.back' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(m.put).toHaveBeenCalledTimes(1)
+    expect(m.toast).not.toHaveBeenCalled()
+    expect(m.cerrar).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'salón de 1' })).toBeInTheDocument()
+  })
+
+  it('«Guardar de todas formas» manda lo mismo con la huella de las reservas que vio, y cierra', async () => {
+    const aviso = await quitarFila(25)
+    expect(aviso).toHaveTextContent('layout.reservedSpots.more')
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'layout.reservedSpots.saveAnyway' })))
+    await waitFor(() => expect(m.cerrar).toHaveBeenCalledWith(false))
+    const [primero, segundo] = mandado()
+    expect(segundo).toEqual({ ...primero, lugaresReservadosVistos: 'huella-25' })
+  })
+
+  it('sin permiso de ver reservas dice cuántas son y que pregunte, sin una lista vacía', async () => {
+    const sinNombres = rechazo(2)
+    sinNombres.response.data.details.reservas = []
+    m.put.mockRejectedValueOnce(sinNombres)
+    await abrir(YOGA)
+    fireEvent.click(screen.getByRole('button', { name: 'una fila menos' }))
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: /^save$/ })))
+    const aviso = await screen.findByRole('alertdialog')
+    expect(aviso).toHaveTextContent('layout.reservedSpots.noPermission')
+    expect(aviso).not.toHaveTextContent('layout.reservedSpots.more')
+  })
+
+  it('si mientras tanto entró otra reserva, vuelve a preguntar con la lista nueva', async () => {
+    await quitarFila()
+    m.put.mockRejectedValueOnce(rechazo(3))
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'layout.reservedSpots.saveAnyway' })))
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent('layout.reservedSpots.more')
+    expect(m.cerrar).not.toHaveBeenCalled()
   })
 })
