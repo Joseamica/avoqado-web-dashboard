@@ -244,3 +244,70 @@ it('lo que ya se estaba guardando al abrirla no deja quietos sus campos', () => 
   render(VENTANAS.Dialog({ abierta: true, cambiar: () => {}, guarda: true }))
   expect(quieto(campo())).toBe(false)
 })
+
+describe('lo que cambia adentro mientras guarda (Codex r1 de hz:3558a552:D2)', () => {
+  const Ventana = ({
+    guarda,
+    vista = 'a',
+    aviso = false,
+    alAbrir,
+  }: {
+    guarda: boolean
+    vista?: string
+    aviso?: boolean
+    alAbrir?: boolean
+  }) => (
+    <Dialog open>
+      <DialogContent>
+        <DialogTitle>v</DialogTitle>
+        <NoCerrarMientras guarda={guarda} tambienAlAbrir={alAbrir} />
+        <form>
+          {aviso && (
+            <p role="status">
+              Sin conexión <button type="button">Reintentar</button>
+            </p>
+          )}
+          <div key={vista}>
+            <input aria-label="nombre" />
+          </div>
+          <button disabled={guarda}>Guardar</button>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+
+  it('al girar la tableta aparece otra vista: también queda quieta, y se suelta al terminar', async () => {
+    const { rerender } = render(<Ventana guarda={false} aviso />)
+    rerender(<Ventana guarda aviso />)
+    rerender(<Ventana guarda aviso vista="b" />)
+    await waitFor(() => expect(quieto(campo())).toBe(true))
+    rerender(<Ventana guarda={false} aviso vista="b" />)
+    expect(document.querySelector('[inert], [data-quieto]')).toBeNull()
+  })
+
+  it('el aviso que sale mientras guarda lo sigue leyendo un lector de pantalla; sus botones y los campos, quietos', async () => {
+    const { rerender } = render(<Ventana guarda={false} />)
+    rerender(<Ventana guarda />)
+    rerender(<Ventana guarda aviso />)
+    await waitFor(() => expect(quieto(screen.getByRole('status'))).toBe(false))
+    expect(quieto(screen.getByText('Reintentar'))).toBe(true)
+    expect(quieto(campo())).toBe(true)
+  })
+
+  it('con el foco en «Guardar», que se apaga solo, Tab no sale de la ventana; si falla, el foco regresa al botón', async () => {
+    const { rerender } = render(<Ventana guarda={false} />)
+    act(() => screen.getByText('Guardar').focus())
+    rerender(<Ventana guarda />)
+    act(() => (document.activeElement as HTMLElement).blur()) // el navegador lo suelta; jsdom no siempre
+    expect(document.body).toHaveFocus()
+    expect(fireEvent.keyDown(document.body, { key: 'Tab' })).toBe(false)
+    expect(screen.getByRole('dialog')).toHaveFocus()
+    await act(async () => rerender(<Ventana guarda={false} />))
+    expect(screen.getByText('Guardar')).toHaveFocus()
+  })
+
+  it('`tambienAlAbrir`: reabierta a medio guardar, sigue quieta', () => {
+    render(<Ventana guarda alAbrir />)
+    expect(quieto(campo())).toBe(true)
+  })
+})

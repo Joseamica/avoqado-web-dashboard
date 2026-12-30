@@ -772,7 +772,7 @@ export default function VenueDocuments() {
       {/* Superadmin Reject Dialog */}
       <Dialog open={isRejectDialogOpen} onOpenChange={setIsRejectDialogOpen}>
         <DialogContent className="sm:max-w-lg">
-          <NoCerrarMientras guarda={rejectKycMutation.isPending} sePuedeSalir />
+          <NoCerrarMientras guarda={rejectKycMutation.isPending} sePuedeSalir tambienAlAbrir />
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <XCircle className="h-5 w-5 text-destructive" />

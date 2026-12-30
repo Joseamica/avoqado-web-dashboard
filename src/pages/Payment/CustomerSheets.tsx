@@ -84,7 +84,7 @@ export function AddCustomerSheet({ venueId, open, onOpenChange, onConfirm, onCre
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex flex-col max-w-xl p-0 gap-0 [&>button]:hidden overflow-x-hidden">
-        <NoCerrarMientras guarda={!!saving} sePuedeSalir />
+        <NoCerrarMientras guarda={!!saving} sePuedeSalir tambienAlAbrir />
         {/* Header */}
         <div className="flex items-center gap-3 px-6 py-4 border-b border-border/60">
           <Button data-cierra-ventana="" variant="secondary" size="icon" className="rounded-full h-9 w-9" onClick={() => onOpenChange(false)}>
@@ -139,7 +139,7 @@ export function AddCustomerSheet({ venueId, open, onOpenChange, onConfirm, onCre
 
         {/* Footer */}
         <div className="flex flex-wrap items-center gap-3 px-6 py-4 border-t border-border/60">
-          <Button variant="secondary" className="rounded-full" onClick={() => onOpenChange(false)}>
+          <Button data-cierra-ventana="" variant="secondary" className="rounded-full" onClick={() => onOpenChange(false)}>
             {tCommon('cancel', { defaultValue: 'Cancelar' })}
           </Button>
           <Button variant="secondary" className="rounded-full" onClick={onCreateNew}>
@@ -264,9 +264,10 @@ export function CustomerFormSheet({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex flex-col max-w-2xl p-0 gap-0 [&>button]:hidden overflow-x-hidden">
+        <NoCerrarMientras guarda={saveMutation.isPending} sePuedeSalir tambienAlAbrir />
         {/* Header */}
         <div className="flex items-center gap-3 px-6 py-4 border-b border-border/60">
-          <Button variant="secondary" size="icon" className="rounded-full h-9 w-9" onClick={() => onOpenChange(false)}>
+          <Button data-cierra-ventana="" variant="secondary" size="icon" className="rounded-full h-9 w-9" onClick={() => onOpenChange(false)}>
             <X className="h-4 w-4" />
           </Button>
           <h2 className="flex-1 text-center text-lg font-semibold pr-9">
@@ -310,7 +311,7 @@ export function CustomerFormSheet({
 
         {/* Footer */}
         <div className="flex flex-wrap items-center gap-3 px-6 py-4 border-t border-border/60">
-          <Button variant="secondary" className="rounded-full" onClick={() => onOpenChange(false)}>
+          <Button data-cierra-ventana="" variant="secondary" className="rounded-full" onClick={() => onOpenChange(false)}>
             {tCommon('cancel', { defaultValue: 'Cancelar' })}
           </Button>
           {isEdit && onRemoveFromTransaction && (

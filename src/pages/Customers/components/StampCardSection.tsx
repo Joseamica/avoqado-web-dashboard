@@ -202,7 +202,7 @@ export function StampCardSection({ venueId, customerId, enabled = true }: { venu
                 </p>
               )}
               <div className="flex justify-end gap-3 pt-2">
-                <Button type="button" variant="outline" onClick={cerrar}>
+                <Button type="button" data-cierra-ventana="" variant="outline" onClick={cerrar}>
                   {t('stamps.adjust.cancel')}
                 </Button>
                 <Button type="submit" data-testid="stamps-adjust-save" disabled={!enabled || !valid || !reasonOk || adjust.isPending}>

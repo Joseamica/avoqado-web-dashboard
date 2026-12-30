@@ -22,6 +22,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { hastaReleer } from '@/lib/hastaReleer'
 import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import { falloDeCarga } from '@/lib/falloDeCarga'
@@ -147,10 +148,12 @@ export function ModifiersManagerDialog({ venueId, modifierGroupId, onClose }: Mo
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ['modifier-groups', venueId] })
-    return Promise.all([
-      queryClient.invalidateQueries({ queryKey: ['modifier-group', modifierGroupId, venueId] }),
-      queryClient.invalidateQueries({ queryKey: ['products', venueId] }),
-    ])
+    return hastaReleer(
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['modifier-group', modifierGroupId, venueId] }),
+        queryClient.invalidateQueries({ queryKey: ['products', venueId] }),
+      ]),
+    )
   }
 
   /**
@@ -224,8 +227,7 @@ export function ModifiersManagerDialog({ venueId, modifierGroupId, onClose }: Mo
           description: `${t('modifiers.editor.vinculosAMedias', { fallaron: fallaronDe(error, allProducts) })}${ok}`,
           variant: 'destructive',
         })
-        invalidate()
-        return
+        return invalidate()
       }
       toast({
         title: t('modifiers.toasts.updateError'),
@@ -300,7 +302,7 @@ export function ModifiersManagerDialog({ venueId, modifierGroupId, onClose }: Mo
         ) : null
       }
     >
-      <NoCerrarMientras guarda={saveGroupMutation.isPending} sePuedeSalir />
+      <NoCerrarMientras guarda={saveGroupMutation.isPending} sePuedeSalir tambienAlAbrir />
       <div className="mx-auto w-full max-w-2xl space-y-6 px-4 py-8">
         {subView.kind === 'create' && modifierGroupId && (
           <div className="rounded-2xl border border-input bg-card p-6">

@@ -653,7 +653,7 @@ export function IssueRefundSheet({
     <Dialog open={open} onOpenChange={onOpenChange}>
       {/* `flex flex-col`: si no cabe se encoge el centro, no el botón de abajo (hz:fefe1a4f:D6). */}
       <DialogContent hasTitle className="flex flex-col max-w-2xl p-0 gap-0 [&>button]:hidden overflow-x-hidden">
-        <NoCerrarMientras guarda={refundMutation.isPending} sePuedeSalir />
+        <NoCerrarMientras guarda={refundMutation.isPending} sePuedeSalir tambienAlAbrir />
         {/* Header */}
         <div className="flex items-center gap-3 px-6 py-4 border-b border-border/60">
           {tab === 'items' && itemStep !== 'select' ? (
@@ -865,7 +865,7 @@ export function IssueRefundSheet({
             </Button>
           )}
           <div className="flex-1" />
-          <Button variant="secondary" className="rounded-full" onClick={() => onOpenChange(false)}>
+          <Button data-cierra-ventana="" variant="secondary" className="rounded-full" onClick={() => onOpenChange(false)}>
             {tCommon('cancel', { defaultValue: 'Cancelar' })}
           </Button>
 

@@ -6,6 +6,8 @@ interface EstadoDelCandado {
   contar: React.Dispatch<React.SetStateAction<number>>
   /** El contenido de la ventana: lo pone `conQuieta`. */
   ventana: React.MutableRefObject<HTMLElement | null>
+  /** Lo último de la ventana que tuvo el foco. */
+  enfocado: React.MutableRefObject<HTMLElement | null>
   aquietar: () => () => void
 }
 
@@ -13,8 +15,15 @@ const Candado = React.createContext<EstadoDelCandado>({
   guardando: false,
   contar: () => {},
   ventana: { current: null },
+  enfocado: { current: null },
   aquietar: () => () => {},
 })
+
+interface PropsDelCandado {
+  guarda: boolean
+  sePuedeSalir?: boolean
+  tambienAlAbrir?: boolean
+}
 
 export const useVentanaGuardando = () => React.useContext(Candado).guardando
 
@@ -27,19 +36,20 @@ export const useVentanaGuardando = () => React.useContext(Candado).guardando
  *
  * Y tampoco se puede cambiar nada adentro (hz:3558a552:D2): lo que se escribía mientras decía «Guardando...» no iba en ese guardado, y al cerrarse la
  * ventana se perdía. Si falla, todo vuelve a responder con lo escrito. `sePuedeSalir`: el guardado no ha salido (espera la red), así que la ventana sí
- * se cierra, pero sus campos siguen quietos porque se manda lo que ya se confirmó.
+ * se cierra, pero sus campos siguen quietos porque se manda lo que ya se confirmó. Un «Cancelar» hecho a mano lleva ahí `data-cierra-ventana`.
  *
  * No ofrece salida aunque tarde: soltarla deja viva una respuesta que toca lo que la persona haga después, y recargar corta a la mitad lo que manda
  * varias peticiones. De un guardado en duda se encarga el guardado seguro (hz:dffff673:D9). Lo que ya se estaba guardando cuando la ventana se abrió es
- * de otra cosa y no la frena.
+ * de otra cosa y no la frena; con `tambienAlAbrir` sí, para la que se cierra a medio guardar y al reabrirla enseña lo mismo.
  *
  * No va en lo que se puede dejar corriendo (importar, exportar, subir fotos) ni en interruptores que guardan solos.
  * La ventana tiene que llevar `open`: una que Radix abre y cierra por su cuenta no se frena desde aquí.
  */
-export function NoCerrarMientras({ guarda, sePuedeSalir = false }: { guarda: boolean; sePuedeSalir?: boolean }) {
+export function NoCerrarMientras({ guarda, sePuedeSalir = false, tambienAlAbrir = false }: PropsDelCandado) {
   const { contar, aquietar } = React.useContext(Candado)
-  const deOtraCosa = React.useRef(guarda)
-  React.useLayoutEffect(() => {
+  const deOtraCosa = React.useRef(guarda && !tambienAlAbrir)
+  // `useEffect` y no `useLayoutEffect`: al montarse junto con la ventana, el `ref` del contenido se pone después de los efectos de adentro.
+  React.useEffect(() => {
     if (!guarda) deOtraCosa.current = false
     if (guarda && !deOtraCosa.current) return aquietar()
   }, [guarda, aquietar])
@@ -51,50 +61,83 @@ export function NoCerrarMientras({ guarda, sePuedeSalir = false }: { guarda: boo
   return null
 }
 
-/** Los pedazos de la ventana que se quedan quietos: todos, menos los botones que la cierran. El `main` se abre para que se pueda seguir recorriendo. */
-const pedazos = (de: Element): Element[] =>
-  [...de.children].flatMap(e =>
-    e.matches('[data-cierra-ventana]')
-      ? []
-      : e.matches('[data-fsm-content]') || e.querySelector('[data-cierra-ventana]')
-        ? pedazos(e)
-        : [e],
-  )
+const CONTROLES = 'button, a, input, select, textarea, [contenteditable="true"], [role="combobox"], [role="slider"]'
+const AVISOS = '[role="status"], [role="alert"], [aria-live]'
 
-/** `inert` y no `<fieldset disabled>`: también frena los selectores de Radix, los calendarios, arrastrar una foto y lo que no es un control nativo. */
+/**
+ * Los pedazos de la ventana que se quedan quietos: todos, menos los botones que la cierran y los avisos («Sin conexión: …»), que un lector de pantalla
+ * tiene que seguir leyendo. El `main` se abre para que se pueda seguir recorriendo.
+ */
+const pedazos = (de: Element): Element[] =>
+  [...de.children].flatMap(e => {
+    if (e.matches('[data-cierra-ventana]')) return []
+    if (e.matches(CONTROLES)) return [e]
+    if (e.matches(AVISOS)) return [...e.querySelectorAll(CONTROLES)]
+    return e.matches('[data-fsm-content]') || e.querySelector(`[data-cierra-ventana], ${AVISOS}`) ? pedazos(e) : [e]
+  })
+
+/**
+ * Deja quieto el contenido y devuelve cómo soltarlo. Es `inert` y no `<fieldset disabled>`: también frena los selectores de Radix, los calendarios, arrastrar
+ * una foto y lo que no es un control nativo.
+ */
+function dejarQuieto(contenido: HTMLElement, enfocado: HTMLElement | null) {
+  const quietos = new Set<Element>()
+  const soltar = (e: Element) => ['inert', 'data-quieto'].forEach(a => e.removeAttribute(a))
+  const repasar = () => {
+    const ahora = new Set(pedazos(contenido))
+    for (const e of quietos) if (!ahora.has(e) && quietos.delete(e)) soltar(e)
+    for (const e of ahora) {
+      if (quietos.has(e) || e.hasAttribute('inert')) continue
+      quietos.add(e)
+      ;['inert', 'data-quieto'].forEach(a => e.setAttribute(a, ''))
+    }
+  }
+  repasar()
+  // Lo que aparece mientras guarda (al girar la tableta cambia toda la vista) también se queda quieto.
+  const observador = new MutationObserver(repasar)
+  observador.observe(contenido, { childList: true, subtree: true })
+
+  // El foco se queda en la ventana y no en la página de atrás. Suele estar en `body`: el botón de guardar ya se apagó.
+  const enfocar = (e: HTMLElement) => e.focus({ preventScroll: true })
+  const sinFoco = () => document.activeElement === document.body
+  const loPierde = sinFoco() || [...quietos].some(e => e.contains(document.activeElement))
+  if (loPierde) enfocar(contenido)
+  const alTabular = (e: KeyboardEvent) => {
+    if (e.key !== 'Tab' || !sinFoco()) return
+    e.preventDefault()
+    enfocar(contenido)
+  }
+  document.addEventListener('keydown', alTabular, true)
+
+  return () => {
+    observador.disconnect()
+    document.removeEventListener('keydown', alTabular, true)
+    quietos.forEach(soltar)
+    // Si falló, el foco regresa a donde estaba. Un turno después: el botón de guardar todavía está apagado aquí.
+    if (loPierde) queueMicrotask(() => (sinFoco() || document.activeElement === contenido) && enfocado && enfocar(enfocado))
+  }
+}
+
 function useQuieta() {
   const ventana = React.useRef<HTMLElement | null>(null)
+  const enfocado = React.useRef<HTMLElement | null>(null)
   const cuantos = React.useRef(0)
   const soltar = React.useRef(() => {})
   const aquietar = React.useCallback(() => {
     const contenido = ventana.current
-    if (contenido && cuantos.current++ === 0) {
-      const quietos = pedazos(contenido).filter(e => !e.hasAttribute('inert'))
-      const foco = document.activeElement
-      const loPierde = foco instanceof HTMLElement && quietos.some(e => e.contains(foco))
-      quietos.forEach(e => ['inert', 'data-quieto'].forEach(a => e.setAttribute(a, '')))
-      // El foco se queda en la ventana, no en la página de atrás; si el guardado falla, regresa a donde estaba.
-      if (loPierde) contenido.focus({ preventScroll: true })
-      soltar.current = () => {
-        quietos.forEach(e => ['inert', 'data-quieto'].forEach(a => e.removeAttribute(a)))
-        // Un turno después: el botón de guardar todavía está apagado aquí.
-        if (loPierde)
-          queueMicrotask(
-            () => [contenido, document.body].includes(document.activeElement as HTMLElement) && foco.focus({ preventScroll: true }),
-          )
-      }
-    }
+    if (!contenido) return () => {}
+    if (cuantos.current++ === 0) soltar.current = dejarQuieto(contenido, enfocado.current)
     return () => {
-      if (contenido && --cuantos.current === 0) soltar.current()
+      if (--cuantos.current === 0) soltar.current()
     }
   }, [])
-  return { ventana, aquietar }
+  return { ventana, enfocado, aquietar }
 }
 
 /** El contenido de Radix que le dice a `NoCerrarMientras` qué dejar quieto. */
 export function conQuieta<C extends React.ElementType>(Contenido: C) {
   const ContenidoQuieto = React.forwardRef<React.ElementRef<C>, React.ComponentPropsWithoutRef<C>>((props, ref) => {
-    const { ventana } = React.useContext(Candado)
+    const { ventana, enfocado } = React.useContext(Candado)
     const poner = React.useCallback(
       (nodo: HTMLElement | null) => {
         // No se borra al soltarlo: si `ref` cambia, React lo suelta y lo vuelve a poner después de los efectos de los hijos.
@@ -104,7 +147,12 @@ export function conQuieta<C extends React.ElementType>(Contenido: C) {
       },
       [ref, ventana],
     )
-    return React.createElement(Contenido, { ...props, ref: poner } as React.ComponentProps<C>)
+    const onFocusCapture = (e: React.FocusEvent<HTMLElement>) => {
+      // React también pasa por aquí el foco de una ventana encima, que no es hija de ésta en la página.
+      if (e.target !== ventana.current && ventana.current?.contains(e.target)) enfocado.current = e.target
+      ;(props as React.HTMLAttributes<HTMLElement>).onFocusCapture?.(e)
+    }
+    return React.createElement(Contenido, { ...props, onFocusCapture, ref: poner } as React.ComponentProps<C>)
   })
   ContenidoQuieto.displayName = 'ContenidoDeVentana'
   return ContenidoQuieto
@@ -120,8 +168,8 @@ export function conCandado<P extends PropsDeVentana>(Raiz: React.ComponentType<P
   return function VentanaConCandado({ onOpenChange, ...props }: P) {
     const [cuantos, contar] = React.useState(0)
     const guardando = cuantos > 0
-    const { ventana, aquietar } = useQuieta()
-    const candado = React.useMemo(() => ({ guardando, contar, ventana, aquietar }), [guardando, ventana, aquietar])
+    const { ventana, enfocado, aquietar } = useQuieta()
+    const candado = React.useMemo(() => ({ guardando, contar, ventana, enfocado, aquietar }), [guardando, ventana, enfocado, aquietar])
     return (
       <Candado.Provider value={candado}>
         <Raiz {...(props as P)} onOpenChange={abierta => (abierta || !guardando) && onOpenChange?.(abierta)} />
