@@ -13,9 +13,9 @@
   "signupAds": {
     "explain": {
       "imageAlt": "Avoqado screens with sample data",
-      "equipment": "Runs on the computer, tablet or phone you already have.",
+      "equipment": "Runs on the compatible devices you already have: computer, tablet or phone.",
       "sales": "Check today’s sales from your phone.",
-      "price": "After the 30 days, Pro costs {{net}} + VAT per month ({{gross}} total).",
+      "price": "After the 30 days, Pro costs {{net}} + VAT if you pay monthly ({{gross}} total). You can also pay yearly.",
       "noCharge": "If you don’t continue, you won’t be charged."
     },
     "trial": "30 days of Pro free · No card required",
