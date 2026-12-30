@@ -440,6 +440,9 @@
       "productsWithoutRecipes": "{{count}} products without recipes",
       "ingredientAddUnknown": "Check the ingredient list before adding the ingredient again.",
       "saveUnknownShown": "This is how it looks now: check it before repeating the change.",
+      "saveUnknownLines": "These are the ingredients as they are now: check them before repeating the change.",
+      "ingredientGone": "That ingredient is no longer in the recipe",
+      "ingredientGoneDesc": "Someone else removed it. The quantity you typed was not saved.",
       "ingredientAddFailed": "Could not add the ingredient",
       "selectIngredientFirst": "Select an ingredient first",
       "ingredientAddFailedFallback": "Check your connection and try again."

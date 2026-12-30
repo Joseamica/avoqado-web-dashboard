@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { esNoEncontrado, falloDeCarga } from '@/lib/falloDeCarga'
-import { invalidarLecturas } from '@/lib/lecturaVieja'
+import { invalidarLecturas, useApertura } from '@/lib/lecturaVieja'
 import { esSinPermiso } from '@/lib/reintentoSinPermiso'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { Button } from '@/components/ui/button'
@@ -498,27 +498,32 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
   })
   const { data: rawMaterialsData } = insumosQuery
 
+  // Lo que se recuerda de otra vez no llena el formulario: pudo cambiar en la ficha, en otra computadora o en la tablet, y aquí ya no se corregía.
+  const apertura = useApertura(open)
+
   // Fetch existing product data in edit mode
   const progresoQuery = useQuery({
-    queryKey: ['product-wizard-progress', venueId, productId],
+    queryKey: ['product-wizard-progress', venueId, productId, apertura],
     queryFn: async () => {
       if (!productId) return null
       const response = await productWizardApi.getWizardProgress(venueId, productId)
       return response.data.data
     },
     enabled: !!venueId && !!productId && mode === 'edit' && open,
+    gcTime: 0,
   })
   const { data: existingProductData, isLoading: isLoadingExistingData } = progresoQuery
 
   // Fetch full product details in edit mode (for name, price, description, etc.)
   const productoQuery = useQuery({
-    queryKey: ['product-detail', venueId, productId],
+    queryKey: ['product-detail', venueId, productId, apertura],
     queryFn: async () => {
       if (!productId) return null
       const response = await api.get(`/api/v1/dashboard/venues/${venueId}/products/${productId}`)
       return response.data.data
     },
     enabled: !!venueId && !!productId && mode === 'edit' && open,
+    gcTime: 0,
   })
   const { data: existingProduct, isLoading: isLoadingProduct } = productoQuery
   const ivaActual = existingProduct?.ivaTratamiento
@@ -528,7 +533,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
 
   // Fetch full recipe data - always try to load in edit mode (recipe existence overrides inventoryMethod)
   const recetaQuery = useQuery({
-    queryKey: ['product-recipe', venueId, productId],
+    queryKey: ['product-recipe', venueId, productId, apertura],
     queryFn: async () => {
       if (!productId) return null
       try {
@@ -541,6 +546,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
       }
     },
     enabled: !!venueId && !!productId && mode === 'edit' && open,
+    gcTime: 0,
   })
   const existingRecipeData = recetaQuery.data
   // Con la receta sin leer no se arma otra: al llegar borraría lo escrito. Un «no tiene» de una lectura anterior también se espera.
@@ -697,16 +703,6 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
     },
   })
 
-  // Lo que se recuerda de otra vez no llena el formulario: pudo cambiar en la ficha, en otra computadora o en la tablet, y aquí ya no se corregía. Se
-  // espera a las tres lecturas; si alguna falla, se dice con «Reintentar» (Codex r2 #6, un envío r6 #2).
-  const porReleer =
-    mode === 'edit' && open && !hasLoadedProductDetails
-      ? [productoQuery, progresoQuery, recetaQuery].filter(
-          q => q.data !== undefined && (q.isFetching || falloDeCarga(q)) && !esSinPermiso(q.error),
-        )
-      : []
-  const poniendoseAlDia = porReleer.length > 0
-
   const releerProducto = (venue: typeof venueId, producto: typeof productId) => {
     for (const lectura of ['product', 'product-detail', 'product-wizard-progress', 'product-recipe', 'recipe'])
       void invalidarLecturas(queryClient, { queryKey: [lectura, venue, producto], refetchType: 'all' })
@@ -782,7 +778,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
   // Load existing product data into step1Form in edit mode
   // Uses its own flag (hasLoadedProductDetails) independent from inventory data loading
   useEffect(() => {
-    if (open && mode === 'edit' && existingProduct && !isLoadingProduct && !hasLoadedProductDetails && !poniendoseAlDia) {
+    if (open && mode === 'edit' && existingProduct && !isLoadingProduct && !hasLoadedProductDetails) {
       // Populate step1Form with existing product data
       step1Form.setValue('name', existingProduct.name || '')
       step1Form.setValue('description', existingProduct.description || '')
@@ -832,7 +828,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
       else seguimientoApagado.current = true
       setHasLoadedProductDetails(true)
     }
-  }, [open, mode, existingProduct, isLoadingProduct, hasLoadedProductDetails, step1Form, poniendoseAlDia])
+  }, [open, mode, existingProduct, isLoadingProduct, hasLoadedProductDetails, step1Form])
 
   // Load existing inventory data in edit mode
   useEffect(() => {
@@ -844,7 +840,6 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
       existingProductData &&
       !isLoadingExistingData &&
       !hasLoadedExistingData &&
-      !poniendoseAlDia &&
       !removedSections.current.has('inventory')
     ) {
       const { inventoryMethod, details } = existingProductData
@@ -877,7 +872,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
       setHasLoadedExistingData(true)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- step2Form, step3SimpleForm, step3RecipeForm are stable refs from useForm
-  }, [open, mode, existingProductData, isLoadingExistingData, hasLoadedExistingData, poniendoseAlDia])
+  }, [open, mode, existingProductData, isLoadingExistingData, hasLoadedExistingData])
 
   // La receta, en cuanto se ve la sección de recetas y ya llegó: también la guardada de un producto que hoy va por cantidad. Una sola vez: si
   // después se relee, no pisa lo escrito. Una sin ingredientes también es una receta.
@@ -1366,13 +1361,13 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
   const lecturasDeEdicion =
     mode === 'edit' && open && !!productId ? [productoQuery, ...[progresoQuery, recetaQuery].filter(q => !esSinPermiso(q.error))] : []
   // Sin internet `isLoading` es false: sin esto salía el formulario vacío con «Guardar» activo, que guarda encima de lo real.
-  const lecturaSinLlegar = lecturasDeEdicion.find(q => (q.data === undefined || porReleer.includes(q)) && falloDeCarga(q))
+  const lecturaSinLlegar = lecturasDeEdicion.find(q => q.data === undefined && falloDeCarga(q))
   const isInitialLoadingEdit =
     mode === 'edit' &&
     open &&
     !!productId &&
     !lecturaSinLlegar &&
-    (isLoadingProduct || isLoadingExistingData || poniendoseAlDia)
+    (isLoadingProduct || isLoadingExistingData)
 
   // En el alta, Cancelar, la X y Esc preguntan antes de tirar lo capturado (guardar con éxito cierra por handleWizardComplete, sin
   // preguntar). Cuenta un campo que el usuario tocó (`dirtyFields`), no `isDirty`: éste compara contra los valores iniciales y sale
@@ -1422,7 +1417,6 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
           className="min-h-11 px-2 sm:px-4"
           disabled={
             isLoading ||
-            poniendoseAlDia ||
             revisandoAccesoDeInventario ||
             lecturasDeEdicion.some(q => q.data === undefined) ||
             uploading ||

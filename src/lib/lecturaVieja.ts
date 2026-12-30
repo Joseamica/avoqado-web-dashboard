@@ -1,4 +1,4 @@
-import { useCallback, useSyncExternalStore } from 'react'
+import { useCallback, useState, useSyncExternalStore } from 'react'
 import {
   notifyManager,
   useQueryClient,
@@ -49,6 +49,17 @@ export function useConVieja<T extends { isPlaceholderData: boolean; isEnabled: b
 
 const useCacheDe = (qc: QueryClient) =>
   useCallback((avisar: () => void) => qc.getQueryCache().subscribe(notifyManager.batchCalls(avisar)), [qc])
+
+let aperturas = 0
+/**
+ * Un número nuevo cada vez que una ventana se abre. Va al final de la llave de lo que llena su formulario (con `gcTime: 0`: la de una apertura pasada ya no
+ * le sirve a nadie): así no lo llena nada leído antes de abrirla, ni una lectura que ya venía en camino (hz:2cf27d4c:D3).
+ */
+export function useApertura(open: boolean): number {
+  const [apertura, setApertura] = useState(() => ({ open, numero: ++aperturas }))
+  if (apertura.open !== open) setApertura({ open, numero: open ? ++aperturas : apertura.numero })
+  return apertura.numero
+}
 
 /** Marcada y sin su propio aviso: la que falló o espera la red ya lo trae. */
 const porActualizar = ({ state: s }: Query) =>

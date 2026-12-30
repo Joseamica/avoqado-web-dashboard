@@ -1428,6 +1428,39 @@ describe('ProductWizardDialog: guarda sólo lo que cambió esa persona', () => {
     expect(await guardar()).toMatchObject({ price: 250 })
   })
 
+  // Codex un envío r7 #4: la lectura que salió antes de cerrar llegaba después, y la nueva apertura la tomaba como suya.
+  it('🔴 una lectura que venía en camino de otra apertura no llena la de ahora', async () => {
+    inventory.productWizardApi.getWizardProgress.mockResolvedValue({ data: { data: cantidad } })
+    let deAntes!: (r: unknown) => void
+    http.get.mockReturnValue(new Promise(r => (deAntes = r)))
+    const { ventana, rerender } = conVentana()
+    await waitFor(() => expect(http.get).toHaveBeenCalled())
+    rerender(ventana(false))
+    http.get.mockResolvedValue({ data: { data: { ...existingProduct, price: 300 } } })
+    rerender(ventana(true))
+    await act(async () => deAntes({ data: { data: existingProduct } }))
+    change(await screen.findByDisplayValue('300'), '250')
+    expect(await guardar()).toMatchObject({ price: 250 })
+  })
+
+  it('🔴 si la vez pasada contestó «sin permiso», al reabrir tampoco enseña lo de antes', async () => {
+    inventory.productWizardApi.getWizardProgress.mockResolvedValue({ data: { data: cantidad } })
+    const { ventana, rerender } = conVentana()
+    expect(await screen.findByDisplayValue('250')).toBeInTheDocument()
+    rerender(ventana(false))
+    http.get.mockRejectedValue(falla(403))
+    rerender(ventana(true))
+    await new Promise(r => setTimeout(r, 20))
+    rerender(ventana(false))
+    let llega!: (r: unknown) => void
+    http.get.mockReturnValue(new Promise(r => (llega = r)))
+    rerender(ventana(true))
+    await new Promise(r => setTimeout(r, 20))
+    expect(screen.queryByDisplayValue('250')).not.toBeInTheDocument()
+    await act(async () => llega({ data: { data: { ...existingProduct, price: 300 } } }))
+    expect(await screen.findByDisplayValue('300')).toBeInTheDocument()
+  })
+
   it('🔴 pasar a kilo manda el precio que esta persona vio por kilo, y que lo vio por pieza: si otro ya lo pasó, no lo pisa', async () => {
     await abrir(cantidad)
     await openOptional('weight')
