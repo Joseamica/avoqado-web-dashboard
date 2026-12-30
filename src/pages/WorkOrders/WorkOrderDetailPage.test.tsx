@@ -909,7 +909,7 @@ describe('Ficha · la fecha', () => {
     expect(await screen.findByText('Acordada: 14 feb · Ahora: 20 feb')).toBeInTheDocument()
     const guardar = () => fireEvent.click(ventana.getByRole('button', { name: 'Guardar fecha' }))
     guardar()
-    expect(await ventana.findByText('Este encargo cambió mientras lo tenías abierto.')).toBeInTheDocument()
+    expect(await ventana.findByText('Este encargo cambió mientras lo tenías abierto. Ahora la entrega es el 20 feb.')).toBeInTheDocument()
     expect(ventana.getByLabelText('Día de entrega')).toHaveValue('2027-02-25')
     await waitFor(() => expect(ventana.getByRole('button', { name: 'Guardar fecha' })).toBeEnabled())
     await loCambiaron(cliente, { ...guardado, version: 10 }) // y otra vez, ya dicho lo anterior
@@ -919,6 +919,20 @@ describe('Ficha · la fecha', () => {
     guardar()
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
     expect(srv.moveWorkOrderDate.mock.calls.map(c => c[2].expectedVersion)).toEqual([5, 9, 10])
+  })
+
+  it.each([
+    ['otra fecha', { promisedOn: '2027-02-20', promisedTime: '17:30' }, 'Ahora la entrega es el 20 feb, 5:30 p.m.'],
+    ['sin fecha', { promisedOn: null, promisedTime: null }, 'Ahora no tiene fecha de entrega.'],
+    ['la misma', {}, null],
+  ])('chocó porque alguien más la movió: dice en qué quedó (%s)', async (_caso, suya, dice) => {
+    const ventana = await abrirFecha()
+    poner(ventana.getByLabelText('Día de entrega'), '2027-02-25')
+    guardado = { ...guardado, version: 9, ...suya }
+    fireEvent.click(ventana.getByRole('button', { name: 'Guardar fecha' }))
+    await waitFor(() => expect(ventana.getByRole('button', { name: 'Guardar fecha' })).toBeEnabled())
+    expect(ventana.getByText(['Este encargo cambió mientras lo tenías abierto.', dice].filter(Boolean).join(' '))).toBeInTheDocument()
+    expect(ventana.getByLabelText('Día de entrega')).toHaveValue('2027-02-25')
   })
 
   it('mientras tanto llegó un cambio: dice el motivo del SERVIDOR y ya no deja guardarla aparte', async () => {
@@ -1362,6 +1376,64 @@ describe('Ficha · dinero y dudas: una sola vez y sin mentir', () => {
     expect(dicho.getByText('Revisa aquí cómo quedó antes de repetirlo.')).toBeInTheDocument()
     expect(document.body.textContent).not.toMatch(/No se mandó|Network/)
     await waitFor(() => expect(boton('Mandar cotización')).toBeEnabled())
+  })
+
+  // Codex r1, C6: «se ve hecha» no basta: pudo hacerla otra persona, y con otro importe.
+  describe('sin respuesta, y al releer se ve hecha pero no por nosotros', () => {
+    const enLaPregunta = async (nombre: string) => fireEvent.click((await pregunta()).getByRole('button', { name: nombre }))
+    it.each<[string, FichaVista, keyof typeof srv, Partial<FichaVista>, () => Promise<void>, string]>([
+      [
+        'mandar: otra persona cambió el importe y mandó ese mismo número',
+        COTIZADA,
+        'sendWorkOrder',
+        { version: 7, draft: null, pending: mandada(1, { pieces: [pieza('i-mesa', 'Mesa', 99_000)] }), link: LIGA },
+        async () => tocar('Mandar cotización'),
+        'No sabemos si se mandó E-0142',
+      ],
+      [
+        'aprobar: otra persona la editó y la aprobó',
+        MANDADA,
+        'approveWorkOrder',
+        { version: 8, status: 'ACCEPTED', pending: null, agreed: aprobada(1) },
+        async () => {
+          tocar('Aprobar por el cliente')
+          await enLaPregunta('Aprobar por el cliente')
+        },
+        'No sabemos si se aprobó E-0142',
+      ],
+      [
+        'quitar el cambio: otra persona lo quitó y además movió la fecha',
+        CON_CAMBIO,
+        'discardWorkOrderChange',
+        { version: 7, pending: null, promisedOn: '2027-02-20' },
+        async () => {
+          await deLasDemas('Quitar el cambio')
+          await enLaPregunta('Quitar el cambio')
+        },
+        'No sabemos si se quitó',
+      ],
+      [
+        'hacer otra liga: la canceló, y la liga también cambió',
+        MANDADA,
+        'renewWorkOrderLink',
+        { version: 6, status: 'CANCELLED', link: null },
+        async () => {
+          await deLasDemas('Hacer otra liga')
+          await enLaPregunta('Hacer otra liga')
+        },
+        'No sabemos si',
+      ],
+    ])('%s: no se da por hecha', async (_caso, ficha, funcion, hoy, hacerlo, dice) => {
+      await abrir(ficha)
+      srv[funcion].mockImplementationOnce(async () => {
+        guardado = { ...guardado, ...hoy }
+        throw SIN_RED
+      })
+      await hacerlo()
+      expect(await screen.findByText(new RegExp(`^${dice}`))).toBeInTheDocument()
+      expect(screen.queryByRole('dialog')).toBeNull() // ninguna ventana para pasarle una liga que no es la que leyó
+      expect(toast).not.toHaveBeenCalled()
+    })
   })
 
   it('sin respuesta y tampoco se puede leer: no se vuelve a ofrecer hasta leerlo', async () => {

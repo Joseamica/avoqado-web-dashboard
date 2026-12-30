@@ -439,6 +439,8 @@
       "dayMissing": "Choose the delivery day.",
       "dayIncomplete": "Enter a complete date.",
       "timeIncomplete": "Enter a complete time.",
+      "nowOn": "Delivery is now {{date}}.",
+      "nowNone": "It no longer has a delivery date.",
       "save": "Save date"
     },
     "cancel": {

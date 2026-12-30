@@ -439,6 +439,8 @@
       "dayMissing": "Elige el día de entrega.",
       "dayIncomplete": "Escribe un día completo.",
       "timeIncomplete": "Escribe una hora completa.",
+      "nowOn": "Ahora la entrega es el {{date}}.",
+      "nowNone": "Ahora no tiene fecha de entrega.",
       "save": "Guardar fecha"
     },
     "cancel": {

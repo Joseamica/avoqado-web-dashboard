@@ -73,6 +73,7 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
   const { can } = useAccess()
   const { toast } = useToast()
   const { formatDate } = useVenueDateTime()
+  const { entrega } = useDias()
   const { setCustomSegment, clearCustomSegment } = useBreadcrumb()
   const query = useWorkOrderDetail(venueId, id)
   const accion = useWorkOrderAction(venueId)
@@ -174,10 +175,12 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
 
   /**
    * Una acción a la vez, y se dice cómo terminó aunque la persona ya se haya ido. `quedo`: cómo se ve la ficha si sí entró. Sin respuesta no se dice que
-   * falló: se vuelve a leer y, si ya se ve hecha, se sigue como si nada. `pieza`: sólo al mover una.
+   * falló: se vuelve a leer y, si ya se ve hecha, se sigue como si nada. Que se vea hecha no basta: pudo hacerla otra persona, y con otro importe. Sólo
+   * fue la nuestra si desde la versión que se mandó, `desde`, no pasó nada más. `null`: mover una pieza no la cambia. `pieza`: sólo al mover una.
    */
   const hacer = async (
     que: Que,
+    desde: number | null,
     peticion: () => Promise<FichaVista>,
     quedo: (f: FichaVista) => boolean,
     pieza?: { id: string; piece: string; to: string },
@@ -189,6 +192,8 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
     setMoviendo(pieza?.id)
     const conFolio = { ...pieza, folio: ficha.folio }
     const seQueda = que === 'moveDate' || que === 'cancel'
+    const fueLaNuestra = (f: FichaVista) =>
+      quedo(f) && (desde === null || (f.version === desde + 1 && (que === 'cancel' || f.status !== 'CANCELLED')))
     const listo = (nueva: FichaVista) => {
       const daLiga = que === 'send' || que === 'newLink'
       if (sigueAqui.current && daLiga) return abrirMandar(nueva)
@@ -207,7 +212,7 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
       if (sinRespuestaClara(error) && !cambioLaCuenta(error)) {
         setRevisando(true)
         const leida = await conTope(query.refetch({ cancelRefetch: false }))
-        if (leida?.isSuccess && quedo(leida.data)) listo(leida.data)
+        if (leida?.isSuccess && fueLaNuestra(leida.data)) listo(leida.data)
         else noQuedo(t(`detail.unknown.${que}`, conFolio), t(sigueAqui.current ? 'detail.checkHere' : 'detail.checkThere'))
       } else {
         const cambio = (error as { response?: { data?: { code?: unknown } } }).response?.data?.code === 'WORK_ORDER_CHANGED'
@@ -229,7 +234,13 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
   // Ya se dijo que cambió y ya se leyó: la ventana dice en qué quedó y desde aquí sigue con eso.
   if (ventana?.cambio && !query.vieja) {
     setVentana({ ...ventana, ficha, cambio: false })
-    setFallo(f => f && { ...f, detalle: [t('detail.changed'), pasoDe(ventana.ficha, ficha, t)].filter(Boolean).join(' ') })
+    const nueva = entrega(ficha)
+    // «5:30 p.m.» ya trae su punto.
+    const laMovieron =
+      ventana.accion.tipo === 'moveDate' &&
+      nueva !== entrega(ventana.ficha) &&
+      (ficha.promisedOn ? t('detail.date.nowOn', { date: nueva }).replace(/\.\.$/, '.') : t('detail.date.nowNone'))
+    setFallo(f => f && { ...f, detalle: [t('detail.changed'), pasoDe(ventana.ficha, ficha, t), laMovieron].filter(Boolean).join(' ') })
   }
 
   const acciones = accionesDe(ficha, can)
@@ -237,6 +248,7 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
     if (a.tipo === 'send')
       return void hacer(
         'send',
+        ficha.version,
         () => sendWorkOrder(venueId, id, ficha.version),
         f => !f.draft && f.pending?.number === a.version,
       )
@@ -250,18 +262,21 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
     if (a.tipo === 'approve')
       void hacer(
         'approve',
+        version,
         () => approveWorkOrder(venueId, id, { expectedVersion: version, quoteNumber: a.version }),
         f => f.agreed?.number === a.version,
       )
     if (a.tipo === 'discard')
       void hacer(
         'discard',
+        version,
         () => discardWorkOrderChange(venueId, id, version),
         f => !f.draft && (f.agreed ?? f.pending)?.number === a.queda && !(f.agreed && f.pending),
       )
     if (a.tipo === 'newLink')
       void hacer(
         'newLink',
+        version,
         () => renewWorkOrderLink(venueId, id, version),
         f => f.link !== leida.link,
       )
@@ -270,6 +285,7 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
   const mover = (pieza: FichaVista['items'][number], a: string, nombre: string) =>
     void hacer(
       'movePiece',
+      null,
       () => moveWorkOrderItem(venueId, id, pieza.id, a),
       f => f.items.some(p => p.id === pieza.id && (p.ready ? 'ready' : p.stageId) === a),
       { id: pieza.id, piece: pieza.title, to: nombre },
@@ -408,6 +424,7 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
           onAceptar={(promisedOn, promisedTime) =>
             void hacer(
               'moveDate',
+              ventana.ficha.version,
               () => moveWorkOrderDate(venueId, id, { expectedVersion: ventana.ficha.version, promisedOn, promisedTime }),
               f => f.promisedOn === promisedOn && f.promisedTime === promisedTime,
             )
@@ -426,6 +443,7 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
           onAceptar={reason =>
             void hacer(
               'cancel',
+              ventana.ficha.version,
               () => cancelWorkOrder(venueId, id, { expectedVersion: ventana.ficha.version, reason }),
               f => f.status === 'CANCELLED',
             )
