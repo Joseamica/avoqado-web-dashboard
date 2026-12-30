@@ -59,9 +59,11 @@ export default function TiersCard({ state, dispatch }: TiersCardProps) {
 
   const removeTier = (index: number) => {
     if (state.tiers.items.length <= 1) return
-    const items = state.tiers.items.filter((_, i) => i !== index)
-    // El que toma su lugar empieza como termina el de antes. Si no, el primero decía «desde $0» y se seguía pagando «desde la meta».
-    if (items[index]) items[index] = { ...items[index], minThresholdType: items[index - 1]?.maxThresholdType ?? 'FIXED' }
+    // El número es el lugar en la lista: con el viejo, el siguiente «Agregar nivel» lo repetía y ya no se podía guardar. Y el que queda primero
+    // empieza en el importe que se ve: decía «desde $0» y se seguía pagando «desde la meta».
+    const items = state.tiers.items
+      .filter((_, i) => i !== index)
+      .map((nivel, i) => ({ ...nivel, level: i + 1, ...(i === 0 && { minThresholdType: 'FIXED' as const }) }))
     dispatch({ type: 'SET_TIERS', data: { items } })
   }
 
@@ -224,7 +226,7 @@ export default function TiersCard({ state, dispatch }: TiersCardProps) {
                   ))}
                 </div>
 
-                {state.tiers.items.some(n => n.maxThresholdType === 'STAFF_GOAL') && <PistaDeMeta periodo={state.tiers.tierPeriod} />}
+                {state.tiers.items.some(n => [n.minThresholdType, n.maxThresholdType].includes('STAFF_GOAL')) && <PistaDeMeta periodo={state.tiers.tierPeriod} />}
 
                 <Button variant="outline" size="sm" onClick={addTier} className="w-full">
                   <Plus className="w-4 h-4 mr-2" />

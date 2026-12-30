@@ -89,7 +89,7 @@ export default function AdvancedConfig({ data, updateData, isOpen, onOpenChange,
 
 	const removeTier = (index: number) => {
 		if (data.tiers.length <= 1) return
-		const newTiers = data.tiers.filter((_, i) => i !== index)
+		const newTiers = data.tiers.filter((_, i) => i !== index).map((nivel, i) => ({ ...nivel, tierLevel: i + 1 }))
 		updateData({ tiers: newTiers })
 	}
 

@@ -1,4 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import type { AxiosError } from 'axios'
 import { useCurrentVenue } from './use-current-venue'
 import { commissionService } from '@/services/commission.service'
 import type {
@@ -162,7 +163,9 @@ export function useCreateCommissionTier(configId: string) {
 	return useMutation({
 		mutationFn: ({ clave, ...data }: CreateCommissionTierInput & { clave?: string }) =>
 			commissionService.createTier(venueId!, configId, data, clave),
-		onSuccess: () => {
+		// Con un 409 la ventana se cierra y la lista enseña lo que dejó la otra persona; con otro error sigue abierta, y releer borraría lo tecleado.
+		onSettled: (_, error) => {
+			if (error && (error as AxiosError).response?.status !== 409) return
 			queryClient.invalidateQueries({ queryKey: commissionKeys.tiers(venueId, configId) })
 			queryClient.invalidateQueries({ queryKey: commissionKeys.config(venueId, configId) })
 		},
@@ -261,7 +264,9 @@ export function useCreateCommissionOverride(configId: string) {
 	return useMutation({
 		mutationFn: ({ clave, ...data }: CreateCommissionOverrideInput & { clave?: string }) =>
 			commissionService.createOverride(venueId!, configId, data, clave),
-		onSuccess: () => {
+		// Con un 409 la ventana se cierra y la lista enseña lo que dejó la otra persona; con otro error sigue abierta, y releer borraría lo tecleado.
+		onSettled: (_, error) => {
+			if (error && (error as AxiosError).response?.status !== 409) return
 			queryClient.invalidateQueries({ queryKey: commissionKeys.overrides(venueId, configId) })
 			queryClient.invalidateQueries({ queryKey: commissionKeys.config(venueId, configId) })
 		},

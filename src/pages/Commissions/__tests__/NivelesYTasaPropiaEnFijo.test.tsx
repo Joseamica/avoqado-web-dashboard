@@ -375,8 +375,11 @@ describe('Niveles y tasa propia en un esquema de monto fijo (final-fijo-niveles)
       fireEvent.click(quitar[0])
       expect(dispatch).toHaveBeenCalledWith({
         type: 'SET_TIERS',
-        data: { items: [expect.objectContaining({ level: 2, minThresholdType: 'FIXED' })] },
+        data: { items: [expect.objectContaining({ level: 1, minThresholdType: 'FIXED' })] },
       })
+      // Al quitar uno que no es el primero, lo demás queda igual.
+      fireEvent.click(quitar[1])
+      expect(dispatch).toHaveBeenLastCalledWith({ type: 'SET_TIERS', data: { items: [s.tiers.items[0]] } })
     })
 
     it('🔴 la tarjeta «Empleados» del panel no ofrece tasa propia en un fijo, y dice por qué', () => {
