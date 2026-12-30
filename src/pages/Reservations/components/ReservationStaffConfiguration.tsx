@@ -58,8 +58,6 @@ function ProductStaffEditor({
   const [productId, setProductId] = useState('')
   const [restrictToSelected, setRestrictToSelected] = useState(false)
   const [selectedIds, setSelectedIds] = useState<string[]>([])
-  // Lo que se está marcando manda sobre lo que se relea: «Asignar», en esta misma pantalla, lee lo mismo y borraba las casillas sin guardar.
-  const [sinGuardar, setSinGuardar] = useState(false)
 
   const mappingQuery = useQuery({
     queryKey: ['reservation-product-staff', venueId, productId],
@@ -68,14 +66,14 @@ function ProductStaffEditor({
   })
 
   useEffect(() => {
-    if (!mappingQuery.data || sinGuardar) return
+    if (!mappingQuery.data) return
     const activeIds = members.map(member => member.id)
     const mappedIds = mappingQuery.data.staffVenueIds
     const mapsEveryActiveMember = activeIds.length > 0 && activeIds.every(id => mappedIds.includes(id))
     // Sin nadie guardado se abre con la lista a la vista y nadie marcado: decía «Todo el equipo es elegible», y no lo atendía nadie (hz:15ec4b14:D14).
     setRestrictToSelected(!mapsEveryActiveMember)
     setSelectedIds(mappedIds)
-  }, [mappingQuery.data, members, sinGuardar])
+  }, [mappingQuery.data, members])
 
   const saveMutation = useMutation({
     mutationFn: (productId: string) => {
@@ -90,7 +88,6 @@ function ProductStaffEditor({
     // Del servicio que se guardó: mientras contestaba pudo elegirse otro, y su lista salía con la gente de éste.
     onSuccess: (result, guardado) => {
       queryClient.setQueryData(['reservation-product-staff', venueId, guardado], result)
-      setSinGuardar(false)
       queryClient.invalidateQueries({ queryKey: ['reservation-settings', venueId] }) // trae cuáles siguen sin nadie
       toast({ title: t('settings.staffing.mappingSaved') })
     },
@@ -107,7 +104,6 @@ function ProductStaffEditor({
   })
 
   const toggleSelected = (staffVenueId: string, selected: boolean) => {
-    setSinGuardar(true)
     setSelectedIds(current => (selected ? [...new Set([...current, staffVenueId])] : current.filter(id => id !== staffVenueId)))
   }
 
@@ -128,7 +124,6 @@ function ProductStaffEditor({
               value={productId}
               onValueChange={value => {
                 setProductId(value)
-                setSinGuardar(false)
                 setRestrictToSelected(false)
                 setSelectedIds([])
               }}
@@ -171,7 +166,6 @@ function ProductStaffEditor({
                   checked={restrictToSelected}
                   disabled={saveMutation.isPending}
                   onCheckedChange={checked => {
-                    setSinGuardar(true)
                     setRestrictToSelected(checked)
                     if (selectedIds.length === 0) setSelectedIds(members.map(member => member.id))
                   }}

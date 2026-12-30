@@ -459,6 +459,7 @@
     "title": "¿Quién atiende a {{name}}?",
     "description": "La cita queda a su misma hora y con su mismo precio. Avoqado no le avisa del cambio.",
     "notEligible": "no hace este servicio",
+    "nobodyDoesAll": "Nadie hace todos los servicios de esta cita. Elige a una misma persona en cada uno, en «Profesionistas por servicio» (Reservaciones › Ajustes › General, pestaña «Citas»).",
     "success": "Listo: {{staff}} atiende a {{name}}",
     "unknownOutcome": "No supimos si el cambio quedó; puede tardar unos segundos en verse. Revisa la cita antes de repetirlo."
   },
@@ -863,7 +864,7 @@
       "appointmentsWithoutStaff_other": "Falta decir quién atiende {{count}} citas próximas. Asígnalas aquí y vuelve a guardar.",
       "appointmentsWithoutStaffNoAccess_one": "Falta decir quién atiende 1 cita próxima. Pídele a quien pueda editar reservaciones y ver al equipo y el menú que la asigne, y vuelve a guardar.",
       "appointmentsWithoutStaffNoAccess_other": "Falta decir quién atiende {{count}} citas próximas. Pídele a quien pueda editar reservaciones y ver al equipo y el menú que las asigne, y vuelve a guardar.",
-      "appointmentsUnknown": "No pudimos ver cómo quedaron todas las citas. Revísalas aquí y vuelve a guardar.",
+      "appointmentsUnknown": "Revisa aquí cómo quedaron las citas y vuelve a guardar.",
       "appointmentsReady": "Listo: ya puedes guardar los cambios.",
       "appointmentsNextBatch": "Vuelve a guardar para ver las que faltan.",
       "appointmentUnknown": "No pudimos ver cómo quedó.",

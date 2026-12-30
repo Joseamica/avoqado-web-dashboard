@@ -141,7 +141,11 @@ describe('la ficha de la cita', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
     await waitFor(() => expect(m.toast).toHaveBeenCalledWith({ title: 'Listo: Bea Ruiz atiende a Laura' }))
     expect(api.updateReservation.mock.calls).toEqual([
-      ['v1', 'r1', { assignedStaffId: 'bea', expectedStartsAt: '2027-01-04T16:00:00.000Z', expectedStaffId: null, expectedProductIds: ['masaje'] }],
+      [
+        'v1',
+        'r1',
+        { assignedStaffId: 'bea', expectedStartsAt: '2027-01-04T16:00:00.000Z', expectedStaffId: null, expectedProductIds: ['masaje'] },
+      ],
     ])
     expect(screen.queryByRole('dialog')).toBeNull()
   })
@@ -208,7 +212,11 @@ describe('la ficha de la cita', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Guardar' })).toBeEnabled())
     fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
     await waitFor(() => expect(api.updateReservation).toHaveBeenCalled())
-    expect(api.updateReservation.mock.calls[0][2]).toMatchObject({ assignedStaffId: 'ana', expectedStaffId: null, expectedProductIds: ['masaje'] })
+    expect(api.updateReservation.mock.calls[0][2]).toMatchObject({
+      assignedStaffId: 'ana',
+      expectedStaffId: null,
+      expectedProductIds: ['masaje'],
+    })
   })
 
   it('🔴 quién hace el servicio se lee al abrir, y si la elegida ya no lo hace no deja guardar', async () => {
@@ -236,7 +244,9 @@ describe('la ficha de la cita', () => {
     expect(screen.getByRole('option', { name: 'ana' })).toBeDisabled()
     expect(screen.getByRole('option', { name: 'bea' })).toBeEnabled()
     unmount()
-    api.getProductStaff.mockImplementation(async (_v, id) => (id === 'masaje' ? mapa('ana') : { ...mapa('bea'), requiresStaff: false }) as never)
+    api.getProductStaff.mockImplementation(
+      async (_v, id) => (id === 'masaje' ? mapa('ana') : { ...mapa('bea'), requiresStaff: false }) as never,
+    )
     pintar()
     await abrir()
     expect(screen.getByRole('option', { name: 'ana' })).toBeEnabled()
@@ -354,14 +364,63 @@ describe('Ajustes › Citas', () => {
     expect(await screen.findByText('No pudimos ver cómo quedó.')).toBeVisible()
     expect(screen.queryByText('Sin asignar')).toBeNull()
     expect(screen.queryByText(/Falta decir quién atiende/)).toBeNull() // el encabezado tampoco lo afirma
-    expect(screen.getByText('No pudimos ver cómo quedaron todas las citas. Revísalas aquí y vuelve a guardar.')).toBeVisible()
-    api.getReservation.mockImplementation(leer)
+    expect(screen.getByText('Revisa aquí cómo quedaron las citas y vuelve a guardar.')).toBeVisible()
+    let contesta!: () => void
+    api.getReservation.mockImplementation(async (...a) => {
+      await new Promise<void>(ok => (contesta = ok))
+      return leer(...a)
+    })
     fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
+    // Mientras contesta tampoco se sabe: ni «Falta decir quién atiende» ni «Sin asignar».
+    await waitFor(() => expect(screen.queryByText('No pudimos ver cómo quedó.')).toBeNull())
+    expect(screen.getByText('Revisa aquí cómo quedaron las citas y vuelve a guardar.')).toBeVisible()
+    expect(screen.queryByText('Sin asignar')).toBeNull()
+    await waitFor(() => expect(contesta).toBeDefined())
+    contesta()
     expect(await screen.findByText('Ana Ruiz')).toBeVisible()
+    expect(screen.getByText('Listo: ya puedes guardar los cambios.')).toBeVisible()
+  })
+
+  it('🔴 al cambiar a quien ya estaba, si se pierde la respuesta no sigue diciendo «Ana» ni «Listo» mientras se relee', async () => {
+    api.updateSettings.mockRejectedValue(
+      rechazo(409, { code: 'APPOINTMENTS_WITHOUT_STAFF', message: 'x', details: { total: 1, reservations: [cita('A')] } }),
+    )
+    api.getProductStaff.mockResolvedValue(mapa('ana', 'bea'))
+    await prender()
+    guardar()
+    const asignar = async (boton: string, a: string) => {
+      fireEvent.click(await screen.findByRole('button', { name: boton }))
+      await screen.findByRole('combobox', { name: 'Personal asignado' })
+      elegir(a)
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Guardar' }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    }
+    await asignar('Asignar quién atiende a Clienta A', 'ana')
+    expect(await screen.findByText('Listo: ya puedes guardar los cambios.')).toBeVisible()
+    const [deVerdad, leer] = [api.updateReservation.getMockImplementation()!, api.getReservation.getMockImplementation()!]
+    let contesta!: () => void
+    api.updateReservation.mockImplementationOnce(async (...a) => {
+      await deVerdad(...a)
+      api.getReservation.mockImplementation(async (...b) => {
+        await new Promise<void>(ok => (contesta = ok))
+        return leer(...b)
+      })
+      throw new Error('Network Error')
+    })
+    await asignar('Cambiar quién atiende a Clienta A', 'bea')
+    expect(screen.queryByText('Ana Ruiz')).toBeNull()
+    expect(screen.queryByText('Listo: ya puedes guardar los cambios.')).toBeNull()
+    await waitFor(() => expect(contesta).toBeDefined())
+    contesta()
+    expect(await screen.findByText('Bea Ruiz')).toBeVisible()
+    expect(screen.getByText('Listo: ya puedes guardar los cambios.')).toBeVisible()
   })
 
   it('🔴 ver el menú sólo hace falta donde se agenda por profesionista', () => {
-    const con = (...tiene: string[]) => (p: string) => tiene.includes(p)
+    const con =
+      (...tiene: string[]) =>
+      (p: string) =>
+        tiene.includes(p)
     expect(puedeAsignarPersona(con('reservations:update', 'teams:read'))).toBe(true)
     expect(puedeAsignarPersona(con('reservations:update', 'teams:read'), true)).toBe(false)
     expect(puedeAsignarPersona(con('reservations:update', 'teams:read', 'menu:read'), true)).toBe(true)
@@ -386,19 +445,34 @@ describe('Ajustes › Citas', () => {
     expect(api.getSettings).not.toHaveBeenCalled()
   })
 
-  it('🔴 lo que se está marcando en «Profesionistas por servicio» no lo borra que se vuelva a leer', async () => {
+  it('🔴 abrir «Asignar» no relee ni borra lo que se está marcando en «Profesionistas por servicio», en la misma página', async () => {
     api.getProductStaff.mockResolvedValue(mapa('ana'))
-    render(<ReservationStaffConfiguration venueId="v1" venueHours={null} />, { wrapper: envolver })
+    render(
+      <>
+        <ReservationStaffConfiguration venueId="v1" venueHours={null} />
+        <PersonaDeLaCita venueId="v1" cita={{ id: 'A' }} cliente="Clienta A" persona={null} puedeCambiar prendiendo />
+      </>,
+      { wrapper: envolver },
+    )
     await screen.findByText('Profesionistas por servicio')
     fireEvent.change(screen.getAllByRole('combobox')[0], { target: { value: 'masaje' } })
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Bea Ruiz' }))
-    api.getProductStaff.mockResolvedValue(mapa()) // otra persona lo cambió
-    const leidas = api.getProductStaff.mock.calls.length
-    window.dispatchEvent(new Event('visibilitychange'))
-    await waitFor(() => expect(api.getProductStaff.mock.calls.length).toBeGreaterThan(leidas))
-    await new Promise(ok => setTimeout(ok, 50))
-    expect(screen.getByRole('checkbox', { name: 'Ana Ruiz' })).toBeChecked()
-    expect(screen.getByRole('checkbox', { name: 'Bea Ruiz' })).toBeChecked()
+    api.getProductStaff.mockResolvedValue(mapa()) // otra persona lo cambió mientras tanto
+    fireEvent.click(screen.getByRole('button', { name: 'Asignar quién atiende a Clienta A' }))
+    await screen.findByRole('combobox', { name: 'Personal asignado' })
+    expect(screen.getByRole('checkbox', { name: 'Ana Ruiz', hidden: true })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'Bea Ruiz', hidden: true })).toBeChecked()
+  })
+
+  it('🔴 dos servicios con gente, pero nadie hace los dos: lo dice así, no «no tiene profesionistas»', async () => {
+    enServidor = { ...enServidor, productIds: ['masaje', 'facial'] }
+    api.getProductStaff.mockImplementation(async (_v, id) => mapa(id === 'masaje' ? 'ana' : 'bea'))
+    render(<PersonaDeLaCita venueId="v1" cita={{ id: 'A' }} cliente="Clienta A" persona={null} puedeCambiar prendiendo />, {
+      wrapper: envolver,
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Asignar quién atiende a Clienta A' }))
+    expect(await screen.findByText(/^Nadie hace todos los servicios de esta cita/)).toBeVisible()
+    expect(screen.queryByText(/no tiene profesionistas configurados/)).toBeNull()
   })
 
   it('🔴 quien no puede ver al equipo o editar reservaciones no recibe la instrucción de asignar aquí', async () => {

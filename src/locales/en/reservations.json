@@ -458,6 +458,7 @@
     "title": "Who serves {{name}}?",
     "description": "The appointment keeps its time and price. Avoqado does not notify them of the change.",
     "notEligible": "does not perform this service",
+    "nobodyDoesAll": "Nobody performs every service in this appointment. Pick the same person for each one in “Professionals by service” (Reservations › Settings › General, “Appointments” tab).",
     "success": "Done: {{staff}} serves {{name}}",
     "unknownOutcome": "We couldn’t tell whether the change was saved; it may take a few seconds to show. Check the appointment before trying again."
   },
@@ -862,7 +863,7 @@
       "appointmentsWithoutStaff_other": "{{count}} upcoming appointments have nobody assigned. Assign them here and save again.",
       "appointmentsWithoutStaffNoAccess_one": "1 upcoming appointment has nobody assigned. Ask someone who can edit reservations and see the team and the menu to assign it, then save again.",
       "appointmentsWithoutStaffNoAccess_other": "{{count}} upcoming appointments have nobody assigned. Ask someone who can edit reservations and see the team and the menu to assign them, then save again.",
-      "appointmentsUnknown": "We couldn’t see how every appointment ended up. Check them here and save again.",
+      "appointmentsUnknown": "Check here how the appointments ended up, then save again.",
       "appointmentsReady": "Done: you can save the changes now.",
       "appointmentsNextBatch": "Save again to see the remaining ones.",
       "appointmentUnknown": "We couldn’t see how it ended up.",

@@ -1,4 +1,4 @@
-import { useQueries } from '@tanstack/react-query'
+import { useQueries, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Loader2 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -60,25 +60,29 @@ export function AvisoDeCitasSinNadie({
 }) {
   const { t } = useTranslation('reservations')
   const { formatDate, formatTime } = useVenueDateTime()
+  const queryClient = useQueryClient()
   const leidas = useQueries({
     queries: citas.reservations.map(c => ({
       ...citaDeAhora(venueId, c.id),
       enabled: (q: { state: { dataUpdatedAt: number } }) => q.state.dataUpdatedAt > desde,
+      notifyOnChangeProps: 'all' as const, // la marca de «vieja» no es parte del resultado: se repinta cuando empieza o termina de releerse
     })),
   })
   const filas = citas.reservations.map((c, i) => {
     const ahora = leidas[i].dataUpdatedAt > desde ? leidas[i].data : undefined
     const persona = ahora?.assignedStaff ?? null
-    // Mientras se relee, o si no se pudo, «Sin asignar» sería afirmar lo que no se sabe.
-    const sinSaber = falloDeCarga(leidas[i])
-    const enDuda = sinSaber ? (
-      <span className="flex flex-wrap items-center gap-2 text-xs">
-        {t('settings.staffing.appointmentUnknown')}
-        <BotonReintentar query={leidas[i]} />
-      </span>
-    ) : (
-      leidas[i].isFetching && !persona && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
-    )
+    // Marcada como vieja (se perdió la respuesta, o falló releerla) hasta que llega una lectura buena: ni la fila ni el encabezado afirman lo de antes.
+    const sinSaber = !!ahora && !!queryClient.getQueryState(citaDeAhora(venueId, c.id).queryKey)?.isInvalidated
+    const enDuda =
+      sinSaber &&
+      (falloDeCarga(leidas[i]) ? (
+        <span className="flex flex-wrap items-center gap-2 text-xs">
+          {t('settings.staffing.appointmentUnknown')}
+          <BotonReintentar query={leidas[i]} />
+        </span>
+      ) : (
+        <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+      ))
     const serviceName = ahora?.services?.map(s => s.name).join(' + ') || c.serviceName // pudo cambiar de servicio mientras tanto
     return { ...c, startsAt: ahora?.startsAt ?? c.startsAt, status: ahora?.status ?? c.status, serviceName, persona, sinSaber, enDuda }
   })
@@ -92,7 +96,13 @@ export function AvisoDeCitasSinNadie({
           ? t(puedeAsignar ? 'settings.staffing.appointmentsWithoutStaff' : 'settings.staffing.appointmentsWithoutStaffNoAccess', {
               count: faltan + lasDemas,
             })
-          : t(filas.some(c => c.sinSaber) ? 'settings.staffing.appointmentsUnknown' : lasDemas > 0 ? 'settings.staffing.appointmentsNextBatch' : 'settings.staffing.appointmentsReady')
+          : t(
+              filas.some(c => c.sinSaber)
+                ? 'settings.staffing.appointmentsUnknown'
+                : lasDemas > 0
+                  ? 'settings.staffing.appointmentsNextBatch'
+                  : 'settings.staffing.appointmentsReady',
+            )
       }
     >
       <ul className="max-h-80 divide-y divide-amber-500/30 overflow-y-auto">

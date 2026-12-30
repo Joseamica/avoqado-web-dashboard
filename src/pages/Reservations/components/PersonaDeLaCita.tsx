@@ -137,7 +137,8 @@ function ElegirPersona({
   const servicios = cita.data ? serviciosDe(cita.data) : []
   const hacen = useQueries({
     queries: servicios.map(id => ({
-      queryKey: ['reservation-product-staff', venueId, id],
+      // Con su propia llave: en Ajustes, «Profesionistas por servicio» lee lo mismo, y releerlo desde aquí le borraba lo que llevaba sin guardar.
+      queryKey: ['reservation-product-staff', venueId, id, 'al-asignar'],
       queryFn: () => reservationService.getProductStaff(venueId, id),
       enabled: porProfesionista,
       refetchOnMount: 'always' as const,
@@ -150,10 +151,14 @@ function ElegirPersona({
     : undefined
   const opciones = buildStaffSelectionOptions({ members: equipo.data?.data ?? [], mapping })
   const nadie = !!equipo.data && opciones.every(o => o.disabled)
+  const cadaUnoTieneAAlguien = listas.length > 1 && listas.every(l => l.staff.length > 0) // pero nadie hace todos
   const yaNoPuede = opciones.some(o => o.staffId === elegida && o.disabled)
   const lecturas = [cita, equipo, ajustes, ...hacen]
   const fallo = lecturas.find(falloDeCarga)
   const cargando = !fallo && (lecturas.some(q => q.isLoading) || (!marcada && [cita, ...hacen].some(q => q.isFetching)))
+
+  // Marca lo leído como viejo y lo vuelve a pedir: hasta que llegue una lectura buena, la lista no afirma quién la atiende.
+  const releerla = () => void queryClient.invalidateQueries({ queryKey: ['reservation', venueId, citaId] })
 
   const guardar = useMutation({
     // Con lo que se vio al elegir: si alguien la movió, le cambió el servicio o ya le puso a otra persona, el SERVIDOR lo dice en vez de pisarlo.
@@ -167,6 +172,7 @@ function ElegirPersona({
     networkMode: 'always', // sin red falla y lo dice, en vez de quedarse en «Guardando…»
     onSuccess: (_, { staffId }) => {
       const quien = opciones.find(o => o.staffId === staffId)!
+      releerla() // antes de escribir lo que se guardó, que sí se sabe: escribirlo quita la marca
       queryClient.setQueryData<Reservation>(
         ['reservation', venueId, citaId],
         antes =>
@@ -180,6 +186,7 @@ function ElegirPersona({
       onClose()
     },
     onError: (error: any) => {
+      releerla()
       // Repetirlo no hace daño (queda la misma persona): se dice que no se supo y la cita se vuelve a leer.
       if (esRespuestaDudosa(error)) {
         toast({ title: t('person.unknownOutcome'), variant: 'destructive' })
@@ -191,7 +198,6 @@ function ElegirPersona({
     },
     onSettled: () => {
       enviando.current = false
-      queryClient.invalidateQueries({ queryKey: ['reservation', venueId, citaId] })
       queryClient.invalidateQueries({ queryKey: ['reservations', venueId] })
       queryClient.invalidateQueries({ queryKey: ['reservation-calendar', venueId] })
     },
@@ -237,7 +243,11 @@ function ElegirPersona({
                     ))}
                   </SelectContent>
                 </Select>
-                {nadie && <p className="text-xs text-destructive">{t('form.staffMappingRequired')}</p>}
+                {nadie && (
+                  <p className="text-xs text-destructive">
+                    {t(cadaUnoTieneAAlguien ? 'person.nobodyDoesAll' : 'form.staffMappingRequired')}
+                  </p>
+                )}
               </>
             )}
           </div>
