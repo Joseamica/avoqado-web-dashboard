@@ -805,7 +805,7 @@ export default function ReservationSettings() {
           defaultDurationMin: settings.scheduling.defaultDurationMin,
           tableDurationMin: settings.scheduling.tableDurationMin ?? null,
           autoConfirm: settings.scheduling.autoConfirm,
-          calendarInPos: settings.calendarInPos ?? false,
+          calendarInPos: settings.calendarInPos === true,
           maxAdvanceDays: settings.scheduling.maxAdvanceDays,
           minNoticeMin: settings.scheduling.minNoticeMin,
           noShowGraceMin: settings.scheduling.noShowGraceMin,
