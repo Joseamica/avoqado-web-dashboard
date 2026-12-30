@@ -69,8 +69,9 @@ function ProductStaffEditor({
     const activeIds = members.map(member => member.id)
     const mappedIds = mappingQuery.data.staffVenueIds
     const mapsEveryActiveMember = activeIds.length > 0 && activeIds.every(id => mappedIds.includes(id))
-    setRestrictToSelected(mappingQuery.data.explicit && !mapsEveryActiveMember)
-    setSelectedIds(mappingQuery.data.explicit ? mappedIds : activeIds)
+    // Sin nadie guardado se abre con la lista a la vista y nadie marcado: decía «Todo el equipo es elegible», y no lo atendía nadie (hz:15ec4b14:D14).
+    setRestrictToSelected(!mapsEveryActiveMember)
+    setSelectedIds(mappedIds)
   }, [mappingQuery.data, members])
 
   const saveMutation = useMutation({
@@ -85,6 +86,7 @@ function ProductStaffEditor({
     },
     onSuccess: result => {
       queryClient.setQueryData(['reservation-product-staff', venueId, productId], result)
+      queryClient.invalidateQueries({ queryKey: ['reservation-settings', venueId] }) // trae cuáles siguen sin nadie
       toast({ title: t('settings.staffing.mappingSaved') })
     },
     onError: (error: any) => {
@@ -190,7 +192,9 @@ function ProductStaffEditor({
                 <Button
                   type="button"
                   onClick={() => saveMutation.mutate()}
-                  disabled={!canUpdate || saveMutation.isPending || members.length === 0 || (restrictToSelected && selectedIds.length === 0)}
+                  disabled={
+                    !canUpdate || saveMutation.isPending || members.length === 0 || (restrictToSelected && selectedIds.length === 0)
+                  }
                 >
                   {saveMutation.isPending ? tCommon('loading') : t('settings.staffing.saveMapping')}
                 </Button>

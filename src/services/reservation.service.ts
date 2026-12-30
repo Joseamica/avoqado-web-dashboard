@@ -96,7 +96,7 @@ export const reservationService = {
   },
 
   async updateReservation(venueId: string, id: string, data: UpdateReservationRequest): Promise<Reservation> {
-    const response = await api.put(`/api/v1/dashboard/venues/${venueId}/reservations/${id}`, data)
+    const response = await api.put(`/api/v1/dashboard/venues/${venueId}/reservations/${id}`, data, PLAZO_DE_UN_CAMBIO)
     return response.data
   },
 

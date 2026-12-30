@@ -69,6 +69,7 @@ import {
 import { AnticipoCard } from './components/AnticipoCard'
 import { CambiarDeClase } from './components/CambiarDeClase'
 import { LugarEnElMapa } from './components/LugarEnElMapa'
+import { PersonaDeLaCita } from './components/PersonaDeLaCita'
 import { DepositoAlCancelar, DepositoAlNoVenir } from './components/DestinoDelDeposito'
 import { DevolverDeposito } from './components/DevolverDeposito'
 import { PreguntaDelAnticipo } from './components/PreguntaDelAnticipo'
@@ -807,13 +808,26 @@ function FichaDeReserva() {
                   </div>
                 </div>
               )}
-              {reservation.assignedStaff && (
+              {(reservation.assignedStaff || (reservation.productId && !reservation.classSessionId)) && (
                 <div className="flex items-center gap-3">
                   <User className="h-5 w-5 text-muted-foreground" />
                   <div>
                     <div className="text-sm text-muted-foreground">{t('form.fields.staff')}</div>
                     <div className="font-medium">
-                      {reservation.assignedStaff.firstName} {reservation.assignedStaff.lastName}
+                      <PersonaDeLaCita
+                        venueId={venueId}
+                        cita={reservation}
+                        cliente={guestName}
+                        persona={
+                          reservation.assignedStaff && {
+                            id: reservation.assignedStaff.id,
+                            nombre: nombreCompleto(reservation.assignedStaff),
+                          }
+                        }
+                        puedeCambiar={
+                          puedeModificar && !reservation.classSessionId && ['PENDING', 'CONFIRMED'].includes(reservation.status)
+                        }
+                      />
                     </div>
                   </div>
                 </div>

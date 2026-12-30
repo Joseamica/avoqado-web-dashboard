@@ -284,7 +284,26 @@ export interface OperatingHours {
   sunday: DaySchedule
 }
 
+/** hz:15ec4b14:D14: una cita próxima que frenó prender «Personal disponible» porque nadie la atiende. */
+export interface CitaSinNadie {
+  id: string
+  confirmationCode: string
+  status: ReservationStatus
+  startsAt: string
+  productId: string | null
+  serviceName: string | null
+  customerName: string | null
+}
+
+/** Hasta 50 citas, las más próximas primero, y cuántas son en total. */
+export interface CitasSinNadie {
+  total: number
+  reservations: CitaSinNadie[]
+}
+
 export interface ReservationSettings {
+  /** Servicios de cita que nadie tiene asignados. Opcional: un SERVIDOR de antes no los manda. */
+  servicesWithoutStaff?: Array<{ id: string; name: string }>
   scheduling: {
     slotIntervalMin: number
     defaultDurationMin: number
