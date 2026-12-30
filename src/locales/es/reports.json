@@ -834,7 +834,7 @@
           "taxes": "Impuestos",
           "taxesDesc": "Los impuestos que ya vienen dentro de tus precios. Es informativo: no se suma",
           "tips": "Propinas",
-          "tipsDesc": "Propinas recibidas por el personal durante el período",
+          "tipsDesc": "Propinas recibidas por el personal durante el periodo, menos las que reembolsaste",
           "platformFees": "Comisiones de plataforma",
           "platformFeesDesc": "Comisiones cobradas por Avoqado por procesamiento de pagos",
           "staffCommissions": "Comisiones a empleados",

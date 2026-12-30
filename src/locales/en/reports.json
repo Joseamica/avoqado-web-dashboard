@@ -834,7 +834,7 @@
           "taxes": "Taxes",
           "taxesDesc": "Taxes already inside your prices. For reference: not added",
           "tips": "Tips",
-          "tipsDesc": "Tips received by staff during the period",
+          "tipsDesc": "Tips received by staff during the period, minus the ones you refunded",
           "platformFees": "Platform fees",
           "platformFeesDesc": "Fees charged by Avoqado for payment processing",
           "staffCommissions": "Staff commissions",

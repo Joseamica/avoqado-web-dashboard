@@ -97,6 +97,7 @@ describe.each([
     const sinPropina = lang === 'es' ? /sin la propina.*«Propinas»/ : /without the tip.*«Tips»/
     expect(s.tooltips.refunds).toMatch(sinPropina)
     expect(s.controls.metrics.options.refundsDesc).toBe(s.tooltips.refunds)
+    expect(s.controls.metrics.options.tipsDesc).toBe(s.tooltips.tips)
     expect(s.tooltips.refundsMovements).toMatch(lang === 'es' ? /con propina/ : /tips included/)
   })
 
