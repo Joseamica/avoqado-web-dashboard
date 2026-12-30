@@ -70,10 +70,12 @@ export default function Bundles() {
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ['promotions', venueId] })
   // Lo que contestó el SERVIDOR entra de una vez a la lista: si la vuelven a abrir antes de que se refresque, ya es la última versión.
+  // Ni una lista que ya venía en camino ni una respuesta atrasada la regresan a una versión anterior.
   const yaQuedo = (p: Promotion) => {
+    void queryClient.cancelQueries({ queryKey: ['promotions', venueId] })
     queryClient.setQueriesData<PromotionsListResponse>(
       { queryKey: ['promotions', venueId] },
-      lista => lista && { ...lista, data: lista.data.map(x => (x.id === p.id ? p : x)) },
+      lista => lista && { ...lista, data: lista.data.map(x => (x.id === p.id && p.updatedAt >= x.updatedAt ? p : x)) },
     )
     invalidate()
   }
