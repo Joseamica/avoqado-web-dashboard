@@ -991,7 +991,7 @@
     "iconReformer": "Reformer",
     "iconBed": "Cama",
     "iconChair": "Silla",
-    "gridSize": "Tamaño del grid",
+    "gridSize": "Filas × columnas",
     "instructor": "Instructor",
     "showInstructor": "Mostrar al frente",
     "instructorLabel": "Instructor",

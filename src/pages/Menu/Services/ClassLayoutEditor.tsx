@@ -282,7 +282,7 @@ export function ClassLayoutEditor({ value, onChange }: ClassLayoutEditorProps) {
               {/* Grid dimensions */}
               <div className="space-y-2">
                 <Label className="text-xs text-muted-foreground">
-                  {t('layout.gridSize', { defaultValue: 'Tamaño del grid' })}
+                  {t('layout.gridSize', { defaultValue: 'Filas × columnas' })}
                 </Label>
                 <div className="flex items-center gap-1.5 bg-background rounded-lg border border-input p-1">
                   <Button
