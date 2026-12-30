@@ -14,6 +14,7 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Checkbox } from '@/components/ui/checkbox'
+import { useReleyendo } from '@/hooks/useReleyendo'
 import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { preguntasDelGiro } from '@/config/preguntasDelGiro'
 import { deriveBusinessCategory } from '@/config/sector-terminology'
@@ -82,6 +83,7 @@ export function BadReviewSettingsDialog({ open, onOpenChange }: BadReviewSetting
     enabled: !!venueId,
   })
   const { data: venueSettings, isLoading } = venueSettingsQuery
+  const releyendo = useReleyendo(['venue-settings', venueId])
   // Sin la lectura, guardar pondría el umbral y los roles de fábrica encima de los reales.
   const lecturaLista = venueSettings !== undefined
 
@@ -164,7 +166,7 @@ export function BadReviewSettingsDialog({ open, onOpenChange }: BadReviewSetting
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto">
-        <NoCerrarMientras guarda={updateMutation.isPending} sePuedeSalir tambienAlAbrir />
+        <NoCerrarMientras guarda={updateMutation.isPending || releyendo} sePuedeSalir tambienAlAbrir />
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Bell className="h-5 w-5" />

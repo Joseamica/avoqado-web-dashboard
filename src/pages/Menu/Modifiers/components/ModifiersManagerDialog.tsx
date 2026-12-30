@@ -22,6 +22,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { useReleyendo } from '@/hooks/useReleyendo'
 import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import { falloDeCarga } from '@/lib/falloDeCarga'
@@ -117,6 +118,8 @@ export function ModifiersManagerDialog({ venueId, modifierGroupId, onClose }: Mo
     enabled: open && !!venueId,
   })
   const { data: allProducts } = productsQuery
+  const releyendoGrupo = useReleyendo(['modifier-group', modifierGroupId, venueId])
+  const releyendoProductos = useReleyendo(['products', venueId, 'orderBy:name'])
 
   // El formulario se llena de las dos lecturas: sin ellas guardar pisaría el obligatorio, el mínimo y el máximo del grupo.
   const lecturaLista = group !== undefined && allProducts !== undefined
@@ -299,7 +302,7 @@ export function ModifiersManagerDialog({ venueId, modifierGroupId, onClose }: Mo
         ) : null
       }
     >
-      <NoCerrarMientras guarda={saveGroupMutation.isPending} sePuedeSalir tambienAlAbrir />
+      <NoCerrarMientras guarda={saveGroupMutation.isPending || releyendoGrupo || releyendoProductos} sePuedeSalir tambienAlAbrir />
       <div className="mx-auto w-full max-w-2xl space-y-6 px-4 py-8">
         {subView.kind === 'create' && modifierGroupId && (
           <div className="rounded-2xl border border-input bg-card p-6">

@@ -160,3 +160,32 @@ it('sigue guardando hasta releer lo guardado: la lectura repone los campos (hz:3
   await waitFor(() => expect(campo.closest('[inert]')).toBeNull())
   expect(campo.value).toBe('A')
 })
+
+it('si se salió de la sección a medio releer y se vuelve, sigue quieta hasta que llega la lectura (hz:3558a552:D2)', async () => {
+  const cliente = new QueryClient()
+  const lectura = (reviewQuestion: string) => ({
+    data: { notifyBadReviews: true, badReviewThreshold: 3, badReviewAlertRoles: ['OWNER'], reviewExtraQuestions: [], reviewQuestion },
+  })
+  m.get.mockResolvedValue(lectura('¿Qué tal?'))
+  const seccion = () =>
+    render(
+      <MemoryRouter>
+        <QueryClientProvider client={cliente}>
+          <BadReviewSettingsDialog open onOpenChange={() => undefined} />
+        </QueryClientProvider>
+      </MemoryRouter>,
+    )
+  const { unmount } = seccion()
+  fireEvent.change(await screen.findByLabelText('settings.question.label'), { target: { value: 'A' } })
+  let soltar: (v: unknown) => void = () => undefined
+  m.get.mockReturnValue(new Promise(r => (soltar = r)))
+  guardar()
+  await waitFor(() => expect(m.toast).toHaveBeenCalled())
+  unmount()
+  seccion()
+  const campo = (await screen.findByLabelText('settings.question.label')) as HTMLInputElement
+  await waitFor(() => expect(campo.closest('[inert]')).not.toBeNull())
+  soltar(lectura('A'))
+  await waitFor(() => expect(campo.closest('[inert]')).toBeNull())
+  expect(campo.value).toBe('A')
+})

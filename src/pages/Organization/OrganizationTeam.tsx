@@ -45,6 +45,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { RATO_DEL_DOBLE_CLIC_MS, useCandado } from '@/lib/llaveDeEnvio'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { useReleyendo } from '@/hooks/useReleyendo'
 import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import InviteTeamMemberDialog from '@/pages/Team/components/InviteTeamMemberDialog'
 import { AuditLogTerminal, type AuditLogEntry } from '@/pages/playtelecom/Users/components/AuditLogTerminal'
@@ -151,6 +152,7 @@ const OrganizationTeam: React.FC = () => {
     enabled: !!orgId,
   })
   const { data: orgTeam, isLoading } = listQuery
+  const releyendo = useReleyendo(['organization', 'team', orgId])
 
   // Respaldo para un SERVIDOR que todavía no manda staffVenueId/active en el equipo de la org. Sólo en white-label: sin el
   // módulo esta ruta contesta 403 (hz:279511ec:D1).
@@ -681,7 +683,7 @@ const OrganizationTeam: React.FC = () => {
         title={selectedMemberName}
         contentClassName="bg-muted/30"
       >
-        <NoCerrarMientras guarda={updateEmployeeCodeMutation.isPending} sePuedeSalir tambienAlAbrir />
+        <NoCerrarMientras guarda={updateEmployeeCodeMutation.isPending || releyendo} sePuedeSalir tambienAlAbrir />
         {selectedOrgMember && (
           <div className="max-w-3xl mx-auto px-6 py-6 space-y-6">
             {/* Member Header */}

@@ -150,7 +150,12 @@ describe('niveles: doble clic (candado)', () => {
     m.create.mockReturnValue(new Promise((_, r) => (fallar = r)))
     const campo = screen.getByPlaceholderText('levels.namePlaceholder')
     fireEvent.change(campo, { target: { value: 'Coach' } })
-    fireEvent.click(screen.getByRole('button', { name: /levels\.add/ }))
+    // Una tecla pegada al «Agregar», antes de que se pinte apagado.
+    act(() => {
+      screen.getByRole('button', { name: /levels\.add/ }).click()
+      fireEvent.change(campo, { target: { value: 'Coachz' } })
+    })
+    expect(campo).toHaveValue('Coach')
     await waitFor(() => expect(campo).toHaveAttribute('readonly'))
     await act(async () => fallar(new Error('x')))
     await waitFor(() => expect(campo).not.toHaveAttribute('readonly'))

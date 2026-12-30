@@ -956,14 +956,20 @@ button:focus-visible {
 /* Lo que `NoCerrarMientras` deja quieto se ve apagado, como un campo con `disabled`. Espera 300 ms: un guardado rápido no parpadea. */
 [data-quieto]:is(input, textarea, select, button, [role='button']),
 [data-quieto] :is(input, textarea, select, button, [contenteditable='true'], [role='button'], [role='slider']):not(:disabled) {
-  opacity: 0.5 !important; /* una etiqueta que se arrastra trae la suya en `style` */
+  opacity: 0.5;
   transition: opacity 150ms 300ms;
 }
 
 /* Un botón dentro de un renglón que ya se apagó entero no se apaga dos veces. */
 [role='button'][data-quieto] :is(input, button):not(:disabled),
 [data-quieto] [role='button'] :is(input, button):not(:disabled) {
-  opacity: 1 !important;
+  opacity: 1;
+}
+
+/* Una etiqueta que se arrastra (dnd-kit) trae su opacidad en `style`. */
+[aria-roledescription='sortable'][data-quieto],
+[data-quieto] [aria-roledescription='sortable'] {
+  opacity: 0.5 !important;
 }
 
 /* ─────────────────────────────────────────────────────────
