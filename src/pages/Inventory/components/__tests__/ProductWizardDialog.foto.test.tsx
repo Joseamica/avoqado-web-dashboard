@@ -20,12 +20,10 @@ const inventory = vi.hoisted(() => ({
     shouldUseInventory: vi.fn(),
     getWizardProgress: vi.fn(),
     createProductWithInventory: vi.fn(),
-    configureSimpleStock: vi.fn(),
-    configureRecipe: vi.fn(),
+    editProduct: vi.fn(),
   },
   rawMaterialsApi: { getAll: vi.fn() },
-  recipesApi: { get: vi.fn(), update: vi.fn() },
-  productInventoryApi: { switchInventoryMethod: vi.fn() },
+  recipesApi: { get: vi.fn() },
 }))
 vi.mock('@/services/inventory.service', () => inventory)
 const groups = vi.hoisted(() => ({ createProductGroup: vi.fn(), listOptionLibrary: vi.fn() }))
@@ -207,34 +205,6 @@ describe('ProductWizardDialog: la foto al editar (hz:15ec4b14:D1)', () => {
     expect(foto()).not.toBeInTheDocument()
     expect(http.put).not.toHaveBeenCalled()
     expect(nube.deleteObject).not.toHaveBeenCalled()
-    expect((await guardado()).imageUrl).toBeNull()
-  })
-
-  it.each([
-    [
-      'el inventario falla después',
-      () => inventory.productWizardApi.configureSimpleStock.mockRejectedValueOnce(new Error('sin red')),
-      true,
-    ],
-    ['se pierde la respuesta', () => http.put.mockRejectedValueOnce(new Error('sin red')), false],
-  ])('%s: si la persona quita la foto recién guardada, el segundo intento sí la quita', async (_caso, fallar, conInventario) => {
-    http.get.mockResolvedValue({ data: { data: { ...existingProduct, imageUrl: null } } })
-    if (conInventario) {
-      const details = { currentStock: 7, costPerUnit: 120, reorderPoint: 5 }
-      inventory.productWizardApi.getWizardProgress.mockResolvedValue({ data: { data: { inventoryMethod: 'QUANTITY', details } } })
-    }
-    abrir()
-    await waitFor(() => expect(guardar()).toBeEnabled())
-    if (conInventario) fireEvent.change(await screen.findByDisplayValue('7'), { target: { value: '9' } })
-    await elegirFoto('wizard.step1.browseFile')
-    await confirmar()
-    await act(() => nube.subidas[0].complete())
-    fallar()
-    expect((await guardado()).imageUrl).toBe('https://cdn.example.com/nueva.jpg')
-    await waitFor(() => expect(toast).toHaveBeenCalled())
-    await waitFor(() => expect(guardar()).toBeEnabled())
-    fireEvent.click(screen.getByRole('button', { name: 'wizard.step1.delete' }))
-    http.put.mockClear() // con inventario, el primer guardado mandó dos
     expect((await guardado()).imageUrl).toBeNull()
   })
 

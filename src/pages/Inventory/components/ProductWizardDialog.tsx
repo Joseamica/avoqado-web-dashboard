@@ -2,9 +2,10 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { AxiosRequestConfig } from 'axios'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { esNoEncontrado, falloDeCarga } from '@/lib/falloDeCarga'
+import { existencia } from '@/lib/existencia'
+import { invalidarLecturas, useApertura } from '@/lib/lecturaVieja'
 import { esSinPermiso } from '@/lib/reintentoSinPermiso'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { Button } from '@/components/ui/button'
@@ -32,9 +33,11 @@ import {
   productWizardApi,
   rawMaterialsApi,
   recipesApi,
-  productInventoryApi,
   type InventoryMethod,
   type ProductType,
+  type RecipeLine,
+  type EditProductWithInventoryDto,
+  type RecetaVista,
 } from '@/services/inventory.service'
 import { getMenuCategories, getModifierGroups, IVA_QUERY_KEY, type BloqueoIva } from '@/services/menu.service'
 import {
@@ -69,20 +72,23 @@ import {
   Receipt,
   Crown,
   Layers,
+  RefreshCw,
 } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { TapTooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { Currency } from '@/utils/currency'
 import Cropper from 'react-easy-crop'
 import { AddIngredientDialog } from './AddIngredientDialog'
+import { InsigniaVariable } from './InsigniaVariable'
 import { SimpleConfirmDialog } from './SimpleConfirmDialog'
 import { ProductOptionalSection } from './ProductOptionalSection'
 import { usePrintStations } from '@/hooks/use-print-stations'
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from '@/components/ui/alert-dialog'
-import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { PrintStationField } from '@/components/PrintStationField'
 import { MarcaDelProductoField } from '@/pages/Menu/Products/components/MarcaDelProductoField'
 import { limpiarMarca, marcasKey } from '@/pages/Menu/Products/marcaDelProducto'
+import { useAvisosDeGuardado } from './useAvisosDeGuardado'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import api from '@/api'
 import { cn, includesNormalized } from '@/lib/utils'
 import { useMasterCatalogError } from '@/features/master-catalog/use-master-catalog-error'
@@ -192,35 +198,44 @@ interface Step3RecipeFormData {
     unit: string
     isOptional: boolean // Always boolean, not optional
     substituteNotes?: string
+    isVariable?: boolean
+    linkedModifierGroupId?: string | null
+    linkedModifierGroupName?: string
   }>
 }
 
-// Lo que lleva versión no se reintenta solo: `src/api.ts` repite una petición cuya respuesta se perdió, y la repetición chocaría con su
-// propia versión (409 falso). Si falla, se avisa y quien guarda vuelve a intentar con una versión nueva (Codex r2 de la ronda 5).
-const SIN_REINTENTO = { _retry: true } as AxiosRequestConfig
+// Los ingredientes de la receta guardada, como los usa el formulario.
+const ingredientesLeidos = (lines: RecipeLine[]): Step3RecipeFormData['ingredients'] =>
+  lines.map(line => ({
+    rawMaterialId: line.rawMaterialId,
+    rawMaterialName: line.rawMaterial?.name,
+    quantity: Number(line.quantity),
+    unit: line.unit,
+    isOptional: line.isOptional || false,
+    substituteNotes: line.substituteNotes,
+    isVariable: line.isVariable,
+    linkedModifierGroupId: line.linkedModifierGroupId,
+    linkedModifierGroupName: line.linkedModifierGroup?.name,
+  }))
 
-// Último guardado de cada producto, entre aperturas: lo que termina de enviarse con la ventana cerrada no pisa uno más nuevo.
-const ultimoGuardado = new Map<string, number>()
-let contadorDeGuardados = 0
+// La receta como viaja al actualizarla: un dato vacío es `null`, que lo quita.
+const recetaComoViaja = ({ portionYield, prepTime = null, cookTime = null, notes = null, ingredients }: Step3RecipeFormData) => ({
+  portionYield,
+  prepTime,
+  cookTime,
+  notes,
+  lines: ingredients,
+})
+type RecetaComoViaja = ReturnType<typeof recetaComoViaja>
 
-interface InventoryConfiguration {
-  inventoryMethod: InventoryMethod
-  simpleStock?: Omit<Step3SimpleStockFormData, 'initialStock'> & { initialStock?: number } // sin existencias si nadie las tocó
-  recipe?: Step3RecipeFormData
-}
-
-interface InventoryRequest {
-  venueId: string | null
-  productId?: string
-  sesion: number
-  nombre?: string // para el aviso si falla con la ventana ya cerrada
-  guardado?: number // su turno en `ultimoGuardado`
-  version?: string // `updatedAt` que contestó el PUT del producto: el SERVIDOR rechaza (409) si alguien lo cambió en medio
-  configuration: InventoryConfiguration
-}
-
-interface InventoryConversionRequest extends InventoryRequest {
-  direction: 'toRecipe' | 'toQuantity' | null
+// Lo que se guarda al editar: el producto y, si se tocó, sus existencias o su receta.
+interface Edicion {
+  venueId: string
+  productId: string
+  nombre: string
+  product: Record<string, unknown>
+  inventory?: EditProductWithInventoryDto['inventory']
+  expectedRecipe: RecetaVista | null
 }
 
 // Section header component (from RawMaterialDialog style)
@@ -279,6 +294,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
   const navigate = useNavigate()
   const isSpanish = i18n.language.startsWith('es')
   const { toast } = useToast()
+  const avisos = useAvisosDeGuardado()
   const { getShortLabel } = useUnitTranslation()
   const queryClient = useQueryClient()
 
@@ -292,16 +308,20 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
   // Single-step wizard - no step navigation needed
   const [createdProductId, setCreatedProductId] = useState<string | undefined>(productId)
   const sesion = useRef(0) // sube cada vez que el asistente se cierra (ver handleWizardComplete)
-  // Marca (Codex D18 #6): la que traía el producto al ABRIR el asistente y si la persona tocó el campo en esta apertura. Al editar, la
-  // marca sólo viaja si la tocó y quedó distinta de la que se cargó: si otra persona la cambió mientras tanto (la ficha se vuelve a
-  // leer, el formulario no), guardar otro campo no la regresa.
-  const marcaCargada = useRef<string | null>(null)
-  const fotoCargada = useRef<string | null | undefined>(null) // la guardada, hasta donde sabe esta ventana (`undefined` = no se sabe)
-  const marcaTocada = useRef(false)
+  // Al editar sólo viaja lo que esta persona cambió (hz:2cf27d4c:D3): lo distinto de `cargado`, lo que la ventana enseñó al abrir. Si otra
+  // persona cambió el precio, la marca o la foto mientras tanto, guardar otro dato no lo regresa.
+  const cargado = useRef<Step1FormData | null>(null)
+  const llevabaInventario = useRef(false) // al abrir: con el control prendido o con un método puesto
+  // La receta que se enseñó: `campos`, para mandar sólo lo que cambió; `vista`, para que el SERVIDOR compruebe que siga siendo ésa.
+  const recetaLeida = useRef<{ campos?: RecetaComoViaja; vista: RecetaVista | null } | null>(null)
   const sesionGuardando = useRef<number | null>(null) // de qué apertura es el guardado en camino (ver pedirCerrar)
   const inventarioLeido = useRef<Step3SimpleStockFormData | null>(null) // lo que el formulario enseñó al abrir: tocar = distinto de esto
-  const inventarioEnDuda = useRef(false) // un envío falló a medias: el método en el SERVIDOR ya no es por fuerza el que se leyó
-  const existenciasEscritas = useRef(false) // ya se intentó mandar un número tecleado: desde ahí manda lo que diga el campo, aunque coincida con lo leído
+  // El método que se enseñó al abrir (`undefined` = no se pudo leer). Con el seguimiento apagado puede conservarlo (la app móvil lo deja
+  // así): lo que se vio es «sin inventario». Viaja con lo que toca el inventario: si otra persona lo convirtió a receta, cambiar el mínimo
+  // no la borra.
+  const metodoLeido = useRef<InventoryMethod | null | undefined>(undefined)
+  const seguimientoApagado = useRef(false)
+  const metodoVisto = () => (seguimientoApagado.current ? null : metodoLeido.current)
   const marcarEnvio = () => {
     sesionGuardando.current = sesion.current
     return { sesion: sesion.current }
@@ -312,9 +332,6 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
   const reiniciarVenderEn = venderEn.reiniciar
   const [selectedInventoryMethod, setSelectedInventoryMethod] = useState<InventoryMethod | null>(null)
   const [addIngredientOpen, setAddIngredientOpen] = useState(false)
-  const [conversionDialogOpen, setConversionDialogOpen] = useState(false)
-  const [conversionDirection, setConversionDirection] = useState<'toRecipe' | 'toQuantity' | null>(null)
-  const [pendingInventoryConfig, setPendingInventoryConfig] = useState<InventoryRequest | null>(null)
 
   // Store wizard data in state (only submit on final step)
   const [step1Data, setStep1Data] = useState<Step1FormData | null>(null)
@@ -333,6 +350,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
   const [iva, setIva] = useState<TratamientoElegible | undefined>()
   const [bloqueosIva, setBloqueosIva] = useState<BloqueoIva[] | undefined>()
   const [porConfirmarIva, setPorConfirmarIva] = useState<Step1FormData | null>(null)
+  const [porQuitarReceta, setPorQuitarReceta] = useState<Step1FormData | null>(null)
 
   // Step 1 Form
   const step1Form = useForm<Step1FormData>({
@@ -481,36 +499,42 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
   })
   const { data: rawMaterialsData } = insumosQuery
 
+  // Lo que se recuerda de otra vez no llena el formulario: pudo cambiar en la ficha, en otra computadora o en la tablet, y aquí ya no se corregía.
+  const apertura = useApertura(open)
+
   // Fetch existing product data in edit mode
   const progresoQuery = useQuery({
-    queryKey: ['product-wizard-progress', venueId, productId],
+    queryKey: ['product-wizard-progress', venueId, productId, apertura],
     queryFn: async () => {
       if (!productId) return null
       const response = await productWizardApi.getWizardProgress(venueId, productId)
       return response.data.data
     },
     enabled: !!venueId && !!productId && mode === 'edit' && open,
+    gcTime: 0,
   })
   const { data: existingProductData, isLoading: isLoadingExistingData } = progresoQuery
 
   // Fetch full product details in edit mode (for name, price, description, etc.)
   const productoQuery = useQuery({
-    queryKey: ['product-detail', venueId, productId],
+    queryKey: ['product-detail', venueId, productId, apertura],
     queryFn: async () => {
       if (!productId) return null
       const response = await api.get(`/api/v1/dashboard/venues/${venueId}/products/${productId}`)
       return response.data.data
     },
     enabled: !!venueId && !!productId && mode === 'edit' && open,
+    gcTime: 0,
   })
   const { data: existingProduct, isLoading: isLoadingProduct } = productoQuery
+  const ivaActual = existingProduct?.ivaTratamiento
   // Otras pantallas abren el asistente por id: si es una variante, nombre, descripción, categoría, foto, extras, impresora, claves SAT e
   // IVA son del padre — se ven deshabilitados y NO se mandan (deshabilitar no basta: `description: ''` cuenta como cambio ⇒ 409).
   const esVariante = mode === 'edit' && !!existingProduct?.productGroupId
 
   // Fetch full recipe data - always try to load in edit mode (recipe existence overrides inventoryMethod)
   const recetaQuery = useQuery({
-    queryKey: ['product-recipe', venueId, productId],
+    queryKey: ['product-recipe', venueId, productId, apertura],
     queryFn: async () => {
       if (!productId) return null
       try {
@@ -523,8 +547,12 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
       }
     },
     enabled: !!venueId && !!productId && mode === 'edit' && open,
+    gcTime: 0,
   })
   const existingRecipeData = recetaQuery.data
+  // Con la receta sin leer no se arma otra: al llegar borraría lo escrito. Un «no tiene» de una lectura anterior también se espera.
+  const recetaSinLeer =
+    mode === 'edit' && !!productId && !recetaLeida.current && (recetaQuery.data === undefined || (recetaQuery.data === null && recetaQuery.isFetching))
 
   // Fetch menu categories for category dropdown
   const { data: categories, isLoading: isCategoriesLoading } = useQuery({
@@ -620,12 +648,6 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
   const [confirmarDescartar, setConfirmarDescartar] = useState(false) // «¿Descartar cambios?» (ver pedirCerrar)
   const conVariantesActiva = mode === 'create' && tipoAdmiteVariantes && conVariantes
   const enviando = useRef(false) // isPending no cambia entre dos clics del mismo instante
-  const [guardandoProducto, setGuardandoProducto] = useState(false) // el PUT de la edición no es una mutación: `isLoading` no lo vería
-  // Guardados de edición en camino, de su primer PUT al último paso: apertura → producto. Una apertura posterior del MISMO producto
-  // espera a que terminen (Codex r4 #2 y r1 de la ronda 5 #3).
-  const [cadenas, setCadenas] = useState<Record<number, string>>({})
-  const terminarCadena = (sesionDeLaCadena: number) =>
-    setCadenas(({ [sesionDeLaCadena]: _terminada, ...resto }) => resto)
   const invalidarCatalogo = useInvalidarCatalogo()
   const crearFamilia = useMutation({
     mutationFn: (body: CreateGroupBody) => createProductGroup(venueId!, body),
@@ -647,203 +669,45 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
     },
   })
 
-  // Mutation for configuring inventory on existing product (edit mode)
-  const configureInventoryMutation = useMutation({
-    onMutate: ({ sesion: sesionDelEnvio }) => {
-      // Puede arrancar con la ventana ya cerrada (ver handleStep1Submit). Los candados son de esta apertura, no de `isPending`: un envío
-      // tardío de otra apertura ocupa esta misma mutación y, al terminar, lo apagaría con este guardado aún en camino (Codex r1).
-      if (sesionDelEnvio === sesion.current) {
-        sesionGuardando.current = sesionDelEnvio
-        enviando.current = true
-        setGuardandoProducto(true)
-      }
-      return { sesion: sesionDelEnvio }
+  // Editar guarda TODO en una petición (hz:2cf27d4c:D3): queda todo o nada. Mientras guarda, la ventana no se cierra ni se edita.
+  const guardarEdicion = useMutation({
+    networkMode: 'always', // sin internet falla y lo dice; TanStack la dejaría esperando para mandarla después
+    mutationFn: ({ venueId: enVenue, productId: deProducto, product, inventory, expectedRecipe }: Edicion) =>
+      inventory
+        ? productWizardApi.editProduct(enVenue, deProducto, { product, inventory, expectedRecipe })
+        : api.put(`/api/v1/dashboard/venues/${enVenue}/products/${deProducto}`, product, { soloConNumero: true }),
+    onMutate: marcarEnvio,
+    onSuccess: (_respuesta, { venueId: enVenue, productId: deProducto }, contexto) => {
+      // Es una edición: el texto de la ficha («Producto guardado»), no el del alta («Producto creado»).
+      toast({ title: tMenu('products.detail.toasts.saved'), description: tMenu('products.detail.toasts.savedDesc'), variant: 'default' })
+      handleWizardComplete(contexto?.sesion, enVenue, deProducto)
     },
-    // TanStack puede reemplazar las closures mientras espera red: el destino viaja con la captura.
-    mutationFn: async ({ venueId: targetVenueId, productId: targetProductId, configuration: data, guardado, version }: InventoryRequest) => {
-      if (!targetProductId) {
-        throw new Error('Product ID is required')
-      }
-      // Lo que termina de enviarse con la ventana cerrada no pisa un guardado más nuevo de este producto: se comprueba al arrancar y justo antes de escribir.
-      const superado = () => guardado !== undefined && ultimoGuardado.get(targetProductId) !== guardado
-      if (superado()) return
-
-      // ✅ FIX: First update product with trackInventory + inventoryMethod
-      // This ensures atomic commit of all changes together
-      // Cada paso lleva la versión que contestó el anterior: una activación atrasada no vuelve a prender un inventario que otra
-      // ventana apagó en medio (Codex r4 #1); el SERVIDOR contesta 409 PRODUCT_CHANGED. Sin versión (SERVIDOR viejo), como antes.
-      const urlProducto = `/api/v1/dashboard/venues/${targetVenueId}/products/${targetProductId}`
-      const activar = { trackInventory: true, inventoryMethod: data.inventoryMethod }
-      const activacion = version
-        ? await api.put(urlProducto, { ...activar, expectedUpdatedAt: version }, SIN_REINTENTO)
-        : await api.put(urlProducto, activar)
-      const versionActivada: string | undefined = activacion?.data?.data?.updatedAt
-
-      // Then configure the inventory details
-      if (data.inventoryMethod === 'QUANTITY' && data.simpleStock) {
-        if (superado()) return
-        // Sin existencias tocadas no viajan: el SERVIDOR deja el saldo como esté (antes se releía y quedaban milisegundos para pisar una venta).
-        return versionActivada
-          ? productWizardApi.configureSimpleStock(targetVenueId, targetProductId, { ...data.simpleStock, expectedUpdatedAt: versionActivada }, SIN_REINTENTO)
-          : productWizardApi.configureSimpleStock(targetVenueId, targetProductId, data.simpleStock)
-      } else if (data.inventoryMethod === 'RECIPE' && data.recipe) {
-        // ✅ FIX: Try UPDATE first, fallback to CREATE if recipe doesn't exist
-        // This is more robust than checking existence first (EAFP pattern)
-        const updatePayload = {
-          ...data.recipe,
-          lines: data.recipe.ingredients,
-        }
-
-        try {
-          if (superado()) return
-          return await recipesApi.update(targetVenueId, targetProductId, updatePayload)
-        } catch (error: any) {
-          // Recipe doesn't exist (404), use CREATE
-          if (error.response?.status === 404) {
-            return productWizardApi.configureRecipe(targetVenueId, targetProductId, data.recipe)
-          }
-          throw error
-        }
-      }
-      throw new Error('Invalid inventory configuration')
-    },
-    onSuccess: (_response, variables, contexto) => {
-      if (contexto?.sesion === sesion.current) {
-        toast(
-          mode === 'edit'
-            ? { title: tMenu('products.detail.toasts.saved'), description: tMenu('products.detail.toasts.savedDesc'), variant: 'default' }
-            : { title: t('wizard.success'), description: t('wizard.successMessage'), variant: 'default' },
-        )
-      }
-
-      handleWizardComplete(contexto?.sesion, variables.venueId, variables.productId)
-    },
-    onError: (error: any, variables, contexto) => {
-      if (contexto?.sesion !== sesion.current) {
-        // Se cerró durante el guardado: el producto ya quedó y falló esta parte. Se avisa sin tocar lo que haya abierto ahora.
-        toast({
-          title: t('wizard.inventoryNotSavedAfterClose', { name: variables.nombre }),
-          description: error.response?.data?.message || t('wizard.error'),
-          variant: 'destructive',
-        })
-        return
-      }
-      inventarioEnDuda.current = true
+    onError: (error: any, { venueId: enVenue, productId: deProducto, nombre }, contexto) => {
+      // No se sabe si entró: seguir editando sobre lo de antes podría pisar lo recién guardado o una venta. Se cierra, se relee y se dice.
+      if (avisos.noSeSabe(error, nombre)) return handleWizardComplete(contexto?.sesion, enVenue, deProducto)
       if (handleMasterCatalogError(error)) return
-      // Alguien cambió el producto mientras se guardaba: el SERVIDOR no aplicó esto y lo explica. No es un cambio de método.
-      if (error.response?.data?.code === 'PRODUCT_CHANGED') {
-        toast({ title: tCommon('error'), description: error.response.data.message, variant: 'destructive' })
-        return
-      }
-      // Check for 409 conflict error
-      if (error.response?.status === 409) {
-        // Store the pending configuration to retry after conversion
-        setPendingInventoryConfig({
-          ...variables,
-          version: undefined, // la conversión cambia el producto: el reintento es de esta misma persona, sin versión
-          configuration: {
-            inventoryMethod: error.config?.data ? JSON.parse(error.config.data).inventoryMethod : variables.configuration.inventoryMethod,
-            simpleStock: error.config?.data ? JSON.parse(error.config.data).simpleStock : undefined,
-            recipe: error.config?.data ? JSON.parse(error.config.data).recipe : undefined,
-          },
-        })
-
-        // Determine conversion direction based on what we're trying to configure
-        const targetType = variables.configuration.inventoryMethod
-        if (targetType === 'RECIPE') {
-          setConversionDirection('toRecipe')
-        } else if (targetType === 'QUANTITY') {
-          setConversionDirection('toQuantity')
-        }
-
-        // Show conversion dialog
-        setConversionDialogOpen(true)
-        return
-      }
-
-      // For other errors, show error toast
+      // El aviso pide volver a abrirlo: que entonces enseñe lo de ahora, no la copia con la que se rechazó. Lo escrito no se toca.
+      if (error.response?.data?.code === 'PRODUCT_CHANGED') releerProducto(enVenue, deProducto)
+      const bloqueos = bloqueosDelError(error)
+      if (contexto?.sesion === sesion.current) setBloqueosIva(bloqueos)
       toast({
         title: tCommon('error'),
-        description: error.response?.data?.message || t('wizard.error'),
-        variant: 'destructive',
-      })
-    },
-    onSettled: (_data, _error, variables, contexto) => {
-      terminarCadena(variables.sesion)
-      if (contexto?.sesion !== sesion.current) return
-      sesionGuardando.current = null
-      enviando.current = false
-      setGuardandoProducto(false)
-    },
-  })
-
-  // Mutation to switch inventory method (auto-conversion)
-  const switchInventoryMethodMutation = useMutation({
-    onMutate: ({ sesion: sesionDelEnvio }) => {
-      sesionGuardando.current = sesionDelEnvio
-      return { sesion: sesionDelEnvio }
-    },
-    mutationFn: ({ venueId: targetVenueId, productId: targetProductId, direction }: InventoryConversionRequest) => {
-      if (!targetProductId || !direction) {
-        throw new Error('Missing required data for conversion')
-      }
-
-      const newMethod: InventoryMethod = direction === 'toRecipe' ? 'RECIPE' : 'QUANTITY'
-      return productInventoryApi.switchInventoryMethod(targetVenueId, targetProductId, newMethod)
-    },
-    onSuccess: (_response, variables, contexto) => {
-      if (contexto?.sesion !== sesion.current) return
-      // Invalidate queries to refresh data
-      queryClient.invalidateQueries({ queryKey: ['products-with-recipes'] })
-      queryClient.invalidateQueries({ queryKey: ['products', variables.venueId] })
-      queryClient.invalidateQueries({ queryKey: ['product-wizard-progress', variables.venueId, variables.productId] })
-
-      toast({
-        title: t(`conversion.${variables.direction}.success`),
-        variant: 'default',
-      })
-
-      // Close conversion dialog
-      setConversionDialogOpen(false)
-
-      // Retry the original configuration with pending data
-      configureInventoryMutation.mutate(variables)
-      setPendingInventoryConfig(null)
-    },
-    onError: (error: any, variables, contexto) => {
-      if (contexto?.sesion !== sesion.current) return
-      if (handleMasterCatalogError(error)) return
-      toast({
-        title: t(`conversion.${variables.direction}.error`),
-        description: error.response?.data?.message || 'Failed to switch inventory method',
-        variant: 'destructive',
+        // Con bloqueos del IVA, el toast manda a la lista de junto al selector (el texto del servidor termina en «…esto:» sin la lista).
+        description: bloqueos ? tMenu('iva.bloqueos.toast') : error.response?.data?.message || t('wizard.error'),
+        variant: bloqueos || esperaDelIva(error) ? 'default' : 'destructive', // bloqueos y esperas del IVA: nunca en rojo
       })
     },
     onSettled: (_data, _error, _variables, contexto) => {
-      if (contexto?.sesion === sesion.current) sesionGuardando.current = null
+      if (contexto?.sesion !== sesion.current) return
+      enviando.current = false
+      sesionGuardando.current = null
     },
   })
 
-  // Codex r4 #2: al reabrir el MISMO producto mientras termina el guardado de una apertura anterior, esta ventana espera (no cruza dos
-  // escrituras), lo dice, y al terminar relee lo que quedó: lo leído al abrir ya no es lo de ahora.
-  const anteriorEnCamino =
-    mode === 'edit' && Object.entries(cadenas).some(([sesionDeLaCadena, producto]) => producto === productId && Number(sesionDeLaCadena) !== sesion.current)
-  const [esperandoAnterior, setEsperandoAnterior] = useState(false)
-  useEffect(() => {
-    if (anteriorEnCamino) return setEsperandoAnterior(true)
-    if (!esperandoAnterior) return
-    let vigente = true
-    void Promise.allSettled([productoQuery.refetch(), progresoQuery.refetch(), recetaQuery.refetch()]).then(() => {
-      if (!vigente) return
-      setHasLoadedProductDetails(false)
-      setHasLoadedExistingData(false)
-      setEsperandoAnterior(false)
-    })
-    return () => {
-      vigente = false
-    }
-  }, [anteriorEnCamino, esperandoAnterior]) // eslint-disable-line react-hooks/exhaustive-deps -- las consultas cambian de identidad en cada render
-  const releyendoTrasAnterior = anteriorEnCamino || esperandoAnterior
+  const releerProducto = (venue: typeof venueId, producto: typeof productId) => {
+    for (const lectura of ['product', 'product-detail', 'product-wizard-progress', 'product-recipe', 'recipe'])
+      void invalidarLecturas(queryClient, { queryKey: [lectura, venue, producto], refetchType: 'all' })
+  }
 
   // Handle wizard completion. `sesionDelEnvio` (de onMutate): si el asistente se cerró desde que se envió, el guardado sólo refresca la
   // lista; NO cierra ni limpia el alta que se haya abierto después (Codex r3 #3).
@@ -853,9 +717,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
     queryClient.invalidateQueries({ queryKey: IVA_QUERY_KEY(venueDelEnvio) }) // el primer encendido pudo prender el IVA por producto
     queryClient.invalidateQueries({ queryKey: marcasKey(venueDelEnvio) }) // una marca nueva sale en el selector de los demás productos
     // Llenan el formulario una sola vez al abrir: con la copia de antes, guardar sin tocar nada devolvía todo a como estaba.
-    for (const lectura of ['product', 'product-detail', 'product-wizard-progress', 'product-recipe']) {
-      queryClient.invalidateQueries({ queryKey: [lectura, venueDelEnvio, productoCompletado], refetchType: 'all' })
-    }
+    releerProducto(venueDelEnvio, productoCompletado)
     if (sesionDelEnvio !== undefined && sesionDelEnvio !== sesion.current) return
 
     if (onSuccess && productoCompletado) {
@@ -878,9 +740,6 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
     setSectionToRemove(null)
     setCreatedProductId(productId)
     setSelectedInventoryMethod(null)
-    setConversionDialogOpen(false)
-    setConversionDirection(null)
-    setPendingInventoryConfig(null)
     setStep1Data(null)
     setStep2Data(null)
     setHighlightAddButton(false)
@@ -888,26 +747,25 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
     setHasLoadedExistingData(false)
     setHasLoadedProductDetails(false)
     inventarioLeido.current = null
-    inventarioEnDuda.current = false
-    existenciasEscritas.current = false
+    metodoLeido.current = undefined
+    seguimientoApagado.current = false
     setIva(undefined)
     setBloqueosIva(undefined)
     setPorConfirmarIva(null)
+    setPorQuitarReceta(null)
     setConVariantes(false) // el asistente sigue montado al cerrarse: el siguiente alta arranca sin la casilla
     reiniciarVenderEn() // igual: la siguiente apertura arranca con «Vender en» como está cada canal
     enviando.current = false
-    setGuardandoProducto(false)
     setVariantes(VARIANTES_INICIALES)
     setConfirmarDescartar(false) // la X durante el guardado no deja la pregunta abierta tras cerrar
-    setEsperandoAnterior(false)
     resetImage()
     step1Form.reset()
     step2Form.reset()
     step3SimpleForm.reset()
     step3RecipeForm.reset()
-    marcaCargada.current = null
-    fotoCargada.current = null
-    marcaTocada.current = false
+    cargado.current = null
+    recetaLeida.current = null
+    llevabaInventario.current = false
   }, [productId, step1Form, step2Form, step3SimpleForm, step3RecipeForm, resetImage, reiniciarVenderEn])
 
   // Handle dialog close
@@ -921,17 +779,14 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
   // Load existing product data into step1Form in edit mode
   // Uses its own flag (hasLoadedProductDetails) independent from inventory data loading
   useEffect(() => {
-    if (open && mode === 'edit' && existingProduct && !isLoadingProduct && !hasLoadedProductDetails && !releyendoTrasAnterior) {
+    if (open && mode === 'edit' && existingProduct && !isLoadingProduct && !hasLoadedProductDetails) {
       // Populate step1Form with existing product data
       step1Form.setValue('name', existingProduct.name || '')
       step1Form.setValue('description', existingProduct.description || '')
-      marcaCargada.current = limpiarMarca((existingProduct as { brand?: string | null }).brand)
-      marcaTocada.current = false
-      step1Form.setValue('brand', marcaCargada.current)
+      step1Form.setValue('brand', limpiarMarca((existingProduct as { brand?: string | null }).brand))
       step1Form.setValue('price', Number(existingProduct.price) || 0)
       step1Form.setValue('soldByWeight', (existingProduct as any).soldByWeight ?? false)
       step1Form.setValue('categoryId', existingProduct.categoryId || '')
-      fotoCargada.current = existingProduct.imageUrl || null
       step1Form.setValue('imageUrl', existingProduct.imageUrl || '')
       step1Form.setValue('sku', (existingProduct as any).sku || '')
       step1Form.setValue('gtin', (existingProduct as any).gtin || '')
@@ -969,9 +824,12 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
         step1Form.setValue('maxParticipants', existingProduct.maxParticipants)
       }
 
+      cargado.current = structuredClone(step1Form.getValues())
+      if (existingProduct.trackInventory !== false) llevabaInventario.current = true
+      else seguimientoApagado.current = true
       setHasLoadedProductDetails(true)
     }
-  }, [open, mode, existingProduct, isLoadingProduct, hasLoadedProductDetails, step1Form, releyendoTrasAnterior])
+  }, [open, mode, existingProduct, isLoadingProduct, hasLoadedProductDetails, step1Form])
 
   // Load existing inventory data in edit mode
   useEffect(() => {
@@ -983,16 +841,17 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
       existingProductData &&
       !isLoadingExistingData &&
       !hasLoadedExistingData &&
-      !releyendoTrasAnterior &&
       !removedSections.current.has('inventory')
     ) {
       const { inventoryMethod, details } = existingProductData
+      metodoLeido.current = (inventoryMethod as InventoryMethod) ?? null
 
       // ✅ WORLD-CLASS: inventoryMethod column is the SOURCE OF TRUTH
       // Recipe data should only be loaded if inventoryMethod === 'RECIPE'
       // This ensures the UI matches the database state, not orphaned recipe data
 
       if (inventoryMethod) {
+        llevabaInventario.current = true
         step2Form.setValue('useInventory', true)
         step2Form.setValue('inventoryMethod', inventoryMethod as InventoryMethod)
         setSelectedInventoryMethod(inventoryMethod as InventoryMethod)
@@ -1005,25 +864,6 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
           step3SimpleForm.setValue('reorderPoint', details.minimumStock ?? 10) // el SERVIDOR lo manda como `minimumStock`; 0 es válido
         }
         if (inventoryMethod === 'QUANTITY') inventarioLeido.current = step3SimpleForm.getValues()
-
-        // Load RECIPE data (only if inventoryMethod is RECIPE)
-        if (inventoryMethod === 'RECIPE' && existingRecipeData && existingRecipeData.lines && existingRecipeData.lines.length > 0) {
-          step3RecipeForm.setValue('portionYield', existingRecipeData.portionYield || 1)
-          step3RecipeForm.setValue('prepTime', existingRecipeData.prepTime)
-          step3RecipeForm.setValue('cookTime', existingRecipeData.cookTime)
-          step3RecipeForm.setValue('notes', existingRecipeData.notes || '')
-
-          const ingredients = existingRecipeData.lines.map((line: any) => ({
-            rawMaterialId: line.rawMaterialId,
-            rawMaterialName: line.rawMaterial?.name,
-            quantity: Number(line.quantity),
-            unit: line.unit,
-            isOptional: line.isOptional || false,
-            substituteNotes: line.substituteNotes,
-          }))
-
-          step3RecipeForm.setValue('ingredients', ingredients)
-        }
       } else {
         step2Form.setValue('useInventory', false)
         step2Form.setValue('inventoryMethod', 'QUANTITY' as InventoryMethod) // Keep a default to avoid undefined
@@ -1033,36 +873,43 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
       setHasLoadedExistingData(true)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- step2Form, step3SimpleForm, step3RecipeForm are stable refs from useForm
-  }, [open, mode, existingProductData, existingRecipeData, isLoadingExistingData, hasLoadedExistingData, releyendoTrasAnterior])
+  }, [open, mode, existingProductData, isLoadingExistingData, hasLoadedExistingData])
 
-  // ✅ FIX: Separate effect to load recipe data when it becomes available
-  // This handles the case where existingRecipeData loads AFTER existingProductData
-  // (single-step wizard - recipe config is inline with the rest of the form)
+  // La receta, en cuanto se ve la sección de recetas y ya llegó: también la guardada de un producto que hoy va por cantidad. Una sola vez: si
+  // después se relee, no pisa lo escrito. Una sin ingredientes también es una receta.
   useEffect(() => {
-    if (open && mode === 'edit' && selectedInventoryMethod === 'RECIPE' && existingRecipeData && !removedSections.current.has('inventory')) {
-      // Check if ingredients are already loaded
-      const currentIngredients = step3RecipeForm.getValues('ingredients')
-
-      // Only load if ingredients are empty AND recipe data exists
-      if ((!currentIngredients || currentIngredients.length === 0) && existingRecipeData.lines && existingRecipeData.lines.length > 0) {
-        step3RecipeForm.setValue('portionYield', existingRecipeData.portionYield || 1)
-        step3RecipeForm.setValue('prepTime', existingRecipeData.prepTime)
-        step3RecipeForm.setValue('cookTime', existingRecipeData.cookTime)
-        step3RecipeForm.setValue('notes', existingRecipeData.notes || '')
-
-        const ingredients = existingRecipeData.lines.map((line: any) => ({
-          rawMaterialId: line.rawMaterialId,
-          rawMaterialName: line.rawMaterial?.name,
-          quantity: Number(line.quantity),
-          unit: line.unit,
-          isOptional: line.isOptional || false,
-          substituteNotes: line.substituteNotes,
-        }))
-
-        step3RecipeForm.setValue('ingredients', ingredients)
-      }
+    if (!open || mode !== 'edit' || selectedInventoryMethod !== 'RECIPE' || recetaSinLeer || recetaLeida.current) return
+    // «No tiene receta» también es lo que se vio: si alguien le crea una mientras se arma otra aquí, no cae encima de lo escrito.
+    if (!existingRecipeData) {
+      recetaLeida.current = { vista: null }
+      return
     }
-  }, [open, mode, selectedInventoryMethod, existingRecipeData, step3RecipeForm])
+    const { id, portionYield, prepTime = null, cookTime = null, notes = null, lines = [] } = existingRecipeData
+    step3RecipeForm.setValue('portionYield', portionYield || 1)
+    step3RecipeForm.setValue('prepTime', prepTime)
+    step3RecipeForm.setValue('cookTime', cookTime)
+    step3RecipeForm.setValue('notes', notes || '')
+    step3RecipeForm.setValue('ingredients', ingredientesLeidos(lines))
+    recetaLeida.current = {
+      campos: recetaComoViaja(cleanRecipeDataForBackend(step3RecipeForm.getValues())),
+      vista: {
+        id,
+        portionYield,
+        prepTime,
+        cookTime,
+        notes,
+        lines: lines.map(l => ({
+          rawMaterialId: l.rawMaterialId,
+          quantity: Number(l.quantity),
+          unit: l.unit,
+          isOptional: !!l.isOptional,
+          substituteNotes: l.substituteNotes ?? null,
+          isVariable: !!l.isVariable,
+          linkedModifierGroupId: l.linkedModifierGroupId ?? null,
+        })),
+      },
+    }
+  }, [open, mode, selectedInventoryMethod, existingRecipeData, recetaSinLeer, step3RecipeForm])
 
   useEffect(() => {
     if (!open) return
@@ -1103,6 +950,9 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
         unit: ingredient.unit,
         isOptional: ingredient.isOptional ?? false,
         ...(ingredient.substituteNotes && { substituteNotes: ingredient.substituteNotes }),
+        // Siempre viaja, también apagado: sin él, el SERVIDOR conserva lo que ese ingrediente tenía.
+        isVariable: ingredient.isVariable ?? false,
+        linkedModifierGroupId: ingredient.linkedModifierGroupId ?? null,
       }))
 
     const cleanedData: any = {
@@ -1129,12 +979,12 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
   }
 
   // Step 1 Submit Handler - Single step: product data + inventory selection + inventory config
-  const handleStep1Submit = (data: Step1FormData) => {
+  const handleStep1Submit = (data: Step1FormData, quitarReceta = false) => {
     if (enviando.current) return
     // Encargo 27fd34 (Codex r13 #1): el botón ya está en gris mientras se vuelve a preguntar; esto cubre el envío con Enter.
     if (revisandoAccesoDeInventario) return
-    const sesionDelEnvio = sesion.current
-    const foto = data.imageUrl?.trim() || null
+    const fotoDe = (d: Step1FormData) => d.imageUrl?.trim() || null
+    const foto = fotoDe(data)
 
     // Extract modifier group IDs from the form
     const modifierGroupIds = Array.isArray(data.modifierGroups) ? data.modifierGroups.map(m => m.value) : []
@@ -1192,85 +1042,61 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
     // Create product data without imageUrl field initially
     const needsCategory = effectiveProductType ? !NO_CATEGORY_TYPES.includes(effectiveProductType as ProductType) : true
     const needsModifiers = effectiveProductType ? !NO_MODIFIER_GROUP_TYPES.includes(effectiveProductType as ProductType) : true
-    const trimmedSku = data.sku?.trim()
-    const trimmedGtin = data.gtin?.trim()
-    // Marca (hz:5fad4f26:D18): al crear, sólo si trae; al editar, sólo si la persona la tocó en esta apertura y quedó distinta de la que
-    // se cargó al abrir (`null` = quitarla; Codex D18 #6). Sin marcas, el envío es el de siempre.
-    const marca = limpiarMarca(data.brand)
-    const mandarMarca = mode === 'edit' ? marcaTocada.current && marca !== marcaCargada.current : marca !== null
-    let productData: any = {
-      name: data.name,
-      description: data.description,
-      price: data.price,
-      // Venta por peso: flag + unidad KILOGRAM (el backend también la fuerza).
-      soldByWeight: data.soldByWeight === true,
-      ...(data.soldByWeight === true ? { unit: 'KILOGRAM' } : {}),
-      ...(needsCategory && data.categoryId ? { categoryId: data.categoryId } : {}),
-      ...(needsModifiers ? { modifierGroupIds } : {}),
-      ...(effectiveProductType === 'APPOINTMENTS_SERVICE' && data.duration != null ? { duration: data.duration } : {}),
-      ...(effectiveProductType === 'CLASS' && data.maxParticipants != null ? { maxParticipants: data.maxParticipants } : {}),
-      // Only include SKU/GTIN if user actually entered something — backend
-      // auto-generates SKU when omitted/empty.
-      ...(trimmedSku ? { sku: trimmedSku } : {}),
-      ...(trimmedGtin ? { gtin: trimmedGtin } : {}),
-      ...(mandarMarca ? { brand: marca } : {}),
-      // SAT fiscal codes (CFDI). Only sent for CFDI venues; null clears so the
-      // product falls back to its category's keys.
-      ...(hasCfdi
-        ? {
-            satProductKey: data.satProductKey || null,
-            satUnitKey: data.satUnitKey || null,
-          }
-        : {}),
-      // IVA por producto (6b): UNA sola vez, aquí — lo llevan las dos ediciones (sin inventario y con inventario/`updateProductFirst`);
-      // el PUT de inventario no. Sólo si cambió; en el alta no (el producto nace al 16 %).
-      ...(mode === 'edit' && iva && iva !== existingProduct?.ivaTratamiento ? { ivaTratamiento: iva } : {}),
-      // Print-station override. null clears it so the product falls back to
-      // its category's station. Always sent (unlike SKU/CFDI) since undefined
-      // vs null both mean "no override" here — sending null is harmless.
-      ...(data.printStationId !== undefined ? { printStationId: data.printStationId } : {}),
+    const comoViaja = (d: Step1FormData): Record<string, unknown> => {
+      const trimmedSku = d.sku?.trim()
+      const trimmedGtin = d.gtin?.trim()
+      const marca = limpiarMarca(d.brand)
+      return {
+        name: d.name,
+        description: d.description,
+        price: d.price,
+        // Venta por peso: flag + unidad KILOGRAM (el backend también la fuerza).
+        soldByWeight: d.soldByWeight === true,
+        ...(d.soldByWeight === true ? { unit: 'KILOGRAM' } : {}),
+        ...(needsCategory && d.categoryId ? { categoryId: d.categoryId } : {}),
+        ...(needsModifiers ? { modifierGroupIds: Array.isArray(d.modifierGroups) ? d.modifierGroups.map(m => m.value) : [] } : {}),
+        ...(effectiveProductType === 'APPOINTMENTS_SERVICE' && d.duration != null ? { duration: d.duration } : {}),
+        ...(effectiveProductType === 'CLASS' && d.maxParticipants != null ? { maxParticipants: d.maxParticipants } : {}),
+        // Only include SKU/GTIN if user actually entered something — backend auto-generates SKU when omitted/empty.
+        // Al editar, vaciar el código de barras lo quita; el SKU vacío no pasa del formulario: un producto siempre lleva uno.
+        ...(mode === 'edit' ? { sku: trimmedSku ?? '', gtin: trimmedGtin || null } : {}),
+        ...(trimmedSku ? { sku: trimmedSku } : {}),
+        ...(trimmedGtin ? { gtin: trimmedGtin } : {}),
+        // Marca (hz:5fad4f26:D18) y foto: al crear, sólo si trae; al editar, `null` = quitarla.
+        ...(mode === 'edit' || marca !== null ? { brand: marca } : {}),
+        ...(mode === 'edit' || fotoDe(d) !== null ? { imageUrl: fotoDe(d) } : {}),
+        // SAT fiscal codes (CFDI). Only sent for CFDI venues; null clears so the
+        // product falls back to its category's keys.
+        ...(hasCfdi ? { satProductKey: d.satProductKey || null, satUnitKey: d.satUnitKey || null } : {}),
+        // Print-station override. null clears it so the product falls back to its category's station.
+        ...(d.printStationId !== undefined ? { printStationId: d.printStationId } : {}),
+      }
     }
-
-    // Sólo si cambió (`null` = quitarla): reenviar la de antes desharía la que otro le puso con esta ventana abierta.
-    if (foto !== fotoCargada.current) productData.imageUrl = foto
+    let productData: any = comoViaja(data)
+    if (mode === 'edit') {
+      if (!cargado.current) return // todavía no llega el producto: no hay contra qué comparar
+      const antes = comoViaja(cargado.current)
+      for (const campo of Object.keys(productData))
+        if (JSON.stringify(productData[campo]) === JSON.stringify(antes[campo])) delete productData[campo]
+      // IVA por producto (6b): sólo si cambió; en el alta no (el producto nace al 16 %).
+      if (iva && iva !== ivaActual) productData.ivaTratamiento = iva
+      // El precio es de una forma de venta: si esta persona la cambió, viaja el que vio con ella. Y siempre, cómo se vendía al abrir: si otra
+      // persona ya lo pasó a kilo, el SERVIDOR no guarda encima el precio de la pieza.
+      if ('soldByWeight' in productData) productData.price = data.price
+      if ('price' in productData) productData.expectedSoldByWeight = cargado.current.soldByWeight === true
+    }
     if (esVariante) productData = sinCamposDelPadre(productData)
 
-    // Un solo PUT a la vez, también con doble clic. El candado es de ESTA apertura: una anterior que termina no suelta el de la actual.
-    const esteGuardado = ++contadorDeGuardados
-    const guardarProducto = async (cuerpo: object) => {
-      enviando.current = true
-      setGuardandoProducto(true)
-      if (productId) {
-        ultimoGuardado.set(productId, esteGuardado)
-        setCadenas(actuales => ({ ...actuales, [sesionDelEnvio]: productId }))
-      }
-      // Mientras no conteste no se sabe cuál foto quedó: si falla, el siguiente guardado manda la que se ve.
-      if ('imageUrl' in cuerpo) fotoCargada.current = undefined
-      try {
-        const respuesta = await api.put(`/api/v1/dashboard/venues/${venueId}/products/${productId}`, cuerpo)
-        // La marca que acaba de guardarse es la nueva base de esta apertura (Codex D18 r2): si el paso siguiente falla y la persona
-        // regresa a la marca de antes, ese segundo guardado sí la manda.
-        if (sesionDelEnvio === sesion.current && 'brand' in cuerpo) {
-          marcaCargada.current = (cuerpo as { brand: string | null }).brand
-        }
-        if (sesionDelEnvio === sesion.current && 'imageUrl' in cuerpo) {
-          fotoCargada.current = (cuerpo as { imageUrl: string | null }).imageUrl
-        }
-        return respuesta
-      } finally {
-        if (sesionDelEnvio === sesion.current) {
-          enviando.current = false
-          setGuardandoProducto(false)
-        }
-      }
-    }
-
-    // La ventana se cerró con el guardado en camino y el producto no se guardó: nada más lo diría.
-    const avisarProductoSinGuardar = (error: any) => {
-      toast({
-        title: t('wizard.productNotSavedAfterClose', { name: data.name }),
-        description: error.response?.data?.message || t('wizard.error'),
-        variant: 'destructive',
+    const enviarEdicion = (product: Record<string, unknown>, inventory?: Edicion['inventory']) => {
+      if (avisos.sinInternet()) return
+      enviando.current = true // también para el doble clic del mismo instante
+      guardarEdicion.mutate({
+        venueId: venueId!,
+        productId: productId!,
+        nombre: data.name,
+        product,
+        inventory,
+        expectedRecipe: recetaLeida.current?.vista ?? null,
       })
     }
 
@@ -1288,58 +1114,14 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
     // If not using inventory, complete the wizard
     if (!inventoryData.useInventory) {
       if (mode === 'edit') {
-        // In edit mode, update product and disable inventory tracking
-        if (!productId) {
-          toast({
-            title: tCommon('error'),
-            description: 'Missing product ID',
-            variant: 'destructive',
-          })
-          return
-        }
-
-        // Call API to update product and disable inventory tracking
-        guardarProducto({
+        enviarEdicion({
           ...productData,
           // Sin poder leer su inventario no se sabe si lo lleva: mandar `false` lo apagaría sin haberlo visto.
-          ...(esSinPermiso(progresoQuery.error) || esSinPermiso(recetaQuery.error) ? {} : { trackInventory: false }),
+          // Si no lo llevaba al abrir, tampoco: otra persona pudo prenderlo mientras tanto.
+          ...(esSinPermiso(progresoQuery.error) || esSinPermiso(recetaQuery.error) || (!llevabaInventario.current && metodoLeido.current === null)
+            ? {}
+            : { trackInventory: false, ...(metodoVisto() === undefined ? {} : { expectedInventoryMethod: metodoVisto() }) }),
         })
-          .then(() => {
-            queryClient.invalidateQueries({ queryKey: ['products', venueId] })
-            queryClient.invalidateQueries({ queryKey: ['product', venueId, productId] })
-            queryClient.invalidateQueries({ queryKey: ['product-detail', venueId, productId] })
-            queryClient.invalidateQueries({ queryKey: ['product-wizard-progress', venueId, productId] })
-            queryClient.invalidateQueries({ queryKey: IVA_QUERY_KEY(venueId) })
-
-            if (sesionDelEnvio !== sesion.current) return
-
-            // Es una edición: el texto de la ficha («Producto guardado»), no el del alta («Producto creado»).
-            toast({
-              title: tMenu('products.detail.toasts.saved'),
-              description: tMenu('products.detail.toasts.savedDesc'),
-              variant: 'default',
-            })
-
-            resetWizard()
-            onOpenChange(false)
-
-            if (onSuccess && productId) {
-              onSuccess(productId)
-            }
-          })
-          .finally(() => terminarCadena(sesionDelEnvio))
-          .catch((error: any) => {
-            if (sesionDelEnvio !== sesion.current) return avisarProductoSinGuardar(error)
-            inventarioEnDuda.current = true // el apagado pudo aplicarse aunque contestara error
-            const bloqueos = bloqueosDelError(error)
-            setBloqueosIva(bloqueos)
-            toast({
-              title: tCommon('error'),
-              // Con bloqueos del IVA, el toast manda a la lista de junto al selector (el texto del servidor termina en «…esto:» sin la lista).
-              description: bloqueos ? tMenu('iva.bloqueos.toast') : error.response?.data?.message || 'Failed to update product',
-              variant: bloqueos || esperaDelIva(error) ? 'default' : 'destructive', // bloqueos y esperas del IVA: nunca en rojo
-            })
-          })
         return
       }
 
@@ -1354,10 +1136,9 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
 
     // Using inventory - submit with inventory configuration directly
     const inventoryMethod = inventoryData.inventoryMethod
-    // hz:fadcb147:D29: si cambió la forma de venta, el costo confirmado viaja en el PRIMER guardado (sin él, el SERVIDOR vacía el
-    // viejo): ni se omite por ser el mismo número ni queda un momento sin costo entre esta petición y la del inventario.
+    // hz:fadcb147:D29: si cambió la forma de venta, viaja el costo confirmado aunque sea el mismo número: sin él, el SERVIDOR vacía el viejo.
     const costoConfirmado = Number(step3SimpleForm.getValues().costPerUnit)
-    if (mode === 'edit' && inventoryMethod === 'QUANTITY' && costoConfirmado > 0 && !!data.soldByWeight !== !!existingProduct?.soldByWeight)
+    if (mode === 'edit' && inventoryMethod === 'QUANTITY' && costoConfirmado > 0 && 'soldByWeight' in productData)
       productData.cost = costoConfirmado
 
     if (mode === 'edit') {
@@ -1371,28 +1152,8 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
         return
       }
 
-      // First update product data
-      // Contesta la versión (`updatedAt`) que dejó el PUT: el paso siguiente la manda para que el SERVIDOR note un cambio ajeno en medio.
-      const updateProductFirst = async (): Promise<string | undefined> => {
-        if (productId) {
-          try {
-            return (await guardarProducto(productData))?.data?.data?.updatedAt
-          } catch (error: any) {
-            if (sesionDelEnvio !== sesion.current) {
-              avisarProductoSinGuardar(error)
-              throw error
-            }
-            const bloqueos = bloqueosDelError(error)
-            setBloqueosIva(bloqueos)
-            toast({
-              title: tCommon('error'),
-              description: bloqueos ? tMenu('iva.bloqueos.toast') : error.response?.data?.message || 'Failed to update product',
-              variant: bloqueos || esperaDelIva(error) ? 'default' : 'destructive',
-            })
-            throw error
-          }
-        }
-      }
+      // Lo que toca el inventario viaja con el método que se vio; si otra persona ya lo cambió, el SERVIDOR contesta 409 y no toca nada.
+      const conLoQueSeVio = { expectedInventoryMethod: metodoVisto() ?? null }
 
       if (inventoryMethod === 'QUANTITY') {
         const simpleStockData = step3SimpleForm.getValues()
@@ -1400,12 +1161,13 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
         // iniciales del formulario, y bajar el mínimo guardado de 3 al 10 inicial no contaría como cambio).
         const igual = (a?: number, b?: number) => a === b || (!Number.isFinite(a) && !Number.isFinite(b))
         const leido = inventarioLeido.current
-        const existenciasTocadas = existenciasEscritas.current || !igual(simpleStockData.initialStock, leido?.initialStock)
-        const inventarioTocado =
-          !leido || existenciasTocadas || !igual(simpleStockData.costPerUnit, leido.costPerUnit) || !igual(simpleStockData.reorderPoint, leido.reorderPoint)
+        const siguePorCantidad = metodoLeido.current === 'QUANTITY'
+        const tocado = (campo: 'initialStock' | 'reorderPoint' | 'costPerUnit') =>
+          !leido || !igual(simpleStockData[campo], leido[campo])
+        const inventarioTocado = tocado('initialStock') || tocado('reorderPoint') || tocado('costPerUnit')
         // Con el seguimiento apagado (la app móvil lo deja así) guardar lo prende, salvo que falte el costo que el SERVIDOR exige para eso.
         // `inventarioLeido` sólo existe si al abrir era por cantidad: otro aparato pudo cambiar el método y la lectura refrescarse; sin tocar nada no se le regresa.
-        const soloProducto = !inventarioTocado && !inventarioEnDuda.current && (existingProduct?.trackInventory !== false || !(simpleStockData.costPerUnit > 0))
+        const soloProducto = !inventarioTocado && siguePorCantidad && (!seguimientoApagado.current || !(simpleStockData.costPerUnit > 0))
         // Existencias en blanco: se piden en el formulario, no viaja un `null` que el SERVIDOR contestaba en inglés. Si ya estaban en
         // blanco al abrir (sin saldo leído), no es un cambio y el saldo queda como esté.
         if (!soloProducto && !Number.isFinite(simpleStockData.initialStock) && (!leido || Number.isFinite(leido.initialStock))) {
@@ -1424,51 +1186,27 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
         }
         // Sin tocar la sección, sólo se guarda el producto: el SERVIDOR escribe las existencias como número absoluto, y reenviar las
         // que se leyeron al abrir desharía lo vendido desde entonces (D7).
-        if (soloProducto) {
-          updateProductFirst()
-            .then(() => {
-              queryClient.invalidateQueries({ queryKey: ['product', venueId, productId] })
-              queryClient.invalidateQueries({ queryKey: ['product-detail', venueId, productId] })
-              if (sesionDelEnvio !== sesion.current) return
-              toast({
-                title: tMenu('products.detail.toasts.saved'),
-                description: tMenu('products.detail.toasts.savedDesc'),
-                variant: 'default',
-              })
-              handleWizardComplete(sesionDelEnvio, venueId, productId)
-            })
-            .catch(() => {
-              // Error already handled in updateProductFirst
-            })
-            .finally(() => terminarCadena(sesionDelEnvio))
-          return
-        }
-        existenciasEscritas.current = existenciasTocadas
-        const { initialStock, ...sinExistencias } = simpleStockData
-        updateProductFirst()
-          .then(version => {
-            // Aunque la ventana ya se haya cerrado: lo capturado termina de enviarse (D9). Los avisos y el cierre ya distinguen la apertura.
-            configureInventoryMutation.mutate({
-              venueId,
-              productId: productId || createdProductId,
-              sesion: sesionDelEnvio,
-              nombre: data.name,
-              guardado: esteGuardado,
-              version,
-              configuration: {
-                inventoryMethod: 'QUANTITY',
-                // Tocó mínimo o costo, no las existencias: no viajan, y el SERVIDOR conserva las de ese momento (con lo vendido).
-                simpleStock: existenciasTocadas || !leido ? { ...sinExistencias, initialStock } : sinExistencias,
-              },
-            })
-          })
-          .catch(() => {
-            // Error already handled in updateProductFirst; la mutación no arrancó, la cadena termina aquí
-            terminarCadena(sesionDelEnvio)
-          })
+        if (soloProducto) return enviarEdicion(productData)
+        // Pasar de receta a cantidad borra la receta que se enseñó: se pregunta antes.
+        if (metodoVisto() === 'RECIPE' && recetaLeida.current?.vista && !quitarReceta) return setPorQuitarReceta(data)
+        // Sólo viaja lo que se tocó; el SERVIDOR deja lo demás como esté en ese momento (lo vendido, el mínimo o el costo que otro cambió).
+        // Si al abrir no llevaba existencias, el mínimo y el costo que se ven van completos.
+        const nuevo = !Number.isFinite(leido?.initialStock)
+        const existencias: Edicion['inventory'] = { method: 'QUANTITY' }
+        if (tocado('initialStock')) existencias.initialStock = simpleStockData.initialStock
+        if (nuevo || tocado('reorderPoint')) existencias.reorderPoint = simpleStockData.reorderPoint
+        if (nuevo || tocado('costPerUnit')) productData.cost = simpleStockData.costPerUnit
+        // Las existencias, el mínimo y el costo también son por pieza o por kilo.
+        productData.expectedSoldByWeight = cargado.current?.soldByWeight === true
+        enviarEdicion({ ...productData, ...conLoQueSeVio }, existencias)
         return
       } else if (inventoryMethod === 'RECIPE') {
         const recipeData = step3RecipeForm.getValues()
+
+        // «Con receta» pero sin receta, y no se empezó a armar una: eso no frena guardar lo demás.
+        const { ingredients, portionYield, prepTime, cookTime, notes } = recipeData
+        const sinArmar = !ingredients?.length && (portionYield ?? 1) === 1 && !prepTime && !cookTime && !notes
+        if (metodoVisto() === 'RECIPE' && recetaLeida.current?.vista === null && sinArmar) return enviarEdicion(productData)
 
         // Validate that at least one ingredient is added
         if (!recipeData.ingredients || recipeData.ingredients.length === 0) {
@@ -1501,24 +1239,16 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
           return
         }
 
-        const cleanedRecipe = cleanRecipeDataForBackend(recipeData)
-
-        updateProductFirst()
-          .then(version => {
-            configureInventoryMutation.mutate({
-              venueId,
-              productId: productId || createdProductId,
-              sesion: sesionDelEnvio,
-              nombre: data.name,
-              guardado: esteGuardado,
-              version,
-              configuration: { inventoryMethod: 'RECIPE', recipe: cleanedRecipe },
-            })
-          })
-          .catch(() => {
-            // Error already handled in updateProductFirst; la mutación no arrancó, la cadena termina aquí
-            terminarCadena(sesionDelEnvio)
-          })
+        // De la receta también viaja sólo lo que cambió: reenviar los ingredientes que se leyeron al abrir quitaría los que otro agregó. Si
+        // no se leyó ninguna, va completa. Con el seguimiento apagado, guardar lo prende, como siempre.
+        const antes = recetaLeida.current?.campos
+        const recipe: Partial<RecetaComoViaja> = Object.fromEntries(
+          Object.entries(recetaComoViaja(cleanRecipeDataForBackend(recipeData))).filter(
+            ([campo, valor]) => !antes || JSON.stringify(valor) !== JSON.stringify(antes[campo as keyof RecetaComoViaja]),
+          ),
+        )
+        if (metodoVisto() === 'RECIPE' && Object.keys(recipe).length === 0) return enviarEdicion(productData)
+        enviarEdicion({ ...productData, ...conLoQueSeVio }, { method: 'RECIPE', recipe })
         return
       }
       return
@@ -1602,7 +1332,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
   // IVA por producto (6b): un estado que no dice `encendido: true` (apagado, cargando o con error) nunca se salta el aviso del
   // primer encendido — «Guardar» lo abre y sólo «Continuar» deja seguir.
   const estadoIva = useEstadoIva(mode === 'edit' && open ? venueId : null)
-  const ivaCambio = mode === 'edit' && iva !== undefined && iva !== existingProduct?.ivaTratamiento
+  const ivaCambio = mode === 'edit' && iva !== undefined && iva !== ivaActual
   const pideAvisoIva = ivaCambio && iva !== 'IVA_16' && estadoIva.data?.encendido !== true
   const scrollToCategoryError = () => requestAnimationFrame(() => {
     // Enfocarlo abriría las sugerencias encima del mensaje de error.
@@ -1622,9 +1352,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
     handleStep1Submit(data)
   }
 
-  // `guardandoProducto` ya cubre lo de esta apertura. Un envío tardío de otra apertura sólo frena «Guardar» de quien abrió ese mismo
-  // producto (`releyendoTrasAnterior`, con su aviso); «Cancelar» sí cierra: cerrar no cruza escrituras.
-  const isLoading = guardandoProducto || createProductWithInventoryMutation.isPending || crearFamilia.isPending
+  const isLoading = guardarEdicion.isPending || createProductWithInventoryMutation.isPending || crearFamilia.isPending
 
   // True while edit-mode wizard is fetching the product to prefill the form.
   // During this window we render a skeleton and lock the action buttons so the
@@ -1633,19 +1361,22 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
   // nombre y el precio se siguen pudiendo editar.
   const lecturasDeEdicion =
     mode === 'edit' && open && !!productId ? [productoQuery, ...[progresoQuery, recetaQuery].filter(q => !esSinPermiso(q.error))] : []
-  // Con la receta sin leer no se arma otra: agregar un ingrediente impide que la real se cargue, y guardar reemplaza sus líneas.
-  const recetaSinLeer = mode === 'edit' && !!productId && recetaQuery.data === undefined
   // Sin internet `isLoading` es false: sin esto salía el formulario vacío con «Guardar» activo, que guarda encima de lo real.
   const lecturaSinLlegar = lecturasDeEdicion.find(q => q.data === undefined && falloDeCarga(q))
+  const faltaLeer = lecturasDeEdicion.some(q => q.data === undefined)
   const isInitialLoadingEdit =
-    mode === 'edit' && open && !!productId && ((!lecturaSinLlegar && (isLoadingProduct || isLoadingExistingData)) || releyendoTrasAnterior)
+    mode === 'edit' &&
+    open &&
+    !!productId &&
+    !lecturaSinLlegar &&
+    (isLoadingProduct || isLoadingExistingData)
 
   // En el alta, Cancelar, la X y Esc preguntan antes de tirar lo capturado (guardar con éxito cierra por handleWizardComplete, sin
   // preguntar). Cuenta un campo que el usuario tocó (`dirtyFields`), no `isDirty`: éste compara contra los valores iniciales y sale
   // `true` sin tocar nada (QA en navegador, 19-oct). En variantes cuenta lo escrito, no el identificador interno de cada opción
   // (agregar y quitar opciones vacías no es captura), y también un valor en las fichas que aún no es ficha (`data-por-confirmar`).
-  // Mientras se guarda cierra directo, sin «descartar»: el guardado sigue hasta el final, inventario incluido, y avisa si falla (D9); sin
-  // red no se queda sin salida (Codex r2).
+  // Mientras se guarda un alta cierra directo, sin «descartar»: sigue hasta el final y avisa si falla (D9); sin red no se queda sin salida
+  // (Codex r2). Una edición no se cierra mientras guarda (`NoCerrarMientras`).
   const tocado = (f: { formState: { dirtyFields: object } }) => Object.keys(f.formState.dirtyFields).length > 0
   const hayCaptura =
     mode === 'create' &&
@@ -1677,7 +1408,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
           className="min-h-11 px-2 sm:px-4"
           variant="outline"
           onClick={pedirCerrar}
-          disabled={isLoading || (isInitialLoadingEdit && !releyendoTrasAnterior)}
+          disabled={isLoading || isInitialLoadingEdit}
         >
           {tCommon('cancel')}
         </Button>
@@ -1688,14 +1419,13 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
           className="min-h-11 px-2 sm:px-4"
           disabled={
             isLoading ||
-            releyendoTrasAnterior ||
             revisandoAccesoDeInventario ||
-            lecturasDeEdicion.some(q => q.data === undefined) ||
+            faltaLeer ||
             uploading ||
             (!!imageForCrop && !esVariante)
           }
         >
-          {(isLoading || isInitialLoadingEdit || revisandoAccesoDeInventario) && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+          {(isLoading || (faltaLeer && !lecturaSinLlegar) || revisandoAccesoDeInventario) && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
           {mode === 'edit' ? tCommon('save') : t('wizard.finish')}
           <Check className="ml-2 h-4 w-4" />
         </Button>
@@ -1714,6 +1444,8 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
     })
   }
   // Existencias en blanco: el aviso va junto al campo (la validación del navegador no corre fuera del formulario principal).
+  // Se puede vender de más: un saldo en negativo que nadie tocó no frena guardar lo demás. Escribir otro negativo lo rechaza el SERVIDOR.
+  const existenciasMinimas = Math.min(0, inventarioLeido.current?.initialStock || 0)
   const pedirExistencias = () => {
     step3SimpleForm.setError('initialStock', { type: 'required', message: t('wizard.step3.initialStockRequired') })
     revealSection('inventory', section => section.querySelector<HTMLElement>('#initialStock'))
@@ -1722,15 +1454,14 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
   // guardado ya no vale y se vacía; el guardado ya exige un costo cuando la sección cambió. Volver a la forma guardada lo regresa.
   const cambiarVentaPorPeso = (checked: boolean) => {
     step1Form.setValue('soldByWeight', checked, { shouldDirty: true })
-    const costoLeido = inventarioLeido.current?.costPerUnit ?? 0
-    if (mode !== 'edit' || !(costoLeido > 0)) return
-    const vuelve = checked === !!existingProduct?.soldByWeight
-    step3SimpleForm.setValue('costPerUnit', (vuelve ? costoLeido : undefined) as number)
+    if (mode !== 'edit') return
+    const vuelve = checked === !!cargado.current?.soldByWeight
+    step3SimpleForm.setValue('costPerUnit', (vuelve ? inventarioLeido.current?.costPerUnit : undefined) as number)
   }
   const costoPorConfirmar =
     mode === 'edit' &&
     (inventarioLeido.current?.costPerUnit ?? 0) > 0 &&
-    !!step1Form.watch('soldByWeight') !== !!existingProduct?.soldByWeight &&
+    !!step1Form.watch('soldByWeight') !== !!cargado.current?.soldByWeight &&
     !(Number(step3SimpleForm.watch('costPerUnit')) > 0)
   const openOptional = (opener: OptionalOpener) => {
     const id = opener === 'recipe' ? 'inventory' : opener
@@ -1918,7 +1649,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                           {mode === 'edit' && (
                             <SelectorIva
                               venueId={venueId}
-                              actual={existingProduct?.ivaTratamiento}
+                              actual={ivaActual}
                               ajusteDeliveryAlgunaVez={existingProduct?.ajusteDeliveryAlgunaVez}
                               value={iva}
                               onChange={v => {
@@ -2323,14 +2054,14 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                                     id="initialStock"
                                     type="number"
                                     step="any"
-                                    min="0"
+                                    min={existenciasMinimas}
                                     placeholder="0"
                                     className="h-12 scroll-mt-24 text-base"
                                     {...step3SimpleForm.register('initialStock', {
                                       required: t('wizard.step3.initialStockRequired'),
                                       valueAsNumber: true,
                                       onChange: () => step3SimpleForm.clearErrors('initialStock'),
-                                      min: { value: 0, message: t('wizard.step3.initialStockMinimum') },
+                                      min: { value: existenciasMinimas, message: t('wizard.step3.initialStockMinimum') },
                                     })}
                                   />
                                   {step3SimpleForm.formState.errors.initialStock && (
@@ -2467,6 +2198,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                                     placeholder="1"
                                     className="h-12 scroll-mt-24 text-base"
                                     {...step3RecipeForm.register('portionYield', { required: true, valueAsNumber: true, min: 1 })}
+                                    disabled={recetaSinLeer} // lo escrito antes de que llegue la receta se perdería al llegar
                                   />
                                   <p className="text-xs text-muted-foreground">{t('recipes.portionYieldHelp.description')}</p>
                                 </div>
@@ -2484,7 +2216,17 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                                       <ChevronDown className={cn('h-4 w-4 transition-transform', advancedRecipeOpen && 'rotate-180')} />
                                     </Button>
                                   </CollapsibleTrigger>
-                                  <CollapsibleContent className="space-y-4 pt-2">
+                                  {/* Plegada sigue en el formulario: si no, el navegador dejaba de revisar los minutos y unos negativos borraban los
+                                      que tenía. Con uno mal escrito se abre sola y lo señala. */}
+                                  <CollapsibleContent
+                                    forceMount
+                                    className="space-y-4 pt-2 data-[state=closed]:hidden"
+                                    onInvalidCapture={({ target }) => {
+                                      if (advancedRecipeOpen) return
+                                      setAdvancedRecipeOpen(true)
+                                      requestAnimationFrame(() => (target as HTMLInputElement).reportValidity())
+                                    }}
+                                  >
                                     {/* Prep Time & Cook Time */}
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                       <div className="space-y-2">
@@ -2497,6 +2239,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                                           placeholder="0"
                                           className="h-12 scroll-mt-24 text-base"
                                           {...step3RecipeForm.register('prepTime', { valueAsNumber: true })}
+                                          disabled={recetaSinLeer}
                                         />
                                         <p className="text-xs text-muted-foreground">
                                           {t('recipes.prepTimeHelp', { defaultValue: 'Tiempo de preparación en minutos' })}
@@ -2513,6 +2256,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                                           placeholder="0"
                                           className="h-12 scroll-mt-24 text-base"
                                           {...step3RecipeForm.register('cookTime', { valueAsNumber: true })}
+                                          disabled={recetaSinLeer}
                                         />
                                         <p className="text-xs text-muted-foreground">
                                           {t('recipes.cookTimeHelp', { defaultValue: 'Tiempo de cocción en minutos' })}
@@ -2527,6 +2271,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                                         id="notes"
                                         rows={2}
                                         {...step3RecipeForm.register('notes')}
+                                        disabled={recetaSinLeer}
                                         placeholder={t('wizard.step3.notesPlaceholder')}
                                         className="resize-none"
                                       />
@@ -2591,25 +2336,32 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                                               className="flex items-center gap-3 p-3 rounded-lg border border-border bg-card hover:bg-accent/50 transition-colors"
                                             >
                                               <div className="flex items-center justify-center w-10 h-10 rounded-lg bg-primary/10 border border-border">
-                                                <Package className="h-5 w-5 text-primary" />
+                                                {ingredient.isVariable ? (
+                                                  <RefreshCw className="h-5 w-5 text-amber-500" />
+                                                ) : (
+                                                  <Package className="h-5 w-5 text-primary" />
+                                                )}
                                               </div>
 
                                               <div className="flex-1">
-                                                <p className="text-sm font-medium text-foreground">
-                                                  {ingredientName}
-                                                  {ingredient.isOptional && (
-                                                    <span className="ml-2 text-xs text-muted-foreground">
-                                                      ({t('recipes.ingredients.optional')})
-                                                    </span>
-                                                  )}
-                                                </p>
+                                                <div className="flex flex-wrap items-center gap-x-2">
+                                                  <p className="text-sm font-medium text-foreground">
+                                                    {ingredientName}
+                                                    {ingredient.isOptional && (
+                                                      <span className="ml-2 text-xs text-muted-foreground">
+                                                        ({t('recipes.ingredients.optional')})
+                                                      </span>
+                                                    )}
+                                                  </p>
+                                                  {ingredient.isVariable && <InsigniaVariable grupo={ingredient.linkedModifierGroupName} />}
+                                                </div>
                                                 <p className="text-xs text-muted-foreground">
-                                                  {Number(ingredient.quantity).toFixed(2)} {getShortLabel(ingredient.unit)}
+                                                  {existencia(Number(ingredient.quantity))} {getShortLabel(ingredient.unit)}
                                                   {rawMaterial && (
                                                     <>
                                                       {ingredient.unit !== rawMaterial.unit && (
                                                         <span className="ml-1 text-muted-foreground/70">
-                                                          (= {enUnidadDelInsumo(Number(ingredient.quantity), ingredient.unit, rawMaterial.unit).toFixed(2)}{' '}
+                                                          (= {existencia(enUnidadDelInsumo(Number(ingredient.quantity), ingredient.unit, rawMaterial.unit))}{' '}
                                                           {getShortLabel(rawMaterial.unit)})
                                                         </span>
                                                       )}
@@ -2627,6 +2379,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                                                 type="button"
                                                 variant="ghost"
                                                 size="sm"
+                                                aria-label={tCommon('delete')}
                                                 onClick={() => {
                                                   const current = step3RecipeForm.getValues('ingredients')
                                                   step3RecipeForm.setValue(
@@ -2675,17 +2428,25 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                     </section>
                   )}
 </>,
-    codes: <>                          {/* SKU + GTIN — both optional. SKU auto-generated if empty. */}
+    codes: <>                          {/* SKU + GTIN. Al crear, el SKU vacío se genera solo; al editar es obligatorio, como en la página del producto. */}
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4" data-tour="product-wizard-codes">
                             <div data-tour="product-wizard-sku">
-                              <FieldLabel htmlFor="sku" label="SKU" tooltip={t('wizard.step1.skuTooltip')} />
+                              <FieldLabel
+                                htmlFor="sku"
+                                label="SKU"
+                                tooltip={t(mode === 'edit' ? 'wizard.step1.skuTooltipEdit' : 'wizard.step1.skuTooltip')}
+                              />
                               <Input
                                 id="sku"
-                                {...step1Form.register('sku')}
-                                placeholder={t('wizard.step1.skuPlaceholder')}
+                                aria-invalid={!!step1Form.formState.errors.sku}
+                                {...step1Form.register('sku', { validate: v => !cargado.current?.sku || !!v?.trim() })}
+                                placeholder={t(mode === 'edit' ? 'wizard.step1.skuPlaceholderEdit' : 'wizard.step1.skuPlaceholder')}
                                 className="h-12 scroll-mt-24 text-base"
                                 autoComplete="off"
                               />
+                              {step1Form.formState.errors.sku && (
+                                <p className="text-xs text-destructive mt-1">{t('wizard.step1.skuRequired')}</p>
+                              )}
                             </div>
                             <div data-tour="product-wizard-gtin">
                               <FieldLabel
@@ -2925,7 +2686,11 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
         contentClassName="bg-muted/30"
         titleClassName="max-sm:sr-only pointer-events-none left-20 right-[13.5rem] translate-x-0 min-w-0 text-left sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:max-w-[calc(100%-28rem)] sm:text-center [&>*]:truncate"
       >
-        <NoCerrarMientras guarda={guardandoProducto || (isLoading && sesionGuardando.current === sesion.current)} sePuedeSalir />
+        {/* Una edición no se cierra mientras guarda; un alta sí se puede dejar, pero sus campos se quedan quietos. */}
+        <NoCerrarMientras
+          guarda={guardarEdicion.isPending || (isLoading && sesionGuardando.current === sesion.current)}
+          sePuedeSalir={!guardarEdicion.isPending}
+        />
         <div className="mx-auto max-w-5xl min-w-0 p-3 sm:p-6 space-y-4 sm:space-y-6">
           {!lecturaSinLlegar && <AvisoDeCarga query={lecturasDeEdicion.find(q => falloDeCarga(q)) ?? null} hayDatos deUnRegistro />}
           {lecturaSinLlegar ? (
@@ -2933,12 +2698,6 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
           ) : isInitialLoadingEdit ? (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6" aria-busy="true" aria-live="polite">
               <div className="lg:col-span-8 space-y-6">
-                {releyendoTrasAnterior && (
-                  <Alert role="status">
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    <AlertDescription>{t('wizard.savingPrevious')}</AlertDescription>
-                  </Alert>
-                )}
                 <section className="bg-card rounded-2xl border border-border/50 p-4">
                   <div className="flex items-center gap-3">
                     <Skeleton className="h-10 w-10 rounded-xl" />
@@ -3016,7 +2775,10 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                   />
                 </div>
               )}
-              <div className="min-w-0 space-y-4 sm:space-y-6 [&_button:not([role=switch]):not([role=checkbox]):not([role=radio])]:min-h-11">
+              <fieldset
+                disabled={guardarEdicion.isPending}
+                className="min-w-0 space-y-4 sm:space-y-6 [&_button:not([role=switch]):not([role=checkbox]):not([role=radio])]:min-h-11"
+              >
                 {coreType}
                 <section data-tour="product-wizard-core" className="rounded-2xl border border-input bg-card p-4 sm:p-6">
                   <div className="grid min-w-0 grid-cols-1 gap-5 sm:grid-cols-2">
@@ -3029,10 +2791,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                         <MarcaDelProductoField
                           venueId={venueId}
                           value={step1Form.watch('brand')}
-                          onChange={m => {
-                            marcaTocada.current = true
-                            step1Form.setValue('brand', m, { shouldDirty: true })
-                          }}
+                          onChange={m => step1Form.setValue('brand', m, { shouldDirty: true })}
                           triggerClassName="h-12 max-w-none text-base"
                         />
                       )}
@@ -3049,7 +2808,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                   <h2 className="text-sm font-medium text-muted-foreground">{t('wizard.optional.more')}</h2>
                   {moreOptions.map(renderOptional)}
                 </div>}
-              </div>
+              </fieldset>
             </form>
           )}
         </div>
@@ -3092,26 +2851,19 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
         onCancelar={() => setPorConfirmarIva(null)}
       />
 
-      {/* Conversion Dialog */}
-      {conversionDirection && (
-        <SimpleConfirmDialog
-          open={conversionDialogOpen}
-          onOpenChange={setConversionDialogOpen}
-          title={t(`conversion.${conversionDirection}.title`)}
-          message={t(`conversion.${conversionDirection}.message`)}
-          confirmLabel={t(`conversion.${conversionDirection}.confirm`)}
-          cancelLabel={t(`conversion.${conversionDirection}.cancel`)}
-          onConfirm={() => {
-            if (pendingInventoryConfig) {
-              switchInventoryMethodMutation.mutate({
-                ...pendingInventoryConfig,
-                direction: conversionDirection,
-              })
-            }
-          }}
-          isLoading={switchInventoryMethodMutation.isPending}
-        />
-      )}
+      <SimpleConfirmDialog
+        open={porQuitarReceta !== null}
+        onOpenChange={abierto => !abierto && setPorQuitarReceta(null)}
+        title={t('conversion.toQuantity.title')}
+        message={t('conversion.toQuantity.message')}
+        confirmLabel={t('conversion.toQuantity.confirm')}
+        cancelLabel={t('conversion.toQuantity.cancel')}
+        variant="destructive"
+        onConfirm={() => {
+          if (porQuitarReceta) handleStep1Submit(porQuitarReceta, true)
+          setPorQuitarReceta(null)
+        }}
+      />
 
       {/* Add Ingredient Dialog - works in both create and edit modes */}
       <AddIngredientDialog
