@@ -22,7 +22,12 @@ vi.mock('@/api', () => ({ default: { get: m.get, put: m.put, post: vi.fn(), dele
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => m.venue }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: m.toast }) }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: m.t, i18n: { language: 'es' } }), Trans: () => null }))
-vi.mock('../AddIngredientDialog', () => ({ AddIngredientDialog: () => null }))
+vi.mock('../AddIngredientDialog', () => ({
+  AddIngredientDialog: ({ mode, onAddTempIngredient }: any) =>
+    mode === 'create' ? (
+      <button onClick={() => onAddTempIngredient({ rawMaterialId: 'rm1', quantity: 0.125, unit: 'KILOGRAM', isOptional: false })}>poner</button>
+    ) : null,
+}))
 
 const producto = { id: 'p1', name: 'Pastel', price: 100 }
 const receta = (cantidad: number) => ({
@@ -634,4 +639,12 @@ it('🔴 al volver a abrir espera lo de ahora, aunque nadie haya marcado lo reco
   mira.disconnect()
   expect([...vistas]).toEqual(['12'])
   expect(screen.getByText(/300\.00/)).toBeInTheDocument()
+})
+
+it('al crear una receta, el ingrediente sale en «kg» y con sus tres decimales (hz:e8fc64b1:D10)', async () => {
+  m.get.mockResolvedValue({ data: { data: [{ id: 'rm1', name: 'Harina', unit: 'KILOGRAM', costPerUnit: 30 }] } })
+  montar(<RecipeDialog open onOpenChange={() => undefined} mode="create" product={producto} />)
+  fireEvent.click(await screen.findByText('poner', { selector: 'button' }))
+  expect(await screen.findByText(/0\.125 kg/)).toBeInTheDocument()
+  expect(screen.queryByText(/KILOGRAM/)).toBeNull()
 })

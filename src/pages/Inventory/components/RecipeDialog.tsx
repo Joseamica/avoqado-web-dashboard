@@ -450,7 +450,7 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
                                       {line.isVariable && <InsigniaVariable grupo={line.linkedModifierGroupName} />}
                                     </div>
                                     <p className="text-xs text-muted-foreground">
-                                      {Number(line.quantity).toFixed(2)} {line.unit}
+                                      {existencia(Number(line.quantity))} {getShortLabel(line.unit)}
                                       {rawMaterial && (
                                         <>
                                           {' '}
