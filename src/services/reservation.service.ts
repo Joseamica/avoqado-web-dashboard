@@ -360,8 +360,11 @@ export const reservationService = {
     return response.data
   },
 
-  async getProductStaff(venueId: string, productId: string): Promise<ProductStaffResult> {
-    const response = await api.get(`/api/v1/dashboard/venues/${venueId}/reservations/products/${productId}/staff`, { timeout: 15_000 })
+  async getProductStaff(venueId: string, productId: string, signal?: AbortSignal): Promise<ProductStaffResult> {
+    const response = await api.get(`/api/v1/dashboard/venues/${venueId}/reservations/products/${productId}/staff`, {
+      timeout: 15_000,
+      signal,
+    })
     return response.data
   },
 

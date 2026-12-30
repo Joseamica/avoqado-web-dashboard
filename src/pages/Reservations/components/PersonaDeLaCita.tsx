@@ -139,7 +139,8 @@ function ElegirPersona({
     queries: servicios.map(id => ({
       // Con su propia llave: en Ajustes, «Profesionistas por servicio» lee lo mismo, y releerlo desde aquí le borraba lo que llevaba sin guardar.
       queryKey: ['reservation-product-staff', venueId, id, 'al-asignar'],
-      queryFn: () => reservationService.getProductStaff(venueId, id),
+      // La lectura se cancela al cerrar: si no, al volver a abrir se usaba la de antes, sin lo que la dueña acababa de guardar.
+      queryFn: ({ signal }: { signal: AbortSignal }) => reservationService.getProductStaff(venueId, id, signal),
       enabled: porProfesionista,
       refetchOnMount: 'always' as const,
     })),
@@ -155,7 +156,9 @@ function ElegirPersona({
   const yaNoPuede = opciones.some(o => o.staffId === elegida && o.disabled)
   const lecturas = [cita, equipo, ajustes, ...hacen]
   const fallo = lecturas.find(falloDeCarga)
-  const cargando = !fallo && (lecturas.some(q => q.isLoading) || (!marcada && [cita, ...hacen].some(q => q.isFetching)))
+  // Sin el dato, sigue cargando: sin saber quién hace el servicio ofrecería a cualquiera.
+  const faltaUna = [cita, equipo, ajustes, ...(porProfesionista ? hacen : [])].some(q => !q.data)
+  const cargando = !fallo && (faltaUna || (!marcada && [cita, ...hacen].some(q => q.isFetching)))
 
   // Marca lo leído como viejo y lo vuelve a pedir: hasta que llegue una lectura buena, la lista no afirma quién la atiende.
   const releerla = () => void queryClient.invalidateQueries({ queryKey: ['reservation', venueId, citaId] })

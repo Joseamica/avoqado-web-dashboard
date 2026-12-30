@@ -65,6 +65,7 @@ export function AvisoDeCitasSinNadie({
     queries: citas.reservations.map(c => ({
       ...citaDeAhora(venueId, c.id),
       enabled: (q: { state: { dataUpdatedAt: number } }) => q.state.dataUpdatedAt > desde,
+      gcTime: Infinity, // la lista sigue diciendo lo que contestó el SERVIDOR: lo leído después no se puede olvidar antes que ella
       notifyOnChangeProps: 'all' as const, // la marca de «vieja» no es parte del resultado: se repinta cuando empieza o termina de releerse
     })),
   })

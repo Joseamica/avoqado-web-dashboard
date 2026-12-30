@@ -2,7 +2,7 @@
  * hz:15ec4b14:D14: quien ya recibía citas no podía prender «Personal disponible»: el SERVIDOR pedía asignar las que venían y el panel no tenía
  * con qué. Ahora la ficha de la cita deja poner o cambiar a quien la atiende, y Ajustes enseña lo que falta y lo resuelve ahí mismo.
  */
-import { fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -381,6 +381,30 @@ describe('Ajustes › Citas', () => {
     expect(screen.getByText('Listo: ya puedes guardar los cambios.')).toBeVisible()
   })
 
+  it('🔴 si cambia de modo un rato largo y regresa, la lista no vuelve a decir «Sin asignar» de la que ya tiene a alguien', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      api.updateSettings.mockRejectedValue(
+        rechazo(409, { code: 'APPOINTMENTS_WITHOUT_STAFF', message: 'x', details: { total: 1, reservations: [cita('A')] } }),
+      )
+      await prender()
+      guardar()
+      fireEvent.click(await screen.findByRole('button', { name: 'Asignar quién atiende a Clienta A' }))
+      await screen.findByRole('combobox', { name: 'Personal asignado' })
+      elegir('ana')
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Guardar' }))
+      expect(await screen.findByText('Ana Ruiz')).toBeVisible()
+      const modo = (value: string) => fireEvent.change(within(panel('citas')).getAllByRole('combobox')[0], { target: { value } })
+      modo('pacing')
+      await act(() => vi.advanceTimersByTimeAsync(6 * 60_000))
+      modo('per_staff')
+      expect(await screen.findByText('Ana Ruiz')).toBeVisible()
+      expect(screen.queryByText('Sin asignar')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('🔴 al cambiar a quien ya estaba, si se pierde la respuesta no sigue diciendo «Ana» ni «Listo» mientras se relee', async () => {
     api.updateSettings.mockRejectedValue(
       rechazo(409, { code: 'APPOINTMENTS_WITHOUT_STAFF', message: 'x', details: { total: 1, reservations: [cita('A')] } }),
@@ -462,6 +486,39 @@ describe('Ajustes › Citas', () => {
     await screen.findByRole('combobox', { name: 'Personal asignado' })
     expect(screen.getByRole('checkbox', { name: 'Ana Ruiz', hidden: true })).toBeChecked()
     expect(screen.getByRole('checkbox', { name: 'Bea Ruiz', hidden: true })).toBeChecked()
+  })
+
+  it('🔴 si al equipo sólo le cambian sus ventas, no se borra lo que se está marcando', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={client}>
+        <ReservationStaffConfiguration venueId="v1" venueHours={null} />
+      </QueryClientProvider>,
+    )
+    await screen.findByText('Profesionistas por servicio')
+    fireEvent.change(screen.getAllByRole('combobox')[0], { target: { value: 'masaje' } })
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Bea Ruiz' }))
+    // La página relee al equipo (al abrir «Asignar», al volver a la pestaña) y una cajera acababa de vender.
+    client.setQueryData<{ data: object[] }>(['team', 'v1', 'shift-planner'], d => ({ data: d!.data.map(p => ({ ...p, totalOrders: 1 })) }))
+    await act(() => new Promise(ok => setTimeout(ok, 20))) // TanStack avisa en el siguiente turno
+    expect(screen.getByRole('checkbox', { name: 'Bea Ruiz' })).toBeChecked()
+  })
+
+  it('🔴 al volver a abrir «Asignar» no ofrece a quien ya quitaron del servicio, aunque la primera lectura conteste tarde', async () => {
+    let tarde!: (v: never) => void
+    api.getProductStaff.mockReturnValueOnce(new Promise(ok => (tarde = ok)))
+    render(<PersonaDeLaCita venueId="v1" cita={{ id: 'A' }} cliente="Clienta A" persona={null} puedeCambiar prendiendo />, {
+      wrapper: envolver,
+    })
+    const asignar = () => fireEvent.click(screen.getByRole('button', { name: 'Asignar quién atiende a Clienta A' }))
+    asignar()
+    await waitFor(() => expect(api.getProductStaff).toHaveBeenCalled())
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+    api.getProductStaff.mockResolvedValue(mapa('bea')) // la dueña lo cambió y se guardó
+    asignar()
+    act(() => tarde(mapa('ana') as never))
+    expect(await screen.findByRole('option', { name: 'ana' })).toBeDisabled()
+    expect(screen.getByRole('option', { name: 'bea' })).toBeEnabled()
   })
 
   it('🔴 dos servicios con gente, pero nadie hace los dos: lo dice así, no «no tiene profesionistas»', async () => {

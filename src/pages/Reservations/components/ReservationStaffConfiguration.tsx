@@ -65,15 +65,20 @@ function ProductStaffEditor({
     enabled: canRead && !!productId,
   })
 
+  // Quiénes son, no sus datos: el equipo trae sus ventas, y al releerlo tras un cobro se borraba lo que se llevaba marcado (hz:15ec4b14:D14).
+  const idsDelEquipo = members
+    .map(member => member.id)
+    .sort()
+    .join()
   useEffect(() => {
     if (!mappingQuery.data) return
-    const activeIds = members.map(member => member.id)
+    const activeIds = idsDelEquipo ? idsDelEquipo.split(',') : []
     const mappedIds = mappingQuery.data.staffVenueIds
     const mapsEveryActiveMember = activeIds.length > 0 && activeIds.every(id => mappedIds.includes(id))
     // Sin nadie guardado se abre con la lista a la vista y nadie marcado: decía «Todo el equipo es elegible», y no lo atendía nadie (hz:15ec4b14:D14).
     setRestrictToSelected(!mapsEveryActiveMember)
     setSelectedIds(mappedIds)
-  }, [mappingQuery.data, members])
+  }, [mappingQuery.data, idsDelEquipo])
 
   const saveMutation = useMutation({
     mutationFn: (productId: string) => {
