@@ -2,7 +2,8 @@
 import { lazyWithRetry } from '@/lib/lazyWithRetry'
 
 export const Dashboard = lazyWithRetry(() => import('@/dashboard'))
-export const ErrorPage = lazyWithRetry(() => import('@/error-page'))
+// Directa: es la salida cuando una pieza no baja, así que no puede ser otra pieza que baja aparte (hz:18da2479:D1).
+export { default as ErrorPage } from '@/error-page'
 export const Login = lazyWithRetry(() => import('@/pages/Auth/Login'))
 export const Signup = lazyWithRetry(() => import('@/pages/Auth/Signup'))
 export const SignupWizard = lazyWithRetry(() => import('@/pages/Auth/SignupWizard'))

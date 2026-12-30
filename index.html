@@ -24,7 +24,9 @@
         if (theme === 'dark') document.documentElement.classList.add('dark')
 
         // El idioma de la espera inicial; igual que `detectarIdioma` (src/lib/idioma.ts), que manda en cuanto baja el panel.
-        const idioma = new URLSearchParams(window.location.search).get('lang') || leer('lang') || navigator.language || ''
+        const pedido = (new URLSearchParams(window.location.search).get('lang') || '').slice(0, 2)
+        const guardado = (leer('lang') || '').slice(0, 2)
+        const idioma = /^(es|en|fr)$/.test(pedido) ? pedido : /^(es|en)$/.test(guardado) ? guardado : navigator.languages?.[0] || navigator.language || ''
         document.documentElement.lang = idioma.startsWith('es') ? 'es' : 'en'
 
         // Environment detection and favicon/title setting
@@ -57,11 +59,12 @@
     </script>
     <!-- Lo que se ve mientras baja el panel. Va aquí adentro, sin depender de ningún otro archivo, y React lo quita al pintar (hz:18da2479:D1). -->
     <style>
-      .arranque { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; font: 500 14px/1.5 system-ui, sans-serif; background: #fefdfc; color: #52525b; }
+      .arranque { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; overflow: auto; text-align: center; font: 500 14px/1.5 system-ui, sans-serif; background: #fefdfc; color: #52525b; }
       .dark .arranque { background: #18181b; color: #d4d4d8; }
-      .arranque svg { width: 80px; height: 80px; animation: arranque-late 1.8s ease-in-out infinite; }
+      .arranque::before { content: ''; flex: 1 1 0; } /* con el aviso debajo, el logo sigue al centro; si no caben, sube */
+      .arranque svg { flex: none; width: 80px; height: 80px; animation: arranque-late 1.8s ease-in-out infinite; }
       /* A los 15 s. 🔴 Sólo aquí, antes de que entre React: dentro del panel una recarga puede cortar algo que se está guardando (founder, 30-dic-2026: precedentes.md, «volver a cargar»). */
-      .tarda { position: fixed; inset: calc(50% + 72px) 0 auto; margin: 0; padding: 0 24px; visibility: hidden; animation: tarda 0s 15s forwards; }
+      .tarda { flex: 1 0 0; margin: 0; padding: 32px 24px 0; visibility: hidden; animation: tarda 0s 15s forwards; }
       .tarda a { color: inherit; text-decoration: underline; display: inline-block; padding: 8px; }
       html:lang(es) .tarda [lang='en'], html:not(:lang(es)) .tarda [lang='es'] { display: none; }
       @keyframes arranque-late { 50% { opacity: 0.45; } }

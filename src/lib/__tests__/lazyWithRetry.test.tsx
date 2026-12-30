@@ -19,12 +19,13 @@ describe('reloadForChunkError', () => {
     expect(reload).toHaveBeenCalledTimes(2)
   })
 
-  it('🔴 una pieza que tarda 35 s y falla siempre no recarga sin fin; pasados 5 minutos, vuelve a poder (hz:18da2479:D1)', () => {
+  it.each([35, 150, 600])('🔴 una pieza que tarda %i s y falla siempre no recarga sin fin (hz:18da2479:D1)', cada => {
     const reload = vi.fn()
     const t0 = 1_000_000
-    for (let s = 0; s <= 280; s += 35) reloadForChunkError(reload, t0 + s * 1_000)
+    for (let vez = 0; vez < 3; vez++) reloadForChunkError(reload, t0 + vez * cada * 1_000)
     expect(reload).toHaveBeenCalledTimes(2)
-    expect(reloadForChunkError(reload, t0 + 340_000)).toBe(true)
+    // Media hora después de la última, una versión nueva sí vuelve a recargar.
+    expect(reloadForChunkError(reload, t0 + (cada + 1_801) * 1_000)).toBe(true)
   })
 
   it('🔴 que otra pantalla cargue bien NO reabre la ventana (era el bucle de dashboardv2, 8-oct)', async () => {

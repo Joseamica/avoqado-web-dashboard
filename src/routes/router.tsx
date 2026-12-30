@@ -147,6 +147,8 @@ const router = createBrowserRouter(
     { path: '/documentos/:id', loader: () => { window.location.reload(); return null }, element: null },
     {
       element: <Root />, // Root element wraps all routes
+      // Lo que truene en una ruta sin su propia pantalla de error (entrar, registro…) sale con «Reintentar», no con el mensaje crudo de React Router.
+      errorElement: <ErrorPage />,
       children: [
         { path: '/support/whatsapp', element: <SupportWhatsappPage /> },
         {
