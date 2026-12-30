@@ -23,14 +23,19 @@ const server = vi.hoisted(() => ({
   rechazaVincular: {} as Record<string, string>,
   /** Si está, la respuesta del grupo se queda pendiente hasta que la prueba la suelte. */
   grupoPendiente: null as null | { soltar?: () => void },
+  /** Si está, la lista de productos se queda pendiente hasta que la prueba la suelte. */
+  listaPendiente: null as null | Promise<void>,
 }))
 
 vi.mock('@/services/menu.service', () => ({
   getModifierGroup: async () => ({ ...server.grupo }),
-  getProducts: async () => [
-    { id: 'prod-2', name: 'Tacos', modifierGroups: [] },
-    { id: 'prod-3', name: 'Tortas', modifierGroups: [] },
-  ],
+  getProducts: async () => {
+    await server.listaPendiente
+    return [
+      { id: 'prod-2', name: 'Tacos', modifierGroups: [] },
+      { id: 'prod-3', name: 'Tortas', modifierGroups: [] },
+    ]
+  },
   updateModifierGroup: async (...args: unknown[]) => {
     server.pasos.push({ que: 'grupo', args })
     if (server.grupoPendiente) await new Promise<void>(r => (server.grupoPendiente!.soltar = r))
@@ -118,6 +123,7 @@ describe('ModifiersManagerDialog — Guardar el grupo', () => {
     server.rechazaElGrupo = null
     server.rechazaVincular = {}
     server.grupoPendiente = null
+    server.listaPendiente = null
   })
 
   it('renombrar un grupo heredado (mínimo 4, máximo 2) manda sólo el nombre', async () => {
@@ -268,5 +274,43 @@ describe('ModifiersManagerDialog — Guardar el grupo', () => {
     await act(async () => server.grupoPendiente!.soltar!())
     await new Promise(r => setTimeout(r, 50))
     expect(que()).toEqual(['grupo'])
+  })
+
+  it.each(['bien', 'a medias'])('guardado %s: sigue «Guardando» hasta releer el grupo y los productos (hz:3558a552:D2)', async como => {
+    if (como === 'a medias') server.rechazaVincular = { 'prod-2': 'No se pudo.' }
+    const user = userEvent.setup()
+    renderDialog()
+    await screen.findByDisplayValue('Salsas')
+    await user.click(screen.getByRole('button', { name: 'Agregar Tacos' }))
+    let soltar = () => {}
+    server.listaPendiente = new Promise(r => (soltar = r))
+    await user.click(guardar())
+    await waitFor(() => expect(que()).toContain('vincular'))
+    await new Promise(r => setTimeout(r, 50))
+    expect(screen.queryByRole('button', { name: 'Guardar' })).toBeNull()
+    await act(async () => soltar())
+    await screen.findByRole('button', { name: 'Guardar' })
+  })
+
+  it('mientras se guarda un grupo, otro que se abre también espera: la lista de productos repone los dos (hz:3558a552:D2)', async () => {
+    server.grupoPendiente = {}
+    const user = userEvent.setup()
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    const pantalla = (id: string | null) => (
+      <QueryClientProvider client={client}>
+        <ModifiersManagerDialog venueId="venue-1" modifierGroupId={id} onClose={() => {}} />
+      </QueryClientProvider>
+    )
+    const { rerender } = render(pantalla('group-1'))
+    await user.type(await screen.findByDisplayValue('Salsas'), ' picantes')
+    await user.click(guardar())
+    await waitFor(() => expect(server.grupoPendiente?.soltar).toBeDefined())
+    rerender(pantalla(null))
+    server.grupo = salsas({ id: 'group-2', name: 'Extras' })
+    rerender(pantalla('group-2'))
+    await screen.findByDisplayValue('Extras')
+    expect(screen.queryByRole('button', { name: 'Guardar' })).toBeNull()
+    await act(async () => server.grupoPendiente!.soltar!())
+    await screen.findByRole('button', { name: 'Guardar' })
   })
 })

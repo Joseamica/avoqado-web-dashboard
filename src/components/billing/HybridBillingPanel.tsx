@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { AvisoDeCarga, BotonReintentar } from '@/components/AvisoDeCarga'
 import { Button } from '@/components/ui/button'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { CancelPlanDialog } from './CancelPlanDialog'
 import { elBancoSiCobro, esDePlan, sePuedeCancelar } from './esDePlan'
 import { FeatureCatalogBrowser } from './FeatureCatalogBrowser'
@@ -370,6 +371,7 @@ export function HybridBillingPanel({
           </Button>
         }
       >
+        <NoCerrarMientras guarda={update.isPending} />
         {editing?.definition.kind === 'CHOICE_BUNDLE' && (
           <div className="mx-auto w-full max-w-5xl space-y-4 p-5">
             <h3 className="text-xl font-semibold">{editing.name}</h3>

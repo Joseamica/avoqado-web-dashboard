@@ -1020,6 +1020,7 @@ function FichaDeReserva() {
       {/* QA r9 (red lenta): la confirmación no se cierra al tocar; se queda en gris con «Cancelando…» hasta que el SERVIDOR contesta. */}
       <AlertDialog open={showCancelDialog} onOpenChange={open => !cancelMutation.isPending && setShowCancelDialog(open)}>
         <AlertDialogContent>
+          <NoCerrarMientras guarda={cancelMutation.isPending} />
           <AlertDialogHeader>
             <AlertDialogTitle>{t('detail.cancel.title')}</AlertDialogTitle>
             <AlertDialogDescription>{t('detail.cancel.description')}</AlertDialogDescription>

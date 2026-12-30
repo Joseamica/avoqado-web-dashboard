@@ -9,6 +9,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { PermissionGate } from '@/components/PermissionGate'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
@@ -105,6 +106,7 @@ export function StoreCreditSection({
       </CardContent>
       <Dialog open={open} onOpenChange={o => !cambiar.isPending && setOpen(o)}>
         <DialogContent>
+          <NoCerrarMientras guarda={cambiar.isPending} />
           <DialogHeader>
             <DialogTitle>{t('storeCredit.changeTitle')}</DialogTitle>
             <DialogDescription>{t('storeCredit.changeDescription')}</DialogDescription>

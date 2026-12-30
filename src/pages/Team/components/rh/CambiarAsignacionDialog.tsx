@@ -87,7 +87,7 @@ export function CambiarAsignacionDialog({ open, asignacion: a, hoy, onClose, onC
         </Button>
       }
     >
-      <NoCerrarMientras guarda={guardando && !cambiar.isPaused} />
+      <NoCerrarMientras guarda={guardando} sePuedeSalir={cambiar.isPaused} />
       <form
         className="mx-auto max-w-xl space-y-4 p-6"
         onSubmit={e => {

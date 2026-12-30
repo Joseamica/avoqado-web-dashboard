@@ -11,6 +11,7 @@ import { Card } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { PermissionGate } from '@/components/PermissionGate'
 import { useAccess } from '@/hooks/use-access'
 import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
@@ -189,6 +190,7 @@ export function CustomersAwaitingApproval({ venueId }: { venueId: string }) {
           }}
         >
           <DialogContent className="max-w-md">
+            <NoCerrarMientras guarda={decideMutation.isPending} />
             <DialogHeader>
               <DialogTitle>{t('approval.reject.title', { name: displayName(rejecting) })}</DialogTitle>
               {/* El motivo NO es una nota interna: es literalmente el texto que le llega a la

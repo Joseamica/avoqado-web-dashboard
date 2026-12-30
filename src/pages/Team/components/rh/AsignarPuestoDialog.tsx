@@ -234,7 +234,7 @@ export function AsignarPuestoDialog({ open, staffId, hoy, onClose, onAsignado }:
         </Button>
       }
     >
-      <NoCerrarMientras guarda={guardando && !asignar.isPaused} />
+      <NoCerrarMientras guarda={guardando} sePuedeSalir={asignar.isPaused} />
       <form
         className="mx-auto max-w-xl space-y-4 p-6"
         onSubmit={e => {

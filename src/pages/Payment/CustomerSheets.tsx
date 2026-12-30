@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useDebounce } from '@/hooks/useDebounce'
 import { useToast } from '@/hooks/use-toast'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -80,14 +81,19 @@ export function AddCustomerSheet({ venueId, open, onOpenChange, onConfirm, onCre
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex flex-col max-w-xl p-0 gap-0 [&>button]:hidden overflow-x-hidden">
+        <NoCerrarMientras guarda={!!saving} sePuedeSalir tambienAlAbrir />
         {/* Header */}
         <div className="flex items-center gap-3 px-6 py-4 border-b border-border/60">
-          <Button variant="secondary" size="icon" className="rounded-full h-9 w-9" onClick={() => onOpenChange(false)}>
+          <Button
+            data-cierra-ventana=""
+            variant="secondary"
+            size="icon"
+            className="rounded-full h-9 w-9"
+            onClick={() => onOpenChange(false)}
+          >
             <X className="h-4 w-4" />
           </Button>
-          <h2 className="flex-1 text-center text-lg font-semibold pr-9">
-            {t('customer.add.title', { defaultValue: 'Añadir cliente' })}
-          </h2>
+          <h2 className="flex-1 text-center text-lg font-semibold pr-9">{t('customer.add.title', { defaultValue: 'Añadir cliente' })}</h2>
         </div>
 
         {/* Search */}
@@ -120,9 +126,7 @@ export function AddCustomerSheet({ venueId, open, onOpenChange, onConfirm, onCre
                 <button
                   key={c.id}
                   onClick={() => setSelectedId(c.id)}
-                  className={`w-full text-left px-6 py-3 hover:bg-muted/40 transition-colors ${
-                    selectedId === c.id ? 'bg-muted/60' : ''
-                  }`}
+                  className={`w-full text-left px-6 py-3 hover:bg-muted/40 transition-colors ${selectedId === c.id ? 'bg-muted/60' : ''}`}
                 >
                   <p className="font-medium text-foreground">{nombre(c) || '—'}</p>
                   <p className="text-xs text-muted-foreground">{correo(c) || telefono(c)}</p>
@@ -135,7 +139,7 @@ export function AddCustomerSheet({ venueId, open, onOpenChange, onConfirm, onCre
 
         {/* Footer */}
         <div className="flex flex-wrap items-center gap-3 px-6 py-4 border-t border-border/60">
-          <Button variant="secondary" className="rounded-full" onClick={() => onOpenChange(false)}>
+          <Button data-cierra-ventana="" variant="secondary" className="rounded-full" onClick={() => onOpenChange(false)}>
             {tCommon('cancel', { defaultValue: 'Cancelar' })}
           </Button>
           <Button variant="secondary" className="rounded-full" onClick={onCreateNew}>
@@ -262,9 +266,16 @@ export function CustomerFormSheet({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex flex-col max-w-2xl p-0 gap-0 [&>button]:hidden overflow-x-hidden">
+        <NoCerrarMientras guarda={saveMutation.isPending} sePuedeSalir tambienAlAbrir />
         {/* Header */}
         <div className="flex items-center gap-3 px-6 py-4 border-b border-border/60">
-          <Button variant="secondary" size="icon" className="rounded-full h-9 w-9" onClick={() => onOpenChange(false)}>
+          <Button
+            data-cierra-ventana=""
+            variant="secondary"
+            size="icon"
+            className="rounded-full h-9 w-9"
+            onClick={() => onOpenChange(false)}
+          >
             <X className="h-4 w-4" />
           </Button>
           <h2 className="flex-1 text-center text-lg font-semibold pr-9">
@@ -275,47 +286,45 @@ export function CustomerFormSheet({
         </div>
 
         {/* Form */}
-        <fieldset disabled={!!creado || saveMutation.isPending} className="min-w-0 px-6 py-6 space-y-4 max-h-[60vh] overflow-y-auto">
-          <div className="grid grid-cols-2 gap-4">
+        {/* Lo que se recorre es el `div`: mientras guarda, Chromium no recorre un `fieldset` con el contenido `inert` (hz:3558a552:D2). */}
+        <div className="max-h-[60vh] overflow-y-auto">
+          <fieldset disabled={!!creado || saveMutation.isPending} className="min-w-0 px-6 py-6 space-y-4">
+            <div className="grid grid-cols-2 gap-4">
+              <Field label={t('customer.form.firstName', { defaultValue: 'Nombre' })} value={firstName} onChange={setFirstName} autoFocus />
+              <Field label={t('customer.form.lastName', { defaultValue: 'Apellidos' })} value={lastName} onChange={setLastName} />
+            </div>
             <Field
-              label={t('customer.form.firstName', { defaultValue: 'Nombre' })}
-              value={firstName}
-              onChange={setFirstName}
-              autoFocus
+              label={t('customer.form.email', { defaultValue: 'Correo electrónico' })}
+              value={email}
+              onChange={setEmail}
+              type="email"
+              placeholder={oculto?.correo ? tCommon('contactoOculto.correo') : 'cliente@ejemplo.com'}
+              disabled={oculto?.correo}
+              hint={oculto?.correo && tCommon('contactoOculto.correoAyuda')}
             />
-            <Field label={t('customer.form.lastName', { defaultValue: 'Apellidos' })} value={lastName} onChange={setLastName} />
-          </div>
-          <Field
-            label={t('customer.form.email', { defaultValue: 'Correo electrónico' })}
-            value={email}
-            onChange={setEmail}
-            type="email"
-            placeholder={oculto?.correo ? tCommon('contactoOculto.correo') : 'cliente@ejemplo.com'}
-            disabled={oculto?.correo}
-            hint={oculto?.correo && tCommon('contactoOculto.correoAyuda')}
-          />
-          <Field
-            label={t('customer.form.phone', { defaultValue: 'Teléfono' })}
-            value={phone}
-            onChange={setPhone}
-            placeholder={oculto?.telefono ? tCommon('contactoOculto.telefono') : '+52 55 1234 5678'}
-            disabled={oculto?.telefono}
-            hint={
-              oculto?.telefono
-                ? tCommon('contactoOculto.telefonoAyuda')
-                : t('customer.form.phoneHint', { defaultValue: 'Incluye código de país (10 a 15 dígitos)' })
-            }
-          />
-          {creado && !saveMutation.isPending && (
-            <p role="status" className="text-sm text-foreground">
-              {t('customer.form.createdNotLinked')}
-            </p>
-          )}
-        </fieldset>
+            <Field
+              label={t('customer.form.phone', { defaultValue: 'Teléfono' })}
+              value={phone}
+              onChange={setPhone}
+              placeholder={oculto?.telefono ? tCommon('contactoOculto.telefono') : '+52 55 1234 5678'}
+              disabled={oculto?.telefono}
+              hint={
+                oculto?.telefono
+                  ? tCommon('contactoOculto.telefonoAyuda')
+                  : t('customer.form.phoneHint', { defaultValue: 'Incluye código de país (10 a 15 dígitos)' })
+              }
+            />
+            {creado && !saveMutation.isPending && (
+              <p role="status" className="text-sm text-foreground">
+                {t('customer.form.createdNotLinked')}
+              </p>
+            )}
+          </fieldset>
+        </div>
 
         {/* Footer */}
         <div className="flex flex-wrap items-center gap-3 px-6 py-4 border-t border-border/60">
-          <Button variant="secondary" className="rounded-full" onClick={() => onOpenChange(false)}>
+          <Button data-cierra-ventana="" variant="secondary" className="rounded-full" onClick={() => onOpenChange(false)}>
             {tCommon('cancel', { defaultValue: 'Cancelar' })}
           </Button>
           {isEdit && onRemoveFromTransaction && (
