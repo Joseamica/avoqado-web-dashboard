@@ -113,6 +113,7 @@
       "grupoSinPareja": "Row {{fila}}: “{{grupo}}” is in only one of the two modifier columns. Write the same group name in both, for example Size:required:false:1:1 and Size>Small:0.00>Large:20.00",
       "grupoRepetido": "Row {{fila}}: the group “{{grupo}}” appears twice. Keep it only once",
       "grupoVacio": "Row {{fila}}: the group “{{grupo}}” has no modifiers. Write at least one, for example Size>Small:0.00, or remove the group from both columns",
+      "topeSinRepetir": "Row {{fila}}: “{{nombre}}” says {{tope}}, but “{{grupo}}” cannot be repeated. Add :repeat at the end of the group, for example {{grupo}}:required:true:2:3:repeat, or remove {{tope}}",
       "existencia": "Row {{fila}}: stock “{{valor}}” is not a number",
       "minimo": "Row {{fila}}: minimum stock “{{valor}}” is not a number",
       "duracion": "Row {{fila}}: duration “{{valor}}” must be a whole number of minutes, from 1 to 1440"
