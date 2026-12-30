@@ -12,8 +12,11 @@ import type { UserAccess } from '@/services/access.service'
  *    dejó tres huecos en una ronda (Codex panel r3 #1 a #3).
  */
 const REVISAR_EN = 5_000
-/** Sucursales con algo que ya llegó tapado antes que el permiso: al recargar se piden a la vez y puede ganar cualquiera (Codex panel r4 #1). */
-const tapadasSinPermiso = new Set<string>()
+/**
+ * En esta sucursal ya llegó algo tapado ANTES que el permiso: al recargar se piden a la vez y puede ganar cualquiera (Codex panel r4 #1). Se guarda
+ * con lo demás de la sesión, que se borra al salir, y no se gasta al leerla: un permiso tardío de la persona anterior se la quitaba a la nueva (r5 H1).
+ */
+const llegoTapado = (venueId: string) => ['costos-llego-tapado', venueId]
 
 export function vigilarCostos(qc: QueryClient) {
   const ocultar = (url?: string) => {
@@ -21,8 +24,8 @@ export function vigilarCostos(qc: QueryClient) {
     if (!venueId) return
     const queryKey = accessQueryKey(venueId)
     const access = qc.getQueryData<UserAccess>(queryKey)
-    if (access ? access.costosOcultos && !access.costosAlRecargar : tapadasSinPermiso.has(venueId)) return
-    if (!access) tapadasSinPermiso.add(venueId)
+    if (access ? access.costosOcultos && !access.costosAlRecargar : qc.getQueryData(llegoTapado(venueId))) return
+    if (!access) qc.setQueryData(llegoTapado(venueId), true)
     // Si ya se le ofrecía recargar, se los quitaron otra vez: el aviso se va (r4 #3). Conserva su hora: los demás permisos se vuelven a leer cuando les toca.
     else
       qc.setQueryData(
@@ -51,6 +54,6 @@ export function vigilarCostos(qc: QueryClient) {
  * veces copiado dentro de una ventana, y se pintaría «$0.00». Lo ofrece `AvisoDeCostos`.
  */
 export function sinEnsenarlosAMedias(qc: QueryClient, venueId: string, leido: UserAccess): UserAccess {
-  const yaLlegoTapado = tapadasSinPermiso.delete(venueId) || qc.getQueryData<UserAccess>(accessQueryKey(venueId))?.costosOcultos
+  const yaLlegoTapado = qc.getQueryData(llegoTapado(venueId)) || qc.getQueryData<UserAccess>(accessQueryKey(venueId))?.costosOcultos
   return yaLlegoTapado && !leido.costosOcultos ? { ...leido, costosOcultos: true, costosAlRecargar: true } : leido
 }

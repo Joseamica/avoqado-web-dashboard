@@ -103,7 +103,10 @@ describe('al darlo, se enseñan al recargar', () => {
     await vi.advanceTimersByTimeAsync(6_000)
     expect(releer).toHaveBeenCalledTimes(1)
     vi.useRealTimers()
-    expect(sinEnsenarlosAMedias(qc, 'v1', VE)).toBe(VE) // y no se queda recordado
+    // Un permiso tardío de quien salió no se la quita a quien entró (r5 H1); al cerrar sesión se olvida.
+    expect(sinEnsenarlosAMedias(qc, 'v1', VE)).toEqual(AL_RECARGAR)
+    qc.clear()
+    expect(sinEnsenarlosAMedias(qc, 'v1', VE)).toBe(VE)
   })
 
   it('🔴 se los quitan otra vez con el aviso a la vista: deja de ofrecerse (panel r4 #3)', async () => {
