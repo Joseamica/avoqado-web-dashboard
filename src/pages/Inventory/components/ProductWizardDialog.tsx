@@ -2002,7 +2002,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                       )}
 
                       {/* Recommendations - compact version */}
-                      {recommendations && (
+                      {recommendations && !soloVer && (
                         <div
                           className={cn(
                             'text-xs p-2 rounded-lg mb-4',

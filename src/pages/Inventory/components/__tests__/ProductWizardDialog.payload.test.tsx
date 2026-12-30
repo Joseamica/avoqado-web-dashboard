@@ -1698,6 +1698,14 @@ describe('ProductWizardDialog: ver sin permiso, nombre en blanco y cerrar con ca
       expect((await screen.findByDisplayValue('Caliente')).closest('[data-state]')).toHaveAttribute('data-state', 'open')
     })
 
+    it('🔴 no le recomienda cómo llevar el inventario: decía «no tienes acceso» junto a las existencias que sí ve', async () => {
+      access.role = 'WAITER'
+      access.permisos = ['menu:read']
+      await ver(cantidad)
+      expect(await screen.findByLabelText(/^wizard\.step3\.reorderPoint/)).toBeDisabled()
+      expect(screen.queryByText(/wizard\.step2\.recommendation/)).not.toBeInTheDocument()
+    })
+
     it('🔴 sin foto, el recuadro para subirla no responde', async () => {
       access.role = 'WAITER'
       access.permisos = ['menu:read']
