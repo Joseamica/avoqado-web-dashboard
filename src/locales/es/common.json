@@ -796,7 +796,8 @@
     "insufficientPermissions": "No tienes permiso para entrar a esta página. Si crees que es un error, pídeselo a tu administrador."
   },
   "numberInput": {
-    "commaNotTyped": "La coma no se escribió. Para decimales usa punto (1.5); los miles van sin coma (1500)."
+    "commaNotTyped": "La coma no se escribió. Para decimales usa punto (1.5); los miles van sin coma (1500).",
+    "notANumber": "Eso no se escribió: aquí sólo va un número, como 1500 o 1.5."
   },
   "onboardingSaveFailed": {
     "title": "No se pudo guardar",

@@ -796,7 +796,8 @@
     "insufficientPermissions": "You do not have permission to access this page. Contact your administrator if you believe this is an error."
   },
   "numberInput": {
-    "commaNotTyped": "The comma was not typed. Use a period for decimals (1.5); write thousands without a comma (1500)."
+    "commaNotTyped": "The comma was not typed. Use a period for decimals (1.5); write thousands without a comma (1500).",
+    "notANumber": "That was not entered: only a number goes here, like 1500 or 1.5."
   },
   "onboardingSaveFailed": {
     "title": "Couldn't save",
