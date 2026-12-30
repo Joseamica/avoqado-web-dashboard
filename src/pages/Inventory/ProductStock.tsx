@@ -306,7 +306,7 @@ export default function ProductStock() {
           title={t('productStock.title')}
           className="text-3xl font-bold"
           tooltip={t('info.productStock', {
-            defaultValue: 'Estado de stock por producto, alertas y valor total.',
+            defaultValue: 'Estado de stock por producto y alertas.',
           })}
         />
         <p className="text-muted-foreground">{t('productStock.subtitle')}</p>
