@@ -257,7 +257,8 @@ describe('Registro móvil por anuncio', () => {
     expect(screen.getByRole('heading')).toHaveTextContent('signupAds.cafe.title')
     expect(screen.queryByText('signupAds.trial')).not.toBeInTheDocument()
     expect(screen.getByText('signupAds.cafe.what')).toBeInTheDocument()
-    expect(screen.queryByText(/signupAds\.explain\.(price|noCharge)/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/signupAds\.(start|explain\.(price|noCharge))/)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'step1.title' })).toBeInTheDocument()
     expect(screen.getByText('emailCode.send')).toBeEnabled()
   })
 

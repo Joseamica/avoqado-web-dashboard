@@ -48,7 +48,7 @@ export function SignupAdExplainer({ adKey, price, onStart }: { adKey: string; pr
       )}
       {/* Quien ya leyó hasta aquí tiene el formulario fuera de la pantalla. */}
       <Button type="button" variant="outline" className="h-12 w-full rounded-xl text-base" onClick={onStart}>
-        {t('signupAds.start')}
+        {t(price ? 'signupAds.start' : 'step1.title')}
       </Button>
     </section>
   )
