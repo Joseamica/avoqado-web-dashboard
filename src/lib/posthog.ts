@@ -17,6 +17,7 @@
 //   VITE_POSTHOG_HOST=https://us.i.posthog.com   (optional, defaults to US)
 import posthog from 'posthog-js'
 import type { User } from '@/types'
+import { limpiarEventoDePostHog } from './posthogPrivacy'
 import { isPrivateDocumentPage } from './privateDocumentPage'
 
 const KEY = import.meta.env.VITE_POSTHOG_KEY as string | undefined
@@ -32,21 +33,7 @@ export function initPostHog(): void {
       person_profiles: 'identified_only',
       before_send: event => {
         if (!event || isPrivateDocumentPage()) return null
-        // A verification URL can contain the email or the one-time Google code, including in the SDK's initial URL.
-        for (const props of [event.properties, event.properties?.$set, event.properties?.$set_once, event.$set, event.$set_once]) {
-          if (!props) continue
-          for (const key of [
-            '$current_url',
-            '$initial_current_url',
-            '$session_entry_url',
-            '$referrer',
-            '$initial_referrer',
-            '$session_entry_referrer',
-          ]) {
-            const url = props[key]
-            if (typeof url === 'string' && /\/auth\/(verify-email|google\/callback)\/?[?#]/.test(url)) props[key] = url.split(/[?#]/, 1)[0]
-          }
-        }
+        limpiarEventoDePostHog(event)
         return event
       },
       capture_pageview: true,

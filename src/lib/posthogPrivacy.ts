@@ -1,0 +1,87 @@
+// src/lib/posthogPrivacy.ts
+//
+// Lo que sale hacia PostHog no lleva datos de los clientes de un negocio. posthog-js manda solo, en cada clic, la dirección
+// completa del enlace, el texto del botón y sus atributos; y en cada evento, la dirección de la página. Ahí viajaban ligas
+// privadas (el pase de un cliente, un documento), nombres y teléfonos elegidos de una lista y lo que se escribe en un buscador.
+//
+// Regla: pasa lo que se sabe que es de la app; lo demás se tapa. Una pantalla nueva queda cubierta sin hacer nada.
+import i18next from 'i18next'
+import type { CaptureResult } from 'posthog-js'
+
+export const OCULTO = '[oculto]'
+
+/** Con esto se miden los anuncios y el alta; ningún otro parámetro sale. */
+const PARAMETRO_DE_ANUNCIO = /^(utm_\w+|gclid|gclsrc|gbraid|wbraid|dclid|fbclid|msclkid|ttclid|twclid|igshid|li_fat_id|oferta|hybridOffer)=/
+
+/** Rutas cuyo último tramo abre algo sin contraseña (`router.tsx`). */
+const LLAVE_EN_LA_RUTA = /(\/(?:auth\/reset-password|invite|receipts\/public|reports\/settlement|book\/[^/]+\/manage)\/)[^/]+/
+
+/** Atributos que escribe la app, nunca un dato. Los demás (aria-label, title, value, data-*…) sólo pasan si su texto es de la app. */
+const ATRIBUTO_DE_LA_APP =
+  /^(nth-child|nth-of-type|attr_id|attr__(id|class|type|role|name|target|rel|tabindex|disabled|data-(tour|testid|state|slot|side|align|orientation)|aria-(expanded|selected|checked|pressed|haspopup|hidden|disabled|current)))$/
+
+function limpiarPagina(url: string): string {
+  const [ruta, consulta = ''] = url.split('#', 1)[0].split('?', 2)
+  const anuncio = consulta.split('&').filter(par => PARAMETRO_DE_ANUNCIO.test(par))
+  return ruta.replace(LLAVE_EN_LA_RUTA, `$1${OCULTO}`) + (anuncio.length ? `?${anuncio.join('&')}` : '')
+}
+
+function limpiarEnlace(href: string): string {
+  try {
+    const url = new URL(href, window.location.href)
+    if (url.origin === window.location.origin && url.protocol !== 'blob:') return limpiarPagina(url.pathname + url.search)
+    return /^https?:$/.test(url.protocol) ? url.origin : url.protocol
+  } catch {
+    return OCULTO
+  }
+}
+
+// Igual que `makeSafeText` de posthog-js, para comparar lo mismo con lo mismo.
+const normalizar = (texto: string) => texto.replace(/\s+/g, ' ').trim().slice(0, 255)
+
+let textos = { idioma: '', propios: new Set<string>() }
+
+/** ¿Es un texto de la app (de `src/locales`)? El de un cliente no está ahí, y uno con un dato adentro («Hola, Ana») tampoco coincide. */
+function esTextoDeLaApp(texto: string): boolean {
+  const idioma = i18next.resolvedLanguage ?? i18next.language ?? ''
+  if (textos.idioma !== idioma) {
+    const propios = new Set<string>()
+    const juntar = (valor: unknown) => {
+      if (typeof valor === 'string') propios.add(normalizar(valor))
+      else if (valor && typeof valor === 'object') Object.values(valor).forEach(juntar)
+    }
+    juntar(i18next.getDataByLanguage(idioma))
+    textos = { idioma, propios }
+  }
+  return textos.propios.has(normalizar(texto))
+}
+
+const limpiarTexto = (texto: string) => (!texto || esTextoDeLaApp(texto) ? texto : OCULTO)
+
+/** `$elements_chain` es una sola cadena: `button.clase:attr__title="…"text="…";div:…`, con las comillas de adentro como `\"`. */
+function limpiarCadena(cadena: string): string {
+  return cadena.replace(
+    /(attr__[^="]+|attr_id|href|text|nth-child|nth-of-type)="((?:\\"|[^"])*)"/g,
+    (todo, nombre: string, valor: string) => {
+      const texto = valor.replace(/\\"/g, '"')
+      if (/href$/.test(nombre)) return `${nombre}="${limpiarEnlace(texto)}"`
+      return ATRIBUTO_DE_LA_APP.test(nombre) || limpiarTexto(texto) === texto ? todo : `${nombre}="${OCULTO}"`
+    },
+  )
+}
+
+/** Para `before_send`: limpia el evento ahí mismo. */
+export function limpiarEventoDePostHog(event: CaptureResult): void {
+  for (const props of [event.properties, event.properties?.$set, event.properties?.$set_once, event.$set, event.$set_once]) {
+    if (!props) continue
+    for (const [nombre, valor] of Object.entries(props)) {
+      if (typeof valor !== 'string') continue
+      if (nombre === '$external_click_url') props[nombre] = limpiarEnlace(valor)
+      else if (nombre === '$elements_chain') props[nombre] = limpiarCadena(valor)
+      else if (nombre === '$el_text') props[nombre] = limpiarTexto(valor)
+      else if (/^\$.*(url|referrer|pathname)$/.test(nombre)) props[nombre] = limpiarPagina(valor)
+    }
+  }
+  // Lo mismo que `$elements_chain`, en lista y sin limpiar. PostHog usa la cadena; esto es de versiones viejas.
+  if (event.properties?.$elements_chain) delete event.properties.$elements
+}
