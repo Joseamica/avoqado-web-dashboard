@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
+import { SelectorDeCliente } from '@/components/SelectorDeCliente'
 import { useAccess } from '@/hooks/use-access'
-import { ClienteDelEncargo } from '@/pages/WorkOrders/components/ClienteDelEncargo'
 import type { PaymentLinkCustomer } from '@/services/paymentLink.service'
 
 interface Props {
@@ -24,7 +24,7 @@ export function PaymentLinkCustomerSection({ addingLater, reusable, ...cliente }
       <h2 className="text-lg font-semibold">{t('customer.title')}</h2>
       <p className="text-sm text-muted-foreground">{t('customer.hint')}</p>
       {addingLater && canRead && <p className="text-sm text-muted-foreground">{t('customer.addLater')}</p>}
-      <ClienteDelEncargo
+      <SelectorDeCliente
         {...cliente}
         texto={(llave, datos) => t(`customer.${llave}`, datos)}
         idPrefix="pl-customer"

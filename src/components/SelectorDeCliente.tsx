@@ -33,7 +33,7 @@ interface Props {
  * Buscar un cliente o darlo de alta ahí mismo: en un encargo y en una liga de pago. Un alta que se cortó no se repite a ciegas: se busca, y sólo se
  * elige si hay una única ficha con justo esos datos.
  */
-export function ClienteDelEncargo({ venueId, selected, onChange, readOnly, seCierraAlElegir, onBusyChange, texto, idPrefix, tour }: Props) {
+export function SelectorDeCliente({ venueId, selected, onChange, readOnly, seCierraAlElegir, onBusyChange, texto, idPrefix, tour }: Props) {
   const { can } = useAccess()
   const queryClient = useQueryClient()
   const canRead = can('customers:read')

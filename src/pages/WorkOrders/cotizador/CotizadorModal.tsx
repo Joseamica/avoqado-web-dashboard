@@ -5,6 +5,7 @@ import { Loader2, Plus } from 'lucide-react'
 import { DateTime } from 'luxon'
 import { BotonReintentar } from '@/components/AvisoDeCarga'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
+import { SelectorDeCliente } from '@/components/SelectorDeCliente'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -26,7 +27,6 @@ import { marcarViejas } from '@/lib/lecturaVieja'
 import { cn } from '@/lib/utils'
 import type { AvisosDeCampo } from '@/pages/Settings/components/workOrders/borrador'
 import { useLeaveGuard } from '@/pages/Settings/FloorPlan/editor/useLeaveGuard'
-import { ClienteDelEncargo } from '@/pages/WorkOrders/components/ClienteDelEncargo'
 import type { AjustesVista, FichaVista, TasaDeEncargo } from '@/types/workOrder'
 import { Currency } from '@/utils/currency'
 import { useVenueDateTime, zonaValida } from '@/utils/datetime'
@@ -247,7 +247,7 @@ function Formulario({ venueId, ficha, ajustes, onClose, onGuardada }: Omit<Props
               ) : (
                 <div className="space-y-4">
                   {avisos.texto('customer-search')}
-                  <ClienteDelEncargo
+                  <SelectorDeCliente
                     venueId={venueId}
                     selected={customer}
                     seCierraAlElegir
