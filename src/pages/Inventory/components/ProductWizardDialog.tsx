@@ -675,8 +675,9 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
     },
     onError: (error: any, { venueId: enVenue, productId: deProducto, nombre }, contexto) => {
       // No se sabe si entró: seguir editando sobre lo de antes podría pisar lo recién guardado o una venta. Se cierra, se relee y se dice.
-      // Sin `message` no contestó el SERVIDOR sino un intermediario (un 504, por ejemplo): tampoco se sabe.
-      if (guardadoSinConfirmar(error) || typeof error.response.data?.message !== 'string') {
+      // Sin `message`, o con un 502-504 sin nuestro código, no contestó el SERVIDOR sino un intermediario: tampoco se sabe.
+      const { status, data } = error.response ?? {}
+      if (guardadoSinConfirmar(error) || typeof data?.message !== 'string' || ([502, 503, 504].includes(status) && !data.code)) {
         toast({
           title: t('wizard.saveUnknown.title', { name: nombre }),
           description: t('wizard.saveUnknown.description'),

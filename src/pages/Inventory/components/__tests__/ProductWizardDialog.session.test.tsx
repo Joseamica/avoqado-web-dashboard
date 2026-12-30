@@ -529,6 +529,8 @@ describe('asistente — respuestas y fotos entre aperturas', () => {
     ['no llegó', { response: { status: 424, data: { code: 'GUARDADO_NO_LLEGO', message: 'No se guardó' } } }, false],
     ['no se sabe', { response: { status: 503, data: { code: 'GUARDADO_SIN_SABER', message: 'No sabemos' } } }, true],
     ['contestó un intermediario, no el SERVIDOR (Codex un envío r2 #3)', { response: { status: 504, data: '<html>Gateway Timeout</html>' } }, true],
+    ['contestó un intermediario, con su propio mensaje (Codex un envío r3 #2)', { response: { status: 504, data: { message: 'Gateway Timeout' } } }, true],
+    ['el SERVIDOR contestó que no pudo', { response: { status: 500, data: { message: 'No se guardó' } } }, false],
     ['se perdió la respuesta', new Error('Network Error'), true],
   ])('🔴 respuesta perdida, %s: sólo se queda abierta si es seguro reintentar', async (_caso, error, seCierra) => {
     conExistencias()

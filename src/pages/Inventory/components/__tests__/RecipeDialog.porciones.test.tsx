@@ -141,7 +141,8 @@ it('🔴 después de guardar las porciones, guardar sólo las notas no regresa l
   expect(m.put.mock.calls[1][1]).toEqual({ notes: 'Nota nueva' })
 })
 
-it('lo que se escribe mientras se guarda sigue contando como cambio', async () => {
+// Codex un envío r3 #1: escribir mientras guarda dejaba en pantalla 24 y guardadas 12, y la siguiente vez no viajaban.
+it('🔴 mientras se guarda no se escribe; al terminar, regresar a lo de antes sí es un cambio, aunque la relectura tarde', async () => {
   let contestar!: (r: unknown) => void
   m.put.mockReturnValueOnce(new Promise(r => (contestar = r))).mockResolvedValue({ data: {} })
   montar(<RecipeDialog open onOpenChange={() => undefined} mode="edit" product={producto} />)
@@ -149,12 +150,34 @@ it('lo que se escribe mientras se guarda sigue contando como cambio', async () =
   fireEvent.change(porciones(), { target: { value: '12' } })
   fireEvent.submit(porciones().closest('form')!)
   await waitFor(() => expect(m.put).toHaveBeenCalledTimes(1))
-  fireEvent.change(porciones(), { target: { value: '18' } })
+  for (const campo of ['portionYield', 'prepTime', 'cookTime', 'notes']) expect(document.getElementById(campo)).toBeDisabled()
+  m.get.mockReturnValue(new Promise(() => undefined)) // la relectura no termina
   contestar({ data: {} })
-  await waitFor(() => expect(m.get).toHaveBeenCalledTimes(2))
-  await waitFor(() => expect(screen.getByRole('button', { name: 'recipes.addIngredient' })).toBeEnabled())
-  expect(porciones().value).toBe('18')
+  await waitFor(() => expect(porciones()).toBeEnabled())
+  fireEvent.change(porciones(), { target: { value: '24' } })
+  fireEvent.change(document.getElementById('notes')!, { target: { value: 'segunda' } })
   fireEvent.submit(porciones().closest('form')!)
   await waitFor(() => expect(m.put).toHaveBeenCalledTimes(2))
-  expect(m.put.mock.calls[1][1]).toEqual({ portionYield: 18 })
+  expect(m.put.mock.calls[1][1]).toEqual({ portionYield: 24, notes: 'segunda' })
+})
+
+// Codex un envío r3 #3: un número vaciado nunca era «igual» a lo guardado y volvía a viajar encima de lo de otra persona.
+it.each(['prepTime', 'cookTime'])('🔴 %s vaciado y guardado no vuelve a viajar con el siguiente cambio', async campo => {
+  let minutos: number | null = 5
+  m.get.mockImplementation(async () => ({ data: { data: { ...receta(250), [campo]: minutos } } }))
+  m.put.mockImplementation(async () => {
+    minutos = 9 // la otra persona guarda justo después
+    return { data: {} }
+  })
+  montar(<RecipeDialog open onOpenChange={() => undefined} mode="edit" product={producto} />)
+  const input = () => document.getElementById(campo) as HTMLInputElement
+  await waitFor(() => expect(input()?.value).toBe('5'))
+  fireEvent.change(input(), { target: { value: '' } })
+  fireEvent.submit(input().closest('form')!)
+  await waitFor(() => expect(input().value).toBe('9'))
+  fireEvent.change(document.getElementById('notes')!, { target: { value: 'Nueva' } })
+  fireEvent.submit(input().closest('form')!)
+  await waitFor(() => expect(m.put).toHaveBeenCalledTimes(2))
+  expect(JSON.parse(JSON.stringify(m.put.mock.calls))[0][1]).toEqual({ [campo]: null })
+  expect(m.put.mock.calls[1][1]).toEqual({ notes: 'Nueva' })
 })

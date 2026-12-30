@@ -70,7 +70,6 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
     handleSubmit,
     reset,
     getValues,
-    resetField,
     watch,
     formState: { errors, dirtyFields },
   } = useForm<Omit<CreateRecipeDto, 'lines'>>({
@@ -182,10 +181,10 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
   // Update mutation
   const updateMutation = useMutation({
     mutationFn: (data: UpdateRecipeDto) => recipesApi.update(venueId, product!.id, data),
-    onSuccess: (_respuesta, guardado) => {
-      // La ventana sigue abierta: lo ya guardado deja de contar como cambio, o volvería a viajar encima de lo que otra persona guarde después.
-      for (const [campo, valor] of Object.entries(guardado) as [keyof typeof dirtyFields, never][])
-        if (getValues(campo) === valor) resetField(campo, { defaultValue: valor })
+    onSuccess: () => {
+      // La ventana sigue abierta y mientras guardaba no se pudo escribir: lo que se ve es lo guardado, y desde ahí se cuenta el siguiente cambio.
+      // Sin esto volvería a viajar encima de lo que otra persona guarde después.
+      reset(getValues(), { keepValues: true })
       // Invalidate all products-with-recipes queries (includes all filter combinations)
       queryClient.invalidateQueries({
         queryKey: ['products-with-recipes'],
@@ -406,6 +405,7 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
                     type="number"
                     step="1"
                     min="1"
+                    disabled={isLoading}
                     {...register('portionYield', { required: true, valueAsNumber: true, min: 1 })}
                   />
                   {errors.portionYield && <p className="text-xs text-destructive">{t('validation.requiredMinValue', { value: '1' })}</p>}
@@ -413,12 +413,12 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
 
                 <div className="space-y-2">
                   <Label htmlFor="prepTime">{t('recipes.fields.prepTime')}</Label>
-                  <Input id="prepTime" type="number" step="1" {...register('prepTime', { valueAsNumber: true })} />
+                  <Input id="prepTime" type="number" step="1" disabled={isLoading} {...register('prepTime', { valueAsNumber: true })} />
                 </div>
 
                 <div className="space-y-2">
                   <Label htmlFor="cookTime">{t('recipes.fields.cookTime')}</Label>
-                  <Input id="cookTime" type="number" step="1" {...register('cookTime', { valueAsNumber: true })} />
+                  <Input id="cookTime" type="number" step="1" disabled={isLoading} {...register('cookTime', { valueAsNumber: true })} />
                 </div>
               </div>
 
@@ -666,7 +666,7 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
               {/* Notes */}
               <div className="space-y-2">
                 <Label htmlFor="notes">{t('recipes.fields.notes')}</Label>
-                <Textarea id="notes" rows={3} {...register('notes')} />
+                <Textarea id="notes" rows={3} disabled={isLoading} {...register('notes')} />
               </div>
 
               <DialogFooter className="flex justify-between">
