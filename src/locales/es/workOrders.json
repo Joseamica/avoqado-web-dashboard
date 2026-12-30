@@ -130,7 +130,8 @@
       "empty": "Todavía no hay clientes. Da de alta el primero.",
       "noReadPermission": "Necesitas permiso para ver clientes: sin uno no se puede hacer el encargo.",
       "change": "Cambiar cliente",
-      "locked": "Puede que ya se haya guardado a nombre de {{name}}. Toca otra vez el mismo botón antes de cambiarlo."
+      "locked": "Puede que ya se haya guardado a nombre de {{name}}. Toca otra vez el mismo botón antes de cambiarlo.",
+      "pending": "Falta guardar al cliente nuevo. Toca «{{save}}» o «{{cancel}}»."
     },
     "piece": {
       "name": "¿Qué es?",

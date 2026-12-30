@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { z } from 'zod'
 import { AvisoDeCarga, BotonReintentar } from '@/components/AvisoDeCarga'
 import { Button } from '@/components/ui/button'
@@ -21,6 +21,10 @@ interface Props {
   /** Con uno ya elegido sólo se ve él: «Cambiar cliente» (`change`) abre y cierra la búsqueda. Sin esto, la lista se queda y él se quita (`remove`). */
   seCierraAlElegir?: boolean
   onBusyChange: (busy: boolean) => void
+  /** Hay un cliente nuevo a medio escribir a la vista: guardar ahora se iría con el que ya estaba elegido, o sin ninguno. */
+  onPendienteChange?: (pendiente: boolean) => void
+  /** Va junto a ese alta: qué falta para seguir. */
+  avisoDelAlta?: ReactNode
   /** Los textos los pone cada pantalla: aquí sólo se pide su llave (`search`, `new`, `chooseExisting`…). */
   texto: (llave: string, datos?: Record<string, unknown>) => string
   /** `<idPrefix>-search`, `-name`, `-email` y `-phone`. */
@@ -29,11 +33,25 @@ interface Props {
   tour: string
 }
 
+const suNombre = (c: PaymentLinkCustomer) => [c.firstName, c.lastName].filter(Boolean).join(' ')
+
 /**
  * Buscar un cliente o darlo de alta ahí mismo: en un encargo y en una liga de pago. Un alta que se cortó no se repite a ciegas: se busca, y sólo se
  * elige si hay una única ficha con justo esos datos.
  */
-export function SelectorDeCliente({ venueId, selected, onChange, readOnly, seCierraAlElegir, onBusyChange, texto, idPrefix, tour }: Props) {
+export function SelectorDeCliente({
+  venueId,
+  selected,
+  onChange,
+  readOnly,
+  seCierraAlElegir,
+  onBusyChange,
+  onPendienteChange,
+  avisoDelAlta,
+  texto,
+  idPrefix,
+  tour,
+}: Props) {
   const { can } = useAccess()
   const queryClient = useQueryClient()
   const canRead = can('customers:read')
@@ -48,8 +66,15 @@ export function SelectorDeCliente({ venueId, selected, onChange, readOnly, seCie
   const [country, setCountry] = useState<Country>(DEFAULT_COUNTRY)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  /** Se quiso dar de alta y ya existía: a quién se eligió, y con cuál de sus datos se encontró. */
+  const [yaEra, setYaEra] = useState<{ id: string; llave: 'phoneTaken' | 'emailTaken' } | null>(null)
   const [cambiando, setCambiando] = useState(false)
   const cerrada = !!seCierraAlElegir && !!selected && !cambiando
+  const pendiente = newCustomer && !cerrada && [name, email, phone].some(v => v.trim())
+  useEffect(() => {
+    onPendienteChange?.(pendiente)
+    return () => onPendienteChange?.(false)
+  }, [pendiente, onPendienteChange])
   const inFlight = useRef(false)
   const alive = useRef(true)
   useEffect(() => {
@@ -66,8 +91,9 @@ export function SelectorDeCliente({ venueId, selected, onChange, readOnly, seCie
     if (acabaDeElegir.current) botonCambiar.current?.focus()
     acabaDeElegir.current = false
   })
-  const elegir = (customer: PaymentLinkCustomer) => {
+  const elegir = (customer: PaymentLinkCustomer, llave?: 'phoneTaken' | 'emailTaken') => {
     acabaDeElegir.current = true
+    setYaEra(llave ? { id: customer.id, llave } : null)
     setCambiando(false)
     onChange(customer)
     setNewCustomer(false)
@@ -125,7 +151,9 @@ export function SelectorDeCliente({ venueId, selected, onChange, readOnly, seCie
           )
           // A truncated page cannot prove uniqueness. Ask the operator instead.
           if (exact.length === 1 && !matches.meta.searchCapped && matches.meta.totalCount <= matches.data.length) {
-            elegir(exact[0])
+            // Sin respuesta y con el nombre que se escribió, es la que acaba de nacer: no «ya era» de nadie.
+            const esLaNueva = status === undefined && suNombre(exact[0]) === (data.firstName ?? '')
+            elegir(exact[0], esLaNueva ? undefined : data.phone ? 'phoneTaken' : 'emailTaken')
             return
           }
           setSearch(data.email || data.phone || '')
@@ -151,9 +179,7 @@ export function SelectorDeCliente({ venueId, selected, onChange, readOnly, seCie
     <>
       {selected && (
         <div className="space-y-1 rounded-lg bg-muted p-3" data-testid="selected-customer">
-          <p className="font-medium">
-            {[selected.firstName, selected.lastName].filter(Boolean).join(' ') || selected.email || selected.phone}
-          </p>
+          <p className="font-medium">{suNombre(selected) || selected.email || selected.phone}</p>
           <p className="text-sm text-muted-foreground">{[selected.email, selected.phone].filter(Boolean).join(' · ')}</p>
           {!readOnly &&
             (seCierraAlElegir ? (
@@ -176,6 +202,11 @@ export function SelectorDeCliente({ venueId, selected, onChange, readOnly, seCie
               </Button>
             ))}
         </div>
+      )}
+      {selected && yaEra?.id === selected.id && (
+        <p role="status" className="text-sm">
+          {texto(yaEra.llave, { name: suNombre(selected) || selected.email || selected.phone })}
+        </p>
       )}
       {readOnly ? (
         <p className="text-sm text-muted-foreground">{texto(selected ? 'readOnly' : 'none')}</p>
@@ -224,9 +255,7 @@ export function SelectorDeCliente({ venueId, selected, onChange, readOnly, seCie
                       }}
                     >
                       <span>
-                        <span className="block font-medium">
-                          {[customer.firstName, customer.lastName].filter(Boolean).join(' ') || customer.email || customer.phone}
-                        </span>
+                        <span className="block font-medium">{suNombre(customer) || customer.email || customer.phone}</span>
                         <span className="block text-xs text-muted-foreground">
                           {[customer.email, customer.phone].filter(Boolean).join(' · ')}
                           {customer.active !== true && ` · ${texto('inactive')}`}
@@ -315,6 +344,7 @@ export function SelectorDeCliente({ venueId, selected, onChange, readOnly, seCie
               <Button type="button" data-tour={`${tour}-save`} onClick={saveCustomer} disabled={busy}>
                 {texto(busy ? 'saving' : 'save')}
               </Button>
+              {avisoDelAlta}
             </fieldset>
           )}
           {error && (

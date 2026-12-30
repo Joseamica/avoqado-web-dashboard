@@ -742,6 +742,82 @@ describe('Cotizador · abrir', () => {
     await termino()
     expect(alta().customerId).toBe('c3')
   })
+
+  it('si el teléfono del alta ya era de alguien, dice de quién y que se eligió su ficha, hasta que se elija a otro', async () => {
+    const dice = 'Ese teléfono ya es de Cliente Dos. Elegimos su ficha.'
+    await abrir()
+    await llenar()
+    tocar('Cambiar cliente')
+    tocar('Nuevo cliente')
+    escribir(screen.getByLabelText('Nombre (opcional)'), 'Persona Nueva')
+    escribir(screen.getByLabelText('Teléfono'), OTRO.phone)
+    clientes.createCustomer.mockRejectedValueOnce(rechazo(400, 'CUSTOMER_PHONE_TAKEN', 'Ya existe.'))
+    clientes.getCustomers.mockResolvedValueOnce({ data: [OTRO], meta: { totalCount: 1 } })
+    tocar('Guardar cliente')
+    expect(await screen.findByText(dice)).toHaveAttribute('role', 'status')
+    expect(screen.queryByLabelText('Teléfono')).toBeNull() // la lista ya se cerró
+    tocar('Cambiar cliente')
+    await elegirCliente()
+    expect(screen.queryByText(dice)).toBeNull()
+  })
+
+  describe('con un cliente nuevo a medio escribir', () => {
+    const FALTA = 'Falta guardar al cliente nuevo. Toca «Guardar cliente» o «Cancelar alta».'
+    async function aMedias() {
+      await abrir()
+      await llenar()
+      tocar('Cambiar cliente')
+      tocar('Nuevo cliente')
+      escribir(screen.getByLabelText('Teléfono'), '5500000009')
+    }
+
+    it.each(['Guardar borrador', 'Guardar y mandar', 'Guardar y aprobar'])(
+      '«%s» no guarda con el anterior: dice qué falta y lleva ahí',
+      async accion => {
+        await aMedias()
+        expect(screen.queryByText(FALTA)).toBeNull()
+        tocar(accion)
+        expect(screen.getByText(FALTA)).toBeInTheDocument()
+        expect(screen.getByText(FALTA).closest('fieldset')).toContainElement(screen.getByLabelText('Nombre (opcional)'))
+        expect(screen.getByLabelText('Nombre (opcional)')).toHaveFocus()
+        expect(srv.createWorkOrder).not.toHaveBeenCalled()
+
+        tocar('Cancelar alta')
+        expect(screen.queryByText(FALTA)).toBeNull()
+        tocar(accion)
+        await termino()
+        expect(alta().customerId).toBe('c1')
+      },
+    )
+
+    it('sin nadie elegido dice sólo eso, y no «Elige un cliente.»', async () => {
+      await abrir()
+      fireEvent.click(await screen.findByRole('button', { name: 'Nuevo cliente' }))
+      escribir(screen.getByLabelText('Nombre (opcional)'), 'Persona Nueva')
+      tocar('Guardar borrador')
+      expect(screen.getByText(FALTA)).toBeInTheDocument()
+      expect(screen.queryByText('Elige un cliente.')).toBeNull()
+    })
+
+    it('abierta y vacía, o escondida con «Cambiar cliente», no estorba', async () => {
+      await aMedias()
+      tocar('Cambiar cliente') // se queda con el que estaba a la vista
+      tocar('Guardar borrador')
+      await termino()
+      expect(alta().customerId).toBe('c1')
+    })
+
+    it('también cuenta al salir', async () => {
+      await abrir()
+      fireEvent.click(await screen.findByRole('button', { name: 'Nuevo cliente' }))
+      tocar('Cerrar')
+      expect(onClose).toHaveBeenCalledTimes(1) // vacía no hay nada que perder
+      escribir(screen.getByLabelText('Nombre (opcional)'), 'Persona Nueva')
+      tocar('Cerrar')
+      expect(await screen.findByRole('alertdialog', { name: '¿Salir sin guardar?' })).toBeInTheDocument()
+      expect(onClose).toHaveBeenCalledTimes(1)
+    })
+  })
 })
 
 describe('Cotizador · costos y permisos', () => {

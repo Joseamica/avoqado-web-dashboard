@@ -130,7 +130,8 @@
       "empty": "There are no customers yet. Add the first one.",
       "noReadPermission": "You need permission to view customers: the order can't be made without one.",
       "change": "Change customer",
-      "locked": "It may already be saved under {{name}}. Tap the same button again before changing it."
+      "locked": "It may already be saved under {{name}}. Tap the same button again before changing it.",
+      "pending": "The new customer isn't saved yet. Tap “{{save}}” or “{{cancel}}”."
     },
     "piece": {
       "name": "What is it?",

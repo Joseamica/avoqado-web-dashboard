@@ -381,6 +381,34 @@ describe('customer payment links', () => {
     expect(mocks.customerCreate).toHaveBeenCalledTimes(1)
   })
 
+  it.each([
+    ['the phone was already registered', { response: { status: 400 } }, { name: 'Other name', phone: '5512345678' }, 'customer.phoneTaken'],
+    ['only an email was typed', { response: { status: 409 } }, { email: 'alice@example.test' }, 'customer.emailTaken'],
+    [
+      'the response was lost, but the record has another name',
+      new Error('Lost'),
+      { name: 'Other name', phone: '5512345678' },
+      'customer.phoneTaken',
+    ],
+    [
+      'the response was lost and the record is the one just created',
+      new Error('Lost'),
+      { name: 'Alice Shopper', phone: '5512345678' },
+      null,
+    ],
+  ] as const)('says whose record was chosen when %s', async (_case, error, typed, says) => {
+    mocks.customerCreate.mockRejectedValue(error)
+    render(wrap(<CreatePaymentLinkDialog open onClose={vi.fn()} />))
+    await details()
+    fireEvent.click(screen.getByText('customer.new'))
+    for (const [field, value] of Object.entries(typed)) fireEvent.change(screen.getByLabelText(`customer.${field}`), { target: { value } })
+    fireEvent.click(screen.getByText('customer.save'))
+    await waitFor(() => expect(screen.getByTestId('selected-customer')).toHaveTextContent('Alice'))
+    for (const key of ['customer.phoneTaken', 'customer.emailTaken']) expect(screen.queryAllByText(key)).toHaveLength(key === says ? 1 : 0)
+    fireEvent.click(screen.getByText('customer.remove'))
+    expect(screen.queryByText(/Taken$/)).not.toBeInTheDocument()
+  })
+
   it('does not recover another identity that matches only one contact', async () => {
     mocks.customerCreate.mockRejectedValue({ response: { status: 400 } })
     render(wrap(<CreatePaymentLinkDialog open onClose={vi.fn()} />))

@@ -25,7 +25,7 @@ import { useWorkOrderSettings, workOrderKeys } from '@/hooks/use-work-orders'
 import { falloDeCarga, reintentarSirve } from '@/lib/falloDeCarga'
 import { marcarViejas } from '@/lib/lecturaVieja'
 import { cn } from '@/lib/utils'
-import type { AvisosDeCampo } from '@/pages/Settings/components/workOrders/borrador'
+import type { AvisosDeCampo, ErrorDeCampo } from '@/pages/Settings/components/workOrders/borrador'
 import { useLeaveGuard } from '@/pages/Settings/FloorPlan/editor/useLeaveGuard'
 import type { AjustesVista, FichaVista, TasaDeEncargo } from '@/types/workOrder'
 import { Currency } from '@/utils/currency'
@@ -104,6 +104,8 @@ function Formulario({ venueId, ficha, ajustes, onClose, onGuardada }: Omit<Props
   const [escrito, cambiar, ahora] = useAlDia<Escrito>(() => escritoDe(ficha, ajustes, hoy))
   const [intentado, setIntentado] = useState<Despues | null>(null)
   const [clienteOcupado, setClienteOcupado] = useState(false)
+  /** Un cliente nuevo a medio escribir: guardar se iría con el que ya estaba elegido. */
+  const [altaPendiente, setAltaPendiente] = useState(false)
   const [preguntaSalir, setPreguntaSalir] = useState(false)
   // Aparte de si la ventana está abierta: se sigue leyendo mientras se desvanece.
   const [porQuitar, setPorQuitar] = useState<{ pieza?: PiezaEscrita; nombre?: string; foto?: FotoEscrita } | null>(null)
@@ -128,7 +130,15 @@ function Formulario({ venueId, ficha, ajustes, onClose, onGuardada }: Omit<Props
     if (losVeia) cambiar(e => ({ ...e, pieces: e.pieces.map(p => conPrecioFijo(p, e.ivaTratamiento)) }))
   }
   const contexto = { ajustes, hoy, veCostos }
-  const { errores, alMandar, total, anticipo, anticipoDeHoy, vigencia } = revisar(escrito, contexto)
+  const { errores: delEscrito, alMandar, total, anticipo, anticipoDeHoy, vigencia } = revisar(escrito, contexto)
+  // Va en vez de «Elige un cliente.»: primero hay que decidir qué pasa con éste.
+  const { 'customer-search': _sinElegir, ...losDemas } = delEscrito
+  const faltaElAlta: ErrorDeCampo = {
+    texto: 'customer.pending',
+    datos: { save: t('paymentLinks:customer.save'), cancel: t('paymentLinks:customer.cancelNew') },
+    falta: true,
+  }
+  const errores = altaPendiente ? { 'customer-name': faltaElAlta, ...losDemas } : delEscrito
   const loQueFrena = (despues: Despues) => Object.keys(despues === 'mandar' ? { ...errores, ...alMandar } : errores)
   const { guardada, altaEnDuda, paso, problema, terminado, estaLimpio, guardar, reintentar, borrarFoto, verActual } = useGuardado({
     venueId,
@@ -147,7 +157,7 @@ function Formulario({ venueId, ficha, ajustes, onClose, onGuardada }: Omit<Props
 
   const espera = paso ?? (preparando(escrito) ? t('quote.preparingPhotos') : clienteOcupado ? t('paymentLinks:customer.saving') : null)
   const sinSubir = escrito.pieces.some(p => p.photos.some(f => !f.photoId))
-  const sucio = !terminado && (sinSubir || !estaLimpio(escrito))
+  const sucio = !terminado && (sinSubir || altaPendiente || !estaLimpio(escrito))
   const salida = useLeaveGuard({ dirty: sucio, saving: !!paso })
 
   // En un efecto y no al contestar: para entonces «Salir sin guardar» ya sabe que no hay nada que perder, y quien lo abrió puede navegar.
@@ -253,6 +263,8 @@ function Formulario({ venueId, ficha, ajustes, onClose, onGuardada }: Omit<Props
                     seCierraAlElegir
                     onChange={elegido => poner({ customer: elegido })}
                     onBusyChange={setClienteOcupado}
+                    onPendienteChange={setAltaPendiente}
+                    avisoDelAlta={avisos.texto('customer-name')}
                     texto={(llave, datos) => t([`quote.customer.${llave}`, `paymentLinks:customer.${llave}`], datos)}
                     idPrefix="wq-customer"
                     tour="work-order-quote-customer"

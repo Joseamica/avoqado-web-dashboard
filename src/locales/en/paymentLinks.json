@@ -281,6 +281,8 @@
     "saving": "Saving customer…",
     "invalidContact": "Enter a valid email or phone number and check the country calling code. The name is optional.",
     "chooseExisting": "We could not confirm a single customer matching all those details. Search and select the correct record before continuing.",
+    "phoneTaken": "That phone number already belongs to {{name}}. We selected their record.",
+    "emailTaken": "That email already belongs to {{name}}. We selected their record.",
     "createFailed": "The customer could not be confirmed. Check your connection and retry with the same details.",
     "reusableWarning": "Every payment through this reusable link will be attributed to this customer.",
     "onlineOnly": "Creating customers, links and sending through WhatsApp requires internet.",
