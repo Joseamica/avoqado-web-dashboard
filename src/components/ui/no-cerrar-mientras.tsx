@@ -114,10 +114,14 @@ function dejarQuieto(contenido: HTMLElement, enfocado: HTMLElement | null) {
     enfocar(contenido)
   }
   document.addEventListener('keydown', alTabular, true)
+  // Un menú que se cierra regresa el foco a su botón, en la página de atrás: ahí Enter lo volvería a abrir.
+  const alEnfocar = () => sinFoco() && enfocar(contenido)
+  document.addEventListener('focusin', alEnfocar)
 
   return () => {
     observador.disconnect()
     document.removeEventListener('keydown', alTabular, true)
+    document.removeEventListener('focusin', alEnfocar)
     quietos.forEach(soltar)
     // Si falló, el foco regresa a donde estaba. Un turno después: el botón de guardar todavía está apagado aquí.
     if (loPierde) queueMicrotask(() => (sinFoco() || document.activeElement === contenido) && enfocado && enfocar(enfocado))

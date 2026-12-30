@@ -87,16 +87,14 @@ export function BadReviewSettingsDialog({ open, onOpenChange }: BadReviewSetting
 
   // Initialize settings from fetched data
   useEffect(() => {
-    // Lo que se escribe mientras llega la lectura no se borra (hz:3558a552:D2).
-    if (venueSettings && !isDirty) {
+    if (venueSettings) {
       setSettings({
         notifyBadReviews: venueSettings.notifyBadReviews ?? true,
         badReviewThreshold: venueSettings.badReviewThreshold ?? 3,
         badReviewAlertRoles: venueSettings.badReviewAlertRoles ?? [StaffRole.OWNER, StaffRole.ADMIN, StaffRole.MANAGER],
       })
+      setIsDirty(false)
     }
-    // Sin `isDirty`: al guardar se apaga y repondría la lectura de antes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [venueSettings])
 
   // Update mutation
@@ -110,7 +108,8 @@ export function BadReviewSettingsDialog({ open, onOpenChange }: BadReviewSetting
     onSuccess: () => {
       toast({ title: t('settings.badReviews.toasts.updateSuccess') })
       setIsDirty(false)
-      queryClient.invalidateQueries({ queryKey: ['venue-settings', venueId] })
+      // Sigue «guardando» hasta releerlo: la lectura repone los campos y borraría lo que se escriba en medio.
+      return queryClient.invalidateQueries({ queryKey: ['venue-settings', venueId] })
     },
     onError: () => {
       toast({

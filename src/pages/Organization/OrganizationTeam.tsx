@@ -239,14 +239,11 @@ const OrganizationTeam: React.FC = () => {
   const updateEmployeeCodeMutation = useMutation({
     mutationFn: ({ staffId, employeeCode }: { staffId: string; employeeCode: string | null }) =>
       updateOrgTeamMemberEmployeeCode(orgId!, staffId, employeeCode),
-    onSuccess: (_r, { staffId, employeeCode }) => {
+    onSuccess: () => {
       toast({ title: t('organization:team.employeeCodeUpdated', { defaultValue: 'ID actualizado' }) })
       queryClient.invalidateQueries({ queryKey: ['team-member-activity'] })
-      // Lo guardado, de una vez en la lista: si lo trajera la relectura, repondría el campo y borraría lo que se escriba en medio (hz:3558a552:D2).
-      queryClient.setQueryData<typeof orgTeam>(['organization', 'team', orgId], equipo =>
-        equipo?.map(m => (m.id === staffId ? { ...m, employeeCode } : m)),
-      )
-      queryClient.invalidateQueries({ queryKey: ['organization', 'team', orgId] })
+      // Sigue «guardando» hasta releerlo: la lectura repone el campo y borraría lo que se escriba en medio.
+      return queryClient.invalidateQueries({ queryKey: ['organization', 'team', orgId] })
     },
     onError: (error: any) => {
       toast({

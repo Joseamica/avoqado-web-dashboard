@@ -324,7 +324,7 @@ describe('lo que cambia adentro mientras guarda (Codex r1 de hz:3558a552:D2)', (
     expect(quieto(screen.getByText('Uno'))).toBe(true)
   })
 
-  it('con el foco en la página de atrás (reabierta desde un menú), Tab lo regresa a la ventana', () => {
+  it('si un menú regresa el foco a la página de atrás, vuelve a la ventana: ni Tab ni Enter llegan allá', () => {
     render(
       <div aria-hidden="true">
         <button>Fila 2</button>
@@ -333,7 +333,6 @@ describe('lo que cambia adentro mientras guarda (Codex r1 de hz:3558a552:D2)', (
     const { rerender } = render(<Ventana guarda={false} />)
     rerender(<Ventana guarda />)
     act(() => screen.getByText('Fila 2').focus())
-    fireEvent.keyDown(document.activeElement!, { key: 'Tab' })
     expect(screen.getByRole('dialog')).toHaveFocus()
   })
 
