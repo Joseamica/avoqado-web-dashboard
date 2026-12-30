@@ -69,7 +69,7 @@ import {
 import { AnticipoCard } from './components/AnticipoCard'
 import { CambiarDeClase } from './components/CambiarDeClase'
 import { LugarEnElMapa } from './components/LugarEnElMapa'
-import { PersonaDeLaCita, puedeAsignarPersona } from './components/PersonaDeLaCita'
+import { PersonaDeLaCita, usePuedeAsignarPersona } from './components/PersonaDeLaCita'
 import { DepositoAlCancelar, DepositoAlNoVenir } from './components/DestinoDelDeposito'
 import { DevolverDeposito } from './components/DevolverDeposito'
 import { PreguntaDelAnticipo } from './components/PreguntaDelAnticipo'
@@ -96,6 +96,7 @@ function FichaDeReserva() {
   const { reservationId } = useParams<{ reservationId: string }>()
   const { toast } = useToast()
   const { can } = useAccess()
+  const puedeAsignar = usePuedeAsignarPersona(venueId)
   const queryClient = useQueryClient()
   const { formatDate, formatTime, venueTimezone } = useVenueDateTime()
   const { setCustomSegment, clearCustomSegment } = useBreadcrumb()
@@ -825,7 +826,7 @@ function FichaDeReserva() {
                           }
                         }
                         puedeCambiar={
-                          puedeAsignarPersona(can) && !reservation.classSessionId && ['PENDING', 'CONFIRMED'].includes(reservation.status)
+                          puedeAsignar && !reservation.classSessionId && ['PENDING', 'CONFIRMED'].includes(reservation.status)
                         }
                       />
                     </div>

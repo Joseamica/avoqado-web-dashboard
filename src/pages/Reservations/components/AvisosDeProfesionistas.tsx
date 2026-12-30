@@ -70,7 +70,8 @@ export function AvisoDeCitasSinNadie({
     const ahora = leidas[i].dataUpdatedAt > desde ? leidas[i].data : undefined
     const persona = ahora?.assignedStaff ?? null
     // Mientras se relee, o si no se pudo, «Sin asignar» sería afirmar lo que no se sabe.
-    const enDuda = falloDeCarga(leidas[i]) ? (
+    const sinSaber = falloDeCarga(leidas[i])
+    const enDuda = sinSaber ? (
       <span className="flex flex-wrap items-center gap-2 text-xs">
         {t('settings.staffing.appointmentUnknown')}
         <BotonReintentar query={leidas[i]} />
@@ -78,9 +79,10 @@ export function AvisoDeCitasSinNadie({
     ) : (
       leidas[i].isFetching && !persona && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
     )
-    return { ...c, startsAt: ahora?.startsAt ?? c.startsAt, status: ahora?.status ?? c.status, persona, enDuda }
+    const serviceName = ahora?.services?.map(s => s.name).join(' + ') || c.serviceName // pudo cambiar de servicio mientras tanto
+    return { ...c, startsAt: ahora?.startsAt ?? c.startsAt, status: ahora?.status ?? c.status, serviceName, persona, sinSaber, enDuda }
   })
-  const faltan = filas.filter(c => !c.persona && ['PENDING', 'CONFIRMED', 'CHECKED_IN'].includes(c.status)).length
+  const faltan = filas.filter(c => !c.persona && !c.sinSaber && ['PENDING', 'CONFIRMED', 'CHECKED_IN'].includes(c.status)).length
   const lasDemas = citas.total - citas.reservations.length
   return (
     <Aviso
@@ -90,7 +92,7 @@ export function AvisoDeCitasSinNadie({
           ? t(puedeAsignar ? 'settings.staffing.appointmentsWithoutStaff' : 'settings.staffing.appointmentsWithoutStaffNoAccess', {
               count: faltan + lasDemas,
             })
-          : t(lasDemas > 0 ? 'settings.staffing.appointmentsNextBatch' : 'settings.staffing.appointmentsReady')
+          : t(filas.some(c => c.sinSaber) ? 'settings.staffing.appointmentsUnknown' : lasDemas > 0 ? 'settings.staffing.appointmentsNextBatch' : 'settings.staffing.appointmentsReady')
       }
     >
       <ul className="max-h-80 divide-y divide-amber-500/30 overflow-y-auto">

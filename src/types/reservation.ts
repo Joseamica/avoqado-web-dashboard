@@ -474,9 +474,10 @@ export interface UpdateReservationRequest {
   tableId?: string | null
   productId?: string | null
   assignedStaffId?: string | null
-  /** Hora y persona que se estaban viendo al cambiar a quien la atiende: si ya cambiaron, 409 `APPOINTMENT_CHANGED`. */
+  /** Hora, persona y servicios que se estaban viendo al cambiar a quien la atiende: si ya cambiaron, 409 `APPOINTMENT_CHANGED`. */
   expectedStartsAt?: string
   expectedStaffId?: string | null
+  expectedProductIds?: string[]
   specialRequests?: string | null
   internalNotes?: string | null
   tags?: string[]

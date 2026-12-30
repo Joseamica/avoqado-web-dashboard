@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from '@/components/ui/label'
 import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { useAccess } from '@/hooks/use-access'
 import { useToast } from '@/hooks/use-toast'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { esRespuestaDudosa } from '@/lib/respuestaDudosa'
@@ -16,7 +17,7 @@ import { equipoCompleto } from '@/pages/Attendance/equipo'
 import reservationService from '@/services/reservation.service'
 import { useVenueDateTime } from '@/utils/datetime'
 
-import type { Reservation } from '@/types/reservation'
+import type { Reservation, ReservationSettings } from '@/types/reservation'
 import {
   buildStaffSelectionOptions,
   getReservationConflictCode,
@@ -27,6 +28,25 @@ import {
 /** Asignar pide editar la cita y leer al equipo. Quién hace cada servicio pide además ver el menú, sólo donde se agenda por profesionista. */
 export const puedeAsignarPersona = (can: (permiso: string) => boolean, porProfesionista = false) =>
   ['reservations:update', 'teams:read', ...(porProfesionista ? ['menu:read'] : [])].every(p => can(p))
+
+const ajustesDeCitas = (venueId: string) => ({
+  queryKey: ['reservation-settings', venueId],
+  queryFn: () => reservationService.getSettings(venueId),
+  staleTime: 60_000,
+})
+
+const agendaPorProfesionista = (ajustes: ReservationSettings) =>
+  isStaffAwareSettings({ capacityMode: ajustes.scheduling.capacityMode, showStaffPicker: ajustes.publicBooking.showStaffPicker })
+
+/** Para la ficha de una cita. Los ajustes sólo se leen por quien no puede ver el menú: es al único al que le cambian la respuesta. */
+export function usePuedeAsignarPersona(venueId: string | null | undefined): boolean {
+  const { can } = useAccess()
+  const sinMenu = puedeAsignarPersona(can) && !can('menu:read')
+  const ajustes = useQuery({ ...ajustesDeCitas(venueId!), enabled: sinMenu && !!venueId })
+  return puedeAsignarPersona(can) && (!sinMenu || (!!ajustes.data && !agendaPorProfesionista(ajustes.data)))
+}
+
+const serviciosDe = (cita: Reservation) => (cita.productIds?.length ? cita.productIds : cita.productId ? [cita.productId] : [])
 
 /** La cita como está ahora; la misma llave que su ficha. */
 export const citaDeAhora = (venueId: string, id: string) => ({
@@ -111,20 +131,10 @@ function ElegirPersona({
   const deAhora = cita.data?.assignedStaffId ?? ''
   const elegida = marcada?.staffId ?? deAhora
   const equipo = useQuery({ ...equipoCompleto(venueId), staleTime: 60_000 })
-  const ajustes = useQuery({
-    queryKey: ['reservation-settings', venueId],
-    queryFn: () => reservationService.getSettings(venueId),
-    staleTime: 60_000,
-  })
+  const ajustes = useQuery(ajustesDeCitas(venueId))
   // Quién hace el servicio sólo cuenta donde se agenda por profesionista; en los demás, como al crear la cita, puede cualquiera.
-  const porProfesionista =
-    prendiendo ||
-    (!!ajustes.data &&
-      isStaffAwareSettings({
-        capacityMode: ajustes.data.scheduling.capacityMode,
-        showStaffPicker: ajustes.data.publicBooking.showStaffPicker,
-      }))
-  const servicios = cita.data?.productIds?.length ? cita.data.productIds : cita.data?.productId ? [cita.data.productId] : []
+  const porProfesionista = prendiendo || (!!ajustes.data && agendaPorProfesionista(ajustes.data))
+  const servicios = cita.data ? serviciosDe(cita.data) : []
   const hacen = useQueries({
     queries: servicios.map(id => ({
       queryKey: ['reservation-product-staff', venueId, id],
@@ -146,12 +156,13 @@ function ElegirPersona({
   const cargando = !fallo && (lecturas.some(q => q.isLoading) || (!marcada && [cita, ...hacen].some(q => q.isFetching)))
 
   const guardar = useMutation({
-    // Con lo que se vio al elegir: si alguien la movió o ya le puso a otra persona, el SERVIDOR lo dice en vez de pisarlo.
+    // Con lo que se vio al elegir: si alguien la movió, le cambió el servicio o ya le puso a otra persona, el SERVIDOR lo dice en vez de pisarlo.
     mutationFn: ({ staffId, vista }: { staffId: string; vista: Reservation }) =>
       reservationService.updateReservation(venueId, citaId, {
         assignedStaffId: staffId,
         expectedStartsAt: vista.startsAt,
         expectedStaffId: vista.assignedStaffId,
+        expectedProductIds: serviciosDe(vista),
       }),
     networkMode: 'always', // sin red falla y lo dice, en vez de quedarse en «Guardando…»
     onSuccess: (_, { staffId }) => {

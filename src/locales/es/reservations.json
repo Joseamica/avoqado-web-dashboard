@@ -863,6 +863,7 @@
       "appointmentsWithoutStaff_other": "Falta decir quién atiende {{count}} citas próximas. Asígnalas aquí y vuelve a guardar.",
       "appointmentsWithoutStaffNoAccess_one": "Falta decir quién atiende 1 cita próxima. Pídele a quien pueda editar reservaciones y ver al equipo y el menú que la asigne, y vuelve a guardar.",
       "appointmentsWithoutStaffNoAccess_other": "Falta decir quién atiende {{count}} citas próximas. Pídele a quien pueda editar reservaciones y ver al equipo y el menú que las asigne, y vuelve a guardar.",
+      "appointmentsUnknown": "No pudimos ver cómo quedaron todas las citas. Revísalas aquí y vuelve a guardar.",
       "appointmentsReady": "Listo: ya puedes guardar los cambios.",
       "appointmentsNextBatch": "Vuelve a guardar para ver las que faltan.",
       "appointmentUnknown": "No pudimos ver cómo quedó.",
