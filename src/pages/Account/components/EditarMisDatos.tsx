@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input'
 import { useAuth } from '@/context/AuthContext'
 import { useToast } from '@/hooks/use-toast'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useRef } from 'react'
 import { useForm } from 'react-hook-form'
 import { KeyRound } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -27,20 +28,28 @@ export function EditarMisDatos({ venueId }: { venueId: string | null }) {
     pin: currentPin,
   }
   const profileForm = useForm({ defaultValues: guardado })
+  // Sólo se manda lo que la persona tocó. Con red lenta la pantalla puede abrirse con la sesión de antes: mandar lo demás borraba el PIN
+  // recién puesto o regresaba un teléfono viejo. Lo que no tocó se pone al día en cuanto llega la sesión nueva.
+  const tocados = useRef(new Set<string>())
+  const { email, firstName, lastName, phone } = guardado
+  useEffect(() => {
+    for (const [campo, valor] of Object.entries({ email, firstName, lastName, phone, pin: currentPin })) {
+      if (!tocados.current.has(campo)) profileForm.setValue(campo as keyof typeof guardado, valor)
+    }
+  }, [profileForm, email, firstName, lastName, phone, currentPin])
 
   const editProfile = useMutation({
     mutationFn: async (formValues: any) => {
       const payload: any = { id: user?.id }
-      if (formValues.firstName) payload.firstName = formValues.firstName
-      if (formValues.lastName) payload.lastName = formValues.lastName
-      if (formValues.email) payload.email = formValues.email
-      if (formValues.phone) payload.phone = formValues.phone
-      // Sólo se manda el PIN si la persona lo cambió: quien trae un PIN viejo de 8 números debe poder cambiar su teléfono.
-      if (formValues.pin !== undefined && formValues.pin !== currentPin) payload.pin = formValues.pin || null
+      for (const campo of tocados.current) {
+        if (campo === 'pin') payload.pin = formValues.pin || null
+        else if (formValues[campo]) payload[campo] = formValues[campo]
+      }
       const response = await api.patch(`/api/v1/dashboard/${venueId}/account`, payload)
       return response.data
     },
     onSuccess: (data: { emailChangePending?: string | null }) => {
+      tocados.current.clear()
       if (data?.emailChangePending) {
         // El correo NO cambió todavía: cambia al abrir el enlace que le llegó al correo nuevo.
         toast({
@@ -77,6 +86,7 @@ export function EditarMisDatos({ venueId }: { venueId: string | null }) {
               if (motivo) return profileForm.setError('pin', { type: 'validate', message: motivo })
               editProfile.mutate(v)
             })}
+            onChange={e => tocados.current.add((e.target as HTMLInputElement).name)}
             className="space-y-6"
           >
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -167,7 +177,15 @@ export function EditarMisDatos({ venueId }: { venueId: string | null }) {
               <Button type="submit" disabled={editProfile.isPending}>
                 {editProfile.isPending ? t('common:saving') : t('common:save')}
               </Button>
-              <Button type="button" variant="outline" onClick={() => profileForm.reset(guardado)} disabled={editProfile.isPending}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  tocados.current.clear()
+                  profileForm.reset(guardado)
+                }}
+                disabled={editProfile.isPending}
+              >
                 {t('common:cancel')}
               </Button>
             </div>
