@@ -291,4 +291,26 @@ describe('ModifiersManagerDialog — Guardar el grupo', () => {
     await act(async () => soltar())
     await screen.findByRole('button', { name: 'Guardar' })
   })
+
+  it('mientras se guarda un grupo, otro que se abre también espera: la lista de productos repone los dos (hz:3558a552:D2)', async () => {
+    server.grupoPendiente = {}
+    const user = userEvent.setup()
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    const pantalla = (id: string | null) => (
+      <QueryClientProvider client={client}>
+        <ModifiersManagerDialog venueId="venue-1" modifierGroupId={id} onClose={() => {}} />
+      </QueryClientProvider>
+    )
+    const { rerender } = render(pantalla('group-1'))
+    await user.type(await screen.findByDisplayValue('Salsas'), ' picantes')
+    await user.click(guardar())
+    await waitFor(() => expect(server.grupoPendiente?.soltar).toBeDefined())
+    rerender(pantalla(null))
+    server.grupo = salsas({ id: 'group-2', name: 'Extras' })
+    rerender(pantalla('group-2'))
+    await screen.findByDisplayValue('Extras')
+    expect(screen.queryByRole('button', { name: 'Guardar' })).toBeNull()
+    await act(async () => server.grupoPendiente!.soltar!())
+    await screen.findByRole('button', { name: 'Guardar' })
+  })
 })
