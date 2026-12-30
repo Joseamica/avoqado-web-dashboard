@@ -19,7 +19,7 @@ export function DashboardRouteResolver() {
   const location = useLocation()
 
   if (isLoading || !user) {
-    return <LoadingScreen message="Abriendo Dashboard..." />
+    return <LoadingScreen message="Abriendo Dashboard..." reloadable={!user} />
   }
 
   const route = getRequestedRoute(location.pathname) || 'home'

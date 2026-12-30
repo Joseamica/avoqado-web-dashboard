@@ -60,11 +60,14 @@
       .arranque { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; font: 500 14px/1.5 system-ui, sans-serif; background: #fefdfc; color: #52525b; }
       .dark .arranque { background: #18181b; color: #d4d4d8; }
       .arranque svg { width: 80px; height: 80px; animation: arranque-late 1.8s ease-in-out infinite; }
-      .arranque p { position: absolute; top: calc(50% + 56px); margin: 0; padding: 0 24px; visibility: hidden; animation: arranque-tarda 0s 15s forwards; }
-      .arranque a { color: inherit; text-decoration: underline; display: inline-block; padding: 8px; }
-      html:lang(en) .arranque [lang='es'], html:not(:lang(en)) .arranque [lang='en'] { display: none; }
+      /* Un solo aviso para esta espera y las del panel que se pueden recargar (`LoadingScreen reloadable`): cuenta 15 s de corrido, sin volver a empezar cuando entra React. */
+      .tarda { display: none; position: fixed; z-index: 101; inset: calc(50% + 72px) 0 auto; margin: 0; padding: 0 24px; text-align: center; font: 500 14px/1.5 system-ui, sans-serif; color: #52525b; visibility: hidden; animation: tarda 0s 15s forwards; }
+      .dark .tarda { color: #d4d4d8; }
+      .tarda a { color: inherit; text-decoration: underline; display: inline-block; padding: 8px; }
+      body:has(.arranque, .loading-screen[data-reloadable]) .tarda { display: block; }
+      html:lang(es) .tarda [lang='en'], html:not(:lang(es)) .tarda [lang='es'] { display: none; }
       @keyframes arranque-late { 50% { opacity: 0.45; } }
-      @keyframes arranque-tarda { to { visibility: visible; } }
+      @keyframes tarda { to { visibility: visible; } }
       @media (prefers-reduced-motion: reduce) { .arranque svg { animation: none; } }
     </style>
   </head>
@@ -72,10 +75,12 @@
     <div id="root">
       <div class="arranque">
         <svg viewBox="0 0 800 800" role="img" aria-label="Avoqado"><g transform="translate(0 800) scale(.1 -.1)"><path fill="#7add2c" d="M3955 7773 c-191 -10 -668 -83 -870 -132 -664 -164 -1341 -588 -1748 -1096 -394 -492 -612 -1055 -668 -1730 -16 -190 -6 -566 20 -761 81 -601 278 -1135 596 -1614 181 -272 364 -482 580 -664 240 -204 387 -301 640 -426 321 -158 635 -247 990 -280 143 -13 947 -13 1090 0 166 16 289 38 405 75 183 58 226 56 292 -13 19 -20 114 -152 211 -292 192 -279 249 -348 363 -439 156 -126 278 -164 524 -165 185 -1 215 5 308 62 171 103 294 228 367 373 53 107 70 196 62 329 -7 119 -34 216 -98 349 -58 122 -108 194 -218 316 -140 154 -211 277 -211 367 0 47 24 91 109 197 351 442 566 971 627 1551 19 188 15 558 -10 748 -125 956 -596 1868 -1266 2456 -536 471 -1137 734 -1794 786 -124 10 -168 10 -301 3z m103 -1534 c399 -43 787 -196 1122 -442 120 -88 337 -305 417 -417 260 -366 351 -758 268 -1165 -79 -390 -224 -816 -360 -1055 -215 -380 -423 -526 -850 -598 -238 -41 -984 -79 -1195 -62 -389 31 -671 149 -895 375 -245 245 -385 584 -426 1029 -28 302 12 842 82 1118 138 544 506 946 1031 1127 259 89 536 120 806 90z" /><path fill="#d97452" d="M3882 5326 c-239 -46 -438 -152 -611 -327 -212 -214 -324 -475 -323 -759 0 -283 99 -473 354 -686 174 -145 264 -183 574 -241 180 -34 215 -37 369 -37 146 -1 182 3 254 22 256 69 409 219 481 472 31 108 38 328 16 473 -58 367 -210 696 -409 883 -98 92 -185 142 -312 179 -112 33 -283 42 -393 21z" /></g></svg>
-        <p lang="es">Está tardando más de lo normal. Revisa tu internet.<br /><a href="" onclick="location.reload(); return false">Volver a cargar</a></p>
-        <p lang="en">This is taking longer than usual. Check your internet.<br /><a href="" onclick="location.reload(); return false">Reload</a></p>
       </div>
     </div>
+    <p class="tarda">
+      <span lang="es">Está tardando más de lo normal. Revisa tu internet.<br /><a href="" onclick="location.reload(); return false">Volver a cargar</a></span>
+      <span lang="en">This is taking longer than usual. Check your internet.<br /><a href="" onclick="location.reload(); return false">Reload</a></span>
+    </p>
     <!-- Va después del logo: un archivo externo en el <head> deja la pantalla en blanco mientras baja (hz:18da2479:D1).
          🔴 Y antes que todo lo demás: guarda y borra credenciales de la dirección antes de que gtag, oaiq o PostHog la lean. -->
     <script src="/document-privacy.js"></script>

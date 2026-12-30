@@ -36,7 +36,7 @@ export default function MyBusinessesLayout() {
   const abrirSucursal = useOpenVenue()
 
   // ProtectedRoute pinta antes de saber quién es: sin esto, recargar aquí la sacaría.
-  if (!user) return <LoadingScreen />
+  if (!user) return <LoadingScreen reloadable />
   // `null` = el SERVIDOR no pudo leerlo: se queda, y el AuthContext lo vuelve a pedir.
   if (user.businessPanel !== null && user.businessPanel?.entry?.kind !== 'ALL') return <Navigate to="/" replace />
 

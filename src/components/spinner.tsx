@@ -10,7 +10,6 @@ import React, {
 import { cn } from '@/lib/utils'
 import { VariantProps, cva } from 'class-variance-authority'
 import { AvoqadoLoader } from '@/components/avoqado-loader'
-import { useTranslation } from 'react-i18next'
 
 const spinnerVariants = cva('flex-col items-center justify-center gap-3', {
   variants: {
@@ -44,7 +43,7 @@ interface SpinnerContentProps extends VariantProps<typeof spinnerVariants>, Vari
 
 interface LoadingScreenProps {
   message?: React.ReactNode
-  /** Sólo si es una carga: a los 15 s dice que tarda y ofrece volver a cargar. Nunca si se está guardando algo. */
+  /** Sólo si es una carga: a los 15 s `index.html` dice que tarda y ofrece volver a cargar. Nunca si se está guardando algo. */
   reloadable?: boolean
 }
 
@@ -69,25 +68,15 @@ export function Spinner({ size, show, children, className }: SpinnerContentProps
 }
 
 function LoadingScreenViewport({ message, reloadable }: LoadingScreenProps) {
-  const { t } = useTranslation('common')
   return (
     <div
       className="fixed inset-0 z-[100] flex flex-col items-center justify-center loading-screen bg-background"
       aria-busy="true"
+      data-reloadable={reloadable || undefined}
     >
       <Spinner size="large" className="spinner">
         {message}
       </Spinner>
-      {reloadable ? (
-        // La animación `arranque-tarda` es la de `index.html`: la misma espera, ya con el panel abierto.
-        <p className="invisible absolute top-[calc(50%+72px)] px-6 text-center text-sm font-medium text-muted-foreground [animation:arranque-tarda_0s_15s_forwards]">
-          {t('errors.takingLong')}
-          <br />
-          <button type="button" className="p-2 underline cursor-pointer" onClick={() => window.location.reload()}>
-            {t('errors.reloadPage')}
-          </button>
-        </p>
-      ) : null}
     </div>
   )
 }

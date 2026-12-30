@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const pedidos: Array<{ idioma: string; llega: () => void; falla: () => void }> = []
 let detectado = 'es'
 vi.mock('@/lib/idioma', () => ({
-  detectarIdioma: () => detectado,
+  idiomaAlAbrir: () => detectado,
   bajarTextos: (idioma: string) =>
     new Promise((resolve, reject) =>
       pedidos.push({

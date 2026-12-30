@@ -1,6 +1,6 @@
 import i18n from 'i18next'
 import { initReactI18next } from 'react-i18next'
-import { bajarTextos, detectarIdioma, type Espacios, type Idioma, type Textos } from '@/lib/idioma'
+import { bajarTextos, idiomaAlAbrir, type Espacios, type Idioma, type Textos } from '@/lib/idioma'
 
 // Los textos viven en `src/locales/<idioma>/<espacio>.json`. Un archivo nuevo entra solo (`scripts/textos-por-idioma.ts`): aquí no se registra nada.
 
@@ -51,7 +51,7 @@ const sincronizarLangDelDocumento = (lng?: string) => {
 const RECARGA = 'textos-recarga'
 
 /** Al abrir, sin textos no hay nada que pintar: se recarga UNA vez (pudo salir otra versión) y, si vuelve a fallar, se queda la espera de
- * `index.html`, que ya ofrece «Volver a cargar». No usa la ventana de 30 s de `lazyWithRetry`: con internet lento cada intento tarda más que eso. */
+ * `index.html`, que ya ofrece «Volver a cargar». No usa la ventana de `lazyWithRetry`: se abre sola con el tiempo, y sin textos ningún intento posterior ayudaría. */
 function textosDeArranque(idioma: Idioma): Promise<Textos> {
   return bajarTextos(idioma).catch(() => {
     try {
@@ -67,8 +67,7 @@ function textosDeArranque(idioma: Idioma): Promise<Textos> {
 }
 
 async function iniciar(): Promise<void> {
-  // Se decide una sola vez: otra pestaña puede cambiar el idioma guardado mientras bajan los textos de éste.
-  const idioma = detectarIdioma()
+  const idioma = idiomaAlAbrir()
   recordar(idioma)
   const { textos, respaldo } = await textosDeArranque(idioma)
   try {

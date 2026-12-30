@@ -302,8 +302,6 @@
   "errors": {
     "languageNotChanged": "No pudimos cambiar el idioma",
     "languageNotChangedHint": "Revisa tu internet e intenta de nuevo. Si sigue igual, vuelve a cargar la página.",
-    "takingLong": "Está tardando más de lo normal. Revisa tu internet.",
-    "reloadPage": "Volver a cargar",
     "unauthorized": "No autorizado",
     "noPermission": "No tienes permiso para realizar esta acción",
     "missingPermission": "No tienes permiso para hacer esto. Pídeselo a quien administra el negocio.",

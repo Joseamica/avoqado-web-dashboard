@@ -7,7 +7,7 @@ export type Textos = { textos: Espacios; respaldo: Espacios }
 const esIdioma = (valor: string): valor is Idioma => valor === 'es' || valor === 'en' || valor === 'fr'
 
 /** `?lang=`, luego lo que la persona eligió y luego su navegador. */
-export function detectarIdioma(): Idioma {
+function detectarIdioma(): Idioma {
   // `?lang=` gana sobre todo lo demas: es como llega alguien invitado desde
   // fuera del dashboard —el correo de bienvenida del alta por landing, que va
   // en espanol— y ahi el idioma correcto lo sabe quien mando el enlace, no el
@@ -26,6 +26,10 @@ export function detectarIdioma(): Idioma {
   }
   return (navigator.languages?.[0] || navigator.language || '').startsWith('es') ? 'es' : 'en'
 }
+
+let alAbrir: Idioma | undefined
+/** Se decide una sola vez por página: si otra pestaña lo cambia mientras baja ésta, no se bajan dos. */
+export const idiomaAlAbrir = (): Idioma => (alAbrir ??= detectarIdioma())
 
 const ARCHIVOS: Record<Idioma, () => Promise<{ default: Textos }>> = {
   es: () => import('virtual:textos/es'),

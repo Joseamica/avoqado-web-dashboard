@@ -347,9 +347,9 @@ function DashboardContent() {
     },
   })
 
-  // Si está cargando el venue, mostrar estado de carga
+  // Si está cargando el venue, mostrar estado de carga. Con `user` puede ser el cambio de sucursal, que se guarda: ahí no se ofrece recargar.
   if (isLoading) {
-    return <LoadingScreen message={t('dashboardShell.loadingVenue')} reloadable />
+    return <LoadingScreen message={t('dashboardShell.loadingVenue')} reloadable={!user} />
   }
 
   // Verificar si el venue está suspendido/cerrado (bloquear acceso completo)

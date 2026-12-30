@@ -6,16 +6,16 @@ import { isChunkLoadError, lazyWithRetry, reloadForChunkError } from '../lazyWit
 afterEach(() => sessionStorage.clear())
 
 describe('reloadForChunkError', () => {
-  it('recarga una vez y no vuelve a recargar antes de 30 s', () => {
+  it('recarga una vez y no vuelve a recargar antes de 5 minutos, aunque cada intento tarde medio', () => {
     const reload = vi.fn()
     const t0 = 1_000_000
 
     expect(reloadForChunkError(reload, t0)).toBe(true)
-    expect(reloadForChunkError(reload, t0 + 5_000)).toBe(false)
+    for (const s of [5, 35, 70, 105]) expect(reloadForChunkError(reload, t0 + s * 1_000)).toBe(false)
     expect(reload).toHaveBeenCalledTimes(1)
 
     // Un deploy posterior, ya fuera de la ventana, sí vuelve a recargar.
-    expect(reloadForChunkError(reload, t0 + 31_000)).toBe(true)
+    expect(reloadForChunkError(reload, t0 + 301_000)).toBe(true)
     expect(reload).toHaveBeenCalledTimes(2)
   })
 

@@ -19,8 +19,9 @@ const RELOAD_KEY = 'chunk-reload-attempted'
 // 🔴 La recarga se limita por TIEMPO, no por una bandera que se borra al cargar bien
 // cualquier pieza: con esa bandera, un error que se repite al recargar (dashboardv2,
 // 8-oct-2026) recargaba la página sin fin — el menú cargaba bien, borraba la bandera y
-// Pagos volvía a fallar. Un deploy real tarda minutos, así que 30 s no lo estorba.
-const RELOAD_WINDOW_MS = 30_000
+// Pagos volvía a fallar. Eran 30 s, pero con internet lento bajar una pieza y fallar tarda más
+// que eso, y también recargaba sin fin (hz:18da2479:D1).
+const RELOAD_WINDOW_MS = 5 * 60_000
 
 /** Error de «falta una pieza del build». Acepta un Error o el error de ruta de React Router. */
 export function isChunkLoadError(err: unknown): boolean {
@@ -43,7 +44,7 @@ export function isChunkLoadError(err: unknown): boolean {
 }
 
 /**
- * Recarga la página si no se recargó por esta razón en los últimos 30 s.
+ * Recarga la página si no se recargó por esta razón en los últimos 5 minutos.
  * Devuelve true si recargó. Sin sessionStorage no recarga: no habría con qué frenar un bucle. Sin red tampoco: recargar cambiaría la
  * página abierta, con lo que la persona llevaba escrito, por la de «sin internet» del navegador.
  */
