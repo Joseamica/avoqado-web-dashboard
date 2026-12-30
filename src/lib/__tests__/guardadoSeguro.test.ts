@@ -31,6 +31,7 @@ class Servidor {
   recibidas: Array<{ url: string; numero?: string; timeout?: number; unaVez: boolean }> = []
   numeros = new Map<string, { estado: 'hecho' | 'en-curso' | 'cerrado'; status: number; data: string }>()
   guion: Paso[] = []
+  rechazo = '{"message":"Ese nombre ya existe"}'
   red = true
   sesion: string | null = 'sesion-a'
   apagado = false // `ENVIO_UNICO=off`: ya no ofrece números, pero sigue diciendo de quién es la sesión
@@ -106,7 +107,7 @@ class Servidor {
             ? '{"success":false}'
             : this.contesta < 400
               ? `{"id":${this.hechas.length}}`
-              : '{"message":"Ese nombre ya existe"}'
+              : this.rechazo
         if (numero) this.numeros.set(numero, { estado: 'hecho', status: this.contesta, data })
         return data
       }
@@ -1086,6 +1087,18 @@ describe('un rechazo que llega tarde', () => {
     await pasan(6)
     expect(sabidos).toMatchObject([{ tipo: 'hecho', bien: false, mensaje: 'Ese nombre ya existe', enPantalla: true }])
   })
+})
+
+// hz:2cf27d4c:D2: con 300 filas y la red lenta, «¿cambio estos 40 precios?» salía además en rojo, «Hubo un problema», encima del botón de aceptar.
+it('una pregunta que llega tarde no es un problema: la hace su pantalla, y el aviso de que tardaba se quita', async () => {
+  servidor.contesta = 409
+  servidor.rechazo = '{"message":"Revísalos","code":"MENU_IMPORT_PRICES_TO_CONFIRM"}'
+  servidor.guion = ['va-en-camino'] // tarda 12 s
+  const g = precio(11)
+  await pasan(9)
+  expect(seguro.estado().tarda).toBe(true)
+  await pasan(4)
+  expect([g.error.response.status, seguro.estado(), sabidos]).toEqual([409, NADA, []])
 })
 
 describe('la sesión venció a medio guardado', () => {

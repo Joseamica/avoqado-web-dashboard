@@ -77,7 +77,7 @@
     "mergeDesc": "Apagado: agrega los productos nuevos y actualiza los que ya tienes, por SKU. Los que no vengan en tu archivo se quedan.",
     "replace": "Reemplazar Todo",
     "replaceDesc": "Encendido: además, quita los productos y modificadores que no vengan en tu archivo, y borra tus menús con sus horarios. No se puede deshacer.",
-    "warning": "⚠️ Se quitan los productos y modificadores que no vengan en tu archivo; los modificadores de un producto con variantes se quedan. Tus menús y sus horarios se borran, queda uno solo con todo, y cada aparato vuelve a mostrar todo"
+    "warning": "⚠️ Se quitan los productos y modificadores que no vengan en tu archivo; los modificadores que usa un producto con variantes se quedan. Tus menús y sus horarios se borran, queda uno solo con todo, y cada aparato vuelve a mostrar todo"
   },
   "preview": {
     "title": "Vista Previa",
@@ -88,6 +88,13 @@
     "modifiers_one": "{{count}} grupo de modificadores",
     "modifiers_other": "{{count}} grupos de modificadores",
     "sinExistencias": "Tu archivo trae existencias, y ésas no se importan. Las de tus productos se quedan como están; cámbialas en Inventario › Resumen de existencias.",
+    "precios_one": "Cambia el precio de {{count}} modificador que ya tienes",
+    "precios_other": "Cambian los precios de {{count}} modificadores que ya tienes",
+    "preciosDetalle": "Todavía no se guardó nada. Al importar, se cobra el precio nuevo en todos los productos que usan ese grupo, también en los que no vienen en tu archivo.",
+    "preciosDeNuevo": "Mientras revisabas, alguien cambió un precio o qué productos usan estos modificadores. Ésta es la lista de ahora; todavía no se guardó nada.",
+    "preciosNinguno": "Mientras revisabas, alguien cambió tu menú: tu archivo ya no le cambia el precio a ningún modificador que ya tienes. Todavía no se guardó nada.",
+    "precio_one": "{{precio}} → {{precioDelArchivo}} · lo usa {{count}} producto",
+    "precio_other": "{{precio}} → {{precioDelArchivo}} · lo usan {{count}} productos",
     "noData": "No hay datos para previsualizar. Sube primero un archivo CSV."
   },
   "validation": {
@@ -98,6 +105,7 @@
     "errors_one": "y {{count}} error más",
     "errors_other": "y {{count}} errores más",
     "ilegible": "No se pudo leer el archivo. Guárdalo otra vez como CSV.",
+    "unaColumna": "Tu archivo sólo trae una de las dos columnas de modificadores (la de los grupos o la de los modificadores de cada grupo). En «Revisar Columnas», asigna las dos o ninguna.",
     "fila": {
       "columnas": "Fila {{fila}}: le faltan o le sobran columnas.",
       "ilegible": "Fila {{fila}}: no se pudo leer; revisa que las comillas estén cerradas.",
@@ -106,6 +114,9 @@
       "precio": "Fila {{fila}}: no podemos leer el precio «{{valor}}». Escríbelo sin comas y con dos decimales como máximo, por ejemplo 1250.50",
       "costo": "Fila {{fila}}: no podemos leer el costo «{{valor}}». Escríbelo sin comas y con dos decimales como máximo, por ejemplo 1250.50",
       "modificador": "Fila {{fila}}: no podemos leer el precio «{{valor}}» del modificador «{{nombre}}». Escríbelo sin comas y con dos decimales como máximo, por ejemplo 12.50",
+      "grupoSinPareja": "Fila {{fila}}: «{{grupo}}» sólo está en una de las dos columnas de modificadores. Escribe el mismo nombre de grupo en las dos, por ejemplo Tamaño:required:false:1:1 y Tamaño>Chico:0.00>Grande:20.00",
+      "grupoRepetido": "Fila {{fila}}: el grupo «{{grupo}}» está dos veces. Déjalo una sola vez",
+      "grupoVacio": "Fila {{fila}}: el grupo «{{grupo}}» no trae ningún modificador. Escribe al menos uno, por ejemplo Tamaño>Chico:0.00, o quita el grupo de las dos columnas",
       "existencia": "Fila {{fila}}: la existencia «{{valor}}» no es un número",
       "minimo": "Fila {{fila}}: la existencia mínima «{{valor}}» no es un número",
       "duracion": "Fila {{fila}}: la duración «{{valor}}» debe ser un número entero de minutos, de 1 a 1440"
@@ -128,6 +139,8 @@
   "actions": {
     "cancel": "Cancelar",
     "import": "Importar Menú",
+    "importPrecios_one": "Importar y cambiar {{count}} precio",
+    "importPrecios_other": "Importar y cambiar {{count}} precios",
     "importing": "Importando...",
     "close": "Cerrar",
     "back": "Atrás",
@@ -144,10 +157,12 @@
     "parseError": "Error al procesar el archivo CSV",
     "validationError": "Falló la validación del CSV",
     "uploadError": "Error al subir el menú",
+    "sinConfirmar": "No se importó el menú de {{sucursal}}",
+    "sinConfirmarDetalle": "Antes de guardar hay que revisar los precios de tus modificadores. No se guardó nada: vuelve a importar el archivo.",
     "emptyFile": "El archivo CSV está vacío",
     "invalidFormat": "Formato de CSV inválido",
-    "serverError": "Error del servidor: {{message}}",
-    "familyRowsRejected": "Algunas filas de familia no se pueden importar; corrígelas y vuelve a intentar. El menú no se reemplazó."
+    "familyRowsRejected": "Algunas filas de familia no se pueden importar; corrígelas y vuelve a intentar. El menú no se reemplazó.",
+    "modifiersRejected": "No se guardó nada. Corrige esto y vuelve a subir el archivo:"
   },
   "resumen": {
     "titulo": "Productos con variantes",
