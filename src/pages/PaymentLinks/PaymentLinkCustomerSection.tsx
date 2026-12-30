@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { SelectorDeCliente } from '@/components/SelectorDeCliente'
 import { useAccess } from '@/hooks/use-access'
@@ -12,6 +13,8 @@ interface Props {
   addingLater?: boolean
   reusable: boolean
   onBusyChange: (busy: boolean) => void
+  onPendienteChange?: (pendiente: boolean) => void
+  avisoDelAlta?: ReactNode
 }
 
 export function PaymentLinkCustomerSection({ addingLater, reusable, ...cliente }: Props) {

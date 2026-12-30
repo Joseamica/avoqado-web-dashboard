@@ -279,6 +279,7 @@
     "countrySearch": "Search country or calling code…",
     "save": "Save customer",
     "saving": "Saving customer…",
+    "pending": "The new customer isn't saved yet. Tap “{{save}}” or “{{cancel}}”.",
     "invalidContact": "Enter a valid email or phone number and check the country calling code. The name is optional.",
     "chooseExisting": "We could not confirm a single customer matching all those details. Search and select the correct record before continuing.",
     "phoneTaken": "That phone number already belongs to {{name}}. We selected their record.",
