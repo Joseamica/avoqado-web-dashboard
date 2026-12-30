@@ -10,16 +10,13 @@ let { anotarPagina, cargarEtiquetas, trackPurchase, trackSignup } = await import
 type Ventana = { oaiq?: unknown; gtag?: unknown }
 const w = window as unknown as Ventana
 
-/** El navegador terminó de bajar el script de la propiedad de marketing, y luego de correrlo (jsdom no baja nada). */
-const deMarketing = (etiqueta: 'link' | 'script') =>
-  [...document.head.querySelectorAll<HTMLElement>(etiqueta)].filter(e =>
-    (e.getAttribute('href') ?? e.getAttribute('src'))?.includes('id=G-F6JCDF9K3P'),
-  )
-const termina = (etiqueta: 'link' | 'script') => deMarketing(etiqueta).forEach(e => e.dispatchEvent(new Event('load')))
+/** Las conversiones para la propiedad de marketing: cada una abre su propia página vacía (`public/medicion.html`). */
+const marcos = () => [...document.querySelectorAll('iframe')]
+const conversiones = () => marcos().map(m => Object.fromEntries(new URLSearchParams(new URL(m.src).hash.slice(1))))
 
 // Cada caso empieza en una página recién abierta: el módulo recuerda qué ya cargó.
 beforeEach(async () => {
-  document.head.querySelectorAll('script[src], link[rel=preload]').forEach(e => e.remove())
+  document.querySelectorAll('script[src], iframe').forEach(e => e.remove())
   vi.resetModules()
   ;({ anotarPagina, cargarEtiquetas, trackPurchase, trackSignup } = await import('../gtag'))
 })
@@ -54,9 +51,7 @@ describe('trackSignup — ChatGPT Ads', () => {
     w.gtag = gtag
     w.oaiq = vi.fn()
     trackSignup('email', 'pos-22-mx')
-    termina('link')
-    termina('script')
-    expect(gtag).toHaveBeenCalledWith('event', 'sign_up', expect.objectContaining({ method: 'email', launch_offer_code: 'pos-22-mx' }))
+    expect(conversiones()).toEqual([expect.objectContaining({ evento: 'sign_up', method: 'email', oferta: 'pos-22-mx' })])
   })
 
   it('el primer cobro NO se manda a ChatGPT (la «pieza B» es otra decisión)', () => {
@@ -123,7 +118,7 @@ describe('cargarEtiquetas — sin datos privados', () => {
   const scripts = () => [...document.head.querySelectorAll<HTMLScriptElement>('script[src]')].map(s => new URL(s.src).hostname)
   const enPagina = (ruta: string, hostname = 'dashboard.avoqado.io') => {
     const url = new URL(ruta, `https://${hostname}`)
-    vi.stubGlobal('location', { hostname, pathname: url.pathname, search: url.search, href: url.href })
+    vi.stubGlobal('location', { hostname, origin: url.origin, pathname: url.pathname, search: url.search, href: url.href })
   }
   const capa = () => (v.dataLayer ?? []).map(a => [...a])
   const paginaMandada = () =>
@@ -197,9 +192,7 @@ describe('cargarEtiquetas — sin datos privados', () => {
     cargarEtiquetas()
     trackSignup('google')
     expect(scripts()).toEqual(['www.googletagmanager.com', 'bzrcdn.openai.com', 'connect.facebook.net'])
-    termina('link')
-    termina('script')
-    expect(capa().filter(a => a[1] === 'sign_up')).toHaveLength(1)
+    expect(conversiones().map(c => c.evento)).toEqual(['sign_up'])
     expect([...(v.oaiq?.q ?? [])].map(a => a[1])).toContain('registration_completed')
   })
 
@@ -226,68 +219,44 @@ describe('cargarEtiquetas — sin datos privados', () => {
     expect(() => anotarPagina()).not.toThrow()
   })
 
-  const eventos = () =>
-    capa().filter(a => a[0] === 'event') as [string, string, { send_to: string; event_callback: (etiqueta: string) => void }][]
-  const configurada = () => capa().filter(a => a[0] === 'config' && a[1] === 'G-F6JCDF9K3P').length
-
-  // Al configurarse, marketing manda sola lo que se esté buscando, y no obedece a `anotarPagina`.
-  it('en el alta y la configuración baja el script de marketing, pero sin conversión no la configura', () => {
-    enPagina('/venues/cafe/home')
-    cargarEtiquetas()
-    expect(deMarketing('link')).toHaveLength(0)
-    enPagina('/setup')
-    anotarPagina()
-    anotarPagina()
-    expect(deMarketing('link')).toHaveLength(1)
-    termina('link')
-    termina('script')
-    enPagina('/venues/cafe/home')
-    anotarPagina()
-    expect(deMarketing('script')).toHaveLength(1)
-    expect(configurada()).toBe(0)
-  })
-
-  // Google lee la dirección en el instante en que su script corre.
-  it.each(['?q=', '?page=2&search=', '?keyword='])(
-    'no corre el script de marketing sobre una búsqueda (%s): espera y no pierde el cobro',
-    busqueda => {
-      enPagina('/setup')
-      cargarEtiquetas()
-      trackPurchase(22)
-      enPagina('/venues/cafe/customers' + busqueda + 'Ana')
-      anotarPagina()
-      termina('link')
-      expect(deMarketing('script')).toHaveLength(0)
-      enPagina('/venues/cafe/home')
-      anotarPagina()
-      termina('script')
-      expect(eventos().map(e => e[1])).toEqual(['purchase'])
-    },
-  )
-
-  it('marketing sólo escucha mientras manda, y no se calla con otra conversión pendiente', () => {
-    enPagina('/signup')
+  // La etiqueta de marketing manda sola búsquedas y enlaces de salida, con su dirección: nunca corre en una página del panel.
+  it('el alta y el cobro salen desde la página vacía, aunque la persona esté buscando a un cliente', () => {
+    enPagina('/setup?gclid=G1')
     cargarEtiquetas()
     trackSignup('email')
+    enPagina('/venues/cafe/customers?search=Mariana')
+    anotarPagina()
     trackPurchase(22, 'pos-22-mx')
-    termina('link')
-    expect(eventos()).toEqual([])
-    termina('script')
-    const [alta, cobro] = eventos()
-    expect([alta[1], cobro[1]]).toEqual(['sign_up', 'purchase'])
-    expect(alta[2].send_to).toBe('G-F6JCDF9K3P')
-    expect(v[MARKETING]).toBe(false)
-    // Google avisa una vez por etiqueta, y las otras dos avisan ANTES de que salga la conversión: apagar ahí la perdía.
-    alta[2].event_callback('G-RHVHM6V578')
-    alta[2].event_callback('AW-18201754401')
-    alta[2].event_callback('G-F6JCDF9K3P')
-    expect(v[MARKETING]).toBe(false)
-    cobro[2].event_callback('G-F6JCDF9K3P')
-    expect(v[MARKETING]).toBe(true)
+    expect(marcos().map(m => [new URL(m.src).pathname, m.hidden, m.referrerPolicy])).toEqual([
+      ['/medicion', true, 'no-referrer'],
+      ['/medicion', true, 'no-referrer'],
+    ])
+    expect(conversiones()).toEqual([
+      { evento: 'sign_up', pagina: 'https://dashboard.avoqado.io/setup?gclid=G1', method: 'email' },
+      { evento: 'purchase', pagina: 'https://dashboard.avoqado.io/venues/cafe/customers', valor: '22', oferta: 'pos-22-mx' },
+    ])
+    expect(JSON.stringify(capa())).not.toMatch(/F6JCDF9K3P|Mariana/)
+    expect(document.head.innerHTML).not.toContain('F6JCDF9K3P')
+  })
 
+  it('sin conversión no abre la página vacía, y en local tampoco', () => {
+    enPagina('/setup')
+    cargarEtiquetas()
+    anotarPagina()
+    expect(marcos()).toHaveLength(0)
+    limpiar()
+    enPagina('/setup', 'localhost')
     trackPurchase(22)
-    expect(eventos()).toHaveLength(3)
-    expect(v[MARKETING]).toBe(false)
-    expect(configurada()).toBe(1)
+    expect(marcos()).toHaveLength(0)
+  })
+
+  it('si no se puede abrir la página vacía, el cobro sigue: medir nunca rompe la app', () => {
+    enPagina('/setup')
+    cargarEtiquetas()
+    const crear = vi.spyOn(document, 'createElement').mockImplementation(() => {
+      throw new Error('bloqueado')
+    })
+    expect(() => trackPurchase(22)).not.toThrow()
+    crear.mockRestore()
   })
 })

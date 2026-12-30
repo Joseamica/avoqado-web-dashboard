@@ -9,8 +9,6 @@ import { isPrivateDocumentPage } from './privateDocumentPage'
 
 /** GA4 «Avoqado»: todo el uso del panel. */
 const GA_PRODUCTO = 'G-RHVHM6V578'
-/** GA4 «Avoqado Web», la de marketing: sólo recibe las conversiones (alta y primer cobro). */
-const GA_MARKETING = 'G-F6JCDF9K3P'
 const GOOGLE_ADS = 'AW-18201754401'
 
 type Ventana = {
@@ -19,13 +17,10 @@ type Ventana = {
   oaiq?: ((...a: unknown[]) => void) & { q?: unknown[] }
 }
 
-const direccionDeGoogle = (id: string) => `https://www.googletagmanager.com/gtag/js?id=${id}`
-
-function agregarScript(src: string, alTerminar?: () => void): void {
+function agregarScript(src: string): void {
   const script = document.createElement('script')
   script.async = true
   script.src = src
-  if (alTerminar) script.onload = alTerminar
   document.head.appendChild(script)
 }
 
@@ -65,8 +60,7 @@ export function cargarEtiquetas(esAlta = false): void {
   gtag('js', new Date())
   gtag('config', GA_PRODUCTO)
   gtag('config', GOOGLE_ADS)
-  avanzarMarketing()
-  agregarScript(direccionDeGoogle(GA_PRODUCTO))
+  agregarScript(`https://www.googletagmanager.com/gtag/js?id=${GA_PRODUCTO}`)
 
   // 🔴 ChatGPT SÓLO en producción (lista blanca, no «todo menos local»): en otro dominio, un alta de PRUEBA mandaría un
   // `registration_completed` falso a la campaña. Encola, así que un `measure` antes de que baje su script no se pierde.
@@ -95,7 +89,6 @@ export function anotarPagina(): void {
   if (typeof window === 'undefined') return
   if (!(window as unknown as Ventana).gtag) return cargarEtiquetas()
   decirPagina()
-  avanzarMarketing()
 }
 
 function gtag(...args: unknown[]): void {
@@ -167,73 +160,29 @@ function fbq(...args: unknown[]): void {
   }
 }
 
-let marketing: 'sin bajar' | 'bajando' | 'bajado' | 'corriendo' | 'lista' = 'sin bajar'
-let configurada = false
-let sinConfirmar = 0
-const porMandar: [evento: string, datos: Record<string, unknown>][] = []
-
-/** Los parámetros que la propiedad de marketing manda como búsqueda (su «medición mejorada»). */
-const BUSQUEDA = /[?&](q|s|search|query|keyword)=/i
-
 /**
- * Lleva a la propiedad de marketing hasta donde se pueda: baja su script, lo corre y manda las conversiones que esperan. Se llama en
- * cada cambio de página y cada vez que termina un paso.
+ * Una conversión para la propiedad de marketing de Google (`G-F6JCDF9K3P`).
  *
- * 🔴 Esa propiedad trae prendida la «medición mejorada»: desde que se configura manda sola cada página, búsqueda y enlace de
- * salida, con su dirección completa (el WhatsApp a un cliente, con su nombre y su pase), y no obedece a `anotarPagina`. Por eso
- * (medido el 29-dic con los scripts lentos):
- * - bajar y correr su script no manda nada; se configura hasta que hay una conversión que mandar, y se calla en cuanto sale;
- * - Google lee la dirección en el instante en que el script corre: nunca se corre sobre una búsqueda. De ahí el `preload`, que lo baja
- *   sin correrlo.
+ * 🔴 Esa etiqueta nunca corre en una página del panel: trae prendida la «medición mejorada» y manda sola búsquedas y enlaces de salida
+ * con su dirección completa (el WhatsApp a un cliente, con su nombre y su pase). Callarla después no alcanza: junta lo que pasa
+ * mientras y lo manda con la siguiente conversión (medido el 29-dic). Por eso sale de una página vacía, `public/medicion.html`.
  */
-function avanzarMarketing(): void {
-  if (marketing === 'sin bajar') {
-    if (!porMandar.length && !/^\/(signup|setup)\b/i.test(window.location.pathname)) return
-    marketing = 'bajando'
-    const link = document.createElement('link')
-    link.rel = 'preload'
-    link.as = 'script'
-    link.href = direccionDeGoogle(GA_MARKETING)
-    link.onload = () => {
-      marketing = 'bajado'
-      avanzarMarketing()
-    }
-    document.head.appendChild(link)
-  } else if (marketing === 'bajado' && !BUSQUEDA.test(window.location.search)) {
-    marketing = 'corriendo'
-    agregarScript(direccionDeGoogle(GA_MARKETING), () => {
-      marketing = 'lista'
-      avanzarMarketing()
-    })
-  } else if (marketing === 'lista') {
-    for (const [evento, datos] of porMandar.splice(0)) mandarConversion(evento, datos)
-  }
-}
-
-function mandarConversion(evento: string, datos: Record<string, unknown>): void {
-  const w = window as unknown as Record<string, boolean>
-  const callada = `ga-disable-${GA_MARKETING}`
-  w[callada] = false
-  if (!configurada) gtag('config', GA_MARKETING, { send_page_view: false })
-  configurada = true
-  sinConfirmar++
-  gtag('event', evento, {
-    send_to: GA_MARKETING,
-    ...datos,
-    // Google avisa una vez por etiqueta, y las otras dos avisan antes de que ésta mande: callarla ahí pierde la conversión.
-    event_callback: (etiqueta: string) => {
-      if (etiqueta === GA_MARKETING && --sinConfirmar === 0) w[callada] = true
-    },
-  })
-}
-
-/** Una conversión para la propiedad de marketing. */
-function convertir(evento: string, datos: Record<string, unknown>): void {
+function convertir(evento: string, datos: Record<string, string | undefined>): void {
   if (typeof window === 'undefined' || isPrivateDocumentPage()) return
   cargarEtiquetas(true)
   if (!(window as unknown as Ventana).gtag) return
-  porMandar.push([evento, datos])
-  avanzarMarketing()
+  try {
+    const dato = new URLSearchParams({ evento, pagina: limpiarPagina(window.location.href) })
+    for (const [llave, valor] of Object.entries(datos)) if (valor) dato.set(llave, valor)
+    const marco = document.createElement('iframe')
+    marco.hidden = true
+    marco.referrerPolicy = 'no-referrer'
+    // Sin `.html`: Cloudflare Pages lo quita, y `_headers` abre sólo esta ruta.
+    marco.src = `${window.location.origin}/medicion#${dato}`
+    document.body.appendChild(marco)
+  } catch {
+    /* medir nunca rompe la app */
+  }
 }
 
 /**
@@ -242,7 +191,7 @@ function convertir(evento: string, datos: Record<string, unknown>): void {
  * ad-driven signups attribute without a separate native Ads conversion action.
  */
 export function trackSignup(method = 'email', launchOfferCode?: string): void {
-  convertir('sign_up', { method, ...(launchOfferCode ? { launch_offer_code: launchOfferCode } : {}) })
+  convertir('sign_up', { method, oferta: launchOfferCode })
   // ChatGPT Ads. Va AQUÍ y no en las pantallas porque esta función ya es el embudo único de las
   // dos puertas del alta — correo y Google —, así que una sola línea cubre ambas y no pueden
   // divergir con el tiempo. Se llama DESPUÉS de crear la cuenta: un correo que ya existe no llega.
@@ -261,5 +210,5 @@ export function trackSignup(method = 'email', launchOfferCode?: string): void {
  * convierte una sola vez, desde los centavos que devolvió el servidor.
  */
 export function trackPurchase(valueMXN: number, launchOfferCode?: string): void {
-  convertir('purchase', { value: valueMXN, currency: 'MXN', items: [{ item_id: launchOfferCode ?? 'plan' }] })
+  convertir('purchase', { valor: String(valueMXN), oferta: launchOfferCode })
 }

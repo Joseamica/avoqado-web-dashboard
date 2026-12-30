@@ -1,0 +1,63 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { runInNewContext } from 'node:vm'
+import { describe, expect, it, vi } from 'vitest'
+
+const MARKETING = 'G-F6JCDF9K3P'
+const html = existsSync('public/medicion.html') ? readFileSync('public/medicion.html', 'utf8') : ''
+const codigo = /<script>([\s\S]*?)<\/script>/.exec(html)?.[1] ?? ''
+
+/** Abre la página vacía como la abre el panel: dentro de un marco invisible. */
+function abrir(hash: string, enMarco = true) {
+  const w: Record<string, unknown> & { dataLayer?: IArguments[] } = { location: { hash } }
+  w.parent = enMarco ? {} : w
+  const appendChild = vi.fn()
+  runInNewContext(codigo, { window: w, URLSearchParams, Date, document: { createElement: () => ({}), head: { appendChild } } })
+  return { w, capa: (w.dataLayer ?? []).map(a => [...a]), scripts: appendChild.mock.calls.map(c => c[0].src) }
+}
+const evento = (capa: unknown[][]) => capa.find(a => a[0] === 'event') as [string, string, Record<string, unknown>]
+const pagina = encodeURIComponent('https://dashboard.avoqado.io/setup?gclid=G1')
+
+describe('medicion.html — la página vacía que manda las conversiones a marketing', () => {
+  it('manda el cobro en pesos, sólo a marketing, con la dirección que le dio el panel', () => {
+    const { capa, scripts } = abrir(`#evento=purchase&pagina=${pagina}&valor=22&oferta=pos-22-mx`)
+    expect(scripts).toEqual([`https://www.googletagmanager.com/gtag/js?id=${MARKETING}`])
+    expect(capa.find(a => a[0] === 'set')?.[1]).toEqual({ page_location: 'https://dashboard.avoqado.io/setup?gclid=G1', page_referrer: '' })
+    expect(capa.filter(a => a[0] === 'config')).toEqual([['config', MARKETING, { send_page_view: false }]])
+    expect(evento(capa)[1]).toBe('purchase')
+    expect(evento(capa)[2]).toMatchObject({ send_to: MARKETING, value: 22, currency: 'MXN', items: [{ item_id: 'pos-22-mx' }] })
+  })
+
+  // Al activar el plan con la prueba gratis se cobran $0, y así es en casi todas las altas: se sigue mandando.
+  it('una prueba gratis, de $0, también se manda', () => {
+    expect(evento(abrir(`#evento=purchase&pagina=${pagina}&valor=0`).capa)[2]).toMatchObject({ value: 0, items: [{ item_id: 'plan' }] })
+  })
+
+  it('manda el alta con su método y, si hay, su oferta', () => {
+    expect(evento(abrir(`#evento=sign_up&pagina=${pagina}&method=google`).capa)[2]).not.toHaveProperty('launch_offer_code')
+    const [, nombre, datos] = evento(abrir(`#evento=sign_up&pagina=${pagina}&method=google&oferta=x`).capa)
+    expect(nombre).toBe('sign_up')
+    expect(datos).toMatchObject({ method: 'google', launch_offer_code: 'x' })
+  })
+
+  it('en cuanto sale la conversión, marketing se calla', () => {
+    const { w, capa } = abrir(`#evento=sign_up&pagina=${pagina}&method=email`)
+    ;(evento(capa)[2].event_callback as () => void)()
+    expect(w[`ga-disable-${MARKETING}`]).toBe(true)
+  })
+
+  it.each([
+    ['#evento=otro', true],
+    ['', true],
+    ['#evento=purchase&valor=x', true],
+    ['#evento=purchase', true],
+    [`#evento=sign_up&pagina=${pagina}&method=email`, false],
+  ])('con «%s» (en marco: %s) no carga nada', (hash, enMarco) => expect(abrir(hash, enMarco)).toMatchObject({ capa: [], scripts: [] }))
+
+  // Cloudflare Pages sirve `medicion.html` en `/medicion`. Con el DENY de todo el panel el navegador no la abre y se pierde la cuenta.
+  it('es la única página que el panel puede abrir dentro de sí', () => {
+    const reglas = readFileSync('public/_headers', 'utf8')
+    expect(reglas).toContain('/medicion\n  ! X-Frame-Options\n  X-Frame-Options: SAMEORIGIN\n')
+    expect(reglas.indexOf('\n/medicion\n')).toBeGreaterThan(reglas.indexOf('X-Frame-Options: DENY'))
+    expect(reglas.match(/X-Frame-Options: /g)).toHaveLength(2)
+  })
+})

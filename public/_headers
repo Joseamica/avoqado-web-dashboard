@@ -42,3 +42,8 @@
 /presentacion/*
   ! Cache-Control
   Cache-Control: public, max-age=0, must-revalidate
+
+# The empty page that sends ad conversions (medicion.html): the only one the dashboard may open inside itself.
+/medicion
+  ! X-Frame-Options
+  X-Frame-Options: SAMEORIGIN
