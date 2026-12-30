@@ -983,7 +983,7 @@
   },
   "layout": {
     "reservedSpots": {
-      "title_one": "{{count}} reserva usa un lugar que quitaste",
+      "title_one": "{{count}} reserva usa lugares que quitaste",
       "title_other": "{{count}} reservas usan lugares que quitaste",
       "description": "Todavía no se guarda nada. Si guardas de todas formas, siguen en su clase pero sin lugar asignado, y Avoqado no les avisa.",
       "spot_one": "Lugar {{spots}}",
