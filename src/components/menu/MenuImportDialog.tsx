@@ -200,6 +200,11 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
   const [porConfirmar, setPorConfirmar] = useState<{ precios: PrecioPorConfirmar[]; vista: string; veces: number } | null>(null)
   // La pregunta sale en el mismo botón que se acaba de tocar: un segundo apagado, o el toque de más la acepta sin que nadie la lea.
   const [recienPregunto, setRecienPregunto] = useState(false)
+  const enPantalla = useRef(true)
+  useEffect(() => {
+    enPantalla.current = true
+    return () => void (enPantalla.current = false)
+  }, [])
 
   // Reset state when dialog closes
   useEffect(() => {
@@ -408,6 +413,11 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
     } catch (error: any) {
       const respuesta = error?.response?.data
       if (respuesta?.code === 'MENU_IMPORT_PRICES_TO_CONFIRM') {
+        // Se fue de la página con «Atrás» mientras esperaba: ya no hay ventana donde preguntarle (hz:2cf27d4c:D2).
+        if (!enPantalla.current) {
+          toast({ title: t('errors.sinConfirmar'), description: t('errors.sinConfirmarDetalle'), duration: Infinity, fijo: true })
+          return
+        }
         const { precios, vista } = respuesta.details
         setPorConfirmar(antes => ({ precios, vista, veces: (antes?.veces ?? 0) + 1 }))
         setRecienPregunto(true)

@@ -2,7 +2,7 @@
  * Variantes, bloque 5 (V8): lo que el import hizo con las familias se ve al terminar (no sólo «se importó»). `t` pega los valores con «:».
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { AxiosError } from 'axios'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import en from '@/locales/en/menuImport.json'
@@ -290,6 +290,21 @@ describe('MenuImportDialog — familias de punta a punta', () => {
       await botonConPrecios(1)
       fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
       expect(onOpenChange).toHaveBeenCalledWith(false)
+    })
+
+    it('🔴 si la pregunta llega cuando ya se fue de la página con «Atrás», un aviso que no se quita solo le dice que no se importó (Codex r8 #5)', async () => {
+      let contesta!: (e: unknown) => void
+      importar.importMenu.mockReturnValueOnce(new Promise((_, no) => (contesta = no)))
+      await hastaVistaPrevia()
+      fireEvent.click(botonImportar()!)
+      await screen.findByRole('button', { name: 'actions.importing' })
+      cleanup() // la página ya no está
+      contesta(pregunta(mediano))
+      await waitFor(() =>
+        expect(avisos.toast).toHaveBeenCalledWith(
+          expect.objectContaining({ title: 'errors.sinConfirmar', description: 'errors.sinConfirmarDetalle', duration: Infinity }),
+        ),
+      )
     })
 
     it('🔴 un modificador con dos precios: enseña cada uno con sus dos productos y no deja importar', async () => {

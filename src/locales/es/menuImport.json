@@ -157,6 +157,8 @@
     "parseError": "Error al procesar el archivo CSV",
     "validationError": "Falló la validación del CSV",
     "uploadError": "Error al subir el menú",
+    "sinConfirmar": "No se importó tu menú",
+    "sinConfirmarDetalle": "Tu archivo cambia el precio de modificadores que ya tienes y faltó que lo confirmaras. No se guardó nada: vuelve a importarlo y revisa la lista.",
     "emptyFile": "El archivo CSV está vacío",
     "invalidFormat": "Formato de CSV inválido",
     "familyRowsRejected": "Algunas filas de familia no se pueden importar; corrígelas y vuelve a intentar. El menú no se reemplazó.",

@@ -153,6 +153,8 @@
     "parseError": "Failed to parse CSV file",
     "validationError": "CSV validation failed",
     "uploadError": "Failed to upload menu",
+    "sinConfirmar": "Your menu wasn't imported",
+    "sinConfirmarDetalle": "Your file changes the price of modifiers you already have, and you still had to confirm it. Nothing was saved: import it again and review the list.",
     "emptyFile": "CSV file is empty",
     "invalidFormat": "Invalid CSV format",
     "familyRowsRejected": "Some family rows can't be imported; fix them and try again. The menu was not replaced.",
