@@ -38,6 +38,7 @@ import { Currency } from '@/utils/currency'
 import { cn, includesNormalized } from '@/lib/utils'
 import { QuickCreateRawMaterialSheet } from './QuickCreateRawMaterialSheet'
 import { ProductWizardDialog } from './ProductWizardDialog'
+import { useAccess } from '@/hooks/use-access'
 
 interface ProductWithRecipe {
   id: string
@@ -76,6 +77,9 @@ interface CreateRecipeWizardProps {
 
 export function CreateRecipeWizard({ open, onClose }: CreateRecipeWizardProps) {
   const { t } = useTranslation('inventory')
+  const { can } = useAccess()
+  // Con cualquiera de los dos el SERVIDOR deja dar de alta desde aquí (Recetas ya pide Premium); sin ninguno, no se ofrece lo que va a negar.
+  const puedeCrearProducto = can('menu:create') || can('inventory:update')
   const { t: tCommon } = useTranslation('common')
   const { venueId } = useCurrentVenue()
   const { toast } = useToast()
@@ -410,10 +414,14 @@ export function CreateRecipeWizard({ open, onClose }: CreateRecipeWizardProps) {
                     setSearchTerm('')
                   }
                 }}
-                onCreateNew={() => {
-                  sesion.current += 1
-                  setCreateProductOpen(true)
-                }}
+                onCreateNew={
+                  puedeCrearProducto
+                    ? () => {
+                        sesion.current += 1
+                        setCreateProductOpen(true)
+                      }
+                    : undefined
+                }
                 createNewLabel={term => t('recipeWizard.step1.createProduct', { name: term })}
               />
 
