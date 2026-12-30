@@ -33,6 +33,12 @@ describe('textos de Encargos', () => {
     }
   })
 
+  it('en inglés el IVA se llama igual en todas sus pantallas, y como en el resto del panel: «VAT»', () => {
+    const deEn = new Map(hojas(en))
+    for (const [llave, texto] of hojas(es)) if (/\bIVA\b/.test(String(texto))) expect(deEn.get(llave), llave).toMatch(/\bVAT\b/)
+    for (const [llave, texto] of hojas(en)) expect(texto, llave).not.toMatch(/\btax\b/i)
+  })
+
   it('el menú y Configuración la nombran en los dos idiomas', () => {
     expect([sidebarEs.salesMenu.workOrders, settingsEs.hub.items.workOrders]).toEqual(['Encargos', 'Encargos'])
     expect([sidebarEn.salesMenu.workOrders, settingsEn.hub.items.workOrders]).toEqual(['Custom orders', 'Custom orders'])

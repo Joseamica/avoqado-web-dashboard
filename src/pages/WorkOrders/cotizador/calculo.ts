@@ -45,9 +45,9 @@ export function gananciaDe(total: number, costs: CostosInput, tasa: TasaDeEncarg
 export const totalDe = (lines: Pick<RenglonInput, 'quantity' | 'unitPrice'>[]): number =>
   entreCien(lines.reduce((suma, l) => suma + dividir(entero(l.quantity, 4) * entero(l.unitPrice, 2), 10_000n), 0n))
 
-/** El % del total, a peso cerrado, y nunca más que el total. */
+/** El % del total, a peso cerrado, y nunca más que el total. El 100 % es el total, con sus centavos. */
 export const anticipoDe = (total: number, porcentaje: number): number =>
-  Math.min(total, Number(dividir(entero(total, 2) * entero(porcentaje, 2), 1_000_000n)))
+  porcentaje === 100 ? total : Math.min(total, Number(dividir(entero(total, 2) * entero(porcentaje, 2), 1_000_000n)))
 
 /** Hoy más los días de los ajustes, sin pasar del día de entrega ni ser antes de hoy. Días 'YYYY-MM-DD'; `entrega` vacía = sin fecha. */
 export function vigenciaDe(hoy: string, dias: number, entrega: string): string {

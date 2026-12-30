@@ -83,8 +83,9 @@ describe('anticipo', () => {
   it.each([
     [8294, 50, 4147],
     [8295, 50, 4148], // $4,147.50
-    [100.4, 100, 100],
-    [0.6, 100, 0.6], // el peso redondeado no puede pasar del total
+    [333.33, 100, 333.33], // el 100 % es el total exacto: a peso cerrado quedarían $0.33 por cobrar
+    [333.66, 100, 333.66],
+    [0.6, 99, 0.6], // el peso redondeado no puede pasar del total
     [8294, 0, 0],
     [1000, 33.33, 333],
   ])('$%s al %s %% = $%s', (total, porcentaje, anticipo) => expect(anticipoDe(total, porcentaje)).toBe(anticipo))

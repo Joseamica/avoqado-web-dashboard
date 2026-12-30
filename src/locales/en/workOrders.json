@@ -130,7 +130,7 @@
       "empty": "There are no customers yet. Add the first one.",
       "noReadPermission": "You need permission to view customers: the order can't be made without one.",
       "change": "Change customer",
-      "locked": "It may already be saved under {{name}}. Tap “Save” again before changing it."
+      "locked": "It may already be saved under {{name}}. Tap the same button again before changing it."
     },
     "piece": {
       "name": "What is it?",
@@ -148,7 +148,7 @@
     },
     "lines": {
       "title": "What you charge",
-      "hint": "This is what your customer sees. The price already includes tax.",
+      "hint": "This is what your customer sees. The price already includes VAT.",
       "hintNoTax": "This is what your customer sees.",
       "name": "Line {{n}}",
       "concept": "Description",
@@ -168,7 +168,7 @@
     },
     "costs": {
       "title": "What it costs you",
-      "hint": "Without tax. Your customer doesn't see it.",
+      "hint": "Without VAT. Your customer doesn't see it.",
       "name": "Cost {{n}}",
       "concept": "Description",
       "quantity": "Quantity",
@@ -225,7 +225,7 @@
       "validUntilRequired": "Choose the last day it is valid.",
       "validityPast": "That day has already passed. To send it, choose today or later.",
       "validityAfterDelivery": "It is valid past the delivery day. To send it, choose that day or an earlier one.",
-      "tax": "Tax",
+      "tax": "VAT",
       "terms": "Terms",
       "termsHint": "Your customer reads them before approving."
     },
@@ -235,6 +235,7 @@
       "tooMuch": "The total can't be more than $99,999,999.99.",
       "deposit": "Deposit",
       "depositAuto": "It's the {{percent}}% from your settings, rounded to the peso. You can change it.",
+      "depositAutoTotal": "It's the {{percent}}% from your settings. You can change it.",
       "depositToday": "{{percent}}% of this total is {{amount}}",
       "depositUse": "Use it",
       "depositTooMuch": "The deposit can't be more than the total."
@@ -263,7 +264,7 @@
     "problems": {
       "review": "Check what is marked in red.",
       "notSaved": "It wasn't saved",
-      "unconfirmed": "We don't know if it was saved. Tap “Save” again: it won't be created twice.",
+      "unconfirmed": "We don't know if it was saved. Tap the same button again: it won't be created twice.",
       "changed": "This order changed while you were editing it",
       "changedHint": "What you wrote is still here, but it wasn't saved. Copy it before leaving if you'll need it.",
       "see": "Leave this and see how it is now",
@@ -461,7 +462,7 @@
       "deposit": "Deposit",
       "validUntil": "Valid until",
       "expiredOn": "Expired on",
-      "tax": "Tax",
+      "tax": "VAT",
       "terms": "Terms",
       "private": "Your customer doesn't see it",
       "costLine": "{{quantity}} {{unit}} at {{price}}",

@@ -381,7 +381,11 @@ function Formulario({ venueId, ficha, ajustes, onClose, onGuardada }: Omit<Props
                   className="w-full max-w-xs"
                   ayuda={
                     escrito.depositAmount === null ? (
-                      <p className="text-sm text-muted-foreground">{t('quote.money.depositAuto', { percent: ajustes.depositPercent })}</p>
+                      <p className="text-sm text-muted-foreground">
+                        {t(`quote.money.${ajustes.depositPercent === 100 ? 'depositAutoTotal' : 'depositAuto'}`, {
+                          percent: ajustes.depositPercent,
+                        })}
+                      </p>
                     ) : (
                       anticipoDeHoy > 0 &&
                       leerImporte(anticipo) !== anticipoDeHoy && (

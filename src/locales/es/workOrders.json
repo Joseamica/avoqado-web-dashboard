@@ -130,7 +130,7 @@
       "empty": "Todavía no hay clientes. Da de alta el primero.",
       "noReadPermission": "Necesitas permiso para ver clientes: sin uno no se puede hacer el encargo.",
       "change": "Cambiar cliente",
-      "locked": "Puede que ya se haya guardado a nombre de {{name}}. Toca «Guardar» otra vez antes de cambiarlo."
+      "locked": "Puede que ya se haya guardado a nombre de {{name}}. Toca otra vez el mismo botón antes de cambiarlo."
     },
     "piece": {
       "name": "¿Qué es?",
@@ -235,6 +235,7 @@
       "tooMuch": "El total no puede pasar de $99,999,999.99.",
       "deposit": "Anticipo",
       "depositAuto": "Es el {{percent}} % de tus ajustes, a peso cerrado. Puedes cambiarlo.",
+      "depositAutoTotal": "Es el {{percent}} % de tus ajustes. Puedes cambiarlo.",
       "depositToday": "El {{percent}} % de este total son {{amount}}",
       "depositUse": "Usarlo",
       "depositTooMuch": "El anticipo no puede pasar del total."
@@ -263,7 +264,7 @@
     "problems": {
       "review": "Revisa lo que está marcado en rojo.",
       "notSaved": "No se guardó",
-      "unconfirmed": "No sabemos si se guardó. Toca «Guardar» otra vez: no se crea dos veces.",
+      "unconfirmed": "No sabemos si se guardó. Toca otra vez el mismo botón: no se crea dos veces.",
       "changed": "Este encargo cambió mientras lo editabas",
       "changedHint": "Lo que escribiste sigue aquí, pero no se guardó. Cópialo antes de salir si lo vas a necesitar.",
       "see": "Dejar esto y ver cómo quedó",

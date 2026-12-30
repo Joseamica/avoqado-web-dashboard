@@ -453,6 +453,17 @@ describe('Cotizador · reabrir lo guardado', () => {
     expect(usarlo()).toBeNull()
   })
 
+  it('con el 100 % pide el total exacto, con centavos, y no dice que va a peso cerrado', async () => {
+    srv.getWorkOrderSettings.mockResolvedValue({ available: true, ...AJUSTES, depositPercent: 100 })
+    await abrir()
+    await llenar('333.33')
+    expect(anticipo()).toHaveValue('333.33')
+    expect(screen.getByText('Es el 100 % de tus ajustes. Puedes cambiarlo.')).toBeInTheDocument()
+    tocar('Guardar borrador')
+    await termino()
+    expect(alta().draft.depositAmount).toBe(333.33)
+  })
+
   it('si el negocio no pide anticipo, no ofrece «El 0 % de este total son $0.00»', async () => {
     srv.getWorkOrderSettings.mockResolvedValue({ available: true, ...AJUSTES, depositPercent: 0 })
     await abrir(encargo({ draft: cotizacion(de(1000, 500)) }))
@@ -1223,10 +1234,12 @@ describe('Cotizador · guardar, mandar y aprobar', () => {
     await llenar()
     seLePierdeLaRespuestaA(srv.createWorkOrder)
     tocar('Guardar borrador')
-    expect(await screen.findByText('No sabemos si se guardó. Toca «Guardar» otra vez: no se crea dos veces.')).toBeInTheDocument()
+    expect(await screen.findByText('No sabemos si se guardó. Toca otra vez el mismo botón: no se crea dos veces.')).toBeInTheDocument()
     expect(precio()).toHaveValue('1000')
     // Mientras no se sepa, el cliente no se cambia: el encargo pudo nacer a su nombre.
-    expect(screen.getByText(/^Puede que ya se haya guardado a nombre de Cliente Uno/)).toBeInTheDocument()
+    expect(
+      screen.getByText('Puede que ya se haya guardado a nombre de Cliente Uno. Toca otra vez el mismo botón antes de cambiarlo.'),
+    ).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Cliente Dos/ })).toBeNull()
     tocar('Guardar borrador')
     await waitFor(() => expect(onGuardada).toHaveBeenCalledWith(guardado, undefined))
