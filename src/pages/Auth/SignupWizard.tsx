@@ -28,7 +28,6 @@ import { useAuth } from '@/context/AuthContext'
 import { emailCodeErrorKey, requestEmailCode } from '@/services/auth.service'
 import { EmailCodeForm } from './components/EmailCodeForm'
 import { restoreEmailCodeChallenge, saveEmailCodeChallenge } from './emailCodeChallenge'
-import { useAntesDeMandar } from './antesDeMandar'
 import { cn } from '@/lib/utils'
 import { trackSignup } from '@/lib/gtag'
 import { startSessionReplay, stopSessionReplay, track } from '@/lib/posthog'
@@ -51,8 +50,7 @@ interface SignupFormInputs {
 export default function SignupWizard() {
   const { t } = useTranslation('setup')
   const { t: authT } = useTranslation('auth')
-  const { loginWithGoogle, isSigningIn } = useAuth()
-  const seManda = useAntesDeMandar()
+  const { loginWithGoogle, isLoading } = useAuth()
   const [isGoogleLoading, setIsGoogleLoading] = useState(false)
 
   const { search, state, key } = useLocation()
@@ -117,7 +115,10 @@ export default function SignupWizard() {
     required: t('step1.emailRequired'),
     validate: () => !emailRef.current?.validity.typeMismatch || t('step1.emailInvalid'),
   })
-  const busy = isSigningIn || isSubmitting || isGoogleLoading
+  // Mientras se revisa si ya había sesión se puede escribir, pero no mandar: esa respuesta puede borrar la sesión o traer la de otra persona,
+  // y guardar el clic para después lo mandaba cuando ya había cambiado de pantalla (hz:18da2479:D2).
+  const busy = isSubmitting || isGoogleLoading
+  const sinMandar = busy || isLoading
   const [consentAccepted, setConsentAccepted] = useState(!!challenge)
   const [consentError, setConsentError] = useState('')
 
@@ -174,7 +175,7 @@ export default function SignupWizard() {
    * perdía su oferta y pagaba precio de lista.
    */
   const onGoogle = async () => {
-    if (busy || !googleAvailable) return
+    if (sinMandar || !googleAvailable) return
     setRequestError('')
     start('google')
     track('signup_attempted', { ...screenProps, method: 'google' })
@@ -185,7 +186,6 @@ export default function SignupWizard() {
     setConsentError('')
     setIsGoogleLoading(true)
     try {
-      if (!(await seManda())) return
       const saved = guardarIntentoDeAltaGoogle(await resolverAtribucion())
       if (!saved) {
         descartarIntentoDeAltaGoogle()
@@ -214,7 +214,6 @@ export default function SignupWizard() {
     setConsentError('')
 
     const email = formData.email.trim().toLowerCase()
-    if (!(await seManda())) return
     track('signup_code_requested', { ...screenProps, method: 'email' })
     try {
       const signup = await resolverAtribucion()
@@ -296,7 +295,7 @@ export default function SignupWizard() {
         className="mx-auto flex w-full max-w-[420px] flex-col gap-5"
         onSubmit={event => {
           event.preventDefault()
-          if (busy) return
+          if (sinMandar) return
           setRequestError('')
           start('email')
           track('signup_attempted', { ...screenProps, method: 'email' })
@@ -321,7 +320,7 @@ export default function SignupWizard() {
               variant="outline"
               data-tour="signup-google"
               className="min-h-12 w-full whitespace-normal rounded-xl text-base"
-              disabled={busy}
+              disabled={sinMandar}
               onClick={onGoogle}
             >
               {isGoogleLoading ? (
@@ -373,8 +372,8 @@ export default function SignupWizard() {
           {requestError && (
             <p role="alert" className="ph-no-capture text-sm text-destructive">{requestError}</p>
           )}
-          <Button type="submit" data-tour="signup-submit" className="h-12 w-full rounded-xl text-base" disabled={busy}>
-            {(isSigningIn || isSubmitting) && !isGoogleLoading && <Icons.spinner className="size-4 animate-spin" aria-hidden="true" />}
+          <Button type="submit" data-tour="signup-submit" className="h-12 w-full rounded-xl text-base" disabled={sinMandar}>
+            {(isLoading || isSubmitting) && !isGoogleLoading && <Icons.spinner className="size-4 animate-spin" aria-hidden="true" />}
             {isSubmitting ? authT('emailCode.sending') : authT('emailCode.send')}
           </Button>
         </div>

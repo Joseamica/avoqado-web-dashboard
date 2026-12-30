@@ -47,8 +47,6 @@ interface AuthContextType {
   isLoading: boolean
   /** Ya mandó su contraseña. `isLoading` también es «revisando si ya había sesión». */
   isSigningIn: boolean
-  /** Espera a que termine la revisión de la sesión, conteste o falle, y dice si ya había una. */
-  sesionRevisada: () => Promise<boolean>
   login: (data: LoginData) => void
   finishSignIn: (data?: { pendingInvitations?: authService.PendingInvitation[]; businessCreated?: boolean }) => Promise<boolean>
   signup: (data: SignupData) => Promise<void>
@@ -1204,11 +1202,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     isLoading:
       isStatusLoading || isLiveDemoInitializing || loginMutation.isPending || signupMutation.isPending || switchVenueMutation.isPending,
     isSigningIn: loginMutation.isPending,
-    sesionRevisada: async () => {
-      const revision = queryClient.getQueryCache().find<authService.AuthStatusResponse>({ queryKey: ['status'], exact: true })
-      await revision?.promise?.catch(() => {})
-      return !!revision?.state.data?.authenticated
-    },
     login: loginMutation.mutate,
     finishSignIn,
     signup: async (data: SignupData) => {

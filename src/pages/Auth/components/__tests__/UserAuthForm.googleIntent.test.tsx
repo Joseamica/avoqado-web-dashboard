@@ -62,18 +62,25 @@ it('D11: «Regístrate» conserva la oferta y las UTMs con que llegó al login',
   expect(screen.getByRole('link', { name: 'login.signUp' })).toHaveAttribute('href', '/signup?oferta=pos-22&utm_source=meta')
 })
 
-it('mientras se revisa si ya había sesión se puede escribir; «Iniciando sesión…» sólo sale al entrar (hz:18da2479:D2)', () => {
+it('mientras se revisa si ya había sesión se puede escribir, pero nada sale; «Iniciando sesión…» sólo se lee al entrar (hz:18da2479:D2)', () => {
   const pintar = () => (
     <MemoryRouter>
       <UserAuthForm />
     </MemoryRouter>
   )
+  const apagados = () => screen.getAllByRole('button').filter(b => (b as HTMLButtonElement).disabled).map(b => b.textContent)
   auth.isLoading = true
   const { rerender, container } = render(pintar())
-  expect(container.querySelectorAll(':disabled')).toHaveLength(0)
-  expect(screen.getByRole('button', { name: 'login.signInButton' })).toBeEnabled()
+  expect(container.querySelectorAll('input:disabled')).toHaveLength(0)
+  expect(apagados()).toEqual(['login.signInButton', 'login.continueWithGoogle'])
+  fireEvent.change(container.querySelector('#email')!, { target: { value: 'a@b.co' } })
 
-  auth.isSigningIn = true
+  auth.isLoading = false
+  rerender(pintar())
+  expect(apagados()).toEqual([])
+  expect(container.querySelector('#email')).toHaveValue('a@b.co')
+
+  Object.assign(auth, { isLoading: true, isSigningIn: true })
   rerender(pintar())
   expect(screen.getByRole('button', { name: 'login.signingIn' })).toBeDisabled()
   expect(container.querySelector('#email')).toBeDisabled()

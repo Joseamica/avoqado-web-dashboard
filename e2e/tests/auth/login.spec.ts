@@ -195,7 +195,7 @@ async function gotoLogin(page: Page, searchParams = '') {
 // ─── Tests: Login Page ──────────────────────────────────────────
 
 test.describe('Login Page', () => {
-  test('con internet lento se puede escribir y entrar sin esperar la revisión de la sesión (hz:18da2479:D2)', async ({ page }) => {
+  test('con internet lento se puede escribir desde el principio, y entrar en cuanto el servidor contesta (hz:18da2479:D2)', async ({ page }) => {
     const mocks = await setupLoginMocks(page)
     await mocks.mockLoginSuccess()
     let contesta = () => {}
@@ -213,17 +213,16 @@ test.describe('Login Page', () => {
 
     await gotoLogin(page)
     const entrar = page.locator('form button[type="submit"]')
-    await expect(entrar).toBeEnabled()
     await expect(entrar).not.toHaveText(/Iniciando|Signing/)
     await page.locator('#email').fill('owner@test.com')
     await page.locator('#password').fill('password123')
-    await entrar.click()
+    await page.locator('#password').press('Enter')
     await expect(entrar).toBeDisabled()
-    await expect(entrar).toHaveText(/Iniciando|Signing/)
-    await page.waitForTimeout(500)
     expect(entradas).toBe(0)
 
     contesta()
+    await expect(entrar).toBeEnabled()
+    await entrar.click()
     await expect(page).not.toHaveURL(/\/login/, { timeout: 10_000 })
     expect(entradas).toBe(1)
   })
