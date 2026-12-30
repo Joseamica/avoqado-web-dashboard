@@ -218,6 +218,11 @@
   "break": {
     "label": "Break",
     "unfinished": "not ended",
+    "add": "Add break",
+    "addTitle": "Add a break for {{name}}",
+    "addDescription": "For when they took a break and did not mark it. Hours worked are recalculated and it stays on record that you added it.",
+    "addOwn": "You cannot add your own break: someone else has to do it.",
+    "added": "{{name}}'s break added",
     "fix": "Correct",
     "title": "Correct {{name}}'s break",
     "shift": "Shift from {{in}} to {{out}}, business time.",
@@ -231,6 +236,8 @@
       "forgot": "Forgot to end it",
       "late": "Ended it late",
       "mistake": "Marked by mistake",
+      "unmarked": "Forgot to mark it",
+      "couldNot": "Could not mark it",
       "other": "Other"
     },
     "otherReason": "Write the reason",

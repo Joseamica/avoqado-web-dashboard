@@ -218,6 +218,11 @@
   "break": {
     "label": "Descanso",
     "unfinished": "sin terminar",
+    "add": "Agregar descanso",
+    "addTitle": "Agregar un descanso de {{name}}",
+    "addDescription": "Para cuando la persona descansó y no lo marcó. Sus horas trabajadas se recalculan y queda escrito que lo agregaste tú.",
+    "addOwn": "No puedes agregar tu propio descanso: tiene que hacerlo otra persona.",
+    "added": "Descanso de {{name}} agregado",
     "fix": "Corregir",
     "title": "Corregir el descanso de {{name}}",
     "shift": "Turno de {{in}} a {{out}}, hora del negocio.",
@@ -231,6 +236,8 @@
       "forgot": "Olvidó terminarlo",
       "late": "Marcó el fin tarde",
       "mistake": "Lo marcó por error",
+      "unmarked": "Olvidó marcarlo",
+      "couldNot": "No pudo marcarlo",
       "other": "Otro"
     },
     "otherReason": "Escribe el motivo",

@@ -1,4 +1,4 @@
-/** Los descansos de una checada (hz:47a60776:D8), RENDERIZADOS: horas del NEGOCIO, se manda la versión que se vio y un doble toque manda una. */
+/** Los descansos de una checada (hz:47a60776:D8 y D7), RENDERIZADOS: horas del NEGOCIO, se manda la versión que se vio y un doble toque manda una. */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { DateTime, Settings } from 'luxon'
@@ -8,7 +8,7 @@ import { Descansos } from '@/pages/Attendance/Descansos'
 import { attendanceService, type TimeEntry, type TimeEntryBreak } from '@/services/attendance.service'
 
 const TZ = 'America/Mexico_City'
-vi.mock('@/services/attendance.service', () => ({ attendanceService: { corregirDescanso: vi.fn() } }))
+vi.mock('@/services/attendance.service', () => ({ attendanceService: { corregirDescanso: vi.fn(), agregarDescanso: vi.fn() } }))
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (k: string, v?: Record<string, unknown>) => (v ? `${k} ${JSON.stringify(v)}` : k),
@@ -25,6 +25,7 @@ vi.mock('@/utils/datetime', () => ({
 const toast = vi.fn()
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
 const corregir = vi.mocked(attendanceService.corregirDescanso)
+const agregar = vi.mocked(attendanceService.agregarDescanso)
 
 const iso = (hora: string, dia = '2026-12-15') => DateTime.fromISO(`${dia}T${hora}`, { zone: TZ }).toUTC().toISO()!
 const AHORA = Date.parse(iso('20:00'))
@@ -71,6 +72,7 @@ beforeEach(() => {
   Settings.now = () => AHORA
   vi.clearAllMocks()
   corregir.mockResolvedValue({ timeEntryId: 'te1', totalHours: 8.5, breakMinutes: 30, repetida: false })
+  agregar.mockResolvedValue({ timeEntryId: 'te1', totalHours: 8.5, breakMinutes: 30, repetida: false })
 })
 
 describe('la lista', () => {
@@ -88,6 +90,96 @@ describe('la lista', () => {
     expect(screen.getByText(nota)).toBeInTheDocument()
     expect(screen.queryByText('Llegó en bici')).toBeNull()
     expect(screen.queryByText('break.fix')).toBeNull()
+    expect(screen.queryByText('break.add')).toBeNull()
+  })
+})
+
+describe('agregar el que nadie marcó', () => {
+  const sinDescansos = (mas: Partial<TimeEntry> = {}) => checada({ totalHours: 9, breaks: [], ...mas })
+  const llenar = (de: string, a: string) => {
+    escribe('break.start', de)
+    escribe('break.end', a)
+    elige('unmarked')
+  }
+
+  it('🔴 sin ningún descanso sale el botón; dice cuántas horas quedan y manda las horas, el motivo y su llave', async () => {
+    const { invalidar } = montar(sinDescansos())
+    fireEvent.click(screen.getByText('break.add'))
+    expect(screen.getByText(/^break\.addTitle/)).toBeInTheDocument()
+    expect(screen.getByLabelText('break.start')).toHaveValue('')
+    expect(guardar()).toBeDisabled()
+    expect(screen.queryByText('break.remove')).toBeNull() // todavía no hay nada que quitar
+    llenar('14:00', '14:30')
+    expect(screen.getByText(/break\.worked/)).toHaveTextContent('\\"hours\\":8,\\"minutes\\":30')
+    fireEvent.click(guardar())
+    await waitFor(() =>
+      expect(agregar).toHaveBeenCalledWith('v1', 'te1', {
+        llave: expect.stringMatching(/^[\w-]{32,36}$/),
+        despues: { startTime: iso('14:00'), endTime: iso('14:30') },
+        motivo: 'break.reasons.unmarked',
+      }),
+    )
+    await waitFor(() => expect(invalidar).toHaveBeenCalledWith({ queryKey: ['attendance'] }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(corregir).not.toHaveBeenCalled()
+  })
+
+  it('🔴 sin respuesta: conserva lo escrito y repetir manda la MISMA llave; otra ventana, otra', async () => {
+    agregar.mockRejectedValueOnce(new Error('Network Error'))
+    montar(sinDescansos())
+    fireEvent.click(screen.getByText('break.add'))
+    llenar('14:00', '14:30')
+    fireEvent.click(guardar())
+    await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: 'add.noAnswer', variant: 'destructive' }))
+    await waitFor(() => expect(guardar()).toBeEnabled())
+    fireEvent.click(guardar())
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    fireEvent.click(screen.getByText('break.add'))
+    llenar('16:00', '16:10')
+    fireEvent.click(guardar())
+    await waitFor(() => expect(agregar).toHaveBeenCalledTimes(3))
+    const [una, repetida, otra] = agregar.mock.calls.map(c => c[2].llave)
+    expect(repetida).toBe(una)
+    expect(otra).not.toBe(una)
+  })
+
+  it('🔴 ya se había guardado con otras horas: lo dice y cierra, para que se lea cómo quedó', async () => {
+    agregar.mockRejectedValue({ response: { status: 409, data: { code: 'DESCANSO_YA_GUARDADO', message: 'Ya se había guardado' } } })
+    montar(sinDescansos())
+    fireEvent.click(screen.getByText('break.add'))
+    llenar('14:00', '15:00')
+    fireEvent.click(guardar())
+    await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: 'Ya se había guardado', variant: 'destructive' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('turno de noche: las 0:15 son del día siguiente; y fuera de su turno no se manda', async () => {
+    montar(sinDescansos({ clockInTime: iso('20:00'), clockOutTime: iso('04:00', '2026-12-16') }))
+    fireEvent.click(screen.getByText('break.add'))
+    llenar('19:00', '19:30')
+    expect(screen.getByRole('alert')).toHaveTextContent('break.outside')
+    expect(guardar()).toBeDisabled()
+    llenar('00:15', '00:45')
+    fireEvent.click(guardar())
+    await waitFor(() => expect(agregar).toHaveBeenCalled())
+    expect(agregar.mock.calls[0][2].despues).toEqual({ startTime: iso('00:15', '2026-12-16'), endTime: iso('00:45', '2026-12-16') })
+  })
+
+  it('se suma a los que ya tiene, y su nota se lee en la lista', () => {
+    const nota = 'Descanso agregado por Ana el 15/12/2026: 11:00 a 11:20. No lo marcó'
+    montar(checada({ totalHours: 8.67, notes: nota, breaks: [descanso('11:00', '11:20', { corregidoAt: VISTO })] }))
+    expect(screen.getByText(nota)).toBeInTheDocument()
+    fireEvent.click(screen.getByText('break.add'))
+    llenar('14:00', '14:40')
+    expect(screen.getByText(/break\.worked/)).toHaveTextContent('\\"hours\\":8,\\"minutes\\":0')
+  })
+
+  it('el suyo no lo agrega: lo dice y no deja mandar', () => {
+    montar(sinDescansos({ staffId: 'gerente' }))
+    fireEvent.click(screen.getByText('break.add'))
+    llenar('14:00', '14:30')
+    expect(screen.getByText('break.addOwn')).toBeInTheDocument()
+    expect(guardar()).toBeDisabled()
   })
 })
 
