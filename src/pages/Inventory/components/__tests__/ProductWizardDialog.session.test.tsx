@@ -44,6 +44,8 @@ vi.mock('@/hooks/use-current-venue', () => ({
     venue: { id: contexto.venueId, organizationId: 'o1' },
   }),
 }))
+const permisos = vi.hoisted(() => ({ con: ['menu:create', 'inventory:update'] }))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ role: 'MANAGER', can: (p: string) => permisos.con.includes(p) }) }))
 const toastMock = vi.hoisted(() => vi.fn())
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: toastMock }) }))
 const plan = vi.hoisted(() => ({ hasAccess: false, isResolved: true }))
@@ -239,6 +241,19 @@ describe('asistente — respuestas y fotos entre aperturas', () => {
     await llenarAlta('Producto de recetas')
     await userEvent.click(screen.getByRole('button', { name: 'wizard.finish' }))
   }
+
+  it.each([
+    [[], false],
+    [['menu:create'], true],
+    [['inventory:update'], true],
+  ])('Recetas con %j: ofrece «Crear … como nuevo producto»: %s (hz:nube0000:na678329)', async (con, sale) => {
+    permisos.con = con
+    montarRecetas()
+    fireEvent.change(await screen.findByPlaceholderText('recipeWizard.step1.searchPlaceholder'), { target: { value: 'Café' } })
+    await waitFor(() => expect(screen.getByPlaceholderText('recipeWizard.step1.searchPlaceholder')).toHaveAttribute('aria-expanded', 'true'))
+    expect(screen.queryByRole('button', { name: 'recipeWizard.step1.createProduct' }) !== null).toBe(sale)
+    permisos.con = ['menu:create', 'inventory:update']
+  })
 
   it('Recetas real recibe el ID devuelto, selecciona el producto y refresca products-without-recipes', async () => {
     const nuevo = { ...producto('producto-receta'), name: 'Producto seleccionado', category: { id: 'c1', name: 'Categoría' } }
