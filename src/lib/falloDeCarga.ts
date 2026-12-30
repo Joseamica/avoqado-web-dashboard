@@ -7,6 +7,8 @@ export type EstadoDeCarga = {
   isPaused: boolean
   error: unknown
   refetch: () => unknown
+  /** De cuándo es lo que se ve. Sólo lo usa `AvisoDeCarga` con `fijo`. */
+  dataUpdatedAt?: number
   isFetchNextPageError?: boolean
   fetchNextPage?: () => unknown
   /** Se guardó algo que la cambia y lo que se ve es de antes (`@/lib/lecturaVieja`). */
