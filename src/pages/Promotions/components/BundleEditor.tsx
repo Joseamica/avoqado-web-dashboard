@@ -54,7 +54,7 @@ interface BundleEditorProps {
   onClose: () => void
   venueId: string
   editPromotion: Promotion | null
-  onSaved: () => void
+  onSaved: (guardada: Promotion) => void
 }
 
 const emptyOption = { productId: '', quantity: 1, chargedQuantity: 1, priceDelta: 0 }
@@ -119,9 +119,9 @@ export function BundleEditor({ open, onClose, venueId, editPromotion, onSaved }:
       editPromotion
         ? promotionService.updatePromotion(venueId, editPromotion.id, { ...payload, seenUpdatedAt: editPromotion.updatedAt })
         : promotionService.createPromotion(venueId, payload),
-    onSuccess: () => {
+    onSuccess: guardada => {
       toast({ title: editPromotion ? t('bundles.form.savedEdit') : t('bundles.form.savedNew') })
-      onSaved()
+      onSaved(guardada)
     },
     onError: (error: any) => {
       // Una publicada se revisa como al publicar, y sus motivos vienen en `errors`.

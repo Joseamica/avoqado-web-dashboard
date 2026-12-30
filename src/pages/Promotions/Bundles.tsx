@@ -26,7 +26,7 @@ import { usePromotionCreationTour } from '@/hooks/usePromotionCreationTour'
 import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
 import { useToast } from '@/hooks/use-toast'
 import promotionService from '@/services/promotion.service'
-import type { Promotion, PromotionStatus } from '@/types/promotion'
+import type { Promotion, PromotionsListResponse, PromotionStatus } from '@/types/promotion'
 import { BundleEditor } from './components/BundleEditor'
 import { PanelSettingsCard } from './components/PanelSettingsCard'
 
@@ -69,12 +69,20 @@ export default function Bundles() {
   const { data, isLoading } = listQuery
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ['promotions', venueId] })
+  // Lo que contestó el SERVIDOR entra de una vez a la lista: si la vuelven a abrir antes de que se refresque, ya es la última versión.
+  const yaQuedo = (p: Promotion) => {
+    queryClient.setQueriesData<PromotionsListResponse>(
+      { queryKey: ['promotions', venueId] },
+      lista => lista && { ...lista, data: lista.data.map(x => (x.id === p.id ? p : x)) },
+    )
+    invalidate()
+  }
 
   const publishMutation = useMutation({
     mutationFn: (id: string) => promotionService.publishPromotion(venueId!, id),
-    onSuccess: () => {
+    onSuccess: p => {
       toast({ title: t('bundles.toasts.published') })
-      invalidate()
+      yaQuedo(p)
     },
     onError: (error: any) => {
       const errors: string[] | undefined = error?.response?.data?.errors
@@ -85,18 +93,18 @@ export default function Bundles() {
 
   const archiveMutation = useMutation({
     mutationFn: (id: string) => promotionService.archivePromotion(venueId!, id),
-    onSuccess: () => {
+    onSuccess: p => {
       toast({ title: t('bundles.toasts.archived') })
-      invalidate()
+      yaQuedo(p)
     },
     onError: () => toast({ title: t('bundles.toasts.archiveFailed'), variant: 'destructive' }),
   })
 
   const unarchiveMutation = useMutation({
     mutationFn: (id: string) => promotionService.unarchivePromotion(venueId!, id),
-    onSuccess: () => {
+    onSuccess: p => {
       toast({ title: t('bundles.toasts.unarchived') })
-      invalidate()
+      yaQuedo(p)
     },
     onError: () => toast({ title: t('bundles.toasts.unarchiveFailed'), variant: 'destructive' }),
   })
@@ -305,9 +313,9 @@ export default function Bundles() {
           }}
           venueId={venueId!}
           editPromotion={editing}
-          onSaved={() => {
+          onSaved={p => {
             setEditorOpen(false)
-            invalidate()
+            yaQuedo(p)
           }}
         />
 
