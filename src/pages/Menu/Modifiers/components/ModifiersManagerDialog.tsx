@@ -22,7 +22,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { useReleyendo } from '@/hooks/useReleyendo'
+import { useGuardandoFicha } from '@/hooks/useGuardandoFicha'
 import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import { falloDeCarga } from '@/lib/falloDeCarga'
@@ -118,8 +118,7 @@ export function ModifiersManagerDialog({ venueId, modifierGroupId, onClose }: Mo
     enabled: open && !!venueId,
   })
   const { data: allProducts } = productsQuery
-  const releyendoGrupo = useReleyendo(['modifier-group', modifierGroupId, venueId])
-  const releyendoProductos = useReleyendo(['products', venueId, 'orderBy:name'])
+  const guardando = useGuardandoFicha(['modifier-group', modifierGroupId, venueId], ['products', venueId, 'orderBy:name'])
 
   // El formulario se llena de las dos lecturas: sin ellas guardar pisaría el obligatorio, el mínimo y el máximo del grupo.
   const lecturaLista = group !== undefined && allProducts !== undefined
@@ -197,9 +196,15 @@ export function ModifiersManagerDialog({ venueId, modifierGroupId, onClose }: Mo
   }
 
   // Un solo envío a la vez desde el clic (Codex r1 #6): el botón se apaga hasta el siguiente render, y dos clics seguidos alcanzaban.
-  const enviando = useRef(false)
+  /** El grupo que se está mandando: lo que se guarda en uno no frena a otro. */
+  const enviando = useRef<string | null>(null)
+  const soltarEnvio = () => {
+    if (enviando.current === modifierGroupId) enviando.current = null
+  }
 
   const saveGroupMutation = useMutation({
+    // Con el grupo en la llave, un guardado que termina con la ventana cerrada u otro grupo abierto sigue siendo del suyo.
+    mutationKey: ['modifier-group', modifierGroupId, venueId],
     mutationFn: async (plan: NonNullable<ReturnType<typeof planDelGuardado>>) => {
       if (!modifierGroupId) return
       // Primero el grupo y, sólo si el SERVIDOR lo acepta, los productos: a la vez, un grupo rechazado dejaba el vínculo guardado.
@@ -235,24 +240,17 @@ export function ModifiersManagerDialog({ venueId, modifierGroupId, onClose }: Mo
         variant: 'destructive',
       })
     },
-    onSettled: () => {
-      enviando.current = false
-    },
+    onSettled: soltarEnvio,
   })
 
   const guardarGrupo = () => {
-    if (enviando.current) return
-    enviando.current = true
-    form.handleSubmit(
-      values => {
-        const plan = planDelGuardado(values)
-        if (plan) saveGroupMutation.mutate(plan)
-        else enviando.current = false
-      },
-      () => {
-        enviando.current = false
-      },
-    )()
+    if (enviando.current === modifierGroupId) return
+    enviando.current = modifierGroupId
+    form.handleSubmit(values => {
+      const plan = planDelGuardado(values)
+      if (plan) saveGroupMutation.mutate(plan)
+      else soltarEnvio()
+    }, soltarEnvio)()
   }
 
   // Quitar de más dejaría el producto imposible de vender: lo decide el SERVIDOR (`minimoDelGrupo.ts`, cuenta también las opciones que se
@@ -293,16 +291,16 @@ export function ModifiersManagerDialog({ venueId, modifierGroupId, onClose }: Mo
             <Button
               type="button"
               data-tour="modifier-editor-save"
-              disabled={!lecturaLista || !form.formState.isDirty || saveGroupMutation.isPending}
+              disabled={!lecturaLista || !form.formState.isDirty || guardando}
               onClick={guardarGrupo}
             >
-              {saveGroupMutation.isPending ? t('modifiers.toasts.saving') : t('modifiers.forms.save')}
+              {guardando ? t('modifiers.toasts.saving') : t('modifiers.forms.save')}
             </Button>
           </PermissionGate>
         ) : null
       }
     >
-      <NoCerrarMientras guarda={saveGroupMutation.isPending || releyendoGrupo || releyendoProductos} sePuedeSalir tambienAlAbrir />
+      <NoCerrarMientras guarda={guardando} sePuedeSalir tambienAlAbrir />
       <div className="mx-auto w-full max-w-2xl space-y-6 px-4 py-8">
         {subView.kind === 'create' && modifierGroupId && (
           <div className="rounded-2xl border border-input bg-card p-6">

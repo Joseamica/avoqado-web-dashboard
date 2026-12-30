@@ -161,31 +161,59 @@ it('sigue guardando hasta releer lo guardado: la lectura repone los campos (hz:3
   expect(campo.value).toBe('A')
 })
 
-it('si se salió de la sección a medio releer y se vuelve, sigue quieta hasta que llega la lectura (hz:3558a552:D2)', async () => {
-  const cliente = new QueryClient()
-  const lectura = (reviewQuestion: string) => ({
-    data: { notifyBadReviews: true, badReviewThreshold: 3, badReviewAlertRoles: ['OWNER'], reviewExtraQuestions: [], reviewQuestion },
-  })
-  m.get.mockResolvedValue(lectura('¿Qué tal?'))
-  const seccion = () =>
-    render(
-      <MemoryRouter>
-        <QueryClientProvider client={cliente}>
-          <BadReviewSettingsDialog open onOpenChange={() => undefined} />
-        </QueryClientProvider>
-      </MemoryRouter>,
-    )
-  const { unmount } = seccion()
-  fireEvent.change(await screen.findByLabelText('settings.question.label'), { target: { value: 'A' } })
-  let soltar: (v: unknown) => void = () => undefined
-  m.get.mockReturnValue(new Promise(r => (soltar = r)))
-  guardar()
-  await waitFor(() => expect(m.toast).toHaveBeenCalled())
-  unmount()
-  seccion()
-  const campo = (await screen.findByLabelText('settings.question.label')) as HTMLInputElement
-  await waitFor(() => expect(campo.closest('[inert]')).not.toBeNull())
-  soltar(lectura('A'))
-  await waitFor(() => expect(campo.closest('[inert]')).toBeNull())
-  expect(campo.value).toBe('A')
+it.each(['enviar', 'releer'])(
+  'si se salió de la sección a medio %s y se vuelve, sigue quieta hasta tener la lectura (hz:3558a552:D2)',
+  async medio => {
+    const cliente = new QueryClient()
+    const lectura = (reviewQuestion: string) => ({
+      data: { notifyBadReviews: true, badReviewThreshold: 3, badReviewAlertRoles: ['OWNER'], reviewExtraQuestions: [], reviewQuestion },
+    })
+    m.get.mockResolvedValue(lectura('¿Qué tal?'))
+    const seccion = () =>
+      render(
+        <MemoryRouter>
+          <QueryClientProvider client={cliente}>
+            <BadReviewSettingsDialog open onOpenChange={() => undefined} />
+          </QueryClientProvider>
+        </MemoryRouter>,
+      )
+    const { unmount } = seccion()
+    fireEvent.change(await screen.findByLabelText('settings.question.label'), { target: { value: 'A' } })
+    let entregar: (v: unknown) => void = () => undefined
+    let soltar: (v: unknown) => void = () => undefined
+    if (medio === 'enviar') m.put.mockReturnValue(new Promise(r => (entregar = r)))
+    else m.get.mockReturnValue(new Promise(r => (soltar = r)))
+    guardar()
+    await waitFor(() => (medio === 'enviar' ? expect(m.put) : expect(m.toast)).toHaveBeenCalled())
+    unmount()
+    seccion()
+    const campo = (await screen.findByLabelText('settings.question.label')) as HTMLInputElement
+    await waitFor(() => expect(campo.closest('[inert]')).not.toBeNull())
+    await new Promise(r => setTimeout(r, 50))
+    expect(campo.closest('[inert]')).not.toBeNull()
+    m.get.mockResolvedValue(lectura('A'))
+    entregar({ data: {} })
+    soltar(lectura('A'))
+    await waitFor(() => expect(campo.closest('[inert]')).toBeNull())
+    expect(campo.value).toBe('A')
+  },
+)
+
+it('una lectura que falló y se reintenta no deja quieta la ventana: nadie guardó nada (hz:3558a552:D2)', async () => {
+  const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  cliente.setQueryData(['venue-settings', 'v1'], { notifyBadReviews: true, badReviewThreshold: 3, badReviewAlertRoles: ['OWNER'] })
+  m.get.mockRejectedValueOnce(new Error('sin red')).mockReturnValue(new Promise(() => undefined))
+  render(
+    <MemoryRouter>
+      <QueryClientProvider client={cliente}>
+        <BadReviewSettingsDialog open onOpenChange={() => undefined} />
+      </QueryClientProvider>
+    </MemoryRouter>,
+  )
+  const campo = await screen.findByLabelText('settings.question.label')
+  await waitFor(() => expect(cliente.getQueryState(['venue-settings', 'v1'])?.status).toBe('error'))
+  void cliente.refetchQueries({ queryKey: ['venue-settings', 'v1'] })
+  await waitFor(() => expect(m.get).toHaveBeenCalledTimes(2))
+  await new Promise(r => setTimeout(r, 50))
+  expect(campo.closest('[inert]')).toBeNull()
 })
