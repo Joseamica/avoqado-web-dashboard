@@ -350,6 +350,29 @@ describe('Cotizador · el precio y la ganancia', () => {
     expect(precio()).toHaveValue('8294.00')
   })
 
+  it('quitar un costo recalcula el precio; al quitar el último se queda el que se veía, como escrito a mano', async () => {
+    await abrir()
+    await llenar('')
+    ponerCosto()
+    fireEvent.click(enPieza().getByRole('button', { name: 'Agregar costo' }))
+    escribir(costo(2).getByLabelText('Concepto'), 'Acabado')
+    escribir(costo(2).getByLabelText('Costo por unidad'), '100')
+    expect(precio()).toHaveValue('8444.80')
+    fireEvent.click(costo(2).getByRole('button', { name: 'Quitar «Acabado»' }))
+    expect(precio()).toHaveValue('8294.00')
+
+    fireEvent.click(costo().getByRole('button', { name: 'Quitar «Material»' }))
+    expect(precio()).toHaveValue('8294.00')
+    expect(total()).toHaveTextContent('$8,294.00')
+    expect(enPieza().queryByText(/^Precio calculado/)).toBeNull()
+    fireEvent.click(screen.getByRole('radio', { name: 'Exento' }))
+    expect(precio()).toHaveValue('8294.00')
+    tocar('Guardar borrador')
+    await termino()
+    expect(alta().draft.pieces[0].lines[0].unitPrice).toBe(8294)
+    expect(alta().draft.pieces[0]).not.toHaveProperty('costs')
+  })
+
   it('agregar otro renglón no borra el precio que ya se veía', async () => {
     await abrir()
     ponerCosto()

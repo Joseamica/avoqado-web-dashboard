@@ -207,14 +207,11 @@ export function cuentasDe(p: PiezaEscrita, tasa: TasaDeEncargo, veCostos: boolea
   return { calculado, llena, precios, total, ganancia: costos && total > 0 ? gananciaDe(total, costos, tasa) : null }
 }
 
-/** Los precios que salían de los costos, como si los hubiera escrito: para cuando los costos ya no se pueden ver. */
-export const conPreciosFijos = (e: Escrito): Escrito => ({
-  ...e,
-  pieces: e.pieces.map(p => {
-    const { precios } = cuentasDe(p, e.ivaTratamiento, true)
-    return { ...p, lines: p.lines.map((l, j) => ({ ...l, unitPrice: l.unitPrice ?? (precios[j] || null) })) }
-  }),
-})
+/** Los precios que salían de los costos, como si los hubiera escrito: para cuando los costos ya no están o ya no se pueden ver. */
+export const conPrecioFijo = (p: PiezaEscrita, tasa: TasaDeEncargo): PiezaEscrita => {
+  const { precios } = cuentasDe(p, tasa, true)
+  return { ...p, lines: p.lines.map((l, j) => ({ ...l, unitPrice: l.unitPrice ?? (precios[j] || null) })) }
+}
 
 const conMiles = (n: number) => n.toLocaleString('es-MX')
 /** Vacío o a media escritura («12.», «$»): decirlo en cada tecla sólo estorba. */

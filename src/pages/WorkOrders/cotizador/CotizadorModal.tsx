@@ -32,7 +32,7 @@ import { Currency } from '@/utils/currency'
 import { useVenueDateTime, zonaValida } from '@/utils/datetime'
 import { leerImporte } from '@/utils/leerNumero'
 import {
-  conPreciosFijos,
+  conPrecioFijo,
   escritoDe,
   estaVacia,
   MAX,
@@ -125,7 +125,7 @@ function Formulario({ venueId, ficha, ajustes, onClose, onGuardada }: Omit<Props
   if (losVeia !== veCostos) {
     setLosVeia(veCostos)
     // Ya no los puede ver: el precio que salía de los costos no baja a $0, se queda como lo estaba viendo.
-    if (losVeia) cambiar(conPreciosFijos)
+    if (losVeia) cambiar(e => ({ ...e, pieces: e.pieces.map(p => conPrecioFijo(p, e.ivaTratamiento)) }))
   }
   const contexto = { ajustes, hoy, veCostos }
   const { errores, alMandar, total, anticipo, anticipoDeHoy, vigencia } = revisar(escrito, contexto)

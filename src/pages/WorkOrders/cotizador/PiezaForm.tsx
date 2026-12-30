@@ -5,7 +5,17 @@ import type { AvisosDeCampo } from '@/pages/Settings/components/workOrders/borra
 import type { AjustesVista, TasaDeEncargo } from '@/types/workOrder'
 import { Currency } from '@/utils/currency'
 import { leerImporte, leerNumero } from '@/utils/leerNumero'
-import { conDato, cuentasDe, datosDe, MAX, renglonNuevo, type FotoEscrita, type PiezaEscrita, type RenglonEscrito } from './borrador'
+import {
+  conDato,
+  conPrecioFijo,
+  cuentasDe,
+  datosDe,
+  MAX,
+  renglonNuevo,
+  type FotoEscrita,
+  type PiezaEscrita,
+  type RenglonEscrito,
+} from './borrador'
 import { totalDe } from './calculo'
 import { CampoDeTexto } from './CampoDeTexto'
 import { CostosForm } from './CostosForm'
@@ -115,7 +125,14 @@ export function PiezaForm({
           pieza={pieza}
           de={de}
           ganancia={ajustes.markupPercent ?? 0}
-          onChange={cambio => poner({ ...cambio, costosTocados: true })}
+          onChange={cambio =>
+            onChange(p => {
+              const nueva = { ...p, ...cambio, costosTocados: true }
+              // Si con el que se quitó se va también el cálculo, el precio que se veía se queda escrito.
+              const sinCalculo = nueva.costs.length < p.costs.length && !cuentasDe(nueva, tasa, veCostos).calculado
+              return sinCalculo ? { ...nueva, lines: conPrecioFijo(p, tasa).lines } : nueva
+            })
+          }
           avisos={avisos}
         />
       )}
