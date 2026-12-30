@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { PermissionGate } from '@/components/PermissionGate'
 import { useToast } from '@/hooks/use-toast'
 import { stampCardService, type StampCardStatus } from '@/services/walletCard.service'
@@ -147,6 +148,7 @@ export function StampCardSection({ venueId, customerId, enabled = true }: { venu
       {abierta && (
         <Dialog open onOpenChange={o => !o && cerrar()}>
           <DialogContent className="max-w-md">
+            <NoCerrarMientras guarda={adjust.isPending} sePuedeSalir />
             <DialogHeader>
               <DialogTitle>{t('stamps.adjust.title')}</DialogTitle>
               <DialogDescription>{t('stamps.adjust.description')}</DialogDescription>
@@ -200,7 +202,7 @@ export function StampCardSection({ venueId, customerId, enabled = true }: { venu
                 </p>
               )}
               <div className="flex justify-end gap-3 pt-2">
-                <Button type="button" variant="outline" onClick={cerrar}>
+                <Button type="button" data-cierra-ventana="" variant="outline" onClick={cerrar}>
                   {t('stamps.adjust.cancel')}
                 </Button>
                 <Button type="submit" data-testid="stamps-adjust-save" disabled={!enabled || !valid || !reasonOk || adjust.isPending}>

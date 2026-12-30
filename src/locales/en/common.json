@@ -14,6 +14,17 @@
   "edit": "Edit",
   "email": "Email",
   "phone": "Phone",
+  "contactoOculto": {
+    "telefono": "Phone hidden",
+    "contacto": "Contact hidden",
+    "correo": "Email hidden",
+    "telefonoAyuda": "Your role can't see customers' phone numbers. The owner can change this in Roles & Permissions.",
+    "correoAyuda": "Your role can't see customers' emails. The owner can change this in Roles & Permissions.",
+    "sinNombre": "Unnamed customer",
+    "nombreRepetido": "Someone else has this name: ask for their full phone number or email.",
+    "nombreRepetidoCorto": "Same name",
+    "alCorreoDe": "It goes to {{nombre}}'s email. If you type another one, it goes there instead."
+  },
   "characters": "characters",
   "confirming": "Confirming...",
   "error.unexpected": "An unexpected error occurred",
@@ -107,7 +118,7 @@
     "noOptions": "No options right now.",
     "backToFirstPage": "Back to the first page",
     "empty": "We couldn't load this information. Please try again.",
-    "partial": "We couldn't update this list: it may be incomplete or out of date.",
+    "partial": "We couldn't update this information: it may be incomplete or out of date.",
     "forbidden": "You don't have permission to view this information.",
     "notFound": "This record no longer exists.",
     "legacyQr": "We couldn't read all the charges from the previous QR system. This total may be incomplete: please try again."
@@ -801,5 +812,10 @@
   "onboardingSaveFailed": {
     "title": "Couldn't save",
     "description": "Please try again in a moment."
+  },
+  "timezoneChanged": {
+    "title": "This location's time zone changed",
+    "description": "Reload the page so the whole dashboard uses it. If you are entering something, save it first.",
+    "reload": "Reload"
   }
 }

@@ -28,6 +28,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { ecommerceMerchantAPI, type EcommerceMerchant } from '@/services/ecommerceMerchant.service'
 import { EcommerceMerchantWizard } from '../components/EcommerceMerchantWizard'
 import { useAuth } from '@/context/AuthContext'
@@ -592,6 +593,7 @@ export function EcommercePaymentsSection({ venueId }: { venueId: string }) {
 
   return (
     <>
+      <NoCerrarMientras guarda={platformFeeMutation.isPending} sePuedeSalir />
       {mpStatus === 'connected' && (
         <Alert className="mb-4 border-emerald-500/40 bg-emerald-500/5">
           <CheckCircle2 className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />

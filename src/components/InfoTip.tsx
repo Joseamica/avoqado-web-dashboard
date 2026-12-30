@@ -8,7 +8,13 @@ export function InfoTip({ text, iconClassName }: { text: string; iconClassName?:
     <TooltipProvider delayDuration={0}>
       <TapTooltip>
         <TooltipTrigger asChild>
-          <button type="button" aria-label={text} className="cursor-pointer text-muted-foreground/70 hover:text-foreground">
+          {/* `stopPropagation`: en un renglón que se toca (una tabla), pedir la explicación no abre la ficha. */}
+          <button
+            type="button"
+            aria-label={text}
+            onClick={e => e.stopPropagation()}
+            className="cursor-pointer text-muted-foreground/70 hover:text-foreground"
+          >
             <Info className={cn('h-4 w-4', iconClassName)} />
           </button>
         </TooltipTrigger>

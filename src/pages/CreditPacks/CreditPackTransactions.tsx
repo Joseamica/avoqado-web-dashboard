@@ -5,6 +5,7 @@ import { useState, useMemo, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import DataTable from '@/components/data-table'
+import { DatoOculto } from '@/components/ContactoOculto'
 import { FilterPill, CheckboxFilterContent } from '@/components/filters'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -116,7 +117,9 @@ export default function CreditPackTransactionsTab() {
           return (
             <div>
               <div className="font-medium">{[c.firstName, c.lastName].filter(Boolean).join(' ') || '—'}</div>
-              <div className="text-sm text-muted-foreground">{c.email || c.phone || ''}</div>
+              <div className="text-sm text-muted-foreground">
+                {c.email || c.phone || <DatoOculto de={c} />}
+              </div>
             </div>
           )
         },

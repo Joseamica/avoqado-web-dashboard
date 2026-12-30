@@ -80,7 +80,7 @@ export function AsignarNivelModal({ open, onOpenChange, staffId, staffName, payL
         </Button>
       }
     >
-      <NoCerrarMientras guarda={guardando && !asignar.isPaused} />
+      <NoCerrarMientras guarda={guardando} sePuedeSalir={asignar.isPaused} />
       <div className="max-w-xl mx-auto space-y-4 p-6">
         {asignar.isPaused && <AvisoSinConexion texto={t('offline.willSendSaveClose')} dataTour="staffpay-assign-offline" />}
         <section className="rounded-2xl border border-border/50 bg-card p-6 space-y-4">

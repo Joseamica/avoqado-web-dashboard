@@ -255,7 +255,7 @@ export function AjusteManualModal({ open, onOpenChange, sedes, fecha, etiqueta }
       onOpenAutoFocus={foco.onOpenAutoFocusPantallaCompleta}
       onCloseAutoFocus={foco.onCloseAutoFocus}
     >
-      <NoCerrarMientras guarda={guardando && !agregar.isPaused} />
+      <NoCerrarMientras guarda={guardando} sePuedeSalir={agregar.isPaused} />
       <div className="mx-auto max-w-xl space-y-4 p-6">
         <section className="space-y-5 rounded-2xl border border-border/50 bg-card p-6">
           {listaSedes.length > 1 && (

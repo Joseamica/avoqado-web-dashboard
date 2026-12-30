@@ -4,11 +4,11 @@
   "export": {
     "title": "Export Your Current Menu",
     "yourData": "Your Data",
-    "description": "Download your existing menu to edit and re-import later. All your products, categories, and settings will be exported.",
+    "description": "Download your products with their category to edit and upload again. Advanced also includes cost, tags, allergens and modifiers.",
     "basicButton": "Export Basic",
     "advancedButton": "Export Advanced",
     "basicDesc": "Basic format exported",
-    "advancedDesc": "Advanced format with all details exported",
+    "advancedDesc": "Advanced format exported",
     "success": "Menu exported successfully!",
     "error": "Failed to export menu",
     "noData": "No menu data to export",
@@ -20,7 +20,7 @@
     "basic": "Basic Template",
     "basicDesc": "Simple menu with categories and products (name, SKU, price, description)",
     "advanced": "Advanced Template",
-    "advancedDesc": "Complete menu with inventory, modifiers, allergens, tags, and more"
+    "advancedDesc": "Complete menu with cost, modifiers, allergens, tags, and more"
   },
   "download": {
     "button": "Download Template",
@@ -37,7 +37,8 @@
   "mapping": {
     "title": "Map Columns",
     "description": "Confirm that the columns in your CSV match the required fields.",
-    "info": "Review the mapping below. We tried to match your columns automatically.",
+    "info": "We matched the columns whose names we recognize. Review them and pick the missing ones.",
+    "sinAsignar": "These columns in your file won't be imported: {{columnas}}",
     "systemField": "Avoqado Field",
     "csvColumn": "CSV Column",
     "select": "Select column...",
@@ -48,12 +49,13 @@
       "sku": { "label": "SKU", "description": "Unique identifier code" },
       "price": { "label": "Price", "description": "Selling price" },
       "category": { "label": "Category", "description": "Menu category" },
-      "description": { "label": "Description", "description": "Item details" },
+      "description": { "label": "Description", "description": "Item details. Empty = left unchanged" },
       "type": { "label": "Type", "description": "FOOD, REGULAR, APPOINTMENTS_SERVICE, CLASS, EVENT, etc." },
       "duration": { "label": "Duration", "description": "Minutes the appointment or class takes. Empty = left unchanged" },
-      "cost": { "label": "Cost", "description": "Item cost" },
+      "cost": { "label": "Cost", "description": "Item cost. Empty = left unchanged" },
       "brand": { "label": "Brand", "description": "Product brand, e.g. Sabritas (not the supplier). Empty = left unchanged" },
-      "tags": { "label": "Tags", "description": "Pipe separated tags (|)" },
+      "tags": { "label": "Tags", "description": "Tags separated by a bar (|). Empty = left unchanged; to remove them, open the product" },
+      "allergens": { "label": "Allergens", "description": "Allergens separated by a bar (|). Empty = left unchanged; to remove them, open the product" },
       "modifier_groups": { "label": "Modifier Groups", "description": "Modifier groups configuration" },
       "modifiers": { "label": "Modifiers", "description": "Individual modifiers configuration" },
       "family": { "label": "Family", "description": "Name of the product with variants this row belongs to (with the variants plan)" },
@@ -68,10 +70,10 @@
   "mode": {
     "title": "Import Mode",
     "merge": "Add / Update",
-    "mergeDesc": "Add new products and categories. Update existing products by SKU. Don't delete anything.",
+    "mergeDesc": "Off: adds new products and updates the ones you already have, by SKU. Those not in your file stay.",
     "replace": "Replace All",
-    "replaceDesc": "Delete all existing menu data and replace with CSV contents. This cannot be undone!",
-    "warning": "⚠️ Warning: Replace mode will permanently delete your current menu and what each device shows (they go back to showing everything)"
+    "replaceDesc": "On: it also removes the products and modifiers that aren't in your file, and deletes your menus with their schedules. This cannot be undone.",
+    "warning": "⚠️ Products and modifiers that aren't in your file will be removed; modifiers used by a product with variants stay. Your menus and their schedules are deleted, one menu with everything is left, and every device goes back to showing everything"
   },
   "preview": {
     "title": "Preview",
@@ -81,6 +83,7 @@
     "products_other": "{{count}} products",
     "modifiers_one": "{{count}} modifier group",
     "modifiers_other": "{{count}} modifier groups",
+    "sinExistencias": "Your file includes stock, which is not imported. Your products keep the stock they have; change it in Inventory › Stock Overview.",
     "noData": "No data to preview. Upload a CSV file first."
   },
   "validation": {
@@ -96,8 +99,9 @@
       "ilegible": "Row {{fila}}: could not be read; check that its quotes are closed.",
       "falta": "Row {{fila}}: “{{campo}}” is missing",
       "skuRepetido": "Row {{fila}}: SKU “{{sku}}” is repeated (already in row {{otra}})",
-      "precio": "Row {{fila}}: price “{{valor}}” is not a number",
-      "costo": "Row {{fila}}: cost “{{valor}}” is not a number",
+      "precio": "Row {{fila}}: we can't read the price “{{valor}}”. Write it without commas and with at most two decimals, for example 1250.50",
+      "costo": "Row {{fila}}: we can't read the cost “{{valor}}”. Write it without commas and with at most two decimals, for example 1250.50",
+      "modificador": "Row {{fila}}: we can't read the price “{{valor}}” of the modifier “{{nombre}}”. Write it without commas and with at most two decimals, for example 12.50",
       "existencia": "Row {{fila}}: stock “{{valor}}” is not a number",
       "minimo": "Row {{fila}}: minimum stock “{{valor}}” is not a number",
       "duracion": "Row {{fila}}: duration “{{valor}}” must be a whole number of minutes, from 1 to 1440"

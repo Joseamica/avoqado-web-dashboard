@@ -71,7 +71,7 @@
     "exento": "exempt",
     "noObjeto": "out of scope",
     "aproximadoBadge": "Approximate",
-    "aproximado": "Sales and refunds with approximate VAT: {{count}}. Their exact VAT couldn't be determined: they mix products with different VAT and it isn't recorded which product a discount or refund applied to, they come from a system that doesn't say whether its prices included VAT, or the sale has a discount larger than its products or more was refunded than was charged. Their VAT was calculated proportionally.",
+    "aproximado": "Payments and refunds with approximate VAT: {{count}}. Their exact VAT couldn't be determined: they mix products with different VAT and it isn't recorded which product a discount or refund applied to, they come from a system that doesn't say whether its prices included VAT, or the sale has a discount larger than its products or more was refunded than was charged. Their VAT was calculated proportionally.",
     "nota": "Note",
     "notaFacturas": "VAT is calculated by rate on what was collected and may differ by a few cents from your invoices' breakdown"
   },
@@ -125,7 +125,7 @@
     "empty": "No collections in this period.",
     "account": "Account",
     "kind": "Type",
-    "sales": "Sales",
+    "sales": "Payments",
     "inflow": "Inflows",
     "kindCash": "Cash",
     "kindBank": "Bank",
@@ -242,6 +242,7 @@
     "subtitle": "Close a month so no journal entries can be posted or edited inside it. Protects what you already filed with the SAT.",
     "month": "Month",
     "statusClosed": "Closed",
+    "statusLoading": "Loading…",
     "statusOpen": "Open",
     "close": "Close month",
     "reopen": "Reopen",
@@ -256,6 +257,7 @@
     "modalLocked": "Period {{period}} is closed. Reopen it from \"Period close\" to post in it.",
     "toast": {
       "closed": "Period {{period}} closed",
+      "alreadyClosed": "Period {{period}} was already closed: nothing changed",
       "reopened": "Period {{period}} reopened",
       "needsFiscalSetup": "This location has no RFC set up yet. Set up invoicing and try again.",
       "error": "Could not update the period lock"

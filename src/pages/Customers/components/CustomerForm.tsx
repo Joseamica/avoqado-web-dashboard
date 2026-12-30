@@ -222,6 +222,8 @@ export default function CustomerForm({ venueId, customer, groups, onSuccess }: C
 		}
 	}
 
+	// Lo que no se puede ver sale apagado y no viaja: vacío no se manda (hz:e255fb63:D1).
+	const oculto = customer?.contactoOculto
 	const isPending = createMutation.isPending || updateMutation.isPending
 
 	return (
@@ -258,9 +260,14 @@ export default function CustomerForm({ venueId, customer, groups, onSuccess }: C
 				<Input
 					id="email"
 					type="email"
-					placeholder={t('form.placeholders.email')}
+					placeholder={oculto?.correo ? tCommon('contactoOculto.correo') : t('form.placeholders.email')}
 					{...register('email')}
+					disabled={oculto?.correo}
+					aria-describedby={oculto?.correo ? 'email-oculto' : undefined}
 				/>
+				{oculto?.correo && (
+					<p id="email-oculto" className="text-sm text-muted-foreground">{tCommon('contactoOculto.correoAyuda')}</p>
+				)}
 				{errors.email && (
 					<p className="text-sm text-destructive">{errors.email.message}</p>
 				)}
@@ -271,9 +278,14 @@ export default function CustomerForm({ venueId, customer, groups, onSuccess }: C
 				<Input
 					id="phone"
 					type="tel"
-					placeholder={t('form.placeholders.phone')}
+					placeholder={oculto?.telefono ? tCommon('contactoOculto.telefono') : t('form.placeholders.phone')}
 					{...register('phone')}
+					disabled={oculto?.telefono}
+					aria-describedby={oculto?.telefono ? 'phone-oculto' : undefined}
 				/>
+				{oculto?.telefono && (
+					<p id="phone-oculto" className="text-sm text-muted-foreground">{tCommon('contactoOculto.telefonoAyuda')}</p>
+				)}
 				{errors.phone && (
 					<p className="text-sm text-destructive">{errors.phone.message}</p>
 				)}

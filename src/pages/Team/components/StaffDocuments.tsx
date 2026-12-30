@@ -23,6 +23,7 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { PermissionGate } from '@/components/PermissionGate'
 import { useToast } from '@/hooks/use-toast'
+import { hoyFiscal } from '@/lib/diasDeNegocio'
 import { useVenueDateTime } from '@/utils/datetime'
 import { staffDocumentService, type StaffDocument, type StaffDocumentType } from '@/services/staffDocument.service'
 
@@ -44,7 +45,7 @@ interface Props {
 
 export function StaffDocuments({ venueId, staffId }: Props) {
   const { t } = useTranslation(['team', 'common'])
-  const { formatDate } = useVenueDateTime()
+  const { formatDate, venueTimezone } = useVenueDateTime()
   const { toast } = useToast()
   const queryClient = useQueryClient()
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -158,7 +159,7 @@ export function StaffDocuments({ venueId, staffId }: Props) {
           <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
             <div className="space-y-1.5">
               <Label className="text-xs">{t('documents.fields.type')}</Label>
-              <Select value={type} onValueChange={v => setType(v as StaffDocumentType)}>
+              <Select value={type} disabled={busy} onValueChange={v => setType(v as StaffDocumentType)}>
                 <SelectTrigger className="h-10">
                   <SelectValue />
                 </SelectTrigger>
@@ -176,12 +177,12 @@ export function StaffDocuments({ venueId, staffId }: Props) {
               <Label className="text-xs">
                 {type === 'OTHER' ? t('documents.fields.labelRequired') : t('documents.fields.label')}
               </Label>
-              <Input value={label} onChange={e => setLabel(e.target.value)} placeholder={t('documents.fields.labelPlaceholder')} className="h-10" />
+              <Input value={label} disabled={busy} onChange={e => setLabel(e.target.value)} placeholder={t('documents.fields.labelPlaceholder')} className="h-10" />
             </div>
 
             <div className="space-y-1.5">
               <Label className="text-xs">{t('documents.fields.expiresAt')}</Label>
-              <Input type="date" value={expiresAt} onChange={e => setExpiresAt(e.target.value)} className="h-10" />
+              <Input type="date" value={expiresAt} disabled={busy} onChange={e => setExpiresAt(e.target.value)} className="h-10" />
             </div>
           </div>
 
@@ -200,9 +201,9 @@ export function StaffDocuments({ venueId, staffId }: Props) {
         ) : (
           <ul className="space-y-2">
             {documents.map(doc => {
-              // Se compara por DÍA (YYYY-MM-DD), no por instante: un vencimiento "hoy" no debe
-              // aparecer vencido durante el propio día (auditoría Codex, P2).
-              const expired = !!doc.expiresAt && doc.expiresAt.slice(0, 10) < new Date().toISOString().slice(0, 10)
+              // Se compara por DÍA (YYYY-MM-DD) en la zona de la sucursal, no por instante: un vencimiento "hoy" no debe
+              // aparecer vencido durante el propio día (auditoría Codex, P2; con el día en UTC salía vencido desde las 6 p. m.).
+              const expired = !!doc.expiresAt && doc.expiresAt.slice(0, 10) < hoyFiscal(venueTimezone)
               return (
                 <li key={doc.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-input p-3">
                   <div className="min-w-0">

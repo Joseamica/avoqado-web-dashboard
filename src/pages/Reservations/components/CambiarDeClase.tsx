@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom'
 
 import { Button } from '@/components/ui/button'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
 import { llaveNueva } from '@/lib/llaveDeEnvio'
@@ -213,6 +214,7 @@ export function CambiarDeClase({
         </Button>
       }
     >
+      <NoCerrarMientras guarda={mutation.isPending} />
       <div className="mx-auto max-w-2xl space-y-6 p-6">
         <section className="space-y-3 rounded-2xl border border-border/50 bg-card p-6">
           <h3 className="font-semibold">{t('detail.changeClass.pickClass')}</h3>
