@@ -41,6 +41,7 @@ import { descartarIntentoDeAltaGoogle, guardarIntentoDeAltaGoogle } from '@/lib/
 
 import { usePlanOffer } from '@/hooks/usePlanOffer'
 import { signupAd, signupScreenProps } from './signupAd'
+import { SignupAdExplainer } from './components/SignupAdExplainer'
 
 interface SignupFormInputs {
   email: string
@@ -380,6 +381,8 @@ export default function SignupWizard() {
             {t('step1.signIn')}
           </a>
         </p>
+
+        {ad && <SignupAdExplainer adKey={ad.key} price={trial ? offer.PRO.monthly : undefined} onStart={() => setFocus('email')} />}
       </form>
     </SetupWizardLayout>
   )

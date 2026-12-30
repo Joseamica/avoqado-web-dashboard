@@ -3,6 +3,7 @@ import { crearGuardadoSeguro } from './lib/guardadoSeguro'
 import { PAGINAS_PUBLICAS } from './lib/paginasPublicas'
 import { emitImpersonationError, extractImpersonationErrorCode, IMPERSONATION_ERROR_CODES } from './lib/impersonation-errors'
 import { faltaPermiso } from './utils/apiError'
+import { avisarSinPanel, PANEL_SIN_ACCESO } from './lib/sinPanel'
 
 // Connection status tracking
 let isOnline = navigator.onLine
@@ -89,6 +90,11 @@ declare module 'axios' {
      */
     repetible?: boolean
     /**
+     * Sólo se repite con número (`lib/guardadoSeguro.ts`); si no lo lleva, falla una vez. Para un PUT con cantidades absolutas: repetir «30
+     * piezas» regresaría la que se vendió en ese segundo (hz:2cf27d4c:D3).
+     */
+    soloConNumero?: boolean
+    /**
      * D54: `true` = lectura OPCIONAL (un aviso que acompaña a un formulario). Si falla, la pantalla sigue como si no
      * existiera: un 401 no manda a iniciar sesión (se perdería lo que la persona tiene capturado; su siguiente clic sí la
      * manda), un corte de red no prende «Servidor no disponible» y la petición no se repite sola. Quien la llama trata el
@@ -158,7 +164,7 @@ function cuerpoComoObjeto(data: unknown): Record<string, unknown> | null {
  */
 export function sePuedeRepetirSola(config: InternalAxiosRequestConfig | undefined): boolean {
   if (!config) return false
-  if (config.repetible === false) return false
+  if (config.repetible === false || config.soloConNumero) return false
   if ((config.method ?? 'get').toLowerCase() !== METODO_QUE_CREA) return true
   if (config.repetible === true) return true
   return traeProteccion(config)
@@ -254,6 +260,9 @@ api.interceptors.response.use(
 
     // Handle 401 - redirect to login preserving deep-link context
     if (status === 401 && !deFondo && !config?.conCredencial) irAIniciarSesion()
+
+    // Le quitaron el panel (o abrió una sucursal donde no lo tiene): la sesión sigue viva; se vuelve a leer y ella dice qué enseñar.
+    if (status === 403 && error.response.data?.code === PANEL_SIN_ACCESO) avisarSinPanel()
 
     // Cientos de pantallas enseñan `data.message` o `data.error` tal cual, y los de falta de permiso llegan en inglés («Permission
     // 'inventory:update' required», «Forbidden»). Sólo cambian esos textos: `required`, `code` y el status se quedan (hz:10fba840:D1).

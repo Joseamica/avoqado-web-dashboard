@@ -4,6 +4,7 @@ import * as notificationService from '@/services/notification.service'
 import { Notification, NotificationFilters, PaginationOptions } from '@/services/notification.service'
 import { useSocket } from '@/context/SocketContext'
 import { useVenueDeLaRuta } from '@/hooks/useVenueDeLaRuta'
+import { sinNingunPanel } from '@/lib/sinPanel'
 import { useAuth } from '@/context/AuthContext'
 import { showBrowserNotification, getNotificationOptions, avisoEnVivoANotificacion } from '@/utils/notification.utils'
 import type { EstadoDeCarga } from '@/lib/falloDeCarga'
@@ -152,7 +153,8 @@ interface NotificationProviderProps {
 export function NotificationProvider({ children }: NotificationProviderProps) {
   const [state, dispatch] = useReducer(notificationReducer, initialState)
   const { socket, isConnected } = useSocket()
-  const { isAuthenticated } = useAuth()
+  const { isAuthenticated: conSesion, user } = useAuth()
+  const isAuthenticated = conSesion && !sinNingunPanel(user) // sus avisos los ve en la caja
 
   // Con `venuePendiente` no se pide sin header: sería la lista de TODOS los negocios.
   const { venueId, venuePendiente } = useVenueDeLaRuta()

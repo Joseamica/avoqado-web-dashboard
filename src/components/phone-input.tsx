@@ -21,6 +21,8 @@ interface PhoneInputProps {
   defaultCountry?: Country
   /** Marks the input as invalid (red ring). */
   invalid?: boolean
+  /** Id of the text that explains the error, so screen readers read it with the field. */
+  'aria-describedby'?: string
 }
 
 /**
@@ -59,6 +61,7 @@ export function PhoneInput({
   className,
   defaultCountry = DEFAULT_COUNTRY,
   invalid,
+  'aria-describedby': describedBy,
 }: PhoneInputProps) {
   // Resolve the initial split once and let user edits drive state from there.
   // Lazy initializer runs only on mount, sidestepping the exhaustive-deps lint.
@@ -111,6 +114,8 @@ export function PhoneInput({
         onChange={e => handleLocalChange(e.target.value)}
         placeholder={placeholder}
         disabled={disabled}
+        aria-invalid={invalid || undefined}
+        aria-describedby={describedBy}
         className={cn('flex-1', invalid && 'border-destructive focus-visible:ring-destructive')}
       />
     </div>

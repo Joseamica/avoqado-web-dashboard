@@ -60,7 +60,7 @@ export function useRunPayroll() {
     onSuccess: r => {
       queryClient.invalidateQueries({ queryKey: nominaKeys.all })
       queryClient.invalidateQueries({ queryKey: ['journal'] })
-      if (r.missingMappings.length > 0) toast({ title: t('nomina.toast.runMapping'), description: r.missingMappings.join(', '), variant: 'destructive' })
+      if (r.missingMappings.length > 0) toast({ title: t('nomina.toast.runMapping'), description: t('accountMapping.comoAsignar'), variant: 'destructive' })
       else if (r.alreadyExists) toast({ title: t('nomina.toast.runExists') })
       else toast({ title: t('nomina.toast.runPosted', { empleados: r.totals.empleados }) })
     },

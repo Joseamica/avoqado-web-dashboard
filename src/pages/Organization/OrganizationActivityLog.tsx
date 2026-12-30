@@ -22,7 +22,7 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useParams } from 'react-router-dom'
 import { iconFor, TONE_STYLES } from '@/pages/Venue/activity-log/actionDisplay'
-import { accionesQueSeLlaman, actionLabel, actionTone, formatEntityId, toDetailRows, detailValueWithPeopleOf, quienLoHizo } from '@/pages/Venue/activity-log/formatActivity'
+import { accionesQueSeLlaman, actionLabel, actionTone, formatEntityId, toDetailRows, datosDe, detailValueWithPeopleOf, quienLoHizo } from '@/pages/Venue/activity-log/formatActivity'
 
 // ── Component ──
 
@@ -239,7 +239,7 @@ function ActivityLogRow({ log, personas }: { log: OrgActivityLogEntry; personas?
   const detailRows = useMemo(
     () =>
       toDetailRows(
-        log.data,
+        datosDe(log, t),
         key => {
           const full = `activityLog.detailKeys.${key}`
           // La misma clave quiere decir otra cosa en otra entidad (`tier` de un plan o de un referido): `clave_Entidad`, si existe.
@@ -251,7 +251,7 @@ function ActivityLogRow({ log, personas }: { log: OrgActivityLogEntry; personas?
       ),
     // `formatDateTime` nace nuevo en cada pintado (se arregla en hz:c222f6db:D5) y sólo cambia con la zona y el idioma, que `t` ya trae.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [log.data, log.entity, personas, t, venueTimezone],
+    [log.action, log.data, log.entity, personas, t, venueTimezone],
   )
   const hasDetails = detailRows.length > 0
 
@@ -290,8 +290,8 @@ function ActivityLogRow({ log, personas }: { log: OrgActivityLogEntry; personas?
           )}
         </TableCell>
         <TableCell>
-          {quienLoHizo(log) ? (
-            <span className="text-sm">{quienLoHizo(log)}</span>
+          {quienLoHizo(log, t) ? (
+            <span className="text-sm">{quienLoHizo(log, t)}</span>
           ) : (
             <span className="text-muted-foreground text-sm italic">{t('activityLog.system')}</span>
           )}

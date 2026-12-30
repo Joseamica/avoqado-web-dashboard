@@ -11,6 +11,7 @@
 import { AxiosError, type InternalAxiosRequestConfig } from 'axios'
 import { afterEach, describe, expect, it } from 'vitest'
 import api from '@/api'
+import { productWizardApi } from '@/services/inventory.service'
 
 const adaptadorOriginal = api.defaults.adapter
 afterEach(() => {
@@ -61,6 +62,12 @@ describe('D6 · el panel no repite solo un POST sin llave (crea algo: un reembol
   it('una escritura marcada `repetible: false` sale UNA vez aunque sea PUT', async () => {
     const r = await cortarLaPrimera(() => api.put('/api/v1/dashboard/venues/v1/x/1', { a: 1 }, { repetible: false }))
     expect(r.salidas).toBe(1)
+  })
+
+  it('🔴 un PUT con existencias absolutas (la ventana del producto) sin número sale UNA vez: repetirlo regresaría lo vendido (hz:2cf27d4c:D3)', async () => {
+    const r = await cortarLaPrimera(() => productWizardApi.editProduct('v1', 'p1', { product: {}, expectedRecipe: null } as never))
+    expect(r.salidas).toBe(1)
+    expect(r.fallo?.code).toBe(AxiosError.ERR_NETWORK)
   })
 
   it('una llave vacía no cuenta como llave', async () => {

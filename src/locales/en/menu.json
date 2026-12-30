@@ -506,6 +506,7 @@
   },
   "products": {
     "title": "Products",
+    "soloVer": "You can only view this product. To change it, ask an administrator for permission.",
     "new": "New product",
     "imageAlt": "Product",
     "tabs": {
@@ -649,8 +650,7 @@
         "trackByRecipe": "Track by recipe",
         "trackByRecipeDesc": "Calculate availability from ingredient stock",
         "currentStock": "Current Stock",
-        "currentStockPlaceholder": "0",
-        "currentStockHelp": "How many units you have right now",
+        "saveFirst": "Save the product first, then record how much you have.",
         "costPerUnit": "Cost Per Unit",
         "costPerUnitPlaceholder": "0.00",
         "costPerUnitHelp": "How much each unit costs you",
@@ -658,8 +658,7 @@
         "costPerKgHelp": "How much one kilogram costs you",
         "costChanged": "You changed how it is sold: the previous cost no longer applies. Enter it again.",
         "reorderPoint": "Reorder Point",
-        "reorderPointPlaceholder": "10",
-        "reorderPointHelp": "Get alerts when stock falls below this number",
+        "reorderPointHelp": "At this number, the product is marked as low stock in the Products list. Change it in “Configure Inventory”.",
         "unit": "Unit",
         "unitPlaceholder": "units, kg, L, etc.",
         "unitHelp": "How you measure this product (units, kg, liters, etc.)",
@@ -987,6 +986,19 @@
     }
   },
   "layout": {
+    "reservedSpots": {
+      "title_one": "{{count}} booking uses spots you removed",
+      "title_other": "{{count}} bookings use spots you removed",
+      "description": "Nothing has been saved yet. If you save anyway, they stay in their class but lose the spots you removed, and Avoqado won't notify them.",
+      "spot_one": "Spot {{spots}}",
+      "spot_other": "Spots {{spots}}",
+      "noName": "No name",
+      "noPermission": "Your role can't see bookings. Check with whoever manages them before saving.",
+      "more_one": "and {{count}} more booking",
+      "more_other": "and {{count}} more bookings",
+      "back": "Back to the map",
+      "saveAnyway": "Save anyway"
+    },
     "title": "Spot map",
     "description": "Configure the visual layout of your class spots",
     "iconType": "Icon type",

@@ -40,7 +40,7 @@ export interface CustomerGroupQueryParams {
 
 // Customer Service
 export interface FrenoDeEliminacion {
-	tipo: 'SALDO' | 'PAQUETE' | 'CUENTA' | 'RESERVA' | 'LISTA_DE_ESPERA'
+	tipo: 'SALDO' | 'PAQUETE' | 'CUENTA' | 'RESERVA' | 'LISTA_DE_ESPERA' | 'ENCARGO'
 	texto: string
 	monto?: number
 }

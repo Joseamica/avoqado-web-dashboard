@@ -68,13 +68,19 @@ describe('el 403 de falta de permiso llega a la pantalla en palabras', () => {
     ['Ver como, por rol', 403, { error: 'Forbidden', message: 'Solo un SUPERADMIN puede impersonar.' }],
     ['plan', 403, { error: 'Función no incluida en tu plan', message: 'Esta función es del plan Pro.', required: 'PRO' }],
     ['regla del servicio', 403, { message: 'Sólo el dueño de la organización puede…', code: 'ORG_OWNER_REQUIRED' }],
-    ['función apagada', 403, { message: "Feature 'X' is not enabled", code: 'FEATURE_NOT_ENABLED' }],
     ['otro status', 400, FALTA_UNO],
     ['sesión vencida', 401, { error: 'Unauthorized', message: 'No autorizado' }],
     ['cuerpo que no es JSON', 403, '<html>Forbidden</html>'],
     ['descarga', 403, new Blob(['{}'])],
   ])('otro rechazo (%s) pasa tal cual', async (_, status, data) => {
     expect((await rechazo(status, data)).response.data).toEqual(data)
+  })
+
+  it('una función apagada no se confunde con un permiso: dice que está apagada y conserva su código', async () => {
+    expect((await rechazo(403, { message: "Feature 'X' is not enabled", code: 'FEATURE_NOT_ENABLED' })).response.data).toEqual({
+      message: 'Este módulo no está habilitado para tu sucursal. Por favor contacta a soporte para activarlo.',
+      code: 'FEATURE_NOT_ENABLED',
+    })
   })
 
   it('un rechazo de «Ver como» conserva su texto y se avisa con él', async () => {

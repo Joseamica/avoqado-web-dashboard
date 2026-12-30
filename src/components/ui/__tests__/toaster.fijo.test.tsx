@@ -31,3 +31,10 @@ it('los demás avisos siguen igual', () => {
   expect(cerrar()).toHaveClass('opacity-0')
   expect(zona()).not.toHaveClass('max-sm:top-16')
 })
+
+// En la computadora salían encima de «Guardar y mandar» (hz:57ef22f9). El lugar lo decide el CSS: aquí sólo se ve que la regla está puesta.
+it.each([true, false])('con un pie pegado con botones, cualquier aviso sale arriba, debajo del encabezado (fijo: %s)', fijo => {
+  pintar()
+  act(() => void (aviso = toast({ title: 'Cotización guardada', fijo })))
+  expect(zona()).toHaveClass('[body:has([data-pie-pegado])_&]:top-16', '[body:has([data-pie-pegado])_&]:bottom-auto')
+})

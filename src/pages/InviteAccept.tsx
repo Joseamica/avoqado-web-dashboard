@@ -22,6 +22,7 @@ import { EmailMismatchWarning } from './Auth/components/EmailMismatchWarning'
 import { DirectAcceptInvitation } from './Auth/components/DirectAcceptInvitation'
 import api, { guardados } from '@/api'
 import { authService, type AuthStatusResponse } from '@/services/auth.service'
+import type { SessionVenue } from '@/types'
 import { descartarIntentoDeAltaGoogle } from '@/lib/googleSignupIntent'
 import { PIN_DE_8_MOTIVO, motivoPinInvalido, soloDigitosDePin } from '@/utils/pin'
 
@@ -173,10 +174,11 @@ export default function InviteAccept() {
   const irALaSucursalQueInvito = async (estado: AuthStatusResponse, organizationId?: string | null) => {
     if (!enPantalla.current) return
     const { venueId, venueName } = invitationDetails ?? {}
-    const venue = (estado.user?.venues ?? []).find(v =>
-      venueId ? v.id === venueId : v.organizationId === organizationId && v.name === venueName,
-    )
-    if (venue) {
+    const laQueInvito = (v: SessionVenue) => (venueId ? v.id === venueId : v.organizationId === organizationId && v.name === venueName)
+    // Su puesto se usa en la caja: ahí mismo se lo dice «Tu cuenta está activa», aunque tenga otra sucursal con panel (hz:e255fb63:D1).
+    const deLaCaja = estado.user?.sinPanel?.find(laQueInvito)
+    const venue = deLaCaja ?? (estado.user?.venues ?? []).find(laQueInvito)
+    if (venue && !deLaCaja) {
       try {
         localStorage.setItem('avoqado_current_venue_slug', venue.slug)
       } catch {

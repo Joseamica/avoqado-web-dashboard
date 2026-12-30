@@ -11,7 +11,8 @@ import { Currency } from '@/utils/currency'
 
 interface Props {
   familia: Familia<Product>
-  onToggleActive: (variante: Product, activa: boolean) => void
+  /** Sin él (quien sólo puede ver), el interruptor sale apagado. */
+  onToggleActive?: (variante: Product, activa: boolean) => void
   onVerExistencias: (variante: Product) => void
   onOpen: () => void
 }
@@ -50,7 +51,8 @@ export function FamilyVariantRows({ familia, onToggleActive, onVerExistencias, o
                   data-tour="products-family-variant-active"
                   checked={v.active}
                   aria-label={t('variantesTabla.activa', { name: v.name })}
-                  onCheckedChange={checked => onToggleActive(v, checked)}
+                  disabled={!onToggleActive}
+                  onCheckedChange={checked => onToggleActive?.(v, checked)}
                 />
               </TableCell>
               <TableCell>

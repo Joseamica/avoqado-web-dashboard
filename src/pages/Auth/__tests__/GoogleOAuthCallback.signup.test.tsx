@@ -175,7 +175,7 @@ describe('GoogleOAuthCallback — alta', () => {
     googleOAuthCallback.mockResolvedValue({ isNewUser: true, businessCreated: true, user: { organizationId: 'org_1' } })
     render(<GoogleOAuthCallback />)
     await waitFor(() => expect(track).toHaveBeenCalledWith('signup_account_verified', expect.objectContaining({
-      method: 'google', signup_version: 'email_code_v2', signup_ad: 'salon_cita_v9', signup_org_id: 'org_1',
+      method: 'google', signup_version: 'email_code_v3', signup_ad: 'salon_cita_v9', signup_org_id: 'org_1',
     })))
   })
 

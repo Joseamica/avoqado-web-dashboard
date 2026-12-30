@@ -23,12 +23,10 @@ const inventory = vi.hoisted(() => ({
     shouldUseInventory: vi.fn(),
     getWizardProgress: vi.fn(),
     createProductWithInventory: vi.fn(),
-    configureSimpleStock: vi.fn(),
-    configureRecipe: vi.fn(),
+    editProduct: vi.fn(),
   },
   rawMaterialsApi: { getAll: vi.fn() },
-  recipesApi: { get: vi.fn(), update: vi.fn() },
-  productInventoryApi: { switchInventoryMethod: vi.fn() },
+  recipesApi: { get: vi.fn() },
 }))
 vi.mock('@/services/inventory.service', () => inventory)
 const groups = vi.hoisted(() => ({ createProductGroup: vi.fn(), listOptionLibrary: vi.fn() }))
@@ -169,11 +167,9 @@ beforeEach(() => {
   inventory.productWizardApi.shouldUseInventory.mockResolvedValue({ data: { data: { hasInventoryFeature: true } } })
   inventory.productWizardApi.getWizardProgress.mockResolvedValue({ data: { data: { inventoryMethod: null, details: null } } })
   inventory.productWizardApi.createProductWithInventory.mockResolvedValue({ data: { data: { productId: 'p9' } } })
-  inventory.productWizardApi.configureSimpleStock.mockResolvedValue({})
-  inventory.productWizardApi.configureRecipe.mockResolvedValue({})
+  inventory.productWizardApi.editProduct.mockResolvedValue({ data: {} })
   inventory.rawMaterialsApi.getAll.mockResolvedValue({ data: { data: rawMaterials } })
   inventory.recipesApi.get.mockResolvedValue({ data: { data: null } })
-  inventory.recipesApi.update.mockResolvedValue({})
   groups.listOptionLibrary.mockResolvedValue([])
   groups.createProductGroup.mockResolvedValue({ groupId: 'g1', productIds: ['p1', 'p2'], categoryId: 'c1' })
   http.get.mockResolvedValue({ data: { data: existingProduct } })
@@ -293,12 +289,14 @@ describe('simple product sections', () => {
     if (mode === 'create') { await fillProduct(); await waitFor(() => expect(opener('recipe')).toBeEnabled()); await openOptional('recipe') }
     else await screen.findByDisplayValue('Café en grano')
     const add = await screen.findByRole('button', { name: 'recipes.addIngredient' })
+    // Al editar, una receta que no se empezó a armar no frena lo demás (hz:2cf27d4c:D3): aquí sí se empezó.
+    if (mode === 'edit') await waitFor(() => { expect(document.getElementById('portionYield')).toBeEnabled(); changeValue('portionYield', '4') })
     const scroll = vi.spyOn(add, 'scrollIntoView')
     await userEvent.click(screen.getByRole('button', { name: mode === 'edit' ? 'save' : 'wizard.finish' }))
     await waitFor(() => expect(add).toHaveFocus())
     expect(scroll).toHaveBeenCalledWith({ block: 'center', behavior: 'smooth' })
     expect(inventory.productWizardApi.createProductWithInventory).not.toHaveBeenCalled()
-    expect(inventory.productWizardApi.configureRecipe).not.toHaveBeenCalled()
+    expect(inventory.productWizardApi.editProduct).not.toHaveBeenCalled()
     expect(http.put).not.toHaveBeenCalled()
   })
   it('opening a blank section is not capture and removal does not ask', async () => {

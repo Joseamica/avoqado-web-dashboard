@@ -38,6 +38,8 @@ export function Toaster() {
           isOnboarding && "sm:top-0 sm:bottom-auto",
           // En el celular los avisos salen arriba: uno que se queda taparía la ✕ y el «Guardar» de la ventana. Va debajo del encabezado (h-16).
           toasts.some(t => t.fijo && t.open) && "max-sm:top-16",
+          // Con un pie pegado con botones (`data-pie-pegado`), abajo los taparían: también arriba.
+          "[body:has([data-pie-pegado])_&]:top-16 [body:has([data-pie-pegado])_&]:bottom-auto",
         )}
       />
     </ToastProvider>

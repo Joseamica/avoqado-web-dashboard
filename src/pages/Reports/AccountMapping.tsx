@@ -19,7 +19,7 @@ import { useAccountMapping, useSeedAccountMapping, useSetAccountMapping } from '
 import { useChartOfAccounts } from '@/hooks/useChartOfAccounts'
 import type { MappingRow, MovementGroup } from '@/services/fiscal/accountMapping.service'
 
-const GROUP_ORDER: MovementGroup[] = ['INGRESOS', 'TESORERIA', 'CARTERA', 'INVENTARIO', 'COSTOS_GASTOS', 'RESULTADO']
+const GROUP_ORDER: MovementGroup[] = ['INGRESOS', 'TESORERIA', 'CARTERA', 'INVENTARIO', 'COSTOS_GASTOS', 'IMPUESTOS', 'NOMINA', 'RESULTADO']
 const NONE = '__none__'
 
 const SAMPLE_MAPPINGS: MappingRow[] = [
@@ -52,6 +52,9 @@ function AccountMappingInner() {
     [chartQuery.data],
   )
 
+  // Un catálogo generado antes puede no traer la cuenta sugerida: sin esto, el dueño busca en la lista una que no está.
+  const faltaEnElCatalogo = (row: MappingRow) => !row.account && !!chartQuery.data && !chartQuery.data.accounts.some(a => a.code === row.defaultCode)
+
   const byGroup = useMemo(() => {
     const m = new Map<MovementGroup, MappingRow[]>()
     for (const row of mappings) {
@@ -61,6 +64,9 @@ function AccountMappingInner() {
     }
     return m
   }, [mappings])
+
+  // Un grupo que el servidor agregue después sale al final con su clave: escondido, nadie puede asignar sus cuentas (hz:bbf54bda:D1).
+  const grupos = [...new Set([...GROUP_ORDER, ...byGroup.keys()])].filter(g => byGroup.has(g))
 
   const onPick = (movementType: string, value: string) => {
     if (!canManage) return
@@ -136,10 +142,10 @@ function AccountMappingInner() {
         </Card>
       ) : (
         <div className="space-y-4">
-          {GROUP_ORDER.filter(g => byGroup.has(g)).map(g => (
+          {grupos.map(g => (
             <Card key={g} className="border-input">
               <CardContent className="py-3">
-                <h2 className="mb-2 text-sm font-semibold text-foreground">{t(`accountMapping.groups.${g}`)}</h2>
+                <h2 className="mb-2 text-sm font-semibold text-foreground">{t(`accountMapping.groups.${g}`, { defaultValue: g })}</h2>
                 <div className="space-y-2">
                   {byGroup.get(g)!.map(row => (
                     <div key={row.movementType} className="flex flex-col gap-2 border-b border-input/50 py-2 last:border-0 sm:flex-row sm:items-center sm:justify-between">
@@ -148,7 +154,7 @@ function AccountMappingInner() {
                           <span className="text-sm text-foreground">{row.label}</span>
                           <SideBadge side={row.side}>{t(`accountMapping.side.${row.side}`)}</SideBadge>
                         </div>
-                        <p className="text-xs text-muted-foreground">{t('accountMapping.defaultHint', { code: row.defaultCode })}</p>
+                        <p className="text-xs text-muted-foreground">{t(faltaEnElCatalogo(row) ? 'accountMapping.defaultHintFalta' : 'accountMapping.defaultHint', { code: row.defaultCode })}</p>
                       </div>
                       <Select value={row.account?.id ?? NONE} onValueChange={v => onPick(row.movementType, v)} disabled={!canManage || setMutation.isPending}>
                         <SelectTrigger className="h-10 w-full sm:w-[300px]" aria-label={row.label}>
@@ -175,7 +181,6 @@ function AccountMappingInner() {
       <Card className="border-input">
         <CardContent className="py-3 space-y-1 text-xs text-muted-foreground">
           <p>{t('accountMapping.disclosureEngine')}</p>
-          <p>{t('accountMapping.disclosureTaxes')}</p>
         </CardContent>
       </Card>
     </div>

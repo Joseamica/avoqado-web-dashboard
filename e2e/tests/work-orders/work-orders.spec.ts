@@ -1,0 +1,304 @@
+/**
+ * E2E de «Encargos», de punta a punta y sin backend: prenderlo en Configuración → cotizar → mandar → aprobar por el cliente → moverlo hasta «Listo» y regresarlo.
+ * Un SERVIDOR chico con estado contesta por `page.route()`: lo que se ve en cada paso sólo puede salir de haberlo guardado y vuelto a leer.
+ * Las rutas se registran DESPUÉS de setupApiMocks (LIFO).
+ */
+import { expect, test, type Page, type Route } from '@playwright/test'
+
+import { setupApiMocks } from '../../fixtures/api-mocks'
+import { VENUE_ALPHA } from '../../fixtures/mock-data'
+import type {
+  AjustesInput,
+  AjustesVista,
+  ColumnaDelTablero,
+  CrearInput,
+  FichaVista,
+  ListaVista,
+  Plantilla,
+} from '../../../src/types/workOrder'
+
+test.setTimeout(90_000)
+
+const VENUE = {
+  ...VENUE_ALPHA,
+  permissions: [
+    ...VENUE_ALPHA.permissions,
+    'work-orders:read',
+    'work-orders:manage',
+    'work-orders:view-costs',
+    'work-orders:configure',
+    'customers:read',
+  ],
+}
+const PRO_PLAN = { hasPlan: true, state: 'active', planTier: 'PRO', grandfathered: false } as const
+const CLIENTE = { id: 'c1', firstName: 'Cliente', lastName: 'Uno', email: 'uno@example.test', phone: '+525500000001', active: true }
+const LIGA = 'https://pay.example.test/encargo/abc'
+const PLANTILLA: Plantilla = {
+  key: 'general',
+  itemNoun: 'pieza',
+  fields: [{ label: 'Medidas', visibleToCustomer: true }],
+  stages: ['Por empezar', 'En proceso'],
+}
+
+/** Lo que hace el SERVIDOR con un solo encargo de una pieza. */
+function servidor() {
+  let ajustes: AjustesVista = {
+    configured: false,
+    enabled: false,
+    hasLive: false,
+    version: 0,
+    preset: 'general',
+    itemNoun: PLANTILLA.itemNoun,
+    depositPercent: 50,
+    markupPercent: 30,
+    validityDays: 7,
+    ivaTratamiento: 'IVA_16',
+    terms: null,
+    howToPay: null,
+    contactPhone: null,
+    satProductKey: null,
+    satUnitKey: null,
+    fields: [],
+    stages: [],
+    presets: [PLANTILLA],
+  }
+  let ficha: FichaVista | null = null
+  const hechas: string[] = []
+
+  const vigente = (f: FichaVista) => (f.agreed ?? f.pending ?? f.draft)!
+  const columnaDe = (f: FichaVista) => (f.status === 'QUOTED' ? 'quoted' : f.items[0].ready ? 'ready' : f.items[0].stageId)
+  const comun = (f: FichaVista) => ({
+    folio: f.folio,
+    customerName: f.customer.name,
+    title: vigente(f).pieces[0].title,
+    pieces: 1,
+    promisedOn: f.promisedOn,
+    promisedTime: f.promisedTime,
+    changePending: false,
+    when: null,
+  })
+  const columna = (key: string, name: string | null): ColumnaDelTablero => {
+    const cards =
+      ficha && columnaDe(ficha) === key
+        ? [{ ...comun(ficha), workOrderId: ficha.id, itemId: key === 'quoted' ? null : 'i1', stageName: null }]
+        : []
+    return { key, name, total: cards.length, cards }
+  }
+  const lista = (): ListaVista => ({
+    items: ficha
+      ? [
+          {
+            ...comun(ficha),
+            id: ficha.id,
+            status: ficha.status,
+            ready: Number(columnaDe(ficha) === 'ready'),
+            total: vigente(ficha).total,
+            createdAt: ficha.createdAt,
+          },
+        ]
+      : [],
+    total: Number(!!ficha),
+    page: 1,
+    pageSize: 20,
+    counts: { today: 0, tomorrow: 0, overdue: 0 },
+  })
+  const crear = ({ customerId, draft }: CrearInput): FichaVista => {
+    const [pieza] = draft.pieces
+    const lines = pieza.lines.map(l => ({ satProductKey: null, satUnitKey: null, ...l, amount: l.quantity * l.unitPrice }))
+    const total = lines.reduce((suma, l) => suma + l.amount, 0)
+    return {
+      id: 'e1',
+      folio: 'E-0001',
+      status: 'QUOTED',
+      version: 1,
+      createdAt: new Date().toISOString(),
+      customer: { id: customerId, name: 'Cliente Uno', phone: CLIENTE.phone },
+      seller: null,
+      ivaTratamiento: draft.ivaTratamiento,
+      promisedOn: draft.promisedOn,
+      promisedTime: draft.promisedTime,
+      link: null,
+      agreed: null,
+      pending: null,
+      draft: {
+        ...draft,
+        number: 1,
+        state: 'DRAFT',
+        expired: false,
+        total,
+        sentAt: null,
+        acceptedAt: null,
+        acceptedVia: null,
+        acceptedByName: null,
+        pieces: [{ itemId: 'i1', title: pieza.title, fields: [], photoIds: [], lines, total }],
+      },
+      items: [],
+      photos: [],
+      cancelledAt: null,
+      cancelReason: null,
+    }
+  }
+
+  return {
+    hechas,
+    contestar(que: string, body: unknown): unknown {
+      if (body) hechas.push(que)
+      if (que === 'GET settings') return { available: true, ...ajustes, hasLive: !!ficha }
+      if (que === 'PUT settings') {
+        const { enabled, fields, stages } = body as AjustesInput
+        ajustes = {
+          ...ajustes,
+          enabled,
+          configured: true,
+          version: ajustes.version + 1,
+          fields: fields.map((f, i) => ({ ...f, key: f.key ?? `dato${i}` })),
+          stages: stages.map(({ name }, position) => ({ id: `s${position + 1}`, name, position, pieces: 0 })),
+        }
+        return { available: true, ...ajustes }
+      }
+      if (que === 'GET ') return lista()
+      if (que === 'GET board')
+        return {
+          columns: [columna('quoted', null), ...ajustes.stages.map(e => columna(e.id, e.name)), columna('ready', null)],
+          pageSize: 25,
+        }
+      if (que === 'GET e1/history') return { events: [], total: 0 }
+      if (que === 'POST ') return (ficha = crear(body as CrearInput))
+
+      if (!ficha) throw new Error(`Todavía no hay encargo: «${que}»`)
+      const ahora = new Date().toISOString()
+      const version = ficha.version + 1
+      if (que === 'GET e1') return ficha
+      if (que === 'POST e1/send')
+        return (ficha = { ...ficha, version, link: LIGA, pending: { ...ficha.draft!, state: 'SENT', sentAt: ahora }, draft: null })
+      if (que === 'POST e1/approve')
+        return (ficha = {
+          ...ficha,
+          version,
+          status: 'ACCEPTED',
+          agreed: { ...ficha.pending!, state: 'ACCEPTED', acceptedAt: ahora, acceptedVia: 'STAFF' },
+          pending: null,
+          items: [{ id: 'i1', title: vigente(ficha).pieces[0].title, stageId: ajustes.stages[0].id, ready: false }],
+        })
+      if (que === 'POST e1/items/i1/move') {
+        const { to } = body as { to: string }
+        const [pieza] = ficha.items
+        return (ficha = { ...ficha, items: [to === 'ready' ? { ...pieza, ready: true } : { ...pieza, stageId: to, ready: false }] })
+      }
+      throw new Error(`El e2e no esperaba «${que}»`)
+    },
+  }
+}
+
+async function preparar(page: Page) {
+  const srv = servidor()
+  await setupApiMocks(page, { venues: [VENUE], planState: PRO_PLAN })
+  await page.addInitScript(() => {
+    window.localStorage.setItem('lang', 'es')
+    // El panel de TanStack Query DevTools tapa la parte baja de la página.
+    document.addEventListener('DOMContentLoaded', () => {
+      const style = document.createElement('style')
+      style.textContent = '.tsqd-parent-container{display:none!important}'
+      document.head.appendChild(style)
+    })
+  })
+  await page.route('**/api/v1/dashboard/venues/venue-alpha/customers?*', (route: Route) =>
+    route.fulfill({
+      json: {
+        data: [CLIENTE],
+        meta: { totalCount: 1, currentPage: 1, pageSize: 20, totalPages: 1, hasNextPage: false, hasPrevPage: false },
+      },
+    }),
+  )
+  await page.route(/\/api\/v1\/dashboard\/venues\/venue-alpha\/work-orders(\/|\?|$)/, (route: Route) => {
+    const pedido = route.request()
+    const que = new URL(pedido.url()).pathname.split('/work-orders')[1].replace(/^\//, '')
+    return route.fulfill({ json: srv.contestar(`${pedido.method()} ${que}`, pedido.method() === 'GET' ? null : pedido.postDataJSON()) })
+  })
+  return srv
+}
+
+/** La página no se recorre de lado: lo que no cabe se desplaza dentro del tablero. */
+const cabe = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+
+for (const ancho of [1280, 375]) {
+  test(`de prenderlo a «Listo», a ${ancho} px`, async ({ page }) => {
+    await page.setViewportSize({ width: ancho, height: ancho === 375 ? 740 : 900 })
+    const srv = await preparar(page)
+    const enTelefono = ancho === 375
+
+    // 1. Configuración: apagado todavía no se crea; se prende y se guarda.
+    await page.goto('/venues/venue-alpha/settings/work-orders')
+    await expect(page.getByRole('switch', { name: 'Usar Encargos en esta sucursal' })).toBeVisible({ timeout: 45_000 })
+    await page.getByRole('switch', { name: 'Usar Encargos en esta sucursal' }).click()
+    await page.getByRole('button', { name: 'Guardar', exact: true }).click()
+    await expect(page.getByText('Ajustes guardados').first()).toBeVisible()
+
+    // 2. Cotizar el primero.
+    await page.goto('/venues/venue-alpha/work-orders')
+    await expect(page.getByText('Aún no tienes encargos')).toBeVisible()
+    await cabe(page)
+    await page.getByRole('button', { name: 'Nuevo encargo' }).first().click()
+    await page.getByRole('button', { name: /Cliente Uno/ }).click()
+    await page.getByLabel('¿Qué es?').fill('Mesa de centro')
+    await page.getByLabel('Concepto').first().fill('Hechura')
+    await page.getByLabel('Precio', { exact: true }).fill('1000')
+    await page.getByRole('button', { name: 'Guardar y mandar' }).click()
+
+    // 3. Se guardó y se mandó: abre su ficha con la liga lista para pasársela al cliente.
+    await expect(page).toHaveURL(/\/work-orders\/e1$/)
+    await expect(page.getByRole('link', { name: 'Abrir WhatsApp' })).toBeVisible()
+    await page.keyboard.press('Escape')
+
+    // 4. El cliente dijo que sí.
+    await page.getByRole('button', { name: 'Aprobar por el cliente' }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Aprobar por el cliente' }).click()
+    await expect(page.getByRole('alertdialog')).toBeHidden()
+
+    // 5. La lista lo tiene, y el tablero en su primera etapa.
+    await page.goto('/venues/venue-alpha/work-orders')
+    await expect(page.getByRole('listitem').filter({ hasText: 'E-0001' })).toContainText('Aprobado')
+    await expect(page.getByText('Mostrando 1 de 1')).toBeVisible()
+    await cabe(page)
+    await page.getByRole('tab', { name: 'Tablero' }).click()
+    await expect(page).toHaveURL(/#tablero$/)
+
+    const mover = async (de: string, a: string) => {
+      if (enTelefono) {
+        await page.getByRole('combobox', { name: 'Etapa' }).click()
+        await page.getByRole('option', { name: new RegExp(`^${de}\\s*1$`) }).click()
+      }
+      const columna = page.getByRole('region', { name: de })
+      await expect(columna).toContainText('Mesa de centro')
+      await cabe(page)
+      await columna.getByRole('button', { name: 'Mover a: Mesa de centro' }).click()
+      await page.getByRole('menuitem', { name: a }).click()
+      await expect(page.getByText(`«Mesa de centro» pasó a «${a}»`).first()).toBeVisible()
+      await expect(columna).toContainText('Nada por aquí')
+    }
+    await mover('Por empezar', 'En proceso')
+    await mover('En proceso', 'Listo')
+
+    // 6. Quedó guardado, no sólo pintado.
+    await page.goto('/venues/venue-alpha/work-orders#lista')
+    await page.reload()
+    await expect(page.getByRole('listitem').filter({ hasText: 'E-0001' })).toContainText('Listo')
+
+    // 7. Hay que corregirle algo: regresa desde su ficha.
+    await page.getByRole('link', { name: 'E-0001' }).click()
+    const avance = page.getByRole('region', { name: 'Avance' })
+    await avance.getByRole('button', { name: 'Mover a: Mesa de centro' }).click()
+    await page.getByRole('menuitem', { name: 'En proceso' }).click()
+    await expect(avance).toContainText('0 de 1 en «Listo»')
+    await cabe(page)
+    expect(srv.hechas).toEqual([
+      'PUT settings',
+      'POST ',
+      'POST e1/send',
+      'POST e1/approve',
+      'POST e1/items/i1/move',
+      'POST e1/items/i1/move',
+      'POST e1/items/i1/move',
+    ])
+  })
+}

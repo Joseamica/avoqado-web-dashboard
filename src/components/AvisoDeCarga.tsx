@@ -61,6 +61,7 @@ export function Actualizando({ query, className, flotante }: { query: EstadoDeCa
  * `deUnRegistro`: la lectura es de UN registro (no de una lista): su 404 dice que ya no existe, y reintentar no lo arregla.
  * `motivoDelServidor`: lo que explicó el SERVIDOR en un 403 (o en el 404 de `deUnRegistro`); vacío ⇒ el texto genérico. En un 401
  * (sesión vencida) no: su texto es técnico y en inglés.
+ * `textoConDatos`: en vez de «No pudimos actualizar esta lista…», cuando lo que se ve no es una lista.
  */
 export function AvisoDeCarga({
   query,
@@ -68,12 +69,14 @@ export function AvisoDeCarga({
   volverAlInicio,
   deUnRegistro,
   motivoDelServidor,
+  textoConDatos,
 }: {
   query: EstadoDeCarga | null
   hayDatos: boolean
   volverAlInicio?: () => void
   deUnRegistro?: boolean
   motivoDelServidor?: string
+  textoConDatos?: string
 }) {
   const { t } = useTranslation('common')
   if (!query || !falloDeCarga(query)) return null
@@ -83,6 +86,7 @@ export function AvisoDeCarga({
   const sesionVencida = (query.error as { response?: { status?: number } } | null)?.response?.status === 401
   const message =
     ((sinPermiso || noExiste) && !sesionVencida && motivoDelServidor) ||
+    (!sinPermiso && !noExiste && hayDatos && textoConDatos) ||
     t(sinPermiso ? 'loadFailure.forbidden' : noExiste ? 'loadFailure.notFound' : hayDatos ? 'loadFailure.partial' : 'loadFailure.empty')
   return (
     <>

@@ -219,7 +219,7 @@ describe('ficha de producto: alérgenos y etiquetas', () => {
     await userEvent.type(screen.getByDisplayValue('250'), '0')
     llegan([{ id: 'g1', name: 'Leches' }])
     await new Promise(r => setTimeout(r, 50))
-    expect(await guardado()).toMatchObject({ allergens: ['leche', 'nuez'], price: 2500, modifierGroupIds: ['g1'] })
+    expect(await guardado()).toEqual({ allergens: ['leche', 'nuez'], price: 2500, expectedSoldByWeight: false })
   })
 
   it('una talla o color también los puede cambiar: son suyos, no del padre', async () => {
