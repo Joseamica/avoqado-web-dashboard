@@ -141,9 +141,9 @@ export function cambiosDeLaFicha(base: FichaDelProducto, enPantalla: FichaDelPro
     // El precio que esta persona vio al cambiarla también va, aunque sea el mismo número: es el de la pieza o el del kilo.
     cuerpo.price = comoViaja(enPantalla, 'price')
     Object.assign(guardado, { price: enPantalla.price, costPerUnit: enPantalla.costPerUnit })
-  } else if (['price', 'cost', 'unit'].some(c => c in cuerpo)) {
-    cuerpo.expectedSoldByWeight = enPantalla.soldByWeight // si otro ya la cambió, el SERVIDOR no guarda $25 por pieza como $25 por kilo
   }
+  // Cómo se vendía cuando esta persona lo vio: si otro ya lo cambió, el SERVIDOR no guarda $25 por pieza como $25 por kilo.
+  if (['price', 'cost', 'unit'].some(c => c in cuerpo) && !enDuda.includes('soldByWeight')) cuerpo.expectedSoldByWeight = base.soldByWeight
   return { cuerpo, guardado: guardado as Partial<FichaDelProducto> }
 }
 

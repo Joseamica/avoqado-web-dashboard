@@ -1,5 +1,6 @@
 import { act, cleanup, render, screen } from '@testing-library/react'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { useState } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Input } from '../input'
 
 // hz:77bc0e80:D47. En un `<input type="number">` Chrome (en inglés y en español de México) se come la coma en silencio: teclear o
@@ -177,4 +178,96 @@ it('los campos que no son de número no cambian', () => {
     campo.dispatchEvent(new InputEvent('beforeinput', { data: '12,50', inputType: 'insertFromPaste', bubbles: true, cancelable: true })),
   ).toBe(true)
   expect(insertar).not.toHaveBeenCalled()
+})
+
+// hz:f2a864fc:D8. Chrome no deja entrar letras ni un segundo punto, pero sí la «e» y un «-» fuera de lugar (medido el 29-dic): el campo
+// enseña «100e», la pantalla recibe vacío y se guardaba $0 sin avisar. Ahora tampoco entran: lo que se ve es lo que se guarda.
+describe('un número que deja de serlo', () => {
+  // El campo como lo deja el navegador: con un texto que no es número, `value` va vacío y `badInput` en verdadero.
+  const conNavegador = (inicial: string) => {
+    const cambios: string[] = []
+    const eventos = vi.fn() // `onInput`: así saben las tarjetas de ISR que alguien tocó el campo
+    const Pantalla = () => {
+      const [v, setV] = useState(inicial)
+      return (
+        <Input
+          type="number"
+          aria-label="campo"
+          value={v}
+          onInput={eventos}
+          onChange={e => {
+            cambios.push(e.target.value)
+            setV(e.target.value)
+          }}
+        />
+      )
+    }
+    render(<Pantalla />)
+    const campo = screen.getByLabelText('campo') as HTMLInputElement
+    campo.getBoundingClientRect = () => ({ width: 200, height: 40 }) as DOMRect // sin caja, el letrero se esconde
+    campo.focus()
+    let malo = false
+    Object.defineProperty(campo, 'validity', { get: () => ({ badInput: malo }) })
+    const pon = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+    const entra = (dato: string | null, queda: string, tipo = 'insertText', seleccion = '') => {
+      vi.spyOn(document, 'getSelection').mockReturnValue({ toString: () => seleccion } as Selection)
+      act(() => {
+        if (!campo.dispatchEvent(new InputEvent('beforeinput', { data: dato, inputType: tipo, bubbles: true, cancelable: true }))) return
+        malo = queda !== '' && Number.isNaN(Number(queda))
+        pon.call(campo, malo ? '' : queda)
+        campo.dispatchEvent(new InputEvent('input', { data: dato, inputType: tipo, bubbles: true }))
+        malo = malo && campo.value === '' // al ponerle un número deja de estar mal
+        vi.advanceTimersByTime(1)
+      })
+    }
+    return { campo, cambios, eventos, entra }
+  }
+
+  it.each([
+    ['«100e»', 'e', '100e', 'insertText'],
+    ['«100-»', '-', '100-', 'insertText'],
+    ['pegar « - 200» tras 100', ' - 200', '100-200', 'insertFromPaste'],
+    ['pegar «e0» tras 100 (al borrar el 0 quedaba 100e, Codex r1 #3)', 'e0', '100e0', 'insertFromPaste'],
+  ])('🔴 %s: no entra, la pantalla conserva 100 y se avisa', (_n, dato, queda, tipo) => {
+    const { campo, cambios, eventos, entra } = conNavegador('100')
+    entra(dato, queda, tipo)
+    expect(campo).toHaveValue(100)
+    expect(cambios).toEqual([]) // nunca le llegó un vacío
+    expect(eventos).not.toHaveBeenCalled() // ni que alguien tocó el campo: no entró nada (Codex r1 #1)
+    expect(screen.getByRole('alert')).toHaveTextContent('numberInput.notANumber')
+    entra('5', '1005')
+    expect(cambios).toEqual(['1005']) // y se sigue escribiendo como siempre
+  })
+
+  it('🔴 pegar «100 - 200» en un campo vacío no deja nada, y se avisa', () => {
+    const { campo, cambios, entra } = conNavegador('')
+    entra('100 - 200', '100-200', 'insertFromPaste')
+    expect(campo.value).toBe('')
+    expect(cambios).toEqual([])
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+  })
+
+  it('un negativo se escribe como siempre: en el campo vacío, o encima de lo seleccionado', () => {
+    const { cambios, entra } = conNavegador('55')
+    entra('-', '-', 'insertText', '55')
+    entra('5', '-5')
+    expect(cambios).toEqual(['', '-5'])
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('🔴 en «-5» se selecciona sólo el 5 y se teclea «.8»: queda -.8 (Codex r1 #4)', () => {
+    const { cambios, entra } = conNavegador('-5')
+    entra('.', '-.', 'insertText', '5')
+    entra('8', '-.8')
+    expect(cambios).toEqual(['', '-.8'])
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('borrar hasta dejar «-» no se corrige: es como se cambia un negativo', () => {
+    const { cambios, entra } = conNavegador('-5')
+    entra(null, '-', 'deleteContentBackward')
+    entra('8', '-8')
+    expect(cambios).toEqual(['', '-8'])
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
 })

@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils'
 import { useTranslation } from 'react-i18next'
 import { VisuallyHidden } from './visually-hidden'
 import { useIsInsideFullScreenModal } from './full-screen-modal'
-import { CerrarVentana, RaizDeVentana } from './no-cerrar-mientras'
+import { CerrarVentana, ContenidoDeVentana, RaizDeVentana } from './no-cerrar-mientras'
 
 const Dialog = RaizDeVentana
 
@@ -67,7 +67,7 @@ const DialogContent = React.forwardRef<React.ElementRef<typeof DialogPrimitive.C
     return (
       <DialogPortal>
         <DialogOverlay className={cn(aboveModalZIndex, overlayClassName)} />
-        <DialogPrimitive.Content
+        <ContenidoDeVentana
           ref={ref}
           // Nunca más alta que la pantalla: lo que no cabe se recorre adentro (en un teléfono el botón de guardar quedaba fuera, hz:fefe1a4f:D6).
           // Una lista flotante sin portal se recorta: esa ventana lleva `sm:max-h-none sm:overflow-visible`. Con `p-0`, `overflow-x-hidden`.
@@ -89,7 +89,7 @@ const DialogContent = React.forwardRef<React.ElementRef<typeof DialogPrimitive.C
             <X className="w-4 h-4" />
             <span className="sr-only">{t('common:close')}</span>
           </DialogClose>
-        </DialogPrimitive.Content>
+        </ContenidoDeVentana>
       </DialogPortal>
     )
   },

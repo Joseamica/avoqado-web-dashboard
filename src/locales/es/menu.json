@@ -1120,7 +1120,7 @@
     },
     "step4": {
       "title": "Precio de venta",
-      "description": "Precio al público. Más adelante verás cuál es tu <b>Food Cost %</b> (qué porcentaje del precio son ingredientes)."
+      "description": "Precio al público. Más adelante verás cuál es tu <b>Costo %</b> (qué porcentaje del precio son ingredientes)."
     },
     "stepSku": {
       "title": "SKU (código interno)",
@@ -1156,7 +1156,7 @@
     },
     "step11": {
       "title": "Guarda la receta",
-      "description": "Cuando termines de agregar ingredientes, haz clic en <b>Finalizar</b>. El sistema calcula automáticamente el <b>Costo Total</b> y el <b>Food Cost %</b>."
+      "description": "Cuando termines de agregar ingredientes, haz clic en <b>Finalizar</b>. El sistema calcula automáticamente el <b>Costo Total</b> y el <b>Costo %</b>."
     },
     "complete": {
       "title": "🎉 ¡Listo!",

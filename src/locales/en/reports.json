@@ -71,7 +71,7 @@
     "exento": "exempt",
     "noObjeto": "out of scope",
     "aproximadoBadge": "Approximate",
-    "aproximado": "Sales and refunds with approximate VAT: {{count}}. Their exact VAT couldn't be determined: they mix products with different VAT and it isn't recorded which product a discount or refund applied to, they come from a system that doesn't say whether its prices included VAT, or the sale has a discount larger than its products or more was refunded than was charged. Their VAT was calculated proportionally.",
+    "aproximado": "Payments and refunds with approximate VAT: {{count}}. Their exact VAT couldn't be determined: they mix products with different VAT and it isn't recorded which product a discount or refund applied to, they come from a system that doesn't say whether its prices included VAT, or the sale has a discount larger than its products or more was refunded than was charged. Their VAT was calculated proportionally.",
     "nota": "Note",
     "notaFacturas": "VAT is calculated by rate on what was collected and may differ by a few cents from your invoices' breakdown"
   },
@@ -125,7 +125,7 @@
     "empty": "No collections in this period.",
     "account": "Account",
     "kind": "Type",
-    "sales": "Sales",
+    "sales": "Payments",
     "inflow": "Inflows",
     "kindCash": "Cash",
     "kindBank": "Bank",
@@ -239,6 +239,7 @@
     "subtitle": "Close a month so no journal entries can be posted or edited inside it. Protects what you already filed with the SAT.",
     "month": "Month",
     "statusClosed": "Closed",
+    "statusLoading": "Loading…",
     "statusOpen": "Open",
     "close": "Close month",
     "reopen": "Reopen",
@@ -253,6 +254,7 @@
     "modalLocked": "Period {{period}} is closed. Reopen it from \"Period close\" to post in it.",
     "toast": {
       "closed": "Period {{period}} closed",
+      "alreadyClosed": "Period {{period}} was already closed: nothing changed",
       "reopened": "Period {{period}} reopened",
       "needsFiscalSetup": "This location has no RFC set up yet. Set up invoicing and try again.",
       "error": "Could not update the period lock"
@@ -277,7 +279,9 @@
       "CFDI": "CFDI",
       "COGS": "Cost",
       "ADJUSTMENT": "Adjustment",
-      "OPENING": "Opening"
+      "OPENING": "Opening",
+      "EXPENSE": "Expense",
+      "DEPRECIATION": "Fixed asset"
     },
     "disclosureBalance": "Every entry balances by design: total debits always equal total credits (double-entry).",
     "disclosureAuto": "Use \"Generate entries\" to have the system create the postings on its own, from your payments, using your accounting setup. It is idempotent: re-generating never duplicates.",
@@ -380,12 +384,16 @@
     "ivaRetenidoTerceros": "VAT withheld from suppliers (to remit)",
     "ivaRetenidoTercerosHint": "The VAT YOU withheld from suppliers; remitted SEPARATELY, it does not reduce the VAT you owe.",
     "retencionesHint": "VAT a client may have withheld from you on sales (not captured yet).",
+    "diotProviders_one": "{{count}} supplier",
     "diotProviders": "{{count}} suppliers",
     "diotEmpty": "No paid expenses this period. Register your supplier CFDIs in the inbox and mark them paid.",
     "diotProvider": "Supplier",
     "diotTipo": "Party",
     "diotIvaAcred": "Creditable VAT",
     "diotTotal": "Total creditable VAT",
+    "diotIvaNoAcred": "Non-creditable VAT",
+    "diotTotalNoAcred": "Total non-creditable VAT",
+    "diotNoAcredHint": "You paid it, but it does not reduce the VAT you owe; for example, a cash payment over $2,000. It still goes in your DIOT.",
     "diotMismatch": "⚠ DIOT VAT does not match the cash-basis VAT; check the per-rate breakdown."
   },
   "payLaterAging": {

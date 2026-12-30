@@ -145,7 +145,7 @@ export function AjustePagoClaseModal({ sessionId, actual: alAbrir, modo, onClose
       onOpenAutoFocus={foco.onOpenAutoFocusPantallaCompleta}
       onCloseAutoFocus={foco.onCloseAutoFocus}
     >
-      <NoCerrarMientras guarda={enviando && !guardar.isPaused} />
+      <NoCerrarMientras guarda={enviando} sePuedeSalir={guardar.isPaused} />
       <div className="max-w-xl mx-auto space-y-4 p-6">
         {guardar.isPaused && <AvisoSinConexion texto={t('offline.willSendAdjustment')} dataTour="class-pay-adjust-offline" />}
         <fieldset disabled={!!dudoso} className="min-w-0 rounded-2xl border border-border/50 bg-card p-6 space-y-5">

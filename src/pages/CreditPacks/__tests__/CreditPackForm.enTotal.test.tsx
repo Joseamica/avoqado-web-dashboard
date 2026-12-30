@@ -245,7 +245,9 @@ describe('Editar', () => {
     red.get.mockRejectedValueOnce(new Error('500'))
     paquetes.getCreditPack.mockResolvedValue(paquete([compartido()]))
     pintar('pk1')
-    expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos actualizar esta lista: puede estar incompleta o desactualizada.')
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'No pudimos actualizar esta información: puede estar incompleta o desactualizada.',
+    )
     expect((await selectores())[0]).toHaveTextContent(/^AshtangaHathaPrenatalRestaurativoVinyasaYin$/)
 
     fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))

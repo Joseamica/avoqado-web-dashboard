@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useAuth } from '@/context/AuthContext'
 import { isOrganizationOwner } from '@/lib/permissions/organizationOwner'
 import { AUTH_STATUS_QUERY_KEY } from '@/services/auth.service'
@@ -181,6 +182,7 @@ function DuplicateVenueForm({
 
   return (
     <>
+      <NoCerrarMientras guarda={mutation.isPending} />
       <DialogHeader>
         <DialogTitle>{t('venues.duplicate.title')}</DialogTitle>
         <DialogDescription>{t('venues.duplicate.description')}</DialogDescription>

@@ -3,9 +3,10 @@ import * as AlertDialogPrimitive from '@radix-ui/react-alert-dialog'
 
 import { cn } from '@/lib/utils'
 import { buttonVariants } from '@/components/ui/button'
-import { conCandado, useVentanaGuardando } from './no-cerrar-mientras'
+import { conCandado, conQuieta, useVentanaGuardando } from './no-cerrar-mientras'
 
 const AlertDialog = conCandado(AlertDialogPrimitive.Root)
+const ContenidoDeAlerta = conQuieta(AlertDialogPrimitive.Content)
 
 const AlertDialogTrigger = AlertDialogPrimitive.Trigger
 
@@ -32,7 +33,7 @@ const AlertDialogContent = React.forwardRef<
 >(({ className, overlayClassName, ...props }, ref) => (
   <AlertDialogPortal>
     <AlertDialogOverlay className={overlayClassName} />
-    <AlertDialogPrimitive.Content
+    <ContenidoDeAlerta
       ref={ref}
       // Nunca más alta que la pantalla: lo que no cabe se recorre adentro (en un teléfono el botón de guardar quedaba fuera, hz:fefe1a4f:D6).
       className={cn(
@@ -93,6 +94,7 @@ const AlertDialogCancel = React.forwardRef<
 >(({ className, disabled, ...props }, ref) => (
   <AlertDialogPrimitive.Cancel
     ref={ref}
+    data-cierra-ventana=""
     className={cn(buttonVariants({ variant: 'outline' }), 'mt-2 sm:mt-0', className)}
     disabled={useVentanaGuardando() || disabled}
     {...props}

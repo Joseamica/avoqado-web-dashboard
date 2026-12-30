@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useCallback, useState } from 'react'
+import { useEffect, useMemo, useCallback, useRef, useState } from 'react'
 import { useForm, Controller } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { hashKey, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Calendar, Users, Loader2, ImagePlus } from 'lucide-react'
 import Cropper from 'react-easy-crop'
 
@@ -23,6 +23,9 @@ import { productWizardApi, type ProductType } from '@/services/inventory.service
 import { Currency } from '@/utils/currency'
 import { ClassLayoutEditor, type LayoutConfig } from './ClassLayoutEditor'
 import { includesNormalized } from '@/lib/utils'
+import { falloDeCarga } from '@/lib/falloDeCarga'
+import { leerConPlazoTotal } from '@/lib/reintentoSinPermiso'
+import { esRespuestaDudosa } from '@/lib/respuestaDudosa'
 import { PaquetesQueDejanDeVenderse } from '@/pages/CreditPacks/PaquetesQueDejanDeVenderse'
 
 interface ServiceFormData {
@@ -51,6 +54,48 @@ interface ServiceFormDialogProps {
   serviceType?: ProductType | null
 }
 
+type Cuerpo = Record<string, unknown>
+
+const numero = (escrito: string | number | null) => (escrito === '' || escrito === null ? null : Number(escrito))
+
+/** Lo que se manda al editar. Se compara en esta forma: «350» y «350.00» viajan igual, y un campo vacío no es un 0. */
+function cuerpoDe(data: ServiceFormData, foto: string | null, tipo?: string): Cuerpo {
+  return {
+    // Al salir del campo, el navegador le quita los renglones al nombre y cambia los de la descripción: no lo escribió nadie.
+    name: data.name.replace(/[\r\n]/g, ''),
+    description: data.description.replace(/\r\n?/g, '\n') || null,
+    price: numero(data.price),
+    categoryId: data.categoryId,
+    active: data.active,
+    imageUrl: foto || null,
+    ...(tipo === 'APPOINTMENTS_SERVICE' && {
+      duration: numero(data.duration),
+      bufferAfterMin: numero(data.bufferAfterMin),
+    }),
+    ...(tipo === 'CLASS' && {
+      maxParticipants: Number(data.maxParticipants) || null, // 0 lugares = sin cupo; el SERVIDOR no acepta 0
+      layoutConfig: data.layoutConfig,
+    }),
+    allowCreditRedemption: data.allowCreditRedemption,
+    requireCreditForBooking: data.requireCreditForBooking,
+    upfrontPolicy: data.upfrontPolicy,
+  }
+}
+
+/** Cuántos lugares prendidos tiene el mapa; `null` = no hay mapa. */
+const lugaresDe = (mapa: LayoutConfig | null) => (mapa ? mapa.spots.filter(s => s.enabled).length : null)
+
+/**
+ * hz:e8fc64b1:D1 · Lo que esta persona cambió frente a lo que la ventana le enseñó (`base`), más lo que un «Guardar» sin respuesta dejó en
+ * duda: regresarlo a como estaba también es un cambio, porque quizá sí entró. Lo demás no viaja: pisaba lo que otra persona acababa de guardar.
+ */
+function loSuyo(base: Cuerpo, enPantalla: Cuerpo, enDuda: Set<string>): Cuerpo {
+  // `hashKey` no distingue el orden de las llaves: la base regresa los lugares en otro orden que el editor.
+  return Object.fromEntries(
+    Object.entries(enPantalla).filter(([campo, valor]) => enDuda.has(campo) || hashKey([base[campo]]) !== hashKey([valor])),
+  )
+}
+
 export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, productId, serviceType }: ServiceFormDialogProps) {
   const { t } = useTranslation('menu')
   const { t: tCommon } = useTranslation('common')
@@ -59,14 +104,19 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
   const { toast } = useToast()
 
   // Determine effective service type (from prop or from loaded product)
+  // Editando, la ventana enseña lo que leyó al abrirse y ya no se mueve, aunque otra persona lo cambie: como Square (founder, 29-dic:
+  // precedentes.md, hz:e8fc64b1:D1). «Guardar» manda sólo lo que difiere de esto.
+  const [enseñado, setEnseñado] = useState<ServiceFormData | null>(null)
   const productQuery = useQuery({
-    queryKey: ['product', venueId, productId],
-    queryFn: () => getProduct(venueId!, productId!),
-    enabled: !!venueId && !!productId && mode === 'edit' && open,
+    // Cada apertura pide la suya: cerrada no mira ninguna, así que la que iba a medias se cancela, y no se cuelga de la de otra pantalla.
+    queryKey: ['product', venueId, open ? productId : undefined, 'editar-servicio'],
+    queryFn: leerConPlazoTotal(c => getProduct(venueId!, productId!, c)),
+    retry: false, // los reintentos y el tope de 30 s son de `leerConPlazoTotal`
+    enabled: !!venueId && !!productId && mode === 'edit' && open && !enseñado,
   })
-  const { data: existingProduct, isLoading: isLoadingProduct } = productQuery
+  const { data: existingProduct } = productQuery
   // Editando, sin el servicio no hay formulario: guardar lo reemplazaría entero, con su acomodo de lugares.
-  const lecturaPendiente = mode === 'edit' && existingProduct === undefined
+  const lecturaPendiente = mode === 'edit' && !enseñado
 
   const effectiveType = mode === 'edit' ? (existingProduct?.type as ProductType | undefined) : serviceType
 
@@ -88,18 +138,25 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
   )
 
   // Inline category creation
+  const eleccion = useRef(0) // sube al elegir o crear otra categoría y al cerrar: la que se estaba creando ya no se pone
   const createCategoryMutation = useMutation({
     mutationFn: (name: string) => createMenuCategory(venueId!, { name }),
-    onSuccess: newCat => {
+    onMutate: () => ++eleccion.current,
+    onSuccess: (newCat, _nombre, pedidaEn) => {
       queryClient.invalidateQueries({ queryKey: ['menu-categories', venueId] })
-      setValue('categoryId', newCat.id, { shouldValidate: true })
-      setCategorySearch('')
+      if (pedidaEn === eleccion.current) {
+        setValue('categoryId', newCat.id, { shouldValidate: true })
+        setCategorySearch('')
+      }
       toast({ title: t('services.form.categoryCreated', { defaultValue: 'Categoria creada' }) })
     },
     onError: () => {
       toast({ title: tCommon('error'), variant: 'destructive' })
     },
   })
+
+  // Guardar antes de que conteste diría «guardado» sin la categoría nueva.
+  const esperaCategoria = createCategoryMutation.isPending && createCategoryMutation.context === eleccion.current
 
   // Image uploader
   const {
@@ -152,30 +209,43 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
     reset,
     watch,
     setValue,
+    getValues,
     formState: { errors, isSubmitting },
   } = form
 
-  // Initialize form with existing product data in edit mode
+  const antesDelMapa = useRef<{ lugares: number | null; cupo: number | string } | null>(null) // lo que había cuando el mapa movió el cupo
+  const enDuda = useRef(new Set<string>())
+
   useEffect(() => {
-    if (mode === 'edit' && existingProduct && open) {
-      reset({
-        name: existingProduct.name,
-        description: existingProduct.description || '',
-        price: existingProduct.price,
-        categoryId: existingProduct.categoryId,
-        duration: existingProduct.duration ?? '',
-        bufferAfterMin: (existingProduct as any).bufferAfterMin ?? '',
-        maxParticipants: existingProduct.maxParticipants ?? '',
-        active: existingProduct.active,
-        imageUrl: existingProduct.imageUrl,
-        layoutConfig: (existingProduct as any).layoutConfig ?? null,
-        allowCreditRedemption: (existingProduct as any).allowCreditRedemption ?? true,
-        requireCreditForBooking: (existingProduct as any).requireCreditForBooking ?? false,
-        upfrontPolicy: (existingProduct as any).upfrontPolicy ?? 'inherit',
-      })
-      initializeWithExistingUrl(existingProduct.imageUrl)
+    if (!open) {
+      setEnseñado(null)
+      antesDelMapa.current = null
+      enDuda.current.clear()
+      eleccion.current++
+      setCategorySearch('')
+      return
     }
-  }, [mode, existingProduct, open, reset, initializeWithExistingUrl])
+    // Se llena una vez, con la lectura de esta apertura: la copia de la vez anterior puede traer el precio de antes.
+    if (mode !== 'edit' || enseñado || !existingProduct || !productQuery.isSuccess || productQuery.fetchStatus !== 'idle') return
+    const leido: ServiceFormData = {
+      name: existingProduct.name,
+      description: existingProduct.description || '',
+      price: existingProduct.price,
+      categoryId: existingProduct.categoryId,
+      duration: existingProduct.duration ?? '',
+      bufferAfterMin: (existingProduct as any).bufferAfterMin ?? '',
+      maxParticipants: existingProduct.maxParticipants ?? '',
+      active: existingProduct.active,
+      imageUrl: existingProduct.imageUrl,
+      layoutConfig: (existingProduct as any).layoutConfig ?? null,
+      allowCreditRedemption: (existingProduct as any).allowCreditRedemption ?? true,
+      requireCreditForBooking: (existingProduct as any).requireCreditForBooking ?? false,
+      upfrontPolicy: (existingProduct as any).upfrontPolicy ?? 'inherit',
+    }
+    reset(leido)
+    initializeWithExistingUrl(leido.imageUrl)
+    setEnseñado(leido)
+  }, [mode, existingProduct, productQuery.isSuccess, productQuery.fetchStatus, enseñado, open, reset, initializeWithExistingUrl])
 
   // Reset form when dialog opens in create mode
   useEffect(() => {
@@ -248,27 +318,9 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
 
   // Edit mutation
   const editMutation = useMutation({
-    mutationFn: async (data: ServiceFormData) => {
-      const payload: Record<string, unknown> = {
-        name: data.name,
-        description: data.description || null,
-        price: Number(data.price),
-        categoryId: data.categoryId,
-        active: data.active,
-        imageUrl: uploadedImageUrl || null,
-      }
-      if (isAppointment) {
-        payload.duration = data.duration ? Number(data.duration) : null
-        payload.bufferAfterMin = data.bufferAfterMin ? Number(data.bufferAfterMin) : null
-      }
-      if (isClass) {
-        payload.maxParticipants = data.maxParticipants ? Number(data.maxParticipants) : null
-        payload.layoutConfig = data.layoutConfig
-      }
-      payload.allowCreditRedemption = data.allowCreditRedemption
-      payload.requireCreditForBooking = data.requireCreditForBooking
-      payload.upfrontPolicy = data.upfrontPolicy
-      return updateProduct(venueId!, productId!, payload)
+    // Sin cambios no hay nada que mandar: se cierra como siempre.
+    mutationFn: async (cambios: Cuerpo) => {
+      if (Object.keys(cambios).length) await updateProduct(venueId!, productId!, cambios)
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['products', venueId] })
@@ -280,7 +332,8 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
       onOpenChange(false)
       onSuccess?.(productId!)
     },
-    onError: () => {
+    onError: (error, cambios) => {
+      if (esRespuestaDudosa(error)) Object.keys(cambios).forEach(campo => enDuda.current.add(campo))
       toast({
         title: tCommon('error'),
         description: t('services.toasts.errorDesc'),
@@ -293,12 +346,13 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
     if (mode === 'create') {
       createMutation.mutate(data)
     } else {
-      editMutation.mutate(data)
+      editMutation.mutate(
+        loSuyo(cuerpoDe(enseñado!, enseñado!.imageUrl, effectiveType!), cuerpoDe(data, uploadedImageUrl, effectiveType!), enDuda.current),
+      )
     }
   })
 
   const isSaving = createMutation.isPending || editMutation.isPending || isSubmitting
-  const isLoading = mode === 'edit' && isLoadingProduct
 
   // File drop handler
   const handleDrop = useCallback(
@@ -328,24 +382,23 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
       onClose={() => onOpenChange(false)}
       title={title}
       actions={
-        <Button onClick={onSubmit} disabled={isSaving || lecturaPendiente || uploading || !!imageForCrop}>
+        <Button onClick={onSubmit} disabled={isSaving || lecturaPendiente || uploading || !!imageForCrop || esperaCategoria}>
           {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
           {isSaving ? t('services.form.saving') : mode === 'edit' ? tCommon('save') : tCommon('create')}
         </Button>
       }
     >
       <NoCerrarMientras guarda={isSaving} />
-      {isLoading ? (
-        <div className="flex items-center justify-center h-64">
-          <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-        </div>
-      ) : lecturaPendiente ? (
+      {lecturaPendiente && falloDeCarga(productQuery) ? (
         <div className="max-w-5xl mx-auto p-6">
           <AvisoDeCarga query={productQuery} hayDatos={false} deUnRegistro />
         </div>
+      ) : lecturaPendiente ? (
+        <div className="flex items-center justify-center h-64">
+          <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+        </div>
       ) : (
         <form onSubmit={onSubmit} className="max-w-5xl mx-auto p-6">
-          <AvisoDeCarga query={productQuery} hayDatos deUnRegistro />
           <div className="grid grid-cols-12 gap-6">
             {/* ─── Main Column (col-span-8) ─── */}
             <div className="col-span-12 lg:col-span-8 space-y-6">
@@ -469,6 +522,8 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
                         type="number"
                         min="1"
                         placeholder={t('services.form.maxParticipantsPlaceholder')}
+                        // `onInput` y no `onChange`: React calla si se escribe encima el mismo número que puso el mapa.
+                        onInput={() => (antesDelMapa.current = null)}
                         {...register('maxParticipants', {
                           validate: v => !v || Number(v) > 0 || t('products.create.pricePositive'),
                         })}
@@ -483,12 +538,13 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
                         <ClassLayoutEditor
                           value={field.value}
                           onChange={layout => {
+                            const [habia, hay] = [lugaresDe(field.value), lugaresDe(layout)]
                             field.onChange(layout)
-                            // Auto-sync maxParticipants from enabled spot count
-                            if (layout) {
-                              const enabledCount = layout.spots.filter(s => s.enabled).length
-                              setValue('maxParticipants', enabledCount, { shouldDirty: true })
-                            }
+                            if (hay === habia) return // otro icono: el cupo no se mueve
+                            // El mapa pone el cupo. Si se quita, o vuelve a los lugares que tenía, vuelve también el cupo que había.
+                            const antes = (antesDelMapa.current ??= { lugares: habia, cupo: getValues('maxParticipants') })
+                            const deshecho = hay === null || hay === antes.lugares
+                            setValue('maxParticipants', deshecho ? antes.cupo : hay || '', { shouldDirty: true })
                           }}
                         />
                       )}
@@ -693,6 +749,7 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
                           if (!val) field.onChange('')
                         }}
                         onSelect={item => {
+                          eleccion.current++
                           field.onChange(item.id)
                           setCategorySearch('')
                         }}

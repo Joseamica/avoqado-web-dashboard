@@ -13,6 +13,7 @@ import { ExchangeLinksCard } from './components/ExchangeLinksCard'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { detalleNoCargo, falloDeCarga } from '@/lib/falloDeCarga'
 import { Badge } from '@/components/ui/badge'
+import { useContacto } from '@/components/ContactoOculto'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Label } from '@/components/ui/label'
@@ -62,6 +63,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
   const queryClient = useQueryClient()
 
   const [email, setEmail] = useState('')
+  const { nombre } = useContacto()
   const [correoMalo, setCorreoMalo] = useState(false)
   const [sendOpen, setSendOpen] = useState(false)
 
@@ -164,10 +166,8 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
   // Doble toque o doble Enter: `isPending` llega tarde y al cliente le llegaban dos correos iguales (hz:828283a6:D5).
   const enviarUnaVez = useCandado(RATO_DEL_DOBLE_CLIC_MS)
   const sendReceiptMutation = useMutation({
-    mutationFn: async ({ recipientEmail }: { recipientEmail: string }) => {
-      const res = await api.post(`/api/v1/dashboard/venues/${venueId}/payments/${paymentId}/send-receipt`, {
-        recipientEmail,
-      })
+    mutationFn: async (destino: { recipientEmail: string } | { recipientCustomerId: string }) => {
+      const res = await api.post(`/api/v1/dashboard/venues/${venueId}/payments/${paymentId}/send-receipt`, destino)
       return res.data
     },
     onSuccess: () => {
@@ -308,9 +308,9 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
   const isFullyRefunded = remainingRefundable <= 0 && total > 0
 
   const linkedCustomer: Customer | null = payment.order?.customer ?? null
-  const linkedCustomerName = linkedCustomer
-    ? `${linkedCustomer.firstName ?? ''} ${linkedCustomer.lastName ?? ''}`.trim() || linkedCustomer.email || linkedCustomer.phone || '—'
-    : null
+  const linkedCustomerName = linkedCustomer ? nombre(linkedCustomer) || '—' : null
+  // Sin ver su correo se manda la ficha y el SERVIDOR pone el correo; uno escrito a mano gana (hz:e255fb63:D1).
+  const deCorreoOculto = linkedCustomer?.contactoOculto?.correo ? linkedCustomer : null
   const canAttachCustomer = !!orderIdForCustomer
   // D34: «Eliminar de la transacción» sólo con el «sí» del SERVIDOR (`customerUnlink`, la misma regla que su PUT) y el permiso de
   // editar órdenes. Sin el «sí» (venta cobrada o cancelada, o un SERVIDOR que no manda el campo) no se ofrece; va la razón si la hay.
@@ -343,9 +343,11 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
               noValidate
               onSubmit={e => {
                 e.preventDefault()
-                if (!correoValido(email)) return setCorreoMalo(true)
+                const suFicha = email.trim() ? null : deCorreoOculto
+                if (!suFicha && !correoValido(email)) return setCorreoMalo(true)
+                const destino = suFicha ? { recipientCustomerId: suFicha.id } : { recipientEmail: email.trim() }
                 // El error ya lo avisa `onError`.
-                enviarUnaVez(() => sendReceiptMutation.mutateAsync({ recipientEmail: email.trim() })).catch(() => undefined)
+                enviarUnaVez(() => sendReceiptMutation.mutateAsync(destino)).catch(() => undefined)
               }}
             >
               <Label htmlFor="email">{t('detail.fields.email', { defaultValue: 'Correo electrónico' })}</Label>
@@ -358,10 +360,11 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
                   setCorreoMalo(false)
                 }}
                 malo={correoMalo}
+                aSuCorreo={deCorreoOculto && linkedCustomerName}
                 readOnly={sendReceiptMutation.isPending}
                 autoFocus
               />
-              <Button type="submit" className="w-full" disabled={!email || sendReceiptMutation.isPending}>
+              <Button type="submit" className="w-full" disabled={!(email || deCorreoOculto) || sendReceiptMutation.isPending}>
                 {sendReceiptMutation.isPending
                   ? tCommon('sending', { defaultValue: 'Enviando...' })
                   : tCommon('send', { defaultValue: 'Enviar' })}

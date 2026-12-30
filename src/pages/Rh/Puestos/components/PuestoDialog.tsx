@@ -108,7 +108,7 @@ export function PuestoDialog({ open, datos, onClose }: Props) {
         </Button>
       }
     >
-      <NoCerrarMientras guarda={guardando && !enPausa} />
+      <NoCerrarMientras guarda={guardando} sePuedeSalir={enPausa} />
       <form
         className="mx-auto max-w-xl space-y-4 p-6"
         onSubmit={e => {

@@ -85,7 +85,7 @@ export function PublicarTablaModal({ open, onOpenChange, tableId, maxCount, coun
         </Button>
       }
     >
-      <NoCerrarMientras guarda={guardando && !publicar.isPaused} />
+      <NoCerrarMientras guarda={guardando} sePuedeSalir={publicar.isPaused} />
       <div className="max-w-xl mx-auto space-y-4 p-6">
         {publicar.isPaused && <AvisoSinConexion texto={t('offline.willSendSaveClose')} dataTour="staffpay-publish-offline" />}
         <section className="rounded-2xl border border-border/50 bg-card p-6 space-y-4">

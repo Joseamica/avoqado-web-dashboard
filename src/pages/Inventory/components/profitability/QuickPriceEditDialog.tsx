@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { TapTooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { Loader2, ArrowRight, Info, ChefHat, Package, Sparkles, MapPin, AlertCircle } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
@@ -248,6 +249,7 @@ export function QuickPriceEditDialog({ open, onOpenChange, row }: Props) {
   return (
     <Dialog open={open} onOpenChange={mutation.isPending ? undefined : onOpenChange}>
       <DialogContent className="sm:max-w-lg max-h-[90vh] p-0 gap-0 flex flex-col" hasTitle>
+        <NoCerrarMientras guarda={mutation.isPending} />
         <DialogHeader className="p-6 pb-3 border-b border-border/40 flex-none">
           <div className="flex items-center gap-2 mb-1">
             <span
