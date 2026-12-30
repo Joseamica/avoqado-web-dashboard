@@ -120,7 +120,7 @@ export function CreateClassSessionDialog({ open, onOpenChange, defaultDate, defa
   const { toast } = useToast()
 
   const [createClassOpen, setCreateClassOpen] = useState(false)
-  const puedeCrearServicio = useAccess().can('inventory:update') // como en `CreateReservation`
+  const puedeCrearServicio = useAccess().can('menu:create') // como en `CreateReservation`
 
   const formSchema = useMemo(() => buildFormSchema(venueTimezone), [venueTimezone])
 

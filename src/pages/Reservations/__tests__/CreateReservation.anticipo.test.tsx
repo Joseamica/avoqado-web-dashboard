@@ -146,7 +146,7 @@ afterEach(() => {
 })
 
 describe('Crear cita — dar de alta un servicio (hz:0e9fdf20:D25)', () => {
-  it.each([[[], false] as const, [['inventory:update'], true] as const])('🔴 con %j, el buscador lo ofrece: %s', async (extra, sale) => {
+  it.each([[[], false] as const, [['menu:create'], true] as const, [['inventory:update'], false] as const])('🔴 con %j, el buscador lo ofrece: %s', async (extra, sale) => {
     red.permisos.push(...extra)
     await abrir()
     fireEvent.click(await screen.findByPlaceholderText('Buscar servicio por nombre...'))
