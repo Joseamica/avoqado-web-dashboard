@@ -32,6 +32,7 @@ const editar = (status: Promotion['status']) =>
             id: 'p1',
             name: 'Martes de 2x1',
             status,
+            updatedAt: '2026-12-30T10:00:00.000Z',
             pricingMode: 'PER_UNIT',
             daysOfWeek: [],
             groups: [{ name: 'Bebida', options: [{ productId: 'a', quantity: 1, chargedQuantity: 1, priceDelta: 0 }] }],
@@ -75,7 +76,7 @@ it('🔴 un doble clic guarda una sola vez, y después se puede volver a guardar
     boton.click()
   })
   expect(guardar).toHaveBeenCalledTimes(1)
-  expect(guardar.mock.calls[0][2]).toMatchObject({ seenStatus: 'DRAFT' }) // para no tocar la caja si otra persona ya la publicó
+  expect(guardar.mock.calls[0][2]).toMatchObject({ seenUpdatedAt: '2026-12-30T10:00:00.000Z' }) // no se guarda encima de lo que otra persona cambió
   await waitFor(() => expect(boton).toBeEnabled())
   await act(async () => boton.click())
   expect(guardar).toHaveBeenCalledTimes(2)
