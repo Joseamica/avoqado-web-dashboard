@@ -18,6 +18,7 @@ import { Currency } from '@/utils/currency'
 import { AddIngredientDialog } from './AddIngredientDialog'
 import { InsigniaVariable } from './InsigniaVariable'
 import { useAvisosDeGuardado } from './useAvisosDeGuardado'
+import { aMilesimas, existencia } from '@/lib/existencia'
 import { marcarViejas, useApertura, useConVieja } from '@/lib/lecturaVieja'
 import { leerConPlazoTotal } from '@/lib/reintentoSinPermiso'
 import { recipeCostBreakdown, recipeLineBatchCost } from '../recipeCost'
@@ -218,13 +219,15 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
     onError: error => fallo(error),
   })
 
-  /** Lo que el lápiz abierto tiene por mandar. `{}`: nada, o no cambió (regresaría la que otra persona acaba de poner). `null`: no sirve, y ya se dijo. */
+  /** Lo que el lápiz abierto tiene por mandar. `{}`: nada, o no cambió (regresaría la que otra persona acaba de poner). `null`: no sirve, y ya se dijo. Si no
+   *  sirve y su campo ya no está a la vista (otra persona quitó el ingrediente o le cambió la unidad), no hay qué corregir ni qué mandar. */
   const cantidadDelLapiz = (): UpdateRecipeDto | null => {
     if (lapiz?.escrita === undefined || parseFloat(lapiz.escrita) === Number(lapiz.vista)) return {}
     const quantity = parseFloat(lapiz.escrita)
-    if (quantity > 0) return { lineQuantity: { rawMaterialId: lapiz.insumo, unit: lapiz.unidad, quantity } }
+    if (quantity > 0 && aMilesimas(quantity) === quantity) return { lineQuantity: { rawMaterialId: lapiz.insumo, unit: lapiz.unidad, quantity } }
+    if (!campoDelLapiz.current) return {}
     toast({ title: t('recipes.messages.quantityNeeded'), variant: 'destructive' })
-    campoDelLapiz.current?.focus()
+    campoDelLapiz.current.focus()
     return null
   }
   /** La palomita, o tocar el lápiz de otro (`siguiente`): lo escrito se guarda antes de pasar. */
@@ -308,7 +311,7 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
           </DialogHeader>
 
           <AvisoDeCarga query={recipeQuery} hayDatos={lecturaLista} />
-          {!lecturaLista && (recipe || recipeQuery.isFetching) ? (
+          {!lecturaLista && (llenable || recipeQuery.isFetching) ? (
             <div className="flex items-center justify-center py-8">
               <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
             </div>
@@ -526,10 +529,10 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
                                       </div>
                                     ) : (
                                       <p className="text-xs text-muted-foreground">
-                                        {Number(line.quantity).toFixed(2)} {getShortLabel(line.unit)}
+                                        {existencia(Number(line.quantity))} {getShortLabel(line.unit)}
                                         {line.unit !== line.rawMaterial.unit && (
                                           <span className="ml-1 text-muted-foreground/70">
-                                            (= {enUnidadDelInsumo(Number(line.quantity), line.unit, line.rawMaterial.unit).toFixed(2)}{' '}
+                                            (= {existencia(enUnidadDelInsumo(Number(line.quantity), line.unit, line.rawMaterial.unit))}{' '}
                                             {getShortLabel(line.rawMaterial.unit)})
                                           </span>
                                         )}

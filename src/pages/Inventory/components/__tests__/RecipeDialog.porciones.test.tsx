@@ -226,6 +226,21 @@ it.each([
   expect(onOpenChange).not.toHaveBeenCalled()
 })
 
+// Codex un envío r9 #6: con la relectura también caída quedaba «Reintentar» y una rueda girando sin fin.
+it('🔴 si tampoco se pudo volver a leer, ofrece «Reintentar» y nada sigue girando', async () => {
+  m.put.mockReset().mockRejectedValue(new Error('Network Error'))
+  montar(<RecipeDialog open onOpenChange={() => undefined} mode="edit" product={producto} />)
+  await waitFor(() => expect(porciones()?.value).toBe('24'))
+  m.get.mockRejectedValue({ response: { status: 400, data: { message: 'No' } } })
+  fireEvent.change(porciones(), { target: { value: '12' } })
+  fireEvent.submit(porciones().closest('form')!)
+  const reintentar = await screen.findByRole('button', { name: 'retry' })
+  expect(document.querySelector('.animate-spin')).toBeNull()
+  m.get.mockResolvedValue({ data: { data: { ...receta(250), portionYield: 6 } } })
+  fireEvent.click(reintentar)
+  await waitFor(() => expect(porciones()?.value).toBe('6'))
+})
+
 // Codex un envío r5 #2: se cerraba, se perdían la nota y las porciones que nunca se mandaron, y al reabrir seguían los 200 g que no quedaron.
 it('🔴 si no se sabe si quedó un ingrediente, enseña el guardado y conserva lo que todavía no se mandaba', async () => {
   const onOpenChange = vi.fn()
@@ -455,7 +470,7 @@ describe('«Guardar» con una cantidad escrita y sin ✓', () => {
     expect(screen.getByText(/250\.00/)).toBeInTheDocument()
   })
 
-  it.each(['', '0'])('🔴 una cantidad «%s» no se da por guardada, y lo dice', async cantidad => {
+  it.each(['', '0', '0.0015'])('🔴 una cantidad «%s» no se da por guardada, y lo dice', async cantidad => {
     await escribir(cantidad)
     fireEvent.change(porciones(), { target: { value: '12' } })
     fireEvent.submit(porciones().closest('form')!) // sin la revisión del navegador: un campo apagado se la salta (Codex un envío r8 #4)
@@ -561,6 +576,26 @@ describe('la cantidad que se escribe es de su ingrediente', () => {
     expect(campo).toHaveFocus()
     guardar()
     await waitFor(() => expect(mandado()).toEqual([lineQuantity(300)]))
+  })
+
+  // Codex un envío r9 #2: el campo vacío ya no estaba a la vista, y «Guardar» seguía pidiendo corregirlo.
+  it('🔴 si el campo que se dejó vacío ya no está a la vista, no frena lo demás', async () => {
+    fireEvent.change(screen.getByDisplayValue('300'), { target: { value: '' } })
+    await releer({ ...conDos(), lines: [linea('otra', 'rm1', 'Harina', 0.25, 'KILOGRAM'), conDos().lines[1]] })
+    await waitFor(() => expect(lapices()).toHaveLength(2))
+    fireEvent.change(porciones(), { target: { value: '12' } })
+    guardar()
+    await waitFor(() => expect(mandado()).toEqual([{ portionYield: 12 }]))
+  })
+
+  // Codex un envío r9 #1: la palomita mandaba 0.0015, la base guardaba 0.002 y el renglón enseñaba «0.00».
+  it('🔴 la palomita no manda más de tres decimales, y el tercero se ve', async () => {
+    fireEvent.change(screen.getByDisplayValue('300'), { target: { value: '0.0015' } })
+    fireEvent.click(screen.getByTitle('Guardar'))
+    expect(m.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'recipes.messages.quantityNeeded' }))
+    expect(m.put).not.toHaveBeenCalled()
+    await releer(conDos('', 0.002))
+    expect(await screen.findByText(/0\.002 g/)).toBeInTheDocument()
   })
 
   // Codex un envío r8 #2: los 300 g reaparecían en el renglón en kilos, y se guardaban 300 kg.

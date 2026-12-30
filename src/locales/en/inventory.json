@@ -441,7 +441,7 @@
       "ingredientAddUnknown": "Check the ingredient list before adding the ingredient again.",
       "saveUnknownShown": "This is how it looks now: check it before repeating the change.",
       "saveUnknownLines": "These are the ingredients as they are now: check them before repeating the change.",
-      "quantityNeeded": "Type the ingredient quantity: it must be greater than 0",
+      "quantityNeeded": "Type a quantity greater than 0, with up to 3 decimals",
       "ingredientAddFailed": "Could not add the ingredient",
       "selectIngredientFirst": "Select an ingredient first",
       "ingredientAddFailedFallback": "Check your connection and try again."
