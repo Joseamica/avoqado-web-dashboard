@@ -73,7 +73,7 @@ export default function SignupWizard() {
     if (saved) saveEmailCodeChallenge(storageScope)
     return undefined
   })
-  const offer = usePlanOffer({ enabled: !!ad, soloReciente: true })
+  const offer = usePlanOffer({ enabled: !!ad })
   const trial =
     !!ad &&
     offer.estado === 'servidor' &&
