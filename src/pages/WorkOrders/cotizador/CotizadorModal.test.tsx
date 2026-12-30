@@ -1556,6 +1556,63 @@ describe('Cotizador · guardar, mandar y aprobar', () => {
     expect(srv.sendWorkOrder.mock.calls).toEqual([['v1', 'e1', 5]])
     expect(guardado!.pending!.total).toBe(12_000)
   })
+
+  describe('dos piezas iguales: quita la segunda, con su foto interna, y pone otra idéntica', () => {
+    const PIEZA = { ...BORRADOR.pieces[0], fields: [], costs: undefined }
+    // Una ya mandada estrena vigencia al editarla: 7 días desde hoy.
+    const DOS = cotizacion(con({ validUntil: '2027-01-05', pieces: [PIEZA, { ...PIEZA, itemId: 'i-b' }] }))
+    const interna = (itemId: string) => ({
+      id: `f-${itemId}`,
+      itemId,
+      clientKey: `llave-${itemId}`,
+      previewUrl: 'https://fotos.test/x',
+      locked: false,
+    })
+    async function cambiaLaSegunda(cual: Partial<FichaVista>) {
+      await abrir(encargo({ version: 4, photos: [interna('i-a'), interna('i-b')], ...cual }))
+      tocar('Quitar «Pieza 2»')
+      const pregunta = await enLaPregunta()
+      if (cual.draft) expect(pregunta.getByText(/También se borran sus fotos\./)).toBeInTheDocument()
+      fireEvent.click(pregunta.getByRole('button', { name: 'Quitar' }))
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+      tocar('Agregar pieza')
+      escribir(enPieza(2).getByLabelText('¿Qué es?'), 'Mesa')
+      escribir(renglon(1, 2).getByLabelText('Concepto'), 'Hechura')
+      escribir(precio(1, 2), '10000')
+    }
+
+    it.each([
+      ['Guardar y mandar', 'un borrador', { draft: DOS }],
+      ['Guardar borrador', 'un borrador', { draft: DOS }],
+      ['Guardar y mandar', 'una ya mandada', { pending: { ...DOS, state: 'SENT' as const } }],
+    ])('«%s» de %s que alguien más tocó: la que se quitó no es la nueva; lo dice y no manda nada', async (accion, _cual, ficha) => {
+      await cambiaLaSegunda(ficha)
+      // La otra persona quitó la foto de la primera: el SERVIDOR conserva las dos piezas de antes.
+      guardado = { ...guardado!, version: 5, draft: DOS, photos: [interna('i-b')] }
+      tocar(accion)
+      expect(await screen.findByText('Este encargo cambió mientras lo editabas')).toBeInTheDocument()
+      expect(srv.sendWorkOrder).not.toHaveBeenCalled()
+      expect(onGuardada).not.toHaveBeenCalled()
+      // Lo escrito sigue, y la nueva sigue siendo nueva: al repetirlo choca otra vez.
+      expect(enPieza(2).getByLabelText('¿Qué es?')).toHaveValue('Mesa')
+      tocar(accion)
+      await waitFor(() => expect(srv.saveWorkOrderDraft).toHaveBeenCalledTimes(2))
+      expect(edicion(1).draft.pieces.map(p => p.itemId)).toEqual(['i-a', undefined])
+      await screen.findByText('Este encargo cambió mientras lo editabas')
+      expect(srv.sendWorkOrder).not.toHaveBeenCalled()
+    })
+
+    it('si fue nuestro guardado, que entró y se quedó sin respuesta, la nueva trae otro id: lo reconoce y sigue', async () => {
+      await cambiaLaSegunda({ draft: DOS })
+      seLePierdeLaRespuestaA(srv.saveWorkOrderDraft)
+      tocar('Guardar y mandar')
+      await screen.findByText(/^No sabemos si se guardó/)
+      tocar('Guardar y mandar')
+      await waitFor(() => expect(onGuardada).toHaveBeenCalledWith(guardado, 'mandar'))
+      expect(srv.sendWorkOrder.mock.calls).toEqual([['v1', 'e1', 5]])
+      expect(guardado!.pending!.pieces.map(p => p.itemId)).toEqual(['i-a', 'i1'])
+    })
+  })
 })
 
 describe('Cotizador · fotos', () => {

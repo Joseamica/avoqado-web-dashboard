@@ -168,6 +168,9 @@ export function useGuardado({
       // ¿Lo cambió alguien más, o es nuestro guardado de hace rato, que entró y se quedó sin respuesta?
       const hoy = await leerHoy(antes.id)
       if (!hoy) throw new Cambio(null)
+      // Nuestro guardado le puso a cada pieza nueva un id que antes no existía. Si trae uno de antes, es la que se quitó, y se ve igual.
+      const deAntes = [antes.draft, antes.pending, antes.agreed].flatMap(c => c?.pieces.map(p => p.itemId) ?? [])
+      if (draft.pieces.some((p, i) => !p.itemId && deAntes.some(id => id === hoy.draft?.pieces[i]?.itemId))) throw new Cambio(hoy)
       nueva = hoy
     }
     if (!esLoMismo(draft, nueva.draft)) throw new Cambio(nueva)
