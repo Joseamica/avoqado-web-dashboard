@@ -987,6 +987,18 @@
     }
   },
   "layout": {
+    "reservedSpots": {
+      "title_one": "{{count}} booking uses a spot you removed",
+      "title_other": "{{count}} bookings use spots you removed",
+      "description": "Nothing has been saved yet. If you save anyway, they stay in their class but without an assigned spot, and Avoqado won't notify them.",
+      "spot_one": "Spot {{spots}}",
+      "spot_other": "Spots {{spots}}",
+      "noName": "No name",
+      "more_one": "and {{count}} more booking",
+      "more_other": "and {{count}} more bookings",
+      "back": "Back to the map",
+      "saveAnyway": "Save anyway"
+    },
     "title": "Spot map",
     "description": "Configure the visual layout of your class spots",
     "iconType": "Icon type",
