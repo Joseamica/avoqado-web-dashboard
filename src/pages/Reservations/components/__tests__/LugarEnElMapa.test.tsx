@@ -26,9 +26,9 @@ const clase = (ana: string[], eva: string[] = ['0-1']): any => ({
     { id: 'eva', partySize: 1, spotIds: eva },
   ],
 })
-const pintar = (extra: Record<string, unknown> = {}) =>
+const pintar = (extra: Record<string, unknown> = {}, qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })) =>
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={qc}>
       <LugarEnElMapa
         venueId="v1"
         classSessionId="c1"
@@ -94,6 +94,19 @@ describe('LugarEnElMapa', () => {
     await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'El lugar 3 ya está ocupado: elige otro.' })))
     await waitFor(() => expect(screen.getByRole('button', { name: '3' })).toBeDisabled())
     expect(screen.getByRole('button', { name: '1' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('🔴 si otra persona se lo cambió después de empezar a elegir, manda el lugar que se veía: el SERVIDOR lo frena', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    pintar({}, qc)
+    const tres = await abrir()
+    fireEvent.click(tres)
+    leer.mockResolvedValue(clase(['0-1'], []))
+    await act(() => qc.invalidateQueries())
+    cambiar.mockRejectedValue({ response: { status: 409, data: { code: 'SPOTS_CHANGED', message: 'Alguien más ya le cambió el lugar.' } } })
+    fireEvent.click(guardar())
+    await waitFor(() => expect(cambiar).toHaveBeenCalledWith('v1', 'ana', { spotIds: ['0-2'], previousSpotIds: ['0-0'] }))
+    await waitFor(() => expect(screen.getByRole('button', { name: '2' })).toHaveAttribute('aria-pressed', 'true')) // el de ahora
   })
 
   it('sin respuesta no dice que falló: que no se supo, y se cierra para volver a leer', async () => {

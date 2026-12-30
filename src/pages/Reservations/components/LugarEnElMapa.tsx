@@ -93,8 +93,9 @@ function CambiarLugar({
   const { t: tCommon } = useTranslation()
   const { toast } = useToast()
   const queryClient = useQueryClient()
-  // `null` = todavía no toca nada: se ve marcado el lugar de ahora.
-  const [eleccion, setEleccion] = useState<string[] | null>(null)
+  // `null` = todavía no toca nada: se ve marcado el lugar de ahora. `vistos` = el que tenía al empezar a elegir: el mapa se vuelve a leer
+  // solo, y si mientras tanto otra persona se lo cambió, el SERVIDOR lo frena en vez de pisarlo (Codex r1 #1).
+  const [eleccion, setEleccion] = useState<{ lugares: string[]; vistos: string[] } | null>(null)
   const enviando = useRef(false) // dos toques seguidos llegan antes de que el botón se apague
   const clase = useQuery({
     queryKey: ['class-session', venueId, classSessionId],
@@ -105,7 +106,7 @@ function CambiarLugar({
   const ocupados = lugaresOcupados(clase.data, reserva.id)
   const deAhora = clase.data?.reservations?.find(r => r.id === reserva.id)?.spotIds ?? reserva.spotIds ?? []
   // Lo que otra persona tomó, o la dueña quitó del mapa, deja de contar.
-  const marcados = (eleccion ?? deAhora).filter(id => prendidos.has(id) && !ocupados.has(id))
+  const marcados = (eleccion?.lugares ?? deAhora).filter(id => prendidos.has(id) && !ocupados.has(id))
   const personas = reserva.partySize
   const hayOtro = [...prendidos].some(id => !ocupados.has(id) && !deAhora.includes(id))
 
@@ -164,7 +165,9 @@ function CambiarLugar({
               layout={layout}
               ocupados={ocupados}
               marcados={marcados}
-              onTocar={id => !guardar.isPending && setEleccion(alTocarLugar(marcados, id, personas))}
+              onTocar={id =>
+                !guardar.isPending && setEleccion({ lugares: alTocarLugar(marcados, id, personas), vistos: eleccion?.vistos ?? deAhora })
+              }
             />
           </div>
         )}
@@ -177,7 +180,7 @@ function CambiarLugar({
             onClick={() => {
               if (enviando.current) return
               enviando.current = true
-              guardar.mutate({ spotIds: marcados, previousSpotIds: deAhora })
+              guardar.mutate({ spotIds: marcados, previousSpotIds: eleccion?.vistos ?? deAhora })
             }}
             disabled={guardar.isPending || !layout || marcados.length !== personas || mismos(marcados, deAhora)}
           >
