@@ -352,6 +352,30 @@ describe('otra persona guarda mientras la ventana está abierta: se queda como a
     expect(mandado()).toEqual([{ maxParticipants: 2, layoutConfig: { ...salon(2), showInstructor: false } }])
   })
 
+  it.each([
+    ['el que se enseñó', null, 1, []],
+    ['el escrito a mano', '2', 2, [{ maxParticipants: 2 }]],
+  ])('🔴 apagar el mapa y volver a prenderlo regresa el cupo: %s (Codex r7 #1)', async (_n, escrito, queda, viaja) => {
+    await abrir({ ...YOGA, layoutConfig: salon(3), maxParticipants: 1 })
+    if (escrito) escribir(/maxParticipantsLabel/, escrito)
+    for (const vuelta of [1, 2]) {
+      fireEvent.click(screen.getByRole('button', { name: 'sin lugares' }))
+      fireEvent.click(screen.getByRole('button', { name: 'salón de 0' }))
+      expect(screen.getByLabelText(/maxParticipantsLabel/), `vuelta ${vuelta}`).toHaveValue(queda)
+    }
+    await guardar()
+    expect(mandado()).toEqual(viaja)
+  })
+
+  it('🔴 sin lugares prendidos el cupo queda vacío: un 0 no dejaba guardar al pasar por el campo (Codex r7 #2)', async () => {
+    await abrir(YOGA)
+    fireEvent.click(screen.getByRole('button', { name: 'apagar lugares' }))
+    fireEvent.focus(screen.getByLabelText(/maxParticipantsLabel/))
+    fireEvent.blur(screen.getByLabelText(/maxParticipantsLabel/))
+    await guardar()
+    expect(mandado()).toEqual([expect.objectContaining({ maxParticipants: null })])
+  })
+
   it('🔴 entrar y salir de un nombre importado con salto de línea no es un cambio (Codex r5 #1)', async () => {
     guardado = { ...CORTE, name: 'Corte\nDama' }
     render(arbol())

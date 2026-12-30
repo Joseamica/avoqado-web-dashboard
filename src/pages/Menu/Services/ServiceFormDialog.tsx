@@ -543,8 +543,7 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
                             // El mapa pone el cupo. Si se quita, o vuelve a los lugares que tenía, vuelve también el cupo que había.
                             const antes = (antesDelMapa.current ??= { lugares: habia, cupo: getValues('maxParticipants') })
                             const deshecho = hay === null || hay === antes.lugares
-                            setValue('maxParticipants', deshecho ? antes.cupo : hay, { shouldDirty: true })
-                            if (deshecho) antesDelMapa.current = null
+                            setValue('maxParticipants', deshecho ? antes.cupo : hay || '', { shouldDirty: true })
                           }}
                         />
                       )}
