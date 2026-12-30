@@ -1,6 +1,5 @@
 {
   "toggle_sidebar": "Mostrar u ocultar el menú",
-  "tableWord": "Mesa",
   "tableName": "Mesa {{number}}",
   "newManualPayment": "Nuevo pago manual",
   "search": "Buscar...",
@@ -301,6 +300,8 @@
     "noSabemosDescripcion_other": "Revísalos antes de repetirlos. Si no los ves, termina lo que estés escribiendo y recarga."
   },
   "errors": {
+    "languageNotChanged": "No pudimos cambiar el idioma",
+    "languageNotChangedHint": "Revisa tu internet e intenta de nuevo. Si sigue igual, vuelve a cargar la página.",
     "unauthorized": "No autorizado",
     "noPermission": "No tienes permiso para realizar esta acción",
     "missingPermission": "No tienes permiso para hacer esto. Pídeselo a quien administra el negocio.",

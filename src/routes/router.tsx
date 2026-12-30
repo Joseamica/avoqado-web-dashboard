@@ -20,7 +20,6 @@ import {
   Dashboard,
   EcommerceMerchants,
   EmailVerification,
-  ErrorPage,
   ForgotPassword,
   GlobalConfig,
   GoogleCalendarPicker,
@@ -75,7 +74,6 @@ import {
   PublicBookingPage,
   BookingManagePage,
   ReceiptViewer,
-  SettlementReport,
   ResetPassword,
   ConfirmEmailChange,
   EntrarConBoleto,
@@ -126,6 +124,10 @@ import {
   CelularesDePromotores,
 } from './lazyComponents'
 
+// Directas (hz:18da2479:D1): la pantalla de error es la salida cuando una pieza no baja, así que no puede ser otra pieza; el reporte
+// de liquidación pesa 3 KB y se abre desde una liga, con la señal que haya.
+import ErrorPage from '@/error-page'
+import SettlementReport from '@/pages/Reports/SettlementReport'
 import Root from '@/root'
 import { DashboardRouteResolver } from './DashboardRouteResolver'
 import { EmailVerifiedRoute } from './EmailVerifiedRoute'
@@ -147,6 +149,8 @@ const router = createBrowserRouter(
     { path: '/documentos/:id', loader: () => { window.location.reload(); return null }, element: null },
     {
       element: <Root />, // Root element wraps all routes
+      // Lo que truene en una ruta sin su propia pantalla de error (entrar, registro…) sale con «Reintentar», no con el mensaje crudo de React Router.
+      errorElement: <ErrorPage />,
       children: [
         { path: '/support/whatsapp', element: <SupportWhatsappPage /> },
         {
