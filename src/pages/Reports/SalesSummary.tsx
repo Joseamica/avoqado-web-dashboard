@@ -2398,7 +2398,7 @@ export default function SalesSummary() {
                   count={data.transactions.refunded > 0 && data.summary.refunds !== 0 ? data.transactions.refunded : undefined}
                   countLabel={t('salesSummary.refundsCountLabel', { count: data.transactions.refunded })}
                   type="negative"
-                  tooltip={t('salesSummary.tooltips.refunds')}
+                  tooltip={t(cobradoConFiltro ? 'salesSummary.tooltips.refundsMovements' : 'salesSummary.tooltips.refunds')}
                   antes={antesDe('refunds', 'subeMal', comoResta)}
                 />
               )}
