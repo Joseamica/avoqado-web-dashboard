@@ -577,6 +577,27 @@ describe('asistente de producto: alta con variantes (Tarea 5)', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false)
   })
 
+  it('🔴 el precio escrito sigue contando tras marcar y desmarcar «Tiene variantes» (Codex r3)', async () => {
+    const { onOpenChange } = pintar()
+    fireEvent.change(await screen.findByLabelText(/^wizard\.step1\.price/), { target: { value: '70' } })
+    fireEvent.click(await casilla())
+    fireEvent.click(screen.getByRole('checkbox', { name: /alta\.casilla/ }))
+    expect(await screen.findByLabelText(/^wizard\.step1\.price/)).toHaveValue(70)
+    fireEvent.click(screen.getByRole('button', { name: 'cancel' }))
+    expect(await screen.findByText('wizard.discard.title')).toBeInTheDocument()
+    expect(onOpenChange).not.toHaveBeenCalled()
+  })
+
+  it('escribir un precio y borrarlo no deja nada que preguntar', async () => {
+    const { onOpenChange } = pintar()
+    const precio = await screen.findByLabelText(/^wizard\.step1\.price/)
+    fireEvent.change(precio, { target: { value: '70' } })
+    fireEvent.change(precio, { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: 'cancel' }))
+    expect(screen.queryByText('wizard.discard.title')).not.toBeInTheDocument()
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
   it('elegir sólo la categoría también cuenta como captura', async () => {
     const { onOpenChange } = pintar()
     await userEvent.click(await screen.findByPlaceholderText('wizard.step1.categoryPlaceholder'))

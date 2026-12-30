@@ -322,7 +322,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
   const cargado = useRef<Step1FormData | null>(null)
   const llevabaInventario = useRef(false) // al abrir: con el control prendido o con un método puesto
   // La receta que se enseñó: `campos`, para mandar sólo lo que cambió; `vista`, para que el SERVIDOR compruebe que siga siendo ésa.
-  const recetaLeida = useRef<{ campos?: RecetaComoViaja; enPantalla?: string; vista: RecetaVista | null } | null>(null)
+  const recetaLeida = useRef<{ campos?: RecetaComoViaja; enPantalla?: Step3RecipeFormData; vista: RecetaVista | null } | null>(null)
   const sesionGuardando = useRef<number | null>(null) // de qué apertura es el guardado en camino (ver pedirCerrar)
   const inventarioLeido = useRef<Step3SimpleStockFormData | null>(null) // lo que el formulario enseñó al abrir: tocar = distinto de esto
   // El método que se enseñó al abrir (`undefined` = no se pudo leer). Con el seguimiento apagado puede conservarlo (la app móvil lo deja
@@ -908,7 +908,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
     step3RecipeForm.setValue('ingredients', ingredientesLeidos(lines))
     recetaLeida.current = {
       campos: recetaComoViaja(cleanRecipeDataForBackend(step3RecipeForm.getValues())),
-      enPantalla: conDatos(step3RecipeForm.getValues()),
+      enPantalla: structuredClone(step3RecipeForm.getValues()),
       vista: {
         id,
         portionYield,
@@ -1388,37 +1388,33 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
     !lecturaSinLlegar &&
     (isLoadingProduct || isLoadingExistingData)
 
-  // Cancelar, la X y Esc preguntan antes de tirar lo capturado (guardar con éxito cierra por handleWizardComplete, sin
-  // preguntar). Cuenta un campo que el usuario tocó (`dirtyFields`), no `isDirty`: éste compara contra los valores iniciales y sale
-  // `true` sin tocar nada (QA en navegador, 19-oct). En variantes cuenta lo escrito, no el identificador interno de cada opción
-  // (agregar y quitar opciones vacías no es captura), y también un valor en las fichas que aún no es ficha (`data-por-confirmar`).
+  // Lo que la ventana enseñó al abrir: lo leído al editar; en el alta, vacío. Es lo que «Quitar» regresa y contra lo que se compara al cerrar.
+  // El costo es por pieza o por kilo: con la otra forma de venta, el guardado no vale.
+  const costoAlAbrir = (porPeso: boolean) =>
+    (porPeso === !!cargado.current?.soldByWeight ? inventarioLeido.current?.costPerUnit : undefined) as number
+  const existenciasAlAbrir = () => inventarioLeido.current ?? (step3SimpleForm.formState.defaultValues as Step3SimpleStockFormData)
+  const recetaAlAbrir = () => recetaLeida.current?.enPantalla ?? (step3RecipeForm.formState.defaultValues as Step3RecipeFormData)
+  // Cancelar, la X y Esc preguntan antes de tirar lo capturado (guardar con éxito cierra por handleWizardComplete, sin preguntar). Una sola
+  // regla para el alta y la edición (Codex r3): lo que está escrito contra lo que se enseñó al abrir, esté a la vista o no. Ni `isDirty`
+  // (sale `true` sin tocar nada) ni `dirtyFields` (se pierde al desmontar un campo, y vaciar un texto o volver a escribirlo igual lo
+  // engaña). En variantes cuenta lo escrito, no el identificador interno de cada opción (agregar y quitar opciones vacías no es captura), y
+  // también un valor en las fichas que aún no es ficha (`data-por-confirmar`).
   // Mientras se guarda un alta cierra directo, sin «descartar»: sigue hasta el final y avisa si falla (D9); sin red no se queda sin salida
   // (Codex r2). Una edición no se cierra mientras guarda (`NoCerrarMientras`).
-  const tocado = (f: { formState: { dirtyFields: object } }) => Object.keys(f.formState.dirtyFields).length > 0
-  const hayCaptura =
-    tocado(step1Form) ||
-    tocado(step3SimpleForm) ||
-    tocado(step3RecipeForm) ||
-    variantes.filas.length > 0 ||
-    variantes.conInventario ||
-    venderEn.cambio ||
-    variantes.opciones.some(o => o.name.trim() !== '' || o.values.length > 0)
-  // Al editar se compara con lo que la ventana enseñó al abrir, como al guardar. `dirtyFields` compara con el formulario vacío: volver a
-  // escribir el mismo nombre contaría, y vaciar la descripción no.
-  const hayEdicion = () => {
-    if (!cargado.current) return false
-    const distinto = (a: object | null, b: object | null) => conDatos(a) !== conDatos(b)
+  const hayCambios = () => {
+    if (mode === 'edit' && !cargado.current) return false
+    const distinto = (a: object, b: object) => conDatos(a) !== conDatos(b)
     const { useInventory, inventoryMethod } = step2Form.getValues()
-    const metodo = useInventory ? inventoryMethod : null
     return (
-      distinto(comoViaja(step1Form.getValues()), comoViaja(cargado.current)) ||
-      ivaCambio ||
-      metodo !== (metodoLeido.current ?? null) ||
-      // Las dos, esté a la vista la que esté, y como están escritas: lo que viaja ya no trae unos minutos negativos (Codex r1). Con el
-      // inventario quitado ya se confirmó que se iban.
-      (useInventory &&
-        (distinto(step3SimpleForm.getValues(), inventarioLeido.current ?? step3SimpleForm.formState.defaultValues!) ||
-          conDatos(step3RecipeForm.getValues()) !== (recetaLeida.current?.enPantalla ?? conDatos(step3RecipeForm.formState.defaultValues!))))
+      distinto(comoViaja(step1Form.getValues()), comoViaja(cargado.current ?? (step1Form.formState.defaultValues as Step1FormData))) ||
+      distinto(step3SimpleForm.getValues(), existenciasAlAbrir()) ||
+      distinto(step3RecipeForm.getValues(), recetaAlAbrir()) ||
+      // En el alta, abrir el inventario sin escribir nada no es captura; al editar, prenderlo, quitarlo o cambiar de método se guarda.
+      (mode === 'edit' && (ivaCambio || (useInventory ? inventoryMethod : null) !== (metodoLeido.current ?? null))) ||
+      variantes.filas.length > 0 ||
+      variantes.conInventario ||
+      venderEn.cambio ||
+      variantes.opciones.some(o => o.name.trim() !== '' || o.values.length > 0)
     )
   }
   const alDescartar = useRef<(() => void) | undefined>(undefined)
@@ -1431,7 +1427,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
       mode === 'create' &&
       Array.from(document.querySelectorAll<HTMLInputElement>('input[data-por-confirmar]')).some(i => i.value.trim() !== '')
     // `imageForCrop`: una foto elegida que aún no se recorta o que va subiendo.
-    if ((mode === 'edit' ? hayEdicion() : hayCaptura) || !!imageForCrop || textoPorConfirmar) setConfirmarDescartar(true)
+    if (hayCambios() || !!imageForCrop || textoPorConfirmar) setConfirmarDescartar(true)
     else cerrar()
   }
   const cerrar = () => {
@@ -1495,8 +1491,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
   const cambiarVentaPorPeso = (checked: boolean) => {
     step1Form.setValue('soldByWeight', checked, { shouldDirty: true })
     if (mode !== 'edit') return
-    const vuelve = checked === !!cargado.current?.soldByWeight
-    step3SimpleForm.setValue('costPerUnit', (vuelve ? inventarioLeido.current?.costPerUnit : undefined) as number)
+    step3SimpleForm.setValue('costPerUnit', costoAlAbrir(checked))
   }
   const costoPorConfirmar =
     mode === 'edit' &&
@@ -1544,12 +1539,12 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
       step2Form.setValue('useInventory', false, { shouldDirty: mode === 'edit' })
       step2Form.setValue('inventoryMethod', undefined)
       setSelectedInventoryMethod(null)
-      if (mode === 'create') {
-        // Con cuatro RHF dentro del mismo <form>, reset() sin valores reinicia también los campos de las otras secciones.
-        step3SimpleForm.reset({ unit: 'UNIT', initialStock: undefined, costPerUnit: undefined, reorderPoint: 10 })
-        step3RecipeForm.reset({ portionYield: 1, prepTime: undefined, cookTime: undefined, notes: '', ingredients: [] })
-        setAdvancedRecipeOpen(false)
-      }
+      // «Quitar» tira lo escrito: si se vuelve a abrir, está lo de siempre. Con cuatro RHF dentro del mismo <form>, reset() sin valores
+      // reinicia también los campos de las otras secciones; y sin `keepDefaultValues`, el siguiente producto nacería con lo de éste.
+      const costPerUnit = costoAlAbrir(step1Form.getValues('soldByWeight') === true)
+      step3SimpleForm.reset({ ...existenciasAlAbrir(), costPerUnit }, { keepDefaultValues: true })
+      step3RecipeForm.reset(recetaAlAbrir(), { keepDefaultValues: true })
+      setAdvancedRecipeOpen(false)
     } else if (mode === 'create') {
       switch (id) {
         case 'variants': setConVariantes(false); setVariantes(VARIANTES_INICIALES); break

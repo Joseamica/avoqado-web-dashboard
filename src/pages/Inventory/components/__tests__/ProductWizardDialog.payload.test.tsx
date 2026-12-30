@@ -1640,6 +1640,76 @@ describe('ProductWizardDialog: ver sin permiso, nombre en blanco y cerrar con ca
       expect(cierra).toHaveBeenCalledWith(false)
     })
 
+    // Codex r3: «Quitar» sólo escondía lo escrito; al volver a abrir la sección seguía ahí y hasta viajaba al guardar.
+    const quitarInventario = async () => {
+      const seccion = document.querySelector('[data-tour="product-wizard-optional-inventory"]') as HTMLElement
+      await userEvent.click(within(seccion).getByRole('button', { name: 'wizard.optional.remove' }))
+      await userEvent.click(await screen.findByRole('button', { name: 'wizard.optional.confirmRemove' }))
+    }
+    it('🔴 «Quitar» y volver a abrir el inventario: están las existencias de siempre, no lo que se quitó', async () => {
+      await abrir(cantidad)
+      change(await screen.findByLabelText(/^wizard\.step3\.initialStock/), '12')
+      await metodo('recipeBased')
+      change(document.getElementById('notes')!, 'Moler fino')
+      await quitarInventario()
+      await enableInventory()
+      expect(await screen.findByLabelText(/^wizard\.step3\.initialStock/)).toHaveValue(7)
+      expect(screen.getByLabelText(/^wizard\.step3\.costPerUnit/)).toHaveValue(20)
+      expect(screen.getByLabelText(/^wizard\.step3\.reorderPoint/)).toHaveValue(3)
+      await cancelar()
+      expect(pregunta()).not.toBeInTheDocument()
+      expect(cierra).toHaveBeenCalledWith(false)
+    })
+
+    it('🔴 y la receta guardada vuelve como estaba, con sus ingredientes', async () => {
+      conReceta()
+      await abrir(receta)
+      await screen.findAllByText('Café molido', { selector: 'p' })
+      await userEvent.click(screen.getByRole('button', { name: 'common:advancedOptions' }))
+      change(await screen.findByDisplayValue('Caliente'), 'Tibio')
+      await quitarInventario()
+      await enableInventory()
+      await metodo('recipeBased')
+      expect((await screen.findAllByText('Café molido', { selector: 'p' })).length).toBeGreaterThan(0)
+      expect(document.getElementById('notes')).toHaveValue('Caliente')
+      await cancelar()
+      expect(pregunta()).not.toBeInTheDocument()
+      expect(cierra).toHaveBeenCalledWith(false)
+    })
+
+    it('🔴 si ya pasó a venderse por kilo, al volver a abrirlo no regresa el costo por pieza', async () => {
+      await abrir(cantidad)
+      await openOptional('weight')
+      await userEvent.click(await screen.findByRole('switch', { name: /soldByWeight/ }))
+      await quitarInventario()
+      await enableInventory()
+      expect(await screen.findByLabelText(/^wizard\.step3\.costPerKg/)).toHaveValue(null)
+      expect(screen.getByLabelText(/^wizard\.step3\.initialStock/)).toHaveValue(7)
+    })
+
+    it('🔴 el siguiente producto no hereda lo que «Quitar» regresó', async () => {
+      const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      const ventana = (open: boolean, productId: string) => (
+        <QueryClientProvider client={cliente}>
+          <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+            <ProductWizardDialog open={open} onOpenChange={cierra} mode="edit" productType="REGULAR" productId={productId} />
+          </MemoryRouter>
+        </QueryClientProvider>
+      )
+      http.get.mockResolvedValue({ data: { data: existingProduct } })
+      inventory.productWizardApi.getWizardProgress.mockResolvedValue({ data: { data: cantidad } })
+      const { rerender } = render(ventana(true, 'p1'))
+      await screen.findByLabelText(/^wizard\.step3\.initialStock/)
+      await quitarInventario()
+      rerender(ventana(false, 'p1'))
+      inventory.productWizardApi.getWizardProgress.mockResolvedValue({ data: { data: { inventoryMethod: null, details: null } } })
+      rerender(ventana(true, 'p2'))
+      await screen.findByDisplayValue('250')
+      await enableInventory()
+      expect(await screen.findByLabelText(/^wizard\.step3\.initialStock/)).toHaveValue(null)
+      expect(screen.getByLabelText(/^wizard\.step3\.costPerUnit/)).toHaveValue(null)
+    })
+
     it('🔴 cambiar las notas de la receta pregunta', async () => {
       conReceta()
       await abrir(receta)
