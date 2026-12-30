@@ -45,7 +45,16 @@ vi.mock('@/hooks/use-current-venue', () => ({
   }),
 }))
 const permisos = vi.hoisted(() => ({ con: ['menu:create', 'inventory:update'] }))
-vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ role: 'MANAGER', can: (p: string) => permisos.con.includes(p) }) }))
+// Sólo se deciden aquí los dos permisos del alta; lo demás contesta el hook real.
+vi.mock('@/hooks/use-access', async importOriginal => {
+  const real = await importOriginal<typeof import('@/hooks/use-access')>()
+  const useAccess = () => {
+    const acceso = real.useAccess()
+    const can = (p: string) => (['menu:create', 'inventory:update'].includes(p) ? permisos.con.includes(p) : acceso.can(p))
+    return { ...acceso, can }
+  }
+  return { ...real, useAccess }
+})
 const toastMock = vi.hoisted(() => vi.fn())
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: toastMock }) }))
 const plan = vi.hoisted(() => ({ hasAccess: false, isResolved: true }))
