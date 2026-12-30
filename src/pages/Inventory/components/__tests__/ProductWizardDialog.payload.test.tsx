@@ -1628,6 +1628,18 @@ describe('ProductWizardDialog: ver sin permiso, nombre en blanco y cerrar con ca
       expect(cierra).toHaveBeenCalledWith(false)
     })
 
+    it('🔴 lo que la persona ya confirmó que se quitara no se vuelve a preguntar (Codex r2)', async () => {
+      await abrir()
+      await enableInventory()
+      change(screen.getByLabelText(/^wizard\.step3\.initialStock/), '12')
+      const seccion = document.querySelector('[data-tour="product-wizard-optional-inventory"]') as HTMLElement
+      await userEvent.click(within(seccion).getByRole('button', { name: 'wizard.optional.remove' }))
+      await userEvent.click(await screen.findByRole('button', { name: 'wizard.optional.confirmRemove' }))
+      await cancelar()
+      expect(pregunta()).not.toBeInTheDocument()
+      expect(cierra).toHaveBeenCalledWith(false)
+    })
+
     it('🔴 cambiar las notas de la receta pregunta', async () => {
       conReceta()
       await abrir(receta)
@@ -1704,6 +1716,16 @@ describe('ProductWizardDialog: ver sin permiso, nombre en blanco y cerrar con ca
       await ver(cantidad)
       expect(await screen.findByLabelText(/^wizard\.step3\.reorderPoint/)).toBeDisabled()
       expect(screen.queryByText(/wizard\.step2\.recommendation/)).not.toBeInTheDocument()
+    })
+
+    it('🔴 la clave del SAT tampoco se quita con el teclado: su botón no es un `button` y el `fieldset` no lo apaga (Codex r2)', async () => {
+      access.cfdi = true
+      access.role = 'WAITER'
+      access.permisos = ['menu:read']
+      await ver(undefined, { satProductKey: '53121603', satUnitKey: 'H87' })
+      const sat = await waitFor(() => document.querySelector('[data-tour="product-sat-keys"]') as HTMLElement)
+      expect(within(sat).getByText(/H87/)).toBeInTheDocument()
+      expect(sat.querySelectorAll('[role="button"]')).toHaveLength(0)
     })
 
     it('🔴 sin foto, el recuadro para subirla no responde', async () => {

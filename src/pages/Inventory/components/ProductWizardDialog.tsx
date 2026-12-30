@@ -1397,7 +1397,6 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
   const tocado = (f: { formState: { dirtyFields: object } }) => Object.keys(f.formState.dirtyFields).length > 0
   const hayCaptura =
     tocado(step1Form) ||
-    tocado(step2Form) ||
     tocado(step3SimpleForm) ||
     tocado(step3RecipeForm) ||
     variantes.filas.length > 0 ||
@@ -1415,9 +1414,11 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
       distinto(comoViaja(step1Form.getValues()), comoViaja(cargado.current)) ||
       ivaCambio ||
       metodo !== (metodoLeido.current ?? null) ||
-      // Las dos, esté a la vista la que esté, y como están escritas: lo que viaja ya no trae unos minutos negativos (Codex r1).
-      distinto(step3SimpleForm.getValues(), inventarioLeido.current ?? step3SimpleForm.formState.defaultValues!) ||
-      conDatos(step3RecipeForm.getValues()) !== (recetaLeida.current?.enPantalla ?? conDatos(step3RecipeForm.formState.defaultValues!))
+      // Las dos, esté a la vista la que esté, y como están escritas: lo que viaja ya no trae unos minutos negativos (Codex r1). Con el
+      // inventario quitado ya se confirmó que se iban.
+      (useInventory &&
+        (distinto(step3SimpleForm.getValues(), inventarioLeido.current ?? step3SimpleForm.formState.defaultValues!) ||
+          conDatos(step3RecipeForm.getValues()) !== (recetaLeida.current?.enPantalla ?? conDatos(step3RecipeForm.formState.defaultValues!))))
     )
   }
   const alDescartar = useRef<(() => void) | undefined>(undefined)
@@ -2565,7 +2566,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                             venueId={venueId}
                             value={step1Form.watch('satProductKey') ?? null}
                             onChange={key => step1Form.setValue('satProductKey', key, { shouldDirty: true })}
-                            disabled={esVariante}
+                            disabled={esVariante || soloVer}
                           />
                           <p className="text-xs text-muted-foreground">{tCfdi('satKeys.productKeyHint')}</p>
                         </div>
@@ -2578,7 +2579,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                             venueId={venueId}
                             value={step1Form.watch('satUnitKey') ?? null}
                             onChange={key => step1Form.setValue('satUnitKey', key, { shouldDirty: true })}
-                            disabled={esVariante}
+                            disabled={esVariante || soloVer}
                           />
                         </div>
                       </div>

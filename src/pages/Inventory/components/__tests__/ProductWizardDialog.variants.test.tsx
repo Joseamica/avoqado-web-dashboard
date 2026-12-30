@@ -565,6 +565,18 @@ describe('asistente de producto: alta con variantes (Tarea 5)', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false)
   })
 
+  it('🔴 ni cambiar de método y regresar (hz:e8fc64b1:D6, Codex r2)', async () => {
+    productWizardApiMock.shouldUseInventory.mockResolvedValue({ data: { data: { hasInventoryFeature: true } } })
+    const { onOpenChange } = pintar()
+    await abrirInventario()
+    fireEvent.click(await screen.findByRole('radio', { name: /wizard\.step2\.recipeBased/ }))
+    fireEvent.click(screen.getByRole('radio', { name: /wizard\.step2\.quantityTracking/ }))
+    fireEvent.click(screen.getByRole('radio', { name: /wizard\.step2\.recipeBased/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'cancel' }))
+    expect(screen.queryByText('wizard.discard.title')).not.toBeInTheDocument()
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
   it('elegir sólo la categoría también cuenta como captura', async () => {
     const { onOpenChange } = pintar()
     await userEvent.click(await screen.findByPlaceholderText('wizard.step1.categoryPlaceholder'))

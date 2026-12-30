@@ -1297,7 +1297,7 @@ function Ficha() {
                           options={modifierGroups?.map(mg => ({ label: mg.name, value: mg.id, disabled: false })) || []}
                           hidePlaceholderWhenSelected
                           placeholder={t('products.create.selectGroups')}
-                          disabled={esVariante}
+                          disabled={esVariante || soloVer}
                         />
                       </FormControl>
                       <FormMessage />
