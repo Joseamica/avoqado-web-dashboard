@@ -55,7 +55,8 @@
     "back": "Sales",
     "ecommerce": "E-commerce",
     "delivery": "Delivery",
-    "onlineOrdering": "Online ordering"
+    "onlineOrdering": "Online ordering",
+    "workOrders": "Custom orders"
   },
   "growth": "Growth",
   "paymentProviders": "Payment Providers",

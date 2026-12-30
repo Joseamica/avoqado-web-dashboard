@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { io, Socket } from 'socket.io-client'
 import { useVenueDeLaRuta } from '@/hooks/useVenueDeLaRuta'
+import { sucursalSinPanel } from '@/lib/sinPanel'
 import { useAuth } from './AuthContext'
 
 interface SocketContextType {
@@ -42,7 +44,10 @@ export const SocketProvider: React.FC<SocketProviderProps> = ({ children }) => {
   const intento = useRef(TRAS_UN_RECHAZO)
   const conectadaDesde = useRef(0)
   const pendiente = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const { isAuthenticated, isLoading, activeVenue } = useAuth()
+  const { isAuthenticated: conSesion, isLoading, activeVenue, user } = useAuth()
+  const { pathname } = useLocation()
+  // En «Tu cuenta está activa» no hay avisos en vivo: el SERVIDOR rechazaría esa conexión una y otra vez (hz:e255fb63:D1).
+  const isAuthenticated = conSesion && !sucursalSinPanel(user, pathname)
   // La que se VE, no la de la sesión: ésa puede ser otra (hz:nube0000:na9ffc0c). Fuera de una sucursal, la última que se vio.
   const { venueId: venueDeLaRuta } = useVenueDeLaRuta()
   const venueId = venueDeLaRuta ?? activeVenue?.id

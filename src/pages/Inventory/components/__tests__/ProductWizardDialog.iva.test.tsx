@@ -143,6 +143,8 @@ describe('asistente de producto (modo edición): el IVA (6b)', () => {
     const { onOpenChange, abrir } = montar()
     await elegirIva('IVA_0')
     await userEvent.click(screen.getByRole('button', { name: 'cancel' }))
+    expect(onOpenChange).not.toHaveBeenCalled() // un IVA elegido también es un cambio: pregunta (hz:e8fc64b1:D6)
+    await userEvent.click(await screen.findByRole('button', { name: 'wizard.discard.confirm' }))
     expect(onOpenChange).toHaveBeenCalledWith(false)
 
     abrir(false) // el padre cierra: resetWizard corre por el efecto de `open`

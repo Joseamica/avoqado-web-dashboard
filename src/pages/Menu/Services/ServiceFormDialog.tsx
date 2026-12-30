@@ -440,6 +440,7 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
                     {...register('name', {
                       required: t('forms.validation.nameRequired'),
                       minLength: { value: 2, message: t('forms.validation.nameMinLength') },
+                      validate: nombre => !!nombre?.trim() || t('forms.validation.nameRequired'),
                     })}
                   />
                   {errors.name && <p className="text-xs text-destructive">{errors.name.message}</p>}

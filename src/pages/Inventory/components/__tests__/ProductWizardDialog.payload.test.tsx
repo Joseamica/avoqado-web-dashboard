@@ -43,7 +43,8 @@ vi.mock('@/hooks/use-current-venue', () => ({
 }))
 const toast = vi.hoisted(() => vi.fn())
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
-const access = vi.hoisted(() => ({ cfdi: false }))
+const access = vi.hoisted(() => ({ cfdi: false, role: 'OWNER' as string | null, permisos: ['menu:update'] }))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ role: access.role, can: (p: string) => access.permisos.includes(p) }) }))
 vi.mock('@/hooks/use-tier-feature-access', () => ({
   useVenueTier: () => ({}),
   useTierFeatureAccess: (code: string) => ({
@@ -106,14 +107,18 @@ const rawMaterials = [
   { id: 'rm2', name: 'Leche', unit: 'LITER', category: 'DAIRY', costPerUnit: 30, currentStock: 20 },
 ]
 
-function mount({ mode = 'create', productType = 'REGULAR' }: { mode?: 'create' | 'edit'; productType?: ProductType } = {}) {
+function mount({
+  mode = 'create',
+  productType = 'REGULAR',
+  onOpenChange = () => undefined,
+}: { mode?: 'create' | 'edit'; productType?: ProductType; onOpenChange?: (open: boolean) => void } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <ProductWizardDialog
           open
-          onOpenChange={() => undefined}
+          onOpenChange={onOpenChange}
           mode={mode}
           productType={productType}
           {...(mode === 'edit' ? { productId: 'p1' } : {})}
@@ -179,6 +184,8 @@ async function addIngredient(name: string, quantity: string, optional = false, v
 
 beforeEach(() => {
   access.cfdi = false
+  access.role = 'OWNER'
+  access.permisos = ['menu:update']
   menu.getMenuCategories.mockResolvedValue([{ id: 'c1', name: 'General' }])
   menu.getModifierGroups.mockResolvedValue([{ id: 'm1', name: 'Empaque de regalo', modifiers: [] }])
   menu.getIvaPorProducto.mockResolvedValue({
@@ -1491,4 +1498,383 @@ describe('ProductWizardDialog: guarda sólo lo que cambió esa persona', () => {
       ...{ expectedSoldByWeight: false, expectedInventoryMethod: 'QUANTITY' },
     })
   })
+})
+
+describe('ProductWizardDialog: ver sin permiso, nombre en blanco y cerrar con cambios (hz:e8fc64b1:D6)', () => {
+  const cierra = vi.fn()
+  const abrir = async (progreso?: Record<string, unknown>, producto: Record<string, unknown> = {}) => {
+    http.get.mockResolvedValue({ data: { data: { ...existingProduct, ...producto } } })
+    if (progreso) inventory.productWizardApi.getWizardProgress.mockResolvedValue({ data: { data: progreso } })
+    mount({ mode: 'edit', productType: (producto.type as ProductType) ?? 'REGULAR', onOpenChange: cierra })
+    await screen.findByDisplayValue('250')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'save' })).toBeEnabled())
+  }
+  const cantidad = { inventoryMethod: 'QUANTITY', details: { currentStock: 7, minimumStock: 3, reservedStock: 0, costPerUnit: 20 } }
+  const receta = { inventoryMethod: 'RECIPE', details: {} }
+  const conReceta = () =>
+    inventory.recipesApi.get.mockResolvedValue({
+      data: {
+        data: {
+          id: 'r1',
+          portionYield: 2,
+          prepTime: 5,
+          notes: 'Caliente',
+          lines: [{ rawMaterialId: 'rm1', rawMaterial: { name: 'Café molido' }, quantity: '0.04', unit: 'KILOGRAM' }],
+        },
+      },
+    })
+  const cancelar = () => userEvent.click(screen.getByRole('button', { name: 'cancel' }))
+  const nombre = () => screen.getByPlaceholderText('wizard.step1.namePlaceholder')
+  const pregunta = () => screen.queryByText('wizard.discard.title')
+
+  describe('cerrar', () => {
+    it.each<[string, Record<string, unknown> | undefined, Record<string, unknown>]>([
+      ['sin inventario', undefined, {}],
+      ['por cantidad', cantidad, {}],
+      ['por cantidad y sin costo', { ...cantidad, details: { ...cantidad.details, costPerUnit: 0 } }, {}],
+      ['con receta', receta, {}],
+      ['con receta marcada pero sin receta', { inventoryMethod: 'RECIPE', details: null }, {}],
+      ['una cita sin duración', undefined, { type: 'APPOINTMENTS_SERVICE' }],
+      ['una clase sin cupo', undefined, { type: 'CLASS' }],
+      ['sin descripción, códigos ni foto', undefined, { description: null, sku: null, gtin: null, imageUrl: null, printStationId: null, modifierGroups: [] }],
+      ['una variante', undefined, { productGroupId: 'g1', productGroupName: 'Café' }],
+    ])('%s: sin tocar nada cierra directo', async (caso, progreso, producto) => {
+      if (caso === 'con receta') conReceta()
+      await abrir(progreso, producto)
+      if (caso === 'con receta') await screen.findAllByText('Café molido', { selector: 'p' })
+      await cancelar()
+      expect(pregunta()).not.toBeInTheDocument()
+      expect(cierra).toHaveBeenCalledWith(false)
+    })
+
+    it('🔴 con el nombre cambiado pregunta; «Seguir editando» no pierde nada y «Descartar» cierra', async () => {
+      await abrir()
+      change(nombre(), 'Café molido')
+      await userEvent.keyboard('{Escape}')
+      expect(await screen.findByText('wizard.discard.editDescription')).toBeInTheDocument()
+      expect(cierra).not.toHaveBeenCalled()
+      await userEvent.click(screen.getByRole('button', { name: 'wizard.discard.keepEditing' }))
+      expect(nombre()).toHaveValue('Café molido')
+      await cancelar()
+      await userEvent.click(await screen.findByRole('button', { name: 'wizard.discard.confirm' }))
+      expect(cierra).toHaveBeenCalledWith(false)
+      expect(http.put).not.toHaveBeenCalled()
+    })
+
+    it('escribir y regresarlo a como estaba no cuenta como cambio', async () => {
+      await abrir(cantidad)
+      change(nombre(), 'Otro')
+      change(nombre(), 'Café en grano')
+      change(await screen.findByLabelText(/^wizard\.step3\.reorderPoint/), '9')
+      change(screen.getByLabelText(/^wizard\.step3\.reorderPoint/), '3')
+      await cancelar()
+      expect(pregunta()).not.toBeInTheDocument()
+      expect(cierra).toHaveBeenCalledWith(false)
+    })
+
+    // Los dos quedan en el valor con que nace el formulario vacío: `dirtyFields` no los vería.
+    it.each<[string, () => Promise<unknown>, Record<string, unknown> | undefined]>([
+      ['vaciar la descripción', async () => change(screen.getByDisplayValue('Tueste medio'), ''), undefined],
+      ['subir el mínimo de 3 a 10', async () => change(await screen.findByLabelText(/^wizard\.step3\.reorderPoint/), '10'), cantidad],
+      ['vaciar el precio', async () => change(screen.getByDisplayValue('250'), ''), undefined],
+      ['prender el inventario', () => enableInventory(), undefined],
+      ['pasar de cantidad a receta', () => userEvent.click(screen.getByRole('radio', { name: /wizard\.step2\.recipeBased/ })), cantidad],
+    ])('🔴 %s pregunta', async (_caso, tocar, progreso) => {
+      await abrir(progreso)
+      await tocar()
+      await cancelar()
+      expect(pregunta()).toBeInTheDocument()
+      expect(cierra).not.toHaveBeenCalled()
+    })
+
+    // Codex r1: la comparación usaba lo que viaja, y ahí unos minutos mal escritos ya no están; y sólo miraba el método a la vista.
+    it('🔴 unos minutos mal escritos también son algo escrito', async () => {
+      await abrir(receta)
+      change(document.getElementById('prepTime')!, '-5')
+      await cancelar()
+      expect(pregunta()).toBeInTheDocument()
+    })
+
+    const metodo = (cual: 'quantityTracking' | 'recipeBased') => userEvent.click(screen.getByRole('radio', { name: new RegExp(`wizard\\.step2\\.${cual}`) }))
+    it('🔴 una receta a medio armar pregunta aunque se regrese a cantidad', async () => {
+      await abrir(cantidad)
+      await metodo('recipeBased')
+      change(document.getElementById('notes')!, 'Moler fino')
+      await metodo('quantityTracking')
+      await cancelar()
+      expect(pregunta()).toBeInTheDocument()
+    })
+
+    it('🔴 y unas existencias escritas, aunque se regrese a receta', async () => {
+      await abrir(receta)
+      await metodo('quantityTracking')
+      change(screen.getByLabelText(/^wizard\.step3\.initialStock/), '12')
+      await metodo('recipeBased')
+      await cancelar()
+      expect(pregunta()).toBeInTheDocument()
+    })
+
+    it.each([
+      ['sin receta guardada', false],
+      ['con una receta guardada', true],
+    ])('ver la receta y regresar a cantidad sin escribir nada cierra directo: %s', async (_caso, guardada) => {
+      if (guardada) conReceta()
+      await abrir(cantidad)
+      await metodo('recipeBased')
+      if (guardada) await screen.findAllByText('Café molido', { selector: 'p' })
+      await metodo('quantityTracking')
+      await cancelar()
+      expect(pregunta()).not.toBeInTheDocument()
+      expect(cierra).toHaveBeenCalledWith(false)
+    })
+
+    it('🔴 lo que la persona ya confirmó que se quitara no se vuelve a preguntar (Codex r2)', async () => {
+      await abrir()
+      await enableInventory()
+      change(screen.getByLabelText(/^wizard\.step3\.initialStock/), '12')
+      const seccion = document.querySelector('[data-tour="product-wizard-optional-inventory"]') as HTMLElement
+      await userEvent.click(within(seccion).getByRole('button', { name: 'wizard.optional.remove' }))
+      await userEvent.click(await screen.findByRole('button', { name: 'wizard.optional.confirmRemove' }))
+      await cancelar()
+      expect(pregunta()).not.toBeInTheDocument()
+      expect(cierra).toHaveBeenCalledWith(false)
+    })
+
+    // Codex r3: «Quitar» sólo escondía lo escrito; al volver a abrir la sección seguía ahí y hasta viajaba al guardar.
+    const quitarInventario = async () => {
+      const seccion = document.querySelector('[data-tour="product-wizard-optional-inventory"]') as HTMLElement
+      await userEvent.click(within(seccion).getByRole('button', { name: 'wizard.optional.remove' }))
+      await userEvent.click(await screen.findByRole('button', { name: 'wizard.optional.confirmRemove' }))
+    }
+    it('🔴 «Quitar» y volver a abrir el inventario: están las existencias de siempre, no lo que se quitó', async () => {
+      await abrir(cantidad)
+      change(await screen.findByLabelText(/^wizard\.step3\.initialStock/), '12')
+      await metodo('recipeBased')
+      change(document.getElementById('notes')!, 'Moler fino')
+      await quitarInventario()
+      await enableInventory()
+      expect(await screen.findByLabelText(/^wizard\.step3\.initialStock/)).toHaveValue(7)
+      expect(screen.getByLabelText(/^wizard\.step3\.costPerUnit/)).toHaveValue(20)
+      expect(screen.getByLabelText(/^wizard\.step3\.reorderPoint/)).toHaveValue(3)
+      await cancelar()
+      expect(pregunta()).not.toBeInTheDocument()
+      expect(cierra).toHaveBeenCalledWith(false)
+    })
+
+    it('🔴 y la receta guardada vuelve como estaba, con sus ingredientes', async () => {
+      conReceta()
+      await abrir(receta)
+      await screen.findAllByText('Café molido', { selector: 'p' })
+      await userEvent.click(screen.getByRole('button', { name: 'common:advancedOptions' }))
+      change(await screen.findByDisplayValue('Caliente'), 'Tibio')
+      await quitarInventario()
+      await enableInventory()
+      await metodo('recipeBased')
+      expect((await screen.findAllByText('Café molido', { selector: 'p' })).length).toBeGreaterThan(0)
+      expect(document.getElementById('notes')).toHaveValue('Caliente')
+      await cancelar()
+      expect(pregunta()).not.toBeInTheDocument()
+      expect(cierra).toHaveBeenCalledWith(false)
+    })
+
+    it('🔴 si ya pasó a venderse por kilo, al volver a abrirlo no regresa el costo por pieza', async () => {
+      await abrir(cantidad)
+      await openOptional('weight')
+      await userEvent.click(await screen.findByRole('switch', { name: /soldByWeight/ }))
+      await quitarInventario()
+      await enableInventory()
+      expect(await screen.findByLabelText(/^wizard\.step3\.costPerKg/)).toHaveValue(null)
+      expect(screen.getByLabelText(/^wizard\.step3\.initialStock/)).toHaveValue(7)
+    })
+
+    it('🔴 el siguiente producto no hereda lo que «Quitar» regresó', async () => {
+      const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      const ventana = (open: boolean, productId: string) => (
+        <QueryClientProvider client={cliente}>
+          <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+            <ProductWizardDialog open={open} onOpenChange={cierra} mode="edit" productType="REGULAR" productId={productId} />
+          </MemoryRouter>
+        </QueryClientProvider>
+      )
+      http.get.mockResolvedValue({ data: { data: existingProduct } })
+      inventory.productWizardApi.getWizardProgress.mockResolvedValue({ data: { data: cantidad } })
+      const { rerender } = render(ventana(true, 'p1'))
+      await screen.findByLabelText(/^wizard\.step3\.initialStock/)
+      await quitarInventario()
+      rerender(ventana(false, 'p1'))
+      inventory.productWizardApi.getWizardProgress.mockResolvedValue({ data: { data: { inventoryMethod: null, details: null } } })
+      rerender(ventana(true, 'p2'))
+      await screen.findByDisplayValue('250')
+      await enableInventory()
+      expect(await screen.findByLabelText(/^wizard\.step3\.initialStock/)).toHaveValue(null)
+      expect(screen.getByLabelText(/^wizard\.step3\.costPerUnit/)).toHaveValue(null)
+    })
+
+    it('🔴 quitar un grupo de extras y volver a elegirlo no cuenta, aunque otra persona lo haya renombrado (Codex r5)', async () => {
+      menu.getModifierGroups.mockResolvedValue([{ id: 'm1', name: 'Empaque nuevo', modifiers: [] }])
+      await abrir()
+      const grupo = (await screen.findByText('Empaque de regalo')).closest('.items-start') as HTMLElement
+      await userEvent.click(within(grupo).getAllByRole('button').pop()!)
+      await waitFor(() => expect(screen.queryByText('Empaque de regalo')).not.toBeInTheDocument())
+      await userEvent.click(screen.getByPlaceholderText('wizard.step1.selectModifierGroups'))
+      await userEvent.click(await screen.findByRole('option', { name: 'Empaque nuevo' }))
+      await cancelar()
+      expect(pregunta()).not.toBeInTheDocument()
+      expect(cierra).toHaveBeenCalledWith(false)
+    })
+
+    it('🔴 pasar por una descripción importada de Windows (saltos CRLF) sin escribir nada tampoco (Codex r5)', async () => {
+      await abrir(undefined, { description: 'Tueste medio\r\nDe Chiapas' })
+      const campo = document.querySelector('textarea[name="description"]') as HTMLTextAreaElement
+      fireEvent.focus(campo)
+      fireEvent.blur(campo) // el navegador guarda el texto con saltos LF
+      expect(campo.value).toBe('Tueste medio\nDe Chiapas')
+      await cancelar()
+      expect(pregunta()).not.toBeInTheDocument()
+      expect(cierra).toHaveBeenCalledWith(false)
+    })
+
+    it('🔴 cambiar las notas de la receta pregunta', async () => {
+      conReceta()
+      await abrir(receta)
+      await screen.findAllByText('Café molido', { selector: 'p' })
+      await userEvent.click(screen.getByRole('button', { name: 'common:advancedOptions' }))
+      change(await screen.findByDisplayValue('Caliente'), 'Tibio')
+      await cancelar()
+      expect(pregunta()).toBeInTheDocument()
+    })
+
+    it('🔴 «Abrir» la familia de una variante con algo escrito también pregunta', async () => {
+      await abrir(undefined, { productGroupId: 'g1', productGroupName: 'Café' })
+      change(screen.getByDisplayValue('250'), '260')
+      await userEvent.click(document.querySelector('[data-tour="product-variant-open-family"]')!)
+      expect(pregunta()).toBeInTheDocument()
+      expect(cierra).not.toHaveBeenCalled()
+      await userEvent.click(screen.getByRole('button', { name: 'wizard.discard.confirm' }))
+      expect(cierra).toHaveBeenCalledWith(false)
+    })
+  })
+
+  it.each(['   ', ''])('🔴 un nombre en blanco (%j) no se guarda y el campo lo dice', async enBlanco => {
+    await abrir()
+    change(nombre(), enBlanco)
+    await userEvent.click(screen.getByRole('button', { name: 'save' }))
+    expect(await screen.findByText('wizard.step1.nameRequired')).toBeInTheDocument()
+    expect(http.put).not.toHaveBeenCalled()
+  })
+
+  // Codex r4: la comparación usaba lo que viaja, y las claves del SAT no viajan mientras el plan se vuelve a consultar.
+  it.each(['alta', 'edición'])('🔴 la clave del SAT elegida cuenta aunque el plan deje de contestar (%s)', async caso => {
+    access.cfdi = true
+    const alta = caso === 'alta'
+    http.get.mockResolvedValue({ data: { data: existingProduct } })
+    const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const ventana = () => (
+      <QueryClientProvider client={cliente}>
+        <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+          <ProductWizardDialog open onOpenChange={cierra} mode={alta ? 'create' : 'edit'} productType="REGULAR" productId={alta ? undefined : 'p1'} />
+        </MemoryRouter>
+      </QueryClientProvider>
+    )
+    const { rerender } = render(ventana())
+    if (!alta) {
+      await screen.findByDisplayValue('250')
+      await openOptional('fiscal')
+    }
+    const sat = within((await waitFor(() => document.querySelector('[data-tour="product-sat-keys"]') ?? Promise.reject())) as HTMLElement)
+    await userEvent.click(sat.getAllByRole('combobox')[0])
+    await userEvent.click(await screen.findByRole('option', { name: /53121603/ }))
+    access.cfdi = false
+    rerender(ventana())
+    await userEvent.click(screen.getByRole('button', { name: 'cancel' }))
+    expect(pregunta()).toBeInTheDocument()
+    expect(cierra).not.toHaveBeenCalled()
+  })
+
+  it('🔴 en el alta tampoco', async () => {
+    mount()
+    await fillProduct('   ')
+    await userEvent.click(screen.getByRole('button', { name: 'wizard.finish' }))
+    expect(await screen.findByText('wizard.step1.nameRequired')).toBeInTheDocument()
+    expect(inventory.productWizardApi.createProductWithInventory).not.toHaveBeenCalled()
+  })
+
+  describe('sin permiso para cambiar el menú', () => {
+    const ver = async (progreso?: Record<string, unknown>, producto: Record<string, unknown> = {}) => {
+      http.get.mockResolvedValue({ data: { data: { ...existingProduct, ...producto } } })
+      if (progreso) inventory.productWizardApi.getWizardProgress.mockResolvedValue({ data: { data: progreso } })
+      mount({ mode: 'edit', onOpenChange: cierra })
+      await screen.findByDisplayValue('250')
+    }
+
+    it('🔴 se abre para ver: lo dice, nada se puede cambiar y no hay «Guardar»', async () => {
+      access.role = 'WAITER'
+      access.permisos = ['menu:read']
+      await ver(cantidad)
+      expect(await screen.findByText('products.soloVer')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'save' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'cancel' })).not.toBeInTheDocument()
+      expect(await screen.findByLabelText(/^wizard\.step3\.reorderPoint/)).toBeDisabled()
+      expect(screen.getByRole('radiogroup')).toHaveAttribute('tabindex', '-1') // el teclado no se detiene en un grupo apagado
+      for (const campo of document.querySelectorAll('form input, form textarea, form button')) expect(campo).toBeDisabled()
+      // Sólo lo que el producto trae: ofrecerle «Agregar…» apagados no le sirve.
+      expect(document.querySelector('[data-tour^="product-wizard-add-"]')).toBeNull()
+      expect(screen.queryByRole('button', { name: 'wizard.optional.remove' })).not.toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: 'common:close' }))
+      expect(pregunta()).not.toBeInTheDocument()
+      expect(cierra).toHaveBeenCalledWith(false)
+    })
+
+    it('🔴 los tiempos y las notas de la receta se ven sin tener que desplegarlos: el botón está apagado', async () => {
+      access.role = 'KITCHEN'
+      access.permisos = ['menu:read', 'inventory:read']
+      conReceta()
+      await ver(receta)
+      expect((await screen.findByDisplayValue('Caliente')).closest('[data-state]')).toHaveAttribute('data-state', 'open')
+    })
+
+    it('🔴 no le recomienda cómo llevar el inventario: decía «no tienes acceso» junto a las existencias que sí ve', async () => {
+      access.role = 'WAITER'
+      access.permisos = ['menu:read']
+      await ver(cantidad)
+      expect(await screen.findByLabelText(/^wizard\.step3\.reorderPoint/)).toBeDisabled()
+      expect(screen.queryByText(/wizard\.step2\.recommendation/)).not.toBeInTheDocument()
+    })
+
+    it('🔴 la clave del SAT tampoco se quita con el teclado: su botón no es un `button` y el `fieldset` no lo apaga (Codex r2)', async () => {
+      access.cfdi = true
+      access.role = 'WAITER'
+      access.permisos = ['menu:read']
+      await ver(undefined, { satProductKey: '53121603', satUnitKey: 'H87' })
+      const sat = await waitFor(() => document.querySelector('[data-tour="product-sat-keys"]') as HTMLElement)
+      expect(within(sat).getByText(/H87/)).toBeInTheDocument()
+      expect(sat.querySelectorAll('[role="button"]')).toHaveLength(0)
+    })
+
+    it('🔴 sin foto, el recuadro para subirla no responde', async () => {
+      access.role = 'WAITER'
+      access.permisos = ['menu:read']
+      await ver(undefined, { imageUrl: null })
+      expect(screen.getByRole('button', { name: 'wizard.step1.browseFile' })).toHaveAttribute('aria-disabled', 'true')
+    })
+
+    it('mientras no se sabe su puesto (no ha llegado o falló) no se le apaga: decide el SERVIDOR', async () => {
+      access.role = null
+      access.permisos = []
+      await ver()
+      expect(screen.queryByText('products.soloVer')).not.toBeInTheDocument()
+      await waitFor(() => expect(screen.getByRole('button', { name: 'save' })).toBeEnabled())
+    })
+  })
+})
+
+// El 12 % de los productos trae todavía un tipo viejo y el recuadro salía sin nada escrito.
+it.each([
+  ['BEVERAGE', 'products.create.types.beverage'],
+  ['REGULAR', 'Producto regular'],
+])('🔴 «Tipo de producto» dice el nombre también con los tipos viejos: %s', async (type, nombre) => {
+  http.get.mockResolvedValue({ data: { data: { ...existingProduct, type } } })
+  mount({ mode: 'edit', productType: type as ProductType })
+  await screen.findByDisplayValue('250')
+  expect(screen.getByText(nombre)).toBeInTheDocument()
 })

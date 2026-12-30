@@ -1,3 +1,4 @@
+import { separarSinPanel } from '@/lib/sinPanel'
 import api from '@/api'
 import { StaffRole, User, Venue } from '@/types'
 import type { GoogleSignupIntent } from '@/lib/googleSignupIntent'
@@ -124,7 +125,7 @@ export const AUTH_STATUS_QUERY_KEY = ['status'] as const
 
 export const getAuthStatus = async (opciones?: { timeout?: number }): Promise<AuthStatusResponse> => {
   const response = await api.get<AuthStatusResponse>('/api/v1/dashboard/auth/status', opciones)
-  return response.data
+  return separarSinPanel(response.data)
 }
 
 export const switchVenue = async (newVenueId: string, opciones?: { timeout: number; deFondo?: boolean }) => {

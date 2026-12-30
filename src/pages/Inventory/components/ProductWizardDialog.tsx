@@ -29,6 +29,7 @@ import { useUnitTranslation } from '@/hooks/use-unit-translation'
 import { costoDelRenglon, enUnidadDelInsumo } from '../recipeUnits'
 import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
 import { accessQueryKey } from '@/hooks/access-query-key'
+import { useAccess } from '@/hooks/use-access'
 import {
   productWizardApi,
   rawMaterialsApi,
@@ -92,7 +93,7 @@ import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import api from '@/api'
 import { cn, includesNormalized } from '@/lib/utils'
 import { useMasterCatalogError } from '@/features/master-catalog/use-master-catalog-error'
-import { PRODUCT_TYPE_LABELS } from '@/lib/product-types'
+import { isCanonicalProductType, productTypeLabel } from '@/lib/product-types'
 import { VenueTierBadge } from '@/components/venue-tier-badge'
 import { useNombreDelPlan } from '@/hooks/usePlanOffer'
 import { usePlanQueTrae } from '@/hooks/usePlanQueTrae'
@@ -228,6 +229,16 @@ const recetaComoViaja = ({ portionYield, prepTime = null, cookTime = null, notes
 })
 type RecetaComoViaja = ReturnType<typeof recetaComoViaja>
 
+// Para saber si algo cambió: un campo vacío es lo mismo sea `null`, '', NaN o que no venga, y no importa en qué orden llegó.
+const conDatos = (campos: object | null) =>
+  JSON.stringify(
+    Object.entries(campos ?? {})
+      .filter(([, valor]) => valor !== undefined && valor !== null && valor !== '' && !Number.isNaN(valor))
+      .sort(([a], [b]) => (a < b ? -1 : 1)),
+    // Ni el nombre de un grupo de extras (otra persona lo pudo renombrar; cuenta cuál es) ni los saltos de Windows, que el campo cambia solo.
+    (llave, valor) => (llave === 'label' ? undefined : typeof valor === 'string' ? valor.replace(/\r\n/g, '\n') : valor),
+  )
+
 // Lo que se guarda al editar: el producto y, si se tocó, sus existencias o su receta.
 interface Edicion {
   venueId: string
@@ -313,7 +324,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
   const cargado = useRef<Step1FormData | null>(null)
   const llevabaInventario = useRef(false) // al abrir: con el control prendido o con un método puesto
   // La receta que se enseñó: `campos`, para mandar sólo lo que cambió; `vista`, para que el SERVIDOR compruebe que siga siendo ésa.
-  const recetaLeida = useRef<{ campos?: RecetaComoViaja; vista: RecetaVista | null } | null>(null)
+  const recetaLeida = useRef<{ campos?: RecetaComoViaja; enPantalla?: Step3RecipeFormData; vista: RecetaVista | null } | null>(null)
   const sesionGuardando = useRef<number | null>(null) // de qué apertura es el guardado en camino (ver pedirCerrar)
   const inventarioLeido = useRef<Step3SimpleStockFormData | null>(null) // lo que el formulario enseñó al abrir: tocar = distinto de esto
   // El método que se enseñó al abrir (`undefined` = no se pudo leer). Con el seguimiento apagado puede conservarlo (la app móvil lo deja
@@ -531,6 +542,11 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
   // Otras pantallas abren el asistente por id: si es una variante, nombre, descripción, categoría, foto, extras, impresora, claves SAT e
   // IVA son del padre — se ven deshabilitados y NO se mandan (deshabilitar no basta: `description: ''` cuenta como cambio ⇒ 409).
   const esVariante = mode === 'edit' && !!existingProduct?.productGroupId
+  // Sin permiso la ventana sirve para ver, como la de un producto con variantes; antes dejaba escribir y al guardar tronaba (hz:e8fc64b1:D6).
+  // Sin saber su puesto (no ha llegado o falló) no se apaga: decide el SERVIDOR.
+  const { can, role } = useAccess()
+  const soloVer = mode === 'edit' && !!role && !can('menu:update')
+  const fotoFija = esVariante || soloVer
 
   // Fetch full recipe data - always try to load in edit mode (recipe existence overrides inventoryMethod)
   const recetaQuery = useQuery({
@@ -754,6 +770,8 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
     setPorConfirmarIva(null)
     setPorQuitarReceta(null)
     setConVariantes(false) // el asistente sigue montado al cerrarse: el siguiente alta arranca sin la casilla
+    setCategorySearch('') // igual: con lo buscado antes, el siguiente producto enseñaba otra categoría
+    setModifierGroupSearch('')
     reiniciarVenderEn() // igual: la siguiente apertura arranca con «Vender en» como está cada canal
     enviando.current = false
     setVariantes(VARIANTES_INICIALES)
@@ -892,6 +910,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
     step3RecipeForm.setValue('ingredients', ingredientesLeidos(lines))
     recetaLeida.current = {
       campos: recetaComoViaja(cleanRecipeDataForBackend(step3RecipeForm.getValues())),
+      enPantalla: structuredClone(step3RecipeForm.getValues()),
       vista: {
         id,
         portionYield,
@@ -978,12 +997,45 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
     return cleanedData
   }
 
+  const fotoDe = (d: Step1FormData) => d.imageUrl?.trim() || null
+  const needsCategory = effectiveProductType ? !NO_CATEGORY_TYPES.includes(effectiveProductType as ProductType) : true
+  const needsModifiers = effectiveProductType ? !NO_MODIFIER_GROUP_TYPES.includes(effectiveProductType as ProductType) : true
+  const comoViaja = (d: Step1FormData): Record<string, unknown> => {
+    const trimmedSku = d.sku?.trim()
+    const trimmedGtin = d.gtin?.trim()
+    const marca = limpiarMarca(d.brand)
+    return {
+      name: d.name,
+      description: d.description,
+      price: d.price,
+      // Venta por peso: flag + unidad KILOGRAM (el backend también la fuerza).
+      soldByWeight: d.soldByWeight === true,
+      ...(d.soldByWeight === true ? { unit: 'KILOGRAM' } : {}),
+      ...(needsCategory && d.categoryId ? { categoryId: d.categoryId } : {}),
+      ...(needsModifiers ? { modifierGroupIds: Array.isArray(d.modifierGroups) ? d.modifierGroups.map(m => m.value) : [] } : {}),
+      ...(effectiveProductType === 'APPOINTMENTS_SERVICE' && d.duration != null ? { duration: d.duration } : {}),
+      ...(effectiveProductType === 'CLASS' && d.maxParticipants != null ? { maxParticipants: d.maxParticipants } : {}),
+      // Only include SKU/GTIN if user actually entered something — backend auto-generates SKU when omitted/empty.
+      // Al editar, vaciar el código de barras lo quita; el SKU vacío no pasa del formulario: un producto siempre lleva uno.
+      ...(mode === 'edit' ? { sku: trimmedSku ?? '', gtin: trimmedGtin || null } : {}),
+      ...(trimmedSku ? { sku: trimmedSku } : {}),
+      ...(trimmedGtin ? { gtin: trimmedGtin } : {}),
+      // Marca (hz:5fad4f26:D18) y foto: al crear, sólo si trae; al editar, `null` = quitarla.
+      ...(mode === 'edit' || marca !== null ? { brand: marca } : {}),
+      ...(mode === 'edit' || fotoDe(d) !== null ? { imageUrl: fotoDe(d) } : {}),
+      // SAT fiscal codes (CFDI). Only sent for CFDI venues; null clears so the
+      // product falls back to its category's keys.
+      ...(hasCfdi ? { satProductKey: d.satProductKey || null, satUnitKey: d.satUnitKey || null } : {}),
+      // Print-station override. null clears it so the product falls back to its category's station.
+      ...(d.printStationId !== undefined ? { printStationId: d.printStationId } : {}),
+    }
+  }
+
   // Step 1 Submit Handler - Single step: product data + inventory selection + inventory config
   const handleStep1Submit = (data: Step1FormData, quitarReceta = false) => {
     if (enviando.current) return
     // Encargo 27fd34 (Codex r13 #1): el botón ya está en gris mientras se vuelve a preguntar; esto cubre el envío con Enter.
     if (revisandoAccesoDeInventario) return
-    const fotoDe = (d: Step1FormData) => d.imageUrl?.trim() || null
     const foto = fotoDe(data)
 
     // Extract modifier group IDs from the form
@@ -1039,39 +1091,6 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
       return
     }
 
-    // Create product data without imageUrl field initially
-    const needsCategory = effectiveProductType ? !NO_CATEGORY_TYPES.includes(effectiveProductType as ProductType) : true
-    const needsModifiers = effectiveProductType ? !NO_MODIFIER_GROUP_TYPES.includes(effectiveProductType as ProductType) : true
-    const comoViaja = (d: Step1FormData): Record<string, unknown> => {
-      const trimmedSku = d.sku?.trim()
-      const trimmedGtin = d.gtin?.trim()
-      const marca = limpiarMarca(d.brand)
-      return {
-        name: d.name,
-        description: d.description,
-        price: d.price,
-        // Venta por peso: flag + unidad KILOGRAM (el backend también la fuerza).
-        soldByWeight: d.soldByWeight === true,
-        ...(d.soldByWeight === true ? { unit: 'KILOGRAM' } : {}),
-        ...(needsCategory && d.categoryId ? { categoryId: d.categoryId } : {}),
-        ...(needsModifiers ? { modifierGroupIds: Array.isArray(d.modifierGroups) ? d.modifierGroups.map(m => m.value) : [] } : {}),
-        ...(effectiveProductType === 'APPOINTMENTS_SERVICE' && d.duration != null ? { duration: d.duration } : {}),
-        ...(effectiveProductType === 'CLASS' && d.maxParticipants != null ? { maxParticipants: d.maxParticipants } : {}),
-        // Only include SKU/GTIN if user actually entered something — backend auto-generates SKU when omitted/empty.
-        // Al editar, vaciar el código de barras lo quita; el SKU vacío no pasa del formulario: un producto siempre lleva uno.
-        ...(mode === 'edit' ? { sku: trimmedSku ?? '', gtin: trimmedGtin || null } : {}),
-        ...(trimmedSku ? { sku: trimmedSku } : {}),
-        ...(trimmedGtin ? { gtin: trimmedGtin } : {}),
-        // Marca (hz:5fad4f26:D18) y foto: al crear, sólo si trae; al editar, `null` = quitarla.
-        ...(mode === 'edit' || marca !== null ? { brand: marca } : {}),
-        ...(mode === 'edit' || fotoDe(d) !== null ? { imageUrl: fotoDe(d) } : {}),
-        // SAT fiscal codes (CFDI). Only sent for CFDI venues; null clears so the
-        // product falls back to its category's keys.
-        ...(hasCfdi ? { satProductKey: d.satProductKey || null, satUnitKey: d.satUnitKey || null } : {}),
-        // Print-station override. null clears it so the product falls back to its category's station.
-        ...(d.printStationId !== undefined ? { printStationId: d.printStationId } : {}),
-      }
-    }
     let productData: any = comoViaja(data)
     if (mode === 'edit') {
       if (!cargado.current) return // todavía no llega el producto: no hay contra qué comparar
@@ -1371,32 +1390,53 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
     !lecturaSinLlegar &&
     (isLoadingProduct || isLoadingExistingData)
 
-  // En el alta, Cancelar, la X y Esc preguntan antes de tirar lo capturado (guardar con éxito cierra por handleWizardComplete, sin
-  // preguntar). Cuenta un campo que el usuario tocó (`dirtyFields`), no `isDirty`: éste compara contra los valores iniciales y sale
-  // `true` sin tocar nada (QA en navegador, 19-oct). En variantes cuenta lo escrito, no el identificador interno de cada opción
-  // (agregar y quitar opciones vacías no es captura), y también un valor en las fichas que aún no es ficha (`data-por-confirmar`).
+  // Lo que la ventana enseñó al abrir: lo leído al editar; en el alta, vacío. Es lo que «Quitar» regresa y contra lo que se compara al cerrar.
+  // El costo es por pieza o por kilo: con la otra forma de venta, el guardado no vale.
+  const costoAlAbrir = (porPeso: boolean) =>
+    (porPeso === !!cargado.current?.soldByWeight ? inventarioLeido.current?.costPerUnit : undefined) as number
+  const existenciasAlAbrir = () => inventarioLeido.current ?? (step3SimpleForm.formState.defaultValues as Step3SimpleStockFormData)
+  const recetaAlAbrir = () => recetaLeida.current?.enPantalla ?? (step3RecipeForm.formState.defaultValues as Step3RecipeFormData)
+  // Cancelar, la X y Esc preguntan antes de tirar lo capturado (guardar con éxito cierra por handleWizardComplete, sin preguntar). Una sola
+  // regla para el alta y la edición (Codex r3): lo escrito, tal cual, contra lo que se enseñó al abrir, esté a la vista o no. No se usa:
+  // - `comoViaja`: no trae las claves del SAT mientras el plan se vuelve a consultar (Codex r4);
+  // - `isDirty`: sale `true` sin tocar nada;
+  // - `dirtyFields`: se pierde al desmontar un campo, y no ve que se vació un texto guardado.
+  // En variantes cuenta lo escrito, no el identificador interno de cada opción (agregar y quitar opciones vacías no es captura), y también
+  // un valor en las fichas que aún no es ficha (`data-por-confirmar`).
   // Mientras se guarda un alta cierra directo, sin «descartar»: sigue hasta el final y avisa si falla (D9); sin red no se queda sin salida
   // (Codex r2). Una edición no se cierra mientras guarda (`NoCerrarMientras`).
-  const tocado = (f: { formState: { dirtyFields: object } }) => Object.keys(f.formState.dirtyFields).length > 0
-  const hayCaptura =
-    mode === 'create' &&
-    (tocado(step1Form) ||
-      tocado(step2Form) ||
-      tocado(step3SimpleForm) ||
-      tocado(step3RecipeForm) ||
+  const hayCambios = () => {
+    if (mode === 'edit' && !cargado.current) return false
+    const distinto = (a: object, b: object) => conDatos(a) !== conDatos(b)
+    const { useInventory, inventoryMethod } = step2Form.getValues()
+    return (
+      distinto(step1Form.getValues(), cargado.current ?? step1Form.formState.defaultValues!) ||
+      distinto(step3SimpleForm.getValues(), existenciasAlAbrir()) ||
+      distinto(step3RecipeForm.getValues(), recetaAlAbrir()) ||
+      // En el alta, abrir el inventario sin escribir nada no es captura; al editar, prenderlo, quitarlo o cambiar de método se guarda.
+      (mode === 'edit' && (ivaCambio || (useInventory ? inventoryMethod : null) !== (metodoLeido.current ?? null))) ||
       variantes.filas.length > 0 ||
       variantes.conInventario ||
-      variantes.opciones.some(o => o.name.trim() !== '' || o.values.length > 0) ||
-      !!imageForCrop) // una foto elegida que aún no se recorta
-  const pedirCerrar = () => {
+      venderEn.cambio ||
+      variantes.opciones.some(o => o.name.trim() !== '' || o.values.length > 0)
+    )
+  }
+  const alDescartar = useRef<(() => void) | undefined>(undefined)
+  const pedirCerrar = (despues?: () => void) => {
     // Guardando ESTA apertura: lo que va en camino sí se guarda (y sin red no se queda sin salida). Un guardado de una apertura
     // anterior no cuenta: el alta de ahora pregunta como siempre (Codex r4).
     if (isLoading && sesionGuardando.current === sesion.current) return onOpenChange(false)
+    alDescartar.current = despues
     const textoPorConfirmar =
       mode === 'create' &&
       Array.from(document.querySelectorAll<HTMLInputElement>('input[data-por-confirmar]')).some(i => i.value.trim() !== '')
-    if (hayCaptura || textoPorConfirmar) setConfirmarDescartar(true)
-    else onOpenChange(false)
+    // `imageForCrop`: una foto elegida que aún no se recorta o que va subiendo.
+    if (hayCambios() || !!imageForCrop || textoPorConfirmar) setConfirmarDescartar(true)
+    else cerrar()
+  }
+  const cerrar = () => {
+    onOpenChange(false)
+    alDescartar.current?.()
   }
 
   // Render action buttons - single step, always show "Finish"
@@ -1407,7 +1447,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
           type="button"
           className="min-h-11 px-2 sm:px-4"
           variant="outline"
-          onClick={pedirCerrar}
+          onClick={() => pedirCerrar()}
           disabled={isLoading || isInitialLoadingEdit}
         >
           {tCommon('cancel')}
@@ -1455,8 +1495,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
   const cambiarVentaPorPeso = (checked: boolean) => {
     step1Form.setValue('soldByWeight', checked, { shouldDirty: true })
     if (mode !== 'edit') return
-    const vuelve = checked === !!cargado.current?.soldByWeight
-    step3SimpleForm.setValue('costPerUnit', (vuelve ? inventarioLeido.current?.costPerUnit : undefined) as number)
+    step3SimpleForm.setValue('costPerUnit', costoAlAbrir(checked))
   }
   const costoPorConfirmar =
     mode === 'edit' &&
@@ -1504,12 +1543,12 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
       step2Form.setValue('useInventory', false, { shouldDirty: mode === 'edit' })
       step2Form.setValue('inventoryMethod', undefined)
       setSelectedInventoryMethod(null)
-      if (mode === 'create') {
-        // Con cuatro RHF dentro del mismo <form>, reset() sin valores reinicia también los campos de las otras secciones.
-        step3SimpleForm.reset({ unit: 'UNIT', initialStock: undefined, costPerUnit: undefined, reorderPoint: 10 })
-        step3RecipeForm.reset({ portionYield: 1, prepTime: undefined, cookTime: undefined, notes: '', ingredients: [] })
-        setAdvancedRecipeOpen(false)
-      }
+      // «Quitar» tira lo escrito: si se vuelve a abrir, está lo de siempre. Con cuatro RHF dentro del mismo <form>, reset() sin valores
+      // reinicia también los campos de las otras secciones; y sin `keepDefaultValues`, el siguiente producto nacería con lo de éste.
+      const costPerUnit = costoAlAbrir(step1Form.getValues('soldByWeight') === true)
+      step3SimpleForm.reset({ ...existenciasAlAbrir(), costPerUnit }, { keepDefaultValues: true })
+      step3RecipeForm.reset(recetaAlAbrir(), { keepDefaultValues: true })
+      setAdvancedRecipeOpen(false)
     } else if (mode === 'create') {
       switch (id) {
         case 'variants': setConVariantes(false); setVariantes(VARIANTES_INICIALES); break
@@ -1542,9 +1581,11 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
       : effectiveProductType === 'DIGITAL' || effectiveProductType === 'DONATION' ? ['description']
         : ['variants', 'inventory', 'codes']
   // Quantity and recipe are two entrances to the same form; show its open content only once.
-  const primaryOptions = recommended.filter(id => allowedOptions.includes(id))
+  // A quien sólo ve, nada más lo que el producto trae.
+  const seOfrece = (id: OptionalOpener) => allowedOptions.includes(id) && (!soloVer || openSections.has(id === 'recipe' ? 'inventory' : id))
+  const primaryOptions = recommended.filter(seOfrece)
   const preferredInventory = primaryOptions.includes('recipe') ? 'recipe' : 'inventory'
-  const moreOptions = allowedOptions.filter(id => !primaryOptions.includes(id) && !((id === 'recipe' || id === 'inventory') && openSections.has('inventory')))
+  const moreOptions = allowedOptions.filter(id => seOfrece(id) && !primaryOptions.includes(id) && !((id === 'recipe' || id === 'inventory') && openSections.has('inventory')))
   const icons: Record<OptionalSectionId, React.ElementType> = { variants: Layers, inventory: Package, codes: Grid3X3, weight: Package, modifiers: Plus, preparation: ChefHat, description: Pencil, fiscal: Receipt }
   const renderOptional = (opener: OptionalOpener) => {
     const id = opener === 'recipe' ? 'inventory' : opener
@@ -1577,7 +1618,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
     return <div key={opener} data-tour={id === 'inventory' && opener === preferredInventory ? 'product-wizard-track-inventory' : undefined} className="min-w-0">
       <ProductOptionalSection id={isOpen ? id : opener} title={t(`wizard.optional.${copyId}.title`)} description={t(`wizard.optional.${copyId}.description`)}
         icon={icons[id]} open={isOpen} onOpen={() => openOptional(opener)} disabledReason={disabledReason} tierBadge={tierBadge}
-        onRemove={mode === 'create' || id === 'inventory' ? () => requestRemoval(id) : undefined}>
+        onRemove={!soloVer && (mode === 'create' || id === 'inventory') ? () => requestRemoval(id) : undefined}>
         {optionalFields[id]}
       </ProductOptionalSection>
     </div>
@@ -1596,7 +1637,9 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                         <div>
                           <p className="text-xs text-muted-foreground">{t('productTypes.label', { defaultValue: 'Tipo de producto' })}</p>
                           <p className="font-medium">
-                            {isSpanish ? PRODUCT_TYPE_LABELS[effectiveProductType]?.es : PRODUCT_TYPE_LABELS[effectiveProductType]?.en}
+                            {isCanonicalProductType(effectiveProductType)
+                              ? productTypeLabel(effectiveProductType, i18n.language)
+                              : tMenu(`products.create.types.${(effectiveProductType as string).toLowerCase()}`, { defaultValue: effectiveProductType })}
                           </p>
                         </div>
                       </div>
@@ -1610,7 +1653,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                         <Input
                           id="name"
                           aria-invalid={!!step1Form.formState.errors.name}
-                          {...step1Form.register('name', { required: true })}
+                          {...step1Form.register('name', { validate: nombre => !!nombre?.trim() })}
                           placeholder={t('wizard.step1.namePlaceholder')}
                           className="h-12 scroll-mt-24 text-base"
                           disabled={esVariante}
@@ -1784,15 +1827,15 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                         className={cn(
                           'relative flex flex-col items-center justify-center h-40 border-2 border-border border-dashed rounded-xl bg-muted/30 hover:bg-muted/50 transition-colors cursor-pointer',
                           // Sin pointer-events-none: la foto soltada aquí la abriría el navegador, y sacaría del panel.
-                          esVariante && 'cursor-not-allowed opacity-50 hover:bg-muted/30',
+                          fotoFija && 'cursor-not-allowed opacity-50 hover:bg-muted/30',
                         )}
                         role="button"
-                        tabIndex={esVariante ? -1 : 0}
+                        tabIndex={fotoFija ? -1 : 0}
                         aria-label={t('wizard.step1.browseFile')}
                         onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click() } }}
-                        aria-disabled={esVariante || undefined}
+                        aria-disabled={fotoFija || undefined}
                         onClick={() => {
-                          if (esVariante) return
+                          if (fotoFija) return
                           const fileInput = document.createElement('input')
                           fileInput.type = 'file'
                           fileInput.accept = 'image/*'
@@ -1806,7 +1849,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                         onDrop={e => {
                           e.preventDefault()
                           const file = e.dataTransfer.files[0]
-                          if (!esVariante && file?.type.startsWith('image/')) handleFileUpload(file)
+                          if (!fotoFija && file?.type.startsWith('image/')) handleFileUpload(file)
                         }}
                       >
                         <ImagePlus className="h-8 w-8 text-muted-foreground mb-2" />
@@ -1959,7 +2002,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                       )}
 
                       {/* Recommendations - compact version */}
-                      {recommendations && (
+                      {recommendations && !soloVer && (
                         <div
                           className={cn(
                             'text-xs p-2 rounded-lg mb-4',
@@ -1981,6 +2024,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                             <p className="text-xs text-muted-foreground">{t('wizard.step2.inventoryMethodQuestion')}</p>
 
                             <RadioGroup
+                              disabled={soloVer}
                               value={step2Form.watch('inventoryMethod') || ''}
                               onValueChange={value => {
                                 // RECIPE is a Premium (INVENTORY_TRACKING) capability — block selection
@@ -2204,7 +2248,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                                 </div>
 
                                 {/* Advanced Options - Collapsible */}
-                                <Collapsible open={advancedRecipeOpen} onOpenChange={setAdvancedRecipeOpen}>
+                                <Collapsible open={advancedRecipeOpen || soloVer} onOpenChange={setAdvancedRecipeOpen}>
                                   <CollapsibleTrigger asChild>
                                     <Button
                                       type="button"
@@ -2522,7 +2566,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                             venueId={venueId}
                             value={step1Form.watch('satProductKey') ?? null}
                             onChange={key => step1Form.setValue('satProductKey', key, { shouldDirty: true })}
-                            disabled={esVariante}
+                            disabled={esVariante || soloVer}
                           />
                           <p className="text-xs text-muted-foreground">{tCfdi('satKeys.productKeyHint')}</p>
                         </div>
@@ -2535,7 +2579,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                             venueId={venueId}
                             value={step1Form.watch('satUnitKey') ?? null}
                             onChange={key => step1Form.setValue('satUnitKey', key, { shouldDirty: true })}
-                            disabled={esVariante}
+                            disabled={esVariante || soloVer}
                           />
                         </div>
                       </div>
@@ -2674,7 +2718,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
     <>
       <FullScreenModal
         open={open}
-        onClose={pedirCerrar}
+        onClose={() => pedirCerrar()}
         title={
           // Show product name if available, otherwise show wizard title
           // For edit mode, also check existingProductData in case form hasn't loaded yet
@@ -2682,7 +2726,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
           existingProductData?.name ||
           (mode === 'create' ? t('wizard.title') : t('products.detail.configureInventory'))
         }
-        actions={renderActions()}
+        actions={soloVer ? undefined : renderActions()}
         contentClassName="bg-muted/30"
         titleClassName="max-sm:sr-only pointer-events-none left-20 right-[13.5rem] translate-x-0 min-w-0 text-left sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:max-w-[calc(100%-28rem)] sm:text-center [&>*]:truncate"
       >
@@ -2768,16 +2812,20 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                 <div className="mb-6">
                   <VariantNotice
                     product={existingProduct}
-                    onOpenFamily={() => {
-                      onOpenChange(false)
-                      navigate(`${fullBasePath}/menumaker/products?familia=${existingProduct.productGroupId}`)
-                    }}
+                    onOpenFamily={() =>
+                      pedirCerrar(() => navigate(`${fullBasePath}/menumaker/products?familia=${existingProduct.productGroupId}`))
+                    }
                   />
                 </div>
               )}
+              {soloVer && (
+                <p role="note" className="mb-4 rounded-xl border border-input bg-muted p-4 text-sm sm:mb-6">
+                  {tMenu('products.soloVer')}
+                </p>
+              )}
               <fieldset
-                disabled={guardarEdicion.isPending}
-                className="min-w-0 space-y-4 sm:space-y-6 [&_button:not([role=switch]):not([role=checkbox]):not([role=radio])]:min-h-11"
+                disabled={guardarEdicion.isPending || soloVer}
+                className="min-w-0 [&:disabled_button]:pointer-events-none space-y-4 sm:space-y-6 [&_button:not([role=switch]):not([role=checkbox]):not([role=radio])]:min-h-11"
               >
                 {coreType}
                 <section data-tour="product-wizard-core" className="rounded-2xl border border-input bg-card p-4 sm:p-6">
@@ -2831,13 +2879,13 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
         open={confirmarDescartar}
         onOpenChange={setConfirmarDescartar}
         title={t('wizard.discard.title')}
-        message={t('wizard.discard.description')}
+        message={t(mode === 'edit' ? 'wizard.discard.editDescription' : 'wizard.discard.description')}
         confirmLabel={t('wizard.discard.confirm')}
         cancelLabel={t('wizard.discard.keepEditing')}
         variant="destructive"
         onConfirm={() => {
           setConfirmarDescartar(false)
-          onOpenChange(false)
+          cerrar()
         }}
       />
 

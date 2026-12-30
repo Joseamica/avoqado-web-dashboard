@@ -301,3 +301,24 @@ describe('Products — «Ajustar existencias» sin Premium (na1d52b5)', { timeou
     expect(screen.queryByRole('menuitem', { name: /products\.actions\.adjustStock/ })).toBeNull()
   })
 })
+
+describe('Products — quien sólo puede ver (hz:e8fc64b1:D6)', () => {
+  const fila = async () => within((await screen.findByText('Libreta')).closest('tr')!)
+
+  it('🔴 «Disponible» sale apagado y no hay menú de acciones vacío', async () => {
+    acceso.negados.add('menu:update').add('menu:delete')
+    pintar()
+    expect((await fila()).getByRole('switch')).toBeDisabled()
+    expect((await fila()).queryByRole('button', { name: 'modifiers.actions.openMenu' })).not.toBeInTheDocument()
+  })
+
+  it('con permiso responde, y el menú también sale a quien sólo puede borrar', async () => {
+    acceso.negados.add('menu:update')
+    pintar()
+    expect((await fila()).getByRole('button', { name: 'modifiers.actions.openMenu' })).toBeEnabled()
+    cleanup()
+    acceso.negados.clear()
+    pintar()
+    expect((await fila()).getByRole('switch')).toBeEnabled()
+  })
+})

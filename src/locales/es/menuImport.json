@@ -117,6 +117,7 @@
       "grupoSinPareja": "Fila {{fila}}: «{{grupo}}» sólo está en una de las dos columnas de modificadores. Escribe el mismo nombre de grupo en las dos, por ejemplo Tamaño:required:false:1:1 y Tamaño>Chico:0.00>Grande:20.00",
       "grupoRepetido": "Fila {{fila}}: el grupo «{{grupo}}» está dos veces. Déjalo una sola vez",
       "grupoVacio": "Fila {{fila}}: el grupo «{{grupo}}» no trae ningún modificador. Escribe al menos uno, por ejemplo Tamaño>Chico:0.00, o quita el grupo de las dos columnas",
+      "topeSinRepetir": "Fila {{fila}}: «{{nombre}}» dice {{tope}}, pero «{{grupo}}» no se puede repetir. Agrega :repeat al final del grupo, por ejemplo {{grupo}}:required:true:2:3:repeat, o quita {{tope}}",
       "existencia": "Fila {{fila}}: la existencia «{{valor}}» no es un número",
       "minimo": "Fila {{fila}}: la existencia mínima «{{valor}}» no es un número",
       "duracion": "Fila {{fila}}: la duración «{{valor}}» debe ser un número entero de minutos, de 1 a 1440"

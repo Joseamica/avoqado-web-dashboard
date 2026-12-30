@@ -3,6 +3,7 @@ import { crearGuardadoSeguro } from './lib/guardadoSeguro'
 import { PAGINAS_PUBLICAS } from './lib/paginasPublicas'
 import { emitImpersonationError, extractImpersonationErrorCode, IMPERSONATION_ERROR_CODES } from './lib/impersonation-errors'
 import { faltaPermiso } from './utils/apiError'
+import { avisarSinPanel, PANEL_SIN_ACCESO } from './lib/sinPanel'
 
 // Connection status tracking
 let isOnline = navigator.onLine
@@ -259,6 +260,9 @@ api.interceptors.response.use(
 
     // Handle 401 - redirect to login preserving deep-link context
     if (status === 401 && !deFondo && !config?.conCredencial) irAIniciarSesion()
+
+    // Le quitaron el panel (o abrió una sucursal donde no lo tiene): la sesión sigue viva; se vuelve a leer y ella dice qué enseñar.
+    if (status === 403 && error.response.data?.code === PANEL_SIN_ACCESO) avisarSinPanel()
 
     // Cientos de pantallas enseñan `data.message` o `data.error` tal cual, y los de falta de permiso llegan en inglés («Permission
     // 'inventory:update' required», «Forbidden»). Sólo cambian esos textos: `required`, `code` y el status se quedan (hz:10fba840:D1).

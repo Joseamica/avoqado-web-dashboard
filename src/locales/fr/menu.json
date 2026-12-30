@@ -72,6 +72,7 @@
   },
   "products": {
     "title": "Produits",
+    "soloVer": "Vous pouvez seulement voir ce produit. Pour le modifier, demandez l’autorisation à un administrateur.",
     "new": "Nouveau produit",
     "imageAlt": "Produit",
     "tabs": {

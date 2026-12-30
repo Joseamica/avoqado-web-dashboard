@@ -120,12 +120,16 @@ export interface ParsedModifierGroup {
   allowMultiple: boolean
   minSelections: number
   maxSelections: number | null
+  /** La misma opción se puede repetir. Ausente = el archivo no lo dice y el SERVIDOR lo deja como está (hz:e8fc64b1:D9). */
+  allowRepeat?: true
   modifiers: ParsedModifier[]
 }
 
 export interface ParsedModifier {
   name: string
   price: number
+  /** Hasta cuántas veces se puede repetir esta opción; null = sin tope propio. Sólo va en un grupo que se puede repetir. */
+  maxQuantity?: number | null
 }
 
 /** El server manda hasta 50 ejemplos con el total (el «reemplazar» con una fila mala responde 400 con lo mismo en `details`). */
@@ -452,6 +456,9 @@ export function validateCSV(data: AdvancedCSVRow[], t: Traductor, filas: number[
       for (const { nombre, precio } of grupos.flatMap(g => g.modificadores))
         if (precio && dineroDeLaCelda(precio) === null)
           errors.push(t('validation.fila.modificador', { fila: rowNum, nombre, valor: precio }))
+      for (const g of grupos.filter(g => !g.seRepite))
+        for (const { nombre, tope } of g.modificadores)
+          if (tope) errors.push(t('validation.fila.topeSinRepetir', { fila: rowNum, grupo: g.nombre, nombre, tope: `x${tope}` }))
     }
 
     // Minutos enteros, como los pide el server (1 a 1440): una mala rechazaría el archivo entero sin decir cuál.
@@ -524,35 +531,44 @@ const enElArchivo = (nombre: string) =>
     .replace(/>/g, '&gt;')
 const delArchivo = (nombre: string) => nombre.replace(/&(vert|gt|amp);/g, (_, clave: string) => CLAVES[clave])
 
-/** Los modificadores de un grupo: «Size>Small:0.00>Medium:2.00» (el primero es el nombre del grupo). El precio va tras los ÚLTIMOS dos puntos: «Extra: 2:15.00». */
+/**
+ * Los modificadores de un grupo: «Size>Small:0.00>Medium:2.00» (el primero es el nombre del grupo). El precio va tras los ÚLTIMOS dos puntos:
+ * «Extra: 2:15.00». Después del precio puede ir su tope, si el grupo se puede repetir: «Papa:0.00:x2» (hz:e8fc64b1:D9).
+ */
 const modificadoresDelGrupo = (grupo: string) =>
   grupo
     .split('>')
     .slice(1)
     .filter(mod => mod.trim() !== '')
-    .map(mod => {
+    .map(entero => {
+      const [, conPrecio, veces] = entero.match(/^(.*:[^:]*):\s*x([1-9]\d?)\s*$/s) ?? []
+      const mod = conPrecio ?? entero
+      const tope = veces ? Number(veces) : null
       const corte = mod.lastIndexOf(':')
       return corte < 0
-        ? { nombre: delArchivo(mod.trim()), precio: '' }
-        : { nombre: delArchivo(mod.slice(0, corte).trim()), precio: mod.slice(corte + 1).trim() }
+        ? { nombre: delArchivo(mod.trim()), precio: '', tope }
+        : { nombre: delArchivo(mod.slice(0, corte).trim()), precio: mod.slice(corte + 1).trim(), tope }
     })
 
 /**
  * Los grupos de una fila («Size:required:false:1:1|Toppings:optional:true:0:5») con sus modificadores («Size>Small:0.00>Medium:2.00|…»): los
  * de su mismo nombre EXACTO (el negocio puede tener «Tamaño» y «tamaño»), no los de su mismo lugar. `sinPareja`: los que sólo están en una
- * de las dos columnas; `repetidos`: los que están dos veces en alguna; `vacios`: los que no traen ningún modificador.
+ * de las dos columnas; `repetidos`: los que están dos veces en alguna; `vacios`: los que no traen ningún modificador. `seRepite`: el grupo
+ * termina en «:repeat», la misma opción se puede elegir varias veces (hz:e8fc64b1:D9).
  */
 function gruposDeLaFila(row: AdvancedCSVRow) {
   const grupos = (lista(row.modifier_groups) ?? []).map(grupo => {
     // Los cuatro datos van al final: el nombre también puede traer dos puntos.
     const reglas = grupo.split(':')
+    const seRepite = reglas.length > 1 && reglas[reglas.length - 1].trim() === 'repeat'
+    if (seRepite) reglas.pop()
     const nombre = delArchivo(
       reglas
         .splice(0, Math.max(1, reglas.length - 4))
         .join(':')
         .trim(),
     )
-    return { nombre, reglas }
+    return { nombre, reglas, seRepite }
   })
   const bloques = (lista(row.modifiers) ?? []).map(bloque => ({
     nombre: delArchivo(bloque.split('>')[0].trim()),
@@ -570,13 +586,18 @@ function gruposDeLaFila(row: AdvancedCSVRow) {
 }
 
 const gruposParaEnviar = (row: AdvancedCSVRow): ParsedModifierGroup[] =>
-  gruposDeLaFila(row).grupos.map(({ nombre, reglas: [required, allowMultiple, min, max], modificadores }) => ({
+  gruposDeLaFila(row).grupos.map(({ nombre, reglas: [required, allowMultiple, min, max], seRepite, modificadores }) => ({
     name: nombre,
     required: required === 'required',
     allowMultiple: allowMultiple === 'true',
     minSelections: parseInt(min) || 0,
     maxSelections: max ? parseInt(max) : null,
-    modifiers: modificadores.map(m => ({ name: m.nombre, price: dineroDeLaCelda(m.precio) ?? 0 })),
+    ...(seRepite ? { allowRepeat: true as const } : {}),
+    modifiers: modificadores.map(m => ({
+      name: m.nombre,
+      price: dineroDeLaCelda(m.precio) ?? 0,
+      ...(seRepite ? { maxQuantity: m.tope } : {}),
+    })),
   }))
 
 /**
@@ -750,17 +771,21 @@ export async function exportCurrentMenu(
           .map((pmg: any) => modifierGroups.find(mg => mg.id === pmg.groupId))
           .map((g: any) => g && { ...g, modifiers: g.modifiers.filter((mod: any) => mod.active !== false) })
           .filter((g: any) => g?.modifiers.length)
-        // Format: "Size:required:false:1:1|Toppings:optional:true:0:5"
+        // Format: "Size:required:false:1:1|Toppings:optional:true:0:5"; «:repeat» al final si la misma opción se puede repetir
         const modifierGroupsStr = grupos
           .map(
             (g: any) =>
-              `${enElArchivo(g.name)}:${g.required ? 'required' : 'optional'}:${g.allowMultiple}:${g.minSelections}:${g.maxSelections || ''}`,
+              `${enElArchivo(g.name)}:${g.required ? 'required' : 'optional'}:${g.allowMultiple}:${g.minSelections}:${g.maxSelections ?? ''}${g.allowRepeat ? ':repeat' : ''}`,
           )
           .join('|')
-        // Format: "Size>Small:0.00>Medium:2.00|Toppings>Cheese:1.50>Bacon:2.00"
+        // Format: "Size>Small:0.00>Medium:2.00|Toppings>Cheese:1.50>Bacon:2.00"; «:x2» tras el precio si se repite hasta 2 veces
+        const topeDe = (g: any, mod: any) => (g.allowRepeat && mod.maxQuantity ? `:x${mod.maxQuantity}` : '')
         const modifiersStr = grupos
           .map((g: any) =>
-            [enElArchivo(g.name), ...g.modifiers.map((mod: any) => `${enElArchivo(mod.name)}:${Number(mod.price).toFixed(2)}`)].join('>'),
+            [
+              enElArchivo(g.name),
+              ...g.modifiers.map((mod: any) => `${enElArchivo(mod.name)}:${Number(mod.price).toFixed(2)}${topeDe(g, mod)}`),
+            ].join('>'),
           )
           .join('|')
 

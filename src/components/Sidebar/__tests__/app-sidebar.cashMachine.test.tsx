@@ -30,7 +30,8 @@ vi.mock('react-i18next', async () => {
 vi.mock('@/api', () => ({
   default: {
     get: (...a: unknown[]) => {
-      m.calls.push(a)
+      // El menú también pregunta por Encargos; aquí sólo cuentan las de la máquina.
+      if (String(a[0]).includes('/cash-machine/')) m.calls.push(a)
       return m.get(...a)
     },
   },

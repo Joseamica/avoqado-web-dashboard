@@ -194,7 +194,9 @@ export default function Products() {
   const [expandidas, setExpandidas] = useState<Set<string>>(() => new Set())
 
   // Agrupar productos que ya existen: modo «elegir» (casillas + barra) → diálogo con vista previa → la familia nueva se abre.
-  const puedeAgrupar = useAccess().can('menu:update')
+  const { can } = useAccess()
+  const puedeEditar = can('menu:update')
+  const puedeBorrar = can('menu:delete')
   const [modoAgrupar, setModoAgrupar] = useState(false)
   const [elegidos, setElegidos] = useState<Map<string, Product>>(() => new Map())
   const [agrupando, setAgrupando] = useState<EstadoAgrupar | null>(null)
@@ -223,7 +225,7 @@ export default function Products() {
 
   const entradasDeVariantes = useMemo(
     () => [
-      ...(puedeAgrupar
+      ...(puedeEditar
         ? [
             { key: 'agrupar', label: tV('agrupar.elegir'), onSelect: () => setModoAgrupar(true), requierePlan: true },
             { key: 'fuentes', label: tV('fuentes.titulo'), onSelect: () => setFuentesAbiertas(true), requierePlan: true },
@@ -235,7 +237,7 @@ export default function Products() {
         onSelect: () => navigate(`${fullBasePath}/menumaker/product-options`),
       },
     ],
-    [tV, navigate, fullBasePath, puedeAgrupar],
+    [tV, navigate, fullBasePath, puedeEditar],
   )
 
   // Interactive onboarding tours
@@ -869,6 +871,7 @@ export default function Products() {
           <div className="flex items-center gap-2" onClick={e => e.stopPropagation()}>
             <Switch
               checked={isActive}
+              disabled={!puedeEditar}
               onCheckedChange={checked => {
                 cambiarActivo({ productId: product.id, status: checked })
               }}
@@ -924,6 +927,8 @@ export default function Products() {
             </PermissionGate>
           )
         }
+
+        if (!puedeEditar && !puedeBorrar) return null // a quien sólo ve le salía un menú vacío
 
         return (
           <DropdownMenu modal={false}>
@@ -998,7 +1003,7 @@ export default function Products() {
         )
       },
     },
-  ], [hasChatbot, t, tCommon, tV, imageErrors, cambiarActivo, fullBasePath, abrirProducto])
+  ], [hasChatbot, t, tCommon, tV, imageErrors, cambiarActivo, fullBasePath, abrirProducto, puedeEditar, puedeBorrar])
 
   const variantesDesplegadas = useCallback(
     (fila: FilaProducto) => {
@@ -1007,7 +1012,7 @@ export default function Products() {
       return (
         <FamilyVariantRows
           familia={familia}
-          onToggleActive={(variante, activa) => cambiarActivo({ productId: variante.id, status: activa })}
+          onToggleActive={puedeEditar ? (variante, activa) => cambiarActivo({ productId: variante.id, status: activa }) : undefined}
           onVerExistencias={variante => {
             setSelectedProduct(variante)
             setIsInventoryModalOpen(true)
@@ -1016,7 +1021,7 @@ export default function Products() {
         />
       )
     },
-    [estaDesplegada, cambiarActivo],
+    [estaDesplegada, cambiarActivo, puedeEditar],
   )
 
   // ✅ STRIPE-STYLE: Column options for ColumnCustomizer

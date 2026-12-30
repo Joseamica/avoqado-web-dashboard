@@ -10,12 +10,13 @@ const action = 'CASH_DRAWER_OPENED_NO_SALE'
 // hz:e255fb63:D1 (Codex r2 #3 y #4): la bitácora no afirma que el cajón se abrió ni que lo hizo «el sistema».
 describe('bitácora: «Abrir cajón» sin una venta', () => {
   it('de alguien cuya ficha se eliminó dice eso, no «Sistema»; lo demás sin ficha sigue siendo el sistema', () => {
-    expect(quienLoHizo({ action, staff: null, data: { staffName: 'Alguien que ya no está en el equipo' } })).toBe(
+    const t = (llave: string) => llave
+    expect(quienLoHizo({ action, staff: null, data: { staffName: 'Alguien que ya no está en el equipo' } }, t)).toBe(
       'Alguien que ya no está en el equipo',
     )
-    expect(quienLoHizo({ action, staff: { firstName: 'Ana', lastName: 'Ruiz' }, data: {} })).toBe('Ana Ruiz')
-    expect(quienLoHizo({ action, staff: null, data: null })).toBeNull()
-    expect(quienLoHizo({ action: 'STAFF_REMOVED', staff: null, data: { staffName: 'Beto' } })).toBeNull()
+    expect(quienLoHizo({ action, staff: { firstName: 'Ana', lastName: 'Ruiz' }, data: {} }, t)).toBe('Ana Ruiz')
+    expect(quienLoHizo({ action, staff: null, data: null }, t)).toBeNull()
+    expect(quienLoHizo({ action: 'STAFF_REMOVED', staff: null, data: { staffName: 'Beto' } }, t)).toBeNull()
   })
 
   it.each([

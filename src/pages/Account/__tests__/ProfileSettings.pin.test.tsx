@@ -137,6 +137,34 @@ describe('Mi perfil: PIN', () => {
     expect(tel.value).toBe('5511111111')
   })
 
+  // hz:e255fb63:D1 (Codex r3): con red lenta la pantalla se abre con la sesión de antes; al llegar la nueva, lo que no se tocó no se manda.
+  it.each([
+    ['phone', '5522222222', 'pin'],
+    ['pin', '5555', 'phone'],
+  ])('🔴 abierta con datos viejos, cambiar sólo «%s» manda «%s» y no lo demás', async (campo, nuevo, ajeno) => {
+    sesion.sucursal = { pin: '' }
+    const cliente = new QueryClient()
+    const pantalla = () => (
+      <QueryClientProvider client={cliente}>
+        <MemoryRouter>
+          <ProfileSettings />
+        </MemoryRouter>
+      </QueryClientProvider>
+    )
+    const { rerender } = render(pantalla())
+    sesion.sucursal = { pin: '7306' }
+    rerender(pantalla())
+    const casilla = (n: string) => document.querySelector<HTMLInputElement>(`input[name="${n}"]`)!
+    await waitFor(() => expect(casilla('pin').value).toBe('7306'))
+    await userEvent.clear(casilla(campo))
+    await userEvent.type(casilla(campo), nuevo)
+    await userEvent.click(screen.getByRole('button', { name: 'common:save' }))
+    await waitFor(() => expect(patch).toHaveBeenCalledTimes(1))
+    expect(patch.mock.calls[0][1][campo]).toBe(nuevo)
+    expect(ajeno in patch.mock.calls[0][1]).toBe(false)
+    sesion.sucursal = {}
+  })
+
   it('si el PIN se guardó pero la respuesta se perdió, borrarlo después sí lo manda', async () => {
     sesion.sucursal = { pin: '' }
     patch.mockImplementationOnce(async (_url: string, cuerpo: any) => {
