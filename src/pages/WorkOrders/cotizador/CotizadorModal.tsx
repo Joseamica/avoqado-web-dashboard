@@ -422,7 +422,7 @@ function Formulario({ venueId, ficha, ajustes, onClose, onGuardada }: Omit<Props
             <p className="text-sm text-muted-foreground">{t('quote.approveHint')}</p>
           </fieldset>
 
-          <div className="sticky bottom-0 z-10 border-t border-border bg-card">
+          <div className="sticky bottom-0 z-10 border-t border-border bg-card" data-pie-pegado>
             <div className="mx-auto flex w-full max-w-4xl flex-col gap-3 p-4 md:px-6">
               {!veCostos && pieces.some(p => p.costs.length) && <p className="text-sm font-medium">{t('quote.costs.revoked')}</p>}
               {intentado && loQueFrena(intentado).length > 0 && (

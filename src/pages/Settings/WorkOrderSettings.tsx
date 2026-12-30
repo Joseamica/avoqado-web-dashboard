@@ -377,6 +377,7 @@ function Formulario({ venueId, sucursal, ajustes, query }: { venueId: string; su
       <div
         className="sticky bottom-0 z-10 -mx-4 -mb-4 flex flex-col gap-3 border-t border-input bg-background px-4 py-3 md:-mx-6 md:-mb-6 md:px-6"
         data-tour="work-orders-settings-bar"
+        data-pie-pegado
       >
         {fallo !== null && !conflicto && (
           <Alert variant="destructive">

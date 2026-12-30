@@ -726,6 +726,11 @@ describe('Cotizador · abrir', () => {
     expect(enPieza().getByLabelText('¿Qué es?')).toHaveValue('Mesa')
   })
 
+  it('su pie lleva la marca que manda los avisos arriba: abajo tapaban «Guardar y mandar»', async () => {
+    await abrir()
+    expect(boton('Guardar y mandar').closest('[data-pie-pegado]')).toHaveClass('sticky', 'bottom-0')
+  })
+
   it('mientras se da de alta un cliente no se guarda con otro, y dice qué espera', async () => {
     await abrir()
     await llenar()

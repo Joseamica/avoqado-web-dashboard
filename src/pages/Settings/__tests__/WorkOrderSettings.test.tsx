@@ -239,6 +239,11 @@ describe('Configuración › Encargos', () => {
     await waitFor(() => expect(boton('Guardar')).toBeDisabled())
   })
 
+  it('su pie lleva la marca que manda los avisos arriba: abajo tapaban «Guardar»', async () => {
+    await abrir()
+    expect(boton('Guardar').closest('[data-pie-pegado]')).toHaveClass('sticky', 'bottom-0')
+  })
+
   it('conserva lo que no se tocó (también las claves del SAT que este negocio no ve) y manda cada etapa con su id, en orden', async () => {
     await abrir()
     escribir('Anticipo (%)', '33.5')
