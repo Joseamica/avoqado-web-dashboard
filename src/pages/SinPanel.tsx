@@ -2,10 +2,11 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { Loader2, LogOut, MonitorSmartphone } from 'lucide-react'
+import { Loader2, LogOut, MonitorSmartphone, User } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/context/AuthContext'
 import { useToast } from '@/hooks/use-toast'
+import { EditarMisDatos } from '@/pages/Account/components/EditarMisDatos'
 import * as authService from '@/services/auth.service'
 import type { SessionVenue } from '@/types'
 
@@ -17,6 +18,7 @@ export function SinPanel({ venue }: { venue: SessionVenue }) {
   const queryClient = useQueryClient()
   const { toast } = useToast()
   const [preguntando, setPreguntando] = useState(false)
+  const [misDatos, setMisDatos] = useState(false)
 
   const preguntarOtraVez = async () => {
     setPreguntando(true)
@@ -51,12 +53,21 @@ export function SinPanel({ venue }: { venue: SessionVenue }) {
             {preguntando && <Loader2 className="animate-spin" />}
             {t('routeProtection.sinPanel.yaMeLoActivaron')}
           </Button>
+          <Button variant="outline" onClick={() => setMisDatos(v => !v)} aria-expanded={misDatos}>
+            <User />
+            {t('routeProtection.sinPanel.misDatos')}
+          </Button>
           <Button variant="ghost" onClick={() => logout()}>
             <LogOut />
             {t('routeProtection.logout')}
           </Button>
         </div>
       </div>
+      {misDatos && (
+        <div className="mt-6 w-full max-w-md text-left">
+          <EditarMisDatos venueId={venue.id} />
+        </div>
+      )}
     </main>
   )
 }

@@ -22,6 +22,9 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (k: string, o?: { venue?: string }) => k.split('.').pop() + (o?.venue ? ` ${o.venue}` : '') }),
 }))
 
+const patch = vi.hoisted(() => vi.fn())
+vi.mock('@/api', () => ({ default: { patch } }))
+
 import { separarSinPanel } from '@/lib/sinPanel'
 import { ProtectedRoute } from '../ProtectedRoute'
 
@@ -66,6 +69,17 @@ describe('ProtectedRoute — sin panel', () => {
   it.each([[[LAGO]], [[{ ...LAGO, panel: true }]]])('sin el campo (SERVIDOR anterior) o con panel: entra como siempre', venues => {
     abrir('/venues/lago/orders', venues)
     expect(screen.getByText('EL PANEL')).toBeTruthy()
+  })
+
+  it('«Mis datos y mi PIN»: cambia lo suyo aunque no entre al panel', async () => {
+    patch.mockResolvedValue({ data: {} })
+    abrir('/venues/centro/orders', [{ ...CENTRO, pin: '4821' }])
+    await userEvent.click(screen.getByText('misDatos'))
+    const pin = screen.getByDisplayValue('4821')
+    await userEvent.clear(pin)
+    await userEvent.type(pin, '7306')
+    await userEvent.click(screen.getByText('common:save'))
+    await waitFor(() => expect(patch).toHaveBeenCalledWith('/api/v1/dashboard/c/account', expect.objectContaining({ pin: '7306' })))
   })
 
   it('«Ya me lo activaron» pregunta de nuevo: dice que todavía no, y avisa si no hubo respuesta', async () => {

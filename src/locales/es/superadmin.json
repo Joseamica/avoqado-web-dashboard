@@ -892,7 +892,8 @@
     "sinPanel": {
       "titulo": "Tu cuenta está activa",
       "caja": "En {{venue}} trabajas desde los aparatos del negocio, como la caja o la terminal. El panel de la computadora no está activado para ti.",
-      "pide": "Si lo necesitas, o si te falta tu PIN, pídeselo a tu administrador. El panel se activa en Roles y permisos.",
+      "pide": "Si lo necesitas, pídele a tu administrador que te lo active en Roles y permisos.",
+      "misDatos": "Mis datos y mi PIN",
       "irA": "Ir a {{venue}}",
       "yaMeLoActivaron": "Ya me lo activaron",
       "todaviaNo": "Todavía no está activado para ti.",
