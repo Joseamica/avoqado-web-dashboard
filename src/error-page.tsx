@@ -25,11 +25,11 @@ export default function ErrorPage() {
   }
 
   // Chunk-load errors (stale deploy) — try one forced reload at mount (at most
-  // twice per published version, see lazyWithRetry). This rescues cases where a lazy import
-  // slipped through without `lazyWithRetry`; after that the page stays.
+  // once per 30 s, see lazyWithRetry). This rescues cases where a lazy import
+  // slipped through without `lazyWithRetry`; within the window the page stays.
   const isChunkError = !is404 && isChunkLoadError(error)
   useEffect(() => {
-    if (isChunkError) void reloadForChunkError()
+    if (isChunkError) reloadForChunkError()
   }, [isChunkError])
 
   // 404 - Page Not Found

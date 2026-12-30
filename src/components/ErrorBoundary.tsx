@@ -37,7 +37,7 @@ class ErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
     // Auto-reload on chunk load failures (happens after deploys when old chunks are gone)
-    if (isChunkLoadError(error)) void reloadForChunkError()
+    if (isChunkLoadError(error) && reloadForChunkError()) return
 
     // Log error to console in development only
     // In production, you could send this to an error tracking service like Sentry

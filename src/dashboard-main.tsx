@@ -36,7 +36,7 @@ initPostHog()
 // Vite emits this event when a dynamic import's preloaded dependency fails to load
 // Si lo que falló son los textos de otro idioma, no: recargar borraría lo que la persona llevaba escrito.
 window.addEventListener('vite:preloadError', () => {
-  if (!bajandoTextos()) void reloadForChunkError()
+  if (!bajandoTextos()) reloadForChunkError()
 })
 
 const queryClient = crearQueryClient()

@@ -9,20 +9,18 @@ import React, { ComponentType } from 'react'
  *
  * This wrapper:
  * 1. Attempts to load the chunk
- * 2. If it fails, forces a page reload — at most RELOADS_PER_VERSION towards the same published version;
- *    after that the error page offers «Reintentar»
+ * 2. If it fails, forces a page reload — at most once per RELOAD_WINDOW_MS
  * 3. The reload fetches the new HTML with updated chunk references
  *
  * Used by: Stripe, Vercel, and most production SPAs
  */
 
 const RELOAD_KEY = 'chunk-reload-attempted'
-// 🔴 El límite es por VERSIÓN publicada, no por tiempo ni por una bandera que se borra al cargar bien cualquier pieza:
-// - con la bandera, el menú cargaba bien, la borraba y Pagos volvía a fallar: recarga sin fin (dashboardv2, 8-oct-2026);
-// - con cualquier ventana de tiempo, una descarga que tarda más que la ventana en fallar también recarga sin fin, y una
-//   versión nueva publicada dentro de la ventana se queda sin recargar (hz:18da2479:D1).
-const RELOADS_PER_VERSION = 2
-const VERSION_WAIT_MS = 5_000
+// 🔴 La recarga se limita por TIEMPO, no por una bandera que se borra al cargar bien
+// cualquier pieza: con esa bandera, un error que se repite al recargar (dashboardv2,
+// 8-oct-2026) recargaba la página sin fin — el menú cargaba bien, borraba la bandera y
+// Pagos volvía a fallar. Un deploy real tarda minutos, así que 30 s no lo estorba.
+const RELOAD_WINDOW_MS = 30_000
 
 /** Error de «falta una pieza del build». Acepta un Error o el error de ruta de React Router. */
 export function isChunkLoadError(err: unknown): boolean {
@@ -44,30 +42,17 @@ export function isChunkLoadError(err: unknown): boolean {
   )
 }
 
-/** El archivo de entrada del build: su nombre cambia en cada versión publicada. */
-const ENTRY = 'script[type="module"][src]'
-const entryOf = (doc: Document) => doc.querySelector(ENTRY)?.getAttribute('src') || 'sin-version'
-
-/** La versión a la que llevaría una recarga. Si no se puede preguntar, la de esta página. */
-async function publishedVersion(): Promise<string> {
-  try {
-    const response = await fetch('/', { cache: 'no-store', signal: AbortSignal.timeout(VERSION_WAIT_MS) })
-    // Una página que no es la nuestra (el WiFi que pide aceptar condiciones) no trae `#root`.
-    const html = new DOMParser().parseFromString(await response.text(), 'text/html')
-    if (response.ok && html.getElementById('root')) return entryOf(html)
-  } catch {
-    // sin respuesta: cuenta como la misma versión
-  }
-  return entryOf(document)
-}
-
-async function tryReload(reload: () => void): Promise<boolean> {
+/**
+ * Recarga la página si no se recargó por esta razón en los últimos 30 s.
+ * Devuelve true si recargó. Sin sessionStorage no recarga: no habría con qué frenar un bucle. Sin red tampoco: recargar cambiaría la
+ * página abierta, con lo que la persona llevaba escrito, por la de «sin internet» del navegador.
+ */
+export function reloadForChunkError(reload: () => void = () => window.location.reload(), now = Date.now()): boolean {
   if (!navigator.onLine) return false
-  const version = await publishedVersion()
   try {
-    const previous = (sessionStorage.getItem(RELOAD_KEY) ?? '').split(',').filter(Boolean)
-    if (previous.filter(at => at === version).length >= RELOADS_PER_VERSION) return false
-    sessionStorage.setItem(RELOAD_KEY, [...previous, version].join(','))
+    const last = Number(sessionStorage.getItem(RELOAD_KEY)) || 0
+    if (now - last >= 0 && now - last < RELOAD_WINDOW_MS) return false
+    sessionStorage.setItem(RELOAD_KEY, String(now))
   } catch {
     return false
   }
@@ -75,24 +60,7 @@ async function tryReload(reload: () => void): Promise<boolean> {
   return true
 }
 
-let current: Promise<boolean> | undefined
-
-/**
- * Recarga la página, dos veces como mucho hacia la misma versión publicada. Contesta `true` si recargó.
- * Una misma falla avisa por varios lados (`vite:preloadError`, `lazyWithRetry`, la pantalla de error): todos esperan la misma respuesta.
- * Sin sessionStorage no recarga: no habría con qué frenar un bucle. Sin red tampoco: recargar cambiaría la página abierta, con lo que
- * la persona llevaba escrito, por la de «sin internet» del navegador.
- */
-export function reloadForChunkError(reload: () => void = () => window.location.reload()): Promise<boolean> {
-  current ??= tryReload(reload).then(reloaded => {
-    // Si la persona contesta «Quedarme» al aviso del navegador, la página sigue viva: la siguiente falla se vuelve a atender.
-    setTimeout(() => (current = undefined), reloaded ? 10_000 : 0)
-    return reloaded
-  })
-  return current
-}
-
-/** El botón «Reintentar» lo pide el usuario: borra la cuenta para que las recargas vuelvan a empezar. */
+/** El botón «Reintentar» lo pide el usuario: abre la ventana para que la recarga sí ocurra. */
 export function clearChunkReloadGuard(): void {
   try {
     sessionStorage.removeItem(RELOAD_KEY)
@@ -108,11 +76,11 @@ export function lazyWithRetry<T extends ComponentType<unknown>>(
     try {
       return await componentImport()
     } catch (error) {
-      if (isChunkLoadError(error) && (await reloadForChunkError())) {
+      if (isChunkLoadError(error) && reloadForChunkError()) {
         // Return a promise that never resolves (page will reload)
         return new Promise(() => {})
       }
-      // Not a chunk error, or we already reloaded enough: let the error page show it
+      // Not a chunk error, or we already reloaded recently: let the error page show it
       throw error
     }
   })
