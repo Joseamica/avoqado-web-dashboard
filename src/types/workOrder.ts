@@ -1,6 +1,8 @@
 // Encargos: copia del contrato del SERVIDOR (`src/services/workOrders/tipos.ts`), con los mismos nombres. Importes en pesos como `number`; días
 // 'YYYY-MM-DD'; horas 'HH:mm'; instantes ISO.
 
+import type { ContactoOculto } from '@/components/ContactoOculto'
+
 export type EstadoDeEncargo = 'QUOTED' | 'ACCEPTED' | 'DELIVERED' | 'CANCELLED'
 export type TasaDeEncargo = 'IVA_16' | 'IVA_8' | 'IVA_0' | 'EXENTO'
 
@@ -134,7 +136,7 @@ export interface FichaVista {
   status: EstadoDeEncargo
   version: number
   createdAt: string
-  customer: { id: string; name: string; phone: string | null }
+  customer: { id: string; name: string; phone: string | null; contactoOculto?: ContactoOculto | null }
   seller: { id: string; name: string } | null
   ivaTratamiento: TasaDeEncargo
   promisedOn: string | null

@@ -117,7 +117,7 @@ export function escritoDe(ficha: FichaVista | null, ajustes: AjustesVista, hoy: 
   const borrador = ficha?.draft
   const sinAcordar = !ficha?.agreed
   return {
-    customer: ficha && { id: ficha.customer.id, firstName: ficha.customer.name, lastName: null, email: null, phone: ficha.customer.phone },
+    customer: ficha && { ...ficha.customer, firstName: ficha.customer.name, lastName: null, email: null },
     ivaTratamiento: cotizacion?.ivaTratamiento ?? ajustes.ivaTratamiento,
     pieces: cotizacion
       ? cotizacion.pieces.map(p => ({
@@ -366,9 +366,6 @@ export const loEscrito = (e: Escrito) =>
       p.photos.map(f => [f.photoId ?? f.id, f.visible]),
     ]),
   ])
-
-export const nombreDelCliente = (c: PaymentLinkCustomer | null) =>
-  [c?.firstName, c?.lastName].filter(Boolean).join(' ') || c?.email || c?.phone
 
 export const estaVacia = (p: PiezaEscrita) =>
   !p.title.trim() &&

@@ -5,6 +5,7 @@ import { Loader2, Plus } from 'lucide-react'
 import { DateTime } from 'luxon'
 import { BotonReintentar } from '@/components/AvisoDeCarga'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
+import { DatoOculto, useContacto } from '@/components/ContactoOculto'
 import { SelectorDeCliente } from '@/components/SelectorDeCliente'
 import {
   AlertDialog,
@@ -36,7 +37,6 @@ import {
   escritoDe,
   estaVacia,
   MAX,
-  nombreDelCliente,
   piezaNueva,
   revisar,
   type Escrito,
@@ -99,6 +99,7 @@ function Abierto(props: Omit<Props, 'open'>) {
 
 function Formulario({ venueId, ficha, ajustes, onClose, onGuardada }: Omit<Props, 'open'> & { ajustes: AjustesVista }) {
   const { t } = useTranslation(['workOrders', 'paymentLinks'])
+  const { nombre } = useContacto()
   const { venueTimezone } = useVenueDateTime()
   const hoy = DateTime.now().setZone(zonaValida(venueTimezone)).toISODate()!
   const [escrito, cambiar, ahora] = useAlDia<Escrito>(() => escritoDe(ficha, ajustes, hoy))
@@ -216,7 +217,7 @@ function Formulario({ venueId, ficha, ajustes, onClose, onGuardada }: Omit<Props
   const nombreDe = (i: number) => `${Nombre} ${i + 1}`
   const { customer, pieces } = escrito
   const clienteFijo = !!guardada || altaEnDuda
-  const suNombre = nombreDelCliente(customer)
+  const suNombre = customer && nombre(customer)
   const seccion = 'flex flex-col gap-5 rounded-2xl border border-input bg-card p-4 md:p-6'
   const boton = (despues: Despues, etiqueta: string, variant: 'default' | 'outline') => (
     <Button
@@ -252,6 +253,11 @@ function Formulario({ venueId, ficha, ajustes, onClose, onGuardada }: Omit<Props
                 <div>
                   <p className="font-medium">{suNombre}</p>
                   {customer?.phone && suNombre !== customer.phone && <p className="text-sm text-muted-foreground">{customer.phone}</p>}
+                  {customer?.contactoOculto?.telefono && (
+                    <div className="text-sm text-muted-foreground">
+                      <DatoOculto de={customer} dato="telefono" />
+                    </div>
+                  )}
                   {!guardada && <p className="mt-2 text-sm text-muted-foreground">{t('quote.customer.locked', { name: suNombre })}</p>}
                 </div>
               ) : (

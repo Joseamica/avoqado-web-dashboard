@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { onlineManager } from '@tanstack/react-query'
 import { ArrowLeft, Loader2, MoreHorizontal } from 'lucide-react'
 import { Actualizando, AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { DatoOculto } from '@/components/ContactoOculto'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -339,7 +340,13 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
               <Badge variant="secondary">{t(`detail.status.${estadoDe(ficha)}`)}</Badge>
             </div>
             <p className="break-words font-medium">{ficha.customer.name}</p>
-            <p className="break-words text-sm text-muted-foreground">
+            <div className="break-words text-sm text-muted-foreground">
+              {ficha.customer.contactoOculto?.telefono && (
+                <>
+                  <DatoOculto de={ficha.customer} dato="telefono" />
+                  {' · '}
+                </>
+              )}
               {[
                 ficha.customer.phone,
                 ficha.seller && t('detail.seller', { name: ficha.seller.name }),
@@ -347,7 +354,7 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
               ]
                 .filter(Boolean)
                 .join(' · ')}
-            </p>
+            </div>
           </div>
           {fuerte && (
             <div className="flex flex-wrap gap-2 md:shrink-0 md:justify-end">

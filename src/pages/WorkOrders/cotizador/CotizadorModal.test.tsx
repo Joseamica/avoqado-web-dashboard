@@ -1422,6 +1422,38 @@ describe('Cotizador · guardar, mandar y aprobar', () => {
     expect(srv.saveWorkOrderDraft).not.toHaveBeenCalled()
   })
 
+  describe('su puesto no puede ver el teléfono de los clientes (hz:e255fb63:D1)', () => {
+    const contactoOculto = { telefono: true, correo: true }
+
+    it('el de un encargo guardado dice «Teléfono oculto», y su nombre tapado nunca se manda', async () => {
+      const customer = { id: 'c1', name: 'Cliente', phone: null, contactoOculto: { telefono: true, correo: false } }
+      await abrir(encargo({ customer, draft: cotizacion(BORRADOR) }))
+      expect(screen.getByText('Teléfono oculto')).toBeInTheDocument()
+      escribir(precio(), '20000')
+      tocar('Guardar borrador')
+      await termino()
+      expect(Object.keys(edicion())).toEqual(['expectedVersion', 'draft'])
+      expect(JSON.stringify(edicion())).not.toContain('"Cliente"')
+    })
+
+    it('uno sin nombre se elige y se nombra igual, sin dejar el hueco en blanco', async () => {
+      const data = [{ ...CLIENTE, firstName: null, lastName: null, email: null, phone: null, contactoOculto }]
+      clientes.getCustomers.mockResolvedValue({ data, meta: { totalCount: 1, totalPages: 1 } })
+      await abrir()
+      const nadie = await screen.findByRole('button', { name: /^Cliente sin nombre/ })
+      expect(nadie).toHaveTextContent('Contacto oculto')
+      fireEvent.click(nadie)
+      escribir(enPieza().getByLabelText('¿Qué es?'), 'Mesa')
+      escribir(renglon().getByLabelText('Concepto'), 'Hechura')
+      escribir(precio(), '1000')
+      seLePierdeLaRespuestaA(srv.createWorkOrder)
+      tocar('Guardar borrador')
+      expect(await screen.findByText(/^Puede que ya se haya guardado a nombre de Cliente sin nombre\./)).toBeInTheDocument()
+      expect(screen.getByText('Teléfono oculto')).toBeInTheDocument()
+      expect(Object.keys(alta())).toEqual(['altaKey', 'customerId', 'draft'])
+    })
+  })
+
   it('si entró otra persona en este navegador tampoco se sabe: dice eso, y no «No se guardó» ni que toque otra vez', async () => {
     await abrir()
     await llenar()

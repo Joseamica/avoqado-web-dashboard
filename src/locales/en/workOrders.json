@@ -397,6 +397,7 @@
       "description": "WhatsApp opens with this message written. You send it.",
       "to": "It goes to {{phone}}.",
       "noPhone": "There's no phone number saved: you choose who to send it to in WhatsApp.",
+      "hiddenPhone": "You can't see their phone number: choose who to send it to in WhatsApp.",
       "incompletePhone": "The saved phone number isn't complete: you choose who to send it to in WhatsApp.",
       "whatsapp": "Open WhatsApp",
       "copy": "Copy link",

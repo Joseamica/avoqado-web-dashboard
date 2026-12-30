@@ -494,6 +494,18 @@ describe('Ficha · mandar', () => {
     expect(ventana.queryByText(/^Va al/)).toBeNull()
   })
 
+  it('si su puesto no puede ver el teléfono (hz:e255fb63:D1), dice eso y no que no hay', async () => {
+    const customer = { ...MANDADA.customer, phone: null, contactoOculto: { telefono: true, correo: false } }
+    await abrir({ ...MANDADA, customer })
+    expect(screen.getByText('Teléfono oculto')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: common.contactoOculto.telefonoAyuda })).toBeInTheDocument()
+    tocar('Mandar otra vez')
+    const ventana = await ventanaDeMandar()
+    expect(mensajeDe(ventana.getByRole('link', { name: 'Abrir WhatsApp' })).pathname).toBe('/')
+    expect(ventana.getByText('No puedes ver su teléfono: en WhatsApp eliges a quién mandárselo.')).toBeInTheDocument()
+    expect(ventana.queryByText(/No tiene teléfono/)).toBeNull()
+  })
+
   it('«Copiar liga» copia sólo la liga y lo dice', async () => {
     await abrir(MANDADA)
     tocar('Mandar otra vez')

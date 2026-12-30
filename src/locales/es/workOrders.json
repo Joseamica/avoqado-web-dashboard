@@ -397,6 +397,7 @@
       "description": "Se abre WhatsApp con este mensaje escrito. Tú lo mandas.",
       "to": "Va al {{phone}}.",
       "noPhone": "No tiene teléfono guardado: en WhatsApp eliges a quién mandárselo.",
+      "hiddenPhone": "No puedes ver su teléfono: en WhatsApp eliges a quién mandárselo.",
       "incompletePhone": "El teléfono guardado no está completo: en WhatsApp eliges a quién mandárselo.",
       "whatsapp": "Abrir WhatsApp",
       "copy": "Copiar liga",

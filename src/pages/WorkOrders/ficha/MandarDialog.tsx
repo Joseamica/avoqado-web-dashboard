@@ -35,6 +35,7 @@ export function MandarDialog({ ficha: { customer, folio, link }, mensaje, abiert
   const texto = t(`detail.share.message.${mensaje}`, { name: customer.name, folio, link })
   const telefono = customer.phone?.trim()
   const destino = telefono ? numeroDe(telefono) : null
+  const sinDestino = customer.contactoOculto?.telefono ? 'hiddenPhone' : telefono ? 'incompletePhone' : 'noPhone'
   const copiar = async () => {
     try {
       await navigator.clipboard.writeText(link)
@@ -52,7 +53,7 @@ export function MandarDialog({ ficha: { customer, folio, link }, mensaje, abiert
         </DialogHeader>
         <p className="break-words rounded-lg border border-input bg-muted/50 p-3 text-sm">{texto}</p>
         <p className="text-sm text-muted-foreground">
-          {destino ? t('detail.share.to', { phone: destino.dicho }) : t(`detail.share.${telefono ? 'incompletePhone' : 'noPhone'}`)}
+          {destino ? t('detail.share.to', { phone: destino.dicho }) : t(`detail.share.${sinDestino}`)}
         </p>
         {copiada === false && (
           <div className="flex flex-col gap-1.5">

@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
+import { useContacto } from '@/components/ContactoOculto'
 import { toast } from '@/hooks/use-toast'
 import { useWorkOrderAction, workOrderKeys } from '@/hooks/use-work-orders'
 import { conTope, marcarViejas } from '@/lib/lecturaVieja'
@@ -21,7 +22,7 @@ import {
 } from '@/services/workOrder.service'
 import type { FichaVista } from '@/types/workOrder'
 import { pasoDe } from '../acciones'
-import { esLoMismo, loEscrito, nombreDelCliente, revisar, uuid, type Contexto, type Escrito, type FotoEscrita } from './borrador'
+import { esLoMismo, loEscrito, revisar, uuid, type Contexto, type Escrito, type FotoEscrita } from './borrador'
 
 /** Lo que sigue a guardar. */
 export type Despues = 'nada' | 'mandar' | 'aprobar'
@@ -76,6 +77,7 @@ export function useGuardado({
   puede: (despues: Despues) => boolean
 }) {
   const { t } = useTranslation('workOrders')
+  const { nombre } = useContacto()
   const accion = useWorkOrderAction(venueId)
   const qc = useQueryClient()
 
@@ -282,7 +284,7 @@ export function useGuardado({
   /** Ya no hay pantalla donde decirlo: un aviso flotante que se entienda desde cualquier lado. */
   const avisarDeLejos = (fase: Fase | 'borrarFoto', e: unknown, enDuda: boolean, motivo?: string) => {
     const folio = laGuardada.current?.folio
-    const suNombre = nombreDelCliente(ahora.current.customer)
+    const suNombre = nombre(ahora.current.customer!)
     const name = folio ? `${suNombre} (${folio})` : suNombre
     const duration = 10_000 // llega cuando ya está en otra cosa
     if (fase === 'hecho')
