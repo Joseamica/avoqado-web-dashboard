@@ -1710,6 +1710,30 @@ describe('ProductWizardDialog: ver sin permiso, nombre en blanco y cerrar con ca
       expect(screen.getByLabelText(/^wizard\.step3\.costPerUnit/)).toHaveValue(null)
     })
 
+    it('🔴 quitar un grupo de extras y volver a elegirlo no cuenta, aunque otra persona lo haya renombrado (Codex r5)', async () => {
+      menu.getModifierGroups.mockResolvedValue([{ id: 'm1', name: 'Empaque nuevo', modifiers: [] }])
+      await abrir()
+      const grupo = (await screen.findByText('Empaque de regalo')).closest('.items-start') as HTMLElement
+      await userEvent.click(within(grupo).getAllByRole('button').at(-1)!)
+      await waitFor(() => expect(screen.queryByText('Empaque de regalo')).not.toBeInTheDocument())
+      await userEvent.click(screen.getByPlaceholderText('wizard.step1.selectModifierGroups'))
+      await userEvent.click(await screen.findByRole('option', { name: 'Empaque nuevo' }))
+      await cancelar()
+      expect(pregunta()).not.toBeInTheDocument()
+      expect(cierra).toHaveBeenCalledWith(false)
+    })
+
+    it('🔴 pasar por una descripción importada de Windows (saltos CRLF) sin escribir nada tampoco (Codex r5)', async () => {
+      await abrir(undefined, { description: 'Tueste medio\r\nDe Chiapas' })
+      const campo = document.querySelector('textarea[name="description"]') as HTMLTextAreaElement
+      fireEvent.focus(campo)
+      fireEvent.blur(campo) // el navegador guarda el texto con saltos LF
+      expect(campo.value).toBe('Tueste medio\nDe Chiapas')
+      await cancelar()
+      expect(pregunta()).not.toBeInTheDocument()
+      expect(cierra).toHaveBeenCalledWith(false)
+    })
+
     it('🔴 cambiar las notas de la receta pregunta', async () => {
       conReceta()
       await abrir(receta)

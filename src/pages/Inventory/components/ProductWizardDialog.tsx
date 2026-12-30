@@ -235,6 +235,8 @@ const conDatos = (campos: object | null) =>
     Object.entries(campos ?? {})
       .filter(([, valor]) => valor !== undefined && valor !== null && valor !== '' && !Number.isNaN(valor))
       .sort(([a], [b]) => (a < b ? -1 : 1)),
+    // Ni el nombre de un grupo de extras (otra persona lo pudo renombrar; cuenta cuál es) ni los saltos de Windows, que el campo cambia solo.
+    (llave, valor) => (llave === 'label' ? undefined : typeof valor === 'string' ? valor.replace(/\r\n/g, '\n') : valor),
   )
 
 // Lo que se guarda al editar: el producto y, si se tocó, sus existencias o su receta.
