@@ -445,6 +445,9 @@ describe('«¿Dónde se pone solo?» al editar (asistente)', () => {
       expect(caja()).toBeEnabled()
       expect(caja()).toBeChecked()
       expect(screen.queryByText(/Se apagó sola/)).toBeNull()
+      // Esta lista no conoce la regla, así que tampoco sabe qué cajas la ponen: «Listo en tus 2 cajas» sería falso.
+      expect(svc.getDiscountPosDevices).not.toHaveBeenCalled()
+      expect(screen.queryByText(/Listo en tus/)).toBeNull()
       expect(await guardarEdicion()).toEqual({ name: 'Miércoles' })
     })
 
@@ -452,6 +455,12 @@ describe('«¿Dónde se pone solo?» al editar (asistente)', () => {
       await editar({ autoApplyInPos: true, type: 'FIXED_AMOUNT', value: 10 }, { enDatos: () => escribir('value', '15') })
       expect(caja()).toBeChecked()
       expect(await guardarEdicion()).toEqual({ value: 15, type: 'FIXED_AMOUNT' }) // el monto viaja con su tipo
+    })
+
+    it('si lo cambian a uno que su lista sí conoce, vuelve a decir qué cajas lo hacen', async () => {
+      await editar({ autoApplyInPos: true, scope: 'ORDER' }, { enAlcance: () => elegir('ITEM') })
+      expect(caja()).toBeChecked()
+      expect(await screen.findByText('Listo en tus 2 cajas.')).toBeInTheDocument()
     })
 
     it('si el cambio de verdad no se puede, lo dice el SERVIDOR junto a la casilla y se puede quitar ahí mismo', async () => {

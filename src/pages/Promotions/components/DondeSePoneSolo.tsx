@@ -118,7 +118,7 @@ export function DondeSePoneSolo({ form, otrosPasos, guardado }: DondeSePoneSoloP
           ),
           impide,
           // La región ya está antes de que llegue la respuesta: así el lector de pantalla la anuncia.
-          <div aria-live="polite">{valores.autoApplyInPos === true && !impide && <CajasQueYaLoHacen />}</div>,
+          <div aria-live="polite">{valores.autoApplyInPos === true && !impideLaCaja(motivo) && <CajasQueYaLoHacen />}</div>,
         )}
       {casilla('isAutomatic', t('discounts.form.hints.automatic'))}
     </div>
