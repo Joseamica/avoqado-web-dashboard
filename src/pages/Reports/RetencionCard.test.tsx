@@ -19,7 +19,7 @@ vi.mock('@/services/fiscal/salesRetention.service', async original => ({
 }))
 
 const campo = (n: 'isr' | 'iva' | 'note') => screen.getByLabelText(`isr.retencion.${n}Label`) as HTMLInputElement
-const escribe = (n: 'isr' | 'iva' | 'note', value: string) => fireEvent.change(campo(n), { target: { value } })
+const escribe = (n: 'isr' | 'iva' | 'note', value: string) => fireEvent.input(campo(n), { target: { value } })
 const guarda = async () => {
   await waitFor(() => expect(screen.getByRole('button', { name: 'isr.retencion.save' })).toBeEnabled())
   await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'isr.retencion.save' })))

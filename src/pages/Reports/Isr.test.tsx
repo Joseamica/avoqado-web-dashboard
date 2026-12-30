@@ -289,7 +289,7 @@ describe('Isr · sociedad en régimen general (D18b)', () => {
     conRespuesta({ isError: false, error: null, data: SOCIEDAD })
     const vista = pantalla()
     aGeneral()
-    fireEvent.change(screen.getByLabelText('isr.coeficiente.coefLabel'), { target: { value: '0.15' } })
+    fireEvent.input(screen.getByLabelText('isr.coeficiente.coefLabel'), { target: { value: '0.15' } })
     estado.coef = { ...COEF_VACIO, period: '2026-07', coeficiente: 0.1, desde: '2026-01', ptuPagadaCents: 800_000 }
     redibujar(vista)
     expect((screen.getByLabelText('isr.coeficiente.ptuLabel') as HTMLInputElement).value).toBe('8000')
@@ -314,7 +314,7 @@ describe('Isr · sociedad en régimen general (D18b)', () => {
     conRespuesta({ isError: false, error: null, data: SOCIEDAD })
     pantalla()
     aGeneral()
-    fireEvent.change(screen.getByLabelText('isr.coeficiente.coefLabel'), { target: { value: '0.15' } })
+    fireEvent.input(screen.getByLabelText('isr.coeficiente.coefLabel'), { target: { value: '0.15' } })
     guardar()
     guardar() // el segundo clic llega antes de que el botón se apague
     expect(estado.guardados).toHaveLength(1)
@@ -328,7 +328,7 @@ describe('Isr · sociedad en régimen general (D18b)', () => {
     conRespuesta({ isError: false, error: null, data: SOCIEDAD })
     pantalla()
     aGeneral()
-    fireEvent.change(screen.getByLabelText('isr.coeficiente.coefLabel'), { target: { value: '0.2' } })
+    fireEvent.input(screen.getByLabelText('isr.coeficiente.coefLabel'), { target: { value: '0.2' } })
     fireEvent.click(screen.getByRole('button', { name: /isr\.coeficiente\.sav/ })) // «Guardar…» o «Guardando…»
     expect(estado.guardados).toHaveLength(0)
     expect(screen.getByRole('button', { name: 'isr.coeficiente.saving' })).toBeDisabled()
@@ -339,7 +339,7 @@ describe('Isr · sociedad en régimen general (D18b)', () => {
     conRespuesta({ isError: false, error: null, data: SOCIEDAD })
     pantalla()
     aGeneral()
-    fireEvent.change(screen.getByLabelText('isr.coeficiente.ptuLabel'), { target: { value: '-0.004' } })
+    fireEvent.input(screen.getByLabelText('isr.coeficiente.ptuLabel'), { target: { value: '-0.004' } })
     expect(screen.getByText('isr.coeficiente.ptuInvalida')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /isr\.coeficiente\.save/ })).toBeDisabled()
   })
@@ -386,7 +386,7 @@ describe('Isr · sociedad en régimen general (D18b)', () => {
     aGeneral()
     const campo = screen.getByLabelText('isr.coeficiente.coefLabel') as HTMLInputElement
     expect(campo.value).toBe('0.1')
-    fireEvent.change(campo, { target: { value: '0.15' } })
+    fireEvent.input(campo, { target: { value: '0.15' } })
     // Otro contador guardó 0.2 desde julio y llega la recarga.
     estado.coef = { ...COEF_VACIO, period: '2026-07', coeficiente: 0.2, desde: '2026-07', capturadoEnEsteMes: true }
     vista.rerender(

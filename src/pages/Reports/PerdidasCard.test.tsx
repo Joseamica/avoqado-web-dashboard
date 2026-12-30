@@ -33,14 +33,14 @@ async function guardaSaleYRegresa() {
     .mockReturnValue(new Promise(() => {}))
   const pantalla = abrir()
   await waitFor(() => expect(campo('saldoLabel')).toBeEnabled())
-  fireEvent.change(campo('saldoLabel'), { target: { value: '50000' } })
+  fireEvent.input(campo('saldoLabel'), { target: { value: '50000' } })
   await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'isr.perdidas.save' })))
   expect(setFiscalLoss).toHaveBeenCalledTimes(1)
   pantalla.unmount()
   abrir()
 }
 async function guardaSoloLaNota() {
-  fireEvent.change(campo('noteLabel'), { target: { value: 'Según la anual' } })
+  fireEvent.input(campo('noteLabel'), { target: { value: 'Según la anual' } })
   await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'isr.perdidas.save' })))
   expect(vi.mocked(setFiscalLoss).mock.calls[1][1]).toEqual({ note: 'Según la anual' }) // el SERVIDOR conserva el saldo
 }

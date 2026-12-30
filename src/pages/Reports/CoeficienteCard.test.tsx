@@ -38,7 +38,7 @@ async function guarda(sale: boolean) {
   )
   const pantalla = render(tarjeta('2026-07'))
   await waitFor(() => expect(coef()).toBeEnabled())
-  fireEvent.change(coef(), { target: { value: '0.2' } })
+  fireEvent.input(coef(), { target: { value: '0.2' } })
   await act(async () => void fireEvent.click(screen.getByRole('button', { name: /isr\.coeficiente\.save/ })))
   if (sale) pantalla.rerender(tarjeta('2026-08'))
 }
@@ -88,8 +88,8 @@ it('🔴 «Guardar» no se apaga porque la pantalla no vea cambios: otra persona
   const boton = screen.getByRole('button', { name: /isr\.coeficiente\.save/ })
   await waitFor(() => expect(ptu).toHaveValue(100))
   expect(boton).toBeEnabled() // seleccionar los $100 y pegar «100» no avisa que se tocó
-  fireEvent.change(ptu, { target: { value: '' } })
-  fireEvent.change(ptu, { target: { value: '100' } })
+  fireEvent.input(ptu, { target: { value: '' } })
+  fireEvent.input(ptu, { target: { value: '100' } })
   await act(async () => void fireEvent.click(boton))
   expect(vi.mocked(setProfitCoefficient).mock.lastCall?.[1]).toEqual({ period: '2026-07', ptuPagadaCents: 100_00 }) // sin el coeficiente: el SERVIDOR conserva el vigente (D7)
 })
@@ -102,10 +102,23 @@ it('volver a escribir el coeficiente sí lo manda; borrarlo no se puede guardar'
   )
   const boton = screen.getByRole('button', { name: /isr\.coeficiente\.save/ })
   await waitFor(() => expect(coef()).toHaveValue(0.1)) // heredado de enero
-  fireEvent.change(coef(), { target: { value: '' } })
+  fireEvent.input(coef(), { target: { value: '' } })
   expect(boton).toBeDisabled()
-  fireEvent.change(coef(), { target: { value: '0.1' } })
+  fireEvent.input(coef(), { target: { value: '0.1' } })
   await act(async () => void fireEvent.click(boton))
+  expect(vi.mocked(setProfitCoefficient).mock.lastCall?.[1]).toEqual({ period: '2026-07', coeficiente: 0.1 })
+})
+
+// Pegar «0.1» sobre el 0.1 que ya se veía: el texto queda igual y React no llama a `onChange`, pero la persona sí lo capturó (Codex r15).
+it('🔴 pegar el mismo número que ya se veía cuenta como capturarlo: se manda', async () => {
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <CoeficienteCard period="2026-07" enabled />
+    </QueryClientProvider>,
+  )
+  await waitFor(() => expect(coef()).toHaveValue(0.1))
+  fireEvent(coef(), new InputEvent('input', { data: '0.1', inputType: 'insertFromPaste', bubbles: true }))
+  await act(async () => void fireEvent.click(screen.getByRole('button', { name: /isr\.coeficiente\.save/ })))
   expect(vi.mocked(setProfitCoefficient).mock.lastCall?.[1]).toEqual({ period: '2026-07', coeficiente: 0.1 })
 })
 

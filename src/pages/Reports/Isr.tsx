@@ -60,6 +60,9 @@ const parsePesos = (v: string): number | undefined => {
 const enPesos = (cents: number | undefined) => (cents ? cents / 100 : '')
 const enCentavos = (v: string) => Math.round((parsePesos(v) ?? 0) * 100)
 
+// Las tres tarjetas mandan sólo lo que la persona tocó. Lo saben por `onInput` y no por `onChange`: pegar el mismo número que ya se veía
+// no cambia el texto, React no llama a `onChange` y se conservaría lo de otra persona (Codex código r14 y r15).
+
 /** Lo que se avisa si un guardado de estas tarjetas falla. Si se perdió la respuesta no se sabe si entró, y así se dice. */
 const avisaDelFallo = (toast: ReturnType<typeof useToast>['toast'], error: unknown, texto: (cual: 'saveError' | 'unconfirmed') => string) => {
   if (cambioLaCuenta(error)) return // ya lo dijo el aviso del panel, y él sí sabe si se guardó
@@ -122,7 +125,7 @@ export function RetencionCard({ period, enabled, sociedad }: { period: string; e
               placeholder="0.00"
               disabled={!enabled || !lecturaLista || mutation.isPending}
               value={tocado.isr ?? enPesos(query.data?.isrRetenidoCents)}
-              onChange={e => setTocado({ ...tocado, isr: e.target.value })}
+              onInput={e => setTocado({ ...tocado, isr: e.currentTarget.value })}
               className="h-10"
             />
           </div>
@@ -137,7 +140,7 @@ export function RetencionCard({ period, enabled, sociedad }: { period: string; e
               placeholder="0.00"
               disabled={!enabled || !lecturaLista || mutation.isPending}
               value={tocado.iva ?? enPesos(query.data?.ivaRetenidoCents)}
-              onChange={e => setTocado({ ...tocado, iva: e.target.value })}
+              onInput={e => setTocado({ ...tocado, iva: e.currentTarget.value })}
               className="h-10"
             />
           </div>
@@ -152,7 +155,7 @@ export function RetencionCard({ period, enabled, sociedad }: { period: string; e
             placeholder={t('isr.retencion.notePlaceholder')}
             disabled={!enabled || !lecturaLista || mutation.isPending}
             value={tocado.note ?? query.data?.note ?? ''}
-            onChange={e => setTocado({ ...tocado, note: e.target.value })}
+            onInput={e => setTocado({ ...tocado, note: e.currentTarget.value })}
             className="h-10"
           />
         </div>
@@ -218,7 +221,7 @@ export function PerdidasCard({ enabled }: { enabled: boolean }) {
               placeholder="0.00"
               disabled={!enabled || !lecturaLista || mutation.isPending}
               value={tocado.saldo ?? enPesos(query.data?.pendingCents)}
-              onChange={e => setTocado({ ...tocado, saldo: e.target.value })}
+              onInput={e => setTocado({ ...tocado, saldo: e.currentTarget.value })}
               className="h-10"
             />
           </div>
@@ -233,7 +236,7 @@ export function PerdidasCard({ enabled }: { enabled: boolean }) {
               placeholder={t('isr.perdidas.notePlaceholder')}
               disabled={!enabled || !lecturaLista || mutation.isPending}
               value={tocado.note ?? query.data?.note ?? ''}
-              onChange={e => setTocado({ ...tocado, note: e.target.value })}
+              onInput={e => setTocado({ ...tocado, note: e.currentTarget.value })}
               className="h-10"
             />
           </div>
@@ -327,7 +330,7 @@ export function CoeficienteCard({ period, enabled }: { period: string; enabled: 
               placeholder="0.0000"
               disabled={!editable || guardando}
               value={coef}
-              onChange={e => setTocado({ ...tocado, coef: e.target.value })}
+              onInput={e => setTocado({ ...tocado, coef: e.currentTarget.value })}
               className="h-10"
             />
           </div>
@@ -345,7 +348,7 @@ export function CoeficienteCard({ period, enabled }: { period: string; enabled: 
               disabled={!editable || guardando}
               value={ptu}
               aria-invalid={!ptuValida}
-              onChange={e => setTocado({ ...tocado, ptu: e.target.value })}
+              onInput={e => setTocado({ ...tocado, ptu: e.currentTarget.value })}
               className="h-10"
             />
           </div>
