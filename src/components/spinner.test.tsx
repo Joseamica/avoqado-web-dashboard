@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { LoadingScreen, LoadingScreenProvider, Spinner } from './spinner'
@@ -13,15 +12,6 @@ describe('Avoqado loading components', () => {
       'd',
       expect.stringContaining('M 595 641'),
     )
-  })
-
-  it('sólo una carga ofrece volver a cargar; mientras se guarda algo, no', () => {
-    const { container, rerender } = render(<LoadingScreen message="Cargando" reloadable />)
-    // El aviso vive en `index.html` y se enciende con este atributo.
-    expect(readFileSync('index.html', 'utf8')).toContain('.loading-screen[data-reloadable]')
-    expect(container.querySelector('.loading-screen[data-reloadable]')).toBeInTheDocument()
-    rerender(<LoadingScreen message="Creando tu negocio" />)
-    expect(container.querySelector('[data-reloadable]')).not.toBeInTheDocument()
   })
 
   it('generates a unique SVG mask for every loader instance', () => {

@@ -1170,7 +1170,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           ? t('auth:liveDemo.initializing')
           : t('common:verifying_session')
     console.log('[AUTH] 📊 SHOWING LoadingScreen with message:', retryMessage)
-    return <LoadingScreen message={retryMessage} reloadable={!isLiveDemoInitializing} />
+    return <LoadingScreen message={retryMessage} />
   }
 
   // Show error banner if live demo initialization failed

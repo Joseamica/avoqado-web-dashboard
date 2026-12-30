@@ -41,14 +41,9 @@ interface SpinnerContentProps extends VariantProps<typeof spinnerVariants>, Vari
   children?: React.ReactNode
 }
 
-interface LoadingScreenProps {
-  message?: React.ReactNode
-  /** Sólo si es una carga: a los 15 s `index.html` dice que tarda y ofrece volver a cargar. Nunca si se está guardando algo. */
-  reloadable?: boolean
-}
-
-interface LoadingScreenRequest extends LoadingScreenProps {
+interface LoadingScreenRequest {
   id: string
+  message?: React.ReactNode
 }
 
 interface LoadingScreenRegistry {
@@ -67,12 +62,11 @@ export function Spinner({ size, show, children, className }: SpinnerContentProps
   )
 }
 
-function LoadingScreenViewport({ message, reloadable }: LoadingScreenProps) {
+function LoadingScreenViewport({ message }: { message?: React.ReactNode }) {
   return (
     <div
       className="fixed inset-0 z-[100] flex flex-col items-center justify-center loading-screen bg-background"
       aria-busy="true"
-      data-reloadable={reloadable || undefined}
     >
       <Spinner size="large" className="spinner">
         {message}
@@ -105,23 +99,23 @@ export function LoadingScreenProvider({ children }: { children: React.ReactNode 
   return (
     <LoadingScreenContext.Provider value={registry}>
       {children}
-      {activeRequest ? <LoadingScreenViewport message={activeRequest.message} reloadable={activeRequest.reloadable} /> : null}
+      {activeRequest ? <LoadingScreenViewport message={activeRequest.message} /> : null}
     </LoadingScreenContext.Provider>
   )
 }
 
-export function LoadingScreen({ message, reloadable }: LoadingScreenProps) {
+export function LoadingScreen({ message }: { message?: React.ReactNode }) {
   const registry = useContext(LoadingScreenContext)
   const requestId = useId()
 
   useLayoutEffect(() => {
     if (!registry) return
 
-    registry.register({ id: requestId, message, reloadable })
+    registry.register({ id: requestId, message })
     return () => registry.unregister(requestId)
-  }, [message, reloadable, registry, requestId])
+  }, [message, registry, requestId])
 
   // Standalone rendering keeps component tests, isolated routes and previews
   // useful even when they are not wrapped in the application root provider.
-  return registry ? null : <LoadingScreenViewport message={message} reloadable={reloadable} />
+  return registry ? null : <LoadingScreenViewport message={message} />
 }

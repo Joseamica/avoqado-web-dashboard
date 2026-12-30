@@ -21,7 +21,7 @@ const Root: React.FC = () => {
           <SocketProvider>
             <NotificationProvider>
               <Toaster />
-              <Suspense fallback={<LoadingScreen message={t('loading')} reloadable />}>
+              <Suspense fallback={<LoadingScreen message={t('loading')} />}>
                 <DocumentTitleProvider>
                   <Outlet />
                   <ScrollRestoration />

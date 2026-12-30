@@ -8,7 +8,7 @@ export function Layout() {
   const { t } = useTranslation()
 
   if (isLoading) {
-    return <LoadingScreen message={t('loading')} reloadable />
+    return <LoadingScreen message={t('loading')} />
   }
 
   if (!isAuthenticated) {
@@ -17,5 +17,5 @@ export function Layout() {
 
   // Root navigation decisions are centralized in AuthContext to keep a single source of truth.
   // AuthContext useEffect handles redirect from "/" to the appropriate venue/dashboard.
-  return <LoadingScreen message={t('loading')} reloadable />
+  return <LoadingScreen message={t('loading')} />
 }
