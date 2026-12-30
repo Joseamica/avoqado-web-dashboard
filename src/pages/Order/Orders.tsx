@@ -82,6 +82,7 @@ import { conAnuladosAlBorrar, conAnuladosEnLaConsulta, parametrosDePedidos, pedi
 import { resumenDeActivos, resumenDeCancelados, resumenDePedidos, type FiltrosDelResumen } from './resumenesDePedidos'
 import { clienteDeLaVenta, nombreDelClienteDeLaVenta } from './clienteDeLaVenta'
 import { suSaldoEsDeuda } from './porCobrar'
+import { useVenta } from './useVenta'
 import { cambiosDeLaVenta, fechaParaElCampo, type CambiosDeVenta, type ValoresDeEdicion } from './editarVenta'
 
 // Table interface for dropdowns
@@ -214,11 +215,7 @@ export default function Orders() {
 
   // Products dialog — clicking the "N productos" cell opens this without triggering row navigation
   const [productsDialogOrder, setProductsDialogOrder] = useState<Order | null>(null)
-  const { data: productsDialogFullOrder, isLoading: productsDialogLoading } = useQuery({
-    queryKey: ['order', venueId, productsDialogOrder?.id],
-    queryFn: () => orderService.getOrder(venueId, productsDialogOrder!.id),
-    enabled: !!productsDialogOrder?.id,
-  })
+  const { data: productsDialogFullOrder, isLoading: productsDialogLoading } = useVenta(venueId, productsDialogOrder?.id)
 
   const [sortField, setSortField] = useState<string | null>(null)
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc')

@@ -135,7 +135,13 @@ export function ActivitySection({ order, venueTimezone }: Props) {
       <h2 className="text-lg font-semibold text-foreground mb-3">{t('drawer.sections.activity')}</h2>
       <div className="rounded-lg border border-border bg-background p-4">
         {events.map((e, i) => (
-          <Node key={i} event={e} isLast={i === events.length - 1} venueTimezone={venueTimezone} />
+          // No por posición: la ficha se relee sola, y si desaparece un movimiento su «Mostrar detalles» abierto pasaba al siguiente.
+          <Node
+            key={`${e.type} ${e.timestamp} ${i - events.findIndex(o => o.type === e.type && o.timestamp === e.timestamp)}`}
+            event={e}
+            isLast={i === events.length - 1}
+            venueTimezone={venueTimezone}
+          />
         ))}
       </div>
     </section>

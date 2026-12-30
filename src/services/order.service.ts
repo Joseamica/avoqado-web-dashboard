@@ -57,8 +57,8 @@ export const getOrders = async (
   return response.data
 }
 
-export const getOrder = async (venueId: string, orderId: string) => {
-  const response = await api.get(`/api/v1/dashboard/venues/${venueId}/orders/${orderId}`)
+export const getOrder = async (venueId: string, orderId: string, config?: { timeout?: number }) => {
+  const response = await api.get(`/api/v1/dashboard/venues/${venueId}/orders/${orderId}`, config)
   return response.data
 }
 

@@ -1,15 +1,14 @@
 import { ExchangeLinksCard } from '@/pages/Payment/components/ExchangeLinksCard'
+import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useBreadcrumb } from '@/context/BreadcrumbContext'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
-import * as orderService from '@/services/order.service'
 import { Currency } from '@/utils/currency'
 import { formatOrderNumber, getOrderStatusConfig } from '@/utils/orderStatus'
 import { OrderCardRefund } from '@/pages/OnlineOrdering/components/CardRefundSheet'
 import { marcaDelPedido } from '@/pages/OnlineOrdering/lib/marcaDelPedido'
 import { usePedidoEnLinea } from '@/pages/OnlineOrdering/lib/usePedidoEnLinea'
-import { useQuery } from '@tanstack/react-query'
 import { MoreHorizontal, Printer, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -22,6 +21,7 @@ import { StampRewardsSection } from './components/StampRewardsSection'
 import { PaymentsSection, type EstadoDevolucion } from './components/sections/PaymentsSection'
 import { useAccionesDeLaVenta } from './components/useAccionesDeLaVenta'
 import { estaAnulada, suSaldoEsDeuda } from './porCobrar'
+import { useVenta } from './useVenta'
 
 interface Props {
   orderId: string
@@ -37,11 +37,8 @@ export function OrderDrawerContent({ orderId, onClose }: Props) {
   const [actionsOpen, setActionsOpen] = useState(false)
   const { hayAlguna: hayAcciones } = useAccionesDeLaVenta()
 
-  const { data: order, isLoading } = useQuery({
-    queryKey: ['order', venueId, orderId],
-    queryFn: () => orderService.getOrder(venueId, orderId),
-    enabled: !!orderId,
-  })
+  const orderQuery = useVenta(venueId, orderId)
+  const { data: order, isLoading } = orderQuery
   // D661 · Ruling 89: la misma lectura del pedido en línea que hace «Devolver» (una sola petición). Tras una reversa del banco el
   // SERVIDOR conserva el asiento del reembolso, pero a la clienta se le debe: lo dice la marca. Ronda 5: de una cuenta en línea, la
   // etiqueta del reembolso espera a esa lectura («Revisando la devolución…»); si falla, dice que no se pudo revisar.
@@ -125,6 +122,7 @@ export function OrderDrawerContent({ orderId, onClose }: Props) {
       </div>
 
       <div className="flex-1 overflow-y-auto px-6 py-4 space-y-6">
+        <AvisoDeCarga query={orderQuery} hayDatos />
         {/* Title */}
         <div>
           <h1 className="text-2xl font-semibold text-foreground">{t('drawer.title', { number: formatOrderNumber(order.orderNumber) })}</h1>

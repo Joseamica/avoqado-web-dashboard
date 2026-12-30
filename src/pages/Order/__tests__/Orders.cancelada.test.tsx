@@ -8,6 +8,9 @@ import { beforeEach, expect, it, vi } from 'vitest'
 const m = vi.hoisted(() => ({
   estado: 'CONFIRMED',
   avisos: {} as Record<string, Array<(e?: unknown) => void>>,
+  /** Prendido, la ficha no contesta: queda aquí su plazo y con qué se vence. */
+  colgada: false,
+  enEspera: [] as Array<{ plazo?: number; vencer: () => void }>,
   t: (key: string, o?: { defaultValue?: string }) => o?.defaultValue ?? key,
 }))
 vi.mock('@/api', () => {
@@ -27,8 +30,12 @@ vi.mock('@/api', () => {
     items: [],
     orderCustomers: [{ customerId: 'c1', isPrimary: true, customer: { id: 'c1', firstName: 'Ana', lastName: 'López' } }],
   })
-  const get = async (url: string) => {
+  const get = async (url: string, config?: { timeout?: number }) => {
     if (url.endsWith('/orders')) return { data: { data: [venta()], meta: { total: 1, page: 1, totalPages: 1 } } }
+    if (url.endsWith('/orders/o1') && m.colgada)
+      return new Promise((_, no) => {
+        m.enEspera.push({ plazo: config?.timeout, vencer: () => no(Object.assign(new Error('timeout'), { code: 'ECONNABORTED' })) })
+      })
     if (url.endsWith('/orders/o1')) return { data: venta() }
     if (url.endsWith('/orders/summary')) return { data: { data: { groups: [], filteredGroups: [], total: 0, filteredTotal: 0 } } }
     return new Promise(() => {})
@@ -83,7 +90,25 @@ const renglon = async () => within((await screen.findByText('Ana López')).close
 beforeEach(() => {
   m.estado = 'CONFIRMED'
   m.avisos = {}
+  m.colgada = false
+  m.enEspera = []
 })
+/** Lo que dice la ficha cuando se debe: su etiqueta y el renglón de Pagos. */
+const deuda = (ficha: HTMLElement) =>
+  within(ficha).queryAllByText(/^(payLater\.badge|Por cobrar|drawer\.payments\.pendingBalance|Pendiente de cobrar)$/)
+const avisar = () => act(() => m.avisos.order_updated.forEach(fn => fn({ venueId: 'v1' })))
+const abrirFicha = async () => {
+  abrir('/venues/demo/orders/o1')
+  const ficha = await screen.findByRole('dialog')
+  await waitFor(() => expect(deuda(ficha)).toHaveLength(2))
+  return ficha
+}
+const quedoCancelada = (ficha: HTMLElement) =>
+  waitFor(() => {
+    expect(within(ficha).getByText('CANCELLED')).toBeInTheDocument()
+    expect(within(ficha).getByText(/^(drawer\.payments\.noPayments|Sin pagos)$/)).toBeInTheDocument()
+    expect(deuda(ficha)).toHaveLength(0)
+  })
 
 it('la lista: «Pagar después» dice «Por cobrar»', async () => {
   abrir('/venues/demo/orders')
@@ -97,12 +122,37 @@ it('🔴 la lista: cancelada, no', async () => {
 })
 
 it('🔴 la cancelan desde otra computadora con la ficha abierta: deja de decir que se debe (Codex r1 · 1)', async () => {
-  abrir('/venues/demo/orders/o1')
-  const ficha = await screen.findByRole('dialog')
-  // Lo que dice la ficha cuando se debe: su etiqueta y el renglón de Pagos.
-  const deuda = () => within(ficha).queryAllByText(/^(payLater\.badge|Por cobrar|drawer\.payments\.pendingBalance|Pendiente de cobrar)$/)
-  await waitFor(() => expect(deuda()).toHaveLength(2))
+  const ficha = await abrirFicha()
   m.estado = 'CANCELLED'
-  act(() => m.avisos.order_updated.forEach(fn => fn({ venueId: 'v1' })))
-  await waitFor(() => expect(deuda()).toHaveLength(0))
+  avisar()
+  await quedoCancelada(ficha)
+})
+
+it('🔴 la lectura de la ficha se queda colgada: a los 30 s se vence y se lee otra vez lo que se avisó mientras tanto (Codex r2 · 1)', async () => {
+  const ficha = await abrirFicha()
+  m.colgada = true
+  avisar()
+  await waitFor(() => expect(m.enEspera).toHaveLength(1))
+  expect(m.enEspera[0].plazo).toBe(30_000)
+  m.estado = 'CANCELLED'
+  avisar()
+  await new Promise(r => setTimeout(r, 2_200)) // el aviso se junta 2 s: ya pidió su otra vuelta
+  m.colgada = false
+  act(() => m.enEspera[0].vencer())
+  await quedoCancelada(ficha)
+})
+
+it('🔴 si no se pudo releer, la ficha lo dice: puede estar desactualizada, con «Reintentar» (Codex r2 · 1)', async () => {
+  const ficha = await abrirFicha()
+  m.colgada = true
+  avisar()
+  await waitFor(() => expect(m.enEspera).toHaveLength(1))
+  act(() => m.enEspera[0].vencer())
+  expect(await within(ficha).findByText('loadFailure.partial')).toBeInTheDocument()
+  expect(m.enEspera).toHaveLength(1) // vencida no se repite sola
+  m.colgada = false
+  m.estado = 'CANCELLED'
+  act(() => within(ficha).getByRole('button', { name: 'retry' }).click())
+  await quedoCancelada(ficha)
+  expect(within(ficha).queryByText('loadFailure.partial')).toBeNull()
 })
