@@ -23,12 +23,16 @@ export interface IvaCashflowResponse {
   noObjetoBaseCents?: number
   /** B4b · ventas y devoluciones con IVA aproximado; 0 = todo se pudo atribuir; ausente = no se sabe (no se afirma nada). */
   movimientosConIvaAproximado?: number
-  /** B4b · devoluciones del periodo en todos los locales del RFC (con `zeroActivity`: sin ventas NI devoluciones). */
+  /** B4b · devoluciones del periodo en todos los locales del RFC (con `zeroActivity`: sin ventas, devoluciones, gastos pagados ni retenciones). */
   refundCount?: number
   ivaTrasladadoCobradoCents: number
   ivaAmparadoPorCfdiCents: number
   cfdiCount: number
   acreditablePagadoCents: number | null
+  /** Ya dentro de `acreditablePagadoCents`: el IVA retenido a proveedores el mes anterior. Un servidor anterior no lo manda. */
+  retenidoMesAnteriorCents?: number
+  /** IVA retenido a proveedores este mes: se resta el mes siguiente. */
+  retenidoPorAcreditarCents?: number
   retencionesCents: number | null
   ivaRetenidoTercerosCents: number | null
   saldoAFavorAplicadoCents: number | null
