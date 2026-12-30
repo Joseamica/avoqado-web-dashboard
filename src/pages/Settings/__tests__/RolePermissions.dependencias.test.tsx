@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import i18n from '@/i18n'
 import { StaffRole } from '@/types'
 import { PERMISSION_CATEGORIES } from '@/lib/permissions/roleHierarchy'
+import { DEFAULT_PERMISSIONS } from '@/lib/permissions/defaultPermissions'
 import { formatPermissionLabel } from '@/lib/permissions/permissionGroups'
 
 /**
@@ -590,9 +591,9 @@ describe('Entrar al panel y ver el contacto del cliente (hz:e255fb63:D1)', () =>
   })
 
   it('🔴 «Revertir» a un mesero que los conserva dice que se apagan; si ya no los tiene, no', async () => {
-    const mensaje = async (lista: string[]) => {
+    const mensaje = async (lista: string[], aparatos?: number) => {
       cleanup()
-      h.getAll.mockResolvedValue(puesto(lista, { role: StaffRole.WAITER }))
+      h.getAll.mockResolvedValue({ ...puesto(lista, { role: StaffRole.WAITER }), aparatosQueEnsenanElContacto: aparatos })
       renderEditor(undefined, StaffRole.WAITER)
       await userEvent.click(await screen.findByRole('button', { name: 'Revertir a Predeterminados' }, ESPERA))
       return (await screen.findByText(/^Este puesto se guardará con los permisos predeterminados/, {}, ESPERA)).textContent
@@ -600,6 +601,29 @@ describe('Entrar al panel y ver el contacto del cliente (hz:e255fb63:D1)', () =>
     expect(await mensaje(['orders:read', 'panel:access', 'customers:view-contact'])).toContain(
       'Se apaga: Entrar al panel (computadora) · Ver teléfono y correo del cliente.',
     )
-    expect(await mensaje(['orders:read'])).not.toContain('Se apaga')
+    expect(await mensaje(['orders:read'], 2)).not.toContain('Se apaga')
+    // Y en qué aparatos se sigue viendo el contacto; si no apaga el contacto, o no hay ninguno, no.
+    const siguen = 'El teléfono y el correo del cliente se siguen viendo en 2 aparatos con una versión anterior de la app.'
+    expect(await mensaje(['orders:read', 'customers:view-contact'], 2)).toContain(siguen)
+    expect(await mensaje(['orders:read', 'customers:view-contact'], 0)).not.toContain('versión anterior')
+    expect(await mensaje(['orders:read', 'panel:access'], 2)).not.toContain('versión anterior')
+  })
+
+  it('🔴 un nivel no toca la casilla fija del administrador: lo guardado dice lo mismo que la pantalla', async () => {
+    h.getAll.mockResolvedValue(puesto([...DEFAULT_PERMISSIONS.MANAGER, 'panel:access'], { role: StaffRole.ADMIN }))
+    renderEditor(undefined, StaffRole.ADMIN)
+    await userEvent.click(await screen.findByTestId('nivel-basico', {}, ESPERA))
+    const [, , cambios] = await guardar()
+    expect(cambios.desmarcar).toContain('customers:view-contact')
+    expect(cambios.desmarcar).not.toContain('panel:access')
+  })
+
+  it('un nivel que apaga el contacto también dice en cuántos aparatos se sigue viendo', async () => {
+    h.getAll.mockResolvedValue({ ...puesto([...DEFAULT_PERMISSIONS.MANAGER]), aparatosQueEnsenanElContacto: 1 })
+    renderEditor()
+    await userEvent.click(await screen.findByTestId('nivel-basico', {}, ESPERA))
+    expect(await screen.findByTestId('nota-de-nivel', {}, ESPERA)).toHaveTextContent(
+      'El teléfono y el correo del cliente se siguen viendo en 1 aparato con una versión anterior de la app.',
+    )
   })
 })

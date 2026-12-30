@@ -48,7 +48,7 @@ async function guardar(permissions: string[]) {
       <PermissionSetEditorModal open onClose={() => {}} permissionSet={conjunto(permissions)} venueId="v-1" />
     </QueryClientProvider>,
   )
-  await screen.findAllByRole('checkbox', {}, ESPERA)
+  await screen.findByPlaceholderText('Buscar permisos...', {}, ESPERA)
   await userEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
   await waitFor(() => expect(h.update).toHaveBeenCalled(), ESPERA)
   return h.update.mock.calls[0][2] as { permissions: string[]; withoutTeamSalesHistory?: boolean }

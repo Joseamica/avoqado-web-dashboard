@@ -37,7 +37,7 @@ const conjunto: PermissionSet = {
   venueId: 'v-1',
   name: 'Caja',
   description: null,
-  permissions: ['home:read', 'orders:read', 'orders:comp'],
+  permissions: ['panel:access', 'home:read', 'orders:read', 'orders:comp'],
   color: null,
   createdBy: null,
   createdAt: '2026-11-01T00:00:00.000Z',
@@ -52,7 +52,7 @@ async function guardar() {
       <PermissionSetEditorModal open onClose={() => {}} permissionSet={conjunto} venueId="v-1" />
     </QueryClientProvider>,
   )
-  await screen.findAllByRole('checkbox', {}, ESPERA)
+  await screen.findByPlaceholderText('Buscar permisos...', {}, ESPERA)
   await userEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
   await waitFor(() => expect(h.update).toHaveBeenCalled(), ESPERA)
 }
@@ -163,7 +163,7 @@ describe('doble clic en «Guardar» (hz:7930a176:D1)', () => {
         <PermissionSetEditorModal open onClose={() => {}} permissionSet={conjunto} venueId="v-1" />
       </QueryClientProvider>,
     )
-    await screen.findAllByRole('checkbox', {}, ESPERA)
+    await screen.findByPlaceholderText('Buscar permisos...', {}, ESPERA)
     const boton = screen.getByRole('button', { name: 'Guardar Cambios' })
     // Los dos clics caen en el mismo instante: el estado «guardando» de la mutación todavía no llega al botón.
     await act(async () => {

@@ -833,6 +833,8 @@
     },
     "dependencias": {
       "siempreEntra": "El dueño y el administrador siempre entran.",
+      "aparatosSiguen_one": "El teléfono y el correo del cliente se siguen viendo en {{count}} aparato con una versión anterior de la app.",
+      "aparatosSiguen_other": "El teléfono y el correo del cliente se siguen viendo en {{count}} aparatos con una versión anterior de la app.",
       "aparatosLoEnsenan_one": "{{count}} aparato con una versión anterior de la app lo sigue mostrando.",
       "aparatosLoEnsenan_other": "{{count}} aparatos con una versión anterior de la app lo siguen mostrando.",
       "necesita": "Necesita: {{nombres}}",

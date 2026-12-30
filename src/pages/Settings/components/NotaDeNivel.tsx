@@ -6,6 +6,8 @@ export interface DatosDeNota {
   dinero: string[]
   omitidas: string[]
   noQuitadas: string[]
+  /** Aparatos con una versión anterior que siguen enseñando el contacto que este nivel apagó. */
+  aparatos: number
   yaTiene: boolean
 }
 
@@ -23,6 +25,7 @@ export function NotaDeNivel({ nota }: { nota: DatosDeNota }) {
     nota.dinero.length > 0 && t(`${base}.dinero`, { lista: lista(nota.dinero) }),
     nota.omitidas.length > 0 && t(`${base}.omitidas`, { lista: lista(nota.omitidas) }),
     nota.noQuitadas.length > 0 && t(`${base}.noQuitadas`, { lista: lista(nota.noQuitadas) }),
+    nota.aparatos > 0 && t('rolePermissions.dependencias.aparatosSiguen', { count: nota.aparatos }),
   ].filter(Boolean) as string[]
   return (
     <div className="rounded-md bg-muted/50 p-3 text-sm space-y-1" role="status" data-testid="nota-de-nivel">

@@ -41,7 +41,13 @@ import { useCategoriasVisibles } from './useCasillasVisibles'
 import PermissionCategoryNav from './PermissionCategoryNav'
 import PermissionDetailPanel from './PermissionDetailPanel'
 import PermissionSuperCategory from './PermissionSuperCategory'
-import { casillasFijas, DependenciasDelEditorContext, type EditorDeDependencias, type PeticionPendiente } from './DependenciasDelEditor'
+import {
+  casillasFijas,
+  casillasDeNivel,
+  DependenciasDelEditorContext,
+  type EditorDeDependencias,
+  type PeticionPendiente,
+} from './DependenciasDelEditor'
 import { motivoDelError } from '@/lib/motivoDelError'
 
 // Predefined colors for role badges
@@ -326,6 +332,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
 
   // Categorías que este negocio ve (la misma lista que usa la tabla de puestos para decir el nivel).
   const { superCategorias: allSuperCategories, casillasVisibles: visibles, listas: casillasListas } = useCategoriasVisibles(venueId)
+  const deNivel = useMemo(() => casillasDeNivel(visibles, role), [visibles, role])
 
   const filteredAllCategories = useMemo(
     () => filterPermissionsBySearch(allSuperCategories, debouncedSearchTerm, t),
@@ -851,8 +858,8 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
 
   // Niveles (Básico · Ampliado · Completo), D12: un atajo que marca una lista; el guardado es el de siempre.
   const nivelActual = useMemo(
-    () => (modoNuevo && todosPrendido ? ({ nivel: 'todos' } as const) : nivelDeLaLista(modifiedPermissions, visibles)),
-    [modifiedPermissions, visibles, modoNuevo, todosPrendido],
+    () => (modoNuevo && todosPrendido ? ({ nivel: 'todos' } as const) : nivelDeLaLista(modifiedPermissions, deNivel)),
+    [modifiedPermissions, deNivel, modoNuevo, todosPrendido],
   )
   const motivoNivelApagado = !modoNuevo
     ? t('rolePermissions.niveles.motivoViejo')
@@ -876,15 +883,21 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
     dinero: string[]
     omitidas: string[]
     noQuitadas: string[]
+    aparatos: number
     yaTiene: boolean
   } | null>(null)
   const notaVisible = nota && nota.despues === modifiedPermissions ? nota : null
   const elegirNivel = useCallback(
     (nivel: NivelDePermisos) => {
       if (!dependencias || todosPrendido || ocupado) return
-      const r = aplicarNivel(nivel, { visibles, dependencias, puestoDeQuienEdita: staffInfo?.role ?? '', actuales: modifiedPermissions })
+      const r = aplicarNivel(nivel, {
+        visibles: deNivel,
+        dependencias,
+        puestoDeQuienEdita: staffInfo?.role ?? '',
+        actuales: modifiedPermissions,
+      })
       const sinCambios = r.cambios.marcar.length === 0 && r.cambios.desmarcar.length === 0
-      const yaTiene = sinCambios && nivelDeLaLista(modifiedPermissions, visibles).nivel === nivel
+      const yaTiene = sinCambios && nivelDeLaLista(modifiedPermissions, deNivel).nivel === nivel
       const despues = sinCambios ? modifiedPermissions : r.marcadas
       if (!sinCambios) {
         setModifiedPermissions(despues)
@@ -898,10 +911,11 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
         dinero: r.cambios.marcar.filter(p => CASILLAS_DE_DINERO.includes(p)),
         omitidas: r.omitidas,
         noQuitadas: r.noQuitadas,
+        aparatos: r.cambios.desmarcar.includes('customers:view-contact') ? (aparatosQueEnsenanElContacto ?? 0) : 0,
         yaTiene,
       })
     },
-    [dependencias, visibles, staffInfo?.role, modifiedPermissions, todosPrendido, ocupado],
+    [dependencias, deNivel, staffInfo?.role, modifiedPermissions, todosPrendido, ocupado, aparatosQueEnsenanElContacto],
   )
   // Header actions
   const headerActions = (
@@ -1313,6 +1327,9 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
             ? t('rolePermissions.dependencias.revertirQuita', {
                 permisos: pierdeAlRevertir.map(p => formatPermissionLabel(p, t)).join(' · '),
               })
+            : '',
+          pierdeAlRevertir.includes('customers:view-contact') && aparatosQueEnsenanElContacto
+            ? t('rolePermissions.dependencias.aparatosSiguen', { count: aparatosQueEnsenanElContacto })
             : '',
           sucio ? t('rolePermissions.dependencias.revertirDescarta') : '',
         ]

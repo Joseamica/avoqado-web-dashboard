@@ -828,6 +828,8 @@
     },
     "dependencias": {
       "siempreEntra": "Owners and administrators can always sign in.",
+      "aparatosSiguen_one": "The customer's phone and email are still visible on {{count}} device with an older app version.",
+      "aparatosSiguen_other": "The customer's phone and email are still visible on {{count}} devices with an older app version.",
       "aparatosLoEnsenan_one": "{{count}} device on an older app version still shows it.",
       "aparatosLoEnsenan_other": "{{count}} devices on an older app version still show it.",
       "necesita": "Needs: {{nombres}}",

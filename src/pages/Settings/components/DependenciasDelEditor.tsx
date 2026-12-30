@@ -45,6 +45,12 @@ export interface EditorDeDependencias {
 export const casillasFijas = (role: StaffRole): ReadonlySet<string> =>
   new Set(role === StaffRole.OWNER || role === StaffRole.ADMIN ? ['panel:access'] : [])
 
+/** Las casillas que cuentan para los niveles: las fijas no se tocan ni hacen «Personalizado» un puesto. */
+export const casillasDeNivel = (visibles: ReadonlySet<string>, role: StaffRole): ReadonlySet<string> => {
+  const fijas = casillasFijas(role)
+  return fijas.size === 0 ? visibles : new Set([...visibles].filter(p => !fijas.has(p)))
+}
+
 export const DependenciasDelEditorContext = createContext<EditorDeDependencias | null>(null)
 
 export const useDependenciasDelEditor = () => useContext(DependenciasDelEditorContext)

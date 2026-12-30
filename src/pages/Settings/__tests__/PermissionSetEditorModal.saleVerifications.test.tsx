@@ -33,7 +33,7 @@ const conjunto: PermissionSet = {
   venueId: 'v-1',
   name: 'Back-office',
   description: null,
-  permissions: ['home:read', 'sale-verifications:review'],
+  permissions: ['panel:access', 'home:read', 'sale-verifications:review'],
   color: null,
   createdBy: null,
   createdAt: '2026-11-01T00:00:00.000Z',
@@ -87,7 +87,7 @@ describe('Conjuntos de permisos — casillas de una función que se prende por m
   const NOMBRES = ['Retiros de comisiones', 'Metas del negocio', 'Ventas manuales', 'Inventario a nivel negocio']
 
   it('sin módulos no salen, y guardar conserva lo que el conjunto ya tenía', async () => {
-    renderEditor({ ...conjunto, permissions: ['home:read', 'cash-out:withdraw', 'goals:org-manage', 'inventory:org-manage'] })
+    renderEditor({ ...conjunto, permissions: ['panel:access', 'home:read', 'cash-out:withdraw', 'goals:org-manage', 'inventory:org-manage'] })
     await screen.findAllByRole('checkbox', {}, ESPERA)
     for (const nombre of [...NOMBRES, 'Retiros de efectivo']) expect(screen.queryByText(nombre)).not.toBeInTheDocument()
 
