@@ -401,6 +401,7 @@
     "labelDetails": "Label Details",
     "details": {
       "itemName": "Item Name",
+      "variantName": "Variant Name",
       "price": "Price",
       "unitAbbr": "Unit Abbreviation"
     },
