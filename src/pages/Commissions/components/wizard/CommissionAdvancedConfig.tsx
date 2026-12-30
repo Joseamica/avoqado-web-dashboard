@@ -18,7 +18,8 @@ import { teamService } from '@/services/team.service'
 import type { TierPeriod, CreateCommissionTierInput } from '@/types/commission'
 import type { WizardData, WizardOverride } from './CreateCommissionWizard'
 import { TieredExample } from './LiveExample'
-import { ofreceNiveles, ofreceTasaPorPersona, ofreceTasasPorRol } from '../../tasaDelEsquema'
+import { enPorcentaje, ofreceNiveles, ofreceTasaPorPersona, ofreceTasasPorRol } from '../../tasaDelEsquema'
+import CampoPorcentaje from '../CampoPorcentaje'
 
 interface AdvancedConfigProps {
 	data: WizardData
@@ -370,13 +371,9 @@ export default function AdvancedConfig({ data, updateData, isOpen, onOpenChange,
 										<div className="pt-2 border-t border-border/50">
 											<label className="text-xs text-muted-foreground">{t('wizard.advanced.tiers.commissionHeader')}</label>
 											<div className="relative mt-1">
-												<Input
-													type="number"
-													step="0.1"
-													min={0}
-													max={100}
-													value={(tier.rate * 100).toFixed(1)}
-													onChange={(e) => updateTier(index, { rate: parseFloat(e.target.value) / 100 || 0 })}
+												<CampoPorcentaje
+													valor={tier.rate}
+													onCambio={(rate) => updateTier(index, { rate: rate ?? 0 })}
 													className="h-10 text-lg font-semibold pr-8"
 												/>
 												<span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground font-medium">
@@ -502,13 +499,9 @@ export default function AdvancedConfig({ data, updateData, isOpen, onOpenChange,
 										<div className="mt-3">
 											<label className="text-xs text-muted-foreground">{t('wizard.advanced.roleRates.commissionHeader')}</label>
 											<div className="relative mt-1">
-												<Input
-													type="number"
-													step="0.1"
-													min={0}
-													max={100}
-													value={((data.roleRates[role.key] || 0) * 100).toFixed(1)}
-													onChange={(e) => updateRoleRate(role.key, parseFloat(e.target.value) || 0)}
+												<CampoPorcentaje
+													valor={data.roleRates[role.key] || 0}
+													onCambio={(tasa) => updateRoleRate(role.key, (tasa ?? 0) * 100)}
 													className="h-10 text-lg font-semibold pr-8"
 												/>
 												<span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground font-medium">
@@ -764,17 +757,10 @@ export default function AdvancedConfig({ data, updateData, isOpen, onOpenChange,
 														{t('wizard.advanced.overrides.customRate')}
 													</label>
 													<div className="relative mt-1">
-														<Input
-															type="number"
-															step="0.1"
-															min={0}
-															max={100}
-															value={((override.customRate || 0) * 100).toFixed(1)}
-															onChange={(e) =>
-																updateOverride(override.staffId, {
-																	customRate: parseFloat(e.target.value) / 100 || 0,
-																})
-															}
+														<CampoPorcentaje
+															placeholder={enPorcentaje(data.defaultRate)}
+															valor={override.customRate}
+															onCambio={(customRate) => updateOverride(override.staffId, { customRate })}
 															className="h-10 text-lg font-semibold pr-8"
 														/>
 														<span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground font-medium">

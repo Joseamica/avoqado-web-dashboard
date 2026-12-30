@@ -15,7 +15,8 @@ import type { CommissionSetupState, StaffOverride } from '../types'
 import type { SetupAction } from '../useSetupReducer'
 import { isCardValid, isCardTouched } from '../useSetupReducer'
 import SetupCard from '../SetupCard'
-import { ofreceTasaPorPersona } from '../../../tasaDelEsquema'
+import { enPorcentaje, ofreceTasaPorPersona } from '../../../tasaDelEsquema'
+import CampoPorcentaje from '../../CampoPorcentaje'
 import type { RestriccionPorPersona } from '../../../aQuienAplica'
 
 interface StaffCardProps {
@@ -70,7 +71,8 @@ export default function StaffCard({ state, dispatch, restriccion = 'desconocida'
       staffId,
       staffName,
       customRate: null,
-      excluded: mode === 'all',
+      // Donde se puede poner otro %, nace sin excluir (hz:15ec4b14:D15); en un fijo lo único que cuenta es excluir.
+      excluded: mode === 'all' && !tasaPropiaDisponible,
     }
     dispatch({
       type: 'SET_STAFF',
@@ -169,24 +171,21 @@ export default function StaffCard({ state, dispatch, restriccion = 'desconocida'
                   >
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-medium truncate">{override.staffName}</p>
-                      {override.excluded ? (
+                      {override.excluded && (
                         <Badge variant="outline" className="text-[10px] text-destructive border-destructive/30 mt-1">
                           <UserX className="w-3 h-3 mr-1" />
                           {t('setup.staff.excluded')}
                         </Badge>
-                      ) : tasaPropiaDisponible && override.customRate !== null ? (
-                        <span className="text-xs text-muted-foreground">
-                          {(override.customRate * 100).toFixed(1)}%
-                        </span>
-                      ) : null}
+                      )}
                     </div>
 
-                    {mode === 'all' && !override.excluded && (
+                    {mode === 'all' && (
                       <div className="flex items-center gap-2">
-                        <label className="text-xs text-muted-foreground whitespace-nowrap">
+                        <label htmlFor={`excluir-${override.staffId}`} className="text-xs text-muted-foreground whitespace-nowrap">
                           {t('setup.staff.exclude')}
                         </label>
                         <Switch
+                          id={`excluir-${override.staffId}`}
                           checked={override.excluded}
                           onCheckedChange={checked =>
                             updateOverride(override.staffId, { excluded: checked })
@@ -199,19 +198,11 @@ export default function StaffCard({ state, dispatch, restriccion = 'desconocida'
                     {!override.excluded && tasaPropiaDisponible && (
                       <div className="w-20">
                         <div className="relative">
-                          <Input
-                            type="number"
-                            step="0.1"
-                            min="0"
-                            max="100"
-                            placeholder={String((state.rate.defaultRate * 100).toFixed(1))}
-                            value={override.customRate !== null ? (override.customRate * 100).toFixed(1) : ''}
-                            onChange={e => {
-                              const raw = e.target.value
-                              updateOverride(override.staffId, {
-                                customRate: raw === '' ? null : Number(raw) / 100,
-                              })
-                            }}
+                          <CampoPorcentaje
+                            aria-label={`${t('overrides.customRate')}: ${override.staffName}`}
+                            placeholder={enPorcentaje(state.rate.defaultRate)}
+                            valor={override.customRate}
+                            onCambio={customRate => updateOverride(override.staffId, { customRate })}
                             className="h-8 text-xs pr-5"
                           />
                           <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground">

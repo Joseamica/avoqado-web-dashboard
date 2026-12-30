@@ -16,6 +16,7 @@ import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
 import { noSeSupo, type Paso, useEnvioUnico } from '../envioUnico'
+import PistaDeMeta from './PistaDeMeta'
 
 const tierTypes: TierType[] = ['BY_QUANTITY', 'BY_AMOUNT']
 const tierPeriods: TierPeriod[] = ['DAILY', 'WEEKLY', 'BIWEEKLY', 'MONTHLY', 'QUARTERLY', 'YEARLY']
@@ -344,6 +345,10 @@ export default function CreateTierDialog({ open, onOpenChange, configId, tier, n
                 )}
               />
             </div>
+
+            {(form.watch('minThresholdType') === 'STAFF_GOAL' || form.watch('maxThresholdType') === 'STAFF_GOAL') && (
+              <PistaDeMeta periodo={form.watch('tierPeriod')} tipo={form.watch('tierType')} />
+            )}
 
             {/* Rate */}
             <FormField

@@ -28,6 +28,9 @@ export function textoDeTasa(calcType: CommissionCalcType, valor: number, idioma:
   return new Intl.NumberFormat(idioma === 'es' ? 'es-MX' : 'en-US', { style: 'currency', currency: 'MXN', minimumFractionDigits: 2 }).format(valor)
 }
 
+/** Una tasa (0.15) como se teclea: «15», «2.25». */
+export const enPorcentaje = (tasa: number) => String(+(tasa * 100).toFixed(2))
+
 /** Las tasas por rol sólo se OFRECEN donde hay tasa: en un esquema fijo el servidor las ignora, y ofrecer algo sin efecto es un defecto. */
 export const ofreceTasasPorRol = (calcType: CommissionCalcType) => !esMontoFijo(calcType)
 
@@ -64,8 +67,9 @@ export function calcTypeAGuardar(
 }
 
 /**
- * Las excepciones por persona que se guardan. Con porcentaje, todas tal cual. En un fijo, sólo las que excluyen y sin tasa propia: una
- * excepción que no excluye no cambia nada (todos ganan el monto fijo) y el servidor la rechaza por no traer tasa ni exclusión.
+ * Las excepciones por persona que se guardan: quien queda excluido o lleva su propia tasa. Sin ninguna de las dos no cambia nada y el
+ * servidor la rechaza; mandarla con la tasa del esquema la sacaba de los niveles y de las tasas por rol (hz:15ec4b14:D15). En un fijo la
+ * tasa propia no cuenta (todos ganan el monto fijo): sólo excluir.
  */
 export function excepcionesAGuardar(
   calcType: CommissionCalcType,
@@ -73,6 +77,6 @@ export function excepcionesAGuardar(
 ): Array<{ staffId: string; customRate: number | null; excludeFromCommissions: boolean }> {
   const conTasa = ofreceTasaPorPersona(calcType)
   return excepciones
-    .filter(e => conTasa || e.excluir)
+    .filter(e => e.excluir || (conTasa && e.customRate !== null))
     .map(e => ({ staffId: e.staffId, customRate: conTasa ? e.customRate : null, excludeFromCommissions: e.excluir }))
 }

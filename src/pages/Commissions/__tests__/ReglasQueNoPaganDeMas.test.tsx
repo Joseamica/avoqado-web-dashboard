@@ -1,0 +1,246 @@
+// hz:15ec4b14 · tres huecos del panel de comisiones:
+// - D10: con «Filtrar por categorías» prendido y ninguna elegida se podía guardar, y la regla pagaba comisión de TODO.
+// - D15: «Agregar excepción» dejaba a la persona excluida y sin regreso; quien quería otro % la dejaba en cero. Y el % que se tecleaba
+//   se reescribía a media captura («15» quedaba en 1.1).
+// - D21: el panel no decía qué meta cuenta, y un nivel con tope «Meta del empleado» salía «$30,000 - $0».
+import { useReducer, type ReactNode } from 'react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter } from 'react-router-dom'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { CommissionConfig, CommissionTier } from '@/types/commission'
+import CommissionSetupPanel from '../components/setup-panel/CommissionSetupPanel'
+import StaffCard from '../components/setup-panel/cards/StaffCard'
+import TiersCard from '../components/setup-panel/cards/TiersCard'
+import EditConfigDialog from '../components/EditConfigDialog'
+import StepAmount from '../components/wizard/StepAmount'
+import CommissionTierList from '../components/CommissionTierList'
+import CommissionOverrideList from '../components/CommissionOverrideList'
+import type { WizardData } from '../components/wizard/CreateCommissionWizard'
+import { initialState, setupReducer } from '../components/setup-panel/useSetupReducer'
+import type { CommissionSetupState } from '../components/setup-panel/types'
+import es from '@/locales/es/commissions.json'
+
+const m = vi.hoisted(() => ({ crear: vi.fn(), estado: null as unknown, excepcion: vi.fn(), final: null as unknown }))
+// Los textos reales en español: aquí importa lo que lee el dueño.
+vi.mock('react-i18next', async () => {
+  const textos = (await import('@/locales/es/commissions.json')).default
+  const t = (k: string, o: Record<string, unknown> = {}) => {
+    const v = k.split('.').reduce<unknown>((a, p) => (a as Record<string, unknown>)?.[p], textos)
+    return typeof v === 'string' ? v.replace(/\{\{(\w+)\}\}/g, (_, x) => String(o[x])) : k
+  }
+  return { useTranslation: () => ({ t, i18n: { language: 'es' } }) }
+})
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
+vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', fullBasePath: '/venues/x' }) }))
+vi.mock('@/hooks/use-role-config', () => {
+  const valor = { activeRoles: [{ role: 'WAITER' }], getDisplayName: (r: string) => r }
+  return { useRoleConfig: () => valor, default: () => valor }
+})
+vi.mock('@/hooks/useCommissions', async importOriginal => ({
+  commissionKeys: (await importOriginal<typeof import('@/hooks/useCommissions')>()).commissionKeys,
+  useUpdateCommissionConfig: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useEffectiveCommissionConfigs: () => ({ data: [] }),
+  useDeleteCommissionTier: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useCreateCommissionTier: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useUpdateCommissionTier: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useDeleteCommissionOverride: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useCreateCommissionOverride: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useUpdateCommissionOverride: () => ({ mutateAsync: vi.fn(), isPending: false }),
+}))
+vi.mock('@/services/commission.service', () => ({
+  commissionService: { createConfig: m.crear, createOverride: m.excepcion, deleteConfig: vi.fn() },
+}))
+vi.mock('@/services/team.service', () => ({
+  teamService: { getTeamMembers: vi.fn(async () => ({ data: [{ staffId: 's-ana', firstName: 'Ana', lastName: 'Ruiz', role: 'WAITER' }] })) },
+}))
+vi.mock('@/services/menu.service', () => ({ getMenuCategories: vi.fn(async () => [{ id: 'cat-1', name: 'Masajes', active: true }]) }))
+vi.mock('@/components/PermissionGate', () => ({ PermissionGate: ({ children }: { children: ReactNode }) => <>{children}</> }))
+vi.mock('../components/setup-panel/useSetupReducer', async importOriginal => {
+  const real = await importOriginal<typeof import('../components/setup-panel/useSetupReducer')>()
+  return { ...real, initialState: () => (m.estado ? structuredClone(m.estado as CommissionSetupState) : real.initialState()) }
+})
+
+const envolver = ({ children }: { children: ReactNode }) => (
+  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
+    <MemoryRouter>{children}</MemoryRouter>
+  </QueryClientProvider>
+)
+const estado = (cambios: Partial<CommissionSetupState> = {}): CommissionSetupState => {
+  const s = initialState()
+  return { ...s, name: { ...s.name, value: 'Regla' }, ...cambios }
+}
+/** Una tarjeta con el estado de verdad; `m.final` es lo que quedó capturado. */
+function Tarjeta({ que: Que, inicial }: { que: typeof StaffCard; inicial: CommissionSetupState }) {
+  const [state, dispatch] = useReducer(setupReducer, inicial)
+  m.final = state
+  return <Que state={state} dispatch={dispatch} />
+}
+const final = () => m.final as CommissionSetupState
+/** Como en el navegador: tras cada tecla el campo muestra lo tecleado; si se reescribe («1» → «1.0»), la siguiente tecla cae mal.
+ *  Con `userEvent` no sirve: intercepta el campo y tapa justo ese defecto. */
+const teclear = (campo: HTMLElement, texto: string) => {
+  for (let i = 1; i <= texto.length; i++) {
+    if (texto[i - 1] === '.') continue // un número a medias («2.») el navegador lo entrega vacío
+    fireEvent.change(campo, { target: { value: texto.slice(0, i) } })
+    expect((campo as HTMLInputElement).value).toBe(texto.slice(0, i))
+  }
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  m.estado = null
+  m.crear.mockImplementation(async (_v: string, cuerpo: object) => ({ id: 'c1', ...cuerpo }))
+  m.excepcion.mockResolvedValue({})
+})
+
+const FALTA = 'Elige al menos una categoría'
+
+describe('D10 · «Filtrar por categorías» exige al menos una', () => {
+  const conFiltro = (categoryIds: string[]) => estado({ categories: { filterEnabled: true, categoryIds } })
+
+  it('🔴 alta: no deja crear, la tarjeta dice qué falta; al elegir una, sí', async () => {
+    m.estado = conFiltro([])
+    const { unmount } = render(<CommissionSetupPanel open onOpenChange={() => {}} />, { wrapper: envolver })
+    expect(screen.getByRole('button', { name: es.setup.createButton })).toBeDisabled()
+    expect(screen.getByRole('button', { name: new RegExp(`${es.setup.categories.title}.*${es.setup.status.pending}.*${FALTA}`) })).toBeVisible()
+    unmount()
+    m.estado = conFiltro(['cat-1'])
+    render(<CommissionSetupPanel open onOpenChange={() => {}} />, { wrapper: envolver })
+    expect(screen.getByRole('button', { name: es.setup.createButton })).toBeEnabled()
+  })
+
+  it('🔴 «Editar configuración»: prender el filtro sin elegir no deja guardar y lo dice', async () => {
+    const config = {
+      id: 'c1', venueId: 'v1', name: 'Regla', priority: 1, recipient: 'SERVER', calcType: 'PERCENTAGE', defaultRate: 0.03,
+      filterByCategories: true, categoryIds: [], filterByStaff: false, staffIds: [], effectiveFrom: '2026-09-01T06:00:00.000Z',
+      effectiveTo: null, aggregationPeriod: 'MONTHLY', active: true,
+    } as unknown as CommissionConfig
+    const { rerender } = render(<EditConfigDialog open onOpenChange={() => {}} config={config} />, { wrapper: envolver })
+    expect(screen.getByRole('button', { name: es.actions.save })).toBeDisabled()
+    expect(screen.getByText(FALTA)).toBeVisible()
+    rerender(<EditConfigDialog key="2" open onOpenChange={() => {}} config={{ ...config, categoryIds: ['cat-1'] }} />)
+    expect(screen.getByRole('button', { name: es.actions.save })).toBeEnabled()
+  })
+
+  it('🔴 asistente de la organización: no pasa al siguiente paso sin elegir', () => {
+    const data = { calcType: 'PERCENTAGE', defaultRate: 0.03, goalBonusRate: 0.06, filterByCategories: true, categoryIds: [] as string[], tiers: [], overrides: [], roleRates: {} }
+    const paso = (d: object) => <StepAmount data={d as unknown as WizardData} updateData={() => {}} onNext={() => {}} />
+    const { rerender } = render(paso(data), { wrapper: envolver })
+    const siguiente = () => screen.getByRole('button', { name: new RegExp(es.wizard.buttons.next) })
+    expect(siguiente()).toBeDisabled()
+    expect(screen.getByText(FALTA)).toBeVisible()
+    rerender(paso({ ...data, categoryIds: ['cat-1'] }))
+    expect(siguiente()).toBeEnabled()
+  })
+})
+
+describe('D15 · «Agregar excepción» deja poner otro porcentaje', () => {
+  const abrir = async (inicial: CommissionSetupState) => {
+    render(<Tarjeta que={StaffCard} inicial={inicial} />, { wrapper: envolver })
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(es.setup.staff.title) }))
+    fireEvent.click(await screen.findByRole('button', { name: /Ana Ruiz/ }))
+  }
+
+  it('🔴 nace sin excluir, con su campo de %: teclear 15 guarda 15 %, y 2.25 guarda 2.25 %', async () => {
+    await abrir(estado())
+    expect(screen.getByRole('switch')).not.toBeChecked()
+    const campo = screen.getByRole('spinbutton')
+    teclear(campo, '15')
+    expect(final().staff.overrides).toEqual([{ staffId: 's-ana', staffName: 'Ana Ruiz', customRate: 0.15, excluded: false }])
+    teclear(campo, '2.25')
+    expect(final().staff.overrides[0].customRate).toBeCloseTo(0.0225, 6)
+  })
+
+  it('🔴 «Excluir» se puede prender y apagar, y al regresar conserva su %', async () => {
+    await abrir(estado())
+    teclear(screen.getByRole('spinbutton'), '15')
+    fireEvent.click(screen.getByRole('switch'))
+    expect(final().staff.overrides[0].excluded).toBe(true)
+    expect(screen.queryByRole('spinbutton')).toBeNull()
+    fireEvent.click(screen.getByRole('switch'))
+    expect(final().staff.overrides[0]).toMatchObject({ excluded: false, customRate: 0.15 })
+    expect(screen.getByRole('spinbutton')).toHaveValue(15)
+  })
+
+  it('en un monto fijo sigue naciendo excluida: ahí es lo único que se puede hacer', async () => {
+    const s = estado()
+    await abrir({ ...s, rate: { ...s.rate, calcType: 'FIXED' } })
+    expect(screen.getByRole('switch')).toBeChecked()
+    expect(screen.queryByRole('spinbutton')).toBeNull()
+  })
+
+  it('🔴 quien se agrega sin % ni excluir no manda excepción: con la tasa base se brincaba los niveles', async () => {
+    const persona = { staffId: 's-ana', staffName: 'Ana Ruiz', customRate: null, excluded: false }
+    m.estado = estado({ staff: { mode: 'all', overrides: [persona, { ...persona, staffId: 's-bea', customRate: 0.15 }] } })
+    render(<CommissionSetupPanel open onOpenChange={() => {}} />, { wrapper: envolver })
+    await userEvent.click(screen.getByRole('button', { name: es.setup.createButton }))
+    await waitFor(() => expect(m.excepcion).toHaveBeenCalled())
+    expect(m.excepcion.mock.calls.map(c => c[2])).toEqual([{ staffId: 's-bea', customRate: 0.15, excludeFromCommissions: false }])
+  })
+
+  it('🔴 el % de un nivel también se queda como se teclea', () => {
+    const s = estado()
+    render(<Tarjeta que={TiersCard} inicial={{ ...s, tiers: { ...s.tiers, enabled: true } }} />, { wrapper: envolver })
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(es.setup.tiers.title) }))
+    teclear(screen.getAllByRole('spinbutton')[2], '12.5')
+    expect(final().tiers.items[0].rate).toBeCloseTo(0.125, 6)
+  })
+
+  it('🔴 en la ficha, a un excluido le sale «Excluido» y no una tasa que no cobra', () => {
+    const excluida = {
+      id: 'o1', staffId: 's-ana', staff: { firstName: 'Ana', lastName: 'Ruiz' }, customRate: 0.1, excludeFromCommissions: true, active: true,
+    }
+    render(<CommissionOverrideList configId="c1" overrides={[excluida] as never} isLoading={false} calcType="PERCENTAGE" />, { wrapper: envolver })
+    expect(screen.getByText(es.setup.staff.excluded)).toBeVisible()
+    expect(screen.queryByText(/10\.00%/)).toBeNull()
+  })
+})
+
+describe('D21 · el panel dice qué meta cuenta', () => {
+  it('🔴 «Meta como escalón» dice que sólo cuenta la meta Mensual y Por monto', () => {
+    const data = { calcType: 'PERCENTAGE', defaultRate: 0.03, goalBonusRate: 0.06, useGoalAsTier: true, filterByCategories: false, categoryIds: [], tiers: [], overrides: [], roleRates: {} }
+    render(<StepAmount data={data as unknown as WizardData} updateData={() => {}} onNext={() => {}} />, { wrapper: envolver })
+    expect(screen.getByText(/Sólo cuenta una meta «Mensual» y «Por monto»/)).toBeVisible()
+  })
+
+  it('🔴 niveles con «Meta del empleado»: dice de qué periodo, y con Quincenal avisa que no hay metas así', async () => {
+    const user = userEvent.setup()
+    const s = estado()
+    const conMeta = (tierPeriod: 'MONTHLY' | 'BIWEEKLY') => ({
+      ...s,
+      tiers: { ...s.tiers, enabled: true, tierPeriod, items: s.tiers.items.map((n, i) => (i === 0 ? { ...n, maxThresholdType: 'STAFF_GOAL' as const } : n)) },
+    })
+    const { unmount } = render(<Tarjeta que={TiersCard} inicial={conMeta('MONTHLY')} />, { wrapper: envolver })
+    await user.click(screen.getByRole('button', { name: new RegExp(es.setup.tiers.title) }))
+    expect(screen.getByText(/meta «Mensual» y «Por monto»/)).toBeVisible()
+    unmount()
+    render(<Tarjeta que={TiersCard} inicial={conMeta('BIWEEKLY')} />, { wrapper: envolver })
+    await user.click(screen.getByRole('button', { name: new RegExp(es.setup.tiers.title) }))
+    expect(screen.getByText(/No hay metas con el periodo «Quincenal»/)).toBeVisible()
+  })
+
+  it('🔴 la lista de niveles dice «Meta del empleado», no $0', () => {
+    const nivel = (tierLevel: number, extra: object) =>
+      ({
+        id: `t${tierLevel}`, tierLevel, tierName: `N${tierLevel}`, tierType: 'BY_AMOUNT', tierPeriod: 'MONTHLY', rate: 0.05, active: true,
+        minThreshold: 0, maxThreshold: null, minThresholdType: 'FIXED', maxThresholdType: 'FIXED', ...extra,
+      }) as unknown as CommissionTier
+    render(
+      <CommissionTierList
+        configId="c1"
+        isLoading={false}
+        tiers={[nivel(1, { minThreshold: 30000, maxThreshold: 0, maxThresholdType: 'STAFF_GOAL' }), nivel(2, { minThresholdType: 'STAFF_GOAL' })]}
+      />,
+      { wrapper: envolver },
+    )
+    expect(screen.getByText(/\$30,000 - Meta del empleado/)).toBeVisible()
+    expect(screen.getByText(/^Meta del empleado\+/)).toBeVisible()
+    expect(screen.queryByText(/\$0/)).toBeNull()
+  })
+
+  it('la nota de la base ya no dice que la propina nunca cuenta: hay un interruptor para incluirla', () => {
+    expect(es.wizard.step2.commissionBaseNetHint).toContain('«Incluir propinas»')
+  })
+})

@@ -1216,7 +1216,7 @@
     },
     "confirmar": {
       "titulo": "¿Encender el IVA por producto?",
-      "cuerpo": "Es el primer producto de tu negocio con un IVA distinto de 16 %. Al guardar, Avoqado revisa tu negocio y enciende el IVA por producto. La contabilidad automática de toda tu negocio (pólizas y cierres de periodo) queda en pausa y hoy no se puede reanudar desde el dashboard. El precio de tus productos no cambia.",
+      "cuerpo": "Es el primer producto de tu negocio con un IVA distinto de 16 %. Al guardar, Avoqado revisa tu negocio y enciende el IVA por producto. La contabilidad automática de todo tu negocio (pólizas y cierres de periodo) queda en pausa y hoy no se puede reanudar desde el dashboard. El precio de tus productos no cambia.",
       "continuar": "Continuar",
       "cancelar": "Cancelar"
     }

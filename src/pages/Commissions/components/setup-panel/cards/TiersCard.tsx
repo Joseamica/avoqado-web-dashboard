@@ -12,6 +12,8 @@ import type { SetupAction } from '../useSetupReducer'
 import { isCardValid, isCardTouched } from '../useSetupReducer'
 import SetupCard from '../SetupCard'
 import { ofreceNiveles } from '../../../tasaDelEsquema'
+import CampoPorcentaje from '../../CampoPorcentaje'
+import PistaDeMeta from '../../PistaDeMeta'
 
 const TIER_PERIOD_OPTIONS: TierPeriod[] = ['WEEKLY', 'BIWEEKLY', 'MONTHLY']
 const TIER_EMOJIS = ['🥉', '🥈', '🥇', '💎', '👑']
@@ -200,16 +202,9 @@ export default function TiersCard({ state, dispatch }: TiersCardProps) {
                         <div>
                           <label className="text-[10px] text-muted-foreground">{t('wizard.advanced.tiers.commissionHeader')}</label>
                           <div className="relative">
-                            <Input
-                              type="number"
-                              step="0.1"
-                              min={0}
-                              max={100}
-                              value={(tier.rate * 100).toFixed(1)}
-                              onChange={e => {
-                                const raw = e.target.value
-                                updateTier(index, { rate: raw === '' ? 0 : Number(raw) / 100 })
-                              }}
+                            <CampoPorcentaje
+                              valor={tier.rate}
+                              onCambio={rate => updateTier(index, { rate: rate ?? 0 })}
                               className="h-8 text-xs font-semibold pr-6"
                             />
                             <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground">%</span>
@@ -228,6 +223,8 @@ export default function TiersCard({ state, dispatch }: TiersCardProps) {
                     </div>
                   ))}
                 </div>
+
+                {state.tiers.items.some(n => n.maxThresholdType === 'STAFF_GOAL') && <PistaDeMeta periodo={state.tiers.tierPeriod} />}
 
                 <Button variant="outline" size="sm" onClick={addTier} className="w-full">
                   <Plus className="w-4 h-4 mr-2" />

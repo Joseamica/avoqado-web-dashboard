@@ -151,11 +151,6 @@ export function isCardValid(state: CommissionSetupState, card: CardKey): boolean
   }
 }
 
-export function isRequiredComplete(state: CommissionSetupState): boolean {
-  const required: CardKey[] = ['rate', 'name']
-  return required.every(k => isCardValid(state, k))
-}
-
 /** True when the user has actively changed this card from its default. */
 export function isCardTouched(state: CommissionSetupState, card: CardKey): boolean {
   const init = initialState()

@@ -23,7 +23,7 @@ import {
 import { PermissionGate } from '@/components/PermissionGate'
 import { useDeleteCommissionTier } from '@/hooks/useCommissions'
 import { useToast } from '@/hooks/use-toast'
-import type { CommissionTier } from '@/types/commission'
+import type { CommissionTier, ThresholdType } from '@/types/commission'
 import { cn } from '@/lib/utils'
 import CreateTierDialog from './CreateTierDialog'
 
@@ -79,17 +79,18 @@ export default function CommissionTierList({
 
 	// Format threshold display
 	const formatThreshold = (tier: CommissionTier) => {
-		const isAmount = tier.tierType === 'BY_AMOUNT'
-		const min = isAmount ? formatCurrency(tier.minThreshold) : tier.minThreshold
-		const max = tier.maxThreshold === null
-			? '+'
-			: isAmount
-				? formatCurrency(tier.maxThreshold)
-				: tier.maxThreshold
+		// Con «Meta del empleado» el número guardado (0) no es el tope: manda la meta de cada persona.
+		const limite = (valor: number | null, tipo?: ThresholdType) =>
+			tipo === 'STAFF_GOAL'
+				? t('wizard.advanced.tiers.boundaryGoal')
+				: tier.tierType === 'BY_AMOUNT'
+					? formatCurrency(valor)
+					: valor
+		const min = limite(tier.minThreshold, tier.minThresholdType)
 
-		return tier.maxThreshold === null
+		return tier.maxThreshold === null && tier.maxThresholdType !== 'STAFF_GOAL'
 			? `${min}+`
-			: `${min} - ${max}`
+			: `${min} - ${limite(tier.maxThreshold, tier.maxThresholdType)}`
 	}
 
 	const handleDelete = async () => {

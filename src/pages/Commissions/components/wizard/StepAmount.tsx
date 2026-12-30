@@ -280,6 +280,7 @@ export default function StepAmount({ data, updateData, onNext, onPrevious, hideN
 							}}
 						/>
 					</div>
+					{data.useGoalAsTier && <p className="text-xs text-muted-foreground">{t('wizard.step2.goalTierWhich')}</p>}
 					{data.useGoalAsTier && (
 						<div className="grid grid-cols-2 gap-3 pt-1">
 							<div>
@@ -339,7 +340,7 @@ export default function StepAmount({ data, updateData, onNext, onPrevious, hideN
 							← {t('wizard.buttons.previous')}
 						</Button>
 					)}
-					<Button onClick={onNext}>
+					<Button onClick={onNext} disabled={data.filterByCategories && data.categoryIds.length === 0}>
 						{t('wizard.buttons.next')} →
 					</Button>
 				</div>
