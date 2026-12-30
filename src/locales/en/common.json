@@ -14,6 +14,17 @@
   "edit": "Edit",
   "email": "Email",
   "phone": "Phone",
+  "contactoOculto": {
+    "telefono": "Phone hidden",
+    "contacto": "Contact hidden",
+    "correo": "Email hidden",
+    "telefonoAyuda": "Your role can't see customers' phone numbers. The owner can change this in Roles & Permissions.",
+    "correoAyuda": "Your role can't see customers' emails. The owner can change this in Roles & Permissions.",
+    "sinNombre": "Unnamed customer",
+    "nombreRepetido": "Someone else has this name: ask for their full phone number or email.",
+    "nombreRepetidoCorto": "Same name",
+    "alCorreoDe": "It goes to {{nombre}}'s email. If you type another one, it goes there instead."
+  },
   "characters": "characters",
   "confirming": "Confirming...",
   "error.unexpected": "An unexpected error occurred",

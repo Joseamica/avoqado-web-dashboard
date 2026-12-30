@@ -1,4 +1,5 @@
 import api from '@/api'
+import { DatoOculto, useContacto } from '@/components/ContactoOculto'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
@@ -13,6 +14,7 @@ import { IssueCfdiDialog } from '@/pages/Cfdi/components/IssueCfdiDialog'
 import { correoValido } from '@/pages/GiftCards/giftCardText'
 import { CorreoDelTicket } from '@/pages/Payment/components/CorreoDelTicket'
 import { etiquetaDeMetodo } from '@/pages/Payment/etiquetaDeMetodo'
+import { clienteDeLaVenta } from '@/pages/Order/clienteDeLaVenta'
 import type { Order } from '@/types'
 import { Currency } from '@/utils/currency'
 import { useMutation } from '@tanstack/react-query'
@@ -48,6 +50,10 @@ export function OrderActionsSheet({ order, open, onOpenChange, fullBasePath }: P
   const faltaParaFacturar = useFaltaParaFacturar({ enabled: facturar && (open || issueCfdiOpen), abierto: issueCfdiOpen })
 
   const payments = order.payments ?? []
+  // Sin ver su correo se manda la ficha y el SERVIDOR pone el correo; uno escrito a mano gana (hz:e255fb63:D1).
+  const { nombre } = useContacto()
+  const cliente = clienteDeLaVenta(order)
+  const deCorreoOculto = cliente?.contactoOculto?.correo ? cliente : null
   const hasOne = payments.length === 1
   const reset = () => {
     setView('menu')
@@ -59,8 +65,8 @@ export function OrderActionsSheet({ order, open, onOpenChange, fullBasePath }: P
   // Doble toque: `isPending` llega tarde y al cliente le llegaban dos correos iguales (hz:828283a6:D5).
   const enviarUnaVez = useCandado(RATO_DEL_DOBLE_CLIC_MS)
   const sendMutation = useMutation({
-    mutationFn: async ({ paymentId, recipientEmail }: { paymentId: string; recipientEmail: string }) => {
-      return api.post(`/api/v1/dashboard/venues/${venueId}/payments/${paymentId}/send-receipt`, { recipientEmail })
+    mutationFn: async ({ paymentId, ...destino }: { paymentId: string; recipientEmail?: string; recipientCustomerId?: string }) => {
+      return api.post(`/api/v1/dashboard/venues/${venueId}/payments/${paymentId}/send-receipt`, destino)
     },
     onSuccess: () => {
       toast({ title: t('drawer.toast.receiptSent', { defaultValue: 'Ticket enviado' }) })
@@ -184,17 +190,19 @@ export function OrderActionsSheet({ order, open, onOpenChange, fullBasePath }: P
               }}
               placeholder="cliente@email.com"
               malo={correoMalo}
+              aSuCorreo={deCorreoOculto && nombre(deCorreoOculto)}
               readOnly={sendMutation.isPending}
             />
+            {!deCorreoOculto && !email && <DatoOculto de={order} dato="correo" />}
             <Button
               className="w-full"
-              disabled={!email || sendMutation.isPending}
+              disabled={!(email || deCorreoOculto) || sendMutation.isPending}
               onClick={() => {
-                if (!correoValido(email)) return setCorreoMalo(true)
+                const suFicha = email.trim() ? null : deCorreoOculto
+                if (!suFicha && !correoValido(email)) return setCorreoMalo(true)
+                const destino = suFicha ? { recipientCustomerId: suFicha.id } : { recipientEmail: email.trim() }
                 // El error ya lo avisa `onError`.
-                enviarUnaVez(() => sendMutation.mutateAsync({ paymentId: selectedPaymentId, recipientEmail: email.trim() })).catch(
-                  () => undefined,
-                )
+                enviarUnaVez(() => sendMutation.mutateAsync({ paymentId: selectedPaymentId, ...destino })).catch(() => undefined)
               }}
             >
               {sendMutation.isPending ? tCommon('sending') : t('drawer.actions.sendReceipt')}

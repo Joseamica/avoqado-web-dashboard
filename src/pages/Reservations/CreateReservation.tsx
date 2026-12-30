@@ -40,6 +40,7 @@ import { useDebounce } from '@/hooks/useDebounce'
 import { useToast } from '@/hooks/use-toast'
 import { useVenueDateTime } from '@/utils/datetime'
 import reservationService from '@/services/reservation.service'
+import { useContacto } from '@/components/ContactoOculto'
 import { customerService } from '@/services/customer.service'
 import { getProducts } from '@/services/menu.service'
 import { teamService } from '@/services/team.service'
@@ -355,14 +356,16 @@ export function CreateReservationForm({
     staleTime: 30_000,
   })
 
+  const { ambosOcultos, correo, telefono, nombre, nombreRepetido } = useContacto()
   const customerItems = useMemo<SearchComboboxItem[]>(() => {
     const allCustomers = customersPages?.pages.flatMap(p => p.data) ?? []
     return allCustomers.map(c => ({
       id: c.id,
-      label: [c.firstName, c.lastName].filter(Boolean).join(' ') || c.email || c.phone || 'Sin nombre',
-      description: [c.phone, c.email].filter(Boolean).join(' · ') || undefined,
+      label: nombre(c) || 'Sin nombre',
+      description: ambosOcultos(c) || [telefono(c), correo(c)].filter(Boolean).join(' · ') || undefined,
+      note: nombreRepetido(c),
     }))
-  }, [customersPages])
+  }, [customersPages, ambosOcultos, correo, telefono, nombre, nombreRepetido])
 
   // Fetch availability for selected date
   const horaDe = (slot: AvailableSlot) => DateTime.fromISO(slot.startsAt, { zone: 'utc' }).setZone(venueTimezone).toFormat('HH:mm')
