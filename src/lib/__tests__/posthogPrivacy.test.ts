@@ -120,9 +120,12 @@ describe('páginas', () => {
     expect(p.$prev_pageview_pathname).toBe(limpia + OCULTO)
   })
 
-  it.each(['/Auth/Reset-Password/secreto', '/invite/a%2Fsecreto', '/auth/reset%2Dpassword/secreto'])('también si la escriben como %s', ruta => {
-    expect(pagina({ $pathname: ruta }).$pathname).not.toContain('secreto')
-  })
+  it.each(['/Auth/Reset-Password/secreto', '/invite/a%2Fsecreto', '/auth/reset%2Dpassword/secreto'])(
+    'también si la escriben como %s',
+    ruta => {
+      expect(pagina({ $pathname: ruta }).$pathname).not.toContain('secreto')
+    },
+  )
 
   it('no pierde el anuncio con gad_source ni con un segundo «?» en la dirección', () => {
     const url = 'https://dashboard.example/signup?utm_content=promo?A&gad_source=1&gclid=abc'
