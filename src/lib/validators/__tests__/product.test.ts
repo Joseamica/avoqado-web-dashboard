@@ -15,6 +15,12 @@ describe('getNameValidationRules', () => {
     expect(rules.minLength.value).toBe(3)
   })
 
+  it('🔴 puros espacios no son un nombre: el producto salía sin nombre en la caja (hz:e8fc64b1:D6)', () => {
+    const { enBlanco } = getNameValidationRules(t).validate
+    expect(enBlanco('    ')).toBe('forms.validation.nameRequired')
+    expect(enBlanco(' Té ')).toBe(true)
+  })
+
   it('su mensaje dice 255 en español y en inglés, y no reusa el de las categorías (que siguen en 30)', () => {
     expect(getNameValidationRules(t).maxLength.message).toBe('forms.validation.productNameMaxLength')
     expect(esMenu.forms.validation.productNameMaxLength).toContain('255')

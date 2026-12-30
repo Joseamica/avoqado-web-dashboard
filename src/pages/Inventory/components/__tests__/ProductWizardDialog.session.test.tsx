@@ -505,7 +505,10 @@ describe('asistente — respuestas y fotos entre aperturas', () => {
     await act(async () => { pendiente.reject({ response: { status: 400, data: { message: 'No se pudo' } } }); await pendiente.promise.catch(() => undefined) })
     expect(toastMock).toHaveBeenCalledWith(expect.objectContaining({ description: 'No se pudo', variant: 'destructive' }))
     await waitFor(() => expect(screen.getByDisplayValue('A corregido')).toBeEnabled())
+    // Como no se guardó, cerrar pregunta antes de tirarlo (hz:e8fc64b1:D6).
     await userEvent.click(cerrarBtn())
+    expect(vista.onOpenChange).not.toHaveBeenCalled()
+    await userEvent.click(await screen.findByRole('button', { name: 'wizard.discard.confirm' }))
     expect(vista.onOpenChange).toHaveBeenCalledWith(false)
   })
 

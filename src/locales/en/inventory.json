@@ -934,6 +934,7 @@
     "discard": {
       "title": "Discard changes?",
       "description": "What you entered for this product will be lost.",
+      "editDescription": "Your changes haven't been saved. The product will stay as it was.",
       "confirm": "Discard",
       "keepEditing": "Keep editing"
     },

@@ -43,7 +43,8 @@ vi.mock('@/hooks/use-current-venue', () => ({
 }))
 const toast = vi.hoisted(() => vi.fn())
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
-const access = vi.hoisted(() => ({ cfdi: false }))
+const access = vi.hoisted(() => ({ cfdi: false, role: 'OWNER' as string | null, permisos: ['menu:update'] }))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ role: access.role, can: (p: string) => access.permisos.includes(p) }) }))
 vi.mock('@/hooks/use-tier-feature-access', () => ({
   useVenueTier: () => ({}),
   useTierFeatureAccess: (code: string) => ({
@@ -106,14 +107,18 @@ const rawMaterials = [
   { id: 'rm2', name: 'Leche', unit: 'LITER', category: 'DAIRY', costPerUnit: 30, currentStock: 20 },
 ]
 
-function mount({ mode = 'create', productType = 'REGULAR' }: { mode?: 'create' | 'edit'; productType?: ProductType } = {}) {
+function mount({
+  mode = 'create',
+  productType = 'REGULAR',
+  onOpenChange = () => undefined,
+}: { mode?: 'create' | 'edit'; productType?: ProductType; onOpenChange?: (open: boolean) => void } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <ProductWizardDialog
           open
-          onOpenChange={() => undefined}
+          onOpenChange={onOpenChange}
           mode={mode}
           productType={productType}
           {...(mode === 'edit' ? { productId: 'p1' } : {})}
@@ -179,6 +184,8 @@ async function addIngredient(name: string, quantity: string, optional = false, v
 
 beforeEach(() => {
   access.cfdi = false
+  access.role = 'OWNER'
+  access.permisos = ['menu:update']
   menu.getMenuCategories.mockResolvedValue([{ id: 'c1', name: 'General' }])
   menu.getModifierGroups.mockResolvedValue([{ id: 'm1', name: 'Empaque de regalo', modifiers: [] }])
   menu.getIvaPorProducto.mockResolvedValue({
@@ -1489,6 +1496,172 @@ describe('ProductWizardDialog: guarda sólo lo que cambió esa persona', () => {
     expect((await guardar()).product).toEqual({
       ...{ soldByWeight: true, unit: 'KILOGRAM', price: 250, cost: 90 },
       ...{ expectedSoldByWeight: false, expectedInventoryMethod: 'QUANTITY' },
+    })
+  })
+})
+
+describe('ProductWizardDialog: ver sin permiso, nombre en blanco y cerrar con cambios (hz:e8fc64b1:D6)', () => {
+  const cierra = vi.fn()
+  const abrir = async (progreso?: Record<string, unknown>, producto: Record<string, unknown> = {}) => {
+    http.get.mockResolvedValue({ data: { data: { ...existingProduct, ...producto } } })
+    if (progreso) inventory.productWizardApi.getWizardProgress.mockResolvedValue({ data: { data: progreso } })
+    mount({ mode: 'edit', productType: (producto.type as ProductType) ?? 'REGULAR', onOpenChange: cierra })
+    await screen.findByDisplayValue('250')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'save' })).toBeEnabled())
+  }
+  const cantidad = { inventoryMethod: 'QUANTITY', details: { currentStock: 7, minimumStock: 3, reservedStock: 0, costPerUnit: 20 } }
+  const receta = { inventoryMethod: 'RECIPE', details: {} }
+  const conReceta = () =>
+    inventory.recipesApi.get.mockResolvedValue({
+      data: {
+        data: {
+          id: 'r1',
+          portionYield: 2,
+          prepTime: 5,
+          notes: 'Caliente',
+          lines: [{ rawMaterialId: 'rm1', rawMaterial: { name: 'Café molido' }, quantity: '0.04', unit: 'KILOGRAM' }],
+        },
+      },
+    })
+  const cancelar = () => userEvent.click(screen.getByRole('button', { name: 'cancel' }))
+  const nombre = () => screen.getByPlaceholderText('wizard.step1.namePlaceholder')
+  const pregunta = () => screen.queryByText('wizard.discard.title')
+
+  describe('cerrar', () => {
+    it.each<[string, Record<string, unknown> | undefined, Record<string, unknown>]>([
+      ['sin inventario', undefined, {}],
+      ['por cantidad', cantidad, {}],
+      ['por cantidad y sin costo', { ...cantidad, details: { ...cantidad.details, costPerUnit: 0 } }, {}],
+      ['con receta', receta, {}],
+      ['con receta marcada pero sin receta', { inventoryMethod: 'RECIPE', details: null }, {}],
+      ['una cita sin duración', undefined, { type: 'APPOINTMENTS_SERVICE' }],
+      ['una clase sin cupo', undefined, { type: 'CLASS' }],
+      ['sin descripción, códigos ni foto', undefined, { description: null, sku: null, gtin: null, imageUrl: null, printStationId: null, modifierGroups: [] }],
+      ['una variante', undefined, { productGroupId: 'g1', productGroupName: 'Café' }],
+    ])('%s: sin tocar nada cierra directo', async (caso, progreso, producto) => {
+      if (caso === 'con receta') conReceta()
+      await abrir(progreso, producto)
+      if (caso === 'con receta') await screen.findAllByText('Café molido', { selector: 'p' })
+      await cancelar()
+      expect(pregunta()).not.toBeInTheDocument()
+      expect(cierra).toHaveBeenCalledWith(false)
+    })
+
+    it('🔴 con el nombre cambiado pregunta; «Seguir editando» no pierde nada y «Descartar» cierra', async () => {
+      await abrir()
+      change(nombre(), 'Café molido')
+      await userEvent.keyboard('{Escape}')
+      expect(await screen.findByText('wizard.discard.editDescription')).toBeInTheDocument()
+      expect(cierra).not.toHaveBeenCalled()
+      await userEvent.click(screen.getByRole('button', { name: 'wizard.discard.keepEditing' }))
+      expect(nombre()).toHaveValue('Café molido')
+      await cancelar()
+      await userEvent.click(await screen.findByRole('button', { name: 'wizard.discard.confirm' }))
+      expect(cierra).toHaveBeenCalledWith(false)
+      expect(http.put).not.toHaveBeenCalled()
+    })
+
+    it('escribir y regresarlo a como estaba no cuenta como cambio', async () => {
+      await abrir(cantidad)
+      change(nombre(), 'Otro')
+      change(nombre(), 'Café en grano')
+      change(await screen.findByLabelText(/^wizard\.step3\.reorderPoint/), '9')
+      change(screen.getByLabelText(/^wizard\.step3\.reorderPoint/), '3')
+      await cancelar()
+      expect(pregunta()).not.toBeInTheDocument()
+      expect(cierra).toHaveBeenCalledWith(false)
+    })
+
+    // Los dos quedan en el valor con que nace el formulario vacío: `dirtyFields` no los vería.
+    it.each<[string, () => Promise<unknown>, Record<string, unknown> | undefined]>([
+      ['vaciar la descripción', async () => change(screen.getByDisplayValue('Tueste medio'), ''), undefined],
+      ['subir el mínimo de 3 a 10', async () => change(await screen.findByLabelText(/^wizard\.step3\.reorderPoint/), '10'), cantidad],
+      ['vaciar el precio', async () => change(screen.getByDisplayValue('250'), ''), undefined],
+      ['prender el inventario', () => enableInventory(), undefined],
+      ['pasar de cantidad a receta', () => userEvent.click(screen.getByRole('radio', { name: /wizard\.step2\.recipeBased/ })), cantidad],
+    ])('🔴 %s pregunta', async (_caso, tocar, progreso) => {
+      await abrir(progreso)
+      await tocar()
+      await cancelar()
+      expect(pregunta()).toBeInTheDocument()
+      expect(cierra).not.toHaveBeenCalled()
+    })
+
+    it('🔴 cambiar las notas de la receta pregunta', async () => {
+      conReceta()
+      await abrir(receta)
+      await screen.findAllByText('Café molido', { selector: 'p' })
+      await userEvent.click(screen.getByRole('button', { name: 'common:advancedOptions' }))
+      change(await screen.findByDisplayValue('Caliente'), 'Tibio')
+      await cancelar()
+      expect(pregunta()).toBeInTheDocument()
+    })
+
+    it('🔴 «Abrir» la familia de una variante con algo escrito también pregunta', async () => {
+      await abrir(undefined, { productGroupId: 'g1', productGroupName: 'Café' })
+      change(screen.getByDisplayValue('250'), '260')
+      await userEvent.click(document.querySelector('[data-tour="product-variant-open-family"]')!)
+      expect(pregunta()).toBeInTheDocument()
+      expect(cierra).not.toHaveBeenCalled()
+      await userEvent.click(screen.getByRole('button', { name: 'wizard.discard.confirm' }))
+      expect(cierra).toHaveBeenCalledWith(false)
+    })
+  })
+
+  it.each(['   ', ''])('🔴 un nombre en blanco (%j) no se guarda y el campo lo dice', async enBlanco => {
+    await abrir()
+    change(nombre(), enBlanco)
+    await userEvent.click(screen.getByRole('button', { name: 'save' }))
+    expect(await screen.findByText('wizard.step1.nameRequired')).toBeInTheDocument()
+    expect(http.put).not.toHaveBeenCalled()
+  })
+
+  it('🔴 en el alta tampoco', async () => {
+    mount()
+    await fillProduct('   ')
+    await userEvent.click(screen.getByRole('button', { name: 'wizard.finish' }))
+    expect(await screen.findByText('wizard.step1.nameRequired')).toBeInTheDocument()
+    expect(inventory.productWizardApi.createProductWithInventory).not.toHaveBeenCalled()
+  })
+
+  describe('sin permiso para cambiar el menú', () => {
+    const ver = async (progreso?: Record<string, unknown>, producto: Record<string, unknown> = {}) => {
+      http.get.mockResolvedValue({ data: { data: { ...existingProduct, ...producto } } })
+      if (progreso) inventory.productWizardApi.getWizardProgress.mockResolvedValue({ data: { data: progreso } })
+      mount({ mode: 'edit', onOpenChange: cierra })
+      await screen.findByDisplayValue('250')
+    }
+
+    it('🔴 se abre para ver: lo dice, nada se puede cambiar y no hay «Guardar»', async () => {
+      access.role = 'WAITER'
+      access.permisos = ['menu:read']
+      await ver(cantidad)
+      expect(await screen.findByText('products.soloVer')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'save' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'cancel' })).not.toBeInTheDocument()
+      expect(await screen.findByLabelText(/^wizard\.step3\.reorderPoint/)).toBeDisabled()
+      for (const campo of document.querySelectorAll('form input, form textarea, form button')) expect(campo).toBeDisabled()
+      // Sólo lo que el producto trae: ofrecerle «Agregar…» apagados no le sirve.
+      expect(document.querySelector('[data-tour^="product-wizard-add-"]')).toBeNull()
+      expect(screen.queryByRole('button', { name: 'wizard.optional.remove' })).not.toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: 'common:close' }))
+      expect(pregunta()).not.toBeInTheDocument()
+      expect(cierra).toHaveBeenCalledWith(false)
+    })
+
+    it('🔴 sin foto, el recuadro para subirla no responde', async () => {
+      access.role = 'WAITER'
+      access.permisos = ['menu:read']
+      await ver(undefined, { imageUrl: null })
+      expect(screen.getByRole('button', { name: 'wizard.step1.browseFile' })).toHaveAttribute('aria-disabled', 'true')
+    })
+
+    it('mientras no se sabe su puesto (no ha llegado o falló) no se le apaga: decide el SERVIDOR', async () => {
+      access.role = null
+      access.permisos = []
+      await ver()
+      expect(screen.queryByText('products.soloVer')).not.toBeInTheDocument()
+      await waitFor(() => expect(screen.getByRole('button', { name: 'save' })).toBeEnabled())
     })
   })
 })

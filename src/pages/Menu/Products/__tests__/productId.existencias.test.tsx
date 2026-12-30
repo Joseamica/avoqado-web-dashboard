@@ -7,7 +7,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { beforeEach, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 Element.prototype.hasPointerCapture = () => false
 Element.prototype.setPointerCapture = () => {}
@@ -18,6 +18,7 @@ const m = vi.hoisted(() => ({
   updateProduct: vi.fn(),
   adjustStock: vi.fn(),
   permisos: new Set<string>(),
+  role: undefined as string | undefined,
   t: (k: string) => k,
   toast: vi.fn(),
 }))
@@ -33,7 +34,7 @@ vi.mock('@/services/menu.service', () => ({
 }))
 vi.mock('@/services/inventory.service', () => ({ recipesApi: { get: vi.fn() }, productInventoryApi: { adjustStock: m.adjustStock } }))
 vi.mock('@/api', () => ({ default: { patch: vi.fn(), get: vi.fn() } }))
-vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => m.permisos.has(p) }) }))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ role: m.role, can: (p: string) => m.permisos.has(p) }) }))
 vi.mock('@/hooks/usePlanQueTrae', () => ({ usePlanQueTrae: () => () => null }))
 vi.mock('@/hooks/useRecentMovements', () => ({
   useRecentMovements: () => ({ movements: [], isLoading: false, hasRecentMovements: false }),
@@ -99,6 +100,7 @@ const ajustar = () => screen.queryByRole('button', { name: 'products.actions.adj
 
 beforeEach(() => {
   m.permisos = new Set(['menu:update'])
+  m.role = undefined
   m.getProduct.mockImplementation(async () => guardado)
   m.updateProduct.mockImplementation(async () => guardado)
 })
@@ -218,4 +220,26 @@ it('sin permiso se ven los datos, sin el botón', async () => {
   await abrir()
   expect(dato('currentStock')).toHaveTextContent('20')
   expect(ajustar()).toBeNull()
+})
+
+describe('quien sólo puede ver (hz:e8fc64b1:D6)', () => {
+  it('🔴 no hay «Eliminar», «Configurar Inventario» ni «Guardar», los campos no responden y la página lo dice', async () => {
+    m.role = 'WAITER'
+    m.permisos = new Set(['menu:read'])
+    await abrir()
+    expect(screen.getByText('products.soloVer')).toBeInTheDocument()
+    for (const boton of ['products.detail.delete', 'products.detail.configureInventory', 'modifiers.forms.save'])
+      expect(screen.queryByRole('button', { name: boton })).not.toBeInTheDocument()
+    for (const campo of document.querySelectorAll('form input, form textarea, form button')) expect(campo).toBeDisabled()
+    expect(dato('currentStock')).toHaveTextContent('20')
+  })
+
+  it('con permiso de cambiar y sin el de borrar, sólo falta «Eliminar»', async () => {
+    m.role = 'MANAGER'
+    await abrir()
+    expect(screen.queryByRole('button', { name: 'products.detail.delete' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'products.detail.configureInventory' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'modifiers.forms.save' })).toBeInTheDocument()
+    expect(screen.queryByText('products.soloVer')).not.toBeInTheDocument()
+  })
 })
