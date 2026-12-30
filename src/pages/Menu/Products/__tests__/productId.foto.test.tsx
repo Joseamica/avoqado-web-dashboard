@@ -277,14 +277,14 @@ describe('ficha de producto: la foto (hz:15ec4b14:D1)', () => {
     await subirFoto()
     await waitFor(() => expect(nube.subidas).toHaveLength(1))
     await act(() => nube.subidas[0].complete())
-    let fallar!: (e: Error) => void
+    let fallar!: (e: unknown) => void
     svc.getProduct.mockReturnValue(new Promise((_, no) => (fallar = no)))
     const nueva = (await guardado(1)).imageUrl
     await waitFor(() => expect(guardar()).toBeDisabled())
     expect(foto()).toHaveAttribute('src', nueva)
     fireEvent.change(await screen.findByDisplayValue('250'), { target: { value: '275' } })
     expect(await guardado(2)).not.toHaveProperty('imageUrl')
-    await act(async () => fallar(new Error('sin red')))
+    await act(async () => fallar({ response: { status: 400 } }))
     expect(foto()).toHaveAttribute('src', nueva)
   })
 
@@ -346,7 +346,7 @@ describe('ficha de producto: la foto (hz:15ec4b14:D1)', () => {
     await act(() => nube.subidas[0].complete())
     let contestar!: (p: object) => void
     svc.updateProduct.mockReturnValueOnce(new Promise(si => (contestar = si)))
-    svc.getProduct.mockRejectedValue(new Error('sin red')) // la relectura falla
+    svc.getProduct.mockRejectedValue({ response: { status: 400 } }) // la relectura falla, sin reintentos que caigan en la prueba siguiente
     const nueva = (await guardado(1)).imageUrl
     await act(async () => {
       qc.setQueryData(['product', 'v1', 'p1'], producto({ imageUrl: A }), { updatedAt: Date.now() + 5 })

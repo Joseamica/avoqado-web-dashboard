@@ -1,5 +1,4 @@
 import { getProducts, updateProduct, deleteProduct } from '@/services/menu.service'
-import { productInventoryApi, type AdjustInventoryStockDto } from '@/services/inventory.service'
 import { useToast } from '@/hooks/use-toast'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ColumnDef } from '@tanstack/react-table'
@@ -21,7 +20,6 @@ import {
 import { createContext, useCallback, useContext, useEffect, useState, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useDebounce } from '@/hooks/useDebounce'
-import { usePlanQueTrae } from '@/hooks/usePlanQueTrae'
 import { FilterPill, CheckboxFilterContent, ColumnCustomizer } from '@/components/filters'
 import { useVenueDateTime } from '@/utils/datetime'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
@@ -57,7 +55,7 @@ import { Currency } from '@/utils/currency'
 import { PermissionGate } from '@/components/PermissionGate'
 import { InventoryBadge } from '@/components/inventory/InventoryBadge'
 import { InventoryDetailsModal } from '@/components/inventory/InventoryDetailsModal'
-import { AdjustStockDialog } from '@/components/AdjustStockDialog'
+import { AjustarExistencias } from './components/AjustarExistencias'
 import { useMenuSocketEvents } from '@/hooks/use-menu-socket-events'
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
 
@@ -84,8 +82,6 @@ import { esAgrupable, sugerirDesdeNombres, type EstadoAgrupar } from '@/features
 import { Checkbox } from '@/components/ui/checkbox'
 import { useAccess } from '@/hooks/use-access'
 import { mensajeDelServidor4xx, textoDelServidor } from '@/utils/apiError'
-import { useAjusteUnaSolaVez } from '@/pages/Inventory/useAjusteUnaSolaVez'
-import { RATO_DEL_DOBLE_CLIC_MS, useCandado, useLlaveDeLaVentana } from '@/lib/llaveDeEnvio'
 
 // 🔴 `flexRender` pinta cada `cell` como componente: si `columns` cambia, React remonta TODAS las celdas y el foco del teclado cae al
 // <body>. Por eso las columnas no dependen de nada que cambie en cada render: la fecha usa su propio hook, el interruptor la `mutate`
@@ -192,7 +188,6 @@ export default function Products() {
   // Variantes: la familia abierta en ProductGroupDialog (`?familia=<groupId>` la abre al cargar) y las desplegadas en la lista.
   const { t: tV } = useTranslation('variants')
   // El plan que trae el inventario, de la versión vigente (null = ya ningún plan), para el aviso de «Ajustar existencias».
-  const planQueTrae = usePlanQueTrae()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const [familiaAbierta, setFamiliaAbierta] = useState<string | null>(() => searchParams.get('familia') || null)
@@ -639,57 +634,6 @@ export default function Products() {
         title: tCommon('error'),
         // hz:78d02b29:D1: un 4xx explica qué falta (p. ej. la orden de compra abierta que lo trae).
         description: mensajeDelServidor4xx(error) ?? t('products.detail.toasts.saveErrorDesc'),
-        variant: 'destructive',
-      })
-    },
-  })
-
-  // D2 y hz:5b427945:D2: cada ventana de ajuste es UN ajuste, con su llave (`useAjusteUnaSolaVez`).
-  const { ajustar, recontar, dialogo: preguntaDelAjuste } = useAjusteUnaSolaVez()
-  const { llave: llaveDelAjuste } = useLlaveDeLaVentana(adjustStockDialogOpen)
-  const conCandadoDelAjuste = useCandado(RATO_DEL_DOBLE_CLIC_MS)
-  const adjustStockMutation = useMutation({
-    mutationFn: ({ product, adjustment, reason, notes }: { product: Product; adjustment: number; reason: string; notes: string }) => {
-      const enviar = (cambios: Partial<AdjustInventoryStockDto>) =>
-        productInventoryApi.adjustStock(
-          venueId!,
-          product.id,
-          { type: 'ADJUSTMENT', quantity: adjustment, reason: `${reason}${notes ? ` - ${notes}` : ''}`, ...cambios },
-          llaveDelAjuste,
-        )
-      const enseñaba = Number(product.inventory?.currentStock ?? 0)
-      return reason === 'recount'
-        ? recontar(enviar, product.name, enseñaba + adjustment, enseñaba)
-        : ajustar(lastSeenMovementId => enviar({ lastSeenMovementId }), { nombre: product.name, cantidad: adjustment })
-    },
-    // Sin internet contesta al momento: con el modo de fábrica se quedaba guardando y salía solo al volver la red.
-    networkMode: 'always',
-    // También si no se guardó o no se supo: lo que la lista enseñaba pudo cambiar.
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ['products', venueId] })
-    },
-    onSuccess: respuesta => {
-      setAdjustStockDialogOpen(false)
-      setProductToAdjust(null)
-      if (!respuesta) return
-      toast({
-        title: t('products.toasts.saved'),
-        description: t('inventory:rawMaterials.messages.stockAdjusted'),
-      })
-    },
-    onError: (error: any) => {
-      // na1d52b5 (17-nov-2026): el SERVIDOR decide el plan al confirmar, en vivo, y su rechazo, que viene en inglés, se dice aquí en
-      // español: no se cambió nada. Desde D2 el ajuste simple de esta lista es de todos los planes; el rechazo sólo sale con un
-      // SERVIDOR anterior a D2. Sólo el plan que NO lo incluye (`subscriptionRequired`); una prueba vencida o una suscripción
-      // suspendida traen su propio motivo y cómo recuperarlo, y se muestran como antes (Codex r9 #5).
-      const rechazoDePlan =
-        error.response?.status === 403 &&
-        error.response?.data?.featureCode === 'INVENTORY_TRACKING' &&
-        error.response?.data?.subscriptionRequired === true
-      const planDelInventario = planQueTrae('INVENTORY_TRACKING')
-      toast({
-        title: rechazoDePlan ? (planDelInventario ? t('products.toasts.adjustStockPremiumTitle', { plan: planDelInventario.plan }) : t('billing:featureGate.notInPlans')) : tCommon('error'),
-        description: rechazoDePlan ? t('products.toasts.adjustStockPremium') : error.response?.data?.message || t('inventory:adjustOnce.failed'),
         variant: 'destructive',
       })
     },
@@ -1353,21 +1297,7 @@ export default function Products() {
 
       <InventoryDetailsModal product={selectedProduct} open={isInventoryModalOpen} onOpenChange={setIsInventoryModalOpen} />
 
-      {/* ✅ TOAST POS PATTERN: Quick stock adjustment dialog */}
-      <AdjustStockDialog
-        open={adjustStockDialogOpen}
-        // Mientras se guarda no se cierra: lo que conteste es de ESTE ajuste.
-        onOpenChange={abierta => (abierta || !adjustStockMutation.isPending) && setAdjustStockDialogOpen(abierta)}
-        product={productToAdjust}
-        onConfirm={(adjustment, reason, notes) => {
-          if (productToAdjust) {
-            // El error ya lo dijo `onError`.
-            void conCandadoDelAjuste(() => adjustStockMutation.mutateAsync({ product: productToAdjust, adjustment, reason, notes })).catch(() => {})
-          }
-        }}
-        isLoading={adjustStockMutation.isPending}
-      />
-      {preguntaDelAjuste}
+      <AjustarExistencias open={adjustStockDialogOpen} onOpenChange={setAdjustStockDialogOpen} product={productToAdjust} />
 
       {/* Product Type Selector Modal (shown first) */}
       <ProductTypeSelectorModal

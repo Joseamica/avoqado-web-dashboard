@@ -214,7 +214,7 @@ describe('Products — «Ajustar existencias» sin Premium (na1d52b5)', { timeou
     dialogo.onConfirm(5, 'RECOUNT', 'conteo')
     // D2: con su llave de un solo envío (4º argumento).
     await waitFor(() => expect(ajustar.adjustStock).toHaveBeenCalledWith('v1', 'a', expect.objectContaining({ quantity: 5 }), expect.any(String)))
-    await waitFor(() => expect(avisos.toast).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'products.toasts.saved' })))
+    await waitFor(() => expect(avisos.toast).toHaveBeenLastCalledWith({ title: 'inventory:rawMaterials.messages.stockAdjusted' }))
   })
 
   // D2 (18-nov-2026) y hz:5b427945:D2: sin respuesta no se sabe si el SERVIDOR ya sumó las piezas. «Reintentar» repite el mismo envío.
