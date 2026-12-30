@@ -1326,11 +1326,23 @@ describe('ProductWizardDialog: guarda sólo lo que cambió esa persona', () => {
     })
   })
 
-  it('🔴 vaciar el código de barras lo quita; vaciar el SKU lo contesta el SERVIDOR (Codex r1 #7)', async () => {
+  it('🔴 vaciar el código de barras lo quita', async () => {
     await abrir(cantidad)
     change(await screen.findByDisplayValue('7501234567893'), ' ')
-    change(screen.getByDisplayValue('CAFE-001'), '')
-    expect(await guardar()).toEqual({ gtin: null, sku: '' })
+    expect(await guardar()).toEqual({ gtin: null })
+  })
+
+  it('🔴 vaciar el SKU al editar marca el campo y no manda nada: ahí ya no se genera solo (hz:e8fc64b1:D3)', async () => {
+    await abrir(cantidad)
+    const sku = await screen.findByDisplayValue('CAFE-001')
+    expect(sku).toHaveAttribute('placeholder', 'wizard.step1.skuPlaceholderEdit')
+    change(sku, ' ')
+    await userEvent.click(guardarBtn())
+    expect(await screen.findByText('wizard.step1.skuRequired')).toBeInTheDocument()
+    expect(sku).toHaveAttribute('aria-invalid', 'true')
+    expect(http.put).not.toHaveBeenCalled()
+    change(sku, 'CAFE-002')
+    expect(await guardar()).toEqual({ sku: 'CAFE-002' })
   })
 
   it('🔴 un costo recién escrito por pieza no se queda como costo por kilo (Codex r1 #11)', async () => {

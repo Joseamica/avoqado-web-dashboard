@@ -1065,7 +1065,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
         ...(effectiveProductType === 'APPOINTMENTS_SERVICE' && d.duration != null ? { duration: d.duration } : {}),
         ...(effectiveProductType === 'CLASS' && d.maxParticipants != null ? { maxParticipants: d.maxParticipants } : {}),
         // Only include SKU/GTIN if user actually entered something — backend auto-generates SKU when omitted/empty.
-        // Al editar, vaciar el código de barras lo quita y vaciar el SKU lo contesta el SERVIDOR: un producto siempre lleva uno.
+        // Al editar, vaciar el código de barras lo quita; el SKU vacío no pasa del formulario: un producto siempre lleva uno.
         ...(mode === 'edit' ? { sku: trimmedSku ?? '', gtin: trimmedGtin || null } : {}),
         ...(trimmedSku ? { sku: trimmedSku } : {}),
         ...(trimmedGtin ? { gtin: trimmedGtin } : {}),
@@ -2425,17 +2425,25 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                     </section>
                   )}
 </>,
-    codes: <>                          {/* SKU + GTIN — both optional. SKU auto-generated if empty. */}
+    codes: <>                          {/* SKU + GTIN. Al crear, el SKU vacío se genera solo; al editar es obligatorio, como en la página del producto. */}
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4" data-tour="product-wizard-codes">
                             <div data-tour="product-wizard-sku">
-                              <FieldLabel htmlFor="sku" label="SKU" tooltip={t('wizard.step1.skuTooltip')} />
+                              <FieldLabel
+                                htmlFor="sku"
+                                label="SKU"
+                                tooltip={t(mode === 'edit' ? 'wizard.step1.skuTooltipEdit' : 'wizard.step1.skuTooltip')}
+                              />
                               <Input
                                 id="sku"
-                                {...step1Form.register('sku')}
-                                placeholder={t('wizard.step1.skuPlaceholder')}
+                                aria-invalid={!!step1Form.formState.errors.sku}
+                                {...step1Form.register('sku', { validate: v => mode !== 'edit' || !!v?.trim() })}
+                                placeholder={t(mode === 'edit' ? 'wizard.step1.skuPlaceholderEdit' : 'wizard.step1.skuPlaceholder')}
                                 className="h-12 scroll-mt-24 text-base"
                                 autoComplete="off"
                               />
+                              {step1Form.formState.errors.sku && (
+                                <p className="text-xs text-destructive mt-1">{t('wizard.step1.skuRequired')}</p>
+                              )}
                             </div>
                             <div data-tour="product-wizard-gtin">
                               <FieldLabel

@@ -818,6 +818,9 @@
       "noModifierGroupsAvailable": "No modifier groups available",
       "skuTooltip": "Internal product code. If you leave it empty, it is generated automatically.",
       "skuPlaceholder": "Auto-generated if left empty",
+      "skuTooltipEdit": "Internal product code. Each product has its own.",
+      "skuPlaceholderEdit": "Product code (e.g., TACO-001)",
+      "skuRequired": "The product needs a SKU. Enter one.",
       "barcode": "Barcode",
       "gtinTooltip": "Universal barcode (UPC/EAN). Optional.",
       "optional": "Optional"

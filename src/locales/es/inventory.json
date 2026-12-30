@@ -818,6 +818,9 @@
       "noModifierGroupsAvailable": "No hay grupos de modificadores disponibles",
       "skuTooltip": "Código interno del producto. Si lo dejas vacío, se genera automáticamente.",
       "skuPlaceholder": "Auto-generado si se deja vacío",
+      "skuTooltipEdit": "Código interno del producto. Cada producto lleva el suyo.",
+      "skuPlaceholderEdit": "Código del producto (p. ej., TACO-001)",
+      "skuRequired": "El producto necesita un SKU. Escribe uno.",
       "barcode": "Código de barras",
       "gtinTooltip": "Código de barras universal (UPC/EAN). Opcional.",
       "optional": "Opcional"
