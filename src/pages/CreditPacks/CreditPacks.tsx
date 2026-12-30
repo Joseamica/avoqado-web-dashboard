@@ -374,12 +374,6 @@ export default function CreditPacks() {
         </PermissionGate>
       </div>
 
-      {soloVer && (
-        <p role="note" className="mb-6 rounded-xl border border-input bg-muted p-4 text-sm">
-          {t('menu:soloVer')}
-        </p>
-      )}
-
       {/* Underline tabs (hash-based) */}
       <Tabs value={activeTab} onValueChange={v => handleTabChange(v as TabValue)} className="space-y-6">
         <div className="border-b border-border">
@@ -404,6 +398,12 @@ export default function CreditPacks() {
 
         {/* ─── Packs tab ──────────────────────────────────── */}
         <TabsContent value="packs" className="space-y-4">
+          {/* Sólo aquí: en «Compras» se canjea con otro permiso. */}
+          {soloVer && (
+            <p role="note" className="rounded-xl border border-input bg-muted p-4 text-sm">
+              {t('menu:soloVer')}
+            </p>
+          )}
           {/* Filter bar */}
           <div className="flex flex-wrap items-center gap-2">
             {/* Expandable search */}

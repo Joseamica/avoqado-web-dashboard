@@ -316,6 +316,7 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
       if (data.active) onSuccess?.(productId, isAppointment && data.duration ? Number(data.duration) : undefined)
     },
     onError: error => {
+      if (esRespuestaDudosa(error)) enDuda.current.add('name') // pudo crearse
       toast({
         title: tCommon('error'),
         description: mensajeDelServidor4xx(error) ?? t('services.toasts.errorDesc'),
@@ -372,7 +373,7 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
     const hayCambios =
       !!alAbrir &&
       (uploading ||
-        esperaCategoria ||
+        !!categorySearch.trim() || // escribió una categoría que todavía no queda puesta: creándose, rechazada o sin elegir
         !!imageForCrop ||
         Object.keys(
           loSuyo(
@@ -425,7 +426,7 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
         }
       >
         <NoCerrarMientras guarda={isSaving} />
-        {reservados && (
+        {reservados && !soloVer && (
           <LugaresReservadosDialog
             reservados={reservados}
             onVolver={() => setReservados(null)}
@@ -807,7 +808,7 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
                               setCategorySearch('')
                             }}
                             onCreateNew={
-                              trimmedSearch && !exactMatch
+                              trimmedSearch && !exactMatch && (!role || can('menu:create'))
                                 ? term => {
                                     if (term.trim()) createCategoryMutation.mutate(term.trim())
                                   }
@@ -899,10 +900,12 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
         onOpenChange={setConfirmarDescartar}
         title={t('services.discard.title')}
         message={t(
-          mode === 'create'
-            ? 'services.discard.description'
-            : enDuda.current.size > 0 // «Guardar» se quedó sin respuesta: pudo guardarse
-              ? 'services.discard.doubtDescription'
+          enDuda.current.size > 0 // se quedó sin respuesta: pudo guardarse
+            ? mode === 'create'
+              ? 'services.discard.createDoubtDescription'
+              : 'services.discard.doubtDescription'
+            : mode === 'create'
+              ? 'services.discard.description'
               : 'services.discard.editDescription',
         )}
         confirmLabel={t('services.discard.confirm')}
@@ -910,6 +913,7 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
         variant="destructive"
         onConfirm={() => {
           setConfirmarDescartar(false)
+          if (enDuda.current.size > 0) queryClient.invalidateQueries({ queryKey: ['products', venueId] }) // que la lista diga si quedó
           onOpenChange(false)
         }}
       />

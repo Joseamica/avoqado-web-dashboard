@@ -1,6 +1,6 @@
 /** hz:e8fc64b1:D12 · Cerrar la ventana de un servicio tiraba lo escrito sin preguntar. Sólo se pregunta si de verdad cambió algo. */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ServiceFormDialog } from '../ServiceFormDialog'
 
@@ -17,6 +17,7 @@ vi.mock('@/api', () => ({ default: { get: m.get, put: m.put, post: m.post, patch
 vi.mock('@/firebase', () => ({ storage: {} }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ role: 'MANAGER', can: (p: string) => m.permisos.includes(p) }) }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', venue: { id: 'v1' }, fullBasePath: '/venues/n' }) }))
+vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatDateTime: (d: string) => d }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: m.toast }), toast: m.toast }))
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: m.t, i18n: { language: 'es' } }),
@@ -37,21 +38,31 @@ const CORTE = {
   duration: 45,
   bufferAfterMin: null,
 }
-const pintar = (props: Partial<Parameters<typeof ServiceFormDialog>[0]>) =>
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <ServiceFormDialog open onOpenChange={m.cerrar} mode="edit" productId="p1" {...props} />
-    </QueryClientProvider>,
-  )
+let qc: QueryClient
+const ventana = (props: Partial<Parameters<typeof ServiceFormDialog>[0]>) => (
+  <QueryClientProvider client={qc}>
+    <ServiceFormDialog open onOpenChange={m.cerrar} mode="edit" productId="p1" {...props} />
+  </QueryClientProvider>
+)
+const pintar = (props: Partial<Parameters<typeof ServiceFormDialog>[0]>) => render(ventana(props))
 const cerrar = () => fireEvent.click(screen.getByRole('button', { name: /close/ }))
 const escribir = (campo: RegExp, value: string) => fireEvent.input(screen.getByLabelText(campo), { target: { value } })
+const buscarCategoria = (value: string) => {
+  const campo = screen.getByPlaceholderText('products.create.categoryPlaceholder')
+  fireEvent.focus(campo)
+  fireEvent.change(campo, { target: { value } })
+}
 const PREGUNTA = 'services.discard.title'
 
 beforeEach(() => {
+  qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   m.permisos = ['menu:update', 'menu:create']
   m.get.mockImplementation(async (url: string) => ({ data: /products\/p1/.test(url) ? { data: CORTE } : [] }))
 })
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.clearAllMocks()
+})
 
 describe('al editar', () => {
   const abrir = async () => {
@@ -109,6 +120,29 @@ describe('al editar', () => {
     expect(m.cerrar).not.toHaveBeenCalled()
   })
 
+  it('🔴 si le quitan el permiso con «Guardar de todas formas» a la vista, ese botón se va', async () => {
+    const details = { total: 1, huella: 'h', reservas: [] }
+    m.put.mockRejectedValue({ isAxiosError: true, response: { status: 409, data: { code: 'LUGARES_RESERVADOS', details } } })
+    const { rerender } = pintar({})
+    await screen.findByDisplayValue('Corte')
+    escribir(/priceLabel/, '400')
+    fireEvent.click(screen.getByRole('button', { name: 'save' }))
+    await screen.findByText('layout.reservedSpots.saveAnyway')
+    m.permisos = []
+    rerender(ventana({}))
+    expect(screen.queryByText('layout.reservedSpots.saveAnyway')).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['sin `menu:create` no se ofrece', ['menu:update'], 0],
+    ['con `menu:create`, sí', ['menu:update', 'menu:create'], 1],
+  ])('«Crear categoría»: %s', async (_n, permisos, cuantas) => {
+    m.permisos = permisos
+    await abrir()
+    buscarCategoria('Barre')
+    expect(screen.queryAllByText('Barre (Crear categoría)')).toHaveLength(cuantas)
+  })
+
   it('si el servicio no ha llegado, cierra directo', () => {
     m.get.mockReturnValue(new Promise(() => {}))
     pintar({})
@@ -128,17 +162,42 @@ describe('al crear', () => {
     },
   )
 
-  it('🔴 con una categoría a medio crear pregunta', async () => {
-    m.post.mockReturnValue(new Promise(() => {}))
+  it.each([
+    ['mientras se crea', () => new Promise(() => {})],
+    ['si no se pudo crear', () => Promise.reject(new Error('x'))],
+  ])('🔴 con una categoría escrita pregunta, %s', async (_n, respuesta) => {
+    m.post.mockImplementation(respuesta)
     pintar({ mode: 'create', productId: undefined, serviceType: 'CLASS' })
-    const campo = screen.getByPlaceholderText('products.create.categoryPlaceholder')
-    fireEvent.focus(campo)
-    fireEvent.change(campo, { target: { value: 'Barre' } })
+    buscarCategoria('Barre')
     fireEvent.click(await screen.findByText('Barre (Crear categoría)'))
     await waitFor(() => expect(m.post).toHaveBeenCalled())
+    await act(async () => {})
     cerrar()
     expect(await screen.findByText(PREGUNTA)).toBeInTheDocument()
     expect(m.cerrar).not.toHaveBeenCalled()
+  })
+
+  it('🔴 si «Crear» se quedó sin respuesta, dice que pudo crearse, y al descartar la lista se vuelve a leer', async () => {
+    m.post.mockImplementation(async (url: string) =>
+      /menucategories/.test(url)
+        ? { data: { id: 'cat9', name: 'Barre' } }
+        : Promise.reject({ code: 'ERR_NETWORK', isAxiosError: true, message: 'Network Error' }),
+    )
+    const releida = vi.spyOn(qc, 'invalidateQueries')
+    pintar({ mode: 'create', productId: undefined, serviceType: 'CLASS' })
+    escribir(/nameLabel/, 'Yoga')
+    escribir(/priceLabel/, '100')
+    buscarCategoria('Barre')
+    fireEvent.click(await screen.findByText('Barre (Crear categoría)'))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'create' })).toBeEnabled())
+    m.toast.mockClear()
+    fireEvent.click(screen.getByRole('button', { name: 'create' }))
+    await waitFor(() => expect(m.toast).toHaveBeenCalled())
+    cerrar()
+    expect(await screen.findByText('services.discard.createDoubtDescription')).toBeInTheDocument()
+    releida.mockClear()
+    fireEvent.click(screen.getByText('services.discard.confirm'))
+    expect(releida).toHaveBeenCalledWith({ queryKey: ['products', 'v1'] })
   })
 
   it('🔴 con un nombre escrito pregunta', async () => {

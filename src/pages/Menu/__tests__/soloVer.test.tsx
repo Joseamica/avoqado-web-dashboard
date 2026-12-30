@@ -325,6 +325,14 @@ describe('Paquetes de créditos (piden su propio permiso, no el del menú)', () 
     expect(screen.getByText('menu:soloVer')).toBeInTheDocument()
   })
 
+  it('🔴 en «Compras» no dice «sólo puedes ver»: ahí se canjea con otro permiso', async () => {
+    acceso.permisos.push('creditPacks:redeem')
+    pintar(<CreditPacks />)
+    await fila('8 clases')
+    await userEvent.click(screen.getByRole('button', { name: 'tabs.purchases' }))
+    expect(screen.queryByText('menu:soloVer')).not.toBeInTheDocument()
+  })
+
   it('con permiso sigue igual', async () => {
     acceso.permisos.push('creditPacks:update')
     pintar(<CreditPacks />)
