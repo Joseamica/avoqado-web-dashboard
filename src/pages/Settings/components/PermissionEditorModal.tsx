@@ -681,7 +681,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
           setHasChanges(false)
           queryClient.invalidateQueries({ queryKey: ['rolePermissions', venueId] })
           refrescarNombres()
-          // Aquí y no en cada casilla: por aquí pasa toda manera de apagarlo (casilla, categoría, arrastre desde el buscador, nivel).
+          // Aquí y no en cada casilla: por aquí pasa toda manera de apagarlo (casilla, categoría, nivel, «Todos los permisos»).
           const siguen = cambios?.desmarcar.includes('customers:view-contact') ? aparatosQueEnsenanElContacto : 0
           toast({
             title: t('rolePermissions.updateSuccess'),
