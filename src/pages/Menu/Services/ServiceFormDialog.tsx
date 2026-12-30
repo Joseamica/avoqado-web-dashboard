@@ -402,7 +402,7 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
           onVolver={() => setReservados(null)}
           onGuardar={() => {
             setReservados(null)
-            editMutation.mutate({ ...reservados.cambios, reservasSinLugar: reservados.total })
+            editMutation.mutate({ ...reservados.cambios, lugaresReservadosVistos: reservados.huella })
           }}
         />
       )}

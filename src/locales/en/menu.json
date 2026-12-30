@@ -994,6 +994,7 @@
       "spot_one": "Spot {{spots}}",
       "spot_other": "Spots {{spots}}",
       "noName": "No name",
+      "noPermission": "Your role can't see bookings. Check with whoever manages them before saving.",
       "more_one": "and {{count}} more booking",
       "more_other": "and {{count}} more bookings",
       "back": "Back to the map",

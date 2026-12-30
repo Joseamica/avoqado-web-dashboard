@@ -12,10 +12,14 @@ import {
 } from '@/components/ui/alert-dialog'
 import { useVenueDateTime } from '@/utils/datetime'
 
-/** Lo que manda el SERVIDOR en el 409 `LUGARES_RESERVADOS`: `total` son todas; `reservas`, las primeras por fecha. */
+/**
+ * Lo que manda el SERVIDOR en el 409 `LUGARES_RESERVADOS`: `total` son todas; `reservas`, las primeras por fecha, o ninguna si esta persona no
+ * puede ver reservas. `huella` dice cuáles son: con ella, «Guardar de todas formas» vale sólo para esas.
+ */
 export type LugaresReservados = {
   total: number
-  reservas: Array<{ id: string; nombre: string | null; lugares: string[]; startsAt: string }>
+  huella: string
+  reservas: Array<{ id: string; nombre: string | null; lugares: string[]; startsAt: string; instructora: string | null }>
 }
 
 export function lugaresReservadosDe(error: unknown): LugaresReservados | null {
@@ -42,17 +46,19 @@ export function LugaresReservadosDialog({
           <AlertDialogTitle>{t('layout.reservedSpots.title', { count: total })}</AlertDialogTitle>
           <AlertDialogDescription>{t('layout.reservedSpots.description')}</AlertDialogDescription>
         </AlertDialogHeader>
-        <ul className="max-h-60 divide-y divide-border overflow-y-auto text-sm" tabIndex={0}>
+        {reservas.length === 0 && <p className="text-sm text-muted-foreground">{t('layout.reservedSpots.noPermission')}</p>}
+        <ul className="max-h-60 divide-y divide-border overflow-y-auto text-sm" tabIndex={0} hidden={reservas.length === 0}>
           {reservas.map(r => (
             <li key={r.id} className="py-2">
               <p className="break-words font-medium">{r.nombre ?? t('layout.reservedSpots.noName')}</p>
               <p className="text-muted-foreground">
                 {t('layout.reservedSpots.spot', { count: r.lugares.length, spots: r.lugares.join(', ') })} · {formatDateTime(r.startsAt)}
+                {r.instructora && ` · ${r.instructora}`}
               </p>
             </li>
           ))}
         </ul>
-        {total > reservas.length && (
+        {reservas.length > 0 && total > reservas.length && (
           <p className="text-sm text-muted-foreground">{t('layout.reservedSpots.more', { count: total - reservas.length })}</p>
         )}
         <AlertDialogFooter>

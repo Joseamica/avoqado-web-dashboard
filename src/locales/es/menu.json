@@ -989,6 +989,7 @@
       "spot_one": "Lugar {{spots}}",
       "spot_other": "Lugares {{spots}}",
       "noName": "Sin nombre",
+      "noPermission": "Tu puesto no puede ver las reservas. Pregunta a quien las lleva antes de guardar.",
       "more_one": "y {{count}} reserva más",
       "more_other": "y {{count}} reservas más",
       "back": "Volver al mapa",
