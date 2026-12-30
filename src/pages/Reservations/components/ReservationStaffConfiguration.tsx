@@ -57,7 +57,12 @@ function ProductStaffEditor({
   const queryClient = useQueryClient()
   const [productId, setProductId] = useState('')
   const [restriccion, setRestriccion] = useState<boolean>() // sin tocar, la que sale de lo guardado
-  const [selectedIds, setSelectedIds] = useState<string[]>([])
+  // Lo que se tocó y sigue sin guardar, encima de lo guardado: con una copia de la lista, releerla (una venta, un alta, una baja) lo borraba (hz:15ec4b14:D14).
+  const [tocados, setTocados] = useState<Record<string, boolean>>({})
+  const descartar = () => {
+    setRestriccion(undefined)
+    setTocados({})
+  }
 
   const mappingQuery = useQuery({
     queryKey: ['reservation-product-staff', venueId, productId],
@@ -65,16 +70,14 @@ function ProductStaffEditor({
     enabled: canRead && !!productId,
   })
 
-  // Sólo lo guardado de este servicio repone lo marcado: el equipo se relee solo (una venta, alguien que entra) y borraba lo que se llevaba (hz:15ec4b14:D14).
-  useEffect(() => {
-    setRestriccion(undefined)
-    setSelectedIds(mappingQuery.data?.staffVenueIds ?? [])
-  }, [mappingQuery.data])
-
   // Sin nadie guardado se abre con la lista a la vista y nadie marcado: decía «Todo el equipo es elegible», y no lo atendía nadie (hz:15ec4b14:D14).
-  const loHacenTodos = members.length > 0 && members.every(member => mappingQuery.data?.staffVenueIds.includes(member.id))
+  const guardados = mappingQuery.data?.staffVenueIds ?? []
+  const loHacenTodos = members.length > 0 && members.every(member => guardados.includes(member.id))
   const restrictToSelected = restriccion ?? !loHacenTodos
-  const marcados = members.filter(member => selectedIds.includes(member.id)).map(member => member.id) // quien salió del equipo ya no se ve ni se manda
+  const marcados = [
+    ...guardados.filter(id => tocados[id] !== false),
+    ...members.map(member => member.id).filter(id => tocados[id] && !guardados.includes(id)),
+  ]
 
   const saveMutation = useMutation({
     mutationFn: (productId: string) => {
@@ -89,6 +92,7 @@ function ProductStaffEditor({
     // Del servicio que se guardó: mientras contestaba pudo elegirse otro, y su lista salía con la gente de éste.
     onSuccess: (result, guardado) => {
       queryClient.setQueryData(['reservation-product-staff', venueId, guardado], result)
+      descartar()
       queryClient.invalidateQueries({ queryKey: ['reservation-settings', venueId] }) // trae cuáles siguen sin nadie
       toast({ title: t('settings.staffing.mappingSaved') })
     },
@@ -106,7 +110,7 @@ function ProductStaffEditor({
 
   const toggleSelected = (staffVenueId: string, selected: boolean) => {
     setRestriccion(true)
-    setSelectedIds(current => (selected ? [...new Set([...current, staffVenueId])] : current.filter(id => id !== staffVenueId)))
+    setTocados(antes => ({ ...antes, [staffVenueId]: selected }))
   }
 
   return (
@@ -126,6 +130,7 @@ function ProductStaffEditor({
               value={productId}
               onValueChange={value => {
                 setProductId(value)
+                descartar()
               }}
             >
               <SelectTrigger id="staff-service" data-tour="reservation-service-staff-mapping">
@@ -167,7 +172,7 @@ function ProductStaffEditor({
                   disabled={saveMutation.isPending}
                   onCheckedChange={checked => {
                     setRestriccion(checked)
-                    if (marcados.length === 0) setSelectedIds(members.map(member => member.id))
+                    if (marcados.length === 0) setTocados(Object.fromEntries(members.map(member => [member.id, true])))
                   }}
                 />
               </div>
@@ -177,7 +182,7 @@ function ProductStaffEditor({
                   {members.map(member => (
                     <label key={member.id} className="flex cursor-pointer items-center gap-3 rounded-md px-3 py-2 hover:bg-muted/60">
                       <Checkbox
-                        checked={selectedIds.includes(member.id)}
+                        checked={marcados.includes(member.id)}
                         disabled={saveMutation.isPending}
                         onCheckedChange={checked => toggleSelected(member.id, checked === true)}
                       />

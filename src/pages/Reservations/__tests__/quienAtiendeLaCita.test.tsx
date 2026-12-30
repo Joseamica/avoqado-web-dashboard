@@ -513,6 +513,33 @@ describe('Ajustes › Citas', () => {
     expect(screen.getByRole('checkbox', { name: 'Bea Ruiz' })).toBeChecked()
   })
 
+  it('🔴 si cambia lo guardado del servicio (una baja, o alguien que vuelve), lo marcado sigue y nadie se pierde al guardar', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={client}>
+        <ReservationStaffConfiguration venueId="v1" venueHours={null} />
+      </QueryClientProvider>,
+    )
+    await screen.findByText('Profesionistas por servicio')
+    api.getProductStaff.mockResolvedValue(mapa('ana', 'carla'))
+    api.replaceProductStaff.mockImplementation(async (_v, _p, ids) => mapa(...ids.map(id => id.slice(3))) as never)
+    fireEvent.change(screen.getAllByRole('combobox')[0], { target: { value: 'masaje' } })
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Bea Ruiz' }))
+    const relee = async (...ids: string[]) => {
+      client.setQueryData(['reservation-product-staff', 'v1', 'masaje'], mapa(...ids))
+      await act(() => new Promise(ok => setTimeout(ok, 20)))
+    }
+    await relee('ana') // dieron de baja a Carla
+    expect(screen.getByRole('checkbox', { name: 'Bea Ruiz' })).toBeChecked()
+    await relee('ana', 'carla') // y volvió: el equipo de esta pantalla todavía no la trae
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar asignación' }))
+    await waitFor(() => expect(api.replaceProductStaff).toHaveBeenCalledWith('v1', 'masaje', ['sv-ana', 'sv-carla', 'sv-bea']))
+    // Ya guardado, manda lo guardado: si otra persona quita a Bea, se ve.
+    await waitFor(() => expect(m.toast).toHaveBeenCalled())
+    await relee('ana', 'carla')
+    expect(screen.getByRole('checkbox', { name: 'Bea Ruiz' })).not.toBeChecked()
+  })
+
   it('🔴 al volver a abrir «Asignar» no ofrece a quien ya quitaron del servicio, aunque la primera lectura conteste tarde', async () => {
     let tarde!: (v: never) => void
     api.getProductStaff.mockReturnValueOnce(new Promise(ok => (tarde = ok)))
