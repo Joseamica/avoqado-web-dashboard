@@ -118,6 +118,7 @@
       "grupoRepetido": "Fila {{fila}}: el grupo «{{grupo}}» está dos veces. Déjalo una sola vez",
       "grupoVacio": "Fila {{fila}}: el grupo «{{grupo}}» no trae ningún modificador. Escribe al menos uno, por ejemplo Tamaño>Chico:0.00, o quita el grupo de las dos columnas",
       "topeSinRepetir": "Fila {{fila}}: «{{nombre}}» dice {{tope}}, pero «{{grupo}}» no se puede repetir. Agrega :repeat al final del grupo, por ejemplo {{grupo}}:required:true:2:3:repeat, o quita {{tope}}",
+      "minutos": "Fila {{fila}}: «{{nombre}}» dice {{minutos}}min. Los minutos que un modificador suma a la cita van de 1 a 480; si no suma, quita {{minutos}}min",
       "existencia": "Fila {{fila}}: la existencia «{{valor}}» no es un número",
       "minimo": "Fila {{fila}}: la existencia mínima «{{valor}}» no es un número",
       "duracion": "Fila {{fila}}: la duración «{{valor}}» debe ser un número entero de minutos, de 1 a 1440"
