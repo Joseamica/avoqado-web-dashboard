@@ -352,7 +352,7 @@ describe('Ficha · lo que se lee', () => {
 
   it('sin `:manage` no hay acciones y se lee todo', async () => {
     h.sin = ['work-orders:manage']
-    pasos = [{ action: 'WORK_ORDER_CREATED', at: '2027-01-07T18:00:00.000Z', by: 'María', data: {} }]
+    pasos = [{ id: 'p1', action: 'WORK_ORDER_CREATED', at: '2027-01-07T18:00:00.000Z', by: 'María', data: {} }]
     await abrir(CON_CAMBIO)
     expect(screen.queryAllByRole('button')).toEqual([])
     expect(region(/Lo aprobado/).getAllByText('$10,000.00').length).toBeGreaterThan(0)
@@ -1381,7 +1381,7 @@ describe('Ficha · dinero y dudas: una sola vez y sin mentir', () => {
   // Codex r1, C6: «se ve hecha» no basta: pudo hacerla otra persona, y con otro importe.
   describe('sin respuesta, y al releer se ve hecha pero no por nosotros', () => {
     const enLaPregunta = async (nombre: string) => fireEvent.click((await pregunta()).getByRole('button', { name: nombre }))
-    it.each<[string, FichaVista, keyof typeof srv, Partial<FichaVista>, () => Promise<void>, string]>([
+    it.each<[string, FichaVista, keyof typeof srv, Partial<FichaVista>, () => Promise<unknown>, string]>([
       [
         'mandar: otra persona cambió el importe y mandó ese mismo número',
         COTIZADA,
@@ -1636,7 +1636,7 @@ describe('Ficha · el historial', () => {
 })
 
 describe('Ficha · las fotos', () => {
-  const foto = (id: string, previewUrl: string) => ({ id, itemId: 'i-mesa', previewUrl, locked: false })
+  const foto = (id: string, previewUrl: string) => ({ id, itemId: 'i-mesa', clientKey: `llave-${id}`, previewUrl, locked: false })
   const conFotos = (...photos: FichaVista['photos']) =>
     encargo({ draft: cotizacion(1, { pieces: [{ ...MESA, photoIds: ['f1'] }] }), photos })
   const img = (n: number) => region('Fotos').getByRole('img', { name: `Foto ${n} de Mesa` })
