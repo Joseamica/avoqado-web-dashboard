@@ -455,9 +455,12 @@ export function validateCSV(data: AdvancedCSVRow[], t: Traductor, filas: number[
       for (const grupo of repetidos) errors.push(t('validation.fila.grupoRepetido', { fila: rowNum, grupo }))
       for (const grupo of vacios) errors.push(t('validation.fila.grupoVacio', { fila: rowNum, grupo }))
       // El precio de cada modificador, igual; sin precio vale 0
-      for (const { nombre, precio } of grupos.flatMap(g => g.modificadores))
+      for (const { nombre, precio, minutos } of grupos.flatMap(g => g.modificadores)) {
         if (precio && dineroDeLaCelda(precio) === null)
           errors.push(t('validation.fila.modificador', { fila: rowNum, nombre, valor: precio }))
+        // Los que acepta el SERVIDOR; uno fuera rechazaría el archivo entero sin decir cuál
+        if (minutos !== null && (minutos < 1 || minutos > 480)) errors.push(t('validation.fila.minutos', { fila: rowNum, nombre, minutos }))
+      }
       for (const g of grupos.filter(g => !g.seRepite))
         for (const { nombre, tope } of g.modificadores)
           if (tope) errors.push(t('validation.fila.topeSinRepetir', { fila: rowNum, grupo: g.nombre, nombre, tope: `x${tope}` }))
@@ -544,9 +547,9 @@ const modificadoresDelGrupo = (grupo: string) =>
     .slice(1)
     .filter(mod => mod.trim() !== '')
     .map(entero => {
-      const [, sinMinutos, min] = entero.match(/^(.*:[^:]*):\s*([1-9]\d{0,2})\s*min\s*$/s) ?? []
-      const minutos = Number(min) <= 480 ? Number(min) : null // más de 8 horas no se guarda: se dice como un precio ilegible
-      const conTope = minutos ? sinMinutos : entero
+      const [, sinMinutos, min] = entero.match(/^(.*:[^:]*):\s*(\d+)\s*min\s*$/s) ?? []
+      const minutos = min === undefined ? null : Number(min)
+      const conTope = sinMinutos ?? entero
       const [, conPrecio, veces] = conTope.match(/^(.*:[^:]*):\s*x([1-9]\d?)\s*$/s) ?? []
       const mod = conPrecio ?? conTope
       const tope = veces ? Number(veces) : null
@@ -603,7 +606,7 @@ const gruposParaEnviar = (row: AdvancedCSVRow): ParsedModifierGroup[] =>
       name: m.nombre,
       price: dineroDeLaCelda(m.precio) ?? 0,
       ...(seRepite ? { maxQuantity: m.tope } : {}),
-      ...(m.minutos ? { durationMin: m.minutos } : {}),
+      ...(m.minutos === null ? {} : { durationMin: m.minutos }),
     })),
   }))
 

@@ -229,6 +229,6 @@ it('🔴 unos minutos que no se pueden guardar se dicen en vez de ignorarse (hz:
   const con = (minutos: string) => errores({ modifier_groups: 'Largo:optional:false:0:1', modifiers: `Largo>Extra:50.00:${minutos}` })
   expect(con('15min')).toEqual([])
   expect(con(' 480 min ')).toEqual([])
-  expect(con('0min')).toEqual(['modificador·2·Extra:50.00·0min'])
-  expect(con('481min')).toEqual(['modificador·2·Extra:50.00·481min'])
+  expect(con('0min')).toEqual(['minutos·2·Extra·0'])
+  expect(con('481min')).toEqual(['minutos·2·Extra·481'])
 })
