@@ -431,6 +431,43 @@ describe('«¿Dónde se pone solo?» al editar (asistente)', () => {
     expect(await guardarEdicion()).toEqual({ autoApplyInPos: false })
   })
 
+  // hz:2eb4740a:D14: cuando la caja ponga solos más descuentos, una pestaña abierta desde antes seguirá con su lista vieja. Al cambiarle sólo
+  // el nombre a uno de ésos, lo apagaba.
+  describe('una pestaña vieja: ya venía marcado y su lista todavía dice que no se puede', () => {
+    it.each([
+      ['de monto fijo', { type: 'FIXED_AMOUNT', value: 10 }],
+      ['de toda la cuenta', { scope: 'ORDER', targetItemIds: [] }],
+      ['con compra mínima', { minPurchaseAmount: 100 }],
+      ['con tope de usos', { maxTotalUses: 50 }],
+      ['de un grupo de clientes', { scope: 'CUSTOMER_GROUP', customerGroupId: 'g1' }],
+    ] as const)('%s: cambiarle el nombre manda sólo el nombre y sigue marcado', async (_caso, regla) => {
+      await editar({ autoApplyInPos: true, ...regla } as Partial<Discount>, { enDatos: () => escribir('name', 'Miércoles') })
+      expect(caja()).toBeEnabled()
+      expect(caja()).toBeChecked()
+      expect(screen.queryByText(/Se apagó sola/)).toBeNull()
+      expect(await guardarEdicion()).toEqual({ name: 'Miércoles' })
+    })
+
+    it('cambiarle el monto tampoco lo apaga', async () => {
+      await editar({ autoApplyInPos: true, type: 'FIXED_AMOUNT', value: 10 }, { enDatos: () => escribir('value', '15') })
+      expect(caja()).toBeChecked()
+      expect(await guardarEdicion()).toEqual({ value: 15, type: 'FIXED_AMOUNT' }) // el monto viaja con su tipo
+    })
+
+    it('si el cambio de verdad no se puede, lo dice el SERVIDOR junto a la casilla y se puede quitar ahí mismo', async () => {
+      svc.updateDiscount.mockRejectedValueOnce(rechazo(400, 'AUTO_POS_NO_APLICA', razones.APROBACION))
+      await editar({ autoApplyInPos: true, type: 'FIXED_AMOUNT', value: 10 })
+      fireEvent.click(screen.getByRole('switch', { name: campos.requiresApproval }))
+      expect(await guardarEdicion()).toEqual({ requiresApproval: true })
+      await waitFor(() => expect(caja()).toHaveAccessibleDescription(`${ayuda} ${razones.APROBACION}`))
+
+      fireEvent.click(caja())
+      fireEvent.click(screen.getByRole('button', { name: comunes.save }))
+      await waitFor(() => expect(svc.updateDiscount).toHaveBeenCalledTimes(2))
+      expect(await guardarEdicion()).toEqual({ requiresApproval: true, autoApplyInPos: false })
+    })
+  })
+
   it('un descuento apagado puede seguir marcado', async () => {
     await editar({ autoApplyInPos: true, active: false })
     expect(caja()).toBeEnabled()

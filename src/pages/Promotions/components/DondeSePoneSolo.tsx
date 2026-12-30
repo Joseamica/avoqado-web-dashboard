@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils'
 import type { Discount } from '@/types/discount'
 
 import { CajasQueYaLoHacen } from './CajasQueYaLoHacen'
-import { motivoNoEntraSolo } from './motivoNoEntraSolo'
+import { motivoNoEntraSolo, type MotivoNoEntraSolo } from './motivoNoEntraSolo'
 
 export interface DondeSePoneSoloProps {
   form: UseFormReturn<any>
@@ -17,6 +17,9 @@ export interface DondeSePoneSoloProps {
   /** Lo que el SERVIDOR sabe del descuento y no se edita aquí: su cupón, sus clientes, su grupo, su cantidad mínima. */
   guardado?: Partial<Discount>
 }
+
+/** Uno apagado puede seguir marcado: entra solo cuando lo prendan. */
+const impideLaCaja = (motivo: MotivoNoEntraSolo | null) => motivo !== null && motivo !== 'APAGADO'
 
 /** hz:3d4be3d8:D3: el dueño elige si el descuento se pone solo en la caja, en la tienda en línea, en las dos o en ninguna. */
 export function DondeSePoneSolo({ form, otrosPasos, guardado }: DondeSePoneSoloProps) {
@@ -28,8 +31,15 @@ export function DondeSePoneSolo({ form, otrosPasos, guardado }: DondeSePoneSoloP
   // el grupo guardado se queda.
   const customerGroupId = guardado?.scope === 'CUSTOMER_GROUP' ? null : guardado?.customerGroupId
   const motivo = motivoNoEntraSolo({ ...guardado, ...valores, customerGroupId })
-  // Uno apagado puede seguir marcado: entra solo cuando lo prendan.
-  const impide = motivo !== null && motivo !== 'APAGADO'
+  // El SERVIDOR no guarda «Caja» prendida en uno que no puede. Si lo guardado ya la trae y esta lista dice que no, la vieja es la lista (una
+  // pestaña abierta desde antes) y ya no decide: lo que de verdad no se pueda lo rechaza él, junto a la casilla (hz:2eb4740a:D14). El cupón y
+  // los clientes sí cambian por fuera del descuento.
+  const listaVieja =
+    guardado?.autoApplyInPos === true &&
+    !guardado.hasActiveCoupon &&
+    !guardado.hasAssignedCustomers &&
+    impideLaCaja(motivoNoEntraSolo(guardado))
+  const impide = impideLaCaja(motivo) && !listaVieja
   const enTodos = valores.scope === 'ITEM' && !valores.targetItemIds?.length
 
   // Si una edición ya no lo permite, se apaga de verdad: al deshacerla no se vuelve a marcar sola, y queda dicho por qué hasta que toquen
