@@ -7,8 +7,8 @@ const html = existsSync('public/medicion.html') ? readFileSync('public/medicion.
 const codigo = /<script>([\s\S]*?)<\/script>/.exec(html)?.[1] ?? ''
 
 /** Abre la página vacía como la abre el panel: dentro de un marco invisible. */
-function abrir(hash: string, enMarco = true, { hostname = 'demo.dashboard.avoqado.io', search = '' } = {}) {
-  const w: Record<string, unknown> & { dataLayer?: IArguments[]; oaiq?: { q: IArguments[] } } = { location: { hash, hostname, search } }
+function abrir(hash: string, enMarco = true, hostname = 'demo.dashboard.avoqado.io') {
+  const w: Record<string, unknown> & { dataLayer?: IArguments[]; oaiq?: { q: IArguments[] } } = { location: { hash, hostname } }
   w.parent = enMarco ? {} : w
   const appendChild = vi.fn()
   runInNewContext(codigo, { window: w, URLSearchParams, Date, document: { createElement: () => ({}), head: { appendChild } } })
@@ -50,7 +50,7 @@ describe('medicion.html — la página vacía que le avisa a Google y a ChatGPT'
     expect(w[`ga-disable-${MARKETING}`]).toBe(true)
   })
 
-  const PRODUCCION = { hostname: 'dashboard.avoqado.io' }
+  const PRODUCCION = 'dashboard.avoqado.io'
   const INIT = ['init', { pixelId: 'CKPpCFauLQSBNmoD6g1hBw' }]
 
   it('en producción el alta también se le avisa a ChatGPT; el cobro no', () => {
@@ -60,13 +60,6 @@ describe('medicion.html — la página vacía que le avisa a Google y a ChatGPT'
     expect(abrir(`#evento=purchase&pagina=${pagina}&valor=22`, true, PRODUCCION).chatgpt).toEqual([])
     // En demo el equipo hace altas de prueba: mandarían un registro falso a la campaña.
     expect(abrir(`#evento=sign_up&pagina=${pagina}&method=email`).chatgpt).toEqual([])
-  })
-
-  it('con el clic de un anuncio de ChatGPT y sin alta, sólo lo guarda', () => {
-    const { chatgpt, scripts, capa } = abrir('', true, { ...PRODUCCION, search: '?oppref=CLIC1' })
-    expect(chatgpt).toEqual([INIT])
-    expect(scripts).toEqual(['https://bzrcdn.openai.com/sdk/oaiq.min.js'])
-    expect(capa).toEqual([])
   })
 
   it.each([

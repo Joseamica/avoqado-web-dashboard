@@ -68,8 +68,12 @@ function cargarEtiquetas(): void {
   gtag('config', GOOGLE_ADS)
   agregarScript(`https://www.googletagmanager.com/gtag/js?id=${GA_PRODUCTO}`)
 
-  // Llegó de un anuncio de ChatGPT: su programa guarda el clic, y nunca corre en el panel.
-  if (/[?&]oppref=/.test(window.location.search)) abrirMedicion()
+  // Llegó de un anuncio de ChatGPT: se guarda el clic igual que lo hace su programa, que nunca corre en el panel. Al momento, porque
+  // puede salir a Google enseguida.
+  const clic = new URLSearchParams(window.location.search).get('oppref')
+  if (clic) {
+    document.cookie = `__oppref=${encodeURIComponent(clic)}; Domain=avoqado.io; Path=/; Max-Age=${30 * 86400}; SameSite=None; Secure`
+  }
 }
 
 let paginaAnotada = ''
@@ -152,18 +156,17 @@ function fbq(...args: unknown[]): void {
  * dirección completa (el WhatsApp a un cliente, con su nombre y su pase), y ChatGPT la huella de lo escrito en los formularios.
  * Callarlos después no alcanza: guardan lo que pasa mientras y lo mandan con la siguiente conversión (medido el 29 y 30-dic).
  */
-function abrirMedicion(datos: Record<string, string | undefined> = {}): void {
+function abrirMedicion(datos: Record<string, string | undefined>): void {
   if (isPrivateDocumentPage() || !(window as unknown as Ventana).gtag) return
   try {
     const pagina = limpiarPagina(window.location.href)
-    const dato = new URLSearchParams()
+    const dato = new URLSearchParams({ pagina })
     for (const [llave, valor] of Object.entries(datos)) if (valor) dato.set(llave, valor)
-    if (datos.evento) dato.set('pagina', pagina)
     const marco = document.createElement('iframe')
     marco.hidden = true
     marco.referrerPolicy = 'no-referrer'
-    // Sin `.html`: Cloudflare Pages lo quita, y `_headers` abre sólo esta ruta. El anuncio va en su dirección porque Google y ChatGPT
-    // guardan el clic leyéndola.
+    // Sin `.html`: Cloudflare Pages lo quita, y `_headers` abre sólo esta ruta. El anuncio va en su dirección porque Google guarda el
+    // clic leyéndola.
     marco.src = `${window.location.origin}/medicion${new URL(pagina).search}#${dato}`
     document.body.appendChild(marco)
   } catch {

@@ -5,9 +5,9 @@
 
 export const OCULTO = '[oculto]'
 
-/** Con esto se miden los anuncios (los de `CAMPAIGN_PARAMS` de posthog-js y `oppref`, el de ChatGPT) y el alta; ningún otro parámetro sale. */
+/** Con esto se miden los anuncios (los de `CAMPAIGN_PARAMS` de posthog-js) y el alta; ningún otro parámetro sale. */
 const PARAMETRO_DE_ANUNCIO =
-  /^(utm_\w+|gad_source|gad_campaignid|gclid|gclsrc|gbraid|wbraid|dclid|fbclid|msclkid|ttclid|twclid|igshid|li_fat_id|rdt_cid|epik|qclid|sccid|irclid|oppref|mc_cid|_kx|oferta|hybridOffer)=/
+  /^(utm_\w+|gad_source|gad_campaignid|gclid|gclsrc|gbraid|wbraid|dclid|fbclid|msclkid|ttclid|twclid|igshid|li_fat_id|rdt_cid|epik|qclid|sccid|irclid|mc_cid|_kx|oferta|hybridOffer)=/
 
 /** Rutas cuyo último tramo abre algo sin contraseña (`router.tsx`). Desde el principio: `/venues/invite/…` es un negocio. */
 const LLAVE_EN_LA_RUTA =

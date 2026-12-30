@@ -190,16 +190,21 @@ describe('anotarPagina — sin datos privados', () => {
   })
 
   // ChatGPT recuerda lo escrito en los formularios de la página donde corre y manda su huella con el alta: ahí van los de un cliente.
-  it('ChatGPT nunca corre en el panel; si se llega de un anuncio suyo, la página vacía guarda el clic', () => {
-    enPagina('/login')
+  it('ChatGPT nunca corre en el panel; el clic de su anuncio se guarda al momento, donde lo busca su programa', () => {
+    const galleta = vi.spyOn(document, 'cookie', 'set')
+    enPagina('/signup')
     anotarPagina()
-    expect(marcos()).toHaveLength(0)
+    expect(galleta).not.toHaveBeenCalled()
     limpiar()
-    enPagina('/signup?oppref=CLIC1&utm_source=chatgpt')
+    enPagina('/signup?oppref=CLIC%2F1&utm_source=chatgpt')
     anotarPagina()
-    anotarPagina()
-    expect(marcos().map(m => m.src)).toEqual(['https://dashboard.avoqado.io/medicion?oppref=CLIC1&utm_source=chatgpt#'])
+    expect(galleta.mock.calls).toEqual([['__oppref=CLIC%2F1; Domain=avoqado.io; Path=/; Max-Age=2592000; SameSite=None; Secure']])
+    // El alta no lo lleva en la dirección: esa pestaña puede ser vieja, y volvería a guardar su clic encima del más nuevo.
+    trackSignup('email')
+    expect(marcos().map(m => m.src.split('#')[0])).toEqual(['https://dashboard.avoqado.io/medicion?utm_source=chatgpt'])
+    expect(JSON.stringify([capa(), conversiones()])).not.toContain('CLIC')
     expect(document.documentElement.innerHTML).not.toContain('bzrcdn')
+    galleta.mockRestore()
   })
 
   it('en local no carga nada; en demo, Google', () => {
