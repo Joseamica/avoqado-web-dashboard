@@ -54,9 +54,9 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
   const queryClient = useQueryClient()
   const [addIngredientOpen, setAddIngredientOpen] = useState(false)
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
-  // El lápiz: uno a la vez, y es del ingrediente, no del renglón (guardar la receta en otra computadora le cambia el id a todos los renglones). Mientras no
+  // El lápiz: uno a la vez, y es del ingrediente en su unidad, no del renglón (guardar la receta en otra computadora le cambia el id a todos). Mientras no
   // se escribe, enseña lo de la última lectura; `vista` es lo que enseñaba al empezar a escribir.
-  const [lapiz, setLapiz] = useState<{ insumo: string; vista?: string; escrita?: string } | null>(null)
+  const [lapiz, setLapiz] = useState<{ insumo: string; unidad: string; vista?: string; escrita?: string } | null>(null)
   const campoDelLapiz = useRef<HTMLInputElement>(null)
   // Track ingredients for create mode
   const [tempIngredients, setTempIngredients] = useState<
@@ -105,8 +105,9 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
   // La receta que ya llenó el formulario desde que se abrió.
   const [cargada, setCargada] = useState<string | null>(null)
   // Crear no lee nada. Al editar, sin la lectura no hay qué enseñar ni con qué comparar lo que se cambió; tras un «no sabemos si se guardó» tampoco sirve la
-  // de antes: dejarla «como se ve» no viajaría (hz:2cf27d4c:D3).
-  const lecturaLista = mode !== 'edit' || (!!recipe && (cargada === recipe.id || !recipeQuery.vieja))
+  // de antes: dejarla «como se ve» no viajaría (hz:2cf27d4c:D3). Se enseña ya que llenó el formulario, que mientras tanto recuerda lo de otra apertura.
+  const lecturaLista = mode !== 'edit' || (!!recipe && cargada === recipe.id)
+  const llenable = lecturaLista || (!!recipe && !recipeQuery.vieja)
 
   // Fetch raw materials to show names in create mode (use same cache as AddIngredientDialog)
   const { data: rawMaterialsData } = useQuery({
@@ -126,7 +127,7 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
       setCargada(null)
       setLapiz(null)
     }
-    if (open && mode === 'edit' && recipe && lecturaLista) {
+    if (open && mode === 'edit' && recipe && llenable) {
       reset(
         {
           portionYield: recipe.portionYield,
@@ -146,7 +147,7 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
       })
       setTempIngredients([]) // Clear temp ingredients
     }
-  }, [open, mode, recipe, lecturaLista, cargada, reset])
+  }, [open, mode, recipe, llenable, cargada, reset])
 
   const releer = () =>
     marcarViejas(
@@ -183,16 +184,28 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
     onError: error => fallo(error),
   })
 
+  // Lo que cambió de la receta y la cantidad del lápiz abierto van en una sola petición: entra todo o nada, con un solo aviso (hz:2cf27d4c:D3).
+  const soloCantidad = ({ lineQuantity, ...cambios }: UpdateRecipeDto) => !!lineQuantity && !Object.keys(cambios).length
   const updateMutation = useMutation({
     mutationFn: (data: UpdateRecipeDto) => recipesApi.update(venueId, product!.id, data),
-    onSuccess: () => {
+    onSuccess: (_, data) => {
+      setLapiz(null)
+      if (soloCantidad(data)) return listo(t('recipes.messages.ingredientUpdated', { defaultValue: 'Ingrediente actualizado' }))
       // La ventana sigue abierta y mientras guardaba no se pudo escribir: lo que se ve es lo guardado, y desde ahí se cuenta el siguiente cambio.
       // Sin esto volvería a viajar encima de lo que otra persona guarde después.
       reset(getValues(), { keepValues: true })
       listo(t('recipes.messages.updated'))
     },
-    // Se llena otra vez con lo que diga la lectura nueva: lo escrito ya se mandó.
-    onError: error => fallo(error, () => setCargada(null)),
+    onError: (error: any, data) => {
+      // Otra persona quitó ese ingrediente o le cambió la unidad: esa cantidad ya no tiene dónde ir; lo demás sigue escrito.
+      if (error.response?.data?.code === 'RECIPE_LINE_CHANGED') setLapiz(null)
+      // Sin saber si entró, se llena otra vez con lo que diga la lectura nueva: lo escrito ya se mandó. Lo que no se mandó se queda.
+      const alNoSaber = () => {
+        setLapiz(null)
+        if (!soloCantidad(data)) setCargada(null)
+      }
+      fallo(error, alNoSaber, t(soloCantidad(data) ? 'recipes.messages.saveUnknownLines' : 'recipes.messages.saveUnknownShown'))
+    },
   })
 
   const deleteMutation = useMutation({
@@ -205,37 +218,20 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
     onError: error => fallo(error),
   })
 
-  const updateLineMutation = useMutation({
-    mutationFn: ({ recipeLineId, quantity }: { recipeLineId: string; quantity: number }) =>
-      recipesApi.updateLine(venueId, product!.id, recipeLineId, { quantity }),
-    onSuccess: () => {
-      setLapiz(null)
-      listo(t('recipes.messages.ingredientUpdated', { defaultValue: 'Ingrediente actualizado' }))
-    },
-    // El renglón vuelve a enseñar lo guardado; las porciones y las notas sin mandar se quedan.
-    onError: error => fallo(error, () => setLapiz(null), t('recipes.messages.saveUnknownLines')),
-  })
-  // Una cantidad que no se cambió no viaja: regresaría la que otra persona acaba de poner.
-  const cantidadPorGuardar = lapiz?.escrita !== undefined && parseFloat(lapiz.escrita) !== Number(lapiz.vista)
-  /** `despues`: ya que quedó, o si no había nada que guardar. */
-  const guardarCantidad = (despues?: () => void) => {
-    if (!lapiz || !cantidadPorGuardar) {
-      setLapiz(null)
-      return despues?.()
-    }
-    const renglon = recipe?.lines.find(l => l.rawMaterialId === lapiz.insumo)
-    if (!renglon) {
-      setLapiz(null)
-      toast({
-        title: t('recipes.messages.ingredientGone'),
-        description: t('recipes.messages.ingredientGoneDesc'),
-        variant: 'destructive',
-      })
-      return
-    }
-    const quantity = parseFloat(lapiz.escrita!)
-    if (!(quantity > 0)) campoDelLapiz.current?.reportValidity()
-    else if (!avisos.sinInternet()) updateLineMutation.mutate({ recipeLineId: renglon.id, quantity }, { onSuccess: despues })
+  /** Lo que el lápiz abierto tiene por mandar. `{}`: nada, o no cambió (regresaría la que otra persona acaba de poner). `null`: no sirve, y ya se dijo. */
+  const cantidadDelLapiz = (): UpdateRecipeDto | null => {
+    if (lapiz?.escrita === undefined || parseFloat(lapiz.escrita) === Number(lapiz.vista)) return {}
+    const quantity = parseFloat(lapiz.escrita)
+    if (quantity > 0) return { lineQuantity: { rawMaterialId: lapiz.insumo, unit: lapiz.unidad, quantity } }
+    toast({ title: t('recipes.messages.quantityNeeded'), variant: 'destructive' })
+    campoDelLapiz.current?.focus()
+    return null
+  }
+  /** La palomita, o tocar el lápiz de otro (`siguiente`): lo escrito se guarda antes de pasar. */
+  const cerrarLapiz = (siguiente: typeof lapiz = null) => {
+    const data = cantidadDelLapiz()
+    if (data?.lineQuantity) return !avisos.sinInternet() && updateMutation.mutate(data, { onSuccess: () => setLapiz(siguiente) })
+    if (data) setLapiz(siguiente)
   }
 
   const removeIngredientMutation = useMutation({
@@ -263,11 +259,10 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
       createMutation.mutate(payload)
     } else {
       if (!recipe) return
-      // Sólo lo que se tocó: lo demás regresaría lo que otra persona acaba de cambiar (hz:2cf27d4c:D3). Los ingredientes se guardan uno por uno; la
-      // cantidad que siga escrita sin su palomita va al final: si algo falla o queda en duda, lo que no se mandó es lo que se ve abierto con su ✓.
+      // Sólo lo que se tocó: lo demás regresaría lo que otra persona acaba de cambiar (hz:2cf27d4c:D3). También la cantidad que siga escrita sin su palomita.
       const cambios = Object.fromEntries(Object.entries(data).filter(([campo]) => dirtyFields[campo as keyof typeof dirtyFields]))
-      if (cantidadPorGuardar && !Object.keys(cambios).length) guardarCantidad()
-      else updateMutation.mutate(cambios, { onSuccess: () => guardarCantidad() })
+      const cantidad = cantidadDelLapiz()
+      if (cantidad) updateMutation.mutate({ ...cambios, ...cantidad })
     }
   }
 
@@ -280,7 +275,7 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
   }
 
   const isLoading = createMutation.isPending || updateMutation.isPending || deleteMutation.isPending
-  const guardando = isLoading || updateLineMutation.isPending || removeIngredientMutation.isPending
+  const guardando = isLoading || removeIngredientMutation.isPending
   // Al pasar de un lápiz a otro, el campo sale apagado hasta que llega la receta: `autoFocus` no le sirve. A quien ya escribe en otro lado no se le quita.
   const lapizListo = !guardando && !recipeQuery.vieja && lapiz?.insumo
   useEffect(() => {
@@ -313,7 +308,7 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
           </DialogHeader>
 
           <AvisoDeCarga query={recipeQuery} hayDatos={lecturaLista} />
-          {!lecturaLista && recipeQuery.isFetching ? (
+          {!lecturaLista && (recipe || recipeQuery.isFetching) ? (
             <div className="flex items-center justify-center py-8">
               <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
             </div>
@@ -482,12 +477,12 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
                               // con datos que ya estan en pantalla.
                               // Lo que cuesta en la tanda, igual que la suma de «Costo Total».
                               const lineCost = recipeLineBatchCost(line, savedPortionYield) ?? costoDelRenglon(line, line.rawMaterial)
-                              const isEditing = lapiz?.insumo === line.rawMaterialId
+                              const isEditing = lapiz?.insumo === line.rawMaterialId && lapiz.unidad === line.unit
                               const guardada = Number(line.quantity).toString()
                               const cantidad = lapiz?.escrita ?? guardada
                               return (
                                 <div
-                                  key={line.id}
+                                  key={line.rawMaterialId} // no `line.id`: al cambiar, el campo perdía el foco a media cantidad
                                   className="flex items-center gap-3 p-3 rounded-lg border border-border bg-card hover:bg-accent/50 transition-colors"
                                 >
                                   <div className="flex items-center justify-center w-10 h-10 rounded-lg bg-primary/10 border border-border">
@@ -517,12 +512,12 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
                                           required
                                           ref={campoDelLapiz}
                                           value={cantidad}
-                                          onChange={e => setLapiz({ insumo: line.rawMaterialId, vista: lapiz?.vista ?? guardada, escrita: e.target.value })}
+                                          onChange={e => setLapiz({ ...lapiz, vista: lapiz.vista ?? guardada, escrita: e.target.value })}
                                           className="h-8 w-28 text-sm"
                                           onKeyDown={e => {
                                             if (e.key === 'Enter') {
                                               e.preventDefault()
-                                              guardarCantidad()
+                                              cerrarLapiz()
                                             }
                                             if (e.key === 'Escape') setLapiz(null)
                                           }}
@@ -551,11 +546,11 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
                                         type="button"
                                         variant="ghost"
                                         size="sm"
-                                        onClick={() => guardarCantidad()}
+                                        onClick={() => cerrarLapiz()}
                                         disabled={!(parseFloat(cantidad) > 0)}
                                         title={tCommon('save', { defaultValue: 'Guardar' })}
                                       >
-                                        {updateLineMutation.isPending ? (
+                                        {updateMutation.isPending ? (
                                           <Loader2 className="h-4 w-4 animate-spin" />
                                         ) : (
                                           <Check className="h-4 w-4 text-green-600" />
@@ -577,7 +572,7 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
                                         type="button"
                                         variant="ghost"
                                         size="sm"
-                                        onClick={() => guardarCantidad(() => setLapiz({ insumo: line.rawMaterialId }))}
+                                        onClick={() => cerrarLapiz({ insumo: line.rawMaterialId, unidad: line.unit })}
                                         title={tCommon('edit', { defaultValue: 'Editar' })}
                                       >
                                         <Pencil className="h-4 w-4 text-muted-foreground" />

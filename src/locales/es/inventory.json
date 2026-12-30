@@ -441,8 +441,7 @@
       "ingredientAddUnknown": "Revisa la lista de ingredientes antes de agregar el ingrediente otra vez.",
       "saveUnknownShown": "Te mostramos cómo quedó: revísalo antes de repetir el cambio.",
       "saveUnknownLines": "Te mostramos cómo quedaron los ingredientes: revísalos antes de repetir el cambio.",
-      "ingredientGone": "Ese ingrediente ya no está en la receta",
-      "ingredientGoneDesc": "Otra persona lo quitó. La cantidad que escribiste no se guardó.",
+      "quantityNeeded": "Escribe la cantidad del ingrediente: tiene que ser mayor a 0",
       "ingredientAddFailed": "No se pudo agregar el ingrediente",
       "selectIngredientFirst": "Selecciona primero un ingrediente",
       "ingredientAddFailedFallback": "Revisa tu conexión e intenta de nuevo."

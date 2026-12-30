@@ -1362,6 +1362,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
     mode === 'edit' && open && !!productId ? [productoQuery, ...[progresoQuery, recetaQuery].filter(q => !esSinPermiso(q.error))] : []
   // Sin internet `isLoading` es false: sin esto salía el formulario vacío con «Guardar» activo, que guarda encima de lo real.
   const lecturaSinLlegar = lecturasDeEdicion.find(q => q.data === undefined && falloDeCarga(q))
+  const faltaLeer = lecturasDeEdicion.some(q => q.data === undefined)
   const isInitialLoadingEdit =
     mode === 'edit' &&
     open &&
@@ -1418,12 +1419,12 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
           disabled={
             isLoading ||
             revisandoAccesoDeInventario ||
-            lecturasDeEdicion.some(q => q.data === undefined) ||
+            faltaLeer ||
             uploading ||
             (!!imageForCrop && !esVariante)
           }
         >
-          {(isLoading || isInitialLoadingEdit || revisandoAccesoDeInventario) && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+          {(isLoading || (faltaLeer && !lecturaSinLlegar) || revisandoAccesoDeInventario) && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
           {mode === 'edit' ? tCommon('save') : t('wizard.finish')}
           <Check className="ml-2 h-4 w-4" />
         </Button>

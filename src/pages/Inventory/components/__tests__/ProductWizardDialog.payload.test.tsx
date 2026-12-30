@@ -1428,6 +1428,20 @@ describe('ProductWizardDialog: guarda sólo lo que cambió esa persona', () => {
     expect(await guardar()).toMatchObject({ price: 250 })
   })
 
+  it('🔴 mientras falta la receta, «Guardar» dice que está cargando: ese producto no tiene sección que lo enseñe (Codex un envío r8 #5)', async () => {
+    inventory.productWizardApi.getWizardProgress.mockResolvedValue({ data: { data: cantidad } })
+    let llega!: (r: unknown) => void
+    inventory.recipesApi.get.mockReturnValue(new Promise(r => (llega = r)))
+    conVentana()
+    expect(await screen.findByDisplayValue('250')).toBeInTheDocument()
+    const boton = screen.getByRole('button', { name: 'save' })
+    expect(boton).toBeDisabled()
+    expect(boton.querySelector('.animate-spin')).toBeInTheDocument()
+    await act(async () => llega({ data: { data: null } }))
+    await waitFor(() => expect(boton).toBeEnabled())
+    expect(boton.querySelector('.animate-spin')).toBeNull()
+  })
+
   // Codex un envío r7 #4: la lectura que salió antes de cerrar llegaba después, y la nueva apertura la tomaba como suya.
   it('🔴 una lectura que venía en camino de otra apertura no llena la de ahora', async () => {
     inventory.productWizardApi.getWizardProgress.mockResolvedValue({ data: { data: cantidad } })
