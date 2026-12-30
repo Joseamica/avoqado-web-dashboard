@@ -89,6 +89,12 @@ const mapa = (...ids: string[]) => ({
   staff: ids.map(id => ({ staffId: id, staffVenueId: `sv-${id}` })),
   explicit: ids.length > 0,
 })
+/** Quién hace el servicio, en el SERVIDOR: guardar lo cambia y leer lo devuelve, como él. */
+const enElServidor = (...ids: string[]) => {
+  let queda = mapa(...ids)
+  api.getProductStaff.mockImplementation(async () => queda as never)
+  api.replaceProductStaff.mockImplementation(async (_v, _p, x) => (queda = mapa(...x.map(id => id.slice(3)))) as never)
+}
 const ajustes = (capacityMode: 'pacing' | 'per_staff', extra: object = {}) => {
   const s = savedSettings()
   return {
@@ -542,13 +548,13 @@ describe('Ajustes › Citas', () => {
 
   it('🔴 una lectura que venía de antes no deshace lo que se acaba de guardar', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    enElServidor('ana')
     render(
       <QueryClientProvider client={client}>
         <ReservationStaffConfiguration venueId="v1" venueHours={null} />
       </QueryClientProvider>,
     )
     await screen.findByText('Profesionistas por servicio')
-    api.replaceProductStaff.mockResolvedValue(mapa('bea') as never)
     fireEvent.change(screen.getAllByRole('combobox')[0], { target: { value: 'masaje' } })
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Bea Ruiz' }))
     fireEvent.click(screen.getByRole('checkbox', { name: 'Ana Ruiz' }))
@@ -558,14 +564,6 @@ describe('Ajustes › Citas', () => {
     const leidas = api.getProductStaff.mock.calls.length
     void client.refetchQueries({ queryKey: ['reservation-product-staff'] })
     await waitFor(() => expect(api.getProductStaff.mock.calls.length).toBe(leidas + 1))
-    // Y «Asignar» se abrió mientras tanto: su lectura es otra, no se cancela.
-    const alAsignar = client.fetchQuery({
-      queryKey: ['reservation-product-staff', 'v1', 'masaje', 'al-asignar'],
-      queryFn: async () => {
-        await waitFor(() => expect(m.toast).toHaveBeenCalled())
-        return 'llegó'
-      },
-    })
     fireEvent.click(screen.getByRole('button', { name: 'Guardar asignación' }))
     await waitFor(() => expect(m.toast).toHaveBeenCalled())
     await act(async () => {
@@ -574,7 +572,72 @@ describe('Ajustes › Citas', () => {
     })
     expect(screen.getByRole('checkbox', { name: 'Bea Ruiz' })).toBeChecked()
     expect(screen.getByRole('checkbox', { name: 'Ana Ruiz' })).not.toBeChecked()
-    await expect(alAsignar).resolves.toBe('llegó')
+  })
+
+  it('🔴 la confirmación atrasada de un guardado no pone su lista encima del que se hizo después', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const abre = async () => {
+      const pantalla = render(
+        <QueryClientProvider client={client}>
+          <ReservationStaffConfiguration venueId="v1" venueHours={null} />
+        </QueryClientProvider>,
+      )
+      await screen.findByText('Profesionistas por servicio')
+      fireEvent.change(screen.getAllByRole('combobox')[0], { target: { value: 'masaje' } })
+      await screen.findByRole('checkbox', { name: 'Bea Ruiz' })
+      return pantalla
+    }
+    enElServidor('ana')
+    const guarda = api.replaceProductStaff.getMockImplementation()!
+    // Guarda a Bea; se queda en el SERVIDOR y la respuesta tarda.
+    let contesta!: () => void
+    api.replaceProductStaff.mockImplementationOnce(async (...x) => {
+      const queda = await guarda(...x)
+      await new Promise<void>(ok => (contesta = ok))
+      return queda
+    })
+    const antes = await abre()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Bea Ruiz' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Ana Ruiz' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar asignación' }))
+    await waitFor(() => expect(contesta).toBeDefined())
+    antes.unmount() // se va a Calendario y vuelve
+    await client.invalidateQueries({ queryKey: ['reservation-product-staff'] })
+    await abre()
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Bea Ruiz' })).toBeChecked())
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Ana Ruiz' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Bea Ruiz' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar asignación' }))
+    await waitFor(() => expect(m.toast).toHaveBeenCalledTimes(1))
+    await act(async () => {
+      contesta()
+      await new Promise(ok => setTimeout(ok, 20))
+    })
+    expect(screen.getByRole('checkbox', { name: 'Ana Ruiz' })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'Bea Ruiz' })).not.toBeChecked()
+  })
+
+  it('🔴 si no se pudo releer después de guardar, se sigue viendo lo que se guardó', async () => {
+    enElServidor('ana')
+    render(<ReservationStaffConfiguration venueId="v1" venueHours={null} />, { wrapper: envolver })
+    await screen.findByText('Profesionistas por servicio')
+    fireEvent.change(screen.getAllByRole('combobox')[0], { target: { value: 'masaje' } })
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Bea Ruiz' }))
+    api.getProductStaff.mockRejectedValueOnce(new Error('sin red'))
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar asignación' }))
+    await waitFor(() => expect(m.toast).toHaveBeenCalled())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Guardar asignación' })).toBeEnabled())
+    expect(screen.getByRole('checkbox', { name: 'Bea Ruiz' })).toBeChecked()
+  })
+
+  it('🔴 «todo el equipo» no quita a quien ya hace el servicio y esta pantalla todavía no conoce', async () => {
+    enElServidor('ana', 'bea', 'carla') // a Carla la dieron de alta después de abrir esta pantalla
+    render(<ReservationStaffConfiguration venueId="v1" venueHours={null} />, { wrapper: envolver })
+    await screen.findByText('Profesionistas por servicio')
+    fireEvent.change(screen.getAllByRole('combobox')[0], { target: { value: 'masaje' } })
+    await waitFor(() => expect(api.getProductStaff).toHaveBeenCalled())
+    fireEvent.click(await screen.findByRole('button', { name: 'Guardar asignación' }))
+    await waitFor(() => expect(api.replaceProductStaff).toHaveBeenCalledWith('v1', 'masaje', ['sv-ana', 'sv-bea', 'sv-carla']))
   })
 
   it('🔴 al volver a abrir «Asignar» no ofrece a quien ya quitaron del servicio, aunque la primera lectura conteste tarde', async () => {

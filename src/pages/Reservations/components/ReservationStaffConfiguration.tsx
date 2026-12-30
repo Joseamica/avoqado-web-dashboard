@@ -15,6 +15,7 @@ import { TimePicker } from '@/components/ui/time-picker'
 import { useAccess } from '@/hooks/use-access'
 import { useToast } from '@/hooks/use-toast'
 import { falloDeCarga } from '@/lib/falloDeCarga'
+import { conTope, invalidarLecturas } from '@/lib/lecturaVieja'
 import { getProducts } from '@/services/menu.service'
 import { equipoCompleto } from '@/pages/Attendance/equipo'
 import reservationService from '@/services/reservation.service'
@@ -84,19 +85,19 @@ function ProductStaffEditor({
       const staffVenueIds = prepareProductStaffIds(
         restrictToSelected,
         marcados,
-        members.map(member => member.id),
+        [...guardados, ...members.map(member => member.id)], // el equipo de esta pantalla puede no traer a quien acaba de entrar
       )
       if (staffVenueIds === null) throw new Error('EMPTY_EXPLICIT_MAPPING')
       return reservationService.replaceProductStaff(venueId, productId, staffVenueIds)
     },
-    // Del servicio que se guardó: mientras contestaba pudo elegirse otro, y su lista salía con la gente de éste.
-    onSuccess: async (result, guardado) => {
-      const lectura = ['reservation-product-staff', venueId, guardado]
-      await queryClient.cancelQueries({ queryKey: lectura, exact: true }) // una que salió antes de guardar llegaba después y lo deshacía
-      queryClient.setQueryData(lectura, result)
-      descartar()
-      queryClient.invalidateQueries({ queryKey: ['reservation-settings', venueId] }) // trae cuáles siguen sin nadie
+    // Se vuelve a leer en vez de escribir lo contestado: una respuesta (o una lectura) atrasada ponía en pantalla lo de antes.
+    onSuccess: async (_, guardado) => {
       toast({ title: t('settings.staffing.mappingSaved') })
+      queryClient.invalidateQueries({ queryKey: ['reservation-settings', venueId] }) // trae cuáles siguen sin nadie
+      const lectura = ['reservation-product-staff', venueId, guardado]
+      await conTope(invalidarLecturas(queryClient, { queryKey: lectura, refetchType: 'all' }))
+      // Si no se pudo releer, lo tocado encima de lo de antes es justo lo que se guardó: se queda.
+      if (!queryClient.getQueryState(lectura)?.isInvalidated) descartar()
     },
     onError: (error: any) => {
       toast({
