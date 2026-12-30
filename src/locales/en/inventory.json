@@ -420,7 +420,10 @@
       "substituteNotes": "Substitute Notes",
       "variableIngredient": "Variable Ingredient",
       "variableIngredientDesc": "Allow customers to substitute this ingredient via modifier selection",
+      "optionalNotVariable": "An optional ingredient isn’t deducted from inventory, so it can’t be substituted. Turn off “Optional” to use it.",
+      "variableNotOptional": "An ingredient that can be substituted is always deducted, so it can’t be optional.",
       "linkedModifierGroup": "Linked Modifier Group",
+      "linkedModifierGroupRequired": "Choose the modifier group that can replace it, or turn off “Variable Ingredient”.",
       "linkedModifierGroupDesc": "When a customer selects a modifier from this group, it will replace this ingredient",
       "selectModifierGroup": "Select a modifier group...",
       "noSubstitutionGroups": "No modifier groups with substitution modifiers found. Create modifiers with SUBSTITUTION inventory mode first.",
@@ -435,6 +438,10 @@
       "noRecipe": "This product doesn't have a recipe yet",
       "noRecipeShort": "No recipe",
       "productsWithoutRecipes": "{{count}} products without recipes",
+      "ingredientAddUnknown": "Check the ingredient list before adding the ingredient again.",
+      "saveUnknownShown": "This is how it looks now: check it before repeating the change.",
+      "saveUnknownLines": "These are the ingredients as they are now: check them before repeating the change.",
+      "quantityNeeded": "Type a quantity greater than 0, with up to 3 decimals",
       "ingredientAddFailed": "Could not add the ingredient",
       "selectIngredientFirst": "Select an ingredient first",
       "ingredientAddFailedFallback": "Check your connection and try again."
@@ -747,9 +754,14 @@
     }
   },
   "wizard": {
-    "savingPrevious": "Saving the previous change to this product…",
-    "inventoryNotSavedAfterClose": "“{{name}}” was saved, but its inventory wasn't. Open it and save again.",
-    "productNotSavedAfterClose": "“{{name}}” wasn't saved. Open it and try again.",
+    "offline": {
+      "title": "No internet: it wasn’t saved",
+      "description": "What you typed is still here. Tap “Save” again when the connection is back."
+    },
+    "saveUnknown": {
+      "title": "We don’t know if the change to “{{name}}” was saved",
+      "description": "Open it again and check how it looks before repeating the change."
+    },
     "title": "Product Wizard",
     "subtitle": "Create a new product with optional inventory tracking",
     "progress": "Step {{current}} of {{total}}",
@@ -808,6 +820,9 @@
       "noModifierGroupsAvailable": "No modifier groups available",
       "skuTooltip": "Internal product code. If you leave it empty, it is generated automatically.",
       "skuPlaceholder": "Auto-generated if left empty",
+      "skuTooltipEdit": "Internal product code. Each product has its own.",
+      "skuPlaceholderEdit": "Product code (e.g., TACO-001)",
+      "skuRequired": "The product needs a SKU. Enter one.",
       "barcode": "Barcode",
       "gtinTooltip": "Universal barcode (UPC/EAN). Optional.",
       "optional": "Optional"
@@ -981,9 +996,7 @@
       "title": "Switch to Quantity Tracking?",
       "message": "To use quantity tracking, we'll update your configuration. Your current recipe and its ingredients will be removed and switched to unit tracking.",
       "confirm": "Yes, switch",
-      "cancel": "Cancel",
-      "success": "Configuration updated to quantity tracking",
-      "error": "Failed to change configuration"
+      "cancel": "Cancel"
     },
     "confirmationNeeded": "Confirmation Required",
     "convertNow": "Convert Now"
