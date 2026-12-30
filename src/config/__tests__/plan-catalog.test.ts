@@ -76,15 +76,18 @@ describe('plan-catalog', () => {
     expect(premium.priceMonthly).toBe(1699)
   })
 
-  it('Premium card lists the delivery bullet', () => {
+  // Uber Eats y DiDi se siguen anunciando aunque todavía no se conecten: se construyen después, no se quitan (founder, 30-dic-2026): hz:957077e6:D1.
+  it('Premium card lists the delivery bullet (Uber Eats/Rappi/DiDi teaser)', () => {
     const premium = PLAN_TIERS.find(t => t.id === 'PREMIUM')!
     expect(premium.featureKeys).toContain('delivery')
   })
 
   it('plan.features.delivery i18n copy exists in en/es/fr billing locales', () => {
-    expect(billingEn.plan.features.delivery).toBe('Delivery (Rappi)')
-    expect(billingEs.plan.features.delivery).toBe('Delivery (Rappi)')
-    expect((billingFr as { plan?: { features?: { delivery?: string } } }).plan?.features?.delivery).toBe('Livraison (Rappi)')
+    expect(billingEn.plan.features.delivery).toBe('Delivery (Uber Eats, Rappi, DiDi)')
+    expect(billingEs.plan.features.delivery).toBe('Delivery (Uber Eats, Rappi, DiDi)')
+    expect((billingFr as { plan?: { features?: { delivery?: string } } }).plan?.features?.delivery).toBe(
+      'Livraison (Uber Eats, Rappi, DiDi)',
+    )
   })
 
   // hz:957077e6:D1: Mesas empieza en un plan de pago y el chatbot del panel ya no se usa; Gratis no los anuncia.

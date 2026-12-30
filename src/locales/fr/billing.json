@@ -10,7 +10,7 @@
   },
   "plan": {
     "features": {
-      "delivery": "Livraison (Rappi)",
+      "delivery": "Livraison (Uber Eats, Rappi, DiDi)",
       "proReports": "Rapports, historique et journal d'activité",
       "proCustomers": "Des clients qui reviennent : fidélité, parrainage, promotions et e-mail",
       "proSellMore": "Vendez plus : réservations, commande en ligne et suggestions",
@@ -45,7 +45,7 @@
         "onlineOrdering": "Commande en ligne",
         "upsell": "Suggestions à l'encaissement",
         "upsellAi": "Suggestions rédigées par IA",
-        "delivery": "Livraison (Rappi)",
+        "delivery": "Livraison (Uber Eats, Rappi, DiDi)",
         "merchantRules": "Règles d'encaissement par commerçant",
         "loyalty": "Programme de fidélité",
         "referrals": "Parrainage",
@@ -709,7 +709,7 @@
       "ONLINE_ORDERING": "Commande en ligne",
       "UPSELL": "Suggestions à l'encaissement",
       "UPSELL_AI": "Suggestions rédigées par IA",
-      "DELIVERY_CHANNELS": "Livraison (Rappi)",
+      "DELIVERY_CHANNELS": "Livraison (Uber Eats, Rappi, DiDi)",
       "MERCHANT_ROUTING_RULES": "Règles d'encaissement par commerçant",
       "REFERRAL_PROGRAM": "Parrainage",
       "PROMOTIONS": "Promotions",

@@ -8,7 +8,8 @@ import { useAccess } from '@/hooks/use-access'
 import { RequestActivationDialog } from './RequestActivationDialog'
 
 /** Brand names shown as pills — hardcoded, not translated (real trademarks). */
-const CHANNEL_BRANDS = ['Rappi', 'Uber Eats']
+// Uber Eats y DiDi se siguen anunciando aunque todavía no se conecten: se construyen después, no se quitan (founder, 30-dic-2026): hz:957077e6:D1.
+const CHANNEL_BRANDS = ['Uber Eats', 'Rappi', 'DiDi Food']
 
 interface DeliveryTeaserProps {
   venueId: string

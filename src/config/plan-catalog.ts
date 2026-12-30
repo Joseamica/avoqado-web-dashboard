@@ -125,7 +125,8 @@ export const PLAN_TIERS: PlanTierDef[] = [
       'AUTO_REORDER',
       'TRANSACTION_EXPORT',
       'MERCHANT_ROUTING_RULES', // Reglas condicionales de merchants en TPV (espejo de PREMIUM_ONLY_CODES backend)
-      'DELIVERY_CHANNELS', // Canales de entrega (Rappi; Uber Eats en piloto)
+      // Uber Eats y DiDi se siguen anunciando aunque todavía no se conecten: se construyen después, no se quitan (founder, 30-dic-2026): hz:957077e6:D1.
+      'DELIVERY_CHANNELS', // Canales de entrega (Uber Eats, Rappi, DiDi, etc.)
       'OFFLINE_LAN_HUB', // Hub LAN offline: los POS se coordinan por red local sin internet
       'SCALE_INTEGRATION', // Báscula USB-serial (espejo de PREMIUM_ONLY_CODES; faltaba aquí hasta el 25-sep)
       // Generación de sugerencias de upsell por IA. Premium porque son tokens que

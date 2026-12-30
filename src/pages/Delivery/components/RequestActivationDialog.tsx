@@ -13,8 +13,8 @@ import { useToast } from '@/hooks/use-toast'
 import { createActivationRequest } from '@/services/delivery.service'
 import { providerLabel } from '../providerLabels'
 
-/** Brand platforms an owner can request. DiDi Food no se ofrece: todavía no hay conexión (hz:957077e6:D1). DELIVERECT (the adapter) is never offered here — see providerLabels.ts. */
-const REQUESTABLE_CHANNELS = ['RAPPI', 'UBER_EATS'] as const
+/** Brand platforms an owner can request. DELIVERECT (the adapter) is never offered here — see providerLabels.ts. */
+const REQUESTABLE_CHANNELS = ['UBER_EATS', 'RAPPI', 'DIDI_FOOD'] as const
 
 interface RequestActivationDialogProps {
   venueId: string
