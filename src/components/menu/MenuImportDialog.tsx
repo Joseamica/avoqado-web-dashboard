@@ -132,7 +132,8 @@ function PreciosPorConfirmar({ precios, deNuevo }: { precios: PrecioPorConfirmar
         <AlertDescription className="space-y-2">
           {precios.length > 0 && <p className="font-medium">{t('preview.precios', { count: precios.length })}</p>}
           {deNuevo && <p>{t(precios.length ? 'preview.preciosDeNuevo' : 'preview.preciosNinguno')}</p>}
-          <ul className="max-h-60 space-y-1 overflow-y-auto text-sm">
+          {/* Corta el sexto renglón a la mitad: así se ve que la lista baja. */}
+          <ul className="max-h-64 space-y-1 overflow-y-auto text-sm">
             {precios.map(p => (
               <li key={p.id}>
                 <p className="font-medium">{`${p.grupo} · ${p.extra}`}</p>
@@ -798,7 +799,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
 
                   {/* Import mode selection */}
                   <div className="space-y-4">
-                    <div className="flex flex-row items-center justify-between rounded-lg border p-4 shadow-sm">
+                    <div className="flex flex-row items-center justify-between gap-4 rounded-lg border p-4 shadow-sm">
                       <div className="space-y-0.5">
                         <Label className="text-base font-semibold">{t('mode.replace')}</Label>
                         <p className="text-sm text-muted-foreground">
