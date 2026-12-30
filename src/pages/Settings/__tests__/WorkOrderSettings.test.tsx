@@ -1,11 +1,11 @@
 // Configuración › Encargos. La página, el menú de Configuración, los hooks y el servicio son los de verdad; se fingen la sesión, los permisos
 // y la API, con respuestas del contrato. Textos reales de es/.
-import type { ReactNode } from 'react'
+import { createContext, useContext, type ReactNode } from 'react'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import i18next from 'i18next'
 import { I18nextProvider, initReactI18next } from 'react-i18next'
-import { MemoryRouter } from 'react-router-dom'
+import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import common from '@/locales/es/common.json'
 import settings from '@/locales/es/settings.json'
@@ -99,8 +99,12 @@ const enElMenu = () => screen.getByTestId('en-el-menu').textContent
 function Menu() {
   return <p data-testid="en-el-menu">{String(useEncargosEnElMenu('v1').enElMenu)}</p>
 }
+const LaPantalla = createContext<ReactNode>(null)
+const Aqui = () => useContext(LaPantalla)
 let cliente: QueryClient
-/** Devuelve cómo ir a otra pantalla: el menú se queda y lo demás cambia, como en el panel. */
+/** Las direcciones del panel: ésta, y a donde uno se va. */
+let router: ReturnType<typeof createMemoryRouter>
+/** Devuelve cómo cambiar la pantalla de golpe: el menú se queda y lo demás cambia, como al pasar a otra sucursal. */
 function pintar(ui = <WorkOrderSettings />) {
   const i18n = i18next.createInstance()
   void i18n.use(initReactI18next).init({
@@ -110,13 +114,17 @@ function pintar(ui = <WorkOrderSettings />) {
     resources: { es: { common, settings, workOrders } },
   })
   cliente = new QueryClient({ defaultOptions: { queries: { retryDelay: 1 } } })
+  router = createMemoryRouter([
+    { path: '/', element: <Aqui /> },
+    { path: '/ventas', element: <p>Ventas</p> },
+  ])
   const panel = (pantalla: ReactNode) => (
     <I18nextProvider i18n={i18n}>
       <QueryClientProvider client={cliente}>
-        <MemoryRouter>
-          {pantalla}
-          <Menu />
-        </MemoryRouter>
+        <LaPantalla.Provider value={pantalla}>
+          <RouterProvider router={router} />
+        </LaPantalla.Provider>
+        <Menu />
       </QueryClientProvider>
     </I18nextProvider>
   )
@@ -417,6 +425,60 @@ describe('Configuración › Encargos', () => {
       )
       expect(barra().queryByRole('alert')).not.toBeInTheDocument()
       expect(screen.getByLabelText('Anticipo (%)')).toHaveValue('50')
+    })
+  })
+
+  describe('se va con algo sin guardar', () => {
+    const salir = () => act(() => router.navigate('/ventas'))
+    const recargarSePregunta = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+
+    it('pregunta: quedarse conserva lo escrito, y salir sí sale', async () => {
+      await abrir()
+      escribir('Condiciones', 'Lo que escribí')
+      await salir()
+      const pregunta = within(await screen.findByRole('alertdialog', { name: '¿Salir sin guardar?' }))
+      expect(screen.queryByText('Ventas')).toBeNull()
+      fireEvent.click(pregunta.getByRole('button', { name: 'Seguir aquí' }))
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+      expect(screen.getByLabelText('Condiciones')).toHaveValue('Lo que escribí')
+
+      await salir()
+      fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Salir sin guardar' }))
+      expect(await screen.findByText('Ventas')).toBeInTheDocument()
+    })
+
+    it('Escape también se queda, y se puede volver a pedir la salida', async () => {
+      await abrir()
+      escribir('Condiciones', 'Lo que escribí')
+      await salir()
+      fireEvent.keyDown(await screen.findByRole('alertdialog'), { key: 'Escape' })
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+      await salir()
+      expect(await screen.findByRole('alertdialog')).toBeInTheDocument()
+    })
+
+    it('al recargar pregunta el navegador; sin nada escrito, o ya guardado, no pregunta nadie', async () => {
+      await abrir()
+      expect(recargarSePregunta()).toBe(false)
+      escribir('Anticipo (%)', '40')
+      expect(recargarSePregunta()).toBe(true)
+      api.put.mockResolvedValue({ data: con({ version: 4, depositPercent: 40 }) })
+      guardar()
+      await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: 'Ajustes guardados' }))
+      expect(recargarSePregunta()).toBe(false)
+      await salir()
+      expect(screen.getByText('Ventas')).toBeInTheDocument()
+    })
+
+    it('mientras se guarda no se le detiene: con el SERVIDOR mudo no podría irse, y en qué quedó se le dice donde esté', async () => {
+      await abrir()
+      escribir('Anticipo (%)', '40')
+      api.put.mockReturnValue(new Promise(() => {}))
+      guardar()
+      await waitFor(() => expect(boton('Guardando…')).toBeDisabled())
+      await salir()
+      expect(screen.getByText('Ventas')).toBeInTheDocument()
+      expect(screen.queryByRole('alertdialog')).toBeNull()
     })
   })
 

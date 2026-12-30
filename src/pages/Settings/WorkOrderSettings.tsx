@@ -41,6 +41,7 @@ import {
 } from './components/workOrders/borrador'
 import { CamposEditor } from './components/workOrders/CamposEditor'
 import { EtapasEditor } from './components/workOrders/EtapasEditor'
+import { useLeaveGuard } from './FloorPlan/editor/useLeaveGuard'
 
 const TASAS: TasaDeEncargo[] = ['IVA_16', 'IVA_8', 'IVA_0', 'EXENTO']
 type Consulta = ReturnType<typeof useWorkOrderSettings>
@@ -102,6 +103,8 @@ function Formulario({ venueId, sucursal, ajustes, query }: { venueId: string; su
   if (seguir) empezarDe(ajustes)
   const conflicto = !guardar.isPending && (choco || (cambio && ajustes.version > base.version))
   const lecturaCaida = query.isError || query.isPaused
+  // Mientras se guarda no se le detiene: ya salió, y en qué quedó se le dice donde esté. Con el SERVIDOR mudo no podría irse.
+  const salida = useLeaveGuard({ dirty: cambio && !guardar.isPending, saving: false })
 
   // `hasLive` y las piezas de cada etapa, de lo último que se leyó.
   const { errores, input } = revisar(borrador, { ...ajustes, version: base.version })
@@ -445,6 +448,22 @@ function Formulario({ venueId, sucursal, ajustes, query }: { venueId: string; su
             <AlertDialogCancel>{t('settings.cancel')}</AlertDialogCancel>
             <AlertDialogAction onClick={() => plantillaPorPoner && setBorrador(b => conPlantilla(b, plantillaPorPoner))}>
               {t('settings.template.confirm')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Sin onOpenChange: «Salir sin guardar» también cierra la ventana, y con stay() cancelaría la navegación que leave() acaba de dejar pasar. */}
+      <AlertDialog open={salida.asking}>
+        <AlertDialogContent onEscapeKeyDown={salida.stay}>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('quote.leave.title')}</AlertDialogTitle>
+            <AlertDialogDescription>{t('quote.leave.description')}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={salida.stay}>{t('quote.leave.stay')}</AlertDialogCancel>
+            <AlertDialogAction onClick={salida.leave} data-tour="work-orders-settings-leave-confirm">
+              {t('quote.leave.go')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
