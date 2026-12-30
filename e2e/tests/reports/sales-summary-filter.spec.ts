@@ -312,6 +312,27 @@ test.describe('Sales Summary — payment filter', () => {
     await expect(page.getByTestId('statement-filtered-note')).toBeVisible()
   })
 
+  // hz:nube0000:naa0573a · sin filtro «Refunds» va sin la propina; con filtro sí la trae. «Metrics» debe decir lo mismo que su renglón.
+  test('4b — the Refunds description in Metrics matches the active view', async ({ page }) => {
+    await setupSalesSummaryMocks(page)
+    await gotoReport(page)
+    const sheet = controlsSheet(page)
+
+    await page.getByRole('button', { name: /Metrics/i }).first().click()
+    await expect(sheet.getByText(/without the tip/i)).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(sheet).toHaveCount(0)
+
+    await openFilterPanel(page)
+    await sheet.getByText('Card', { exact: true }).click()
+    await applyFilter(page)
+    await expect(sheet).toHaveCount(0)
+
+    await page.getByRole('button', { name: /Metrics/i }).first().click()
+    await expect(sheet.getByText(/tips included/i)).toBeVisible()
+    await expect(sheet.getByText(/without the tip/i)).toHaveCount(0)
+  })
+
   test('5 — enriched card-type detail lives in the period statement (Pro, unfiltered)', async ({ page }) => {
     await setupSalesSummaryMocks(page)
     await gotoReport(page)

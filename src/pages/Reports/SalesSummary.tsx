@@ -1782,7 +1782,12 @@ export default function SalesSummary() {
                               {t(`salesSummary.controls.metrics.options.${metric.key}`)}
                             </p>
                             <p className="text-xs text-muted-foreground leading-relaxed">
-                              {t(`salesSummary.controls.metrics.options.${metric.key}Desc`)}
+                              {/* Con filtro de pago «Reembolsos» sí trae la propina: el mismo texto que la ayuda de su renglón. */}
+                              {t(
+                                isFiltered && metric.key === 'refunds'
+                                  ? 'salesSummary.tooltips.refundsMovements'
+                                  : `salesSummary.controls.metrics.options.${metric.key}Desc`,
+                              )}
                             </p>
                           </div>
                           <div className="flex items-center gap-3 shrink-0">
