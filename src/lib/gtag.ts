@@ -19,10 +19,13 @@ type Ventana = {
   oaiq?: ((...a: unknown[]) => void) & { q?: unknown[] }
 }
 
-function agregarScript(src: string): void {
+const direccionDeGoogle = (id: string) => `https://www.googletagmanager.com/gtag/js?id=${id}`
+
+function agregarScript(src: string, alTerminar?: () => void): void {
   const script = document.createElement('script')
   script.async = true
   script.src = src
+  if (alTerminar) script.onload = alTerminar
   document.head.appendChild(script)
 }
 
@@ -58,14 +61,12 @@ export function cargarEtiquetas(esAlta = false): void {
     functionality_storage: 'granted',
     security_storage: 'granted',
   })
-  paginaAnotada = ''
-  conversionesPendientes = 0
   decirPagina()
   gtag('js', new Date())
   gtag('config', GA_PRODUCTO)
   gtag('config', GOOGLE_ADS)
-  prepararMarketing()
-  agregarScript(`https://www.googletagmanager.com/gtag/js?id=${GA_PRODUCTO}`)
+  avanzarMarketing()
+  agregarScript(direccionDeGoogle(GA_PRODUCTO))
 
   // 🔴 ChatGPT SÓLO en producción (lista blanca, no «todo menos local»): en otro dominio, un alta de PRUEBA mandaría un
   // `registration_completed` falso a la campaña. Encola, así que un `measure` antes de que baje su script no se pierde.
@@ -94,7 +95,7 @@ export function anotarPagina(): void {
   if (typeof window === 'undefined') return
   if (!(window as unknown as Ventana).gtag) return cargarEtiquetas()
   decirPagina()
-  prepararMarketing()
+  avanzarMarketing()
 }
 
 function gtag(...args: unknown[]): void {
@@ -166,52 +167,73 @@ function fbq(...args: unknown[]): void {
   }
 }
 
-const MARKETING_CALLADA = `ga-disable-${GA_MARKETING}`
-let conversionesPendientes = 0
+let marketing: 'sin bajar' | 'bajando' | 'bajado' | 'corriendo' | 'lista' = 'sin bajar'
+let configurada = false
+let sinConfirmar = 0
+const porMandar: [evento: string, datos: Record<string, unknown>][] = []
 
-/** La configura la primera vez; ya configurada, sólo la vuelve a prender. */
-function prenderMarketing(): void {
-  const w = window as unknown as Record<string, boolean | undefined>
-  const primera = w[MARKETING_CALLADA] === undefined
-  w[MARKETING_CALLADA] = false
-  if (primera) gtag('config', GA_MARKETING, { send_page_view: false })
-}
-
-function callarMarketing(): void {
-  if (conversionesPendientes === 0) (window as unknown as Record<string, boolean>)[MARKETING_CALLADA] = true
-}
+/** Los parámetros que la propiedad de marketing manda como búsqueda (su «medición mejorada»). */
+const BUSQUEDA = /[?&](q|s|search|query|keyword)=/i
 
 /**
- * Deja lista y callada la propiedad de marketing donde puede haber una conversión (alta y configuración).
+ * Lleva a la propiedad de marketing hasta donde se pueda: baja su script, lo corre y manda las conversiones que esperan. Se llama en
+ * cada cambio de página y cada vez que termina un paso.
  *
  * 🔴 Esa propiedad trae prendida la «medición mejorada»: desde que se configura manda sola cada página, búsqueda y enlace de
- * salida, con su dirección completa (el WhatsApp a un cliente, con su nombre y su pase), y no obedece a `anotarPagina`. Por eso sólo
- * escucha mientras manda una conversión, y se configura desde antes: con internet lento, configurarla al pagar mandaba también lo
- * que se estuviera buscando cuando por fin bajaba su script. Configurarla ya callada no sirve: nunca termina de cargar.
+ * salida, con su dirección completa (el WhatsApp a un cliente, con su nombre y su pase), y no obedece a `anotarPagina`. Por eso
+ * (medido el 29-dic con los scripts lentos):
+ * - bajar y correr su script no manda nada; se configura hasta que hay una conversión que mandar, y se calla en cuanto sale;
+ * - Google lee la dirección en el instante en que el script corre: nunca se corre sobre una búsqueda. De ahí el `preload`, que lo baja
+ *   sin correrlo.
  */
-function prepararMarketing(): void {
-  if (!/^\/(signup|setup)\b/i.test(window.location.pathname)) return
-  if ((window as unknown as Record<string, boolean | undefined>)[MARKETING_CALLADA] !== undefined) return
-  prenderMarketing()
-  gtag('get', GA_MARKETING, 'session_id', callarMarketing)
+function avanzarMarketing(): void {
+  if (marketing === 'sin bajar') {
+    if (!porMandar.length && !/^\/(signup|setup)\b/i.test(window.location.pathname)) return
+    marketing = 'bajando'
+    const link = document.createElement('link')
+    link.rel = 'preload'
+    link.as = 'script'
+    link.href = direccionDeGoogle(GA_MARKETING)
+    link.onload = () => {
+      marketing = 'bajado'
+      avanzarMarketing()
+    }
+    document.head.appendChild(link)
+  } else if (marketing === 'bajado' && !BUSQUEDA.test(window.location.search)) {
+    marketing = 'corriendo'
+    agregarScript(direccionDeGoogle(GA_MARKETING), () => {
+      marketing = 'lista'
+      avanzarMarketing()
+    })
+  } else if (marketing === 'lista') {
+    for (const [evento, datos] of porMandar.splice(0)) mandarConversion(evento, datos)
+  }
 }
 
-/** Manda una conversión a la propiedad de marketing y la vuelve a callar. */
-function convertir(evento: string, datos: Record<string, unknown>): void {
-  if (typeof window === 'undefined' || isPrivateDocumentPage()) return
-  cargarEtiquetas(true)
-  conversionesPendientes++
-  prenderMarketing()
+function mandarConversion(evento: string, datos: Record<string, unknown>): void {
+  const w = window as unknown as Record<string, boolean>
+  const callada = `ga-disable-${GA_MARKETING}`
+  w[callada] = false
+  if (!configurada) gtag('config', GA_MARKETING, { send_page_view: false })
+  configurada = true
+  sinConfirmar++
   gtag('event', evento, {
     send_to: GA_MARKETING,
     ...datos,
-    // Google avisa una vez por etiqueta, y las otras dos avisan antes de que ésta mande: apagar ahí pierde la conversión.
+    // Google avisa una vez por etiqueta, y las otras dos avisan antes de que ésta mande: callarla ahí pierde la conversión.
     event_callback: (etiqueta: string) => {
-      if (etiqueta !== GA_MARKETING) return
-      conversionesPendientes--
-      callarMarketing()
+      if (etiqueta === GA_MARKETING && --sinConfirmar === 0) w[callada] = true
     },
   })
+}
+
+/** Una conversión para la propiedad de marketing. */
+function convertir(evento: string, datos: Record<string, unknown>): void {
+  if (typeof window === 'undefined' || isPrivateDocumentPage()) return
+  cargarEtiquetas(true)
+  if (!(window as unknown as Ventana).gtag) return
+  porMandar.push([evento, datos])
+  avanzarMarketing()
 }
 
 /**
