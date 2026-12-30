@@ -103,7 +103,7 @@ it('🔴 nuestra plantilla se puede importar: ningún extra trae dos precios', (
 describe('exportar', () => {
   afterEach(() => vi.unstubAllGlobals())
 
-  type Extra = { name: string; price: number; active?: boolean; maxQuantity?: number | null }
+  type Extra = { name: string; price: number; active?: boolean; maxQuantity?: number | null; durationMin?: number | null }
   const exportar = async (...grupos: Array<{ name: string; modifiers: Extra[]; [regla: string]: unknown }>) => {
     const partes: string[] = []
     vi.stubGlobal(
@@ -177,6 +177,35 @@ describe('exportar', () => {
       },
     ])
   })
+
+  // hz:15ec4b14:D16
+  it('🔴 los minutos que suma cada extra van en el archivo y regresan iguales: sin ellos, la cita se agendaba más corta', async () => {
+    const fila = await exportar(
+      {
+        name: 'Largo',
+        modifiers: [
+          { name: 'Extra: 5min', price: 50, durationMin: 15 },
+          { name: 'Normal', price: 0, durationMin: null },
+        ],
+      },
+      {
+        name: 'Adornos',
+        allowMultiple: true,
+        maxSelections: 5,
+        allowRepeat: true,
+        modifiers: [{ name: 'Piedra', price: 5, maxQuantity: 3, durationMin: 2 }],
+      },
+    )
+    expect(fila.modifiers).toBe('Largo>Extra: 5min:50.00:15min>Normal:0.00|Adornos>Piedra:5.00:x3:2min')
+    expect(errores(fila)).toEqual([])
+    expect(transformCSVData(leer([fila]))[0].products[0].modifierGroups!.map(g => g.modifiers)).toEqual([
+      [
+        { name: 'Extra: 5min', price: 50, durationMin: 15 },
+        { name: 'Normal', price: 0 },
+      ], // sin decirlo no se manda nada
+      [{ name: 'Piedra', price: 5, maxQuantity: 3, durationMin: 2 }],
+    ])
+  })
   it('🔴 un máximo de 0 no se vuelve «sin máximo», y un nombre con salto de línea no pierde su tope (Codex r1 #4 y #5)', async () => {
     const reglas = { allowMultiple: true, maxSelections: 0, allowRepeat: true }
     const fila = await exportar({ name: 'Extras', ...reglas, modifiers: [{ name: 'Mango\npicante', price: 5, maxQuantity: 2 }] })
@@ -194,4 +223,12 @@ it('🔴 un tope en un grupo que no se puede repetir, o fuera de 1 a 99, se dice
   expect(conTope('required:true:2:3:repeat', 'x2')).toEqual([])
   expect(conTope('required:true:2:3:repeat', 'x0')).toEqual(['modificador·2·Papa:0.00·x0'])
   expect(conTope('required:true:2:3:repeat', 'x100')).toEqual(['modificador·2·Papa:0.00·x100'])
+})
+
+it('🔴 unos minutos que no se pueden guardar se dicen en vez de ignorarse (hz:15ec4b14:D16)', () => {
+  const con = (minutos: string) => errores({ modifier_groups: 'Largo:optional:false:0:1', modifiers: `Largo>Extra:50.00:${minutos}` })
+  expect(con('15min')).toEqual([])
+  expect(con(' 480 min ')).toEqual([])
+  expect(con('0min')).toEqual(['modificador·2·Extra:50.00·0min'])
+  expect(con('481min')).toEqual(['modificador·2·Extra:50.00·481min'])
 })

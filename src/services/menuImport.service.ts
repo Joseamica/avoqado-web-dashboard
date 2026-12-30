@@ -130,6 +130,8 @@ export interface ParsedModifier {
   price: number
   /** Hasta cuántas veces se puede repetir esta opción; null = sin tope propio. Sólo va en un grupo que se puede repetir. */
   maxQuantity?: number | null
+  /** Minutos que suma a la cita. Ausente = el archivo no lo dice y el SERVIDOR los deja como están (hz:15ec4b14:D16). */
+  durationMin?: number
 }
 
 /** El server manda hasta 50 ejemplos con el total (el «reemplazar» con una fila mala responde 400 con lo mismo en `details`). */
@@ -533,7 +535,8 @@ const delArchivo = (nombre: string) => nombre.replace(/&(vert|gt|amp);/g, (_, cl
 
 /**
  * Los modificadores de un grupo: «Size>Small:0.00>Medium:2.00» (el primero es el nombre del grupo). El precio va tras los ÚLTIMOS dos puntos:
- * «Extra: 2:15.00». Después del precio puede ir su tope, si el grupo se puede repetir: «Papa:0.00:x2» (hz:e8fc64b1:D9).
+ * «Extra: 2:15.00». Después del precio puede ir su tope, si el grupo se puede repetir: «Papa:0.00:x2» (hz:e8fc64b1:D9), y al final los
+ * minutos que suma a la cita: «Largo extra:50.00:15min» (hz:15ec4b14:D16).
  */
 const modificadoresDelGrupo = (grupo: string) =>
   grupo
@@ -541,13 +544,16 @@ const modificadoresDelGrupo = (grupo: string) =>
     .slice(1)
     .filter(mod => mod.trim() !== '')
     .map(entero => {
-      const [, conPrecio, veces] = entero.match(/^(.*:[^:]*):\s*x([1-9]\d?)\s*$/s) ?? []
-      const mod = conPrecio ?? entero
+      const [, sinMinutos, min] = entero.match(/^(.*:[^:]*):\s*([1-9]\d{0,2})\s*min\s*$/s) ?? []
+      const minutos = Number(min) <= 480 ? Number(min) : null // más de 8 horas no se guarda: se dice como un precio ilegible
+      const conTope = minutos ? sinMinutos : entero
+      const [, conPrecio, veces] = conTope.match(/^(.*:[^:]*):\s*x([1-9]\d?)\s*$/s) ?? []
+      const mod = conPrecio ?? conTope
       const tope = veces ? Number(veces) : null
       const corte = mod.lastIndexOf(':')
       return corte < 0
-        ? { nombre: delArchivo(mod.trim()), precio: '', tope }
-        : { nombre: delArchivo(mod.slice(0, corte).trim()), precio: mod.slice(corte + 1).trim(), tope }
+        ? { nombre: delArchivo(mod.trim()), precio: '', tope, minutos }
+        : { nombre: delArchivo(mod.slice(0, corte).trim()), precio: mod.slice(corte + 1).trim(), tope, minutos }
     })
 
 /**
@@ -597,6 +603,7 @@ const gruposParaEnviar = (row: AdvancedCSVRow): ParsedModifierGroup[] =>
       name: m.nombre,
       price: dineroDeLaCelda(m.precio) ?? 0,
       ...(seRepite ? { maxQuantity: m.tope } : {}),
+      ...(m.minutos ? { durationMin: m.minutos } : {}),
     })),
   }))
 
@@ -778,13 +785,16 @@ export async function exportCurrentMenu(
               `${enElArchivo(g.name)}:${g.required ? 'required' : 'optional'}:${g.allowMultiple}:${g.minSelections}:${g.maxSelections ?? ''}${g.allowRepeat ? ':repeat' : ''}`,
           )
           .join('|')
-        // Format: "Size>Small:0.00>Medium:2.00|Toppings>Cheese:1.50>Bacon:2.00"; «:x2» tras el precio si se repite hasta 2 veces
+        // Format: "Size>Small:0.00>Medium:2.00|Toppings>Cheese:1.50>Bacon:2.00"; «:x2» tras el precio si se repite hasta 2 veces; «:15min» si alarga la cita
         const topeDe = (g: any, mod: any) => (g.allowRepeat && mod.maxQuantity ? `:x${mod.maxQuantity}` : '')
+        const minutosDe = (mod: any) => (mod.durationMin ? `:${mod.durationMin}min` : '')
         const modifiersStr = grupos
           .map((g: any) =>
             [
               enElArchivo(g.name),
-              ...g.modifiers.map((mod: any) => `${enElArchivo(mod.name)}:${Number(mod.price).toFixed(2)}${topeDe(g, mod)}`),
+              ...g.modifiers.map(
+                (mod: any) => `${enElArchivo(mod.name)}:${Number(mod.price).toFixed(2)}${topeDe(g, mod)}${minutosDe(mod)}`,
+              ),
             ].join('>'),
           )
           .join('|')
