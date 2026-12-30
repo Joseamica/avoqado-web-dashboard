@@ -299,7 +299,10 @@ export default function Bundles() {
 
         <BundleEditor
           open={editorOpen}
-          onClose={() => setEditorOpen(false)}
+          onClose={() => {
+            setEditorOpen(false)
+            invalidate() // si no se guardó porque otra persona la publicó, al volver a abrirla ya sale como está
+          }}
           venueId={venueId!}
           editPromotion={editing}
           onSaved={() => {

@@ -117,7 +117,7 @@ export function BundleEditor({ open, onClose, venueId, editPromotion, onSaved }:
   const saveMutation = useMutation({
     mutationFn: (payload: UpsertPromotionRequest) =>
       editPromotion
-        ? promotionService.updatePromotion(venueId, editPromotion.id, payload)
+        ? promotionService.updatePromotion(venueId, editPromotion.id, { ...payload, seenStatus: editPromotion.status })
         : promotionService.createPromotion(venueId, payload),
     onSuccess: () => {
       toast({ title: editPromotion ? t('bundles.form.savedEdit') : t('bundles.form.savedNew') })

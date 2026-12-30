@@ -75,6 +75,7 @@ it('🔴 un doble clic guarda una sola vez, y después se puede volver a guardar
     boton.click()
   })
   expect(guardar).toHaveBeenCalledTimes(1)
+  expect(guardar.mock.calls[0][2]).toMatchObject({ seenStatus: 'DRAFT' }) // para no tocar la caja si otra persona ya la publicó
   await waitFor(() => expect(boton).toBeEnabled())
   await act(async () => boton.click())
   expect(guardar).toHaveBeenCalledTimes(2)
