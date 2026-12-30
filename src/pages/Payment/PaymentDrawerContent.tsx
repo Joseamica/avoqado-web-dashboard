@@ -233,8 +233,10 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
   const total = amount + tip
   // Redondeo de efectivo (27-nov): fuera de la venta. Se enseña aparte con el efectivo que entró; el reembolso sigue sobre `total`.
   const redondeo = payment.type === 'REFUND' ? 0 : redondeoDe(payment.cashRoundingAmount)
-  const alBanco = aBancos(payment)
+  const alBanco = aCentavos(aBancos(payment)) || 0 // «|| 0» quita el −0, que se pinta «-$0.00»
   const esReembolso = payment.type === 'REFUND'
+  // Si la comisión pasa del cobro ($4 con cuota fija de $4), el dinero va al revés.
+  const llegaAlBanco = alBanco > 0 || (alBanco === 0 && !esReembolso)
   const methodLabel = formatMethod(payment.method, t, payment.tenderSystemKind)
   const createdAt = DateTime.fromISO(payment.createdAt, { zone: 'utc' }).setZone(venueTimezone)
   const dateShort = fechaEnSuIdioma(createdAt, i18n?.language, "d 'de' LLL. yyyy HH:mm", 'LLL d, yyyy HH:mm')
@@ -707,8 +709,8 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
                     <span>{conSigno(aCentavos(alBanco - total))}</span>
                   </div>
                   <div className="flex items-center justify-between font-medium text-foreground">
-                    <span>{t(esReembolso ? 'detail.fromYourBank' : 'detail.toYourBank')}</span>
-                    <span>{esReembolso ? conSigno(alBanco) : Currency(alBanco)}</span>
+                    <span>{t(llegaAlBanco ? 'detail.toYourBank' : 'detail.fromYourBank')}</span>
+                    <span>{llegaAlBanco ? Currency(alBanco) : conSigno(alBanco)}</span>
                   </div>
                 </>
               )}

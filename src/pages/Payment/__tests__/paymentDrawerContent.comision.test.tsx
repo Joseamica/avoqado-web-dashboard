@@ -110,6 +110,20 @@ describe('PaymentDrawerContent · comisión de la tarjeta', () => {
     expect(importeDe('detail.toYourBank')).toBe('$0.00')
   })
 
+  it('si la comisión pasa del cobro, el dinero va al revés y el texto también', async () => {
+    const costo = { venueChargeAmount: '0.12', venueFixedFee: '4' }
+    await abrir({ amount: '4', tipAmount: '0', transactionCost: costo })
+    expect(importeDe('detail.fromYourBank')).toBe('−$0.12')
+    cleanup()
+    const alReves = { venueChargeAmount: '-0.12', venueFixedFee: '-4' }
+    await abrir({ type: 'REFUND', processor: 'TBD', amount: '-4', tipAmount: '0', transactionCost: alReves })
+    expect(importeDe('detail.toYourBank')).toBe('$0.12')
+    cleanup()
+    // En decimales de la computadora 4.10 + 0.02 − 4.12 no da cero exacto: nunca «-$0.00».
+    await abrir({ amount: '4.10', tipAmount: '0.02', transactionCost: costo })
+    expect(importeDe('detail.toYourBank')).toBe('$0.00')
+  })
+
   it.each([
     // «Emitir reembolso» del panel y del POS sólo se anota: el banco no movió nada, aunque el SERVIDOR le calcule su comisión.
     [
