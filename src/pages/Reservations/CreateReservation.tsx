@@ -197,8 +197,9 @@ export function CreateReservationForm({
   const { llave } = useLlaveDeLaVentana(true)
   const conCandado = useCandado()
   const { can } = useAccess()
-  // El permiso con que el SERVIDOR deja dar de alta un servicio: quien sólo agenda no llena un formulario que le van a negar (hz:0e9fdf20:D25).
-  const puedeCrearServicio = can('inventory:update')
+  // El permiso con que el SERVIDOR deja dar de alta un servicio: quien sólo agenda no llena un formulario que le van a negar (hz:0e9fdf20:D25). El
+  // mismo que «Crear servicio» en Servicios: un servicio no lleva inventario (hz:nube0000:na678329).
+  const puedeCrearServicio = can('menu:create')
   /** `null`: el interruptor «Pedir anticipo» está apagado. */
   const [anticipo, setAnticipo] = useState<AnticipoCapturado | null>(null)
   const importeDelAnticipo = useRef<HTMLInputElement>(null)

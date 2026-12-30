@@ -38,6 +38,7 @@ import classSessionService, { type ClassSessionPerson } from '@/services/classSe
 import { esRespuestaDudosa } from '@/lib/respuestaDudosa'
 import type { DepositAnswer } from '@/types/reservation'
 import { Currency } from '@/utils/currency'
+import { LugarEnElMapa } from './LugarEnElMapa'
 import { descargarLista, nombreDe, textoDeAccess } from './conQueEntro'
 import { PagoDeClaseCard } from './PagoDeClaseCard'
 import { QuitarDeLaClase, type PorQuitar } from './QuitarDeLaClase'
@@ -588,6 +589,16 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
                           <div key={a.id} className="flex items-center justify-between gap-2 px-3 py-2 rounded-md bg-muted/50 text-sm">
                             <div className="min-w-0">
                               {ligaASuReserva(a.id, nombre)}
+                              {a.status !== 'COMPLETED' && (
+                                <LugarEnElMapa
+                                  venueId={venueId!}
+                                  classSessionId={sessionId!}
+                                  reserva={a}
+                                  nombre={nombre}
+                                  layout={session.product.layoutConfig}
+                                  puedeCambiar={!isReadOnly}
+                                />
+                              )}
                               {conQueEntro(a)}
                               {(a.guestPhone || a.customer?.phone) && (
                                 <span className="text-xs text-muted-foreground">{a.guestPhone || a.customer?.phone}</span>

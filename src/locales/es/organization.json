@@ -2651,6 +2651,7 @@
       "RESERVATION_DEPOSIT_QUESTION_SENT": "Aviso de depósito sin usar enviado",
       "RESERVATION_NO_SHOW_UNDONE": "Se quitó el «No se presentó»",
       "RESERVATION_RESCHEDULED": "Reservación reprogramada",
+      "RESERVATION_SPOT_CHANGED": "Lugar en la clase cambiado",
       "RESERVATION_SETTINGS_UPDATED": "Ajustes de reservación actualizados",
       "RESERVATION_UPDATED": "Reservación actualizada",
       "REVENUE_SHARE_CREATED": "Reparto de ingresos creado",

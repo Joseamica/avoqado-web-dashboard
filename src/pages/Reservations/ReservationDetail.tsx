@@ -68,6 +68,7 @@ import {
 
 import { AnticipoCard } from './components/AnticipoCard'
 import { CambiarDeClase } from './components/CambiarDeClase'
+import { LugarEnElMapa } from './components/LugarEnElMapa'
 import { DepositoAlCancelar, DepositoAlNoVenir } from './components/DestinoDelDeposito'
 import { DevolverDeposito } from './components/DevolverDeposito'
 import { PreguntaDelAnticipo } from './components/PreguntaDelAnticipo'
@@ -774,6 +775,24 @@ function FichaDeReserva() {
                   <div className="font-medium">{reservation.partySize}</div>
                 </div>
               </div>
+              {reservation.classSessionId && reservation.product?.layoutConfig?.spots.some(s => s.enabled) && (
+                <div className="flex items-center gap-3">
+                  <MapPin className="h-5 w-5 text-muted-foreground" />
+                  <div>
+                    <div className="text-sm text-muted-foreground">{t('spot.section')}</div>
+                    <div className="font-medium">
+                      <LugarEnElMapa
+                        venueId={venueId}
+                        classSessionId={reservation.classSessionId}
+                        reserva={reservation}
+                        nombre={guestName}
+                        layout={reservation.product.layoutConfig}
+                        puedeCambiar={puedeModificar && ['PENDING', 'CONFIRMED', 'CHECKED_IN'].includes(reservation.status)}
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
               {reservation.table && (
                 <div className="flex items-center gap-3">
                   <MapPin className="h-5 w-5 text-muted-foreground" />

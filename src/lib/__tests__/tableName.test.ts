@@ -16,20 +16,20 @@ const es_ = tEn('es')
 
 describe('tableNumber: el número sin la palabra', () => {
   it('quita «Mesa»/«Table» en cualquier idioma del panel (Codex r1: «Table Mesa 1»)', () => {
-    expect(tableNumber(es_, 'Mesa 1')).toBe('1')
-    expect(tableNumber(es_, '  mesa 12 ')).toBe('12')
-    expect(tableNumber(es_, 'Mesa-3')).toBe('3')
-    expect(tableNumber(tEn('en'), 'Mesa 1')).toBe('1')
-    expect(tableNumber(es_, 'Table 2')).toBe('2')
+    expect(tableNumber('Mesa 1')).toBe('1')
+    expect(tableNumber('  mesa 12 ')).toBe('12')
+    expect(tableNumber('Mesa-3')).toBe('3')
+    expect(tableNumber('Mesa 1')).toBe('1')
+    expect(tableNumber('Table 2')).toBe('2')
   })
 
   it('deja lo demás tal cual', () => {
-    expect(tableNumber(es_, '5')).toBe('5')
-    expect(tableNumber(es_, 'A1')).toBe('A1')
-    expect(tableNumber(es_, 'Mesada 2')).toBe('Mesada 2')
-    expect(tableNumber(es_, 'Tablet')).toBe('Tablet')
-    expect(tableNumber(es_, 'Mesa')).toBe('Mesa')
-    expect(tableNumber(es_, 7)).toBe('7')
+    expect(tableNumber('5')).toBe('5')
+    expect(tableNumber('A1')).toBe('A1')
+    expect(tableNumber('Mesada 2')).toBe('Mesada 2')
+    expect(tableNumber('Tablet')).toBe('Tablet')
+    expect(tableNumber('Mesa')).toBe('Mesa')
+    expect(tableNumber(7)).toBe('7')
   })
 })
 
@@ -54,11 +54,11 @@ describe('🔴 frases con artículo: conservan «La mesa 5» (e2e del plano, CI 
     ['5', 'La mesa 5 tiene una cuenta abierta'],
     ['Mesa 1', 'La mesa 1 tiene una cuenta abierta'],
   ])('cuenta abierta con %s', (n, frase) => {
-    expect(interpolar(esPlano.openOrders.title_one, { numbers: tableNumber(es_, n) })).toBe(frase)
+    expect(interpolar(esPlano.openOrders.title_one, { numbers: tableNumber(n) })).toBe(frase)
   })
 
   it('las demás frases y etiquetas del plano y de reservaciones', () => {
-    const n = tableNumber(es_, 'Mesa 1')
+    const n = tableNumber('Mesa 1')
     expect(interpolar(esPlano.inspector.table, { number: n })).toBe('Mesa 1')
     expect(interpolar(esPlano.inspector.numberTaken, { number: n })).toBe('Ya hay una mesa 1')
     expect(interpolar(esPlano.tray.place, { number: n })).toBe('Poner la mesa 1 en el plano')

@@ -450,6 +450,22 @@
     "save": "Save",
     "comingSoon": "Coming soon"
   },
+  "spot": {
+    "section": "Spot on the map",
+    "name_one": "Spot {{spots}}",
+    "name_other": "Spots {{spots}}",
+    "none": "No spot on the map",
+    "change": "Change spot",
+    "changeFor": "Change {{name}}'s spot",
+    "choose": "Choose spot",
+    "chooseFor": "Choose {{name}}'s spot",
+    "title": "{{name}}'s spot",
+    "description": "Same class, same payment. Avoqado does not notify them of the change.",
+    "noFree": "There is no other free spot in this class.",
+    "save": "Save spot",
+    "success": "Done: spot changed",
+    "unknownOutcome": "We couldn't tell if the change was saved; it may take a few seconds to show. Check the spot before trying again."
+  },
   "classSession": {
     "autoEndTime": "Duration: {{duration}} min — Ends at {{endTime}}",
     "createTitle": "Schedule class",

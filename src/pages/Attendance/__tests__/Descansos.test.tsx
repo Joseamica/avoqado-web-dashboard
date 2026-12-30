@@ -94,6 +94,34 @@ describe('la lista', () => {
   })
 })
 
+describe('el que inició y nunca marcó su regreso (hz:47a60776:D7)', () => {
+  const sinRegreso = () => checada({ totalHours: 9, breaks: [descanso('14:00:20', '14:00:20', { sinRegreso: true })] })
+
+  it('se lee que no se descontó, no «14:00 → 14:00»', () => {
+    montar(sinRegreso(), false)
+    expect(screen.getByText('break.label: 14:00, break.noReturn')).toBeInTheDocument()
+  })
+
+  it('🔴 «Corregir» abre con su inicio y sin fin: el gerente sólo pone a qué hora regresó', async () => {
+    montar(sinRegreso())
+    fireEvent.click(screen.getByText('break.fix'))
+    expect(screen.getByLabelText('break.start')).toHaveValue('14:00')
+    expect(screen.getByLabelText('break.end')).toHaveValue('')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByText(/14:00, break\.noReturn/, { selector: 'span.block' })).toBeInTheDocument()
+    escribe('break.end', '14:30')
+    elige('forgot')
+    fireEvent.click(guardar())
+    await waitFor(() =>
+      expect(corregir).toHaveBeenCalledWith('v1', 'te1', 'b1', {
+        visto: VISTO,
+        despues: { startTime: iso('14:00'), endTime: iso('14:30') },
+        motivo: 'break.reasons.forgot',
+      }),
+    )
+  })
+})
+
 describe('agregar el que nadie marcó', () => {
   const sinDescansos = (mas: Partial<TimeEntry> = {}) => checada({ totalHours: 9, breaks: [], ...mas })
   const llenar = (de: string, a: string) => {

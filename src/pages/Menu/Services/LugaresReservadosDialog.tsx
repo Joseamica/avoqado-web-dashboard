@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router-dom'
 
 import {
   AlertDialog,
@@ -10,6 +11,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useVenueDateTime } from '@/utils/datetime'
 
 /**
@@ -39,6 +41,7 @@ export function LugaresReservadosDialog({
 }) {
   const { t } = useTranslation('menu')
   const { formatDateTime } = useVenueDateTime()
+  const { fullBasePath } = useCurrentVenue()
   return (
     <AlertDialog open onOpenChange={abierto => !abierto && onVolver()}>
       <AlertDialogContent>
@@ -46,11 +49,20 @@ export function LugaresReservadosDialog({
           <AlertDialogTitle>{t('layout.reservedSpots.title', { count: total })}</AlertDialogTitle>
           <AlertDialogDescription>{t('layout.reservedSpots.description')}</AlertDialogDescription>
         </AlertDialogHeader>
+        {reservas.length > 0 && <p className="text-sm">{t('layout.reservedSpots.changeFirst')}</p>}
         {reservas.length === 0 && <p className="text-sm text-muted-foreground">{t('layout.reservedSpots.noPermission')}</p>}
         <ul className="max-h-60 divide-y divide-border overflow-y-auto text-sm" tabIndex={0} hidden={reservas.length === 0}>
           {reservas.map(r => (
             <li key={r.id} className="py-2">
-              <p className="break-words font-medium">{r.nombre ?? t('layout.reservedSpots.noName')}</p>
+              {/* En otra pestaña: aquí el mapa todavía no se guarda. Allá se le cambia el lugar (hz:02940462:D1). */}
+              <Link
+                to={`${fullBasePath}/reservations/${r.id}`}
+                target="_blank"
+                rel="noopener"
+                className="block break-words font-medium underline underline-offset-4"
+              >
+                {r.nombre ?? t('layout.reservedSpots.noName')}
+              </Link>
               <p className="text-muted-foreground">
                 {t('layout.reservedSpots.spot', { count: r.lugares.length, spots: r.lugares.join(', ') })} · {formatDateTime(r.startsAt)}
                 {r.instructora && ` · ${r.instructora}`}

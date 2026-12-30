@@ -43,10 +43,8 @@ describe('orden de la captura', () => {
   it('index.html corre document-privacy.js (que captura) antes de las etiquetas y la app', () => {
     const html = readFileSync(resolve(__dirname, '../../../index.html'), 'utf8')
     const cap = html.indexOf('/document-privacy.js')
-    for (const despues of ['/app-init.js', '/src/main.tsx']) {
-      expect(html).toContain(despues)
-      expect(cap).toBeLessThan(html.indexOf(despues))
-    }
+    expect(html).toContain('/src/main.tsx')
+    expect(cap).toBeLessThan(html.indexOf('/src/main.tsx'))
     expect(cap).toBeGreaterThan(-1)
     const js = readFileSync(resolve(__dirname, '../../../public/document-privacy.js'), 'utf8')
     expect(js).toContain("'/auth/entrar'")

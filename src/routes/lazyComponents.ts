@@ -2,7 +2,6 @@
 import { lazyWithRetry } from '@/lib/lazyWithRetry'
 
 export const Dashboard = lazyWithRetry(() => import('@/dashboard'))
-export const ErrorPage = lazyWithRetry(() => import('@/error-page'))
 export const Login = lazyWithRetry(() => import('@/pages/Auth/Login'))
 export const Signup = lazyWithRetry(() => import('@/pages/Auth/Signup'))
 export const SignupWizard = lazyWithRetry(() => import('@/pages/Auth/SignupWizard'))
@@ -92,49 +91,48 @@ export const NotificationPreferences3 = lazyWithRetry(() => import('@/pages/Noti
 export const NotificationPreferences4 = lazyWithRetry(() => import('@/pages/Notifications/NotificationPreferences4'))
 export const NotificationPreferences5 = lazyWithRetry(() => import('@/pages/Notifications/NotificationPreferences5'))
 
-// New Superadmin System Components (temporary direct imports for debugging)
-export { default as SuperadminLayout } from '@/pages/Superadmin/SuperadminLayout'
-export { default as SuperadminDashboard } from '@/pages/Superadmin/SuperadminDashboard'
-export { default as SuperadminFeatureManagement } from '@/pages/Superadmin/FeatureManagement'
-export { default as SuperadminVenueManagement } from '@/pages/Superadmin/VenueManagement'
-export { default as KYCReview } from '@/pages/Superadmin/KYCReview'
+// Superadmin: sólo lo abre Avoqado. Se baja al entrar: importado directo, viajaba en el arranque de todos, también en el del registro (hz:18da2479:D1).
+export const SuperadminLayout = lazyWithRetry(() => import('@/pages/Superadmin/SuperadminLayout'))
+export const SuperadminDashboard = lazyWithRetry(() => import('@/pages/Superadmin/SuperadminDashboard'))
+export const SuperadminFeatureManagement = lazyWithRetry(() => import('@/pages/Superadmin/FeatureManagement'))
+export const SuperadminVenueManagement = lazyWithRetry(() => import('@/pages/Superadmin/VenueManagement'))
+export const KYCReview = lazyWithRetry(() => import('@/pages/Superadmin/KYCReview'))
 // Standalone AngelPay account page removed 2026-05-19 — all management
 // operations are now consolidated into the MerchantAccounts dialog Section 2
 // via `AngelPayAccountManageSheet`.
-export { default as RevenueDashboard } from '@/pages/Superadmin/RevenueDashboard'
-export { default as ProfitAnalyticsDashboard } from '@/pages/Superadmin/ProfitAnalyticsDashboard'
-export { default as TestingPayments } from '@/pages/Superadmin/Testing/TestingPayments'
-export { default as PaymentProviders } from '@/pages/Superadmin/PaymentProviders'
-export { default as MerchantAccounts } from '@/pages/Superadmin/MerchantAccounts'
-export { default as EcommerceMerchantsGlobal } from '@/pages/Superadmin/EcommerceMerchantsGlobal'
-export { default as Aggregators } from '@/pages/Superadmin/Aggregators'
-export { default as SettlementReport } from '@/pages/Reports/SettlementReport'
-export { default as Terminals } from '@/pages/Superadmin/Terminals'
-export { default as PaymentAnalytics } from '@/pages/Superadmin/PaymentAnalytics'
-export { default as CostStructures } from '@/pages/Superadmin/CostStructures'
-export { default as SettlementConfigurations } from '@/pages/Superadmin/SettlementConfigurations'
-export { default as VenuePricing } from '@/pages/Superadmin/VenuePricing'
-export { default as Webhooks } from '@/pages/Superadmin/Webhooks'
-export { default as PartnerKeys } from '@/pages/Superadmin/PartnerKeys'
-export { default as CreditAssessment } from '@/pages/Superadmin/CreditAssessment'
-export { default as ModuleManagement } from '@/pages/Superadmin/ModuleManagement'
-export { default as OrganizationManagement } from '@/pages/Superadmin/OrganizationManagement'
-export { default as StaffManagement } from '@/pages/Superadmin/StaffManagement'
-export { default as MasterTotpSetup } from '@/pages/Superadmin/MasterTotpSetup'
-export { default as TpvUpdates } from '@/pages/Superadmin/TpvUpdates'
-export { default as PushNotifications } from '@/pages/Superadmin/PushNotifications'
-export { default as MarketingPage } from '@/pages/Superadmin/Marketing/MarketingPage'
-export { default as CampaignEditor } from '@/pages/Superadmin/Marketing/CampaignEditor'
-export { default as CampaignDetail } from '@/pages/Superadmin/Marketing/CampaignDetail'
-export { default as TemplatesPage } from '@/pages/Superadmin/Marketing/TemplatesPage'
-export { default as OnboardingWizardPage } from '@/pages/Superadmin/Onboarding/OnboardingWizardPage'
-export { default as BulkOnboardingPage } from '@/pages/Superadmin/BulkOnboarding/BulkOnboardingPage'
-export { default as ServerHealth } from '@/pages/Superadmin/ServerHealth'
-export { default as SuperadminActivityLog } from '@/pages/Superadmin/ActivityLog'
-export { default as TrainingManagement } from '@/pages/Superadmin/TrainingManagement'
-export { default as TrainingDetail } from '@/pages/Superadmin/TrainingDetail'
+export const RevenueDashboard = lazyWithRetry(() => import('@/pages/Superadmin/RevenueDashboard'))
+export const ProfitAnalyticsDashboard = lazyWithRetry(() => import('@/pages/Superadmin/ProfitAnalyticsDashboard'))
+export const TestingPayments = lazyWithRetry(() => import('@/pages/Superadmin/Testing/TestingPayments'))
+export const PaymentProviders = lazyWithRetry(() => import('@/pages/Superadmin/PaymentProviders'))
+export const MerchantAccounts = lazyWithRetry(() => import('@/pages/Superadmin/MerchantAccounts'))
+export const EcommerceMerchantsGlobal = lazyWithRetry(() => import('@/pages/Superadmin/EcommerceMerchantsGlobal'))
+export const Aggregators = lazyWithRetry(() => import('@/pages/Superadmin/Aggregators'))
+export const Terminals = lazyWithRetry(() => import('@/pages/Superadmin/Terminals'))
+export const PaymentAnalytics = lazyWithRetry(() => import('@/pages/Superadmin/PaymentAnalytics'))
+export const CostStructures = lazyWithRetry(() => import('@/pages/Superadmin/CostStructures'))
+export const SettlementConfigurations = lazyWithRetry(() => import('@/pages/Superadmin/SettlementConfigurations'))
+export const VenuePricing = lazyWithRetry(() => import('@/pages/Superadmin/VenuePricing'))
+export const Webhooks = lazyWithRetry(() => import('@/pages/Superadmin/Webhooks'))
+export const PartnerKeys = lazyWithRetry(() => import('@/pages/Superadmin/PartnerKeys'))
+export const CreditAssessment = lazyWithRetry(() => import('@/pages/Superadmin/CreditAssessment'))
+export const ModuleManagement = lazyWithRetry(() => import('@/pages/Superadmin/ModuleManagement'))
+export const OrganizationManagement = lazyWithRetry(() => import('@/pages/Superadmin/OrganizationManagement'))
+export const StaffManagement = lazyWithRetry(() => import('@/pages/Superadmin/StaffManagement'))
+export const MasterTotpSetup = lazyWithRetry(() => import('@/pages/Superadmin/MasterTotpSetup'))
+export const TpvUpdates = lazyWithRetry(() => import('@/pages/Superadmin/TpvUpdates'))
+export const PushNotifications = lazyWithRetry(() => import('@/pages/Superadmin/PushNotifications'))
+export const MarketingPage = lazyWithRetry(() => import('@/pages/Superadmin/Marketing/MarketingPage'))
+export const CampaignEditor = lazyWithRetry(() => import('@/pages/Superadmin/Marketing/CampaignEditor'))
+export const CampaignDetail = lazyWithRetry(() => import('@/pages/Superadmin/Marketing/CampaignDetail'))
+export const TemplatesPage = lazyWithRetry(() => import('@/pages/Superadmin/Marketing/TemplatesPage'))
+export const OnboardingWizardPage = lazyWithRetry(() => import('@/pages/Superadmin/Onboarding/OnboardingWizardPage'))
+export const BulkOnboardingPage = lazyWithRetry(() => import('@/pages/Superadmin/BulkOnboarding/BulkOnboardingPage'))
+export const ServerHealth = lazyWithRetry(() => import('@/pages/Superadmin/ServerHealth'))
+export const SuperadminActivityLog = lazyWithRetry(() => import('@/pages/Superadmin/ActivityLog'))
+export const TrainingManagement = lazyWithRetry(() => import('@/pages/Superadmin/TrainingManagement'))
+export const TrainingDetail = lazyWithRetry(() => import('@/pages/Superadmin/TrainingDetail'))
 // Superadmin V2 Layout
-export { default as SuperadminV2Layout } from '@/pages/SuperadminV2/SuperadminV2Layout'
+export const SuperadminV2Layout = lazyWithRetry(() => import('@/pages/SuperadminV2/SuperadminV2Layout'))
 
 // Legal components
 export const Terms = lazyWithRetry(() => import('@/pages/Legal/Terms'))

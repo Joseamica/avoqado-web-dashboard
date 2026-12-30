@@ -2,6 +2,7 @@
 import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MemoryRouter } from 'react-router-dom'
 import { ServiceFormDialog } from '../ServiceFormDialog'
 
 const m = vi.hoisted(() => ({
@@ -100,9 +101,11 @@ const YOGA = { ...CORTE, name: 'Yoga', type: 'CLASS', duration: null, maxPartici
 let guardado: Record<string, unknown> // lo que tiene el SERVIDOR
 let qc: QueryClient
 const arbol = (open = true, id = 'p1') => (
-  <QueryClientProvider client={qc}>
-    <ServiceFormDialog open={open} onOpenChange={m.cerrar} mode="edit" productId={id} />
-  </QueryClientProvider>
+  <MemoryRouter>
+    <QueryClientProvider client={qc}>
+      <ServiceFormDialog open={open} onOpenChange={m.cerrar} mode="edit" productId={id} />
+    </QueryClientProvider>
+  </MemoryRouter>
 )
 const abrir = async (servicio: Record<string, unknown>) => {
   guardado = servicio
@@ -662,6 +665,7 @@ describe('quitar del mapa un lugar que alguien ya reservó (hz:3558a552:D6)', ()
   it('dice de quién es, y volver al mapa no guarda ni pierde lo escrito', async () => {
     const aviso = await quitarFila()
     expect(aviso).toHaveTextContent('Ana López')
+    expect(screen.getByRole('link', { name: 'Ana López' })).toHaveAttribute('href', '/venues/negocio/reservations/r1') // allá se le cambia el lugar
     expect(aviso).toHaveTextContent('el 2027-01-08T01:00:00.000Z · Mar Díaz')
     expect(aviso).toHaveTextContent('layout.reservedSpots.noName')
     expect(aviso).not.toHaveTextContent('layout.reservedSpots.more')
