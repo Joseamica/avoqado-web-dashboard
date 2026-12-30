@@ -184,7 +184,20 @@ function CashBasisVatInner() {
                   <p className="text-xs text-muted-foreground">{t('cashBasisVat.baseGravable')}: {Currency(data?.baseGravableCents ?? 0, true)}</p>
                 </div>
 
-                <Row label={t('cashBasisVat.ivaAcreditable')} cents={data?.acreditablePagadoCents} hint={t('cashBasisVat.ivaAcreditableHint')} />
+                <Row
+                  label={t('cashBasisVat.ivaAcreditable')}
+                  cents={data?.acreditablePagadoCents}
+                  hint={[
+                    t('cashBasisVat.ivaAcreditableHint'),
+                    data?.retenidoMesAnteriorCents &&
+                      t('cashBasisVat.retenidoMesAnterior', { importe: Currency(data.retenidoMesAnteriorCents, true) }),
+                    data?.retenidoPorAcreditarCents &&
+                      t('cashBasisVat.retenidoPorAcreditar', { importe: Currency(data.retenidoPorAcreditarCents, true) }),
+                    (data?.retenidoMesAnteriorCents || data?.retenidoPorAcreditarCents) && t('cashBasisVat.libroYDiot'),
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
+                />
                 {(data?.ivaRetenidoTercerosCents ?? 0) > 0 && (
                   <Row label={t('cashBasisVat.ivaRetenidoTerceros')} cents={data?.ivaRetenidoTercerosCents} hint={t('cashBasisVat.ivaRetenidoTercerosHint')} />
                 )}

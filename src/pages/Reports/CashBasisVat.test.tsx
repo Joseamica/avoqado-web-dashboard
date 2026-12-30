@@ -141,6 +141,33 @@ describe('CashBasisVat · el IVA que le retuvieron sus clientes (hz:45f9fb9c:D2)
   })
 })
 
+describe('CashBasisVat · el IVA que retuvo a proveedores se resta un mes después (hz:f2a864fc:D2)', () => {
+  const renglon = (data: object) => {
+    vi.mocked(useDiot).mockReturnValue({ data: undefined, isLoading: false, isError: false } as never)
+    vi.mocked(useIvaCashflow).mockReturnValue({ isLoading: false, isError: false, error: null, data: { needsFiscalSetup: false, ...data } } as never)
+    pantalla()
+    return screen.getByText('cashBasisVat.ivaAcreditable').closest('.justify-between')
+  }
+
+  it('🔴 dice cuánto viene del mes pasado y cuánto queda para el siguiente', () => {
+    const r = renglon({ acreditablePagadoCents: 266_67, retenidoMesAnteriorCents: 106_67, retenidoPorAcreditarCents: 53_33 })
+    expect(r).toHaveTextContent('$266.67')
+    expect(r).toHaveTextContent('cashBasisVat.retenidoMesAnterior $106.67')
+    expect(r).toHaveTextContent('cashBasisVat.retenidoPorAcreditar $53.33')
+  })
+
+  it('🔴 en el mes que sólo recibe lo retenido, sin gastos ni DIOT, también dice por qué no es igual al libro (Codex código r1 #5)', () => {
+    expect(renglon({ acreditablePagadoCents: 106_67, retenidoMesAnteriorCents: 106_67 })).toHaveTextContent('cashBasisVat.libroYDiot')
+  })
+
+  it.each([
+    ['sin retenciones', { retenidoMesAnteriorCents: 0, retenidoPorAcreditarCents: 0 }],
+    ['con un servidor anterior, que no lo manda', {}],
+  ])('%s, el renglón queda como siempre', (_caso, extra) => {
+    expect(renglon({ acreditablePagadoCents: 160_00, ...extra })).toHaveTextContent(/^cashBasisVat\.ivaAcreditablecashBasisVat\.ivaAcreditableHint\$160\.00$/)
+  })
+})
+
 describe('CashBasisVat · DIOT: lo pagado que no se acredita (hz:5c5a6715:D1)', () => {
   const fila = {
     proveedorRfc: 'CACO850101AB1',
