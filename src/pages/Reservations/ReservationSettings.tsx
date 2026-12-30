@@ -29,12 +29,15 @@ import googleCalendarService from '@/services/googleCalendar.service'
 import { GoogleCalendarConnectionCard } from '@/pages/GoogleCalendar/components/GoogleCalendarConnectionCard'
 import { GoogleCalendarDeadLetterBanner } from './components/GoogleCalendarDeadLetterBanner'
 import { GoogleCalendarPrivacySection } from './components/GoogleCalendarPrivacySection'
+import { AvisoDeCitasSinNadie, AvisoDeServiciosSinNadie } from './components/AvisosDeProfesionistas'
+import { puedeAsignarPersona } from './components/PersonaDeLaCita'
 import { ReservationStaffConfiguration } from './components/ReservationStaffConfiguration'
+import { getReservationConflictCode, isStaffAwareSettings } from './create-reservation-staff'
 import { useMesaDelGiro } from './mesa-del-giro'
 import { buildStaffAwareSettingsPatch, readStaffAwareSettings } from './reservation-staff-settings'
 import { SETTINGS_TABS, firstTabWithError, hashForTab, tabFromHash, tabsWithChanges, type SettingsTab } from './reservation-settings-tabs'
 import { DAY_KEYS } from '@/pages/OnlineOrdering/lib/hours'
-import type { OperatingHours, ReservationSettings as ReservationSettingsData } from '@/types/reservation'
+import type { CitasSinNadie, OperatingHours, ReservationSettings as ReservationSettingsData } from '@/types/reservation'
 
 // ----------------------------------------------------------------------------
 // Dropdown option lists — discrete values for what used to be free-form number
@@ -935,8 +938,17 @@ export default function ReservationSettings() {
         description: error.response?.data?.message || t('toasts.error'),
         variant: 'destructive',
       })
+      // Lo que falta para agendar por profesionista se resuelve en «Citas», y ahí queda a la vista.
+      if (['SERVICES_WITHOUT_STAFF', 'APPOINTMENTS_WITHOUT_STAFF'].includes(getReservationConflictCode(error) ?? '')) {
+        setSettingsTab('citas')
+        queryClient.invalidateQueries({ queryKey: ['reservation-settings', venueId] })
+      }
     },
   })
+  const citasSinNadie =
+    getReservationConflictCode(updateMutation.error) === 'APPOINTMENTS_WITHOUT_STAFF'
+      ? (updateMutation.error as unknown as { response: { data: { details?: CitasSinNadie } } }).response.data.details
+      : undefined
 
   const isPending = updateMutation.isPending
   const puedeConfigurar = can('reservations:configure')
@@ -1739,6 +1751,19 @@ export default function ReservationSettings() {
                 </div>
               </Card>
             </section>
+
+            {isStaffAwareSettings(formValues) && !!settings.servicesWithoutStaff?.length && (
+              <AvisoDeServiciosSinNadie servicios={settings.servicesWithoutStaff} />
+            )}
+            {isStaffAwareSettings(formValues) && citasSinNadie?.reservations && (
+              <AvisoDeCitasSinNadie
+                key={updateMutation.submittedAt}
+                venueId={venueId}
+                citas={citasSinNadie}
+                desde={updateMutation.submittedAt}
+                puedeAsignar={puedeAsignarPersona(can, true)}
+              />
+            )}
 
             {/* Profesionistas: horarios y asignación. Guarda con sus PROPIOS botones, no con «Guardar cambios». */}
             {venueId ? <ReservationStaffConfiguration venueId={venueId} venueHours={operatingHours} /> : null}
