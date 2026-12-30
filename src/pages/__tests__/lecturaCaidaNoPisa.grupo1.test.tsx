@@ -570,7 +570,15 @@ describe('Permisos del rol: la apariencia sale de la MISMA lectura que las casil
     /role-permissions/.test(url)
       ? Promise.resolve({
           data: {
-            data: [{ role: StaffRole.WAITER, permissions: PERMISOS_DEL_ROL, deniedPermissions: [], isCustom: false, ...extra }],
+            data: [
+              {
+                role: StaffRole.WAITER,
+                permissions: ['panel:access', ...PERMISOS_DEL_ROL],
+                deniedPermissions: [],
+                isCustom: false,
+                ...extra,
+              },
+            ],
           },
         })
       : lecturaSana(url)
