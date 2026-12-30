@@ -109,7 +109,10 @@ const abrir = async (servicio: Record<string, unknown>) => {
   await screen.findByDisplayValue(String(servicio.name))
   return r
 }
-const escribir = (campo: RegExp, value: string) => fireEvent.change(screen.getByLabelText(campo), { target: { value } })
+const escribir = (campo: RegExp, value: string) => {
+  const donde = screen.getByLabelText(campo)
+  fireEvent[donde instanceof HTMLSelectElement ? 'change' : 'input'](donde, { target: { value } })
+}
 const PRECIO = /priceLabel/
 const DESCRIPCION = /descriptionLabel/
 const guardar = async () => {
@@ -369,6 +372,17 @@ describe('otra persona guarda mientras la ventana está abierta: se queda como a
     }
     await guardar()
     expect(mandado()).toEqual(viaja)
+  })
+
+  it('🔴 escribir encima el mismo número que puso el mapa también es escribirlo a mano (Codex r8 #1)', async () => {
+    await abrir(YOGA)
+    escribir(/maxParticipantsLabel/, '5')
+    fireEvent.click(screen.getByRole('button', { name: 'primer lugar' }))
+    escribir(/maxParticipantsLabel/, '1') // el mapa ya decía 1: el navegador avisa, React no lo cuenta como cambio
+    fireEvent.click(screen.getByRole('button', { name: 'primer lugar' }))
+    expect(screen.getByLabelText(/maxParticipantsLabel/)).toHaveValue(2)
+    await guardar()
+    expect(m.put).not.toHaveBeenCalled()
   })
 
   it('🔴 sin lugares prendidos el cupo queda vacío: un 0 no dejaba guardar al pasar por el campo (Codex r7 #2)', async () => {

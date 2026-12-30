@@ -522,9 +522,10 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
                         type="number"
                         min="1"
                         placeholder={t('services.form.maxParticipantsPlaceholder')}
+                        // `onInput` y no `onChange`: React calla si se escribe encima el mismo número que puso el mapa.
+                        onInput={() => (antesDelMapa.current = null)}
                         {...register('maxParticipants', {
                           validate: v => !v || Number(v) > 0 || t('products.create.pricePositive'),
-                          onChange: () => (antesDelMapa.current = null),
                         })}
                       />
                       <p className="text-xs text-muted-foreground">{t('services.form.maxParticipantsHelp')}</p>
