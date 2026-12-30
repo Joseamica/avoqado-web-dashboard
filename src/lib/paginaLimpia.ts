@@ -9,8 +9,9 @@ export const OCULTO = '[oculto]'
 const PARAMETRO_DE_ANUNCIO =
   /^(utm_\w+|gad_source|gclid|gclsrc|gbraid|wbraid|dclid|fbclid|msclkid|ttclid|twclid|igshid|li_fat_id|rdt_cid|epik|qclid|sccid|irclid|mc_cid|_kx|oferta|hybridOffer)=/
 
-/** Rutas cuyo último tramo abre algo sin contraseña (`router.tsx`). */
-const LLAVE_EN_LA_RUTA = /(\/(?:auth\/reset-password|invite|receipts\/public|reports\/settlement|book\/[^/]+\/manage)\/).+/i
+/** Rutas cuyo último tramo abre algo sin contraseña (`router.tsx`). Desde el principio: `/venues/invite/…` es un negocio. */
+const LLAVE_EN_LA_RUTA =
+  /^((?:https?:\/\/[^/]+)?\/+(?:auth\/reset-password|invite|receipts\/public|reports\/settlement|book\/[^/]+\/manage)\/).+/i
 
 /** El router abre igual `/auth/reset%2Dpassword/…`: se busca la llave en la ruta ya descifrada, y si no hay, la ruta sale tal cual. */
 function descifrar(ruta: string): string {
@@ -31,6 +32,7 @@ export function limpiarPagina(url: string): string {
   const [ruta, ...consulta] = url.split('#', 1)[0].split('?')
   const anuncio = consulta
     .join('?')
+    .replace(/^\?+/, '')
     .split('&')
     .filter(par => PARAMETRO_DE_ANUNCIO.test(par))
   return limpiarRuta(ruta) + (anuncio.length ? `?${anuncio.join('&')}` : '')
