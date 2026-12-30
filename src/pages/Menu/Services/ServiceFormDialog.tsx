@@ -24,6 +24,7 @@ import { Currency } from '@/utils/currency'
 import { ClassLayoutEditor, type LayoutConfig } from './ClassLayoutEditor'
 import { includesNormalized } from '@/lib/utils'
 import { falloDeCarga } from '@/lib/falloDeCarga'
+import { leerConPlazoTotal } from '@/lib/reintentoSinPermiso'
 import { esRespuestaDudosa } from '@/lib/respuestaDudosa'
 import { PaquetesQueDejanDeVenderse } from '@/pages/CreditPacks/PaquetesQueDejanDeVenderse'
 
@@ -60,8 +61,9 @@ const numero = (escrito: string | number | null) => (escrito === '' || escrito =
 /** Lo que se manda al editar. Se compara en esta forma: «350» y «350.00» viajan igual, y un campo vacío no es un 0. */
 function cuerpoDe(data: ServiceFormData, foto: string | null, tipo?: string): Cuerpo {
   return {
-    name: data.name,
-    description: data.description.replace(/\r\n?/g, '\n') || null, // la caja de texto los cambia sola al salir de ella
+    // Al salir del campo, el navegador le quita los renglones al nombre y cambia los de la descripción: no lo escribió nadie.
+    name: data.name.replace(/[\r\n]/g, ''),
+    description: data.description.replace(/\r\n?/g, '\n') || null,
     price: numero(data.price),
     categoryId: data.categoryId,
     active: data.active,
@@ -79,6 +81,12 @@ function cuerpoDe(data: ServiceFormData, foto: string | null, tipo?: string): Cu
     upfrontPolicy: data.upfrontPolicy,
   }
 }
+
+const lugaresPrendidos = (mapa: LayoutConfig | null) =>
+  mapa?.spots
+    .filter(s => s.enabled)
+    .map(s => s.id)
+    .sort() ?? []
 
 /**
  * hz:e8fc64b1:D1 · Lo que esta persona cambió frente a lo que la ventana le enseñó (`base`), más lo que un «Guardar» sin respuesta dejó en
@@ -103,8 +111,10 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
   // precedentes.md, hz:e8fc64b1:D1). «Guardar» manda sólo lo que difiere de esto.
   const [enseñado, setEnseñado] = useState<ServiceFormData | null>(null)
   const productQuery = useQuery({
-    queryKey: ['product', venueId, productId],
-    queryFn: () => getProduct(venueId!, productId!),
+    // Cerrada no mira ninguna: la lectura a medias se cancela y la siguiente apertura pide la suya.
+    queryKey: ['product', venueId, open ? productId : undefined],
+    queryFn: leerConPlazoTotal(c => getProduct(venueId!, productId!, c)),
+    retry: false, // los reintentos y el tope de 30 s son de `leerConPlazoTotal`
     enabled: !!venueId && !!productId && mode === 'edit' && open && !enseñado,
   })
   const { data: existingProduct } = productQuery
@@ -534,13 +544,14 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
                         <ClassLayoutEditor
                           value={field.value}
                           onChange={layout => {
-                            const lugares = layout?.spots.filter(s => s.enabled).length
-                            const cambiaron = lugares !== field.value?.spots.filter(s => s.enabled).length
+                            const lugares = lugaresPrendidos(layout)
+                            const cambiaron = lugares.length !== lugaresPrendidos(field.value).length
                             field.onChange(layout)
-                            const comoEstaba = !!enseñado && hashKey([layout]) === hashKey([enseñado.layoutConfig])
-                            if (layout && !comoEstaba) {
+                            const comoEstaban =
+                              !!enseñado?.layoutConfig && hashKey(lugares) === hashKey(lugaresPrendidos(enseñado.layoutConfig))
+                            if (layout && !comoEstaban) {
                               if (!cambiaron) return // otro icono: el cupo no se mueve
-                              setValue('maxParticipants', lugares!, { shouldDirty: true })
+                              setValue('maxParticipants', lugares.length, { shouldDirty: true })
                               cupoDelMapa.current = true
                             } else if (enseñado && cupoDelMapa.current) {
                               // Sin lugares, o con los mismos de antes, el cupo que puso el mapa no es de nadie: vuelve el que se enseñó.

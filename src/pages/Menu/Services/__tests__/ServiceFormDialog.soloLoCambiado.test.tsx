@@ -25,7 +25,7 @@ vi.mock('react-i18next', () => ({
 }))
 vi.mock('@/pages/CreditPacks/PaquetesQueDejanDeVenderse', () => ({ PaquetesQueDejanDeVenderse: () => null }))
 vi.mock('../ClassLayoutEditor', () => ({
-  ClassLayoutEditor: ({ value, onChange }: { value: { rows: number } | null; onChange: (l: unknown) => void }) => (
+  ClassLayoutEditor: ({ value, onChange }: { value: ReturnType<typeof salon> | null; onChange: (l: unknown) => void }) => (
     <>
       <button type="button" onClick={() => onChange(salon(3))}>
         {`salón de ${value?.rows ?? 0}`}
@@ -42,6 +42,15 @@ vi.mock('../ClassLayoutEditor', () => ({
       </button>
       <button type="button" onClick={() => onChange({ ...value, iconType: 'bike' })}>
         otro icono
+      </button>
+      <button type="button" onClick={() => onChange({ ...value, showInstructor: false })}>
+        sin instructor
+      </button>
+      <button
+        type="button"
+        onClick={() => onChange({ ...value, spots: value!.spots.map((l, i) => (i ? l : { ...l, enabled: !l.enabled })) })}
+      >
+        primer lugar
       </button>
     </>
   ),
@@ -294,6 +303,32 @@ describe('otra persona guarda mientras la ventana está abierta: se queda como a
     expect(mandado()).toEqual([{ layoutConfig: { ...salon(12), iconType: 'bike' } }])
   })
 
+  it.each([
+    ['antes', ['sin instructor', 'primer lugar', 'primer lugar']],
+    ['después', ['primer lugar', 'primer lugar', 'sin instructor']],
+  ])(
+    '🔴 apagar un lugar y volver a prenderlo no toca el cupo, aunque %s se cambie otra cosa del mapa (Codex r5 #2)',
+    async (_n, toques) => {
+      await abrir(YOGA)
+      for (const toque of toques) fireEvent.click(screen.getByRole('button', { name: toque }))
+      expect(screen.getByLabelText(/maxParticipantsLabel/)).toHaveValue(2)
+      await otraPersonaCambia({ maxParticipants: 1 })
+      await guardar()
+      expect(mandado()).toEqual([{ layoutConfig: { ...salon(2), showInstructor: false } }])
+    },
+  )
+
+  it('🔴 entrar y salir de un nombre importado con salto de línea no es un cambio (Codex r5 #1)', async () => {
+    guardado = { ...CORTE, name: 'Corte\nDama' }
+    render(arbol())
+    const nombre = await screen.findByDisplayValue('CorteDama')
+    fireEvent.focus(nombre)
+    fireEvent.blur(nombre)
+    await otraPersonaCambia({ name: 'Corte con peinado' })
+    await guardar()
+    expect(m.put).not.toHaveBeenCalled()
+  })
+
   it('apagar lugares y volver a prenderlos regresa el cupo que tenía', async () => {
     await abrir({ ...YOGA, layoutConfig: salon(3), maxParticipants: 2 })
     fireEvent.click(screen.getByRole('button', { name: 'apagar lugares' }))
@@ -434,6 +469,37 @@ describe('volver a abrir', () => {
     m.get.mockImplementation(leer)
     fireEvent.click(screen.getByRole('button', { name: 'retry' }))
     expect(await screen.findByLabelText(PRECIO)).toHaveValue(380)
+  })
+})
+
+describe('la lectura al abrir', () => {
+  it('🔴 cerrar y reabrir con la primera a medias pide otra: la vieja traía el precio de antes (Codex r5 #3)', async () => {
+    const contestan: ((r: unknown) => void)[] = []
+    const leer = m.get.getMockImplementation()!
+    m.get.mockImplementation((url: string) => (/products\/p1/.test(url) ? new Promise(r => contestan.push(r)) : leer(url)))
+    const { rerender } = render(arbol())
+    await waitFor(() => expect(contestan).toHaveLength(1))
+    rerender(arbol(false))
+    rerender(arbol())
+    await waitFor(() => expect(contestan).toHaveLength(2))
+    await act(async () => contestan[0]({ data: CORTE }))
+    expect(screen.queryByLabelText(PRECIO)).toBeNull()
+    await act(async () => contestan[1]({ data: { ...CORTE, price: '380.00' } }))
+    expect(await screen.findByLabelText(PRECIO)).toHaveValue(380)
+  })
+
+  it('🔴 si el SERVIDOR se queda mudo hay un tope, y sale «Reintentar» (Codex r5 #4)', async () => {
+    const leer = m.get.getMockImplementation()!
+    let config: { timeout?: number } | undefined
+    m.get.mockImplementation((url: string, c: typeof config) => {
+      if (!/products\/p1/.test(url)) return leer(url)
+      config = c
+      return Promise.reject(Object.assign(new Error('timeout'), { code: 'ECONNABORTED' })) // lo que axios contesta al agotarse el tope
+    })
+    render(arbol())
+    expect(await screen.findByRole('button', { name: 'retry' })).toBeInTheDocument()
+    expect(config?.timeout).toBeGreaterThan(0)
+    expect(config?.timeout).toBeLessThanOrEqual(30_000)
   })
 })
 
