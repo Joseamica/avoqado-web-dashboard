@@ -15,6 +15,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Receipt } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useEffect, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -58,6 +59,9 @@ function FichaDeCategoria() {
   const { categoryId } = useParams()
   const { setCustomSegment, clearCustomSegment } = useBreadcrumb()
   const { venueId } = useCurrentVenue()
+  // Sin permiso se ve apagado, como en Productos (hz:e8fc64b1:D12). Sin saber su puesto (no ha llegado o falló) no: decide el SERVIDOR.
+  const { can, role } = useAccess()
+  const soloVer = !!role && !can('menu:update')
   const queryClient = useQueryClient()
   const location = useLocation()
   const { toast } = useToast()
@@ -397,7 +401,7 @@ function FichaDeCategoria() {
           <Button
             variant={form.watch('active') ? 'default' : 'secondary'}
             size="sm"
-            disabled={toggleActive.isPending}
+            disabled={soloVer || toggleActive.isPending}
             onClick={() => {
               const currentActive = form.getValues('active')
               const newActiveState = !currentActive
@@ -407,309 +411,325 @@ function FichaDeCategoria() {
           >
             {toggleActive.isPending ? '...' : form.watch('active') ? t('forms.labels.active') : t('forms.labels.inactive')}
           </Button>
-          <AlertDialogWrapper
-            triggerTitle={t('categoryDetail.buttons.delete')}
-            title={t('categoryDetail.dialogs.deleteTitle')}
-            // description="Al eliminar el producto, no podrás recuperarlo."
-            message={t('categoryDetail.dialogs.deleteMessage')}
-            rightButtonLabel={t('categoryDetail.buttons.delete')}
-            rightButtonVariant="default"
-            onRightButtonClick={() => {
-              if (borrando.current) return
-              borrando.current = true
-              deleteCategory.mutate(undefined, {
-                onSettled: () => {
-                  borrando.current = false
-                },
-              })
-            }}
-          />
-          <LoadingButton
-            disabled={!form.formState.isDirty || saveCategory.isPending}
-            loading={saveCategory.isPending}
-            onClick={form.handleSubmit(onSubmit)}
-            variant="default"
-          >
-            {saveCategory.isPending ? t('categoryDetail.buttons.saving') : t('categoryDetail.buttons.save')}
-          </LoadingButton>
+          {(!role || can('menu:delete')) && (
+            <AlertDialogWrapper
+              triggerTitle={t('categoryDetail.buttons.delete')}
+              title={t('categoryDetail.dialogs.deleteTitle')}
+              // description="Al eliminar el producto, no podrás recuperarlo."
+              message={t('categoryDetail.dialogs.deleteMessage')}
+              rightButtonLabel={t('categoryDetail.buttons.delete')}
+              rightButtonVariant="default"
+              onRightButtonClick={() => {
+                if (borrando.current) return
+                borrando.current = true
+                deleteCategory.mutate(undefined, {
+                  onSettled: () => {
+                    borrando.current = false
+                  },
+                })
+              }}
+            />
+          )}
+          {!soloVer && (
+            <LoadingButton
+              disabled={!form.formState.isDirty || saveCategory.isPending}
+              loading={saveCategory.isPending}
+              onClick={form.handleSubmit(onSubmit)}
+              variant="default"
+            >
+              {saveCategory.isPending ? t('categoryDetail.buttons.saving') : t('categoryDetail.buttons.save')}
+            </LoadingButton>
+          )}
         </div>
       </div>
       <div className="mt-8">
+        {soloVer && (
+          <p role="note" className="mb-6 rounded-xl border border-input bg-muted p-4 text-sm">
+            {t('soloVer')}
+          </p>
+        )}
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-            {/* Print station default — self-hides (incl. its own card) when the venue has no active stations */}
-            <PrintStationField
-              venueId={venueId}
-              namespace="menu"
-              value={form.watch('printStationId') as string | null}
-              onChange={val => form.setValue('printStationId', val, { shouldDirty: true })}
-            />
+          <form onSubmit={form.handleSubmit(onSubmit)}>
+            <fieldset disabled={soloVer} className="min-w-0 space-y-6 [&:disabled_button]:pointer-events-none">
+              {/* Print station default — self-hides (incl. its own card) when the venue has no active stations */}
+              <PrintStationField
+                venueId={venueId}
+                namespace="menu"
+                value={form.watch('printStationId') as string | null}
+                onChange={val => form.setValue('printStationId', val, { shouldDirty: true })}
+              />
 
-            {/* Datos fiscales (CFDI) — only for venues with the CFDI feature */}
-            {hasCfdi && (
-              <CardShadcn className="border-border/60" data-tour="category-sat-keys">
-                <CardContentShadcn className="space-y-4 pt-6">
-                  <div className="flex items-center gap-2">
-                    <div className="p-2 rounded-lg bg-primary/10">
-                      <Receipt className="h-4 w-4 text-primary" />
-                    </div>
-                    <div>
-                      <p className="text-sm font-semibold">{tCfdi('satKeys.sectionTitle')}</p>
-                      <p className="text-xs text-muted-foreground">{tCfdi('satKeys.categorySectionDescription')}</p>
-                    </div>
-                  </div>
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div className="space-y-1.5">
-                      <Label className="text-sm font-medium">{tCfdi('satKeys.defaultProductKey')}</Label>
-                      <SatKeyPicker
-                        type="product"
-                        venueId={venueId}
-                        value={(form.watch('defaultSatProductKey') as string | null) ?? null}
-                        onChange={key => form.setValue('defaultSatProductKey', key, { shouldDirty: true })}
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label className="text-sm font-medium">{tCfdi('satKeys.defaultUnitKey')}</Label>
-                      <SatKeyPicker
-                        type="unit"
-                        venueId={venueId}
-                        value={(form.watch('defaultSatUnitKey') as string | null) ?? null}
-                        onChange={key => form.setValue('defaultSatUnitKey', key, { shouldDirty: true })}
-                      />
-                    </div>
-                  </div>
-                  <p className="text-xs text-muted-foreground">{tCfdi('satKeys.inheritHint')}</p>
-                </CardContentShadcn>
-              </CardShadcn>
-            )}
-
-            <div className="grid grid-cols-1 xl:grid-cols-[1.35fr_1fr] gap-6">
-              <CardShadcn className="border-border/60">
-                <CardContentShadcn className="space-y-6 pt-6">
-                  <FormField
-                    control={form.control}
-                    name="name"
-                    defaultValue={data.name ?? ''}
-                    rules={{ validate: validarNombre }}
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>{t('forms.name')}</FormLabel>
-                        <FormControl>
-                          <Input
-                            placeholder={t('forms.labels.enterName')}
-                            className="max-w-96"
-                            autoComplete="off"
-                            {...field}
-                            value={field.value ?? ''}
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                  <FormField
-                    control={form.control}
-                    name="avoqadoMenus"
-                    defaultValue={
-                      data.menus?.map(m => ({
-                        label: m.menu.name,
-                        value: m.menu.id,
-                        disabled: false,
-                      })) || []
-                    }
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>{t('forms.labels.menusForCategory')}</FormLabel>
-                        <FormControl>
-                          <MultiSelectCombobox
-                            options={(menus ?? []).map((menu: any) => ({
-                              label: menu.name,
-                              value: menu.id,
-                            }))}
-                            selected={(field.value || []).map((m: any) => ({ label: m.label, value: m.value }))}
-                            onChange={value => field.onChange(value)}
-                            placeholder={t('forms.labels.selectMenus')}
-                            emptyText={t('forms.labels.noMoreMenus')}
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                  <FormField
-                    control={form.control}
-                    name="avoqadoProducts"
-                    defaultValue={
-                      data.products?.map(product => ({
-                        label: product.name,
-                        value: product.id,
-                        disabled: false,
-                      })) || []
-                    }
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>{t('forms.labels.addProductsToCategory')}</FormLabel>
-                        <FormControl>
-                          <MultiSelectCombobox
-                            options={(products ?? []).map(product => ({
-                              label: product.productGroupId
-                                ? `${product.name} (${tv('variante.seCambiaDesde', { familia: product.productGroupName ?? '' })})`
-                                : product.name,
-                              value: product.id,
-                              disabled: noSeQuita(product.id),
-                            }))}
-                            selected={(field.value || []).map((p: any) => ({
-                              label: p.label,
-                              value: p.value,
-                              disabled: noSeQuita(p.value),
-                            }))}
-                            onChange={value => field.onChange(value)}
-                            placeholder={t('forms.labels.selectProducts')}
-                            emptyText={t('forms.labels.noMoreProducts')}
-                          />
-                        </FormControl>
-                        <FormDescription>
-                          {sinCategoria
-                            ? t('categoryDetail.products.cannotRemoveFromUncategorized')
-                            : data.active === false
-                              ? t('categoryDetail.products.removedFromPaused')
-                              : t('categoryDetail.products.removedGoToUncategorized')}
-                        </FormDescription>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-                  <div className="grid grid-cols-1 gap-4">
-                    <FormField
-                      control={form.control}
-                      name="availableFrom"
-                      defaultValue={data.availableFrom || ''}
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>{t('forms.availableFrom')}</FormLabel>
-                          <FormControl>
-                            <TimePicker
-                              value={field.value}
-                              onChange={field.onChange}
-                              placeholder={t('categoryDetail.placeholders.selectStartTime')}
-                            />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-
-                    <FormField
-                      control={form.control}
-                      name="availableUntil"
-                      defaultValue={data.availableUntil || ''}
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>{t('forms.availableUntil')}</FormLabel>
-                          <FormControl>
-                            <TimePicker
-                              value={field.value}
-                              onChange={field.onChange}
-                              placeholder={t('categoryDetail.placeholders.selectEndTime')}
-                            />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                  </div>
-
-                  {/* Time range validation message */}
-                  {(() => {
-                    const fromValue = form.watch('availableFrom')
-                    const untilValue = form.watch('availableUntil')
-
-                    if (fromValue && untilValue) {
-                      const fromTime = fromValue.split(':').map(Number)
-                      const untilTime = untilValue.split(':').map(Number)
-                      const fromMinutes = fromTime[0] * 60 + fromTime[1]
-                      const untilMinutes = untilTime[0] * 60 + untilTime[1]
-
-                      if (fromMinutes >= untilMinutes) {
-                        return (
-                          <div className="text-sm text-destructive bg-destructive/10 border border-destructive/20 rounded-md p-2">
-                            ⚠️ {t('forms.messages.invalidScheduleDesc')}
-                          </div>
-                        )
-                      }
-                    }
-                    return null
-                  })()}
-
-                  <FormField
-                    control={form.control}
-                    name="availableDays"
-                    defaultValue={
-                      data.availableDays?.map(day => ({
-                        label: getDayLabel(day),
-                        value: day,
-                        disabled: false,
-                      })) || []
-                    }
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>{t('categoryDetail.labels.availableDays')}</FormLabel>
-                        <FormControl>
-                          <MultiSelectCombobox
-                            options={[
-                              { label: t('forms.daysOfWeek.monday'), value: 'MON' },
-                              { label: t('forms.daysOfWeek.tuesday'), value: 'TUE' },
-                              { label: t('forms.daysOfWeek.wednesday'), value: 'WED' },
-                              { label: t('forms.daysOfWeek.thursday'), value: 'THU' },
-                              { label: t('forms.daysOfWeek.friday'), value: 'FRI' },
-                              { label: t('forms.daysOfWeek.saturday'), value: 'SAT' },
-                              { label: t('forms.daysOfWeek.sunday'), value: 'SUN' },
-                            ]}
-                            selected={(field.value || []).map((d: any) => ({ label: d.label, value: d.value }))}
-                            onChange={value => field.onChange(value)}
-                            placeholder={t('categoryDetail.placeholders.selectDays')}
-                            emptyText={t('categoryDetail.placeholders.noMoreDays')}
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                </CardContentShadcn>
-              </CardShadcn>
-
-              <ExampleCard title={t('modifiers.createGroup.examples.previewTitle')}>
-                <div className="space-y-3">
-                  <p className="text-sm font-semibold">{data.name}</p>
-                  <div className="space-y-1">
-                    <p className="text-xs font-medium">{t('categoryDetail.sections.availability')}</p>
-                    {form.watch('availableFrom') && form.watch('availableUntil') && (
-                      <p className="text-xs text-muted-foreground">
-                        {form.watch('availableFrom')} - {form.watch('availableUntil')}
-                      </p>
-                    )}
-                    {form.watch('availableDays') && form.watch('availableDays').length > 0 && (
-                      <div className="flex flex-wrap gap-1 mt-2">
-                        {form.watch('availableDays').map((day: any) => (
-                          <span key={day.value} className="text-[10px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
-                            {day.label}
-                          </span>
-                        ))}
+              {/* Datos fiscales (CFDI) — only for venues with the CFDI feature */}
+              {hasCfdi && (
+                <CardShadcn className="border-border/60" data-tour="category-sat-keys">
+                  <CardContentShadcn className="space-y-4 pt-6">
+                    <div className="flex items-center gap-2">
+                      <div className="p-2 rounded-lg bg-primary/10">
+                        <Receipt className="h-4 w-4 text-primary" />
                       </div>
-                    )}
-                  </div>
-                </div>
-              </ExampleCard>
-            </div>
+                      <div>
+                        <p className="text-sm font-semibold">{tCfdi('satKeys.sectionTitle')}</p>
+                        <p className="text-xs text-muted-foreground">{tCfdi('satKeys.categorySectionDescription')}</p>
+                      </div>
+                    </div>
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div className="space-y-1.5">
+                        <Label className="text-sm font-medium">{tCfdi('satKeys.defaultProductKey')}</Label>
+                        <SatKeyPicker
+                          disabled={soloVer}
+                          type="product"
+                          venueId={venueId}
+                          value={(form.watch('defaultSatProductKey') as string | null) ?? null}
+                          onChange={key => form.setValue('defaultSatProductKey', key, { shouldDirty: true })}
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label className="text-sm font-medium">{tCfdi('satKeys.defaultUnitKey')}</Label>
+                        <SatKeyPicker
+                          disabled={soloVer}
+                          type="unit"
+                          venueId={venueId}
+                          value={(form.watch('defaultSatUnitKey') as string | null) ?? null}
+                          onChange={key => form.setValue('defaultSatUnitKey', key, { shouldDirty: true })}
+                        />
+                      </div>
+                    </div>
+                    <p className="text-xs text-muted-foreground">{tCfdi('satKeys.inheritHint')}</p>
+                  </CardContentShadcn>
+                </CardShadcn>
+              )}
 
-            {/* Reportes — el área de la categoría (opcional, sólo para reportes). No está en el alta: sólo en la ficha. */}
-            <AreaDeReportesField
-              venueId={venueId}
-              areasDelNegocio={data?.reportAreas}
-              value={form.watch('reportArea') as string | null}
-              onChange={area => form.setValue('reportArea', area, { shouldDirty: true })}
-            />
+              <div className="grid grid-cols-1 xl:grid-cols-[1.35fr_1fr] gap-6">
+                <CardShadcn className="border-border/60">
+                  <CardContentShadcn className="space-y-6 pt-6">
+                    <FormField
+                      control={form.control}
+                      name="name"
+                      defaultValue={data.name ?? ''}
+                      rules={{ validate: validarNombre }}
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>{t('forms.name')}</FormLabel>
+                          <FormControl>
+                            <Input
+                              placeholder={t('forms.labels.enterName')}
+                              className="max-w-96"
+                              autoComplete="off"
+                              {...field}
+                              value={field.value ?? ''}
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <FormField
+                      control={form.control}
+                      name="avoqadoMenus"
+                      defaultValue={
+                        data.menus?.map(m => ({
+                          label: m.menu.name,
+                          value: m.menu.id,
+                          disabled: false,
+                        })) || []
+                      }
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>{t('forms.labels.menusForCategory')}</FormLabel>
+                          <FormControl>
+                            <MultiSelectCombobox
+                              disabled={soloVer}
+                              options={(menus ?? []).map((menu: any) => ({
+                                label: menu.name,
+                                value: menu.id,
+                              }))}
+                              selected={(field.value || []).map((m: any) => ({ label: m.label, value: m.value }))}
+                              onChange={value => field.onChange(value)}
+                              placeholder={t('forms.labels.selectMenus')}
+                              emptyText={t('forms.labels.noMoreMenus')}
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <FormField
+                      control={form.control}
+                      name="avoqadoProducts"
+                      defaultValue={
+                        data.products?.map(product => ({
+                          label: product.name,
+                          value: product.id,
+                          disabled: false,
+                        })) || []
+                      }
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>{t('forms.labels.addProductsToCategory')}</FormLabel>
+                          <FormControl>
+                            <MultiSelectCombobox
+                              disabled={soloVer}
+                              options={(products ?? []).map(product => ({
+                                label: product.productGroupId
+                                  ? `${product.name} (${tv('variante.seCambiaDesde', { familia: product.productGroupName ?? '' })})`
+                                  : product.name,
+                                value: product.id,
+                                disabled: noSeQuita(product.id),
+                              }))}
+                              selected={(field.value || []).map((p: any) => ({
+                                label: p.label,
+                                value: p.value,
+                                disabled: noSeQuita(p.value),
+                              }))}
+                              onChange={value => field.onChange(value)}
+                              placeholder={t('forms.labels.selectProducts')}
+                              emptyText={t('forms.labels.noMoreProducts')}
+                            />
+                          </FormControl>
+                          <FormDescription>
+                            {sinCategoria
+                              ? t('categoryDetail.products.cannotRemoveFromUncategorized')
+                              : data.active === false
+                                ? t('categoryDetail.products.removedFromPaused')
+                                : t('categoryDetail.products.removedGoToUncategorized')}
+                          </FormDescription>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+
+                    <div className="grid grid-cols-1 gap-4">
+                      <FormField
+                        control={form.control}
+                        name="availableFrom"
+                        defaultValue={data.availableFrom || ''}
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>{t('forms.availableFrom')}</FormLabel>
+                            <FormControl>
+                              <TimePicker
+                                value={field.value}
+                                onChange={field.onChange}
+                                placeholder={t('categoryDetail.placeholders.selectStartTime')}
+                              />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+
+                      <FormField
+                        control={form.control}
+                        name="availableUntil"
+                        defaultValue={data.availableUntil || ''}
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>{t('forms.availableUntil')}</FormLabel>
+                            <FormControl>
+                              <TimePicker
+                                value={field.value}
+                                onChange={field.onChange}
+                                placeholder={t('categoryDetail.placeholders.selectEndTime')}
+                              />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                    </div>
+
+                    {/* Time range validation message */}
+                    {(() => {
+                      const fromValue = form.watch('availableFrom')
+                      const untilValue = form.watch('availableUntil')
+
+                      if (fromValue && untilValue) {
+                        const fromTime = fromValue.split(':').map(Number)
+                        const untilTime = untilValue.split(':').map(Number)
+                        const fromMinutes = fromTime[0] * 60 + fromTime[1]
+                        const untilMinutes = untilTime[0] * 60 + untilTime[1]
+
+                        if (fromMinutes >= untilMinutes) {
+                          return (
+                            <div className="text-sm text-destructive bg-destructive/10 border border-destructive/20 rounded-md p-2">
+                              ⚠️ {t('forms.messages.invalidScheduleDesc')}
+                            </div>
+                          )
+                        }
+                      }
+                      return null
+                    })()}
+
+                    <FormField
+                      control={form.control}
+                      name="availableDays"
+                      defaultValue={
+                        data.availableDays?.map(day => ({
+                          label: getDayLabel(day),
+                          value: day,
+                          disabled: false,
+                        })) || []
+                      }
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>{t('categoryDetail.labels.availableDays')}</FormLabel>
+                          <FormControl>
+                            <MultiSelectCombobox
+                              disabled={soloVer}
+                              options={[
+                                { label: t('forms.daysOfWeek.monday'), value: 'MON' },
+                                { label: t('forms.daysOfWeek.tuesday'), value: 'TUE' },
+                                { label: t('forms.daysOfWeek.wednesday'), value: 'WED' },
+                                { label: t('forms.daysOfWeek.thursday'), value: 'THU' },
+                                { label: t('forms.daysOfWeek.friday'), value: 'FRI' },
+                                { label: t('forms.daysOfWeek.saturday'), value: 'SAT' },
+                                { label: t('forms.daysOfWeek.sunday'), value: 'SUN' },
+                              ]}
+                              selected={(field.value || []).map((d: any) => ({ label: d.label, value: d.value }))}
+                              onChange={value => field.onChange(value)}
+                              placeholder={t('categoryDetail.placeholders.selectDays')}
+                              emptyText={t('categoryDetail.placeholders.noMoreDays')}
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  </CardContentShadcn>
+                </CardShadcn>
+
+                <ExampleCard title={t('modifiers.createGroup.examples.previewTitle')}>
+                  <div className="space-y-3">
+                    <p className="text-sm font-semibold">{data.name}</p>
+                    <div className="space-y-1">
+                      <p className="text-xs font-medium">{t('categoryDetail.sections.availability')}</p>
+                      {form.watch('availableFrom') && form.watch('availableUntil') && (
+                        <p className="text-xs text-muted-foreground">
+                          {form.watch('availableFrom')} - {form.watch('availableUntil')}
+                        </p>
+                      )}
+                      {form.watch('availableDays') && form.watch('availableDays').length > 0 && (
+                        <div className="flex flex-wrap gap-1 mt-2">
+                          {form.watch('availableDays').map((day: any) => (
+                            <span key={day.value} className="text-[10px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
+                              {day.label}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </ExampleCard>
+              </div>
+
+              {/* Reportes — el área de la categoría (opcional, sólo para reportes). No está en el alta: sólo en la ficha. */}
+              <AreaDeReportesField
+                venueId={venueId}
+                areasDelNegocio={data?.reportAreas}
+                value={form.watch('reportArea') as string | null}
+                onChange={area => form.setValue('reportArea', area, { shouldDirty: true })}
+              />
+            </fieldset>
           </form>
         </Form>
       </div>

@@ -26,6 +26,7 @@ import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
 import { CreateModifierGroupWizard } from './components/CreateModifierGroupWizard'
 import { ModifiersManagerDialog } from './components/ModifiersManagerDialog'
 import { useMenuMakerHeader } from '../MenuMakerLayout'
+import { useAccess } from '@/hooks/use-access'
 import { includesNormalized } from '@/lib/utils'
 import { motivoParaAviso } from '@/utils/apiError'
 
@@ -35,6 +36,7 @@ export default function ModifierGroups() {
   const { venueId } = useCurrentVenue()
   const queryClient = useQueryClient()
   const { toast } = useToast()
+  const { can } = useAccess()
   const [createDialogOpen, setCreateDialogOpen] = useState(false)
   // Un alta a medias desde la página suelta del asistente llega con el grupo a abrir (hz:5fad4f26:D10).
   const location = useLocation()
@@ -124,6 +126,7 @@ export default function ModifierGroups() {
       id: 'actions',
       header: t('modifiers.columns.actions'),
       cell: ({ row }) => {
+        if (!can('menu:update') && !can('menu:delete')) return null
         return (
           <div className="flex justify-end" onClick={e => e.stopPropagation()}>
             <DropdownMenu modal={false}>

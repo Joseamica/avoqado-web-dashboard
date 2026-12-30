@@ -357,7 +357,7 @@ export default function CreateModifier({ venueId, modifierGroupId, onBack, onSuc
                 name="durationMin"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>{t('modifiers.create.durationMin', 'Duración adicional (min)')}</FormLabel>
+                    <FormLabel>{t('modifiers.create.durationMin')}</FormLabel>
                     <FormControl>
                       <div>
                         <Input
@@ -379,12 +379,7 @@ export default function CreateModifier({ venueId, modifierGroupId, onBack, onSuc
                         />
                       </div>
                     </FormControl>
-                    <FormDescription>
-                      {t(
-                        'modifiers.create.durationMinDescription',
-                        'Si lo escogen, extiende el slot del booking por estos minutos. Déjalo vacío si no afecta tiempo.',
-                      )}
-                    </FormDescription>
+                    <FormDescription>{t('modifiers.create.durationMinDescription')}</FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
