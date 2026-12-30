@@ -441,6 +441,8 @@ describe('Ficha · mandar', () => {
     expect(mensajeDe(enlace).origin + mensajeDe(enlace).pathname).toBe('https://wa.me/525500000001')
     expect(mensajeDe(enlace).searchParams.get('text')).toBe(`Hola Ana, aquí está tu cotización E-0142: ${LIGA}`)
     expect(enlace).toHaveAttribute('target', '_blank')
+    // Su dirección trae la liga, el nombre y el teléfono: el clic no se manda a PostHog.
+    expect(enlace).toHaveClass('ph-no-capture')
     expect(ventana.getByText(`Hola Ana, aquí está tu cotización E-0142: ${LIGA}`)).toBeInTheDocument()
     expect(screen.getByText('Por aprobar', { ignore: '[aria-hidden]' })).toBeInTheDocument()
   })

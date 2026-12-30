@@ -73,6 +73,7 @@ export function MandarDialog({ ficha: { customer, folio, link }, mensaje, abiert
               href={`https://wa.me/${destino?.numero ?? ''}?text=${encodeURIComponent(texto)}`}
               target="_blank"
               rel="noopener noreferrer"
+              className="ph-no-capture" // su dirección trae la liga, el nombre y el teléfono
               data-tour="work-order-whatsapp"
             >
               <MessageCircle className="mr-2 h-4 w-4" aria-hidden="true" />
