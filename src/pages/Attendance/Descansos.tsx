@@ -44,7 +44,8 @@ export function Descansos({ entry, venueId, venueTimezone, staffName, puedeCorre
       {descansos.map(b => (
         <p key={b.id} className="flex flex-wrap items-center gap-x-2">
           <span>
-            {t('break.label')}: {formatTime(b.startTime)} → {b.endTime ? formatTime(b.endTime) : t('break.unfinished')}
+            {t('break.label')}: {formatTime(b.startTime)}
+            {b.sinRegreso ? `, ${t('break.noReturn')}` : ` → ${b.endTime ? formatTime(b.endTime) : t('break.unfinished')}`}
           </span>
           {puedeCorregir && (
             <button
@@ -105,7 +106,10 @@ function CorregirDescanso({
   // Hora de pared del NEGOCIO, no la del navegador.
   const local = (iso: string) => DateTime.fromISO(iso, { zone })
   const hhmm = (d: DateTime) => d.toFormat('HH:mm')
-  const [antesDe, antesA] = [descanso?.startTime, descanso?.endTime].map(h => (h ? local(h).startOf('minute') : null))
+  // Sin regreso, el fin que trae es su propio inicio: la hora la pone el gerente.
+  const [antesDe, antesA] = [descanso?.startTime, descanso?.sinRegreso ? null : descanso?.endTime].map(h =>
+    h ? local(h).startOf('minute') : null,
+  )
   const entrada = local(entry.clockInTime)
   const salida = entry.clockOutTime ? local(entry.clockOutTime) : DateTime.now().setZone(zone)
 
@@ -203,7 +207,9 @@ function CorregirDescanso({
     guardar.mutate()
   }
 
-  const comoEstaba = antesDe && ` · ${hhmm(antesDe)} → ${antesA ? hhmm(antesA) : t('break.unfinished')}`
+  const comoEstaba =
+    antesDe &&
+    ` · ${hhmm(antesDe)}${descanso?.sinRegreso ? `, ${t('break.noReturn')}` : ` → ${antesA ? hhmm(antesA) : t('break.unfinished')}`}`
   return (
     <Dialog open onOpenChange={v => !v && !guardar.isPending && alCerrar()}>
       <DialogContent>
