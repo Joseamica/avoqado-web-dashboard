@@ -33,14 +33,14 @@ async function guardaSaleYRegresa() {
     .mockReturnValue(new Promise(() => {}))
   const pantalla = abrir()
   await waitFor(() => expect(campo('saldoLabel')).toBeEnabled())
-  fireEvent.change(campo('saldoLabel'), { target: { value: '50000' } })
+  fireEvent.input(campo('saldoLabel'), { target: { value: '50000' } })
   await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'isr.perdidas.save' })))
   expect(setFiscalLoss).toHaveBeenCalledTimes(1)
   pantalla.unmount()
   abrir()
 }
 async function guardaSoloLaNota() {
-  fireEvent.change(campo('noteLabel'), { target: { value: 'Según la anual' } })
+  fireEvent.input(campo('noteLabel'), { target: { value: 'Según la anual' } })
   await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'isr.perdidas.save' })))
   expect(vi.mocked(setFiscalLoss).mock.calls[1][1]).toEqual({ note: 'Según la anual' }) // el SERVIDOR conserva el saldo
 }
@@ -69,16 +69,31 @@ it('🔴 si sale y regresa mientras todavía se guarda, espera a que termine y e
   await guardaSoloLaNota()
 })
 
-it('🔴 si sale y regresa mientras se guarda y el SERVIDOR lo rechaza, se le dice (una vez)', async () => {
+it.each([
+  [
+    'el SERVIDOR lo rechaza: dice que no se guardó y por qué',
+    'saveError',
+    { response: { status: 400, data: { message: 'No va en negativo.' } } },
+  ],
+  [
+    'se pierde la respuesta: dice que no se sabe, no que falló',
+    'unconfirmed',
+    { response: { status: 503, data: { code: 'GUARDADO_POR_CONFIRMAR', message: 'No pudimos confirmar si se guardó.' } } },
+  ],
+])('🔴 sale y regresa mientras se guarda, y %s (una vez)', async (_caso, texto, error) => {
   let rechaza = (_: unknown) => {}
   vi.mocked(setFiscalLoss).mockImplementation(() => new Promise((_, r) => (rechaza = r)) as never)
   await guardaSaleYRegresa()
-  await act(async () => rechaza(new Error('400')))
-  await waitFor(() => expect(avisos).toEqual([expect.objectContaining({ title: 'isr.perdidas.saveError' })]))
+  await act(async () => rechaza(error))
+  await waitFor(() =>
+    expect(avisos).toEqual([{ title: `isr.perdidas.${texto}`, description: error.response.data.message, variant: 'destructive' }]),
+  )
 })
 
 it('🔴 doble clic en «Guardar»: un solo envío y un solo aviso', async () => {
-  vi.mocked(getFiscalLoss).mockResolvedValue(saldo(0) as never)
+  vi.mocked(getFiscalLoss)
+    .mockResolvedValueOnce(saldo(0) as never)
+    .mockResolvedValue(saldo(50_000_00) as never)
   vi.mocked(setFiscalLoss).mockResolvedValue(saldo(50_000_00) as never)
   render(
     <QueryClientProvider client={new QueryClient()}>
@@ -88,6 +103,6 @@ it('🔴 doble clic en «Guardar»: un solo envío y un solo aviso', async () =>
   await waitFor(() => expect(campo('saldoLabel')).toBeEnabled())
   const boton = screen.getByRole('button', { name: 'isr.perdidas.save' })
   await act(async () => (fireEvent.click(boton), void fireEvent.click(boton)))
-  expect(setFiscalLoss).toHaveBeenCalledTimes(1)
   await waitFor(() => expect(avisos).toEqual([{ title: 'isr.perdidas.saved' }]))
+  expect(setFiscalLoss).toHaveBeenCalledTimes(1)
 })

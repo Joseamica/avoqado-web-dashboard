@@ -19,7 +19,7 @@ vi.mock('@/services/fiscal/salesRetention.service', async original => ({
 }))
 
 const campo = (n: 'isr' | 'iva' | 'note') => screen.getByLabelText(`isr.retencion.${n}Label`) as HTMLInputElement
-const escribe = (n: 'isr' | 'iva' | 'note', value: string) => fireEvent.change(campo(n), { target: { value } })
+const escribe = (n: 'isr' | 'iva' | 'note', value: string) => fireEvent.input(campo(n), { target: { value } })
 const guarda = async () => {
   await waitFor(() => expect(screen.getByRole('button', { name: 'isr.retencion.save' })).toBeEnabled())
   await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'isr.retencion.save' })))
@@ -31,6 +31,7 @@ const lectura = (isr: number, iva: number, note: string | null = null) => ({
   note,
   hasEntry: isr + iva > 0,
 })
+const boton = () => screen.getByRole('button', { name: 'isr.retencion.save' })
 
 let cliente: QueryClient
 let llega: (d: unknown) => Promise<void>
@@ -106,7 +107,18 @@ it('🔴 si sale y regresa mientras todavía se guarda, la tarjeta espera a que 
   expect(campo('isr')).toBeEnabled()
 })
 
-it('🔴 si sale y regresa mientras se guarda y el SERVIDOR lo rechaza, se le dice (una vez)', async () => {
+it.each([
+  [
+    'el SERVIDOR lo rechaza: dice que no se guardó y por qué',
+    'saveError',
+    { response: { status: 400, data: { message: 'No va en negativo.' } } },
+  ],
+  [
+    'se pierde la respuesta: dice que no se sabe, no que falló',
+    'unconfirmed',
+    { response: { status: 503, data: { code: 'GUARDADO_POR_CONFIRMAR', message: 'No pudimos confirmar si se guardó.' } } },
+  ],
+])('🔴 sale y regresa mientras se guarda, y %s (una vez)', async (_caso, texto, error) => {
   let rechaza = (_: unknown) => {}
   vi.mocked(setSalesRetention).mockImplementation(() => new Promise((_, r) => (rechaza = r)) as never)
   const pantalla = abrir()
@@ -115,19 +127,22 @@ it('🔴 si sale y regresa mientras se guarda y el SERVIDOR lo rechaza, se le di
   await guarda()
   pantalla.unmount()
   abrir()
-  await act(async () => rechaza(new Error('400')))
-  await waitFor(() => expect(avisos).toEqual([expect.objectContaining({ title: 'isr.retencion.saveError diciembre de 2026' })]))
+  await act(async () => rechaza(error))
+  await waitFor(() =>
+    expect(avisos).toEqual([
+      { title: `isr.retencion.${texto} diciembre de 2026`, description: error.response.data.message, variant: 'destructive' },
+    ]),
+  )
 })
 
 it('🔴 doble clic en «Guardar»: un solo envío y un solo aviso, que dice de qué mes es', async () => {
   abrir()
   await llega(lectura(0, 0))
   escribe('iva', '80')
-  await waitFor(() => expect(screen.getByRole('button', { name: 'isr.retencion.save' })).toBeEnabled())
-  const boton = screen.getByRole('button', { name: 'isr.retencion.save' })
-  await act(async () => (fireEvent.click(boton), void fireEvent.click(boton)))
-  expect(setSalesRetention).toHaveBeenCalledTimes(1)
+  await waitFor(() => expect(boton()).toBeEnabled())
+  await act(async () => (fireEvent.click(boton()), void fireEvent.click(boton())))
   await waitFor(() => expect(avisos).toEqual([{ title: 'isr.retencion.saved diciembre de 2026' }]))
+  expect(setSalesRetention).toHaveBeenCalledTimes(1)
 })
 
 it('🔴 mientras se guarda un mes, el que se abre no dice «Guardando…»', async () => {
