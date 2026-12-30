@@ -19,6 +19,7 @@ import CommissionTierList from '../components/CommissionTierList'
 import CreateTierDialog from '../components/CreateTierDialog'
 import StepConfirm from '../components/wizard/StepConfirm'
 import CommissionOverrideList from '../components/CommissionOverrideList'
+import CreateOverrideDialog from '../components/CreateOverrideDialog'
 import type { WizardData } from '../components/wizard/CreateCommissionWizard'
 import { initialState, setupReducer } from '../components/setup-panel/useSetupReducer'
 import type { CommissionSetupState } from '../components/setup-panel/types'
@@ -207,6 +208,19 @@ describe('D15 · «Agregar excepción» deja poner otro porcentaje', () => {
     expect(final().tiers.items[0].rate).toBeCloseTo(0.125, 6)
   })
 
+  it('🔴 «Editar excepción»: el % guardado se ve sin decimales de más; a un excluido sin % le sale vacío, no 0', () => {
+    const o = { id: 'o1', staffId: 's-ana', staff: { firstName: 'Ana', lastName: 'Ruiz' }, customRate: '0.07', excludeFromCommissions: false, active: true }
+    const ventana = (override: object, key: string) => (
+      <CreateOverrideDialog key={key} open onOpenChange={() => {}} configId="c1" override={override as never} calcType="PERCENTAGE" />
+    )
+    const { rerender } = render(ventana(o, '1'), { wrapper: envolver })
+    expect(screen.getByRole('spinbutton')).toHaveValue(7)
+    teclear(screen.getByRole('spinbutton'), '12.5')
+    rerender(ventana({ ...o, customRate: '0', excludeFromCommissions: true }, '2'))
+    fireEvent.click(screen.getAllByRole('switch')[0]) // quitarle «Excluir»
+    expect(screen.getByRole('spinbutton')).toHaveValue(null)
+  })
+
   it('🔴 en la ficha, a un excluido le sale «Excluido» y no una tasa que no cobra', () => {
     const excluida = {
       id: 'o1', staffId: 's-ana', staff: { firstName: 'Ana', lastName: 'Ruiz' }, customRate: 0.1, excludeFromCommissions: true, active: true,
@@ -283,6 +297,12 @@ describe('D21 · el panel dice qué meta cuenta', () => {
     const { data } = m.nivel.mock.calls[0][0]
     expect(data).toMatchObject({ minThreshold: 0, maxThreshold: 10000, active: false })
     expect([data.period, data.tierType]).toEqual([undefined, undefined])
+  })
+
+  it('🔴 el % de un nivel se queda como se teclea también en su ventana, y ningún texto sale en clave', () => {
+    render(<CreateTierDialog open onOpenChange={() => {}} configId="c1" nextLevel={2} tier={guardado} />, { wrapper: envolver })
+    teclear(screen.getAllByRole('spinbutton')[3], '12.5')
+    expect(screen.getByRole('dialog').textContent).not.toMatch(/tiers\./)
   })
 
   it('🔴 cambiar el periodo sí lo manda, y el primer nivel siempre', async () => {

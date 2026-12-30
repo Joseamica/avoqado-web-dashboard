@@ -308,6 +308,10 @@
     "PROCESSOR_DESC": "Quien procesó el pago en la terminal"
   },
   "tiers": {
+    "createDescription": "Define desde cuánto aplica y qué tasa paga.",
+    "editDescription": "Lo que cambies aplica a las ventas de aquí en adelante.",
+    "active": "Activo",
+    "activeDescription": "Apagado, este nivel no paga ni cuenta.",
     "sameForAll": "El tipo y el periodo son los mismos en todos los niveles: si los cambias aquí, cambian en todos.",
     "title": "Niveles",
     "subtitle": "Tasas progresivas basadas en desempeño",

@@ -45,7 +45,8 @@ import { useCreateCommissionOverride, useUpdateCommissionOverride } from '@/hook
 import { teamService } from '@/services/team.service'
 import { useToast } from '@/hooks/use-toast'
 import type { CommissionCalcType, CommissionOverride } from '@/types/commission'
-import { ofreceTasaPorPersona } from '../tasaDelEsquema'
+import { enPorcentaje, ofreceTasaPorPersona } from '../tasaDelEsquema'
+import CampoPorcentaje from './CampoPorcentaje'
 import { diaEnLaSede, finDelDiaEnLaSede, inicioDelDiaEnLaSede, useZonaDeLaSede } from '../fechasDeVigencia'
 import { noSeSupo, type Paso, useEnvioUnico } from '../envioUnico'
 import { cn } from '@/lib/utils'
@@ -61,6 +62,10 @@ const createOverrideSchema = z.object({
 })
 
 type OverrideFormData = z.infer<typeof createOverrideSchema>
+
+/** El % guardado. A quien se excluyó sin porcentaje el SERVIDOR le guarda 0: se ve vacío, para que al quitarle «Excluir» se le escriba uno. */
+const porcentajeDe = (o?: CommissionOverride | null) =>
+	o?.customRate == null || (o.excludeFromCommissions && !Number(o.customRate)) ? null : Number(enPorcentaje(o.customRate))
 
 interface CreateOverrideDialogProps {
 	open: boolean
@@ -115,7 +120,7 @@ export default function CreateOverrideDialog({
 		resolver: zodResolver(createOverrideSchema),
 		defaultValues: {
 			staffId: override?.staffId || '',
-			customRate: override?.customRate != null ? override.customRate * 100 : null,
+			customRate: porcentajeDe(override),
 			excludeFromCommissions: override?.excludeFromCommissions ?? soloExcluir,
 			notes: override?.notes || '',
 			effectiveFrom: diaEnLaSede(override?.effectiveFrom, zona) ?? '',
@@ -134,7 +139,7 @@ export default function CreateOverrideDialog({
 				})
 				form.reset({
 					staffId: override.staffId,
-					customRate: override.customRate !== null ? override.customRate * 100 : null,
+					customRate: porcentajeDe(override),
 					excludeFromCommissions: override.excludeFromCommissions,
 					notes: override.notes || '',
 					effectiveFrom: diaEnLaSede(override.effectiveFrom, zona) ?? '',
@@ -172,7 +177,7 @@ export default function CreateOverrideDialog({
 	const guardar = async (data: OverrideFormData, paso: Paso) => {
 		const payload = {
 			staffId: data.staffId,
-			customRate: !soloExcluir && data.customRate !== null ? data.customRate / 100 : null,
+			customRate: !soloExcluir && data.customRate !== null ? Number((data.customRate / 100).toFixed(4)) : null,
 			excludeFromCommissions: data.excludeFromCommissions,
 			notes: data.notes || undefined,
 			effectiveFrom: data.effectiveFrom ? inicioDelDiaEnLaSede(data.effectiveFrom, zona) : undefined,
@@ -311,18 +316,11 @@ export default function CreateOverrideDialog({
 										<FormLabel>{t('overrides.customRate')}</FormLabel>
 										<FormControl>
 											<div className="relative">
-												<Input
-													type="number"
-													step="0.01"
-													min={0}
-													max={100}
+												<CampoPorcentaje
 													className="pr-8"
 													placeholder={t('overrides.customRatePlaceholder')}
-													value={field.value ?? ''}
-													onChange={(e) => {
-														const value = e.target.value
-														field.onChange(value === '' ? null : parseFloat(value))
-													}}
+													valor={field.value === null ? null : field.value / 100}
+													onCambio={(tasa) => field.onChange(tasa === null ? null : tasa * 100)}
 												/>
 												<span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">
 													%

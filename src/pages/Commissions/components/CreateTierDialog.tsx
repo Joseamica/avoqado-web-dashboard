@@ -17,6 +17,7 @@ import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
 import { noSeSupo, type Paso, useEnvioUnico } from '../envioUnico'
 import { enPorcentaje } from '../tasaDelEsquema'
+import CampoPorcentaje from './CampoPorcentaje'
 import PistaDeMeta from './PistaDeMeta'
 
 const tierTypes: TierType[] = ['BY_QUANTITY', 'BY_AMOUNT']
@@ -115,7 +116,7 @@ export default function CreateTierDialog({ open, onOpenChange, configId, tier, o
       maxThreshold: data.maxThreshold,
       minThresholdType: data.minThresholdType,
       maxThresholdType: data.maxThresholdType,
-      rate: data.rate / 100, // Convert percentage to decimal
+      rate: Number((data.rate / 100).toFixed(4)), // Convert percentage to decimal
       period: primero || dirtyFields.tierPeriod ? data.tierPeriod : undefined,
       active: data.active,
     }
@@ -198,7 +199,7 @@ export default function CreateTierDialog({ open, onOpenChange, configId, tier, o
                 name="tierType"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>{t('tiers.type')}</FormLabel>
+                    <FormLabel>{t('tiers.tierType')}</FormLabel>
                     <Select onValueChange={field.onChange} value={field.value}>
                       <FormControl>
                         <SelectTrigger>
@@ -336,7 +337,7 @@ export default function CreateTierDialog({ open, onOpenChange, configId, tier, o
                           type="number"
                           min={0}
                           step="0.01"
-                          placeholder={t('tiers.unlimited')}
+                          placeholder={t('tiers.maxThresholdHint')}
                           value={maxField.value ?? ''}
                           onChange={e => {
                             const value = e.target.value
@@ -364,15 +365,7 @@ export default function CreateTierDialog({ open, onOpenChange, configId, tier, o
                   <FormLabel>{t('tiers.rate')}</FormLabel>
                   <FormControl>
                     <div className="relative">
-                      <Input
-                        type="number"
-                        step="0.01"
-                        min={0}
-                        max={100}
-                        className="pr-8"
-                        {...field}
-                        onChange={e => field.onChange(parseFloat(e.target.value) || 0)}
-                      />
+                      <CampoPorcentaje className="pr-8" valor={field.value / 100} onCambio={tasa => field.onChange((tasa ?? 0) * 100)} />
                       <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">%</span>
                     </div>
                   </FormControl>
