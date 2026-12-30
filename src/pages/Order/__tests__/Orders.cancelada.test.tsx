@@ -13,7 +13,8 @@ const m = vi.hoisted(() => ({
   /** Lo que contesta la ficha en vez de la venta: un 404, un 500… */
   falla: 0,
   enEspera: [] as Array<{ plazo?: number; repetible?: boolean; vencer: (e?: object) => void; llega: () => void }>,
-  t: (key: string, o?: { defaultValue?: string }) => o?.defaultValue ?? key,
+  t: (key: string, o?: { defaultValue?: string; when?: string }) =>
+    key === 'drawer.stale' ? `No pudimos actualizar esta venta: lo que ves es del ${o?.when}.` : (o?.defaultValue ?? key),
 }))
 vi.mock('@/api', () => {
   const venta = () => ({
@@ -107,6 +108,8 @@ beforeEach(() => {
   m.falla = 0
   m.enEspera = []
 })
+/** El aviso de la ficha: no se pudo actualizar, y de cuándo es lo que se ve. */
+const VIEJA = /^No pudimos actualizar esta venta: lo que ves es del \d+ \w+, \d\d:\d\d\.$/
 /** Lo que dice la ficha cuando se debe: su etiqueta y el renglón de Pagos. */
 const deuda = (ficha: HTMLElement) =>
   within(ficha).queryAllByText(/^(payLater\.badge|Por cobrar|drawer\.payments\.pendingBalance|Pendiente de cobrar)$/)
@@ -163,13 +166,13 @@ it('🔴 si no se pudo releer, la ficha lo dice: puede estar desactualizada, con
   avisar()
   await waitFor(() => expect(m.enEspera).toHaveLength(1))
   act(() => m.enEspera[0].vencer())
-  expect(await within(ficha).findByText('loadFailure.partial')).toBeInTheDocument()
+  expect(await within(ficha).findByText(VIEJA)).toBeInTheDocument()
   expect(m.enEspera).toHaveLength(1) // vencida no se repite sola
   m.colgada = false
   m.estado = 'CANCELLED'
   act(() => within(ficha).getByRole('button', { name: 'retry' }).click())
   await quedoCancelada(ficha)
-  expect(within(ficha).queryByText('loadFailure.partial')).toBeNull()
+  expect(within(ficha).queryByText(VIEJA)).toBeNull()
 })
 
 it('🔴 el aviso se queda mientras se lee otra vez: con otra lectura en fila también colgada, sigue ahí (Codex r3 · 1)', async () => {
@@ -181,7 +184,7 @@ it('🔴 el aviso se queda mientras se lee otra vez: con otra lectura en fila ta
   await new Promise(r => setTimeout(r, 2_200))
   act(() => m.enEspera[0].vencer())
   await waitFor(() => expect(m.enEspera).toHaveLength(2)) // la que esperaba ya salió
-  expect(within(ficha).getByText('loadFailure.partial')).toBeInTheDocument()
+  expect(within(ficha).getByText(VIEJA)).toBeInTheDocument()
   expect(within(ficha).getByRole('button', { name: 'retry' })).toBeDisabled()
 })
 
@@ -191,7 +194,7 @@ it('🔴 ya abierta, un error del SERVIDOR se dice al primer intento: repetirlo 
   avisar()
   await waitFor(() => expect(m.enEspera).toHaveLength(1))
   act(() => m.enEspera[0].vencer({ response: { status: 500 } }))
-  expect(await within(ficha).findByText('loadFailure.partial', {}, { timeout: 500 })).toBeInTheDocument()
+  expect(await within(ficha).findByText(VIEJA, {}, { timeout: 500 })).toBeInTheDocument()
 })
 
 it('🔴 vuelve el internet: el aviso sigue hasta que llega el dato nuevo, no sólo hasta que se empieza a leer (Codex r4 · 2)', async () => {
@@ -199,18 +202,18 @@ it('🔴 vuelve el internet: el aviso sigue hasta que llega el dato nuevo, no s�
   try {
     onlineManager.setOnline(false)
     avisar()
-    expect(await within(ficha).findByText('loadFailure.partial')).toBeInTheDocument()
+    expect(await within(ficha).findByText(VIEJA)).toBeInTheDocument()
     m.colgada = true
     act(() => onlineManager.setOnline(true))
     await waitFor(() => expect(m.enEspera).toHaveLength(1))
-    expect(within(ficha).getByText('loadFailure.partial')).toBeInTheDocument()
+    expect(within(ficha).getByText(VIEJA)).toBeInTheDocument()
     m.colgada = false
     m.estado = 'CANCELLED'
     act(() => m.enEspera[0].vencer())
     await waitFor(() => expect(within(ficha).getByRole('button', { name: 'retry' })).toBeEnabled())
     act(() => within(ficha).getByRole('button', { name: 'retry' }).click())
     await quedoCancelada(ficha)
-    expect(within(ficha).queryByText('loadFailure.partial')).toBeNull()
+    expect(within(ficha).queryByText(VIEJA)).toBeNull()
   } finally {
     onlineManager.setOnline(true)
   }
@@ -235,6 +238,14 @@ it('🔴 mientras se relee, la ficha lo dice: ni un minuto con lecturas lentas e
   expect(within(ficha).queryByText('updating')).toBeNull()
 })
 
+it('🔴 la borran con la ficha abierta: dice que ya no existe, sin un «Reintentar» que nunca va a servir', async () => {
+  const ficha = await abrirFicha()
+  m.falla = 404
+  avisar()
+  expect(await within(ficha).findByText('loadFailure.notFound')).toBeInTheDocument()
+  expect(within(ficha).queryByRole('button', { name: 'retry' })).toBeNull()
+})
+
 it('🔴 el aviso de una venta no pasa a otra que se leyó en el mismo milisegundo (Codex r5 · 2)', async () => {
   const reloj = vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000)
   try {
@@ -244,10 +255,10 @@ it('🔴 el aviso de una venta no pasa a otra que se leyó en el mismo milisegun
     await screen.findByText('Café')
     m.falla = 500
     avisar()
-    expect(await screen.findByText('loadFailure.partial')).toBeInTheDocument()
+    expect(await screen.findByText(VIEJA)).toBeInTheDocument()
     act(() => screen.getByText('ir a o2').click())
     expect(await screen.findByText('Té')).toBeInTheDocument()
-    expect(screen.queryByText('loadFailure.partial')).toBeNull()
+    expect(screen.queryByText(VIEJA)).toBeNull()
   } finally {
     reloj.mockRestore()
   }

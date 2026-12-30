@@ -6,11 +6,13 @@ import { useBreadcrumb } from '@/context/BreadcrumbContext'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { detalleNoCargo } from '@/lib/falloDeCarga'
 import { Currency } from '@/utils/currency'
+import { fechaEnSuIdioma } from '@/utils/i18n-locale'
 import { formatOrderNumber, getOrderStatusConfig } from '@/utils/orderStatus'
 import { OrderCardRefund } from '@/pages/OnlineOrdering/components/CardRefundSheet'
 import { marcaDelPedido } from '@/pages/OnlineOrdering/lib/marcaDelPedido'
 import { usePedidoEnLinea } from '@/pages/OnlineOrdering/lib/usePedidoEnLinea'
 import { MoreHorizontal, Printer, X } from 'lucide-react'
+import { DateTime } from 'luxon'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { OrderActionsSheet } from './components/OrderActionsSheet'
@@ -30,7 +32,7 @@ interface Props {
 }
 
 export function OrderDrawerContent({ orderId, onClose }: Props) {
-  const { t } = useTranslation('orders')
+  const { t, i18n } = useTranslation('orders')
   const { t: tOnline } = useTranslation('onlineOrdering')
   const { venueId, venue, fullBasePath } = useCurrentVenue()
   const venueTimezone = venue?.timezone || 'America/Mexico_City'
@@ -89,6 +91,12 @@ export function OrderDrawerContent({ orderId, onClose }: Props) {
     )
   }
 
+  const leidaA = fechaEnSuIdioma(
+    DateTime.fromMillis(orderQuery.dataUpdatedAt, { zone: venueTimezone }),
+    i18n?.language,
+    'd LLL, HH:mm',
+    'LLL d, HH:mm',
+  )
   const statusCfg = getOrderStatusConfig(order.status)
   const paymentStatusCfg = getOrderStatusConfig(order.paymentStatus)
   const hasCustomerLink = Boolean((order.orderCustomers?.length || 0) > 0 || order.customerId)
@@ -131,7 +139,7 @@ export function OrderDrawerContent({ orderId, onClose }: Props) {
       </div>
 
       <div className="flex-1 overflow-y-auto px-6 py-4 space-y-6">
-        <AvisoDeCarga key={orderId} query={orderQuery} hayDatos fijo />
+        <AvisoDeCarga key={orderId} query={orderQuery} hayDatos fijo deUnRegistro textoConDatos={t('drawer.stale', { when: leidaA })} />
         {/* Title */}
         <div>
           <h1 className="text-2xl font-semibold text-foreground">{t('drawer.title', { number: formatOrderNumber(order.orderNumber) })}</h1>

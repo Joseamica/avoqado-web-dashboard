@@ -80,6 +80,7 @@
   },
   "drawer": {
     "title": "Receipt #{{number}}",
+    "stale": "We couldn't update this order: what you see is from {{when}}.",
     "actions": {
       "title": "Actions",
       "print": "Print",

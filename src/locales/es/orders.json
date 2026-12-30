@@ -80,6 +80,7 @@
   },
   "drawer": {
     "title": "Ticket n.° {{number}}",
+    "stale": "No pudimos actualizar esta venta: lo que ves es del {{when}}.",
     "actions": {
       "title": "Acciones",
       "print": "Imprimir",
