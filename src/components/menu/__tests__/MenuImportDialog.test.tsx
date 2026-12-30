@@ -402,6 +402,73 @@ describe('MenuImportDialog — familias de punta a punta', () => {
       expect(botonImportar()).toBeNull()
       expect(document.getElementById('csv-upload')).toBeInTheDocument()
     })
+
+    // Codex r12 #1: la columna cambiada justo al terminar de leer se veía en pantalla, pero se importaba la de antes.
+    it('🔴 mientras lee, las columnas no se pueden cambiar', async () => {
+      const { soltar } = await leyendoA()
+      const columnas = screen.getAllByRole('combobox')
+      expect(columnas.length).toBeGreaterThan(3)
+      columnas.forEach(c => expect(c).toBeDisabled())
+      await soltar()
+      fireEvent.click(await screen.findByRole('button', { name: /reviewMapping|mapping\.review|Columnas|Mapping/i }))
+      screen.getAllByRole('combobox').forEach(c => expect(c).toBeEnabled())
+    })
+
+    it('🔴 A.csv que termina tarde no da por leído B.csv', async () => {
+      const { soltar } = await leyendoA()
+      fireEvent.click(screen.getByRole('button', { name: 'actions.back' }))
+      importar.parseRawCSV.mockReturnValueOnce(new Promise(() => undefined))
+      elegir('B.csv')
+      await siguiente()
+      await waitFor(() => expect(importar.parseRawCSV).toHaveBeenCalledTimes(2))
+      await soltar()
+      expect(screen.getByRole('button', { name: 'actions.next' })).toBeDisabled()
+      screen.getAllByRole('combobox').forEach(c => expect(c).toBeDisabled())
+    })
+
+    it('🔴 «Atrás» mientras leía no deja «Revisando…» para siempre', async () => {
+      await leyendoA()
+      fireEvent.click(screen.getByRole('button', { name: 'actions.back' }))
+      expect(screen.queryByText('validation.checking')).toBeNull()
+    })
+
+    // Codex r12 #2: quedaban a la vista las columnas de A.csv con «Siguiente» muerto.
+    it('🔴 B.csv soltado encima de A.csv y que no se puede leer: regresa a elegir archivo', async () => {
+      let soltarA = () => {}
+      let fallarB = () => {}
+      importar.previewCSV
+        .mockReset()
+        .mockReturnValueOnce(new Promise(r => (soltarA = () => r({ headers: ['name'], data: [] }))))
+        .mockReturnValueOnce(new Promise((_, no) => (fallarB = () => no(new Error('roto')))))
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <MenuImportDialog open onOpenChange={() => undefined} />
+        </QueryClientProvider>,
+      )
+      const zona = document.getElementById('csv-upload')!.parentElement!
+      elegir('A.csv')
+      await act(async () => {
+        soltarA()
+        for (let i = 0; i < 5; i++) await Promise.resolve()
+        fireEvent.drop(zona, { dataTransfer: { files: [new File(['B'], 'B.csv')] } })
+      })
+      await act(async () => fallarB())
+      expect(avisos.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'errors.parseError' }))
+      expect(screen.queryByRole('button', { name: 'actions.next' })).toBeNull()
+      expect(document.getElementById('csv-upload')).toBeInTheDocument()
+    })
+
+    // Codex r12 #3: el navegador no avisa si se elige otra vez el mismo archivo y el campo todavía lo recuerda.
+    it('🔴 el campo suelta el archivo, para poder elegir el mismo ya corregido', () => {
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <MenuImportDialog open onOpenChange={() => undefined} />
+        </QueryClientProvider>,
+      )
+      const poner = vi.spyOn(document.getElementById('csv-upload') as HTMLInputElement, 'value', 'set')
+      elegir('A.csv')
+      expect(poner).toHaveBeenCalledWith('')
+    })
   })
 
   it('«Asignar Columnas» dice cuáles columnas del archivo no se importan (hz:274c81db:D1)', async () => {

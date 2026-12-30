@@ -206,12 +206,12 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
     return () => void (enPantalla.current = false)
   }, [])
 
-  // Lo elegido ahora. Leer un archivo tarda: si entretanto tocó «Atrás», eligió otro o cerró, esa lectura ya no cuenta. Entraba la del archivo
-  // anterior con el nombre del nuevo a la vista (hz:2cf27d4c:D2, Codex r11 #1).
-  const elegido = useRef({ file, columnMapping })
+  // El archivo de ahora. Leer uno tarda: si entretanto tocó «Atrás», eligió otro o cerró, esa lectura ya no cuenta. Entraba la del archivo
+  // anterior con el nombre del nuevo a la vista (hz:2cf27d4c:D2, Codex r11 #1). Las columnas no se comparan: mientras lee no se pueden cambiar.
+  const elegido = useRef(file)
   useEffect(() => {
-    elegido.current = { file, columnMapping }
-  }, [file, columnMapping])
+    elegido.current = file
+  }, [file])
 
   // Reset state when dialog closes
   useEffect(() => {
@@ -291,13 +291,14 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
     }
 
     setFile(selectedFile)
+    setStep('select') // soltar otro encima mientras aparecían las columnas del anterior las dejaba a la vista
     setIsValidating(true)
     setValidationErrors([])
 
     try {
       // Parse CSV headers only
       const { headers, data } = await previewCSV(selectedFile, traducir)
-      if (elegido.current.file !== selectedFile) return
+      if (elegido.current !== selectedFile) return
 
       setRawHeaders(headers)
       setPreviewRows(data)
@@ -307,7 +308,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
       setStep('mapping')
 
     } catch (error: any) {
-      if (elegido.current.file !== selectedFile) return
+      if (elegido.current !== selectedFile) return
       toast({
         title: t('errors.parseError'),
         description: motivoParaAviso(error),
@@ -315,21 +316,20 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
       })
       setFile(null)
     } finally {
-      setIsValidating(false)
+      if (elegido.current === selectedFile) setIsValidating(false)
     }
   }, [t, toast, traducir])
 
   // Process Mapping
   const handleMappingComplete = useCallback(async () => {
     if (!file) return
-    const cambio = () => elegido.current.file !== file || elegido.current.columnMapping !== columnMapping
 
     setIsValidating(true)
     setPorConfirmar(null)
     try {
       // 1. Get all raw data
       const { data: rawData, filas } = await parseRawCSV(file, traducir)
-      if (cambio()) return
+      if (elegido.current !== file) return
 
       // 2. Remap data to our system fields
       const remappedData = remapData(rawData, columnMapping)
@@ -352,14 +352,14 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
       }
 
     } catch (error: any) {
-       if (cambio()) return
+       if (elegido.current !== file) return
        toast({
         title: t('errors.parseError'),
         description: motivoParaAviso(error),
         variant: 'destructive',
       })
     } finally {
-      setIsValidating(false)
+      if (elegido.current === file) setIsValidating(false)
     }
   }, [file, columnMapping, toast, t, traducir])
 
@@ -621,7 +621,10 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
                 <input
                   type="file"
                   accept=".csv"
-                  onChange={e => e.target.files?.[0] && handleFileChange(e.target.files[0])}
+                  onChange={e => {
+                    if (e.target.files?.[0]) handleFileChange(e.target.files[0])
+                    e.target.value = '' // si no lo suelta, elegir otra vez el mismo ya corregido no hace nada
+                  }}
                   className="hidden"
                   id="csv-upload"
                 />
@@ -677,6 +680,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
                       <div className="space-y-2">
                         <Select 
                           value={columnMapping[field.key] || 'ignore'} 
+                          disabled={isValidating}
                           onValueChange={(val) => {
                             setColumnMapping(prev => {
                                const next = { ...prev }
@@ -859,6 +863,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
                <Button variant="outline" onClick={() => {
                  setFile(null)
                  setStep('select')
+                 setIsValidating(false)
                }}>
                  {t('actions.back', 'Back')}
                </Button>
