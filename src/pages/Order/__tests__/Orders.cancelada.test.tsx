@@ -10,7 +10,7 @@ const m = vi.hoisted(() => ({
   avisos: {} as Record<string, Array<(e?: unknown) => void>>,
   /** Prendido, la ficha no contesta: queda aquí su plazo y con qué se vence. */
   colgada: false,
-  enEspera: [] as Array<{ plazo?: number; vencer: () => void }>,
+  enEspera: [] as Array<{ plazo?: number; vencer: (e?: object) => void }>,
   t: (key: string, o?: { defaultValue?: string }) => o?.defaultValue ?? key,
 }))
 vi.mock('@/api', () => {
@@ -34,7 +34,10 @@ vi.mock('@/api', () => {
     if (url.endsWith('/orders')) return { data: { data: [venta()], meta: { total: 1, page: 1, totalPages: 1 } } }
     if (url.endsWith('/orders/o1') && m.colgada)
       return new Promise((_, no) => {
-        m.enEspera.push({ plazo: config?.timeout, vencer: () => no(Object.assign(new Error('timeout'), { code: 'ECONNABORTED' })) })
+        m.enEspera.push({
+          plazo: config?.timeout,
+          vencer: (e = { code: 'ECONNABORTED' }) => no(Object.assign(new Error('sin respuesta'), e)),
+        })
       })
     if (url.endsWith('/orders/o1')) return { data: venta() }
     if (url.endsWith('/orders/summary')) return { data: { data: { groups: [], filteredGroups: [], total: 0, filteredTotal: 0 } } }
@@ -155,4 +158,36 @@ it('🔴 si no se pudo releer, la ficha lo dice: puede estar desactualizada, con
   act(() => within(ficha).getByRole('button', { name: 'retry' }).click())
   await quedoCancelada(ficha)
   expect(within(ficha).queryByText('loadFailure.partial')).toBeNull()
+})
+
+it('🔴 el aviso se queda mientras se lee otra vez: con otra lectura en fila también colgada, sigue ahí (Codex r3 · 1)', async () => {
+  const ficha = await abrirFicha()
+  m.colgada = true
+  avisar()
+  await waitFor(() => expect(m.enEspera).toHaveLength(1))
+  avisar()
+  await new Promise(r => setTimeout(r, 2_200))
+  act(() => m.enEspera[0].vencer())
+  await waitFor(() => expect(m.enEspera).toHaveLength(2)) // la que esperaba ya salió
+  expect(within(ficha).getByText('loadFailure.partial')).toBeInTheDocument()
+  expect(within(ficha).getByRole('button', { name: 'retry' })).toBeDisabled()
+})
+
+it('🔴 ya abierta, un error del SERVIDOR se dice al primer intento: repetirlo con el SERVIDOR lento tardaba 49 s (Codex r3 · 1)', async () => {
+  const ficha = await abrirFicha()
+  m.colgada = true
+  avisar()
+  await waitFor(() => expect(m.enEspera).toHaveLength(1))
+  act(() => m.enEspera[0].vencer({ response: { status: 500 } }))
+  expect(await within(ficha).findByText('loadFailure.partial', {}, { timeout: 500 })).toBeInTheDocument()
+})
+
+it('🔴 la PRIMERA carga no tiene plazo y se repite como siempre, también si el navegador la corta (Codex r3 · 2)', async () => {
+  m.colgada = true
+  abrir('/venues/demo/orders/o1')
+  await waitFor(() => expect(m.enEspera).toHaveLength(1))
+  expect(m.enEspera[0].plazo).toBeUndefined()
+  m.colgada = false
+  act(() => m.enEspera[0].vencer())
+  await waitFor(() => expect(deuda(screen.getByRole('dialog'))).toHaveLength(2), { timeout: 5_000 })
 })

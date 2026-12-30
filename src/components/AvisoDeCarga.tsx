@@ -62,6 +62,8 @@ export function Actualizando({ query, className, flotante }: { query: EstadoDeCa
  * `motivoDelServidor`: lo que explicó el SERVIDOR en un 403 (o en el 404 de `deUnRegistro`); vacío ⇒ el texto genérico. En un 401
  * (sesión vencida) no: su texto es técnico y en inglés.
  * `textoConDatos`: en vez de «No pudimos actualizar esta lista…», cuando lo que se ve no es una lista.
+ * `fijo`: se queda mientras se lee otra vez, con el botón apagado. Para lo que se relee solo: con lecturas atoradas en fila aparecía un
+ * instante y volvía a esconderse (hz:06682717:D1).
  */
 export function AvisoDeCarga({
   query,
@@ -70,6 +72,7 @@ export function AvisoDeCarga({
   deUnRegistro,
   motivoDelServidor,
   textoConDatos,
+  fijo,
 }: {
   query: EstadoDeCarga | null
   hayDatos: boolean
@@ -77,9 +80,10 @@ export function AvisoDeCarga({
   deUnRegistro?: boolean
   motivoDelServidor?: string
   textoConDatos?: string
+  fijo?: boolean
 }) {
   const { t } = useTranslation('common')
-  if (!query || !falloDeCarga(query)) return null
+  if (!query || !falloDeCarga(fijo ? { ...query, isFetching: false } : query)) return null
 
   const sinPermiso = esSinPermiso(query.error)
   const noExiste = !!deUnRegistro && esNoEncontrado(query.error)
@@ -95,6 +99,7 @@ export function AvisoDeCarga({
         message={message}
         retryLabel={t('retry')}
         onRetry={sinPermiso || noExiste ? undefined : () => reintentarCarga(query)}
+        isRetrying={query.isFetching}
       >
         {null}
       </SummaryQueryBoundary>

@@ -122,7 +122,7 @@ export function OrderDrawerContent({ orderId, onClose }: Props) {
       </div>
 
       <div className="flex-1 overflow-y-auto px-6 py-4 space-y-6">
-        <AvisoDeCarga query={orderQuery} hayDatos />
+        <AvisoDeCarga query={orderQuery} hayDatos fijo />
         {/* Title */}
         <div>
           <h1 className="text-2xl font-semibold text-foreground">{t('drawer.title', { number: formatOrderNumber(order.orderNumber) })}</h1>

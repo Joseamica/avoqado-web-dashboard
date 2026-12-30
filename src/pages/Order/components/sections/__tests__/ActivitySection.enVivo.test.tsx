@@ -25,3 +25,12 @@ it('🔴 la ficha se relee sola: anular lo que se tenía desplegado no despliega
   rerender(<ActivitySection order={venta(leche)} venueTimezone="America/Mexico_City" />)
   expect(screen.queryByText('• Leche × 1')).toBeNull()
 })
+
+it('🔴 anular uno de los productos de un mismo minuto no cierra lo que se tenía desplegado (Codex r3 · 3)', () => {
+  const cafe = { ...producto('Café', '01'), createdAt: '2026-12-01T18:01:05.000Z' }
+  const leche = { ...producto('Leche', '01'), createdAt: '2026-12-01T18:01:40.000Z' }
+  const { rerender } = render(<ActivitySection order={venta(cafe, leche)} venueTimezone="America/Mexico_City" />)
+  fireEvent.click(screen.getAllByRole('button')[0])
+  rerender(<ActivitySection order={venta(leche)} venueTimezone="America/Mexico_City" />)
+  expect(screen.getByText('• Leche × 1')).toBeInTheDocument()
+})
