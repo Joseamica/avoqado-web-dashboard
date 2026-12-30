@@ -6,17 +6,25 @@ import { isChunkLoadError, lazyWithRetry, reloadForChunkError } from '../lazyWit
 afterEach(() => sessionStorage.clear())
 
 describe('reloadForChunkError', () => {
-  it('recarga una vez y no vuelve a recargar antes de 5 minutos, aunque cada intento tarde medio', () => {
+  it('recarga una vez y no vuelve a recargar antes de 30 s', () => {
     const reload = vi.fn()
     const t0 = 1_000_000
 
     expect(reloadForChunkError(reload, t0)).toBe(true)
-    for (const s of [5, 35, 70, 105]) expect(reloadForChunkError(reload, t0 + s * 1_000)).toBe(false)
+    expect(reloadForChunkError(reload, t0 + 5_000)).toBe(false)
     expect(reload).toHaveBeenCalledTimes(1)
 
     // Un deploy posterior, ya fuera de la ventana, sí vuelve a recargar.
-    expect(reloadForChunkError(reload, t0 + 301_000)).toBe(true)
+    expect(reloadForChunkError(reload, t0 + 31_000)).toBe(true)
     expect(reload).toHaveBeenCalledTimes(2)
+  })
+
+  it('🔴 una pieza que tarda 35 s y falla siempre no recarga sin fin; pasados 5 minutos, vuelve a poder (hz:18da2479:D1)', () => {
+    const reload = vi.fn()
+    const t0 = 1_000_000
+    for (let s = 0; s <= 280; s += 35) reloadForChunkError(reload, t0 + s * 1_000)
+    expect(reload).toHaveBeenCalledTimes(2)
+    expect(reloadForChunkError(reload, t0 + 340_000)).toBe(true)
   })
 
   it('🔴 que otra pantalla cargue bien NO reabre la ventana (era el bucle de dashboardv2, 8-oct)', async () => {

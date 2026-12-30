@@ -1,20 +1,12 @@
 import i18n from 'i18next'
 import { initReactI18next } from 'react-i18next'
-import { bajarTextos, idiomaAlAbrir, type Espacios, type Idioma, type Textos } from '@/lib/idioma'
+import { bajarTextos, idiomaAlAbrir, recordar, type Espacios, type Idioma, type Textos } from '@/lib/idioma'
 
 // Los textos viven en `src/locales/<idioma>/<espacio>.json`. Un archivo nuevo entra solo (`scripts/textos-por-idioma.ts`): aquí no se registra nada.
 
 const idiomaDe = (lng: string): Idioma => {
   const corto = lng.slice(0, 2)
   return corto === 'es' || corto === 'fr' ? corto : 'en'
-}
-
-const recordar = (lng: string) => {
-  try {
-    localStorage.setItem('lang', lng)
-  } catch (_e) {
-    // ignore storage write errors (e.g., privacy mode)
-  }
 }
 
 /** `translation` es el espacio de quien llama `t('algo')` sin decir de cuál. */
@@ -68,7 +60,6 @@ function textosDeArranque(idioma: Idioma): Promise<Textos> {
 
 async function iniciar(): Promise<void> {
   const idioma = idiomaAlAbrir()
-  recordar(idioma)
   const { textos, respaldo } = await textosDeArranque(idioma)
   try {
     sessionStorage.removeItem(RECARGA)

@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const pedidos: Array<{ idioma: string; llega: () => void; falla: () => void }> = []
 let detectado = 'es'
-vi.mock('@/lib/idioma', () => ({
+vi.mock('@/lib/idioma', async importar => ({
+  ...(await importar<typeof import('@/lib/idioma')>()),
   idiomaAlAbrir: () => detectado,
   bajarTextos: (idioma: string) =>
     new Promise((resolve, reject) =>
@@ -50,6 +51,17 @@ afterEach(() => {
 })
 
 describe('al abrir', () => {
+  it('el idioma se decide y se guarda una vez; volver a preguntar no pisa lo que otra pestaña eligió', async () => {
+    vi.resetModules()
+    const { idiomaAlAbrir } = await vi.importActual<typeof import('@/lib/idioma')>('@/lib/idioma')
+    const primero = idiomaAlAbrir()
+    expect(guardado()).toEqual(['lang', primero])
+    vi.mocked(localStorage.getItem).mockReturnValue(primero === 'es' ? 'en' : 'es')
+    expect(idiomaAlAbrir()).toBe(primero)
+    expect(localStorage.setItem).toHaveBeenCalledTimes(1)
+    vi.mocked(localStorage.getItem).mockReset()
+  })
+
   it('otra pestaña cambia el idioma mientras bajan los textos: ésta abre en el que pidió y no pisa lo elegido allá', async () => {
     const { i18n, listos } = await abrir()
     detectado = 'en'

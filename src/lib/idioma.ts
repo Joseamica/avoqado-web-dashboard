@@ -27,9 +27,20 @@ function detectarIdioma(): Idioma {
   return (navigator.languages?.[0] || navigator.language || '').startsWith('es') ? 'es' : 'en'
 }
 
+export const recordar = (lng: string) => {
+  try {
+    localStorage.setItem('lang', lng)
+  } catch (_e) {
+    // ignore storage write errors (e.g., privacy mode)
+  }
+}
+
 let alAbrir: Idioma | undefined
-/** Se decide una sola vez por página: si otra pestaña lo cambia mientras baja ésta, no se bajan dos. */
-export const idiomaAlAbrir = (): Idioma => (alAbrir ??= detectarIdioma())
+/** Se decide y se guarda una sola vez, al abrir: si otra pestaña lo cambia mientras baja ésta, ni se bajan dos ni se pisa lo elegido allá. */
+export function idiomaAlAbrir(): Idioma {
+  if (!alAbrir) recordar((alAbrir = detectarIdioma()))
+  return alAbrir
+}
 
 const ARCHIVOS: Record<Idioma, () => Promise<{ default: Textos }>> = {
   es: () => import('virtual:textos/es'),

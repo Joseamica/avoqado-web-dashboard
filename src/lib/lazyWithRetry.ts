@@ -19,9 +19,10 @@ const RELOAD_KEY = 'chunk-reload-attempted'
 // 🔴 La recarga se limita por TIEMPO, no por una bandera que se borra al cargar bien
 // cualquier pieza: con esa bandera, un error que se repite al recargar (dashboardv2,
 // 8-oct-2026) recargaba la página sin fin — el menú cargaba bien, borraba la bandera y
-// Pagos volvía a fallar. Eran 30 s, pero con internet lento bajar una pieza y fallar tarda más
-// que eso, y también recargaba sin fin (hz:18da2479:D1).
-const RELOAD_WINDOW_MS = 5 * 60_000
+// Pagos volvía a fallar. Con internet lento cada intento tarda más de 30 s:
+// por eso, además, dos recargas cada 5 minutos como mucho (hz:18da2479:D1).
+const RELOAD_WINDOW_MS = 30_000
+const RELOAD_LIMIT = { times: 2, ms: 5 * 60_000 }
 
 /** Error de «falta una pieza del build». Acepta un Error o el error de ruta de React Router. */
 export function isChunkLoadError(err: unknown): boolean {
@@ -44,16 +45,19 @@ export function isChunkLoadError(err: unknown): boolean {
 }
 
 /**
- * Recarga la página si no se recargó por esta razón en los últimos 5 minutos.
+ * Recarga la página si no se recargó por esta razón en los últimos 30 s, ni dos veces en 5 minutos.
  * Devuelve true si recargó. Sin sessionStorage no recarga: no habría con qué frenar un bucle. Sin red tampoco: recargar cambiaría la
  * página abierta, con lo que la persona llevaba escrito, por la de «sin internet» del navegador.
  */
 export function reloadForChunkError(reload: () => void = () => window.location.reload(), now = Date.now()): boolean {
   if (!navigator.onLine) return false
   try {
-    const last = Number(sessionStorage.getItem(RELOAD_KEY)) || 0
-    if (now - last >= 0 && now - last < RELOAD_WINDOW_MS) return false
-    sessionStorage.setItem(RELOAD_KEY, String(now))
+    const recent = (sessionStorage.getItem(RELOAD_KEY) ?? '')
+      .split(',')
+      .map(Number)
+      .filter(at => at > 0 && now - at >= 0 && now - at < RELOAD_LIMIT.ms)
+    if (recent.length >= RELOAD_LIMIT.times || recent.some(at => now - at < RELOAD_WINDOW_MS)) return false
+    sessionStorage.setItem(RELOAD_KEY, [...recent, now].join(','))
   } catch {
     return false
   }
