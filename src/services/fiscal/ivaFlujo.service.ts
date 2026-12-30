@@ -1,8 +1,8 @@
 /**
  * IVA en flujo de efectivo service — read-model HONESTO sobre las pólizas de cobro. Gated PREMIUM (CFDI).
  *   GET /api/v1/dashboard/venues/:venueId/accounting/vat-flow?period=YYYY-MM
- * Money en CENTAVOS enteros. El número grande es "IVA trasladado cobrado" (lado ventas); el "a pagar"
- * es un TECHO preliminar (falta el IVA acreditable de gastos, Fase 2). DIOT no disponible (lado proveedores).
+ * Money en CENTAVOS enteros. El número grande es "IVA trasladado cobrado" (lado ventas); el "a pagar" ya restó el IVA acreditable
+ * de gastos y, si se capturaron, las retenciones de clientes (`retencionesCents`; null = sin capturar).
  */
 import api from '@/api'
 
