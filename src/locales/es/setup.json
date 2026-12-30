@@ -11,38 +11,53 @@
     "saveError": "No pudimos guardar. Revisa tu conexión e intenta otra vez."
   },
   "signupAds": {
+    "explain": {
+      "imageAlt": "Pantallas de Avoqado, con datos de ejemplo",
+      "equipment": "Funciona en el equipo compatible que ya tienes: computadora, tablet o celular.",
+      "sales": "Consulta tus ventas del día desde el celular.",
+      "price": "Después de los 30 días, Pro cuesta {{net}} + IVA si pagas mes a mes ({{gross}} en total). También puedes pagar por año.",
+      "noCharge": "Si no continúas, no se te cobra nada."
+    },
     "trial": "30 días gratis de Pro · Sin tarjeta",
     "start": "Empezar gratis",
     "cafe": {
       "title": "El shot extra sí se cobra",
+      "what": "El punto de venta de tu cafetería: pedidos, cobro y corte de caja.",
       "body": "Agrega el extra en caja y ve el total actualizado en la terminal de tu cafetería."
     },
     "restaurant": {
       "title": "Una sola cuenta por mesa",
+      "what": "El punto de venta de tu restaurante: mesas, cocina, cobro y corte de caja.",
       "body": "En tu restaurante, toma pedidos y cobra desde la caja o la terminal. Todo queda en la misma cuenta."
     },
     "cycling": {
       "title": "Cada quien elige su bici",
+      "what": "El sistema de tu estudio de cycling: reservas, paquetes de clases y cobro.",
       "body": "Tus alumnos reservan su bici desde el celular. Tú ves los lugares disponibles en cada clase."
     },
     "pilates": {
       "title": "Reservas para tu estudio de pilates",
+      "what": "El sistema de tu estudio de pilates: reservas, paquetes de clases y cobro.",
       "body": "Tus alumnos eligen su reformer desde el celular, incluso mientras das clase."
     },
     "salon": {
       "title": "Tu salón, con citas en línea",
+      "what": "El sistema de tu salón: citas en línea, agenda por estilista y cobro.",
       "body": "Tus clientas eligen servicio, estilista y horario desde el celular. La cita aparece en tu agenda."
     },
     "boutique": {
       "title": "¿Qué talla toca resurtir?",
+      "what": "El punto de venta de tu boutique: tallas, existencias y cobro.",
       "body": "Conecta Avoqado a ChatGPT o Claude y consulta el inventario de tu boutique desde el chat."
     },
     "events": {
       "title": "¿Cuánto cobraste en tu evento?",
+      "what": "El punto de venta de tu evento: productos, cobro y corte de caja.",
       "body": "Conecta Avoqado a ChatGPT o Claude y consulta tus cobros por forma de pago."
     },
     "equipment": {
       "title": "Tu punto de venta se descarga",
+      "what": "Un punto de venta para tus productos, tus cobros y tu corte de caja.",
       "body": "Usa el equipo compatible que ya tienes. Comprar equipo certificado con Avoqado es opcional."
     }
   },
