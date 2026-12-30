@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next'
 import { UserCog, Plus, Trash2 } from 'lucide-react'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useRoleConfig } from '@/hooks/use-role-config'
 import type { CommissionSetupState } from '../types'
@@ -11,6 +10,7 @@ import type { SetupAction } from '../useSetupReducer'
 import { isCardValid, isCardTouched } from '../useSetupReducer'
 import SetupCard from '../SetupCard'
 import { ofreceTasasPorRol } from '../../../tasaDelEsquema'
+import CampoPorcentaje from '../../CampoPorcentaje'
 
 const NON_SALES_ROLES = ['SUPERADMIN', 'VIEWER']
 
@@ -53,10 +53,10 @@ export default function RoleRatesCard({ state, dispatch }: RoleRatesCardProps) {
     dispatch({ type: 'SET_ROLE_RATES', data: { enabled: true, rates: defaults } })
   }
 
-  const updateRate = (role: string, displayValue: number) => {
+  const updateRate = (role: string, tasa: number) => {
     dispatch({
       type: 'SET_ROLE_RATES',
-      data: { rates: { ...state.roleRates.rates, [role]: displayValue / 100 } },
+      data: { rates: { ...state.roleRates.rates, [role]: tasa } },
     })
   }
 
@@ -107,16 +107,10 @@ export default function RoleRatesCard({ state, dispatch }: RoleRatesCardProps) {
                       <div key={role.key} className="flex items-center gap-3 p-3 rounded-lg border border-input">
                         <span className="text-sm font-medium flex-1">{role.label}</span>
                         <div className="w-24 relative">
-                          <Input
-                            type="number"
-                            step="0.1"
-                            min={0}
-                            max={100}
-                            value={((state.roleRates.rates[role.key] ?? 0) * 100).toFixed(1)}
-                            onChange={e => {
-                              const raw = e.target.value
-                              updateRate(role.key, raw === '' ? 0 : Number(raw))
-                            }}
+                          <CampoPorcentaje
+                            aria-label={role.label}
+                            valor={state.roleRates.rates[role.key] ?? 0}
+                            onCambio={tasa => updateRate(role.key, tasa ?? 0)}
                             className="h-8 text-sm font-semibold pr-6"
                           />
                           <span className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">%</span>
@@ -146,7 +140,7 @@ export default function RoleRatesCard({ state, dispatch }: RoleRatesCardProps) {
                         <button
                           key={role.key}
                           type="button"
-                          onClick={() => updateRate(role.key, state.rate.defaultRate * 100)}
+                          onClick={() => updateRate(role.key, state.rate.defaultRate)}
                           className="flex w-full items-center gap-2 rounded-sm px-2 py-2 text-left hover:bg-accent cursor-pointer"
                         >
                           <span className="text-sm">{role.label}</span>

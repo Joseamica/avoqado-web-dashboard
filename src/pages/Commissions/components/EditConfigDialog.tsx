@@ -106,7 +106,9 @@ export default function EditConfigDialog({ open, onOpenChange, config }: EditCon
   const restriccionDisponible = servidorRestringePorPersona(config)
   const aQuienDelEsquema = (cfg: CommissionConfig): AQuienAplica => ({ soloElegidas: cfg.filterByStaff === true, staffIds: cfg.staffIds ?? [] })
   const [aQuien, setAQuien] = useState<AQuienAplica>(() => aQuienDelEsquema(config))
-  const faltaElegir = restriccionDisponible && aQuien.soloElegidas && aQuien.staffIds.length === 0
+  const faltaElegir =
+    (restriccionDisponible && aQuien.soloElegidas && aQuien.staffIds.length === 0) ||
+    (data.filterByCategories && data.categoryIds.length === 0)
 
   // Check if rate editing is locked due to existing calculations
   const calculationsCount = config._count?.calculations || 0
@@ -501,6 +503,7 @@ export default function EditConfigDialog({ open, onOpenChange, config }: EditCon
                 }}
               />
             </div>
+            {data.useGoalAsTier && <p className="text-xs text-muted-foreground">{t('wizard.step2.goalTierWhich')}</p>}
             {data.useGoalAsTier && (
               <div className="grid grid-cols-2 gap-3 pt-1">
                 <div>

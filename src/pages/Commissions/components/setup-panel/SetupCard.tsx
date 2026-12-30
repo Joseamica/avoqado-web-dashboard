@@ -35,11 +35,11 @@ export default function SetupCard({
 
   // Badge logic:
   // Required + valid → green "Listo"
-  // Required + invalid → outline "Pendiente"
+  // Required or touched + invalid → outline "Pendiente"
   // Optional + touched → green "Listo" (user actively configured it)
   // Optional + untouched → no badge (defaults are fine, don't clutter)
   const showReadyBadge = isValid && (isRequired || touched)
-  const showPendingBadge = !isValid && isRequired
+  const showPendingBadge = !isValid && (isRequired || touched)
 
   return (
     <button

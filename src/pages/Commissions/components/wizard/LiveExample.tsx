@@ -167,7 +167,7 @@ export function TieredExample({ data, totalSales = 15000 }: TieredExampleProps) 
 				{calculation.breakdown.map((item, index) => (
 					<div key={index} className="flex justify-between">
 						<span className="text-muted-foreground">
-							{item.tier}: {formatCurrency(item.amount)} × {item.rate.toFixed(0)}%
+							{item.tier}: {formatCurrency(item.amount)} × {+item.rate.toFixed(2)}%
 						</span>
 						<span className="font-medium">{formatCurrency(item.commission)}</span>
 					</div>

@@ -10,7 +10,7 @@ import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { commissionService } from '@/services/commission.service'
 import { commissionKeys, useEffectiveCommissionConfigs } from '@/hooks/useCommissions'
 import { REQUIRED_CARDS } from './types'
-import { initialState, setupReducer, isCardValid, isRequiredComplete } from './useSetupReducer'
+import { initialState, setupReducer, isCardValid } from './useSetupReducer'
 import RateCard from './cards/RateCard'
 import NameCard from './cards/NameCard'
 import StaffCard from './cards/StaffCard'
@@ -44,8 +44,11 @@ export default function CommissionSetupPanel({ open, onOpenChange }: CommissionS
   const restriccion = servidorNoRestringio ? 'noDisponible' : restriccionEnElServidor(efectivos?.map(e => e.config))
 
   const progress = useMemo(() => {
-    const completed = REQUIRED_CARDS.filter(k => isCardValid(state, k)).length
-    return { completed, total: REQUIRED_CARDS.length, ready: isRequiredComplete(state) }
+    // «Empleados» y «Categorías» nacen completas; a medias también faltan: el esquema le pagaría a quien no se eligió o por todo
+    // (hz:15ec4b14:D10).
+    const obligatorias = [...REQUIRED_CARDS, ...(['staff', 'categories'] as const).filter(k => !isCardValid(state, k))]
+    const completed = obligatorias.filter(k => isCardValid(state, k)).length
+    return { completed, total: obligatorias.length, ready: completed === obligatorias.length }
   }, [state])
 
   // Un doble clic creaba dos esquemas (ft-graves, D-D1): candado síncrono + `Idempotency-Key` por paso de la operación.
@@ -59,7 +62,7 @@ export default function CommissionSetupPanel({ open, onOpenChange }: CommissionS
 
       // A quién aplica: «Sólo seleccionados» restringe en el servidor (`filterByStaff` + `staffIds`); ya no crea una excepción por
       // cada elegido, que no excluía a nadie (final-comisiones-viejas, D-ELEGIDOS).
-      const aQuien = aQuienAplicaAGuardar(state.rate.calcType, state.staff.mode, state.staff.overrides, state.rate.defaultRate)
+      const aQuien = aQuienAplicaAGuardar(state.rate.calcType, state.staff.mode, state.staff.overrides)
       if (aQuien.filterByStaff && restriccion === 'noDisponible') throw new Error(t('setup.staff.restrictionUnavailable'))
 
       // Los niveles viajan DENTRO del esquema TIERED, en la misma llamada (ft-graves, D-NIVELES): antes iba PERCENTAGE y los
@@ -99,6 +102,9 @@ export default function CommissionSetupPanel({ open, onOpenChange }: CommissionS
         minAmount: state.limits.enabled ? state.limits.minAmount : undefined,
         maxAmount: state.limits.enabled ? state.limits.maxAmount : undefined,
         ...(niveles ? { tiers: niveles } : {}),
+        // Las excepciones nacen CON el esquema: mandarlas después dejaba un rato en que a quien va en 0 % o excluido se le pagaba la tasa
+        // general (hz:15ec4b14:D15). En un fijo sólo viajan las exclusiones; con «Sólo seleccionados», sólo la tasa de un elegido.
+        ...(aQuien.excepciones.length > 0 ? { overrides: aQuien.excepciones } : {}),
       }
       const config = await paso('esquema', clave => commissionService.createConfig(venueId, cuerpo, clave))
       esquemaCreado.current = true
@@ -113,12 +119,6 @@ export default function CommissionSetupPanel({ open, onOpenChange }: CommissionS
           throw new Error(t('setup.staff.restrictionNotAppliedKept'))
         }
         throw new Error(t('setup.staff.restrictionNotApplied'))
-      }
-
-      // En un fijo sólo viajan las exclusiones, sin tasa propia (el servidor paga el monto fijo a todos los demás). Con «Sólo
-      // seleccionados», sólo la tasa especial de un elegido.
-      for (const excepcion of aQuien.excepciones) {
-        await paso(`excepcion:${excepcion.staffId}`, clave => commissionService.createOverride(venueId, config.id, excepcion, clave))
       }
 
       return config
