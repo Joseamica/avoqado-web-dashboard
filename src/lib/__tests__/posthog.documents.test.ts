@@ -53,6 +53,22 @@ describe('analytics guard for private document navigation', () => {
       $initial_person_info: { r: '$direct', u: 'https://d.example/auth/reset-password/[oculto]?utm_source=meta' },
     })
   })
+  it('cleans the stored first page at init: a background tab asks for flags before any event', async () => {
+    sdk.get_property.mockReturnValueOnce({ r: '$direct', u: 'https://d.example/receipts/public/llave' })
+    const analytics = await import('../posthog')
+    analytics.initPostHog()
+    expect(sdk.register).toHaveBeenCalledExactlyOnceWith({
+      $initial_person_info: { r: '$direct', u: 'https://d.example/receipts/public/[oculto]' },
+    })
+  })
+  it('keeps off, from here, what PostHog could switch on remotely and before_send does not clean', async () => {
+    const analytics = await import('../posthog')
+    analytics.initPostHog()
+    const config = sdk.init.mock.calls[0][1]
+    expect(config.capture_heatmaps).toBe(false)
+    expect(config.capture_performance).toEqual({ web_vitals: false })
+    expect(config.logs.beforeSend({ body: 'x' })).toBeNull()
+  })
   it('drops SDK pageviews/autocapture and wrapper events when navigating from an initialized app', async () => {
     const analytics = await import('../posthog')
     analytics.initPostHog()

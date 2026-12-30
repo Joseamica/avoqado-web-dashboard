@@ -10,20 +10,35 @@ import type { CaptureResult, PostHog } from 'posthog-js'
 
 export const OCULTO = '[oculto]'
 
-/** Con esto se miden los anuncios y el alta; ningún otro parámetro sale. */
-const PARAMETRO_DE_ANUNCIO = /^(utm_\w+|gclid|gclsrc|gbraid|wbraid|dclid|fbclid|msclkid|ttclid|twclid|igshid|li_fat_id|oferta|hybridOffer)=/
+/** Con esto se miden los anuncios (los de `CAMPAIGN_PARAMS` de posthog-js) y el alta; ningún otro parámetro sale. */
+const PARAMETRO_DE_ANUNCIO =
+  /^(utm_\w+|gad_source|gclid|gclsrc|gbraid|wbraid|dclid|fbclid|msclkid|ttclid|twclid|igshid|li_fat_id|rdt_cid|epik|qclid|sccid|irclid|mc_cid|_kx|oferta|hybridOffer)=/
 
 /** Rutas cuyo último tramo abre algo sin contraseña (`router.tsx`). */
-const LLAVE_EN_LA_RUTA = /(\/(?:auth\/reset-password|invite|receipts\/public|reports\/settlement|book\/[^/]+\/manage)\/)[^/]+/
+const LLAVE_EN_LA_RUTA = /(\/(?:auth\/reset-password|invite|receipts\/public|reports\/settlement|book\/[^/]+\/manage)\/).+/i
 
 /** Atributos que escribe la app, nunca un dato. Los demás (aria-label, title, value, data-*…) sólo pasan si su texto es de la app. */
 const ATRIBUTO_DE_LA_APP =
   /^(nth-child|nth-of-type|attr_id|attr__(id|class|type|role|name|target|rel|tabindex|disabled|data-(tour|testid|state|slot|side|align|orientation)|aria-(expanded|selected|checked|pressed|haspopup|hidden|disabled|current)))$/
 
+/** El router abre igual `/auth/reset%2Dpassword/…`: se busca la llave en la ruta ya descifrada, y si no hay, la ruta sale tal cual. */
+function limpiarRuta(ruta: string): string {
+  let clara = ruta
+  try {
+    clara = decodeURIComponent(ruta)
+  } catch {
+    /* Un «%» suelto: se busca en la ruta como viene. */
+  }
+  return LLAVE_EN_LA_RUTA.test(clara) ? clara.replace(LLAVE_EN_LA_RUTA, `$1${OCULTO}`) : ruta
+}
+
 function limpiarPagina(url: string): string {
-  const [ruta, consulta = ''] = url.split('#', 1)[0].split('?', 2)
-  const anuncio = consulta.split('&').filter(par => PARAMETRO_DE_ANUNCIO.test(par))
-  return ruta.replace(LLAVE_EN_LA_RUTA, `$1${OCULTO}`) + (anuncio.length ? `?${anuncio.join('&')}` : '')
+  const [ruta, ...consulta] = url.split('#', 1)[0].split('?')
+  const anuncio = consulta
+    .join('?')
+    .split('&')
+    .filter(par => PARAMETRO_DE_ANUNCIO.test(par))
+  return limpiarRuta(ruta) + (anuncio.length ? `?${anuncio.join('&')}` : '')
 }
 
 function limpiarEnlace(href: string): string {
@@ -41,6 +56,9 @@ const normalizar = (texto: string) => texto.replace(/\s+/g, ' ').trim().slice(0,
 
 let textos = { idioma: '', propios: new Set<string>() }
 
+/** Los ejemplos de un campo («Juan Pérez») no cuentan: hay clientes que se llaman así. */
+const LLAVE_DE_EJEMPLO = /placeholder|example/i
+
 /** ¿Es un texto de la app (de `src/locales`)? El de un cliente no está ahí, y uno con un dato adentro («Hola, Ana») tampoco coincide. */
 function esTextoDeLaApp(texto: string): boolean {
   const idioma = i18next.resolvedLanguage ?? i18next.language ?? ''
@@ -48,7 +66,7 @@ function esTextoDeLaApp(texto: string): boolean {
     const propios = new Set<string>()
     const juntar = (valor: unknown) => {
       if (typeof valor === 'string') propios.add(normalizar(valor))
-      else if (valor && typeof valor === 'object') Object.values(valor).forEach(juntar)
+      else if (valor && typeof valor === 'object') Object.entries(valor).forEach(([llave, v]) => LLAVE_DE_EJEMPLO.test(llave) || juntar(v))
     }
     juntar(i18next.getDataByLanguage(idioma))
     textos = { idioma, propios }

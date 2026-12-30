@@ -50,7 +50,13 @@ export function initPostHog(): void {
       session_recording: { maskAllInputs: true },
       // Errores de la página que le salen al cliente (Error tracking de PostHog). Antes no veíamos ninguno (27-oct).
       capture_exceptions: true,
+      // Se prenden desde la página de PostHog y mandan direcciones completas que `before_send` no limpia. Aquí quedan apagadas.
+      capture_heatmaps: false,
+      capture_performance: { web_vitals: false },
+      logs: { beforeSend: () => null },
     })
+    // Una pestaña que abre en segundo plano pide funciones antes de su primer evento.
+    limpiarPrimeraPagina(posthog)
     initialized = true
     window.addEventListener('avoqado:private-documents', () => {
       try {

@@ -32,6 +32,7 @@ beforeAll(async () => {
     enviar: 'Mandar por WhatsApp',
     elegir: { cliente: 'Elegir  cliente' },
     saludo: 'Hola, {{name}}',
+    contactNamePlaceholder: 'Juan Pérez',
     comillas: 'Escribe "sí" para seguir',
   })
 })
@@ -78,6 +79,10 @@ describe('clics', () => {
     expect(clic('<button>Hola, Ana</button>', 'button').todo).not.toContain('Ana')
   })
 
+  it('un cliente que se llama como el ejemplo de un campo también se tapa', () => {
+    expect(clic('<button>Juan Pérez</button>', 'button').todo).not.toContain('Juan')
+  })
+
   it('tapa a los de arriba del botón y no se confunde con comillas', () => {
     const { props, todo } = clic(
       `<div title='Nota de "Ana"; href="x"' id="fila" class="fila activa"><button data-tour="cobrar">Escribe "sí" para seguir</button></div>`,
@@ -115,8 +120,18 @@ describe('páginas', () => {
     expect(p.$prev_pageview_pathname).toBe(limpia + OCULTO)
   })
 
+  it.each(['/Auth/Reset-Password/secreto', '/invite/a%2Fsecreto', '/auth/reset%2Dpassword/secreto'])('también si la escriben como %s', ruta => {
+    expect(pagina({ $pathname: ruta }).$pathname).not.toContain('secreto')
+  })
+
+  it('no pierde el anuncio con gad_source ni con un segundo «?» en la dirección', () => {
+    const url = 'https://dashboard.example/signup?utm_content=promo?A&gad_source=1&gclid=abc'
+    expect(pagina({ $current_url: url }).$current_url).toBe(url)
+  })
+
   it('no toca una ruta normal', () => {
     expect(pagina({ $pathname: '/presentacion/precios.html' }).$pathname).toBe('/presentacion/precios.html')
+    expect(pagina({ $pathname: '/venues/caf%C3%A9/100%' }).$pathname).toBe('/venues/caf%C3%A9/100%')
     expect(pagina({ $pathname: '/venues/cafe/receipts/abc' }).$pathname).toBe('/venues/cafe/receipts/abc')
   })
 })
