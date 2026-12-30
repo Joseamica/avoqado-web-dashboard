@@ -3,7 +3,7 @@
  * `aBancos` (la misma de «Comisiones» en Reportes); aquí se prueba qué renglones salen y cuáles no.
  */
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 const m = vi.hoisted(() => ({ payment: null as any }))
@@ -87,14 +87,43 @@ describe('PaymentDrawerContent · comisión de la tarjeta', () => {
     expect(importeDe('detail.toYourBank')).toBe('$109.12')
   })
 
-  it('reembolso: la comisión regresa y el resto se descuenta del banco', async () => {
-    await abrir({ type: 'REFUND', amount: '-100', tipAmount: '-10', transactionCost: { venueChargeAmount: '-3', venueFixedFee: '0' } })
+  it('reembolso hecho en la terminal: la comisión regresa y el resto se descuenta del banco', async () => {
+    await abrir({
+      type: 'REFUND',
+      processor: 'TBD',
+      amount: '-100',
+      tipAmount: '-10',
+      transactionCost: { venueChargeAmount: '-3', venueFixedFee: '0' },
+    })
     expect(importeDe('detail.cardFeeReturned')).toBe('+$3.00')
     expect(importeDe('detail.fromYourBank')).toBe('−$107.00')
     expect(screen.queryByText('detail.cardFee')).not.toBeInTheDocument()
   })
 
+  it('con la comisión ya calculada se dice, aunque sea $0 o se lleve todo el cobro', async () => {
+    await abrir({ transactionCost: { venueChargeAmount: '0.003', venueFixedFee: '0' } })
+    expect(importeDe('detail.cardFee')).toBe('$0.00')
+    expect(importeDe('detail.toYourBank')).toBe('$110.00')
+    cleanup()
+    await abrir({ amount: '4.12', tipAmount: '0', transactionCost: { venueChargeAmount: '0.1236', venueFixedFee: '4' } })
+    expect(importeDe('detail.cardFee')).toBe('−$4.12')
+    expect(importeDe('detail.toYourBank')).toBe('$0.00')
+  })
+
   it.each([
+    // «Emitir reembolso» del panel y del POS sólo se anota: el banco no movió nada, aunque el SERVIDOR le calcule su comisión.
+    [
+      'reembolso que sólo se anotó',
+      {
+        type: 'REFUND',
+        processor: 'dashboard',
+        amount: '-50',
+        tipAmount: '0',
+        transactionCost: { venueChargeAmount: '-1.5', venueFixedFee: '0' },
+      },
+    ],
+    ['cobro en línea al que se le calculó un costo', { ecommerceMerchantId: 'em1' }],
+    ['transferencia con comercio y costo', { method: 'BANK_TRANSFER', fundsFlow: null }],
     ['efectivo', { method: 'CASH', fundsFlow: 'CASH_DRAWER', merchantAccountId: null, transactionCost: null }],
     [
       'reembolso en efectivo de un cobro con tarjeta',

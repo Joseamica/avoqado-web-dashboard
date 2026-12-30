@@ -30,7 +30,7 @@ import { DateTime } from 'luxon'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
-import { aBancos } from './aBancos'
+import { aBancos, diceSuComision } from './aBancos'
 import { AddCustomerSheet, Customer, CustomerFormSheet } from './CustomerSheets'
 import { casoDelReembolso } from './casoDelReembolso'
 import { IssueRefundSheet } from './IssueRefundSheet'
@@ -233,10 +233,8 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
   const total = amount + tip
   // Redondeo de efectivo (27-nov): fuera de la venta. Se enseña aparte con el efectivo que entró; el reembolso sigue sobre `total`.
   const redondeo = payment.type === 'REFUND' ? 0 : redondeoDe(payment.cashRoundingAmount)
-  // hz:15ec4b14:D24: la comisión de la tarjeta y lo que llega al banco, con la regla de «A Bancos» (la misma de «Comisiones» en Reportes).
-  // Sólo con el costo del cobro ya calculado: sin él no se dice $0, y en línea `feeAmount` no trae lo que cobra Stripe o Mercado Pago.
-  const alBanco = payment.transactionCost ? aBancos(payment) : 0
-  const comision = alBanco === 0 ? 0 : aCentavos(total - alBanco)
+  const alBanco = aBancos(payment)
+  const esReembolso = payment.type === 'REFUND'
   const methodLabel = formatMethod(payment.method, t, payment.tenderSystemKind)
   const createdAt = DateTime.fromISO(payment.createdAt, { zone: 'utc' }).setZone(venueTimezone)
   const dateShort = fechaEnSuIdioma(createdAt, i18n?.language, "d 'de' LLL. yyyy HH:mm", 'LLL d, yyyy HH:mm')
@@ -702,15 +700,15 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
                   </div>
                 </>
               )}
-              {comision !== 0 && (
+              {diceSuComision(payment) && (
                 <>
                   <div className="flex items-center justify-between text-muted-foreground">
-                    <span>{t(comision > 0 ? 'detail.cardFee' : 'detail.cardFeeReturned')}</span>
-                    <span>{conSigno(-comision)}</span>
+                    <span>{t(esReembolso ? 'detail.cardFeeReturned' : 'detail.cardFee')}</span>
+                    <span>{conSigno(aCentavos(alBanco - total))}</span>
                   </div>
                   <div className="flex items-center justify-between font-medium text-foreground">
-                    <span>{t(alBanco > 0 ? 'detail.toYourBank' : 'detail.fromYourBank')}</span>
-                    <span>{alBanco > 0 ? Currency(alBanco) : conSigno(alBanco)}</span>
+                    <span>{t(esReembolso ? 'detail.fromYourBank' : 'detail.toYourBank')}</span>
+                    <span>{esReembolso ? conSigno(alBanco) : Currency(alBanco)}</span>
                   </div>
                 </>
               )}
