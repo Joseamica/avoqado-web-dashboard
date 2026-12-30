@@ -14,3 +14,9 @@ export function redondeoDe(valor: unknown): number {
 export function conSigno(pesos: number): string {
   return `${pesos > 0 ? '+' : pesos < 0 ? '−' : ''}${Currency(Math.abs(pesos))}`
 }
+
+/** Una comisión como lo que le hace al dinero: cobrada resta («−$3.00»), devuelta suma («+$3.00») y sin comisión «—» (hz:1764cda1:D2). */
+export function comisionConSigno(comision: number): string {
+  const pesos = redondeoDe(comision)
+  return pesos === 0 ? '—' : conSigno(-pesos)
+}

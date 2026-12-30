@@ -11,6 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { DateRangePicker } from '@/components/date-range-picker'
 import { LeyendaDelCorte } from '@/components/LeyendaDelCorte'
 import { HORA_DE_CORTE, rangoParaArchivo } from '@/lib/diasDeNegocio'
+import { comisionConSigno, conSigno } from '@/lib/redondeoDeEfectivo'
 import { cn } from '@/lib/utils'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { Currency } from '@/utils/currency'
@@ -312,12 +313,12 @@ export default function PaymentMethods() {
                         </td>
                         <td className="px-4 py-3 text-right hidden md:table-cell">
                           <span className="text-sm font-mono text-muted-foreground">
-                            {method.refunds > 0 ? `-${Currency(method.refunds)}` : '—'}
+                            {method.refunds > 0 ? conSigno(-method.refunds) : '—'}
                           </span>
                         </td>
                         <td className="px-4 py-3 text-right hidden md:table-cell">
                           <span className="text-sm font-mono text-muted-foreground">
-                            {method.platformFees > 0 ? `-${Currency(method.platformFees)}` : '—'}
+                            {comisionConSigno(method.platformFees)}
                           </span>
                         </td>
                         <td className="px-4 py-3 hidden lg:table-cell">
@@ -353,7 +354,7 @@ export default function PaymentMethods() {
                             </td>
                             <td className="px-4 py-2.5 text-right hidden md:table-cell">
                               <span className="text-sm font-mono text-muted-foreground">
-                                {sub.platformFees > 0 ? `-${Currency(sub.platformFees)}` : '—'}
+                                {comisionConSigno(sub.platformFees)}
                               </span>
                             </td>
                             <td className="px-4 py-2.5 hidden lg:table-cell">
@@ -383,12 +384,12 @@ export default function PaymentMethods() {
                   </td>
                   <td className="px-4 py-3 text-right hidden md:table-cell">
                     <span className="text-sm font-mono">
-                      {apiResponse.totals.refunds > 0 ? `-${Currency(apiResponse.totals.refunds)}` : '—'}
+                      {apiResponse.totals.refunds > 0 ? conSigno(-apiResponse.totals.refunds) : '—'}
                     </span>
                   </td>
                   <td className="px-4 py-3 text-right hidden md:table-cell">
                     <span className="text-sm font-mono">
-                      {apiResponse.totals.platformFees > 0 ? `-${Currency(apiResponse.totals.platformFees)}` : '—'}
+                      {comisionConSigno(apiResponse.totals.platformFees)}
                     </span>
                   </td>
                   <td className="px-4 py-3 hidden lg:table-cell" />

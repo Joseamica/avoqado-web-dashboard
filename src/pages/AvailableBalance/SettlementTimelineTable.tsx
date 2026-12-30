@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useVenueDateTime } from '@/utils/datetime'
+import { comisionConSigno, redondeoDe } from '@/lib/redondeoDeEfectivo'
 import { cn } from '@/lib/utils'
 import type { TimelineEntry } from '@/services/availableBalance.service'
 
@@ -179,7 +180,7 @@ export function SettlementTimelineTable({ data, formatCurrency, cardTypeLabel }:
                       <span className="text-sm">{cardTypeLabel(e.cardType)}</span>
                       <span className="text-right text-sm tabular-nums text-muted-foreground">{e.transactionCount}</span>
                       <span className="text-right text-sm tabular-nums text-muted-foreground">
-                        {e.fees > 0 ? `−${formatCurrency(e.fees)}` : '—'}
+                        {comisionConSigno(e.fees)}
                       </span>
                       <span className={cn('text-right text-sm font-semibold tabular-nums', e.netAmount < 0 && 'text-destructive')}>
                         {formatCurrency(e.netAmount)}
@@ -197,7 +198,7 @@ export function SettlementTimelineTable({ data, formatCurrency, cardTypeLabel }:
                       <div className="mt-0.5 flex items-baseline justify-between gap-3 text-xs text-muted-foreground">
                         <span className="tabular-nums">
                           {t('timeline.txns', { count: e.transactionCount })}
-                          {e.fees > 0 && <> · −{formatCurrency(e.fees)}</>}
+                          {redondeoDe(e.fees) !== 0 && <> · {comisionConSigno(e.fees)}</>}
                         </span>
                         <span className="tabular-nums">{liq}</span>
                       </div>
