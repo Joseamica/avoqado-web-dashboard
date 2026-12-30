@@ -22,6 +22,8 @@ export interface TimeEntryBreak {
   updatedAt: string
   /** Lo corrigió el gerente. En cero minutos = lo quitó. */
   corregidoAt?: string | null
+  /** Lo inició y nunca marcó su regreso: está en cero minutos y no se descontó. `undefined` con un servidor viejo. */
+  sinRegreso?: boolean
 }
 
 export interface TimeEntry {

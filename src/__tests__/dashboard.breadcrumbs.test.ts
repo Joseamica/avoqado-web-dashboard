@@ -55,7 +55,6 @@ const DEUDA_CONOCIDA = new Set([
   'local',
   'google',
   'area-tickets',
-    'available-balance',
   'beneficiarios',
   'chat',
   'dispersiones',
