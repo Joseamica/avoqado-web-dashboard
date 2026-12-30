@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
-import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { Actualizando, AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { AccountingErrorState } from '@/components/accounting/AccountingErrorState'
 import { mensajeDelMes } from '@/components/accounting/errorDelReporte'
 import { AvisoIvaPorTasa, IvaPorTasa } from '@/components/accounting/IvaPorTasa'
@@ -18,8 +18,9 @@ import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { useIvaCashflow } from '@/hooks/useIvaCashflow'
 import { useDiot } from '@/hooks/useExpenses'
-import type { IvaCashflowResponse } from '@/services/fiscal/ivaFlujo.service'
-import type { DiotResponse } from '@/services/fiscal/expense.service'
+import { useLecturasViejas } from '@/lib/lecturaVieja'
+import { ivaCashflowKeys, type IvaCashflowResponse } from '@/services/fiscal/ivaFlujo.service'
+import { expenseKeys, type DiotResponse, type DiotRow } from '@/services/fiscal/expense.service'
 import { mesFiscal } from '@/lib/diasDeNegocio'
 import { Currency } from '@/utils/currency'
 
@@ -42,7 +43,27 @@ const SAMPLE_DIOT: DiotResponse = {
   cuadraConIvaFlujo: true,
 }
 
-/** Una fila monto. `pending` muestra el placeholder honesto (— sin datos, Fase 2). */
+/** «$1,000.00 al 8 % · $500.00 al 0 %»: cuánto se compró a cada tasa, sin IVA. Sólo las que tienen algo. */
+function CompradoPorTasa({ de }: { de: Pick<DiotRow, 'base16Cents' | 'base8Cents' | 'base0Cents' | 'exentoCents'> }) {
+  const { t } = useTranslation('reports')
+  const partes = [
+    ['16', de.base16Cents],
+    ['8', de.base8Cents],
+    ['0', de.base0Cents],
+    ['exento', de.exentoCents],
+  ] as const
+  return (
+    <div className="text-[10px] tabular-nums text-muted-foreground">
+      {partes
+        .filter(([, cents]) => cents)
+        // Con espacios que no se parten: «$50.00 al 0 %» no queda en dos renglones.
+        .map(([tasa, cents]) => t(`cashBasisVat.diotCompra.${tasa}`, { importe: Currency(cents, true) }).replace(/ /g, '\u00a0'))
+        .join(' · ')}
+    </div>
+  )
+}
+
+/** Una fila monto. `pending` muestra el placeholder honesto (— sin datos). */
 function Row({ label, cents, hint, strong, pending, badge }: { label: string; cents?: number | null; hint?: string; strong?: boolean; pending?: boolean; badge?: string }) {
   return (
     <div className="flex items-start justify-between gap-3 py-1">
@@ -68,6 +89,9 @@ function CashBasisVatInner() {
 
   const query = useIvaCashflow(period, { enabled: hasAccess })
   const diotQuery = useDiot(period, { enabled: hasAccess })
+  // Tras guardar un gasto o una retención, lo que se ve es de antes hasta que llega lo nuevo: se dice.
+  const ivaVieja = useLecturasViejas(ivaCashflowKeys.all)
+  const diotVieja = useLecturasViejas(expenseKeys.all)
   const data = hasAccess ? query.data : SAMPLE
   const diot = hasAccess ? diotQuery.data : SAMPLE_DIOT
   const needsFiscalSetup = hasAccess && query.data?.needsFiscalSetup
@@ -90,6 +114,7 @@ function CashBasisVatInner() {
         </div>
       </header>
 
+      <Actualizando query={ivaVieja.vieja ? ivaVieja : diotVieja} />
       {query.data !== undefined && <AvisoDeCarga query={query} hayDatos />}
       {query.data === undefined && hasAccess && !falloDeCarga(query) ? (
         <Skeleton className="h-80 rounded-2xl" />
@@ -163,7 +188,13 @@ function CashBasisVatInner() {
                 {(data?.ivaRetenidoTercerosCents ?? 0) > 0 && (
                   <Row label={t('cashBasisVat.ivaRetenidoTerceros')} cents={data?.ivaRetenidoTercerosCents} hint={t('cashBasisVat.ivaRetenidoTercerosHint')} />
                 )}
-                <Row label={t('cashBasisVat.retenciones')} pending badge={t('cashBasisVat.fase2')} hint={t('cashBasisVat.retencionesHint')} />
+                <Row
+                  label={t('cashBasisVat.retenciones')}
+                  cents={data?.retencionesCents}
+                  pending={data?.retencionesCents == null}
+                  badge={data?.retencionesCents == null ? t('cashBasisVat.sinCapturar') : undefined}
+                  hint={t('cashBasisVat.retencionesHint')}
+                />
 
                 <Row label={t('cashBasisVat.ivaAPagar')} cents={data?.ivaAPagarPreliminarCents} strong hint={t('cashBasisVat.ivaAPagarHint')} />
                 {(data?.saldoAFavorDelPeriodoCents ?? 0) > 0 && (
@@ -216,6 +247,7 @@ function CashBasisVatInner() {
                               <td className="py-1 pr-1 sm:pr-2">
                                 <div className="text-foreground">{r.proveedorNombre}</div>
                                 <div className="font-mono text-[10px] text-muted-foreground">{r.proveedorRfc}</div>
+                                <CompradoPorTasa de={r} />
                               </td>
                               <td className="py-1 px-1 sm:px-2 text-center text-muted-foreground">{r.tipoTerceroCodigo}</td>
                               <td className="py-1 pl-1 sm:pl-2 text-right tabular-nums text-foreground">{Currency(r.ivaAcreditableCents, true)}</td>
@@ -227,7 +259,16 @@ function CashBasisVatInner() {
                         </tbody>
                       </table>
                     </div>
-                    <div className="flex items-center justify-between border-t border-input pt-2 text-sm">
+                    <div className="flex items-center justify-between gap-3 border-t border-input pt-2 text-xs">
+                      <span className="text-muted-foreground">{t('cashBasisVat.diotComprado')}</span>
+                      <div className="text-right"><CompradoPorTasa de={diot.totals} /></div>
+                    </div>
+                    {!!diot.totals.comprobantesSinTasa && (
+                      <p className="text-[11px] text-amber-600 dark:text-amber-400">
+                        {t('cashBasisVat.diotSinTasa', { count: diot.totals.comprobantesSinTasa })}
+                      </p>
+                    )}
+                    <div className="flex items-center justify-between text-sm">
                       <span className="font-medium text-foreground">{t('cashBasisVat.diotTotal')}</span>
                       <span className="font-semibold tabular-nums text-foreground">{Currency(diot.totals.ivaAcreditableCents, true)}</span>
                     </div>
@@ -270,7 +311,7 @@ function CashBasisVatInner() {
 
 /**
  * IVA en flujo de efectivo · DIOT — resumen HONESTO del IVA trasladado cobrado del contribuyente.
- * Gated PREMIUM (FeatureGate CFDI). Lado ventas computable hoy; acreditable/DIOT = Fase 2 (placeholders, no 0).
+ * Gated PREMIUM (FeatureGate CFDI). Lo que nadie ha capturado sale como «—», nunca como $0.00.
  */
 export default function CashBasisVat() {
   return (
