@@ -123,6 +123,8 @@ export function useAccess(): UseAccessReturn {
     queryFn: async () => sinEnsenarlosAMedias(queryClient, venueId!, await accessService.getAccess(venueId!)),
     enabled: !!venueId,
     staleTime: 5 * 60 * 1000, // 5 minutes - permissions don't change often
+    // Sin costos ninguna respuesta avisa cuando se los dan: se pregunta para ofrecerle recargar (hz:e255fb63:D1, Codex panel r4 #2).
+    refetchInterval: q => (q.state.data?.costosOcultos ? 5 * 60 * 1000 : false),
     gcTime: 30 * 60 * 1000, // 30 minutes cache
     retry: 1, // Only retry once on failure
   })

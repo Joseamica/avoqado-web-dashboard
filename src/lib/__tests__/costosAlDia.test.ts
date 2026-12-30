@@ -92,6 +92,27 @@ describe('al darlo, se enseñan al recargar', () => {
     expect(sinEnsenarlosAMedias(qc, 'v1', NO_VE)).toBe(NO_VE)
   })
 
+  it('🔴 al recargar, lo tapado llega ANTES que el permiso: no se enseñan sobre eso, y a los 5 s se vuelve a preguntar (panel r4 #1)', async () => {
+    vi.useFakeTimers()
+    const releer = vi.spyOn(qc, 'invalidateQueries')
+    responde = { status: 200, data: [{ total: null }], headers: { 'x-costos-ocultos': '1' } }
+    await api.get(LA_ORDEN)
+    await api.get(LA_ORDEN)
+    expect(sinEnsenarlosAMedias(qc, 'v2', VE)).toBe(VE)
+    expect(sinEnsenarlosAMedias(qc, 'v1', VE)).toEqual(AL_RECARGAR)
+    await vi.advanceTimersByTimeAsync(6_000)
+    expect(releer).toHaveBeenCalledTimes(1)
+    vi.useRealTimers()
+    expect(sinEnsenarlosAMedias(qc, 'v1', VE)).toBe(VE) // y no se queda recordado
+  })
+
+  it('🔴 se los quitan otra vez con el aviso a la vista: deja de ofrecerse (panel r4 #3)', async () => {
+    qc.setQueryData(accessQueryKey('v1'), AL_RECARGAR)
+    responde = { status: 200, data: [], headers: { 'x-costos-ocultos': '1' } }
+    await api.get(LA_ORDEN)
+    expect(permiso()).toEqual({ role: 'MANAGER', costosOcultos: true })
+  })
+
   it('al abrir el panel, o sin cambio, el permiso queda como llegó', () => {
     expect(sinEnsenarlosAMedias(qc, 'v1', VE)).toBe(VE)
     qc.setQueryData(accessQueryKey('v2'), NO_VE)

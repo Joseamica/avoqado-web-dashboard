@@ -55,6 +55,16 @@ it('🔴 se los dan: ofrece recargar, los costos siguen sin pintarse y lo teclea
   await waitFor(() => expect(screen.queryByText('costsGranted.title')).toBeNull())
 })
 
+it('🔴 sin tocar nada, se entera solo a los 5 minutos (Codex panel r4 #2)', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  abrir()
+  expect(await screen.findByText('no se ven')).toBeVisible()
+  h.ocultos = undefined
+  await act(() => vi.advanceTimersByTimeAsync(5 * 60_000 + 100))
+  expect(await screen.findByText('costsGranted.title')).toBeVisible()
+  vi.useRealTimers()
+})
+
 it('a quien ya los veía al abrir no le dice nada', async () => {
   h.ocultos = undefined
   const releer = abrir()

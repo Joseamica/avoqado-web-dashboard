@@ -12,6 +12,8 @@ import type { UserAccess } from '@/services/access.service'
  *    dejó tres huecos en una ronda (Codex panel r3 #1 a #3).
  */
 const REVISAR_EN = 5_000
+/** Sucursales con algo que ya llegó tapado antes que el permiso: al recargar se piden a la vez y puede ganar cualquiera (Codex panel r4 #1). */
+const tapadasSinPermiso = new Set<string>()
 
 export function vigilarCostos(qc: QueryClient) {
   const ocultar = (url?: string) => {
@@ -19,9 +21,15 @@ export function vigilarCostos(qc: QueryClient) {
     if (!venueId) return
     const queryKey = accessQueryKey(venueId)
     const access = qc.getQueryData<UserAccess>(queryKey)
-    if (!access || access.costosOcultos) return
-    // Conserva su hora: los demás permisos se vuelven a leer cuando les toca.
-    qc.setQueryData(queryKey, { ...access, costosOcultos: true }, { updatedAt: qc.getQueryState(queryKey)?.dataUpdatedAt })
+    if (access ? access.costosOcultos && !access.costosAlRecargar : tapadasSinPermiso.has(venueId)) return
+    if (!access) tapadasSinPermiso.add(venueId)
+    // Si ya se le ofrecía recargar, se los quitaron otra vez: el aviso se va (r4 #3). Conserva su hora: los demás permisos se vuelven a leer cuando les toca.
+    else
+      qc.setQueryData(
+        queryKey,
+        { ...access, costosOcultos: true, costosAlRecargar: undefined },
+        { updatedAt: qc.getQueryState(queryKey)?.dataUpdatedAt },
+      )
     // El SERVIDOR también los tapa si por un momento no pudo leer el permiso: se le pregunta cuál es el de verdad.
     setTimeout(() => void qc.invalidateQueries({ queryKey, exact: true }), REVISAR_EN)
   }
@@ -42,7 +50,7 @@ export function vigilarCostos(qc: QueryClient) {
  * El permiso recién leído. Si aquí estaban ocultos y ya los puede ver, siguen ocultos hasta que recargue: lo abierto trae los costos vacíos, a
  * veces copiado dentro de una ventana, y se pintaría «$0.00». Lo ofrece `AvisoDeCostos`.
  */
-export const sinEnsenarlosAMedias = (qc: QueryClient, venueId: string, leido: UserAccess): UserAccess =>
-  !leido.costosOcultos && qc.getQueryData<UserAccess>(accessQueryKey(venueId))?.costosOcultos
-    ? { ...leido, costosOcultos: true, costosAlRecargar: true }
-    : leido
+export function sinEnsenarlosAMedias(qc: QueryClient, venueId: string, leido: UserAccess): UserAccess {
+  const yaLlegoTapado = tapadasSinPermiso.delete(venueId) || qc.getQueryData<UserAccess>(accessQueryKey(venueId))?.costosOcultos
+  return yaLlegoTapado && !leido.costosOcultos ? { ...leido, costosOcultos: true, costosAlRecargar: true } : leido
+}
