@@ -361,7 +361,7 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
     },
   })
 
-  const canSave = name.trim().length > 0 && sinCasillasSinUso(selectedPermissions).length > 0
+  const canSave = name.trim().length > 0 && sinCasillasSinUso(selectedPermissions).length > 0 && !contandoAparatos
 
   const handleSave = () => {
     if (!canSave) return
@@ -407,7 +407,7 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
             </>
           )}
           {step === 'customize' && (
-            <Button onClick={handleSave} disabled={!canSave || isSaving || sinMapa || contandoAparatos} size="sm" className="gap-1.5">
+            <Button onClick={handleSave} disabled={!canSave || isSaving || sinMapa} size="sm" className="gap-1.5">
               <Save className="h-4 w-4" />
               {isSaving
                 ? t('rolePermissions.permissionSets.saving', 'Saving...')

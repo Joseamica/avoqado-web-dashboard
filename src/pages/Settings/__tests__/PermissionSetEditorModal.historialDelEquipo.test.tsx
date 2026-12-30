@@ -179,4 +179,22 @@ describe('Conjuntos de permisos — aparatos que siguen enseñando el contacto',
     await abrir()
     await waitFor(() => expect(guardarBoton()).toBeEnabled(), ESPERA)
   })
+  it('🔴 al crear, el «Guardar» del primer paso también espera', async () => {
+    let contesta: (v: unknown) => void = () => {}
+    h.puestos.mockReturnValue(new Promise(r => (contesta = r)))
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    render(
+      <QueryClientProvider client={qc}>
+        <PermissionSetEditorModal open onClose={() => {}} permissionSet={null} venueId="v-1" />
+      </QueryClientProvider>,
+    )
+    await userEvent.type((await screen.findAllByRole('textbox', {}, ESPERA))[0], 'Barra')
+    const boton = () => screen.getByRole('button', { name: 'Guardar' })
+    expect(boton()).toBeDisabled()
+    contesta({ success: true, data: [], aparatosQueEnsenanElContacto: 3 })
+    await waitFor(() => expect(boton()).toBeEnabled(), ESPERA)
+    await userEvent.click(boton())
+    await waitFor(() => expect(h.toast).toHaveBeenCalled(), ESPERA)
+    expect(h.toast.mock.calls[0][0].description).toContain('se siguen viendo en 3 aparatos')
+  })
 })
