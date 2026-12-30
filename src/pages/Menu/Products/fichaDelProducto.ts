@@ -29,10 +29,8 @@ export interface FichaDelProducto {
   inventario: { trackInventory: boolean; inventoryMethod: 'QUANTITY' | 'RECIPE' | null }
   unit: string
   costPerUnit: string
-  // Sólo se ven: la ficha no los guarda.
+  // Sólo se ve: la ficha no la guarda.
   imageUrl: string
-  currentStock: string
-  reorderPoint: string
 }
 type Campo = keyof FichaDelProducto
 
@@ -57,10 +55,8 @@ export const FICHA_VACIA: FichaDelProducto = {
   unit: '',
   costPerUnit: '',
   imageUrl: '',
-  currentStock: '',
-  reorderPoint: '10',
 }
-const SOLO_SE_VEN: Campo[] = ['imageUrl', 'currentStock', 'reorderPoint']
+const SOLO_SE_VEN: Campo[] = ['imageUrl']
 
 /** Lo que contesta el SERVIDOR, con la forma del formulario. */
 export const fichaDe = (data: any): FichaDelProducto => ({
@@ -87,8 +83,6 @@ export const fichaDe = (data: any): FichaDelProducto => ({
   unit: data.unit || '',
   costPerUnit: data.cost?.toString() || '',
   imageUrl: data.imageUrl || '',
-  currentStock: data.inventory?.currentStock?.toString() || '',
-  reorderPoint: data.inventory?.minimumStock?.toString() || '10',
 })
 
 /** Vacío o en cero = sin costo. Un negativo viaja y lo rechaza el SERVIDOR: aquí borraría el que tenía sin decirlo. */

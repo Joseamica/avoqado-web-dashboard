@@ -7,7 +7,9 @@ import {
   IVA_QUERY_KEY,
   type BloqueoIva,
 } from '@/services/menu.service'
-import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { Actualizando, AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { PermissionGate } from '@/components/PermissionGate'
+import { existencia } from '@/lib/existencia'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { recipesApi } from '@/services/inventory.service'
 import AlertDialogWrapper from '@/components/alert-dialog'
@@ -45,6 +47,9 @@ import {
   getTypeValidationRules,
   transformSkuToUppercase,
 } from '@/lib/validators/product'
+import { useConVieja } from '@/lib/lecturaVieja'
+import { leerConPlazoTotal } from '@/lib/reintentoSinPermiso'
+import type { Product } from '@/types'
 import { isCanonicalProductType, isLegacyProductType, PRODUCT_TYPES_EN_LA_FICHA, productTypeLabel } from '@/lib/product-types'
 import { AvisoAparatosIva } from '@/pages/Menu/Products/components/AvisoAparatosIva'
 import {
@@ -57,6 +62,7 @@ import {
 import { VariantNotice } from '@/features/product-variants/components/VariantNotice'
 import { sinCamposDelPadre } from '@/features/product-variants/families'
 import { cambiosDeLaFicha, costoDe, FICHA_VACIA, fichaDe, mezclarLectura, porCantidad, type FichaDelProducto } from './fichaDelProducto'
+import { AjustarExistencias } from './components/AjustarExistencias'
 import { MarcaDelProductoField } from './components/MarcaDelProductoField'
 import { ListaDeTextosField } from './components/ListaDeTextosField'
 import { marcasKey } from './marcaDelProducto'
@@ -110,6 +116,8 @@ function Ficha() {
   // State to handle broken images
   const [imageError, setImageError] = useState(false)
   const [wizardOpen, setWizardOpen] = useState(false)
+  // El producto como estaba al abrir «Ajustar Stock»: si otra lectura moviera la cuenta, un reconteo sumaría dos veces.
+  const [ajustando, setAjustando] = useState<Product | null>(null)
 
   // Lo último que el SERVIDOR enseñó o confirmó. Contra esto se decide qué cambió esta persona (hz:2cf27d4c:D3).
   const [base, setBase] = useState(FICHA_VACIA)
@@ -123,11 +131,15 @@ function Ficha() {
   const invalidarCatalogo = useInvalidarCatalogo()
 
   // Traemos la información del producto
-  const productQuery = useQuery({
-    queryKey: ['product', venueId, productId],
-    queryFn: () => getProduct(venueId!, productId!),
-    enabled: !!venueId && !!productId,
-  })
+  const productQuery = useConVieja(
+    useQuery({
+      queryKey: ['product', venueId, productId],
+      queryFn: leerConPlazoTotal(c => getProduct(venueId!, productId!, c)),
+      retry: false, // los reintentos y el tope de 30 s son de `leerConPlazoTotal`
+      enabled: !!venueId && !!productId,
+    }),
+    ['product', venueId, productId],
+  )
   const { data, isLoading, dataUpdatedAt } = productQuery
   // Una variante (talla/color): nombre, descripción, categoría, tipo, foto, IVA y extras son del padre — se ven, no se editan ni se mandan.
   const esVariante = !!data?.productGroupId
@@ -405,6 +417,13 @@ function Ficha() {
 
   // Get current tab from URL or default to "details"
   const currentTab = location.hash.replace('#', '') || 'details'
+
+  const avisoDeRelectura = (
+    <>
+      <Actualizando query={productQuery} />
+      <AvisoDeCarga query={productQuery} hayDatos deUnRegistro />
+    </>
+  )
 
   return (
     <div className="flex flex-col min-h-screen bg-background">
@@ -1123,78 +1142,67 @@ function Ficha() {
 
                       <FormField
                         control={form.control}
-                        name="currentStock"
+                        name="costPerUnit"
                         render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>{t('products.detail.inventory.currentStock')}</FormLabel>
+                          <FormItem className="max-w-96">
+                            <FormLabel>
+                              {t(
+                                form.watch('soldByWeight')
+                                  ? 'products.detail.inventory.costPerKg'
+                                  : 'products.detail.inventory.costPerUnit',
+                              )}
+                            </FormLabel>
                             <FormControl>
                               <Input
                                 type="number"
                                 step="0.01"
-                                placeholder={t('products.detail.inventory.currentStockPlaceholder')}
-                                className="max-w-96"
+                                placeholder={t('products.detail.inventory.costPerUnitPlaceholder')}
                                 {...field}
                               />
                             </FormControl>
-                            <FormDescription>{t('products.detail.inventory.currentStockHelp')}</FormDescription>
+                            <FormDescription className="text-xs">
+                              {t(
+                                form.watch('soldByWeight')
+                                  ? 'products.detail.inventory.costPerKgHelp'
+                                  : 'products.detail.inventory.costPerUnitHelp',
+                              )}
+                            </FormDescription>
                             <FormMessage />
                           </FormItem>
                         )}
                       />
 
-                      <div className="grid grid-cols-2 gap-4 max-w-96">
-                        <FormField
-                          control={form.control}
-                          name="costPerUnit"
-                          render={({ field }) => (
-                            <FormItem>
-                              <FormLabel>
-                                {t(
-                                  form.watch('soldByWeight')
-                                    ? 'products.detail.inventory.costPerKg'
-                                    : 'products.detail.inventory.costPerUnit',
-                                )}
-                              </FormLabel>
-                              <FormControl>
-                                <Input
-                                  type="number"
-                                  step="0.01"
-                                  placeholder={t('products.detail.inventory.costPerUnitPlaceholder')}
-                                  {...field}
-                                />
-                              </FormControl>
-                              <FormDescription className="text-xs">
-                                {t(
-                                  form.watch('soldByWeight')
-                                    ? 'products.detail.inventory.costPerKgHelp'
-                                    : 'products.detail.inventory.costPerUnitHelp',
-                                )}
-                              </FormDescription>
-                              <FormMessage />
-                            </FormItem>
-                          )}
-                        />
-
-                        <FormField
-                          control={form.control}
-                          name="reorderPoint"
-                          render={({ field }) => (
-                            <FormItem>
-                              <FormLabel>{t('products.detail.inventory.reorderPoint')}</FormLabel>
-                              <FormControl>
-                                <Input
-                                  type="number"
-                                  step="1"
-                                  placeholder={t('products.detail.inventory.reorderPointPlaceholder')}
-                                  {...field}
-                                />
-                              </FormControl>
-                              <FormDescription className="text-xs">{t('products.detail.inventory.reorderPointHelp')}</FormDescription>
-                              <FormMessage />
-                            </FormItem>
-                          )}
-                        />
-                      </div>
+                      {/* Datos, no cajas: «Guardar» no los manda (hz:e8fc64b1:D2). Las existencias cambian con su movimiento, como en la lista. */}
+                      {porCantidad(fichaDe(data)) ? (
+                        <>
+                          <div className="space-y-1">
+                            <p className="text-sm font-medium">{t('products.detail.inventory.currentStock')}</p>
+                            <p className="text-lg font-semibold">{existencia(Number(data.inventory?.currentStock ?? 0))}</p>
+                            {/* Tras un ajuste, este número espera a releerse: con el de antes no se empieza otro, y si no llega se dice. */}
+                            {avisoDeRelectura}
+                            <PermissionGate permission="menu:update">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={productQuery.vieja}
+                                onClick={() => setAjustando(data)}
+                              >
+                                {t('products.actions.adjustStock')}
+                              </Button>
+                            </PermissionGate>
+                          </div>
+                          <div className="space-y-1">
+                            <p className="text-sm font-medium">{t('products.detail.inventory.reorderPoint')}</p>
+                            <p className="text-lg font-semibold">{existencia(Number(data.inventory?.minimumStock ?? 0))}</p>
+                            <p className="text-xs text-muted-foreground">{t('products.detail.inventory.reorderPointHelp')}</p>
+                          </div>
+                        </>
+                      ) : porCantidad(base) ? (
+                        avisoDeRelectura // ya se guardó: falta releerlo
+                      ) : (
+                        <p className="text-sm text-muted-foreground">{t('products.detail.inventory.saveFirst')}</p>
+                      )}
                     </div>
                   )}
 
@@ -1296,6 +1304,8 @@ function Ficha() {
         }}
         onCancelar={() => setPorConfirmarIva(null)}
       />
+
+      <AjustarExistencias open={!!ajustando} onOpenChange={() => setAjustando(null)} product={ajustando} />
 
       {/* Product Wizard Dialog */}
       <ProductWizardDialog
