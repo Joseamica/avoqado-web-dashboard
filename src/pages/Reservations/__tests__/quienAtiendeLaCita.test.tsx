@@ -47,6 +47,7 @@ vi.mock('@/services/reservation.service', () => ({
     getProductStaff: vi.fn(),
     replaceProductStaff: vi.fn(),
     getStaffSchedule: vi.fn(),
+    replaceStaffSchedule: vi.fn(),
   },
 }))
 vi.mock('@/services/team.service', () => {
@@ -786,5 +787,38 @@ describe('Ajustes › Citas', () => {
     rerender(pinta('11:00'))
     expect(domingo()).toBeChecked()
     expect(container).toHaveTextContent('10:00')
+  })
+
+  it('🔴 elegir a otra persona mientras se guarda un horario no le pone el de la primera (hz:99f43982:D4)', async () => {
+    m.permisos.add('teams:update')
+    const semana = createDefaultWeeklySchedule()
+    const horarios: Record<string, unknown> = { 'sv-ana': { weekly: null, exceptions: [] }, 'sv-bea': { weekly: null, exceptions: [] } }
+    api.getStaffSchedule.mockImplementation(async (_v, quien) => horarios[quien] as never)
+    let contesta!: () => void
+    api.replaceStaffSchedule.mockImplementation(async (_v, quien, datos) => {
+      await new Promise<void>(ok => (contesta = ok))
+      return (horarios[quien] = { ...datos, weekly: datos.weekly && semana }) as never
+    })
+    render(<ReservationStaffConfiguration venueId="v1" venueHours={null} />, { wrapper: envolver })
+    await screen.findByText('Horario del profesionista')
+    const elige = (quien: string) => fireEvent.change(screen.getAllByRole('combobox')[1], { target: { value: quien } })
+    const propio = () => screen.findByRole('switch', { name: 'Usar horario semanal propio' })
+    elige('sv-ana')
+    fireEvent.click(await propio())
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar horario' }))
+    await waitFor(() => expect(contesta).toBeDefined())
+    elige('sv-bea')
+    expect(await propio()).toBeEnabled()
+    elige('sv-ana') // lo que cambiara de Ana mientras guarda lo borraba la respuesta
+    expect(await propio()).toBeDisabled()
+    elige('sv-bea')
+    await act(async () => contesta())
+    await waitFor(() => expect(m.toast).toHaveBeenCalled())
+    expect(await propio()).not.toBeChecked()
+    elige('sv-ana')
+    expect(await propio()).toBeChecked()
+    expect(await propio()).toBeEnabled()
+    expect(api.replaceStaffSchedule).toHaveBeenCalledTimes(1)
+    expect(api.replaceStaffSchedule.mock.calls[0][1]).toBe('sv-ana')
   })
 })
