@@ -166,7 +166,7 @@
         "costPerUnitHelp": "Combien vous coûte chaque unité",
         "reorderPoint": "Point de Réapprovisionnement",
         "reorderPointPlaceholder": "10",
-        "reorderPointHelp": "Recevez des alertes lorsque le stock tombe en dessous de ce nombre",
+        "reorderPointHelp": "À ce nombre, le produit est marqué en stock faible dans la liste des produits",
         "unit": "Unité",
         "unitPlaceholder": "unités, kg, L, etc.",
         "unitHelp": "Comment vous mesurez ce produit (unités, kg, litres, etc.)",
