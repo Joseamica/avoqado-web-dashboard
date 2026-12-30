@@ -2,7 +2,7 @@ import { GOOGLE_RETURN_KEY, rutaDeRegresoDeGoogle } from '@/lib/googleSignupInte
 /* eslint-disable react-refresh/only-export-components */
 import React, { createContext, useContext, useState, useEffect, ReactNode, useCallback, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams, useLocation } from 'react-router-dom'
 import * as authService from '@/services/auth.service'
 import * as liveDemoService from '@/services/liveDemo.service'
@@ -45,6 +45,8 @@ interface AuthContextType {
   user: User | null
   activeVenue: Venue | null
   isLoading: boolean
+  /** Ya mandó su contraseña. `isLoading` también es «revisando si ya había sesión»: con ése, el formulario salía apagado sin que nadie lo tocara. */
+  isSigningIn: boolean
   login: (data: LoginData) => void
   finishSignIn: (data?: { pendingInvitations?: authService.PendingInvitation[]; businessCreated?: boolean }) => Promise<boolean>
   signup: (data: SignupData) => Promise<void>
@@ -70,6 +72,8 @@ interface AuthContextType {
 export function selectAuthenticatedUser(statusData: authService.AuthStatusResponse | undefined): User | null {
   return statusData?.authenticated === true && statusData.user ? statusData.user : null
 }
+
+const ENTRAR = ['entrar']
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
@@ -341,12 +345,14 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     return 'home'
   }, [])
 
+  const entrando = useIsMutating({ mutationKey: ENTRAR }) > 0
   /** La entrada con contraseña encontró una invitación pendiente y ya navega hacia ella. */
   const vaASuInvitacion = useRef(false)
 
   // Efecto para sincronizar el venue activo y manejar redirecciones
   useEffect(() => {
-    if (isStatusLoading || !isAuthenticated || !user) return
+    // Mientras entra con su contraseña, la sesión que hubiera quedado abierta no la lleva a ningún lado: puede ser de otra persona.
+    if (isStatusLoading || entrando || !isAuthenticated || !user) return
     if (location.pathname === '/support/whatsapp' || (location.pathname === '/auth/google/callback' && sessionStorage.getItem('avoqado_support_google_intent') === '1')) return
     // La invitación decide sola qué enseña con cada sesión: nadie sale de ella al alta, a /venues/new ni a su panel (hz:99e19f75:D5).
     if (location.pathname.startsWith('/invite/')) {
@@ -491,6 +497,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     user,
     isAuthenticated,
     isStatusLoading,
+    entrando,
     location.pathname,
     location.search,
     navigate,
@@ -649,11 +656,16 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }
 
   const loginMutation = useMutation({
-    mutationFn: (credentials: LoginData) =>
-      authService.login({
+    mutationKey: ENTRAR,
+    mutationFn: async (credentials: LoginData) => {
+      // Primero termina la revisión de la sesión de antes: su respuesta puede traer «borra la sesión» y, si llegara después, sacaría a quien
+      // acaba de entrar (hz:18da2479:D2).
+      await queryClient.getQueryCache().find({ queryKey: ['status'], exact: true })?.promise?.catch(() => {})
+      return authService.login({
         ...credentials,
         ...(new URLSearchParams(location.search).get('returnTo') === '/support/whatsapp' ? { purpose: 'support-whatsapp' as const } : {}),
-      }),
+      })
+    },
     onSuccess: async data => {
       await finishSignIn(data)
     },
@@ -1199,6 +1211,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     activeVenue,
     isLoading:
       isStatusLoading || isLiveDemoInitializing || loginMutation.isPending || signupMutation.isPending || switchVenueMutation.isPending,
+    isSigningIn: loginMutation.isPending,
     login: loginMutation.mutate,
     finishSignIn,
     signup: async (data: SignupData) => {

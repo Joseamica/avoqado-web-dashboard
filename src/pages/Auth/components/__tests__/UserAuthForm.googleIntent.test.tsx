@@ -8,8 +8,9 @@ import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, expect, it, vi } from 'vitest'
 
 const loginWithGoogle = vi.fn()
+const auth = vi.hoisted(() => ({ isLoading: false, isSigningIn: false }))
 vi.mock('@/context/AuthContext', () => ({
-  useAuth: () => ({ login: vi.fn(), loginWithGoogle, isLoading: false, loginError: null, clearLoginError: vi.fn() }),
+  useAuth: () => ({ login: vi.fn(), loginWithGoogle, ...auth, loginError: null, clearLoginError: vi.fn() }),
 }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k, i18n: { language: 'es' } }) }))
 
@@ -17,6 +18,7 @@ import { UserAuthForm } from '../UserAuthForm'
 import { GOOGLE_SIGNUP_INTENT_KEY, guardarIntentoDeAltaGoogle } from '@/lib/googleSignupIntent'
 
 beforeEach(() => {
+  Object.assign(auth, { isLoading: false, isSigningIn: false })
   sessionStorage.clear()
   loginWithGoogle.mockReset().mockResolvedValue(undefined)
 })
@@ -58,4 +60,21 @@ it('D11: «Regístrate» conserva la oferta y las UTMs con que llegó al login',
     </MemoryRouter>,
   )
   expect(screen.getByRole('link', { name: 'login.signUp' })).toHaveAttribute('href', '/signup?oferta=pos-22&utm_source=meta')
+})
+
+it('mientras se revisa si ya había sesión se puede escribir; «Iniciando sesión…» sólo sale al entrar (hz:18da2479:D2)', () => {
+  const pintar = () => (
+    <MemoryRouter>
+      <UserAuthForm />
+    </MemoryRouter>
+  )
+  auth.isLoading = true
+  const { rerender, container } = render(pintar())
+  expect(container.querySelectorAll(':disabled')).toHaveLength(0)
+  expect(screen.getByRole('button', { name: 'login.signInButton' })).toBeEnabled()
+
+  auth.isSigningIn = true
+  rerender(pintar())
+  expect(screen.getByRole('button', { name: 'login.signingIn' })).toBeDisabled()
+  expect(container.querySelector('#email')).toBeDisabled()
 })

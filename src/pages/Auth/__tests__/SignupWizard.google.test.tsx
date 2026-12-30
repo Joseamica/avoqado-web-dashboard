@@ -22,7 +22,8 @@ vi.mock('@/services/auth.service', async importOriginal => ({
 const loginWithGoogle = vi.fn()
 const resolveLaunchCampaignCode = vi.fn()
 
-vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ finishSignIn, loginWithGoogle, isLoading: false }) }))
+const auth = vi.hoisted(() => ({ isLoading: false }))
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ finishSignIn, loginWithGoogle, ...auth }) }))
 vi.mock('react-router-dom', () => ({
   useLocation: () => ({ search: window.location.search, state: window.history.state }),
   useNavigate: () => vi.fn(),
@@ -98,6 +99,14 @@ describe('SignupWizard — alta con Google', () => {
   it('ofrece crear la cuenta con Google', () => {
     render(<SignupWizard />)
     expect(botonGoogle()).toBeInTheDocument()
+  })
+
+  it('mientras se revisa si ya había sesión se puede escribir el correo y pedir el código (hz:18da2479:D2)', () => {
+    auth.isLoading = true
+    const { container } = render(<SignupWizard />)
+    auth.isLoading = false
+    expect(container.querySelector('#email')).not.toHaveAttribute('readonly')
+    expect(container.querySelectorAll(':disabled')).toHaveLength(0)
   })
 
   it('🔴 sin la casilla de consentimiento NO sale a Google', async () => {

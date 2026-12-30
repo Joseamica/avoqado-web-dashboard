@@ -27,7 +27,7 @@ export function UserAuthForm({ className, ...props }: React.ComponentProps<'form
   const storageScope = 'login:' + key
   // NOTE: Redirect logic moved to AuthContext - it handles ALL login redirects synchronously
   // after refetch completes to avoid race conditions with useEffect-based redirects
-  const { login, loginWithGoogle, isLoading, loginError, clearLoginError } = useAuth()
+  const { login, loginWithGoogle, isSigningIn, loginError, clearLoginError } = useAuth()
   const [isGoogleLoading, setIsGoogleLoading] = useState(false)
   const [challenge, setChallenge] = useState(() => restoreEmailCodeChallenge(storageScope))
   const [codeMode, setCodeMode] = useState(!!challenge)
@@ -87,9 +87,9 @@ export function UserAuthForm({ className, ...props }: React.ComponentProps<'form
     defaultValues: challenge ? { email: challenge.email } : demoCredentials,
   })
 
-  const busy = isLoading || isSubmitting || isGoogleLoading
+  const busy = isSigningIn || isSubmitting || isGoogleLoading
   const onSubmit: SubmitHandler<Inputs> = async formData => {
-    if (isLoading || isGoogleLoading) return
+    if (isSigningIn || isGoogleLoading) return
     if (codeMode) {
       const email = formData.email.trim().toLowerCase()
       setCodeError('')
@@ -275,10 +275,10 @@ export function UserAuthForm({ className, ...props }: React.ComponentProps<'form
         )}
         {codeMode && codeError && <p className="text-sm text-destructive" role="alert">{t(codeError)}</p>}
         <Button type="submit" className="h-11 w-full" disabled={busy} data-tour={codeMode ? 'login-email-code-send' : undefined}>
-          {(isLoading || isSubmitting) && <Icons.spinner className="mr-2 size-4 animate-spin" aria-hidden="true" />}
+          {(isSigningIn || isSubmitting) && <Icons.spinner className="mr-2 size-4 animate-spin" aria-hidden="true" />}
           {codeMode
             ? t(isSubmitting ? 'emailCode.sending' : 'emailCode.send')
-            : isLoading ? t('login.signingIn', { defaultValue: 'Iniciando sesión...' }) : t('login.signInButton')}
+            : isSigningIn ? t('login.signingIn', { defaultValue: 'Iniciando sesión...' }) : t('login.signInButton')}
         </Button>
         {!isDemoEnvironment && (
           <Button

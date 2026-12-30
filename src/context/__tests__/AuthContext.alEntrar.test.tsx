@@ -233,6 +233,50 @@ describe('A dónde llega al entrar', () => {
   })
 })
 
+describe('entra mientras el panel todavía revisa si ya había sesión (internet lento, hz:18da2479:D2)', () => {
+  // La respuesta vieja puede traer «borra la sesión» o la de otra persona: si llegara después de entrar, la sacaría o la cambiaría.
+  const conRevisionEnElAire = async () => {
+    let contesta!: (r: object) => void
+    h.getAuthStatus.mockReset().mockReturnValueOnce(new Promise(r => (contesta = r)))
+    h.login.mockReset().mockImplementation(async () => {
+      h.getAuthStatus.mockResolvedValue(sesion({ venues: [CENTRO] }))
+      return {}
+    })
+    const app = pintar('/login')
+    await userEvent.click(await screen.findByText('ENTRAR'))
+    await reposa()
+    return { app, contesta }
+  }
+
+  it('la contraseña sale cuando la revisión ya contestó, y entra', async () => {
+    const { app, contesta } = await conRevisionEnElAire()
+    expect(h.login).not.toHaveBeenCalled()
+    contesta({ authenticated: false, user: null })
+    await llegaA(app, '/venues/centro/home')
+    expect(h.login).toHaveBeenCalledTimes(1)
+  })
+
+  it('si la revisión falla, entra igual', async () => {
+    h.getAuthStatus.mockReset().mockRejectedValueOnce(new Error('sin respuesta'))
+    h.login.mockReset().mockImplementation(async () => {
+      h.getAuthStatus.mockResolvedValue(sesion({ venues: [CENTRO] }))
+      return {}
+    })
+    const app = pintar('/login')
+    await userEvent.click(await screen.findByText('ENTRAR'))
+    await llegaA(app, '/venues/centro/home')
+  })
+
+  it('si había quedado abierta la sesión de otra persona, no pasa por su panel: entra quien puso su contraseña', async () => {
+    const { app, contesta } = await conRevisionEnElAire()
+    const visto: string[] = []
+    app.router.subscribe(s => void visto.push(s.location.pathname))
+    contesta(sesion({ id: 'u2', venues: [LAGO] }))
+    await llegaA(app, '/venues/centro/home')
+    expect(visto.filter(r => r.includes('lago'))).toEqual([])
+  })
+})
+
 describe('con una sucursal ya abierta, «/» regresa a esa sucursal', () => {
   const enCentro = async (respuesta = sesion(TODOS)) => {
     h.getAuthStatus.mockResolvedValue(respuesta)

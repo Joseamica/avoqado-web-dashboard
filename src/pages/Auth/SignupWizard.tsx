@@ -50,7 +50,7 @@ interface SignupFormInputs {
 export default function SignupWizard() {
   const { t } = useTranslation('setup')
   const { t: authT } = useTranslation('auth')
-  const { loginWithGoogle, isLoading } = useAuth()
+  const { loginWithGoogle } = useAuth()
   const [isGoogleLoading, setIsGoogleLoading] = useState(false)
 
   const { search, state, key } = useLocation()
@@ -115,7 +115,7 @@ export default function SignupWizard() {
     required: t('step1.emailRequired'),
     validate: () => !emailRef.current?.validity.typeMismatch || t('step1.emailInvalid'),
   })
-  const busy = isLoading || isSubmitting || isGoogleLoading
+  const busy = isSubmitting || isGoogleLoading
   const [consentAccepted, setConsentAccepted] = useState(!!challenge)
   const [consentError, setConsentError] = useState('')
 
@@ -370,7 +370,7 @@ export default function SignupWizard() {
             <p role="alert" className="ph-no-capture text-sm text-destructive">{requestError}</p>
           )}
           <Button type="submit" data-tour="signup-submit" className="h-12 w-full rounded-xl text-base" disabled={busy}>
-            {(isLoading || isSubmitting) && !isGoogleLoading && <Icons.spinner className="size-4 animate-spin" aria-hidden="true" />}
+            {isSubmitting && <Icons.spinner className="size-4 animate-spin" aria-hidden="true" />}
             {isSubmitting ? authT('emailCode.sending') : authT('emailCode.send')}
           </Button>
         </div>
