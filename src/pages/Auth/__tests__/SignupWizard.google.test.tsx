@@ -28,7 +28,7 @@ vi.mock('react-router-dom', () => ({
   useNavigate: () => vi.fn(),
   Link: ({ children, to }: { children: React.ReactNode; to: string }) => <a href={to}>{children}</a>,
 }))
-const pro = { onSale: true, displayName: 'Pro', requiresCard: false, trialDays: 30 }
+const pro = { onSale: true, displayName: 'Pro', requiresCard: false, trialDays: 30, monthly: { netCents: 79900, grossCents: 92684 } }
 const offer = vi.fn()
 vi.mock('@/hooks/usePlanOffer', () => ({ usePlanOffer: () => offer() }))
 vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ refetchQueries: vi.fn() }) }))
@@ -37,7 +37,9 @@ vi.mock('@/services/launchOffer.service', () => ({
   resolveLaunchCampaignCode: (...a: unknown[]) => resolveLaunchCampaignCode(...a),
 }))
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (k: string, o?: any) => (typeof o?.defaultValue === 'string' ? o.defaultValue : k) }),
+  useTranslation: () => ({
+    t: (k: string, o?: any) => (typeof o?.defaultValue === 'string' ? o.defaultValue : o?.net ? `${k} ${o.net} ${o.gross}` : k),
+  }),
   Trans: ({ defaults }: { defaults?: string }) => <span>{defaults ?? ''}</span>,
 }))
 vi.mock('@/components/layouts/SetupWizardLayout', () => ({
@@ -200,8 +202,18 @@ describe('Registro móvil por anuncio', () => {
     render(<SignupWizard />)
     expect(screen.getByRole('heading')).toHaveTextContent('signupAds.' + key + '.title')
     expect(screen.getByText('signupAds.trial')).toBeInTheDocument()
+    // Debajo del registro: foto de su giro, qué es y cuánto cuesta después (founder, 29-dic: opción A).
+    const enviar = screen.getByText('emailCode.send')
+    const foto = screen.getByAltText('signupAds.explain.imageAlt')
+    expect(foto).toHaveAttribute('src', expect.stringContaining(key))
+    expect(screen.getByText('signupAds.' + key + '.what')).toBeInTheDocument()
+    expect(screen.getByText(/^signupAds\.explain\.price .*799\.00.*926\.84/)).toBeInTheDocument()
+    expect(enviar.compareDocumentPosition(foto) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    await userEvent.click(screen.getByRole('button', { name: 'signupAds.start' }))
+    expect(screen.getByRole('textbox')).toHaveFocus()
+    expect(requestEmailCode).not.toHaveBeenCalled()
     expect(botonGoogle().compareDocumentPosition(screen.getByRole('textbox')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(track).toHaveBeenCalledWith('signup_screen_viewed', expect.objectContaining({ signup_ad: ad, signup_version: 'email_code_v2' }))
+    expect(track).toHaveBeenCalledWith('signup_screen_viewed', expect.objectContaining({ signup_ad: ad, signup_version: 'email_code_v3' }))
     await userEvent.click(screen.getByRole('checkbox'))
     await userEvent.click(botonGoogle())
     await waitFor(() => expect(loginWithGoogle).toHaveBeenCalledTimes(1))
@@ -230,6 +242,7 @@ describe('Registro móvil por anuncio', () => {
     render(<SignupWizard />)
     expect(screen.getByRole('heading')).toHaveTextContent('step1.title')
     expect(screen.queryByText('signupAds.trial')).not.toBeInTheDocument()
+    expect(screen.queryByAltText('signupAds.explain.imageAlt')).not.toBeInTheDocument()
   })
   it.each([
     { estado: 'cargando' },
@@ -243,6 +256,8 @@ describe('Registro móvil por anuncio', () => {
     render(<SignupWizard />)
     expect(screen.getByRole('heading')).toHaveTextContent('signupAds.cafe.title')
     expect(screen.queryByText('signupAds.trial')).not.toBeInTheDocument()
+    expect(screen.getByText('signupAds.cafe.what')).toBeInTheDocument()
+    expect(screen.queryByText(/signupAds\.explain\.(price|noCharge)/)).not.toBeInTheDocument()
     expect(screen.getByText('emailCode.send')).toBeEnabled()
   })
 
