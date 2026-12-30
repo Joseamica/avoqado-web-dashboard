@@ -140,9 +140,18 @@ function CorregirDescanso({
             [0, 1].map(n => enElDia(de.plus({ days: n }), fin).filter(d => d > de)).find(l => l.length)!,
             antesA,
           )
-  // Al agregar no hay una hora de antes que diga cuál de las dos veces fue: la que deja el descanso más corto (de 1:30 a 2:00 son 30
-  // minutos). Lo que dura se lee antes de guardar.
-  const dura = (de: DateTime) => +(finDe(de) ?? 0) - +de
+  const minutos = (x: DateTime, y: DateTime) => Math.max(0, (Math.min(+y, +salida) - Math.max(+x, +entrada)) / 60_000)
+  const otros = (entry.breaks ?? [])
+    .filter(b => b.id !== descanso?.id)
+    .map(b => [local(b.startTime), b.endTime ? local(b.endTime) : salida] as const)
+  const comparten = (x: DateTime, y: DateTime) =>
+    otros.reduce((total, o) => total + minutos(DateTime.max(o[0], x), DateTime.min(o[1], y)), 0)
+  // Al agregar no hay una hora de antes que diga cuál de las dos veces fue: la que no se encima con otro descanso y deja el más corto (de
+  // 1:30 a 2:00 son 30 minutos). Lo que dura se lee antes de guardar.
+  const dura = (x: DateTime) => {
+    const y = finDe(x)
+    return y ? +y - +x + (comparten(x, y) >= 1 ? 1e12 : 0) : 0
+  }
   const de = inicios.length
     ? inicios
         .filter(d => !descanso && d <= salida && d.toISODate() === inicios[0].toISODate())
@@ -153,17 +162,11 @@ function CorregirDescanso({
   const noExiste = de && hhmm(de) !== inicio ? inicio : a && hhmm(a) !== fin ? fin : null
   const fuera = !!de && !!a && (de < entrada.minus({ minutes: 1 }) || a > salida)
 
-  const minutos = (x: DateTime, y: DateTime) => Math.max(0, (Math.min(+y, +salida) - Math.max(+x, +entrada)) / 60_000)
   const texto = (min: number) => t('hoursMinutes', { hours: Math.floor(Math.round(min) / 60), minutes: Math.round(min) % 60 })
   const nuevos = quitando || !de || !a ? 0 : minutos(de, a)
   // La misma cuenta que hace el servidor al guardar, con sus dos decimales: lo que aquí se promete es lo que queda.
-  const deOtros = (entry.breaks ?? [])
-    .filter(b => b.id !== descanso?.id)
-    .reduce((total, b) => {
-      const [x, y] = [local(b.startTime), b.endTime ? local(b.endTime) : salida]
-      // Lo que comparten por los segundos que no se ven cuenta una vez: el servidor los deja pegados, no encimados.
-      return total + minutos(x, y) - (quitando || !de || !a ? 0 : minutos(DateTime.max(x, de), DateTime.min(y, a)))
-    }, 0)
+  // Lo que comparten por los segundos que no se ven cuenta una vez: el servidor los deja pegados, no encimados.
+  const deOtros = otros.reduce((total, [x, y]) => total + minutos(x, y), 0) - (quitando || !de || !a ? 0 : comparten(de, a))
   const trabajadas = entry.clockOutTime ? Number(((minutos(entrada, salida) - deOtros - nuevos) / 60).toFixed(2)) * 60 : null
 
   const esMia = entry.staffId === user?.id
@@ -185,8 +188,8 @@ function CorregirDescanso({
     onSuccess: ({ repetida, totalHours }) => {
       const quedo = quitando ? 'break.removed' : descanso ? 'break.saved' : repetida ? 'break.already' : 'break.added'
       // Otra persona movió sus descansos mientras éste se agregaba: se dicen las horas que de verdad quedaron.
-      const otras = !descanso && !repetida && totalHours !== null && trabajadas !== null && Math.round(totalHours * 60 - trabajadas) !== 0
-      listo(otras ? t('break.addedOther', { name: staffName, value: texto(totalHours * 60) }) : t(quedo, { name: staffName }))
+      const otras = !descanso && totalHours !== null && trabajadas !== null && Math.abs(totalHours * 60 - trabajadas) >= 1
+      listo(t(quedo, { name: staffName }) + (otras ? `. ${t('break.otherChanged', { value: texto(totalHours * 60) })}` : ''))
     },
     onError: (error: any) => {
       const code = error?.response?.data?.code
