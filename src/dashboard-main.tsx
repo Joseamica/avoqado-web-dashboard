@@ -5,7 +5,7 @@ import ReactDOM from 'react-dom/client'
 import App from './App'
 import ErrorBoundary from './components/ErrorBoundary'
 import { LoadingScreen } from './components/spinner'
-import './i18n'
+import { textosListos } from './i18n'
 import './index.css'
 import './theme.css'
 import { capturarBoletoDeAlta } from './lib/boleto-de-alta-capture'
@@ -46,12 +46,13 @@ if (!rootElement) throw new Error('Failed to find the root element')
 
 const root = ReactDOM.createRoot(rootElement)
 
-root.render(
-  <React.StrictMode>
-    <ErrorBoundary>
-      <QueryClientProvider client={queryClient}>
-        {showLoaderPreview ? <LoadingScreen /> : <App />}
-      </QueryClientProvider>
-    </ErrorBoundary>
-  </React.StrictMode>,
+// Mientras bajan los textos se queda la espera de `index.html`.
+void textosListos.then(() =>
+  root.render(
+    <React.StrictMode>
+      <ErrorBoundary>
+        <QueryClientProvider client={queryClient}>{showLoaderPreview ? <LoadingScreen /> : <App />}</QueryClientProvider>
+      </ErrorBoundary>
+    </React.StrictMode>,
+  ),
 )

@@ -38,6 +38,15 @@ describe('reloadForChunkError', () => {
     expect(reload).toHaveBeenCalledTimes(1)
   })
 
+  it('sin red no recarga: cambiaría la página por la de «sin internet» del navegador (hz:18da2479:D1)', () => {
+    const reload = vi.fn()
+    const red = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    expect(reloadForChunkError(reload, 1_000_000)).toBe(false)
+    red.mockReturnValue(true)
+    expect(reloadForChunkError(reload, 1_000_001)).toBe(true)
+    red.mockRestore()
+  })
+
   it('sin sessionStorage no recarga, porque no podría frenar el bucle', () => {
     const reload = vi.fn()
     const spy = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {

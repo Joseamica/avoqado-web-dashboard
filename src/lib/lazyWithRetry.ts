@@ -44,9 +44,11 @@ export function isChunkLoadError(err: unknown): boolean {
 
 /**
  * Recarga la página si no se recargó por esta razón en los últimos 30 s.
- * Devuelve true si recargó. Sin sessionStorage no recarga: no habría con qué frenar un bucle.
+ * Devuelve true si recargó. Sin sessionStorage no recarga: no habría con qué frenar un bucle. Sin red tampoco: recargar cambiaría la
+ * página abierta, con lo que la persona llevaba escrito, por la de «sin internet» del navegador.
  */
 export function reloadForChunkError(reload: () => void = () => window.location.reload(), now = Date.now()): boolean {
+  if (!navigator.onLine) return false
   try {
     const last = Number(sessionStorage.getItem(RELOAD_KEY)) || 0
     if (now - last >= 0 && now - last < RELOAD_WINDOW_MS) return false

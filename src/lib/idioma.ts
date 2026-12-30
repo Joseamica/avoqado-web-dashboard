@@ -1,0 +1,35 @@
+// Lo mínimo para pedir los textos ANTES de que baje el resto del panel: `main.tsx` lo usa y no debe arrastrar i18next.
+export type Idioma = 'es' | 'en' | 'fr'
+type Textos = Record<string, Record<string, unknown>>
+
+const esIdioma = (valor: string): valor is Idioma => valor === 'es' || valor === 'en' || valor === 'fr'
+
+/** `?lang=`, luego lo que la persona eligió y luego su navegador. */
+export function detectarIdioma(): Idioma {
+  // `?lang=` gana sobre todo lo demas: es como llega alguien invitado desde
+  // fuera del dashboard —el correo de bienvenida del alta por landing, que va
+  // en espanol— y ahi el idioma correcto lo sabe quien mando el enlace, no el
+  // navegador de quien lo abre.
+  try {
+    const pedido = (new URLSearchParams(window.location.search).get('lang') || '').slice(0, 2)
+    if (esIdioma(pedido)) return pedido
+  } catch (_e) {
+    // una URL rara nunca debe impedir que cargue la app
+  }
+  try {
+    const guardado = (localStorage.getItem('lang') || '').slice(0, 2)
+    if (guardado === 'es' || guardado === 'en') return guardado
+  } catch (_e) {
+    // ignore storage read errors (e.g., privacy mode)
+  }
+  return (navigator.languages?.[0] || navigator.language || '').startsWith('es') ? 'es' : 'en'
+}
+
+const ARCHIVOS: Record<Idioma, () => Promise<{ default: Textos }>> = {
+  es: () => import('virtual:textos/es'),
+  en: () => import('virtual:textos/en'),
+  fr: () => import('virtual:textos/fr'),
+}
+
+/** El archivo de un idioma. El navegador lo baja una sola vez aunque se pida varias. */
+export const bajarTextos = (idioma: Idioma): Promise<Textos> => ARCHIVOS[idioma]().then(archivo => archivo.default)
