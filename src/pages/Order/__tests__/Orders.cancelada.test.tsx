@@ -2,7 +2,7 @@
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, configure, render, screen, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, expect, it, vi } from 'vitest'
 
 const m = vi.hoisted(() => ({
@@ -44,6 +44,8 @@ vi.mock('@/api', () => {
       })
     if (url.endsWith('/orders/o1') && m.falla) throw Object.assign(new Error('falla'), { response: { status: m.falla } })
     if (url.endsWith('/orders/o1')) return { data: venta() }
+    if (url.endsWith('/orders/o2'))
+      return { data: { ...venta(), id: 'o2', items: [{ id: 'i2', productName: 'Té', quantity: 1, unitPrice: 69, total: 69 }] } }
     if (url.endsWith('/orders/summary')) return { data: { data: { groups: [], filteredGroups: [], total: 0, filteredTotal: 0 } } }
     return new Promise(() => {})
   }
@@ -86,6 +88,8 @@ const abrir = (ruta: string) =>
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 1 } } })}>
       <MemoryRouter initialEntries={[ruta]}>
+        <Link to="/venues/demo/orders/o1">ir a o1</Link>
+        <Link to="/venues/demo/orders/o2">ir a o2</Link>
         <Routes>
           <Route path="/venues/demo/orders/:orderId?" element={<Orders />} />
         </Routes>
@@ -207,6 +211,24 @@ it('🔴 vuelve el internet: el aviso sigue hasta que llega el dato nuevo, no s�
     expect(within(ficha).queryByText('loadFailure.partial')).toBeNull()
   } finally {
     onlineManager.setOnline(true)
+  }
+})
+
+it('🔴 el aviso de una venta no pasa a otra que se leyó en el mismo milisegundo (Codex r5 · 2)', async () => {
+  const reloj = vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000)
+  try {
+    abrir('/venues/demo/orders/o2')
+    await screen.findByText('Té')
+    act(() => screen.getByText('ir a o1').click())
+    await screen.findByText('Café')
+    m.falla = 500
+    avisar()
+    expect(await screen.findByText('loadFailure.partial')).toBeInTheDocument()
+    act(() => screen.getByText('ir a o2').click())
+    expect(await screen.findByText('Té')).toBeInTheDocument()
+    expect(screen.queryByText('loadFailure.partial')).toBeNull()
+  } finally {
+    reloj.mockRestore()
   }
 })
 
