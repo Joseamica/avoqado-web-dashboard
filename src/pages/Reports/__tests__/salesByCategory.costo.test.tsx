@@ -234,6 +234,11 @@ describe('Ventas por categoría — costo, ganancia y margen', { timeout: 20_000
     expect(lineas[2]).toBe('"PASTELERÍA","10","10","300.00","0.00","33.3%","Sin costo","","","","10"')
     expect(lineas[3]).toBe('"Total","20","20","900.00","0.00","100%","210.00","390.00","65.0%","0.00","10"')
 
+    // Le quitaron «Ver costos» con el reporte abierto (hz:e255fb63:D1, Codex panel r2 #1): el archivo sale sin ellos.
+    const quitado = csvDeVentasPorCategoria(categorias, respuesta(categorias, true).totals, POR_VENTAS, ENCABEZADOS, false)
+    expect(quitado).not.toMatch(/Costo|210|390|65\.0/)
+    expect(quitado.split('\n')[1]).toBe('"BIZCOCHERO","10","10","600.00","0.00","66.7%"')
+
     const sinCosto = [cat('BIZCOCHERO', 600)]
     const deSiempre = csvDeVentasPorCategoria(sinCosto, respuesta(sinCosto, false).totals, POR_VENTAS, ENCABEZADOS).split('\n')
     expect(deSiempre[0]).toBe('﻿"Categoría","Productos vendidos","Unidades vendidas","Ventas brutas","Descuentos","% de ventas"')

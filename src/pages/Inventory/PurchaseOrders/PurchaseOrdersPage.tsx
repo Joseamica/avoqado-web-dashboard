@@ -366,12 +366,13 @@ export default function PurchaseOrdersPage() {
     setWizardOpen(true)
   }, [])
 
-  const loadItems = useCallback(
-    async (po: OrderListRow): Promise<PurchaseOrder['items'] | undefined> => {
-      if (po.items) return po.items
+  /** La orden con sus renglones: la fila de «Por enviar» no los trae, y entonces los totales también son los recién leídos. */
+  const conRenglones = useCallback(
+    async (po: OrderListRow): Promise<PurchaseOrder | undefined> => {
+      if (po.items) return po as PurchaseOrder
       try {
         const response = await purchaseOrderService.getPurchaseOrder(venue!.id, po.id)
-        return response.data.items
+        return response.data
       } catch {
         toast({ description: t('autoReview.reload'), variant: 'destructive' })
       }
@@ -406,9 +407,10 @@ export default function PurchaseOrdersPage() {
 
   const handleSaveAsCSV = useCallback(
     async (po: OrderListRow) => {
-      const items = await loadItems(po)
-      if (!items) return
-      const csvContent = csvDeLaOrden(po, items, t('closeRemaining.closedColumn'), veCostos)
+      const orden = await conRenglones(po)
+      if (!orden) return
+      // `total` vacío: le quitaron «Ver costos» mientras se pedía (hz:e255fb63:D1).
+      const csvContent = csvDeLaOrden(orden, orden.items, t('closeRemaining.closedColumn'), veCostos && orden.total != null)
 
       const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
       const url = URL.createObjectURL(blob)
@@ -419,7 +421,7 @@ export default function PurchaseOrdersPage() {
       URL.revokeObjectURL(url)
       toast({ description: t('actions.csvDownloaded', { defaultValue: 'CSV descargado' }) })
     },
-    [t, toast, loadItems, zona, veCostos],
+    [t, toast, conRenglones, zona, veCostos],
   )
 
   // Columns definition

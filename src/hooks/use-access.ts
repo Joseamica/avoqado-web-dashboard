@@ -31,6 +31,7 @@ import { useCurrentVenue } from './use-current-venue'
 import accessService, { UserAccess, FeatureAccessResult } from '@/services/access.service'
 import type { StaffRole } from '@/types'
 
+import { antesDeEnsenarCostos } from '@/lib/costosAlDia'
 import { accessQueryKey } from './access-query-key'
 
 export { accessQueryKey }
@@ -119,7 +120,7 @@ export function useAccess(): UseAccessReturn {
     error,
   } = useQuery({
     queryKey: accessQueryKey(venueId),
-    queryFn: () => accessService.getAccess(venueId!),
+    queryFn: async () => antesDeEnsenarCostos(queryClient, venueId!, await accessService.getAccess(venueId!)),
     enabled: !!venueId,
     staleTime: 5 * 60 * 1000, // 5 minutes - permissions don't change often
     gcTime: 30 * 60 * 1000, // 30 minutes cache
@@ -155,7 +156,7 @@ export function useAccess(): UseAccessReturn {
 
       return false
     },
-    [access, corePermissions]
+    [access, corePermissions],
   )
 
   /**
@@ -165,7 +166,7 @@ export function useAccess(): UseAccessReturn {
     (permissions: string[]): boolean => {
       return permissions.some(p => can(p))
     },
-    [can]
+    [can],
   )
 
   /**
@@ -175,7 +176,7 @@ export function useAccess(): UseAccessReturn {
     (permissions: string[]): boolean => {
       return permissions.every(p => can(p))
     },
-    [can]
+    [can],
   )
 
   /**
@@ -195,7 +196,7 @@ export function useAccess(): UseAccessReturn {
       const featureAccess = access.featureAccess[featureCode]
       return featureAccess?.allowed ?? false
     },
-    [access, isWhiteLabelEnabled]
+    [access, isWhiteLabelEnabled],
   )
 
   /**
@@ -206,7 +207,7 @@ export function useAccess(): UseAccessReturn {
       if (!access || !isWhiteLabelEnabled) return null
       return access.featureAccess[featureCode] ?? null
     },
-    [access, isWhiteLabelEnabled]
+    [access, isWhiteLabelEnabled],
   )
 
   /**
@@ -217,7 +218,7 @@ export function useAccess(): UseAccessReturn {
       if (!access || !isWhiteLabelEnabled) return 'venue'
       return access.featureAccess[featureCode]?.dataScope ?? 'venue'
     },
-    [access, isWhiteLabelEnabled]
+    [access, isWhiteLabelEnabled],
   )
 
   /**
@@ -259,7 +260,7 @@ import { FEATURE_REGISTRY } from '@/config/feature-registry'
  */
 export function getAccessibleFeaturesForRole(
   enabledFeatures: EnabledFeature[],
-  role: StaffRole
+  role: StaffRole,
 ): { accessible: EnabledFeature[]; inaccessible: EnabledFeature[] } {
   // SUPERADMIN can access everything
   if (role === 'SUPERADMIN') {

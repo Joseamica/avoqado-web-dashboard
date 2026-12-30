@@ -114,7 +114,9 @@ export function CerrarLoQueFaltaDialog({ venueId, order, onClose }: { venueId: s
   })
 
   const alCerrar = (cerrada: PurchaseOrder) => {
-    toast({ description: veCostos ? t('closeRemaining.done', { total: formatPrice(cerrada.total) }) : t('closeRemaining.doneNoAmount') })
+    // `total` vacío: le quitaron «Ver costos» mientras la cerraba (Codex panel r2 #2).
+    const conTotal = veCostos && cerrada.total != null
+    toast({ description: conTotal ? t('closeRemaining.done', { total: formatPrice(cerrada.total) }) : t('closeRemaining.doneNoAmount') })
     // La ficha y las etiquetas toman la orden cerrada YA: con red lenta la relectura tarda y «Imprimir etiquetas» precargaba lo pedido
     // de antes (Codex r5 #2). Se conserva lo que sólo trae la lectura de la ficha (la revisión del reorden). Un reintento devuelve la
     // respuesta GUARDADA del primer cierre: si la ficha ya trae una versión más nueva, no se pisa (Codex r6 #1).

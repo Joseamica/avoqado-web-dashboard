@@ -1,8 +1,8 @@
 import { QueryClient, QueryObserver } from '@tanstack/react-query'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import api from '@/api'
 import { accessQueryKey } from '@/hooks/access-query-key'
-import { vigilarCostos } from '../costosAlDia'
+import { antesDeEnsenarCostos, vigilarCostos } from '../costosAlDia'
 
 // hz:e255fb63:D1 (Codex panel r1) · El dueño quita «Ver costos» mientras el gerente tiene el panel abierto.
 let qc: QueryClient
@@ -54,31 +54,91 @@ it('una respuesta sin la marca (o un SERVIDOR anterior) no cambia nada', async (
   expect(qc.getQueryData(['reporte', 'v1'])).toEqual({ cost: 5 })
 })
 
-it('🔴 al quitarlo, lo guardado se tira y lo abierto se vuelve a pedir; no se repite en cada lectura', async () => {
-  let pedidos = 0
-  const abierta = new QueryObserver(qc, { queryKey: ['ordenes', 'v1'], queryFn: async () => ({ costo: ++pedidos === 1 ? 5 : null }) })
-  const soltar = abierta.subscribe(() => {})
-  await expect.poll(() => abierta.getCurrentResult().data).toEqual({ costo: 5 })
+it('🔴 al quitarlo, lo que la persona ya había visto se queda como estaba, y a los 5 s se pregunta cuál es el permiso de verdad (r2 #6)', async () => {
+  vi.useFakeTimers()
+  let lecturas = 0
+  const soltar = new QueryObserver(qc, {
+    queryKey: accessQueryKey('v1'),
+    queryFn: async () => (lecturas++, { role: 'MANAGER' }),
+    initialData: { role: 'MANAGER' },
+    staleTime: Infinity,
+  }).subscribe(() => {})
   qc.setQueryData(['reporte', 'v1'], { cost: 5 })
-
-  qc.setQueryData(accessQueryKey('v1'), { role: 'MANAGER' })
-  expect(qc.getQueryData(['reporte', 'v1'])).toEqual({ cost: 5 }) // la primera lectura no tira nada
-  qc.setQueryData(accessQueryKey('v1'), { role: 'MANAGER', costosOcultos: true })
-  expect(qc.getQueryData(['reporte', 'v1'])).toBeUndefined()
-  await expect.poll(() => abierta.getCurrentResult().data).toEqual({ costo: null })
-  qc.setQueryData(accessQueryKey('v1'), { role: 'MANAGER', costosOcultos: true })
-  expect(pedidos).toBe(2)
+  responde = { status: 200, data: [], headers: { 'x-costos-ocultos': '1' } }
+  await api.get(LA_ORDEN)
+  await api.get(LA_ORDEN)
+  expect(permiso()?.costosOcultos).toBe(true)
+  expect(qc.getQueryData(['reporte', 'v1'])).toEqual({ cost: 5 })
+  await vi.advanceTimersByTimeAsync(6_000)
+  expect(lecturas).toBe(1) // el SERVIDOR sólo había tropezado: vuelve a verlos sin recargar
+  expect(permiso()?.costosOcultos).toBeUndefined()
   soltar()
+  vi.useRealTimers()
 })
 
-it('al darlo, lo abierto se vacía hasta que llega con su costo: lo guardado traía `null`', async () => {
-  let pedidos = 0
-  const abierta = new QueryObserver(qc, { queryKey: ['ordenes', 'v1'], queryFn: async () => ({ costo: ++pedidos === 1 ? null : 5 }) })
-  const soltar = abierta.subscribe(() => {})
-  await expect.poll(() => abierta.getCurrentResult().data).toEqual({ costo: null })
-  qc.setQueryData(accessQueryKey('v1'), { role: 'MANAGER', costosOcultos: true })
-  qc.setQueryData(accessQueryKey('v1'), { role: 'MANAGER' })
-  expect(abierta.getCurrentResult().data).toBeUndefined()
-  await expect.poll(() => abierta.getCurrentResult().data).toEqual({ costo: 5 })
-  soltar()
+describe('al darlo, primero se relee y después se enseña', () => {
+  const VE = { role: 'MANAGER' } as never
+  const NO_VE = { role: 'MANAGER', costosOcultos: true } as never
+  const abrir = async (queryKey: unknown[], queryFn: () => Promise<unknown>) => {
+    const o = new QueryObserver(qc, { queryKey, queryFn, staleTime: Infinity })
+    const soltar = o.subscribe(() => {})
+    await expect.poll(() => o.getCurrentResult().data).toBeDefined()
+    return { o, soltar }
+  }
+
+  it('🔴 lo abierto conserva lo suyo mientras llega, y sólo entonces se contesta que ya puede (r2 #5)', async () => {
+    let pedidos = 0
+    const vistos: unknown[] = []
+    const { o, soltar } = await abrir(['ordenes', { venueId: 'v1' }], async () => ({ costo: ++pedidos === 1 ? null : 5 }))
+    const dejarDeVer = o.subscribe(r => vistos.push(r.data))
+    qc.setQueryData(['reporte', 'v1'], { cost: null })
+    qc.setQueryData(accessQueryKey('v1'), NO_VE)
+    expect(await antesDeEnsenarCostos(qc, 'v1', VE)).toEqual(VE)
+    expect(o.getCurrentResult().data).toEqual({ costo: 5 })
+    expect(vistos).not.toContain(undefined) // nunca se quedó sin datos: la pantalla no se desmonta con lo tecleado
+    expect(qc.getQueryData(['reporte', 'v1'])).toBeUndefined() // lo cerrado se vuelve a pedir al abrirlo
+    dejarDeVer()
+    soltar()
+  })
+
+  it('🔴 no toca la sesión, otra sucursal ni lo que cuelga de los permisos (r2 #4 y #5)', async () => {
+    let sesion = 0
+    const { soltar } = await abrir(['status'], async () => ++sesion)
+    qc.setQueryData(['reporte', 'v2'], 1)
+    qc.setQueryData([...accessQueryKey('v1'), 'recomendacion'], 1)
+    qc.setQueryData(accessQueryKey('v1'), NO_VE)
+    await antesDeEnsenarCostos(qc, 'v1', VE)
+    expect(sesion).toBe(1)
+    expect(qc.getQueryData(['reporte', 'v2'])).toBe(1)
+    expect(qc.getQueryData([...accessQueryKey('v1'), 'recomendacion'])).toBe(1)
+    soltar()
+  })
+
+  it('🔴 si algo no se pudo releer, siguen ocultos: nadie pinta «$0.00»', async () => {
+    let pedidos = 0
+    const { soltar } = await abrir(['ordenes', 'v1'], async () => {
+      if (++pedidos > 1) throw new Error('sin red')
+      return { costo: null }
+    })
+    qc.setQueryData(accessQueryKey('v1'), NO_VE)
+    expect(await antesDeEnsenarCostos(qc, 'v1', VE)).toEqual(NO_VE)
+    soltar()
+  })
+
+  it('sin cambio de permiso no relee nada', async () => {
+    let pedidos = 0
+    const { soltar } = await abrir(['ordenes', 'v1'], async () => ++pedidos)
+    for (const [antes, leido] of [
+      [VE, VE],
+      [NO_VE, NO_VE],
+      [VE, NO_VE],
+      [undefined, VE],
+    ] as never[][]) {
+      qc.removeQueries({ queryKey: accessQueryKey('v1') })
+      if (antes) qc.setQueryData(accessQueryKey('v1'), antes)
+      expect(await antesDeEnsenarCostos(qc, 'v1', leido)).toBe(leido)
+    }
+    expect(pedidos).toBe(1)
+    soltar()
+  })
 })

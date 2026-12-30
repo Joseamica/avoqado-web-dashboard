@@ -336,7 +336,7 @@ export default function SalesByCategory() {
     if (!apiResponse) return
 
     // Sin áreas es el archivo de siempre; con áreas lleva la columna «Área» al final y un subtotal por área.
-    const csv = csvDeVentasPorCategoria(apiResponse.categories, apiResponse.totals, sort, {
+    const encabezados = {
       categoria: t('salesByCategory.columns.category'),
       articulos: t('salesByCategory.columns.itemsSold'),
       unidades: t('salesByCategory.columns.unitsSold'),
@@ -354,7 +354,8 @@ export default function SalesByCategory() {
       costoEstimado: t('salesByCategory.cost.columns.estimatedCost'),
       articulosSinCosto: t('salesByCategory.cost.columns.itemsWithoutCost'),
       sinCosto: t('salesByCategory.cost.noCost'),
-    })
+    }
+    const csv = csvDeVentasPorCategoria(apiResponse.categories, apiResponse.totals, sort, encabezados, veCostos)
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
     const link = document.createElement('a')
     link.href = URL.createObjectURL(blob)
