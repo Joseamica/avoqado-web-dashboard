@@ -13,7 +13,7 @@ import type { PermissionSet } from '@/services/permissionSet.service'
 const ESPERA = { timeout: 15000 }
 vi.setConfig({ testTimeout: 60000 })
 
-const h = vi.hoisted(() => ({ update: vi.fn(), toast: vi.fn() }))
+const h = vi.hoisted(() => ({ update: vi.fn(), toast: vi.fn(), puestos: vi.fn() }))
 
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ checkModuleAccess: () => false }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: h.toast }) }))
@@ -21,7 +21,7 @@ vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: h.toast }) }))
 vi.mock('@/services/rolePermission.service', () => ({
   default: {
     getRoleHierarchyInfo: async () => ({ success: true, data: { dependenciasDelEditor: {} } }),
-    getAllRolePermissions: async () => ({ success: true, data: [], aparatosQueEnsenanElContacto: 3 }),
+    getAllRolePermissions: () => h.puestos(),
   },
 }))
 vi.mock('@/services/permissionSet.service', () => ({
@@ -66,6 +66,7 @@ beforeAll(async () => {
 beforeEach(() => {
   h.update.mockReset()
   h.toast.mockReset()
+  h.puestos.mockResolvedValue({ success: true, data: [], aparatosQueEnsenanElContacto: 3 })
   h.update.mockResolvedValue({ success: true, data: conjunto([]) })
 })
 
@@ -155,5 +156,27 @@ describe('Conjuntos de permisos — aparatos que siguen enseñando el contacto',
     )
     expect(await aviso(['home:read', 'customers:view-contact'])).toBeUndefined()
     expect(await aviso(['home:read'])).toBeUndefined()
+  })
+  it('🔴 «Guardar» espera a saber cuántos aparatos son; si esa lectura falla, no se queda apagado', async () => {
+    let contesta: (v: unknown) => void = () => {}
+    const abrir = () => {
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+      render(
+        <QueryClientProvider client={qc}>
+          <PermissionSetEditorModal open onClose={() => {}} permissionSet={conjunto(['home:read'])} venueId="v-1" />
+        </QueryClientProvider>,
+      )
+      return screen.findByPlaceholderText('Buscar permisos...', {}, ESPERA)
+    }
+    h.puestos.mockReturnValue(new Promise(r => (contesta = r)))
+    await abrir()
+    const guardarBoton = () => screen.getByRole('button', { name: 'Guardar Cambios' })
+    expect(guardarBoton()).toBeDisabled()
+    contesta({ success: true, data: [], aparatosQueEnsenanElContacto: 3 })
+    await waitFor(() => expect(guardarBoton()).toBeEnabled(), ESPERA)
+    cleanup()
+    h.puestos.mockRejectedValue({ response: { status: 403 } })
+    await abrir()
+    await waitFor(() => expect(guardarBoton()).toBeEnabled(), ESPERA)
   })
 })

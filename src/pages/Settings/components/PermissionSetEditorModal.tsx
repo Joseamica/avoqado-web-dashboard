@@ -211,6 +211,8 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
     retry: false,
   })
   const aparatosQueEnsenanElContacto = puestosQuery.data?.aparatosQueEnsenanElContacto
+  // «Guardar» espera a esa lectura (la pide también la tabla): si no, el aviso de los aparatos callaría por no saber (Codex estreno r3 H1).
+  const contandoAparatos = puestosQuery.isLoading
   const aplicar = useCallback(
     (permisos: string[], prender: boolean, extra: string[]) => {
       const todos = new Set([...permisos, ...extra].filter(p => !concedidos.has(p)))
@@ -405,7 +407,7 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
             </>
           )}
           {step === 'customize' && (
-            <Button onClick={handleSave} disabled={!canSave || isSaving || sinMapa} size="sm" className="gap-1.5">
+            <Button onClick={handleSave} disabled={!canSave || isSaving || sinMapa || contandoAparatos} size="sm" className="gap-1.5">
               <Save className="h-4 w-4" />
               {isSaving
                 ? t('rolePermissions.permissionSets.saving', 'Saving...')

@@ -20,7 +20,10 @@ vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ checkModuleAccess: (
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: h.toast }) }))
 // hz:1c2e2347:D3: el editor no abre sin el mapa de dependencias del SERVIDOR; aquí uno vacío (estas pruebas no son de dependencias).
 vi.mock('@/services/rolePermission.service', () => ({
-  default: { getRoleHierarchyInfo: async () => ({ success: true, data: { dependenciasDelEditor: {} } }) },
+  default: {
+    getAllRolePermissions: async () => ({ success: true, data: [] }),
+    getRoleHierarchyInfo: async () => ({ success: true, data: { dependenciasDelEditor: {} } }),
+  },
 }))
 vi.mock('@/services/permissionSet.service', () => ({
   default: { update: (...a: unknown[]) => h.update(...a), create: (...a: unknown[]) => h.create(...a) },
