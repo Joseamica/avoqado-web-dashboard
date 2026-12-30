@@ -298,6 +298,14 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
   }
 
   // Mutations
+  /** Al guardar sin el contacto: en cuántos aparatos se sigue viendo. Si ya venía apagado, no se repite. */
+  const avisoDeAparatos = () => {
+    const contacto = ['customers:view-contact']
+    const loVe = (l: string[]) => l.includes(contacto[0]) || concedidosPorComodin(l, contacto).size > 0
+    if (!aparatosQueEnsenanElContacto || loVe(selectedPermissions) || (permissionSet && !loVe(permissionSet.permissions))) return undefined
+    return t('rolePermissions.dependencias.aparatosSiguen', { count: aparatosQueEnsenanElContacto })
+  }
+
   const createMutation = useMutation({
     mutationFn: (perms: string[]) =>
       permissionSetService.create(venueId, {
@@ -312,7 +320,7 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['permission-sets', venueId] })
-      toast({ title: t('rolePermissions.permissionSets.createSuccess', 'Permission set created') })
+      toast({ title: t('rolePermissions.permissionSets.createSuccess', 'Permission set created'), description: avisoDeAparatos() })
       onClose()
     },
     onError: (error: unknown) => {
@@ -338,7 +346,7 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['permission-sets', venueId] })
-      toast({ title: t('rolePermissions.permissionSets.updateSuccess', 'Permission set updated') })
+      toast({ title: t('rolePermissions.permissionSets.updateSuccess', 'Permission set updated'), description: avisoDeAparatos() })
       onClose()
     },
     onError: (error: unknown) => {

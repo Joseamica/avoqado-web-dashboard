@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import i18n from '@/i18n'
@@ -13,13 +13,16 @@ import type { PermissionSet } from '@/services/permissionSet.service'
 const ESPERA = { timeout: 15000 }
 vi.setConfig({ testTimeout: 60000 })
 
-const h = vi.hoisted(() => ({ update: vi.fn() }))
+const h = vi.hoisted(() => ({ update: vi.fn(), toast: vi.fn() }))
 
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ checkModuleAccess: () => false }) }))
-vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => {} }) }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: h.toast }) }))
 // hz:1c2e2347:D3: el editor no abre sin el mapa de dependencias del SERVIDOR; aquí uno vacío (estas pruebas no son de dependencias).
 vi.mock('@/services/rolePermission.service', () => ({
-  default: { getRoleHierarchyInfo: async () => ({ success: true, data: { dependenciasDelEditor: {} } }) },
+  default: {
+    getRoleHierarchyInfo: async () => ({ success: true, data: { dependenciasDelEditor: {} } }),
+    getAllRolePermissions: async () => ({ success: true, data: [], aparatosQueEnsenanElContacto: 3 }),
+  },
 }))
 vi.mock('@/services/permissionSet.service', () => ({
   default: { update: (...a: unknown[]) => h.update(...a), create: async () => ({}) },
@@ -62,6 +65,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   h.update.mockReset()
+  h.toast.mockReset()
   h.update.mockResolvedValue({ success: true, data: conjunto([]) })
 })
 
@@ -124,5 +128,32 @@ describe('Conjuntos de permisos — sólo quedan casillas sin uso', () => {
     expect(screen.getByRole('button', { name: 'Guardar Cambios' })).toBeDisabled()
     unmount()
     expect((await guardar(['home:read', 'tpv-devices:manage'])).permissions).toContain('tpv-devices:manage')
+  })
+})
+
+describe('Conjuntos de permisos — aparatos que siguen enseñando el contacto', () => {
+  it('🔴 al apagarlo, el aviso de guardado dice en cuántos; si ya venía apagado o sigue encendido, no', async () => {
+    const aviso = async (permisos: string[], apagar = false) => {
+      cleanup()
+      h.update.mockClear()
+      h.toast.mockReset()
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+      render(
+        <QueryClientProvider client={qc}>
+          <PermissionSetEditorModal open onClose={() => {}} permissionSet={conjunto(permisos)} venueId="v-1" />
+        </QueryClientProvider>,
+      )
+      await userEvent.type(await screen.findByPlaceholderText('Buscar permisos...', {}, ESPERA), 'teléfono y correo')
+      const casilla = (await screen.findAllByRole('checkbox', { name: /^Ver teléfono y correo del cliente/ }, ESPERA)).slice(-1)[0]
+      if (apagar) await userEvent.click(casilla)
+      await userEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
+      await waitFor(() => expect(h.toast).toHaveBeenCalled(), ESPERA)
+      return h.toast.mock.calls[0][0].description as string | undefined
+    }
+    expect(await aviso(['home:read', 'customers:view-contact'], true)).toBe(
+      'El teléfono y el correo del cliente se siguen viendo en 3 aparatos con una versión anterior de la app.',
+    )
+    expect(await aviso(['home:read', 'customers:view-contact'])).toBeUndefined()
+    expect(await aviso(['home:read'])).toBeUndefined()
   })
 })

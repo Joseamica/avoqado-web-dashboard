@@ -681,7 +681,17 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
           setHasChanges(false)
           queryClient.invalidateQueries({ queryKey: ['rolePermissions', venueId] })
           refrescarNombres()
-          toast({ title: t('rolePermissions.updateSuccess'), description: t('rolePermissions.updateSuccessDesc', { role: roleLabel }) })
+          // Aquí y no en cada casilla: por aquí pasa toda manera de apagarlo (casilla, categoría, arrastre desde el buscador, nivel).
+          const siguen = cambios?.desmarcar.includes('customers:view-contact') ? aparatosQueEnsenanElContacto : 0
+          toast({
+            title: t('rolePermissions.updateSuccess'),
+            description: [
+              t('rolePermissions.updateSuccessDesc', { role: roleLabel }),
+              siguen ? t('rolePermissions.dependencias.aparatosSiguen', { count: siguen }) : '',
+            ]
+              .filter(Boolean)
+              .join(' '),
+          })
           onClose()
         }
 
@@ -827,6 +837,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
       versionAparienciaAlAbrir,
       updateConfigsAsync,
       refrescarNombres,
+      aparatosQueEnsenanElContacto,
     ],
   )
   const handleSave = useCallback(() => void escribir({ tipo: 'guardar' }), [escribir])

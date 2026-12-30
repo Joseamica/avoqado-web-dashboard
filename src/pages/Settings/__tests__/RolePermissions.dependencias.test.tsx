@@ -626,4 +626,24 @@ describe('Entrar al panel y ver el contacto del cliente (hz:e255fb63:D1)', () =>
       'El teléfono y el correo del cliente se siguen viendo en 1 aparato con una versión anterior de la app.',
     )
   })
+
+  it('🔴 por donde sea que se apague el contacto, al guardar dice en cuántos aparatos se sigue viendo', async () => {
+    const guardarSin = async (aparatos: number) => {
+      cleanup()
+      h.toast.mockReset()
+      h.guardar.mockReset()
+      h.guardar.mockResolvedValue({ success: true, data: {} })
+      h.getAll.mockResolvedValue({ ...puesto(['orders:read', 'customers:view-contact']), aparatosQueEnsenanElContacto: aparatos })
+      renderEditor()
+      await buscar('teléfono y correo')
+      await userEvent.click(await casilla(/^Ver teléfono y correo del cliente/))
+      expect((await guardar())[2].desmarcar).toContain('customers:view-contact')
+      await waitFor(() => expect(h.toast).toHaveBeenCalled(), ESPERA)
+      return h.toast.mock.calls.map(c => c[0].description).join(' ')
+    }
+    expect(await guardarSin(2)).toContain(
+      'El teléfono y el correo del cliente se siguen viendo en 2 aparatos con una versión anterior de la app.',
+    )
+    expect(await guardarSin(0)).not.toContain('versión anterior')
+  })
 })
