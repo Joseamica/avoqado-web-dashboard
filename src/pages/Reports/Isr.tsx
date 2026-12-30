@@ -89,8 +89,6 @@ export function RetencionCard({ period, enabled, sociedad }: { period: string; e
   // sucursal del mismo RFC acaba de guardar.
   const [tocado, setTocado] = useState<{ isr?: string; iva?: string; note?: string }>({})
   const lecturaLista = query.data !== undefined
-  // Ya capturada y sin tocar nada: así el segundo clic, si llega cuando ya se guardó, no manda otro.
-  const nadaQueGuardar = !!query.data?.hasEntry && Object.keys(tocado).length === 0
 
   const onSave = () => {
     const { isr, iva, note } = tocado
@@ -163,7 +161,7 @@ export function RetencionCard({ period, enabled, sociedad }: { period: string; e
           <p className="text-xs text-muted-foreground">
             {lecturaLista && (query.data?.hasEntry ? t('isr.retencion.captured') : t('isr.retencion.notCaptured'))}
           </p>
-          <Button size="sm" onClick={onSave} disabled={!enabled || !lecturaLista || nadaQueGuardar || mutation.isPending} data-tour="isr-retencion-save">
+          <Button size="sm" onClick={onSave} disabled={!enabled || !lecturaLista || mutation.isPending} data-tour="isr-retencion-save">
             {mutation.isPending ? t('isr.retencion.saving') : t('isr.retencion.save')}
           </Button>
         </div>
@@ -188,7 +186,6 @@ export function PerdidasCard({ enabled }: { enabled: boolean }) {
   // Sólo lo que la persona tocó, igual que en `RetencionCard`.
   const [tocado, setTocado] = useState<{ saldo?: string; note?: string }>({})
   const lecturaLista = query.data !== undefined
-  const nadaQueGuardar = !!query.data?.hasEntry && Object.keys(tocado).length === 0
 
   const onSave = () => {
     const { saldo, note } = tocado
@@ -245,7 +242,7 @@ export function PerdidasCard({ enabled }: { enabled: boolean }) {
           <p className="text-xs text-muted-foreground">
             {lecturaLista && (query.data?.hasEntry ? t('isr.perdidas.captured') : t('isr.perdidas.notCaptured'))}
           </p>
-          <Button size="sm" onClick={onSave} disabled={!enabled || !lecturaLista || nadaQueGuardar || mutation.isPending}>
+          <Button size="sm" onClick={onSave} disabled={!enabled || !lecturaLista || mutation.isPending}>
             {mutation.isPending ? t('isr.perdidas.saving') : t('isr.perdidas.save')}
           </Button>
         </div>
@@ -288,7 +285,6 @@ export function CoeficienteCard({ period, enabled }: { period: string; enabled: 
   const editable = enabled && lecturaLista && puedeCambiar && !enVarias
   // Pesos con hasta 2 decimales y sin signo, ANTES de pasarlos a centavos (Codex código r2 #10).
   const ptuValida = /^(\d+(\.\d{1,2})?)?$/.test(String(parsePesos(String(ptu)) ?? ''))
-  const nadaQueGuardar = !!d?.capturadoEnEsteMes && Object.keys(tocado).length === 0
 
   const onSave = () => {
     if (coeficiente === undefined || !ptuValida || enVuelo.current || guardando) return
@@ -360,7 +356,7 @@ export function CoeficienteCard({ period, enabled }: { period: string; enabled: 
             {!ptuValida && <span className="block text-destructive">{t('isr.coeficiente.ptuInvalida')}</span>}
           </p>
           {puedeCambiar && (
-            <Button size="sm" onClick={onSave} disabled={!editable || coeficiente === undefined || !ptuValida || nadaQueGuardar || guardando}>
+            <Button size="sm" onClick={onSave} disabled={!editable || coeficiente === undefined || !ptuValida || guardando}>
               {guardando ? t('isr.coeficiente.saving') : t('isr.coeficiente.save', { mes })}
             </Button>
           )}

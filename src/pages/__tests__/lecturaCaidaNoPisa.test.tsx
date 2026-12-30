@@ -43,10 +43,7 @@ configure({ asyncUtilTimeout: 10_000 })
 const LECTURAS: [RegExp, unknown][] = [
   [/sales-retention/, { hasEntry: true, isrRetenidoCents: 12_300, ivaRetenidoCents: 4_500, note: null }],
   [/fiscal-loss/, { hasEntry: true, pendingCents: 99_900, note: null }],
-  [
-    /loyalty\/config/,
-    { active: true, pointsPerDollar: 7, pointsPerVisit: 2, redemptionRate: 0.5, minPointsRedeem: 300, pointsExpireDays: null },
-  ],
+  [/loyalty\/config/, { active: true, pointsPerDollar: 7, pointsPerVisit: 2, redemptionRate: 0.5, minPointsRedeem: 300, pointsExpireDays: null }],
   [/referrals\/config/, { active: false }],
   [/commission-rates/, { data: [{ saleType: 'NUEVA', minCount: 1, maxCount: null, amount: 20 }] }],
   [/active-days/, { data: ['2026-11-02'] }],
@@ -93,8 +90,6 @@ afterEach(() => {
 })
 
 describe('ISR: retenciones y pérdidas', () => {
-  // Ya capturadas y sin cambios, «Guardar» está apagado: no hay qué mandar (hz:45f9fb9c:D2).
-  const escribeAlgo = () => fireEvent.change(screen.getAllByRole('spinbutton')[0], { target: { value: '55' } })
   const casos: [string, ReactElement, RegExp][] = [
     ['retenciones', <RetencionCard period="2026-10" enabled />, /sales-retention/],
     ['pérdidas', <PerdidasCard enabled />, /fiscal-loss/],
@@ -124,7 +119,6 @@ describe('ISR: retenciones y pérdidas', () => {
   it.each(casos)('%s: con la lectura sana llena el formulario y deja guardar', async (_n, ui) => {
     montar(ui)
     await waitFor(() => expect(screen.getAllByRole('spinbutton')[0]).not.toHaveValue(null))
-    escribeAlgo()
     for (const b of botonesDeGuardar()) expect(b).toBeEnabled()
     expect(screen.queryByRole('alert')).toBeNull()
   })
@@ -134,7 +128,6 @@ describe('ISR: retenciones y pérdidas', () => {
     m.post.mockReturnValue(new Promise(() => {}))
     montar(ui)
     await waitFor(() => expect(screen.getAllByRole('spinbutton')[0]).not.toHaveValue(null))
-    escribeAlgo()
     intentaGuardar()
     await waitFor(() => expect(screen.getAllByRole('spinbutton')[0]).toBeDisabled())
     for (const campo of [...screen.getAllByRole('spinbutton'), ...screen.getAllByRole('textbox')]) expect(campo).toBeDisabled()
@@ -146,7 +139,6 @@ describe('ISR: retenciones y pérdidas', () => {
     await client.refetchQueries()
     await screen.findByRole('alert')
     expect(screen.getAllByRole('spinbutton')[0]).toHaveValue(123)
-    escribeAlgo()
     for (const b of botonesDeGuardar()) expect(b).toBeEnabled()
   })
 })

@@ -72,7 +72,7 @@ it('🔴 se pierde la respuesta: dice que no se sabe, no que falló, y vuelve a 
   expect(coef()).toHaveValue(0.2)
 })
 
-it('🔴 volver a escribir lo mismo que se ve sí se puede guardar: otra persona pudo cambiarlo y aquí no se sabe', async () => {
+it('🔴 «Guardar» no se apaga porque la pantalla no vea cambios: otra persona pudo cambiarlo y aquí no se sabe', async () => {
   vi.mocked(getProfitCoefficient).mockResolvedValue({
     coeficiente: 0.1,
     desde: '2026-07',
@@ -87,10 +87,9 @@ it('🔴 volver a escribir lo mismo que se ve sí se puede guardar: otra persona
   const ptu = screen.getByLabelText('isr.coeficiente.ptuLabel')
   const boton = screen.getByRole('button', { name: /isr\.coeficiente\.save/ })
   await waitFor(() => expect(ptu).toHaveValue(100))
-  expect(boton).toBeDisabled() // nadie ha tocado nada
+  expect(boton).toBeEnabled() // seleccionar los $100 y pegar «100» no avisa que se tocó
   fireEvent.change(ptu, { target: { value: '' } })
   fireEvent.change(ptu, { target: { value: '100' } })
-  expect(boton).toBeEnabled()
   await act(async () => void fireEvent.click(boton))
   expect(vi.mocked(setProfitCoefficient).mock.lastCall?.[1]).toEqual({ period: '2026-07', coeficiente: 0.1, ptuPagadaCents: 100_00 })
 })
@@ -102,15 +101,6 @@ it('🔴 entró otra cuenta en este navegador: ya lo dice el aviso del panel, y 
   )
   await waitFor(() => expect(screen.getByRole('button', { name: /isr\.coeficiente\.save/ })).toBeEnabled())
   expect(avisos).toEqual([])
-})
-
-it('🔴 el segundo clic llega cuando el SERVIDOR ya contestó: no guarda otra vez', async () => {
-  await guarda(false)
-  vi.mocked(getProfitCoefficient).mockReturnValue(new Promise(() => {})) // la lectura nueva todavía no llega
-  await act(async () => responde.bien({ coeficiente: 0.2, desde: '2026-07', ptuPagadaCents: 0, capturadoEnEsteMes: true }))
-  await waitFor(() => expect(avisos).toHaveLength(1))
-  await act(async () => void fireEvent.click(screen.getByRole('button', { name: /isr\.coeficiente\.save/ })))
-  expect(setProfitCoefficient).toHaveBeenCalledTimes(1)
 })
 
 it.each([

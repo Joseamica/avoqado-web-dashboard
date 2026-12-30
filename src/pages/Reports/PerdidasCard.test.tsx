@@ -104,7 +104,5 @@ it('🔴 doble clic en «Guardar»: un solo envío y un solo aviso', async () =>
   const boton = screen.getByRole('button', { name: 'isr.perdidas.save' })
   await act(async () => (fireEvent.click(boton), void fireEvent.click(boton)))
   await waitFor(() => expect(avisos).toEqual([{ title: 'isr.perdidas.saved' }]))
-  await act(async () => void fireEvent.click(boton)) // el segundo clic llega cuando el SERVIDOR ya contestó
   expect(setFiscalLoss).toHaveBeenCalledTimes(1)
-  expect(avisos).toHaveLength(1)
 })

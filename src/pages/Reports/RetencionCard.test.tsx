@@ -60,18 +60,11 @@ it('🔴 sólo viaja lo que se tocó: con una lectura de antes, capturar el ISR 
   expect(mandado()).toEqual({ period: '2026-12', isrRetenidoCents: 30_00 })
 })
 
-it('la primera vez, guardar sin tocar nada dice que no hubo retenciones', async () => {
-  abrir()
-  await llega(lectura(0, 0))
-  await guarda()
-  expect(mandado()).toEqual({ period: '2026-12' })
-})
-
-it('vaciar un campo sí lo borra; ya capturada y sin tocar nada no hay qué guardar', async () => {
+it('vaciar un campo sí lo borra, y guardar sin tocar nada dice que no hubo retenciones', async () => {
   abrir()
   await llega(lectura(10_00, 80_00, 'Cliente X'))
-  await waitFor(() => expect(campo('iva')).toHaveValue(80))
-  expect(boton()).toBeDisabled()
+  await guarda()
+  expect(mandado()).toEqual({ period: '2026-12' })
   escribe('iva', '')
   escribe('note', ' ')
   await guarda()
@@ -149,9 +142,7 @@ it('🔴 doble clic en «Guardar»: un solo envío y un solo aviso, que dice de 
   await waitFor(() => expect(boton()).toBeEnabled())
   await act(async () => (fireEvent.click(boton()), void fireEvent.click(boton())))
   await waitFor(() => expect(avisos).toEqual([{ title: 'isr.retencion.saved diciembre de 2026' }]))
-  await act(async () => void fireEvent.click(boton())) // el segundo clic llega cuando el SERVIDOR ya contestó
   expect(setSalesRetention).toHaveBeenCalledTimes(1)
-  expect(avisos).toHaveLength(1)
 })
 
 it('🔴 mientras se guarda un mes, el que se abre no dice «Guardando…»', async () => {
