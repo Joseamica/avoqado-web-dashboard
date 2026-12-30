@@ -286,7 +286,8 @@ const CASOS: Caso[] = [
     ui: () => <RecipeDialog open onOpenChange={() => undefined} mode="edit" product={{ id: 'p1', name: 'Pastel', price: 100 }} />,
     lectura: /inventory\/products\/p1\/recipe/,
     guardar: () => toca(boton(/^save$/)),
-    conservaLoReal: cuerpo => expect(cuerpo.lines.map((l: { rawMaterialId: string }) => l.rawMaterialId)).toEqual(['rm1', 'rm2']),
+    // Los ingredientes se guardan uno por uno: reenviarlos quitaba el que otra persona acababa de agregar (hz:e8fc64b1:D5).
+    conservaLoReal: cuerpo => expect(cuerpo).not.toHaveProperty('lines'),
   },
   {
     nombre: 'Ajustes de reservaciones',

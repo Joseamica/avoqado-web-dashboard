@@ -28,12 +28,10 @@ const inventory = vi.hoisted(() => ({
     shouldUseInventory: vi.fn(),
     getWizardProgress: vi.fn(),
     createProductWithInventory: vi.fn(),
-    configureSimpleStock: vi.fn(),
-    configureRecipe: vi.fn(),
+    editProduct: vi.fn(),
   },
   rawMaterialsApi: { getAll: vi.fn() },
-  recipesApi: { get: vi.fn(), update: vi.fn() },
-  productInventoryApi: { switchInventoryMethod: vi.fn() },
+  recipesApi: { get: vi.fn() },
 }))
 vi.mock('@/services/inventory.service', () => inventory)
 const groups = vi.hoisted(() => ({ createProductGroup: vi.fn(), listOptionLibrary: vi.fn() }))
@@ -179,11 +177,9 @@ beforeEach(() => {
   inventory.productWizardApi.shouldUseInventory.mockResolvedValue({ data: { data: { hasInventoryFeature: true } } })
   inventory.productWizardApi.getWizardProgress.mockResolvedValue({ data: { data: { inventoryMethod: null, details: null } } })
   inventory.productWizardApi.createProductWithInventory.mockResolvedValue({ data: { data: { productId: 'p9' } } })
-  inventory.productWizardApi.configureSimpleStock.mockResolvedValue({})
-  inventory.productWizardApi.configureRecipe.mockResolvedValue({})
+  inventory.productWizardApi.editProduct.mockResolvedValue({ data: {} })
   inventory.rawMaterialsApi.getAll.mockResolvedValue({ data: { data: rawMaterials } })
   inventory.recipesApi.get.mockResolvedValue({ data: { data: null } })
-  inventory.recipesApi.update.mockResolvedValue({})
   groups.listOptionLibrary.mockResolvedValue([])
   groups.createProductGroup.mockResolvedValue({ groupId: 'g1', productIds: ['p1', 'p2'], categoryId: 'c1' })
   http.get.mockResolvedValue({ data: { data: existingProduct } })

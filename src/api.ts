@@ -89,6 +89,11 @@ declare module 'axios' {
      */
     repetible?: boolean
     /**
+     * Sólo se repite con número (`lib/guardadoSeguro.ts`); si no lo lleva, falla una vez. Para un PUT con cantidades absolutas: repetir «30
+     * piezas» regresaría la que se vendió en ese segundo (hz:2cf27d4c:D3).
+     */
+    soloConNumero?: boolean
+    /**
      * D54: `true` = lectura OPCIONAL (un aviso que acompaña a un formulario). Si falla, la pantalla sigue como si no
      * existiera: un 401 no manda a iniciar sesión (se perdería lo que la persona tiene capturado; su siguiente clic sí la
      * manda), un corte de red no prende «Servidor no disponible» y la petición no se repite sola. Quien la llama trata el
@@ -158,7 +163,7 @@ function cuerpoComoObjeto(data: unknown): Record<string, unknown> | null {
  */
 export function sePuedeRepetirSola(config: InternalAxiosRequestConfig | undefined): boolean {
   if (!config) return false
-  if (config.repetible === false) return false
+  if (config.repetible === false || config.soloConNumero) return false
   if ((config.method ?? 'get').toLowerCase() !== METODO_QUE_CREA) return true
   if (config.repetible === true) return true
   return traeProteccion(config)

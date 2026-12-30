@@ -22,12 +22,10 @@ const inventory = vi.hoisted(() => ({
     shouldUseInventory: vi.fn(),
     getWizardProgress: vi.fn(),
     createProductWithInventory: vi.fn(),
-    configureSimpleStock: vi.fn(),
-    configureRecipe: vi.fn(),
+    editProduct: vi.fn(),
   },
   rawMaterialsApi: { getAll: vi.fn() },
-  recipesApi: { get: vi.fn(), update: vi.fn() },
-  productInventoryApi: { switchInventoryMethod: vi.fn() },
+  recipesApi: { get: vi.fn() },
 }))
 vi.mock('@/services/inventory.service', () => inventory)
 const groups = vi.hoisted(() => ({ createProductGroup: vi.fn(), listOptionLibrary: vi.fn() }))
