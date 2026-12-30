@@ -22,7 +22,8 @@ vi.mock('@/services/auth.service', async importOriginal => ({
 const loginWithGoogle = vi.fn()
 const resolveLaunchCampaignCode = vi.fn()
 
-vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ finishSignIn, loginWithGoogle, isLoading: false }) }))
+const auth = vi.hoisted(() => ({ isLoading: false }))
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ finishSignIn, loginWithGoogle, ...auth }) }))
 vi.mock('react-router-dom', () => ({
   useLocation: () => ({ search: window.location.search, state: window.history.state }),
   useNavigate: () => vi.fn(),
@@ -98,6 +99,24 @@ describe('SignupWizard — alta con Google', () => {
   it('ofrece crear la cuenta con Google', () => {
     render(<SignupWizard />)
     expect(botonGoogle()).toBeInTheDocument()
+  })
+
+  it('mientras se revisa si ya había sesión se puede escribir y aceptar, pero nada sale (hz:18da2479:D2)', async () => {
+    auth.isLoading = true
+    const { container, rerender } = render(<SignupWizard />)
+    const user = userEvent.setup()
+    await user.type(container.querySelector('#email')!, 'a@b.co{Enter}')
+    await user.click(screen.getByRole('checkbox'))
+    expect(screen.getByRole('checkbox')).toBeChecked()
+    expect(botonGoogle()).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'emailCode.send' })).toBeDisabled()
+    expect(requestEmailCode).not.toHaveBeenCalled()
+
+    auth.isLoading = false
+    rerender(<SignupWizard />)
+    expect(container.querySelector('#email')).toHaveValue('a@b.co')
+    await user.click(screen.getByRole('button', { name: 'emailCode.send' }))
+    await waitFor(() => expect(requestEmailCode).toHaveBeenCalledTimes(1))
   })
 
   it('🔴 sin la casilla de consentimiento NO sale a Google', async () => {

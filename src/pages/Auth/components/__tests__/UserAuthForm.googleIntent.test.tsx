@@ -8,8 +8,9 @@ import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, expect, it, vi } from 'vitest'
 
 const loginWithGoogle = vi.fn()
+const auth = vi.hoisted(() => ({ isLoading: false, isSigningIn: false }))
 vi.mock('@/context/AuthContext', () => ({
-  useAuth: () => ({ login: vi.fn(), loginWithGoogle, isLoading: false, loginError: null, clearLoginError: vi.fn() }),
+  useAuth: () => ({ login: vi.fn(), loginWithGoogle, ...auth, loginError: null, clearLoginError: vi.fn() }),
 }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k, i18n: { language: 'es' } }) }))
 
@@ -17,6 +18,7 @@ import { UserAuthForm } from '../UserAuthForm'
 import { GOOGLE_SIGNUP_INTENT_KEY, guardarIntentoDeAltaGoogle } from '@/lib/googleSignupIntent'
 
 beforeEach(() => {
+  Object.assign(auth, { isLoading: false, isSigningIn: false })
   sessionStorage.clear()
   loginWithGoogle.mockReset().mockResolvedValue(undefined)
 })
@@ -58,4 +60,28 @@ it('D11: «Regístrate» conserva la oferta y las UTMs con que llegó al login',
     </MemoryRouter>,
   )
   expect(screen.getByRole('link', { name: 'login.signUp' })).toHaveAttribute('href', '/signup?oferta=pos-22&utm_source=meta')
+})
+
+it('mientras se revisa si ya había sesión se puede escribir, pero nada sale; «Iniciando sesión…» sólo se lee al entrar (hz:18da2479:D2)', () => {
+  const pintar = () => (
+    <MemoryRouter>
+      <UserAuthForm />
+    </MemoryRouter>
+  )
+  const apagados = () => screen.getAllByRole('button').filter(b => (b as HTMLButtonElement).disabled).map(b => b.textContent)
+  auth.isLoading = true
+  const { rerender, container } = render(pintar())
+  expect(container.querySelectorAll('input:disabled')).toHaveLength(0)
+  expect(apagados()).toEqual(['login.signInButton', 'login.continueWithGoogle'])
+  fireEvent.change(container.querySelector('#email')!, { target: { value: 'a@b.co' } })
+
+  auth.isLoading = false
+  rerender(pintar())
+  expect(apagados()).toEqual([])
+  expect(container.querySelector('#email')).toHaveValue('a@b.co')
+
+  Object.assign(auth, { isLoading: true, isSigningIn: true })
+  rerender(pintar())
+  expect(screen.getByRole('button', { name: 'login.signingIn' })).toBeDisabled()
+  expect(container.querySelector('#email')).toBeDisabled()
 })
