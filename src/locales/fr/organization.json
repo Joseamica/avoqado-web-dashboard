@@ -948,6 +948,7 @@
       "RESERVATION_CHECK_IN_UNDONE": "Arrivée annulée",
       "RESERVATION_CREATED": "Réservation créée",
       "RESERVATION_RESCHEDULED": "Réservation reprogrammée",
+      "RESERVATION_SPOT_CHANGED": "Place dans le cours changée",
       "RESERVATION_SETTINGS_UPDATED": "Paramètres de réservation mis à jour",
       "RESERVATION_UPDATED": "Réservation mise à jour",
       "REVENUE_SHARE_CREATED": "Partage de revenus créé",

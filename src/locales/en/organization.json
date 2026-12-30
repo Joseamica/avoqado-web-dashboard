@@ -2651,6 +2651,7 @@
       "RESERVATION_DEPOSIT_QUESTION_SENT": "Unused deposit notice sent",
       "RESERVATION_NO_SHOW_UNDONE": "No-show undone",
       "RESERVATION_RESCHEDULED": "Reservation rescheduled",
+      "RESERVATION_SPOT_CHANGED": "Class spot changed",
       "RESERVATION_SETTINGS_UPDATED": "Reservation settings updated",
       "RESERVATION_UPDATED": "Reservation updated",
       "REVENUE_SHARE_CREATED": "Revenue share created",

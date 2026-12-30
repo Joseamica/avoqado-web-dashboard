@@ -1,5 +1,6 @@
 import api from '@/api'
 import { PLAZO_DE_CANCELAR_CLASE, PLAZO_DE_UN_CAMBIO } from '@/lib/respuestaDudosa'
+import type { LayoutConfig } from '@/pages/Menu/Services/ClassLayoutEditor'
 import type { SessionPasses } from '@/types/passes'
 import type { DepositAnswer, ReservationStatus } from '@/types/reservation'
 
@@ -14,6 +15,8 @@ export interface ClassSession {
     name: string
     price: number | null
     maxParticipants: number | null
+    /** Mapa de lugares; `null` = sin mapa. Sólo en el detalle; ausente = server anterior. */
+    layoutConfig?: LayoutConfig | null
   }
   startsAt: string
   endsAt: string
@@ -71,6 +74,7 @@ export interface ClassSessionPerson {
   id: string
   confirmationCode: string
   partySize: number
+  spotIds?: string[]
   guestName: string | null
   guestPhone: string | null
   customer: { id: string; firstName: string; lastName: string; phone: string | null } | null
