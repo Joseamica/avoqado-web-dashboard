@@ -60,7 +60,7 @@ async function navigateToConfigTab(page: Page) {
 async function openSetupPanel(page: Page) {
   const createBtn = page.getByRole('button', { name: /New Configuration/i })
   await expect(createBtn).toBeVisible({ timeout: 10_000 })
-  await createBtn.click({ force: true })
+  await createBtn.click()
 
   // Wait for FullScreenModal heading + animation to complete
   await expect(

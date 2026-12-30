@@ -178,7 +178,8 @@ function useToast() {
         listeners.splice(index, 1)
       }
     }
-  }, [state])
+    // Una sola vez: darse de baja y de alta en cada cambio perdía el aviso que otro efecto lanzaba en ese mismo pintado (hz:5c5a6715:D9).
+  }, [])
 
   return {
     ...state,
