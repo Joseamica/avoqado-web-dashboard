@@ -1,5 +1,6 @@
 import api from '@/api'
 import type { Menu, MenuCategory, CreateMenuDto, UpdateMenuDto, CloneMenuDto, Product, ModifierGroup, Modifier } from '@/types'
+import type { ConfigDeLectura } from '@/lib/reintentoSinPermiso'
 import { includesNormalized } from '@/lib/utils'
 
 // ==========================================
@@ -144,8 +145,8 @@ export const getProducts = async (
 /**
  * Get a specific product by ID
  */
-export const getProduct = async (venueId: string, productId: string): Promise<Product> => {
-  const response = await api.get(`/api/v1/dashboard/venues/${venueId}/products/${productId}`)
+export const getProduct = async (venueId: string, productId: string, config?: ConfigDeLectura): Promise<Product> => {
+  const response = await api.get(`/api/v1/dashboard/venues/${venueId}/products/${productId}`, config)
   return (response.data?.data ?? response.data) as Product
 }
 
