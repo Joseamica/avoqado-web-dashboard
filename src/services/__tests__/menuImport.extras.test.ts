@@ -103,7 +103,8 @@ it('🔴 nuestra plantilla se puede importar: ningún extra trae dos precios', (
 describe('exportar', () => {
   afterEach(() => vi.unstubAllGlobals())
 
-  const exportar = async (...grupos: Array<{ name: string; modifiers: Array<{ name: string; price: number; active?: boolean }> }>) => {
+  type Extra = { name: string; price: number; active?: boolean; maxQuantity?: number | null }
+  const exportar = async (...grupos: Array<{ name: string; modifiers: Extra[]; [regla: string]: unknown }>) => {
     const partes: string[] = []
     vi.stubGlobal(
       'Blob',
@@ -138,4 +139,51 @@ describe('exportar', () => {
     const [g] = transformCSVData(leer([fila]))[0].products[0].modifierGroups!
     expect([g.name, ...g.modifiers.map(m => m.name)]).toEqual(['A &amp; B > C', ...nombres])
   })
+
+  // hz:e8fc64b1:D9
+  it('🔴 «se puede repetir» y el tope de cada opción van en el archivo y regresan iguales', async () => {
+    const rellenos = { required: true, allowMultiple: true, minSelections: 2, maxSelections: null, allowRepeat: true }
+    const fila = await exportar(
+      {
+        name: 'Rellenos: tres',
+        ...rellenos,
+        modifiers: [
+          { name: 'Papa', price: 0, maxQuantity: 2 },
+          { name: 'Extra: x2', price: 5 },
+        ],
+      },
+      { name: 'Leche', modifiers: [{ name: 'Avena', price: 15, maxQuantity: 3 }] }, // no se repite: su tope no cuenta
+    )
+    expect(fila.modifier_groups).toBe('Rellenos: tres:required:true:2::repeat|Leche:optional:false:0:1')
+    expect(fila.modifiers).toBe('Rellenos: tres>Papa:0.00:x2>Extra: x2:5.00|Leche>Avena:15.00')
+    expect(errores(fila)).toEqual([])
+    expect(transformCSVData(leer([fila]))[0].products[0].modifierGroups).toEqual([
+      {
+        name: 'Rellenos: tres',
+        ...rellenos,
+        modifiers: [
+          { name: 'Papa', price: 0, maxQuantity: 2 },
+          { name: 'Extra: x2', price: 5, maxQuantity: null }, // el archivo sí lo dice: sin tope
+        ],
+      },
+      // Sin la marca no se manda nada: un archivo de antes no le quita «se puede repetir» a un grupo que ya lo tiene.
+      {
+        name: 'Leche',
+        required: false,
+        allowMultiple: false,
+        minSelections: 0,
+        maxSelections: 1,
+        modifiers: [{ name: 'Avena', price: 15 }],
+      },
+    ])
+  })
+})
+
+it('🔴 un tope en un grupo que no se puede repetir, o fuera de 1 a 99, se dice en vez de ignorarse (hz:e8fc64b1:D9)', () => {
+  const conTope = (reglas: string, tope: string) =>
+    errores({ modifier_groups: `Rellenos:${reglas}`, modifiers: `Rellenos>Papa:0.00:${tope}` })
+  expect(conTope('required:true:2:3', 'x2')).toEqual(['topeSinRepetir·2·Rellenos·Papa·x2'])
+  expect(conTope('required:true:2:3:repeat', 'x2')).toEqual([])
+  expect(conTope('required:true:2:3:repeat', 'x0')).toEqual(['modificador·2·Papa:0.00·x0'])
+  expect(conTope('required:true:2:3:repeat', 'x100')).toEqual(['modificador·2·Papa:0.00·x100'])
 })
