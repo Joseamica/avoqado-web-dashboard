@@ -192,8 +192,6 @@ describe('anotarPagina — sin datos privados', () => {
   // ChatGPT recuerda lo escrito en los formularios de la página donde corre y manda su huella con el alta: ahí van los de un cliente.
   describe('el anuncio de ChatGPT', () => {
     const direcciones = () => marcos().map(m => m.src.replace('https://dashboard.avoqado.io', ''))
-    const llegaDe = (referrer: string) => vi.spyOn(document, 'referrer', 'get').mockReturnValue(referrer)
-    beforeEach(() => sessionStorage.clear())
     afterEach(() => vi.restoreAllMocks())
 
     it('su programa nunca corre en el panel; la página vacía le entrega el clic y él lo guarda', () => {
@@ -209,26 +207,18 @@ describe('anotarPagina — sin datos privados', () => {
       expect(document.documentElement.innerHTML).not.toContain('bzrcdn')
     })
 
-    it('el alta lleva el clic de SU pestaña, aunque haya salido a Google y regresado', () => {
+    it('el alta lleva el clic con que se abrió esa página, aunque otra pestaña haya guardado otro', () => {
       enPagina('/signup?oppref=B')
       anotarPagina()
-      limpiar() // otra carga de la página: sólo queda lo de la pestaña
-      llegaDe('https://accounts.google.com/')
-      enPagina('/setup')
-      anotarPagina()
-      expect(direcciones()).toEqual([])
-      trackSignup('google')
-      expect(direcciones()[0]).toContain('oppref=B')
+      enPagina('/signup')
+      trackSignup('email')
+      expect(direcciones()[1]).toContain('oppref=B')
     })
 
-    it('si regresa desde la LANDING, manda el clic que ella guardó, no el viejo de la pestaña', () => {
-      enPagina('/signup?oppref=VIEJO')
+    it('sin clic en la dirección no manda ninguno: su programa usa el que guardó', () => {
+      enPagina('/setup')
       anotarPagina()
-      limpiar()
-      llegaDe('https://avoqado.io/pricing')
-      enPagina('/signup')
-      anotarPagina()
-      trackSignup('email')
+      trackSignup('google')
       expect(direcciones()).toHaveLength(1)
       expect(direcciones()[0]).not.toContain('oppref')
     })

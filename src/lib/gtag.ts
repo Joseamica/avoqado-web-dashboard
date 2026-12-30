@@ -68,24 +68,13 @@ function cargarEtiquetas(): void {
   gtag('config', GOOGLE_ADS)
   agregarScript(`https://www.googletagmanager.com/gtag/js?id=${GA_PRODUCTO}`)
 
-  // Llegó de un anuncio de ChatGPT: la pestaña recuerda su clic, porque puede salir a Google enseguida, y la página vacía se lo entrega
-  // a su programa, que lo guarda 30 días si hay permiso. Si regresa por la LANDING sin él, ella ya guardó uno más nuevo.
-  const clic = new URLSearchParams(window.location.search).get('oppref')?.trim()
-  if (clic) {
-    recordarClic(clic)
-    abrirMedicion({ oppref: clic })
-  } else if (/^https:\/\/(www\.)?avoqado\.io\//.test(document.referrer)) recordarClic('')
+  // Llegó de un anuncio de ChatGPT: la página vacía le entrega el clic a su programa, que lo guarda 30 días si hay permiso.
+  clicDeChatGPT = new URLSearchParams(window.location.search).get('oppref')?.trim() || undefined
+  if (clicDeChatGPT) abrirMedicion({ oppref: clicDeChatGPT })
 }
 
-/** Sin argumento, lo lee. Un almacén bloqueado sólo pierde el anuncio, nunca el alta. */
-function recordarClic(clic?: string): string | undefined {
-  try {
-    if (clic !== undefined) sessionStorage.setItem('avq_oppref', clic)
-    return sessionStorage.getItem('avq_oppref') || undefined
-  } catch {
-    return undefined
-  }
-}
+/** El clic con que se abrió ESTA página. Sólo en memoria, como lo tenía su programa cuando corría aquí; si no hay, él lee su galleta. */
+let clicDeChatGPT: string | undefined
 
 let paginaAnotada = ''
 
@@ -192,7 +181,7 @@ function abrirMedicion(datos: Record<string, string | undefined>): void {
  */
 export function trackSignup(method = 'email', launchOfferCode?: string): void {
   contar(() => {
-    abrirMedicion({ evento: 'sign_up', method, oferta: launchOfferCode, oppref: recordarClic() })
+    abrirMedicion({ evento: 'sign_up', method, oferta: launchOfferCode, oppref: clicDeChatGPT })
     // Meta: `Lead`, el MISMO evento que manda el formulario de la LANDING al crear la cuenta (GTM, tag 56). Así una campaña
     // que optimiza por «Lead» cuenta igual a quien se registra aquí, sin cambiar nada en Meta.
     fbq('track', 'Lead')
