@@ -7,8 +7,10 @@ import type { FichaVista } from '@/types/workOrder'
 
 vi.mock('@/api', () => ({ default: {} }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true, isLoading: false }) }))
+const getWorkOrder = vi.hoisted(() => vi.fn())
+vi.mock('@/services/workOrder.service', async original => ({ ...(await original<object>()), getWorkOrder }))
 
-import { useWorkOrderAction, workOrderKeys as llaves } from '../use-work-orders'
+import { useWorkOrderAction, useWorkOrderDetail, workOrderKeys as llaves } from '../use-work-orders'
 
 const ficha = (cambio: Partial<FichaVista> = {}) => ({ id: 'w1', version: 1, ...cambio }) as FichaVista
 const LISTA = llaves.list('v1', { view: 'active' })
@@ -45,6 +47,35 @@ describe('useWorkOrderAction', () => {
     llega!(ficha({ version: 1 }))
     await lectura
     expect(cliente.getQueryData(FICHA)).toEqual(ficha({ version: 2 }))
+  })
+
+  describe('con la ficha a la vista', () => {
+    /** `tarda`: lo que pasó entre el toque y la respuesta. `otra`: como la dejó otra persona mientras tanto. */
+    const tocar = async (tarda: number, otra: Partial<FichaVista>) => {
+      getWorkOrder.mockReset().mockResolvedValueOnce(ficha()).mockResolvedValue(ficha(otra))
+      const cliente = new QueryClient()
+      const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={cliente}>{children}</QueryClientProvider>
+      const vista = renderHook(() => ({ accion: useWorkOrderAction('v1'), detalle: useWorkOrderDetail('v1', 'w1') }), { wrapper })
+      await waitFor(() => expect(vista.result.current.detalle.data?.version).toBe(1))
+      const apagada: boolean[] = []
+      cliente.getQueryCache().subscribe(() => apagada.push(!!cliente.getQueryState(FICHA)?.isInvalidated))
+      const accion = () => new Promise<FichaVista>(listo => setTimeout(() => listo(ficha({ version: 2 })), tarda))
+      await act(() => vista.result.current.accion.mutateAsync(accion))
+      await act(() => new Promise(r => setTimeout(r, 20)))
+      return { ...vista, cliente, apagada }
+    }
+
+    it('🔴 la respuesta se perdió, se averiguó después y mientras tanto otra persona la cambió: queda como está hoy', async () => {
+      const { result, cliente, apagada } = await tocar(1_050, { version: 3, promisedOn: '2027-02-14' })
+      expect(cliente.getQueryData(FICHA)).toMatchObject({ version: 3, promisedOn: '2027-02-14' })
+      expect(result.current.detalle.data?.version).toBe(3)
+      expect(apagada).not.toContain(true) // de fondo: sus botones siguen prendidos
+    })
+
+    it('la que contestó en su momento no se vuelve a pedir: cada lectura trae otras ligas y las fotos parpadearían', async () => {
+      await tocar(0, { version: 3 })
+      expect(getWorkOrder).toHaveBeenCalledTimes(1)
+    })
   })
 
   it('si falla, el error le llega a quien la pidió y también la ficha se vuelve a pedir: pudo hacerse, o alguien más la cambió', async () => {

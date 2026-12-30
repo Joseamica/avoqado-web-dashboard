@@ -186,22 +186,29 @@ export function useSaveWorkOrderSettings(venueId: string) {
   })
 }
 
+/** `guardadoSeguro` averigua desde el segundo del corte: la respuesta que se perdió y se supo después siempre tarda más. */
+const LLEGO_TARDE = 1_000
+
 /**
  * Una acción sobre un encargo: `await mutateAsync(() => sendWorkOrder(venueId, id, version))` con `try/catch`, y ahí los avisos. En las opciones de
  * `mutate` se pierden si la persona ya se fue de la pantalla: TanStack sólo las llama mientras siga montada.
  *
  * La ficha que contesta el SERVIDOR queda en `detail`; listas, tablero, historial y ajustes se vuelven a pedir, porque `hasLive` cambia al crear o
- * cancelar. Si falla, también la ficha: pudo hacerse, o alguien más la cambió. Subir una foto no la contesta: eso lo lleva `useGuardado`.
+ * cancelar. Si falla, también la ficha: pudo hacerse, o alguien más la cambió. Si contestó tarde se vuelve a leer de fondo, porque es de entonces y
+ * otra persona pudo cambiarla. No se hace siempre: cada lectura trae otras ligas y las fotos parpadearían. Subir una foto no la contesta: eso lo lleva
+ * `useGuardado`.
  */
 export function useWorkOrderAction(venueId: string) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (accion: () => Promise<FichaVista>) => accion(),
-    onSuccess: async ficha => {
+    onMutate: () => Date.now(),
+    onSuccess: async (ficha, _accion, desde) => {
       const queryKey = workOrderKeys.detail(venueId, ficha.id)
       await qc.cancelQueries({ queryKey })
       qc.setQueryData(queryKey, ficha)
       marcarViejas(qc, { queryKey: workOrderKeys.all(venueId), predicate: q => q.queryKey[2] !== 'detail' })
+      if (Date.now() - desde >= LLEGO_TARDE) void qc.refetchQueries({ queryKey, type: 'active' })
     },
     onError: () => marcarViejas(qc, { queryKey: workOrderKeys.all(venueId) }),
   })
