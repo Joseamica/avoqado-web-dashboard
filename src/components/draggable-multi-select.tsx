@@ -142,7 +142,7 @@ function SortableBadge({
   showViewIcon?: boolean
 }) {
   const { t: tCommon } = useTranslation('common')
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: option.value })
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: option.value, disabled })
 
   const style: React.CSSProperties = {
     transform: CSS.Translate.toString(transform),

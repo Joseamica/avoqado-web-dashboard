@@ -504,6 +504,7 @@
       "upTo": "up to {{count}}"
     }
   },
+  "soloVer": "You can only view this information. To change it, ask an administrator for permission.",
   "products": {
     "title": "Products",
     "soloVer": "You can only view this product. To change it, ask an administrator for permission.",
@@ -873,6 +874,13 @@
     }
   },
   "services": {
+    "discard": {
+      "title": "Discard changes?",
+      "description": "What you entered will be lost.",
+      "editDescription": "Your changes have not been saved. It will stay as it was.",
+      "confirm": "Discard",
+      "keepEditing": "Keep editing"
+    },
     "title": "Services",
     "new": "Create service",
     "info": "Your classes and bookable services: price, duration or spots, and whether they are available.",

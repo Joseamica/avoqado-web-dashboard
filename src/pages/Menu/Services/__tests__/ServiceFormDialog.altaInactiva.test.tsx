@@ -21,6 +21,7 @@ vi.mock('react-i18next', () => ({
   initReactI18next: { type: '3rdParty', init: () => {} },
 }))
 vi.mock('@/components/ui/full-screen-modal', () => ({
+  useIsInsideFullScreenModal: () => false,
   FullScreenModal: ({ children, actions }: { children: ReactNode; actions: ReactNode }) => (
     <div>
       {actions}

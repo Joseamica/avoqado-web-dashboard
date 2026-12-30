@@ -493,6 +493,7 @@
       "upTo": "hasta {{count}}"
     }
   },
+  "soloVer": "Sólo puedes ver esta información. Para cambiarla, pídele el permiso a un administrador.",
   "products": {
     "title": "Productos",
     "soloVer": "Sólo puedes ver este producto. Para cambiarlo, pídele el permiso a un administrador.",
@@ -868,6 +869,13 @@
     }
   },
   "services": {
+    "discard": {
+      "title": "¿Descartar cambios?",
+      "description": "Lo que capturaste se va a perder.",
+      "editDescription": "Lo que cambiaste no se ha guardado. Se queda como estaba.",
+      "confirm": "Descartar",
+      "keepEditing": "Seguir editando"
+    },
     "title": "Servicios",
     "new": "Crear servicio",
     "info": "Tus clases y servicios con cita: precio, duración o lugares, y si están disponibles.",

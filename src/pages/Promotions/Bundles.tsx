@@ -159,6 +159,7 @@ export default function Bundles() {
         id: 'actions',
         cell: ({ row }) => {
           const promo = row.original
+          if (!can('discounts:update') && !(can('discounts:delete') && promo.status === 'DRAFT')) return null
           return (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>

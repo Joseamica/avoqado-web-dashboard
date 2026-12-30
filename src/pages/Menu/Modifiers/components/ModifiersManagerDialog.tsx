@@ -22,6 +22,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { useAccess } from '@/hooks/use-access'
 import { useGuardandoFicha } from '@/hooks/useGuardandoFicha'
 import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
@@ -73,6 +74,9 @@ export function ModifiersManagerDialog({ venueId, modifierGroupId, onClose }: Mo
   const { t: tCommon } = useTranslation('common')
   const { t: tv } = useTranslation('variants')
   const { toast } = useToast()
+  // Sin permiso se ve apagado, como en Productos (hz:e8fc64b1:D12). Sin saber su puesto (no ha llegado o falló) no: decide el SERVIDOR.
+  const { can, role } = useAccess()
+  const soloVer = !!role && !can('menu:update')
   const queryClient = useQueryClient()
   const [subView, setSubView] = useState<SubView>({ kind: 'list' })
   const [modifierToDelete, setModifierToDelete] = useState<Modifier | null>(null)
@@ -282,7 +286,7 @@ export function ModifiersManagerDialog({ venueId, modifierGroupId, onClose }: Mo
     <FullScreenModal
       open={open}
       onClose={handleClose}
-      title={subView.kind === 'edit' ? t('modifiers.editModifier.title') : (group?.name ?? '')}
+      title={subView.kind === 'edit' ? (soloVer && editInitialValues?.name) || t('modifiers.editModifier.title') : (group?.name ?? '')}
       subtitle={subView.kind === 'list' ? t('modifiers.editor.subtitle') : group?.name}
       contentClassName="bg-muted/30"
       actions={
@@ -302,6 +306,11 @@ export function ModifiersManagerDialog({ venueId, modifierGroupId, onClose }: Mo
     >
       <NoCerrarMientras guarda={guardando} sePuedeSalir tambienAlAbrir />
       <div className="mx-auto w-full max-w-2xl space-y-6 px-4 py-8">
+        {soloVer && (
+          <p role="note" className="rounded-xl border border-input bg-muted p-4 text-sm">
+            {t('soloVer')}
+          </p>
+        )}
         {subView.kind === 'create' && modifierGroupId && (
           <div className="rounded-2xl border border-input bg-card p-6">
             <CreateModifier
@@ -330,6 +339,7 @@ export function ModifiersManagerDialog({ venueId, modifierGroupId, onClose }: Mo
                 setSubView({ kind: 'list' })
               }}
               initialValues={editInitialValues}
+              soloVer={soloVer}
             />
           </div>
         )}
@@ -342,7 +352,11 @@ export function ModifiersManagerDialog({ venueId, modifierGroupId, onClose }: Mo
             ) : !lecturaLista ? null : (
               <Form {...form}>
                 {/* ── Group settings ─────────────────────────────────── */}
-                <section className="space-y-4 rounded-2xl border border-input bg-card p-6" data-tour="modifier-editor-group">
+                <fieldset
+                  disabled={soloVer}
+                  className="min-w-0 space-y-4 rounded-2xl border border-input bg-card p-6 [&:disabled_button]:pointer-events-none"
+                  data-tour="modifier-editor-group"
+                >
                   <div className="flex items-center gap-2">
                     <Info className="h-4 w-4 text-muted-foreground" />
                     <h3 className="font-semibold">{t('modifiers.editor.groupSection')}</h3>
@@ -476,7 +490,7 @@ export function ModifiersManagerDialog({ venueId, modifierGroupId, onClose }: Mo
                       )
                     }}
                   />
-                </section>
+                </fieldset>
 
                 {/* ── Modifiers in this group ────────────────────────── */}
                 <section className="space-y-3 rounded-2xl border border-input bg-card p-6" data-tour="modifier-editor-list">
@@ -581,6 +595,7 @@ export function ModifiersManagerDialog({ venueId, modifierGroupId, onClose }: Mo
                       <FormItem>
                         <FormControl>
                           <DnDMultipleSelector
+                            disabled={soloVer}
                             placeholder={t('modifiers.forms.selectProducts')}
                             // Los extras de una variante se cambian en su familia: sale deshabilitada con la razón.
                             options={(allProducts ?? []).map(p => ({
