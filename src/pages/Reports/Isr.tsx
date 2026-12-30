@@ -325,7 +325,7 @@ export function CoeficienteCard({ period, enabled }: { period: string; enabled: 
               max={9999.9999}
               step="0.0001"
               placeholder="0.0000"
-              disabled={!editable}
+              disabled={!editable || guardando}
               value={coef}
               onChange={e => setTocado({ ...tocado, coef: e.target.value })}
               className="h-10"
@@ -342,7 +342,7 @@ export function CoeficienteCard({ period, enabled }: { period: string; enabled: 
               min={0}
               step="0.01"
               placeholder="0.00"
-              disabled={!editable}
+              disabled={!editable || guardando}
               value={ptu}
               aria-invalid={!ptuValida}
               onChange={e => setTocado({ ...tocado, ptu: e.target.value })}

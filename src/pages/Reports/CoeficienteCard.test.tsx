@@ -121,3 +121,13 @@ it.each([
   await act(async () => responde.bien({ coeficiente: 0.2 }))
   await waitFor(() => expect(avisos).toEqual([{ title: 'isr.coeficiente.saved julio de 2026' }]))
 })
+
+it('🔴 mientras guarda los dos campos se apagan: lo que se escribiera ahí se perdería al confirmarse (hz:f2a864fc:D6)', async () => {
+  await guarda(false)
+  const ptu = screen.getByLabelText('isr.coeficiente.ptuLabel')
+  await waitFor(() => expect(ptu).toBeDisabled())
+  expect(coef()).toBeDisabled()
+  await act(async () => responde.bien({ coeficiente: 0.2, desde: '2026-07', ptuPagadaCents: 0, capturadoEnEsteMes: true }))
+  await waitFor(() => expect(ptu).toBeEnabled()) // y vuelven solos
+  expect(coef()).toBeEnabled()
+})
