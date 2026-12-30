@@ -935,6 +935,7 @@
       "photoLabel": "Photo",
       "activeLabel": "Available",
       "categoryLabel": "Category",
+      "categoryNotChosen": "Choose the category from the list or create it.",
       "categoryHelp": "Organize your services into categories.",
       "activeHelp": "Inactive services don't appear in bookings or the POS.",
       "durationHelp": "Used to calculate the end time when creating an appointment.",

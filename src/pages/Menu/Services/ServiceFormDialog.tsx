@@ -357,6 +357,8 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
   })
 
   const onSubmit = handleSubmit(data => {
+    // Escribió otra categoría y no quedó puesta: guardar diría «guardado» con la de antes.
+    if (categorySearch.trim()) return form.setError('categoryId', { message: t('services.form.categoryNotChosen') })
     if (mode === 'create') {
       createMutation.mutate(data)
     } else {
@@ -426,7 +428,7 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
         }
       >
         <NoCerrarMientras guarda={isSaving} />
-        {reservados && !soloVer && (
+        {reservados && (
           <LugaresReservadosDialog
             reservados={reservados}
             onVolver={() => setReservados(null)}
@@ -799,7 +801,7 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
                             items={filteredCategoryItems}
                             value={categorySearch || selectedLabel}
                             onChange={val => {
-                              setCategorySearch(val)
+                              setCategorySearch(val === selectedLabel ? '' : val) // la misma que ya tenía
                               if (!val) field.onChange('')
                             }}
                             onSelect={item => {

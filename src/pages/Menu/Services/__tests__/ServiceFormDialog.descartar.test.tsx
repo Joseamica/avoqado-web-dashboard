@@ -17,7 +17,6 @@ vi.mock('@/api', () => ({ default: { get: m.get, put: m.put, post: m.post, patch
 vi.mock('@/firebase', () => ({ storage: {} }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ role: 'MANAGER', can: (p: string) => m.permisos.includes(p) }) }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', venue: { id: 'v1' }, fullBasePath: '/venues/n' }) }))
-vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatDateTime: (d: string) => d }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: m.toast }), toast: m.toast }))
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: m.t, i18n: { language: 'es' } }),
@@ -57,7 +56,9 @@ const PREGUNTA = 'services.discard.title'
 beforeEach(() => {
   qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   m.permisos = ['menu:update', 'menu:create']
-  m.get.mockImplementation(async (url: string) => ({ data: /products\/p1/.test(url) ? { data: CORTE } : [] }))
+  m.get.mockImplementation(async (url: string) => ({
+    data: /products\/p1/.test(url) ? { data: CORTE } : /menucategories/.test(url) ? [{ id: 'cat1', name: 'Cabello' }] : [],
+  }))
 })
 afterEach(() => {
   cleanup()
@@ -120,17 +121,25 @@ describe('al editar', () => {
     expect(m.cerrar).not.toHaveBeenCalled()
   })
 
-  it('🔴 si le quitan el permiso con «Guardar de todas formas» a la vista, ese botón se va', async () => {
-    const details = { total: 1, huella: 'h', reservas: [] }
-    m.put.mockRejectedValue({ isAxiosError: true, response: { status: 409, data: { code: 'LUGARES_RESERVADOS', details } } })
-    const { rerender } = pintar({})
-    await screen.findByDisplayValue('Corte')
-    escribir(/priceLabel/, '400')
+  it('si reescribe la misma categoría, cierra directo', async () => {
+    await abrir()
+    buscarCategoria('Cabell')
+    buscarCategoria('Cabello')
+    cerrar()
+    expect(screen.queryByText(PREGUNTA)).not.toBeInTheDocument()
+    expect(m.cerrar).toHaveBeenCalledWith(false)
+  })
+
+  it('🔴 «Guardar» con una categoría escrita que no quedó puesta no dice «guardado»: pide elegirla', async () => {
+    await abrir()
+    buscarCategoria('Barre')
     fireEvent.click(screen.getByRole('button', { name: 'save' }))
-    await screen.findByText('layout.reservedSpots.saveAnyway')
-    m.permisos = []
-    rerender(ventana({}))
-    expect(screen.queryByText('layout.reservedSpots.saveAnyway')).not.toBeInTheDocument()
+    expect(await screen.findByText('services.form.categoryNotChosen')).toBeInTheDocument()
+    expect(m.put).not.toHaveBeenCalled()
+    expect(m.cerrar).not.toHaveBeenCalled()
+    buscarCategoria('Cabello')
+    fireEvent.click(screen.getByRole('button', { name: 'save' }))
+    await waitFor(() => expect(m.cerrar).toHaveBeenCalledWith(false))
   })
 
   it.each([

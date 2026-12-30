@@ -930,6 +930,7 @@
       "photoLabel": "Foto",
       "activeLabel": "Disponible",
       "categoryLabel": "Categoría",
+      "categoryNotChosen": "Elige la categoría de la lista o créala.",
       "categoryHelp": "Organiza tus servicios en categorías.",
       "activeHelp": "Los servicios inactivos no aparecen en reservas ni en el TPV.",
       "durationHelp": "Se usa para calcular la hora de fin al crear una cita.",
