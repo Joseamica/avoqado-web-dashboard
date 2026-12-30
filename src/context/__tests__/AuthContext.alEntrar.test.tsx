@@ -66,8 +66,13 @@ const sesion = (user: object, allVenues: object[] = []) => ({
 
 const Sucursal = () => <div>activa: {useAuth().activeVenue?.slug + ' en ' + useParams().slug}</div>
 const Entrar = () => {
-  const { login } = useAuth()
-  return <button onClick={() => login({ email: 'a@b.c', password: 'x' } as never)}>ENTRAR</button>
+  const { login, loginError } = useAuth()
+  return (
+    <>
+      <button onClick={() => login({ email: 'a@b.c', password: 'x' } as never)}>ENTRAR</button>
+      <p>{loginError}</p>
+    </>
+  )
 }
 const pintar = (ruta: string) => {
   const router = createMemoryRouter(
@@ -112,14 +117,14 @@ const llegaA = async (app: ReturnType<typeof pintar>, ruta: string) => {
   expect(donde(app)).toBe(ruta)
   expect(app.saltos()).toBe(antes)
 }
-const conContrasena = async (respuesta: object, ruta = '/login') => {
+const conContrasena = async (respuesta: object, ruta = '/login', pica: (b: HTMLElement) => unknown = userEvent.click) => {
   h.getAuthStatus.mockResolvedValue({ authenticated: false, user: null })
   h.login.mockImplementation(async () => {
     h.getAuthStatus.mockResolvedValue(respuesta)
     return {}
   })
   const app = pintar(ruta)
-  await userEvent.click(await screen.findByText('ENTRAR'))
+  await pica(await screen.findByText('ENTRAR'))
   return app
 }
 
@@ -230,6 +235,50 @@ describe('A dónde llega al entrar', () => {
   it('un negocio que ya no es suyo no la deja dando vueltas: cae en el suyo', async () => {
     h.getAuthStatus.mockResolvedValue(sesion(panel({ kind: 'ORGANIZATION', organizationId: 'ajeno' })))
     await llegaA(pintar('/'), '/organizations/a')
+  })
+})
+
+describe('al mandar la contraseña (hz:18da2479:D4)', () => {
+  const ANONIMA = { authenticated: false, user: null }
+
+  it('dos toques seguidos la mandan una sola vez', async () => {
+    h.login.mockClear()
+    const app = await conContrasena(sesion({ venues: [CENTRO] }), '/login', b => (b.click(), b.click()))
+    await llegaA(app, '/venues/centro/home')
+    expect(h.login).toHaveBeenCalledTimes(1)
+  })
+
+  it('si falló, se puede mandar otra vez', async () => {
+    h.getAuthStatus.mockResolvedValue(ANONIMA)
+    h.login.mockReset().mockRejectedValue({ response: { status: 401, data: {} } })
+    pintar('/login')
+    const boton = await screen.findByText('ENTRAR')
+    for (const veces of [1, 2]) {
+      await userEvent.click(boton)
+      await reposa()
+      expect(h.login).toHaveBeenCalledTimes(veces)
+    }
+  })
+
+  it('una revisión que empezó antes de entrar no la deja afuera (cambió de pestaña y volvió)', async () => {
+    h.getAuthStatus.mockReset().mockResolvedValue(ANONIMA)
+    let entra!: (r: object) => void
+    h.login.mockReset().mockReturnValue(new Promise(r => (entra = r)))
+    const app = pintar('/login')
+    await userEvent.click(await screen.findByText('ENTRAR'))
+    let vieja!: (r: object) => void
+    h.getAuthStatus.mockReturnValueOnce(new Promise(r => (vieja = r))).mockResolvedValue(sesion({ venues: [CENTRO] }))
+    void app.cliente.refetchQueries({ queryKey: ['status'] }).catch(() => {})
+    entra({})
+    await reposa()
+    vieja(ANONIMA)
+    await llegaA(app, '/venues/centro/home')
+  })
+
+  it('si entró pero el navegador no guardó la sesión, lo dice', async () => {
+    const app = await conContrasena(ANONIMA)
+    await screen.findByText('login.sessionError')
+    expect(donde(app)).toBe('/login')
   })
 })
 

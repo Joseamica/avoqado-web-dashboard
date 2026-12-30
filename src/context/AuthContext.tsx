@@ -507,8 +507,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   // --- MUTACIONES ---
   const finishSignIn = async (data?: { pendingInvitations?: authService.PendingInvitation[]; businessCreated?: boolean }): Promise<boolean> => {
-    // If status started while checking the inbox, its response can predate the cookie from verification.
-    if (data?.businessCreated !== undefined) await queryClient.cancelQueries({ queryKey: ['status'], exact: true })
+    // Una revisión de la sesión que empezó antes de entrar (al volver a la pestaña, por ejemplo) contestaría que no hay (hz:18da2479:D4).
+    await queryClient.cancelQueries({ queryKey: ['status'], exact: true })
     console.log('[AUTH] ✅ Login successful - showing toast')
 
     // Enterprise pattern: Handle users with no active venues but pending invitations
@@ -651,13 +651,14 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }
 
   const loginMutation = useMutation({
+    mutationKey: ['entrar'],
     mutationFn: (credentials: LoginData) =>
       authService.login({
         ...credentials,
         ...(new URLSearchParams(location.search).get('returnTo') === '/support/whatsapp' ? { purpose: 'support-whatsapp' as const } : {}),
       }),
     onSuccess: async data => {
-      await finishSignIn(data)
+      if (!(await finishSignIn(data))) setLoginError(t('login.sessionError'))
     },
     onError: (error: any, variables) => {
       // FAANG Pattern: Detect network errors first (server down, no internet)
@@ -1202,7 +1203,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     isLoading:
       isStatusLoading || isLiveDemoInitializing || loginMutation.isPending || signupMutation.isPending || switchVenueMutation.isPending,
     isSigningIn: loginMutation.isPending,
-    login: loginMutation.mutate,
+    // El segundo toque de un doble clic llega antes de que el botón se apague (hz:18da2479:D4).
+    login: data => {
+      if (!queryClient.isMutating({ mutationKey: ['entrar'] })) loginMutation.mutate(data)
+    },
     finishSignIn,
     signup: async (data: SignupData) => {
       await signupMutation.mutateAsync(data)
