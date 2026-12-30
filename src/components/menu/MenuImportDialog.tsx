@@ -206,6 +206,13 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
     return () => void (enPantalla.current = false)
   }, [])
 
+  // Lo elegido ahora. Leer un archivo tarda: si entretanto tocó «Atrás», eligió otro o cerró, esa lectura ya no cuenta. Entraba la del archivo
+  // anterior con el nombre del nuevo a la vista (hz:2cf27d4c:D2, Codex r11 #1).
+  const elegido = useRef({ file, columnMapping })
+  useEffect(() => {
+    elegido.current = { file, columnMapping }
+  }, [file, columnMapping])
+
   // Reset state when dialog closes
   useEffect(() => {
     if (!open) {
@@ -290,7 +297,8 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
     try {
       // Parse CSV headers only
       const { headers, data } = await previewCSV(selectedFile, traducir)
-      
+      if (elegido.current.file !== selectedFile) return
+
       setRawHeaders(headers)
       setPreviewRows(data)
 
@@ -299,6 +307,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
       setStep('mapping')
 
     } catch (error: any) {
+      if (elegido.current.file !== selectedFile) return
       toast({
         title: t('errors.parseError'),
         description: motivoParaAviso(error),
@@ -313,12 +322,14 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
   // Process Mapping
   const handleMappingComplete = useCallback(async () => {
     if (!file) return
+    const cambio = () => elegido.current.file !== file || elegido.current.columnMapping !== columnMapping
 
     setIsValidating(true)
     setPorConfirmar(null)
     try {
       // 1. Get all raw data
       const { data: rawData, filas } = await parseRawCSV(file, traducir)
+      if (cambio()) return
 
       // 2. Remap data to our system fields
       const remappedData = remapData(rawData, columnMapping)
@@ -341,6 +352,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
       }
 
     } catch (error: any) {
+       if (cambio()) return
        toast({
         title: t('errors.parseError'),
         description: motivoParaAviso(error),

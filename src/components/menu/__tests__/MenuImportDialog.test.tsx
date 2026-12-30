@@ -2,7 +2,7 @@
  * Variantes, bloque 5 (V8): lo que el import hizo con las familias se ve al terminar (no sólo «se importó»). `t` pega los valores con «:».
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { AxiosError } from 'axios'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import en from '@/locales/en/menuImport.json'
@@ -346,6 +346,62 @@ describe('MenuImportDialog — familias de punta a punta', () => {
     await screen.findByRole('button', { name: 'actions.next' })
     await new Promise(r => setTimeout(r, 350))
     expect(screen.getByRole('button', { name: 'actions.next' })).toBeInTheDocument()
+  })
+
+  describe('una lectura que termina tarde es de otro archivo (Codex r11 #1)', () => {
+    const fila = (price: string) => ({ name: 'Taza', sku: 'T', price, category: 'Bar', Familia: '', 'Opción 1': '', 'Valor 1': '' })
+    const elegir = (nombre: string) =>
+      fireEvent.change(document.getElementById('csv-upload')!, { target: { files: [new File([nombre], nombre)] } })
+    const siguiente = async () => fireEvent.click(await screen.findByRole('button', { name: 'actions.next' }))
+    /** Llega a «Siguiente» con A.csv, que se queda leyendo; devuelve cómo soltarla. */
+    async function leyendoA() {
+      let soltar = () => {}
+      importar.importMenu.mockReset().mockResolvedValue({ success: true, message: 'ok' })
+      importar.parseRawCSV.mockReset().mockReturnValueOnce(new Promise(r => (soltar = () => r({ data: [fila('3')], filas: [] }))))
+      const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      const ventana = (open: boolean) => (
+        <QueryClientProvider client={cliente}>
+          <MenuImportDialog open={open} onOpenChange={() => undefined} />
+        </QueryClientProvider>
+      )
+      const { rerender } = render(ventana(true))
+      elegir('A.csv')
+      await siguiente()
+      await waitFor(() => expect(importar.parseRawCSV).toHaveBeenCalledTimes(1))
+      return { soltar: () => act(async () => soltar()), abrir: (open: boolean) => rerender(ventana(open)) }
+    }
+
+    it('🔴 con «Atrás» y B.csv, se importa B.csv aunque A.csv termine después', async () => {
+      const { soltar } = await leyendoA()
+      fireEvent.click(screen.getByRole('button', { name: 'actions.back' }))
+      importar.parseRawCSV.mockResolvedValue({ data: [fila('30')], filas: [] })
+      elegir('B.csv')
+      await siguiente()
+      await screen.findByText('validation.valid')
+      await soltar()
+      expect(screen.getByText('B.csv')).toBeInTheDocument()
+      fireEvent.click(botonImportar()!)
+      await waitFor(() => expect(importar.importMenu).toHaveBeenCalled())
+      expect(importar.importMenu.mock.calls[0][1][0].products[0].price).toBe(30)
+    })
+
+    it('🔴 con «Atrás» y nada elegido, no ofrece importar', async () => {
+      const { soltar } = await leyendoA()
+      fireEvent.click(screen.getByRole('button', { name: 'actions.back' }))
+      await soltar()
+      expect(botonImportar()).toBeNull()
+      expect(document.getElementById('csv-upload')).toBeInTheDocument()
+    })
+
+    it('🔴 cerrada mientras leía, al volver a abrirla empieza de cero', async () => {
+      const { soltar, abrir } = await leyendoA()
+      abrir(false)
+      await act(() => new Promise(r => setTimeout(r, 350)))
+      await soltar()
+      abrir(true)
+      expect(botonImportar()).toBeNull()
+      expect(document.getElementById('csv-upload')).toBeInTheDocument()
+    })
   })
 
   it('«Asignar Columnas» dice cuáles columnas del archivo no se importan (hz:274c81db:D1)', async () => {
