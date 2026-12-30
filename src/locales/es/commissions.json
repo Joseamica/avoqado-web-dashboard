@@ -310,7 +310,7 @@
   "tiers": {
     "createDescription": "Define desde cuánto aplica y qué tasa paga.",
     "editDescription": "Lo que cambies aplica a las ventas de aquí en adelante.",
-    "sameForAll": "El tipo y el periodo son los mismos en todos los niveles: si los cambias aquí, cambian en todos.",
+    "sameForAll": "Todos los niveles de una comisión se miden igual, así que el tipo y el periodo ya no se cambian.",
     "title": "Niveles",
     "subtitle": "Tasas progresivas basadas en desempeño",
     "create": "Agregar Nivel",

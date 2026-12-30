@@ -305,13 +305,19 @@ describe('D21 · el panel dice qué meta cuenta', () => {
     expect(screen.queryByText(/\$0/)).toBeNull()
   })
 
-  it('🔴 un nivel nuevo nace midiendo lo mismo que los otros, y dice que el cambio es para todos', () => {
+  it('🔴 un nivel nuevo se mide igual que los otros: el tipo y el periodo salen apagados, y dice por qué', async () => {
     const semanal = { id: 't1', tierLevel: 1, tierName: 'Bajo', tierType: 'BY_AMOUNT', tierPeriod: 'WEEKLY' } as CommissionTier
     const { rerender } = render(<CreateTierDialog open onOpenChange={() => {}} configId="c1" nextLevel={1} />, { wrapper: envolver })
     expect(screen.queryByText(es.tiers.sameForAll)).toBeNull()
     rerender(<CreateTierDialog key="2" open onOpenChange={() => {}} configId="c1" nextLevel={2} otro={semanal} />)
     expect(screen.getByText(es.tiers.sameForAll)).toBeVisible()
-    expect(screen.getAllByRole('combobox').map(c => c.textContent)).toContain(es.tierPeriods.WEEKLY)
+    const [tipo, periodo] = screen.getAllByRole('combobox')
+    expect(periodo.textContent).toBe(es.tierPeriods.WEEKLY)
+    for (const campo of [tipo, periodo]) expect(campo).toBeDisabled()
+    fireEvent.change(screen.getAllByRole('textbox')[0], { target: { value: 'Alto' } })
+    await userEvent.click(screen.getByRole('button', { name: es.actions.create }))
+    await waitFor(() => expect(m.nivel).toHaveBeenCalled())
+    expect(m.nivel.mock.calls[0][0]).toMatchObject({ period: 'WEEKLY', tierType: 'BY_AMOUNT' })
   })
 
   // Los importes llegan del SERVIDOR como texto; con ellos el formulario rechazaba guardar y no decía por qué.
@@ -356,7 +362,7 @@ describe('D21 · el panel dice qué meta cuenta', () => {
     expect(screen.getByRole('dialog').textContent).not.toMatch(/tiers\./)
   })
 
-  it('🔴 cambiar el periodo sí lo manda, y el primer nivel siempre', async () => {
+  it('🔴 con un solo nivel, cambiar el periodo sí lo manda', async () => {
     const { rerender } = render(<CreateTierDialog open onOpenChange={() => {}} configId="c1" nextLevel={2} tier={guardado} />, { wrapper: envolver })
     fireEvent.change(document.querySelectorAll('select')[1], { target: { value: 'WEEKLY' } })
     await userEvent.click(screen.getByRole('button', { name: es.actions.save }))

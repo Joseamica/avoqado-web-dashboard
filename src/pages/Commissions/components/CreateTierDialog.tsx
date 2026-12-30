@@ -41,7 +41,7 @@ interface CreateTierDialogProps {
   onOpenChange: (open: boolean) => void
   configId: string
   tier?: CommissionTier | null
-  /** Otro nivel de la misma regla, si hay: todos se miden igual. */
+  /** Otro nivel de la misma regla, si hay: el tipo y el periodo son los suyos, porque el avance se mide con uno solo (hz:15ec4b14:D21). */
   otro?: CommissionTier
   nextLevel: number
 }
@@ -102,7 +102,6 @@ export default function CreateTierDialog({ open, onOpenChange, configId, tier, o
 
   // Al editar viaja lo que se cambió aquí y la versión que se estaba viendo: encima de lo que otra persona acaba de cambiar no se guarda.
   const { dirtyFields } = form.formState
-  const primero = !tier && !otro
 
   const guardar = async (data: TierFormData, paso: Paso) => {
     const rate = Number((data.rate / 100).toFixed(4)) // Convert percentage to decimal
@@ -133,9 +132,8 @@ export default function CreateTierDialog({ open, onOpenChange, configId, tier, o
         minThresholdType: data.minThresholdType,
         maxThresholdType: data.maxThresholdType,
         rate,
-        // El tipo y el periodo son de TODOS los niveles: sólo viajan si aquí se cambiaron, o si es el primero.
-        ...((primero || dirtyFields.tierType) && { tierType: data.tierType }),
-        ...((primero || dirtyFields.tierPeriod) && { period: data.tierPeriod }),
+        tierType: data.tierType,
+        period: data.tierPeriod,
       }
       await paso('nivel', clave => createTierMutation.mutateAsync({ ...payload, clave }))
       toast({
@@ -208,7 +206,7 @@ export default function CreateTierDialog({ open, onOpenChange, configId, tier, o
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>{t('tiers.tierType')}</FormLabel>
-                    <Select onValueChange={field.onChange} value={field.value}>
+                    <Select onValueChange={field.onChange} value={field.value} disabled={!!otro}>
                       <FormControl>
                         <SelectTrigger>
                           <SelectValue />
@@ -233,7 +231,7 @@ export default function CreateTierDialog({ open, onOpenChange, configId, tier, o
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>{t('tiers.period')}</FormLabel>
-                    <Select onValueChange={field.onChange} value={field.value}>
+                    <Select onValueChange={field.onChange} value={field.value} disabled={!!otro}>
                       <FormControl>
                         <SelectTrigger>
                           <SelectValue />
