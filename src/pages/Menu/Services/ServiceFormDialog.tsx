@@ -20,6 +20,7 @@ import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useImageUploader } from '@/hooks/use-image-uploader'
 import { createMenuCategory, getMenuCategories, getProduct, updateProduct } from '@/services/menu.service'
 import { productWizardApi, type ProductType } from '@/services/inventory.service'
+import { mensajeDelServidor4xx } from '@/utils/apiError'
 import { Currency } from '@/utils/currency'
 import { ClassLayoutEditor, type LayoutConfig } from './ClassLayoutEditor'
 import { includesNormalized } from '@/lib/utils'
@@ -307,10 +308,10 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
       // «Crear cita» deja elegido lo recién creado pero sólo pinta activos: uno apagado quedaría puesto sin verse.
       if (data.active) onSuccess?.(productId, isAppointment && data.duration ? Number(data.duration) : undefined)
     },
-    onError: () => {
+    onError: error => {
       toast({
         title: tCommon('error'),
-        description: t('services.toasts.errorDesc'),
+        description: mensajeDelServidor4xx(error) ?? t('services.toasts.errorDesc'),
         variant: 'destructive',
       })
     },
@@ -336,7 +337,7 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
       if (esRespuestaDudosa(error)) Object.keys(cambios).forEach(campo => enDuda.current.add(campo))
       toast({
         title: tCommon('error'),
-        description: t('services.toasts.errorDesc'),
+        description: mensajeDelServidor4xx(error) ?? t('services.toasts.errorDesc'),
         variant: 'destructive',
       })
     },

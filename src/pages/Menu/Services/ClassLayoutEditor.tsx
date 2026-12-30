@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Minus, Plus, RotateCcw, User } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -79,11 +79,12 @@ function generateSpots(rows: number, cols: number): LayoutSpot[] {
  * Las reservas guardan el `id` (`Reservation.spotIds`): antes, el id era el número y al apagar una casilla se renumeraban,
  * así que el «lugar 5» de una clienta pasaba a señalar otra máquina. Ahora la clienta conserva SU casilla (aunque su
  * número a la vista se recorra) y una casilla apagada guarda su id por si se vuelve a prender.
- * Una casilla que nunca tuvo id real (las `disabled-…` de los mapas viejos, o una nueva al agrandar) recibe `r{fila}c{col}`:
+ * Una casilla que nunca tuvo id real (las `disabled-…` de los mapas viejos al prenderse, o una nueva al agrandar) recibe `r{fila}c{col}`:
  * los ids sólo se crean en su posición y las posiciones no se mueven, así que nunca chocan con los numéricos de antes.
  */
-function idEstable(spot: Pick<LayoutSpot, 'id' | 'row' | 'col'> | undefined, row: number, col: number): string {
-  return spot && spot.id && !spot.id.startsWith('disabled-') ? spot.id : `r${row}c${col}`
+function idEstable(spot: LayoutSpot | undefined, row: number, col: number): string {
+  // Apagada conserva hasta su `disabled-…`: cambiarlo era un cambio que nadie hizo, y «Guardar» mandaba el mapa entero.
+  return spot?.id && !(spot.enabled && spot.id.startsWith('disabled-')) ? spot.id : `r${row}c${col}`
 }
 
 function renumberSpots(spots: LayoutSpot[]): LayoutSpot[] {
@@ -179,9 +180,13 @@ export function ClassLayoutEditor({ value, onChange }: ClassLayoutEditorProps) {
     [layout.spots],
   )
 
+  // Lo que se quitó con la ventana abierta, por si vuelve: con un id nuevo, quien ya reservó ahí se quedaba sin su lugar (hz:3558a552:D4).
+  const mapaApagado = useRef<LayoutConfig | null>(null)
+  const casillasQuitadas = useRef<LayoutSpot[]>([])
+
   const handleToggle = useCallback((checked: boolean) => {
     if (checked) {
-      onChange({
+      onChange(mapaApagado.current ?? {
         iconType: 'circle',
         rows: DEFAULT_ROWS,
         cols: DEFAULT_COLS,
@@ -189,9 +194,10 @@ export function ClassLayoutEditor({ value, onChange }: ClassLayoutEditorProps) {
         spots: generateSpots(DEFAULT_ROWS, DEFAULT_COLS),
       })
     } else {
+      mapaApagado.current = value
       onChange(null)
     }
-  }, [onChange])
+  }, [value, onChange])
 
   const handleIconTypeChange = useCallback((iconType: SpotIconType) => {
     onChange({ ...layout, iconType })
@@ -202,7 +208,9 @@ export function ClassLayoutEditor({ value, onChange }: ClassLayoutEditorProps) {
       rows: Math.max(1, Math.min(20, newRows)),
       cols: Math.max(1, Math.min(20, newCols)),
     }
-    const numbered = resizeSpots(layout.spots, clamped.rows, clamped.cols)
+    const conocidas = [...layout.spots, ...casillasQuitadas.current]
+    casillasQuitadas.current = conocidas.filter(s => s.row >= clamped.rows || s.col >= clamped.cols)
+    const numbered = resizeSpots(conocidas, clamped.rows, clamped.cols)
     onChange({
       ...layout,
       rows: clamped.rows,
