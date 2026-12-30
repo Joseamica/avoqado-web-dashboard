@@ -338,6 +338,10 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
 
   // Default permissions for this role
   const defaultPermissions = useMemo(() => DEFAULT_PERMISSIONS[role] || [], [role])
+  // hz:e255fb63:D1: mesero, cajera y cocina de antes los conservan, pero la fábrica ya no los trae: «Revertir» los apaga y lo dice.
+  const pierdeAlRevertir = ['panel:access', 'customers:view-contact'].filter(
+    p => currentRolePermission?.permisosAbiertos?.includes(p) && !defaultEfectivos.includes(p),
+  )
 
   // Own role check
   const isOwnRole = staffInfo?.role === role
@@ -1305,6 +1309,11 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
         // Con cambios sin guardar, también dice que se descartan (Codex r9 #5).
         message={[
           modoNuevo ? t('rolePermissions.dependencias.restablecerListaExacta') : t('rolePermissions.confirmRevertMessage'),
+          pierdeAlRevertir.length > 0
+            ? t('rolePermissions.dependencias.revertirQuita', {
+                permisos: pierdeAlRevertir.map(p => formatPermissionLabel(p, t)).join(' · '),
+              })
+            : '',
           sucio ? t('rolePermissions.dependencias.revertirDescarta') : '',
         ]
           .filter(Boolean)

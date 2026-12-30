@@ -588,4 +588,18 @@ describe('Entrar al panel y ver el contacto del cliente (hz:e255fb63:D1)', () =>
     expect(await con(['customers:read'], 0)).toEqual([])
     expect(await con(['customers:read'], null)).toEqual([])
   })
+
+  it('🔴 «Revertir» a un mesero que los conserva dice que se apagan; si ya no los tiene, no', async () => {
+    const mensaje = async (lista: string[]) => {
+      cleanup()
+      h.getAll.mockResolvedValue(puesto(lista, { role: StaffRole.WAITER }))
+      renderEditor(undefined, StaffRole.WAITER)
+      await userEvent.click(await screen.findByRole('button', { name: 'Revertir a Predeterminados' }, ESPERA))
+      return (await screen.findByText(/^Este puesto se guardará con los permisos predeterminados/, {}, ESPERA)).textContent
+    }
+    expect(await mensaje(['orders:read', 'panel:access', 'customers:view-contact'])).toContain(
+      'Se apaga: Entrar al panel (computadora) · Ver teléfono y correo del cliente.',
+    )
+    expect(await mensaje(['orders:read'])).not.toContain('Se apaga')
+  })
 })

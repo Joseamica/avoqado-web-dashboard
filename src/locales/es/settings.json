@@ -852,6 +852,7 @@
       "noSePuedeQuitar": "No se puede quitar «{{permiso}}»: lo necesita «{{loNecesita}}». Quita las dos.",
       "puestoNoEditable": "Este puesto no se edita desde «Roles y permisos».",
       "restablecerListaExacta": "Este puesto se guardará con los permisos predeterminados de Avoqado y desde ahora no recibe solo los permisos nuevos de Avoqado. Esta acción no se puede deshacer.",
+      "revertirQuita": "Se apaga: {{permisos}}.",
       "revertirDescarta": "Los cambios sin guardar de esta pantalla, también los de Apariencia, se descartan.",
       "sinConfirmar": "No pudimos confirmar si se guardó: se perdió la conexión o el servidor no contestó. Toca «Recargar» para ver cómo quedó; si no quedó, vuelve a hacer tus cambios.",
       "aparienciaNoSeGuardo": "No se guardó nada: {{motivo}}",

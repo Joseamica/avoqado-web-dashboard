@@ -847,6 +847,7 @@
       "noSePuedeQuitar": "Can't remove «{{permiso}}»: «{{loNecesita}}» needs it. Remove both.",
       "puestoNoEditable": "This role can’t be edited from «Roles & Permissions».",
       "restablecerListaExacta": "This role will be saved with Avoqado’s default permissions and, from now on, won’t automatically get Avoqado’s new permissions. This action cannot be undone.",
+      "revertirQuita": "This turns off: {{permisos}}.",
       "revertirDescarta": "Unsaved changes on this screen, including Appearance, will be discarded.",
       "sinConfirmar": "We couldn’t confirm whether it was saved: the connection dropped or the server didn’t answer. Tap “Reload” to see how it ended up; if it didn’t save, make your changes again.",
       "aparienciaNoSeGuardo": "Nothing was saved: {{motivo}}",
