@@ -26,17 +26,23 @@ function agregarScript(src: string): void {
   document.head.appendChild(script)
 }
 
+/** Páginas que en el mismo segundo pueden pasar a una invitación: la vuelta de Google y el login que regresa a ella. */
+const pasaAUnaLlave = ({ pathname, search }: Location): boolean =>
+  /^\/auth\/google\/callback/i.test(pathname) || traeLlave(new URLSearchParams(search).get('returnTo') ?? '')
+
 /**
- * Carga Google y ChatGPT Ads. La llama `main.tsx` una vez, antes que el panel.
+ * Carga Google y ChatGPT Ads, una sola vez. La llama `main.tsx` antes que el panel, y `anotarPagina` si la primera página no se podía.
  *
  * 🔴 No en páginas que se abren con una llave en la dirección (cambiar contraseña, invitación, recibo…): Google Ads y ChatGPT
- * mandan la ruta real de la página aunque se les dé otra (medido el 29-dic).
+ * mandan la ruta real de la página aunque se les dé otra (medido el 29-dic). Tampoco en las que pasan a una mientras bajan sus
+ * scripts, salvo para contar un alta (`esAlta`): la de Google se cuenta en esa vuelta y sigue a `/setup`.
  */
-export function cargarEtiquetas(): void {
+export function cargarEtiquetas(esAlta = false): void {
+  if (typeof window === 'undefined') return
   const { hostname, pathname } = window.location
-  if (isPrivateDocumentPage() || traeLlave(pathname)) return
-  if (/^(localhost|127\.0\.0\.1|192\.168\..*|.*\.local)$/.test(hostname)) return
   const w = window as unknown as Ventana
+  if (w.gtag || isPrivateDocumentPage() || traeLlave(pathname) || (!esAlta && pasaAUnaLlave(window.location))) return
+  if (/^(localhost|127\.0\.0\.1|192\.168\..*|.*\.local)$/.test(hostname)) return
 
   w.dataLayer = w.dataLayer || []
   w.gtag = function () {
@@ -52,10 +58,13 @@ export function cargarEtiquetas(): void {
     functionality_storage: 'granted',
     security_storage: 'granted',
   })
-  anotarPagina()
+  paginaAnotada = ''
+  conversionesPendientes = 0
+  decirPagina()
   gtag('js', new Date())
   gtag('config', GA_PRODUCTO)
   gtag('config', GOOGLE_ADS)
+  prepararMarketing()
   agregarScript(`https://www.googletagmanager.com/gtag/js?id=${GA_PRODUCTO}`)
 
   // 🔴 ChatGPT SÓLO en producción (lista blanca, no «todo menos local»): en otro dominio, un alta de PRUEBA mandaría un
@@ -73,12 +82,19 @@ export function cargarEtiquetas(): void {
 let paginaAnotada = ''
 
 /** Le dice a Google en qué página está, ya sin datos de clientes. Si no, la lee sola y completa. */
-export function anotarPagina(): void {
-  if (typeof window === 'undefined' || !(window as unknown as Ventana).gtag) return
+function decirPagina(): void {
   const pagina = limpiarPagina(window.location.href)
   if (pagina === paginaAnotada) return
   paginaAnotada = pagina
   gtag('set', { page_location: pagina, page_referrer: limpiarPagina(document.referrer) })
+}
+
+/** En cada cambio de página del panel (`App.tsx`). */
+export function anotarPagina(): void {
+  if (typeof window === 'undefined') return
+  if (!(window as unknown as Ventana).gtag) return cargarEtiquetas()
+  decirPagina()
+  prepararMarketing()
 }
 
 function gtag(...args: unknown[]): void {
@@ -150,25 +166,50 @@ function fbq(...args: unknown[]): void {
   }
 }
 
+const MARKETING_CALLADA = `ga-disable-${GA_MARKETING}`
+let conversionesPendientes = 0
+
+/** La configura la primera vez; ya configurada, sólo la vuelve a prender. */
+function prenderMarketing(): void {
+  const w = window as unknown as Record<string, boolean | undefined>
+  const primera = w[MARKETING_CALLADA] === undefined
+  w[MARKETING_CALLADA] = false
+  if (primera) gtag('config', GA_MARKETING, { send_page_view: false })
+}
+
+function callarMarketing(): void {
+  if (conversionesPendientes === 0) (window as unknown as Record<string, boolean>)[MARKETING_CALLADA] = true
+}
+
 /**
- * Manda una conversión a la propiedad de marketing y la vuelve a callar.
+ * Deja lista y callada la propiedad de marketing donde puede haber una conversión (alta y configuración).
  *
  * 🔴 Esa propiedad trae prendida la «medición mejorada»: desde que se configura manda sola cada página, búsqueda y enlace de
- * salida, con su dirección completa (el WhatsApp a un cliente, con su nombre y su pase), y no obedece a `anotarPagina`. Se configura
- * sólo para la conversión y se apaga en cuanto sale.
+ * salida, con su dirección completa (el WhatsApp a un cliente, con su nombre y su pase), y no obedece a `anotarPagina`. Por eso sólo
+ * escucha mientras manda una conversión, y se configura desde antes: con internet lento, configurarla al pagar mandaba también lo
+ * que se estuviera buscando cuando por fin bajaba su script. Configurarla ya callada no sirve: nunca termina de cargar.
  */
+function prepararMarketing(): void {
+  if (!/^\/(signup|setup)\b/i.test(window.location.pathname)) return
+  if ((window as unknown as Record<string, boolean | undefined>)[MARKETING_CALLADA] !== undefined) return
+  prenderMarketing()
+  gtag('get', GA_MARKETING, 'session_id', callarMarketing)
+}
+
+/** Manda una conversión a la propiedad de marketing y la vuelve a callar. */
 function convertir(evento: string, datos: Record<string, unknown>): void {
   if (typeof window === 'undefined' || isPrivateDocumentPage()) return
-  const w = window as unknown as Record<string, boolean>
-  const apagada = `ga-disable-${GA_MARKETING}`
-  w[apagada] = false
-  gtag('config', GA_MARKETING, { send_page_view: false })
+  cargarEtiquetas(true)
+  conversionesPendientes++
+  prenderMarketing()
   gtag('event', evento, {
     send_to: GA_MARKETING,
     ...datos,
     // Google avisa una vez por etiqueta, y las otras dos avisan antes de que ésta mande: apagar ahí pierde la conversión.
     event_callback: (etiqueta: string) => {
-      if (etiqueta === GA_MARKETING) w[apagada] = true
+      if (etiqueta !== GA_MARKETING) return
+      conversionesPendientes--
+      callarMarketing()
     },
   })
 }

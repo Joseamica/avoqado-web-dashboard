@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { anotarPagina, cargarEtiquetas, trackPurchase, trackSignup } from '../gtag'
 
 /**
@@ -114,17 +114,19 @@ describe('cargarEtiquetas — sin datos privados', () => {
       .filter(a => a[0] === 'set')
       .slice(-1)[0]?.[1] as { page_location: string; page_referrer: string }
 
-  afterEach(() => {
+  const limpiar = () => {
     for (const llave of ['dataLayer', 'gtag', 'oaiq', MARKETING]) delete v[llave]
     document.head.querySelectorAll('script[src]').forEach(s => s.remove())
     vi.unstubAllGlobals()
-  })
+  }
+  beforeEach(limpiar)
+  afterEach(limpiar)
 
   it('manda la dirección sin lo buscado y con el anuncio, antes de configurar Google', () => {
-    enPagina('/venues/cafe/customers?search=Mariana%20Villanueva&gclid=G1&utm_source=meta')
+    enPagina('/venues/cafe/customers?search=Mariana%20Villanueva&gclid=G1&gad_campaignid=12&utm_source=meta')
     cargarEtiquetas()
     expect(paginaMandada()).toEqual({
-      page_location: 'https://dashboard.avoqado.io/venues/cafe/customers?gclid=G1&utm_source=meta',
+      page_location: 'https://dashboard.avoqado.io/venues/cafe/customers?gclid=G1&gad_campaignid=12&utm_source=meta',
       page_referrer: '',
     })
     const orden = capa().map(a => (a[0] === 'config' ? a[1] : a[0]))
@@ -156,6 +158,32 @@ describe('cargarEtiquetas — sin datos privados', () => {
     expect(capa()).toEqual([])
   })
 
+  // Medido con el script lento: si la persona pasa a su invitación mientras bajan, Google Ads y ChatGPT recogen la llave.
+  it.each(['/auth/google/callback?code=c&state=s', '/login?returnTo=%2Finvite%2Fsecreto'])(
+    'no carga en %s, y sí en la página normal que sigue',
+    ruta => {
+      enPagina(ruta)
+      cargarEtiquetas()
+      enPagina('/invite/secreto')
+      anotarPagina()
+      expect(scripts()).toEqual([])
+      enPagina('/venues/cafe/home')
+      anotarPagina()
+      anotarPagina()
+      expect(scripts()).toEqual(['www.googletagmanager.com', 'bzrcdn.openai.com'])
+      expect(paginaMandada().page_location).toBe('https://dashboard.avoqado.io/venues/cafe/home')
+    },
+  )
+
+  it('el alta con Google, que se cuenta en esa vuelta, sí las carga', () => {
+    enPagina('/auth/google/callback?code=c&state=s')
+    cargarEtiquetas()
+    trackSignup('google')
+    expect(scripts()).toEqual(['www.googletagmanager.com', 'bzrcdn.openai.com', 'connect.facebook.net'])
+    expect(capa().filter(a => a[1] === 'sign_up')).toHaveLength(1)
+    expect([...(v.oaiq?.q ?? [])].map(a => a[1])).toContain('registration_completed')
+  })
+
   it('en local no carga nada, y ChatGPT sólo en producción', () => {
     enPagina('/login', 'localhost')
     cargarEtiquetas()
@@ -179,13 +207,49 @@ describe('cargarEtiquetas — sin datos privados', () => {
     expect(() => anotarPagina()).not.toThrow()
   })
 
+  const conversion = () => capa().slice(-1)[0] as [string, string, { send_to: string; event_callback: (etiqueta: string) => void }]
+  const configuraciones = () => capa().filter(a => a[0] === 'config' && a[1] === 'G-F6JCDF9K3P').length
+
+  // Si se configura hasta que se paga y su script tarda, manda antes lo que se esté buscando en ese momento.
+  it('marketing se deja lista y callada al llegar al alta o a la configuración, una sola vez', () => {
+    enPagina('/venues/cafe/home')
+    cargarEtiquetas()
+    expect(configuraciones()).toBe(0)
+    enPagina('/setup')
+    anotarPagina()
+    expect(configuraciones()).toBe(1)
+    const [orden, , , yaCargo] = capa().slice(-1)[0] as [string, string, string, () => void]
+    expect(orden).toBe('get')
+    yaCargo()
+    expect(v[MARKETING]).toBe(true)
+    trackPurchase(22)
+    expect(v[MARKETING]).toBe(false)
+    expect(configuraciones()).toBe(1)
+  })
+
+  it('no se calla con una conversión pendiente', () => {
+    enPagina('/signup')
+    cargarEtiquetas()
+    const yaCargo = (capa().slice(-1)[0] as unknown[])[3] as () => void
+    trackSignup('email')
+    const alta = conversion()[2]
+    trackPurchase(22)
+    const cobro = conversion()[2]
+    yaCargo()
+    expect(v[MARKETING]).toBe(false)
+    alta.event_callback('G-F6JCDF9K3P')
+    expect(v[MARKETING]).toBe(false)
+    cobro.event_callback('G-F6JCDF9K3P')
+    expect(v[MARKETING]).toBe(true)
+  })
+
   it('la propiedad de marketing sólo escucha mientras manda la conversión', () => {
     enPagina('/signup')
     cargarEtiquetas()
     for (const mandar of [() => trackSignup('email'), () => trackPurchase(22, 'pos-22-mx')]) {
       mandar()
       expect(v[MARKETING]).toBe(false)
-      const [, , datos] = capa().slice(-1)[0] as [string, string, { send_to: string; event_callback: (etiqueta: string) => void }]
+      const [, , datos] = conversion()
       expect(datos.send_to).toBe('G-F6JCDF9K3P')
       // Google avisa una vez por etiqueta, y las otras dos avisan ANTES de que salga la conversión: apagar ahí la perdía.
       datos.event_callback('G-RHVHM6V578')

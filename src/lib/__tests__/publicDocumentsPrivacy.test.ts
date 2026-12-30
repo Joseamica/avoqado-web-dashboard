@@ -29,6 +29,10 @@ function browser(pathname = '/documentos/request', hash = '#token=' + 'a'.repeat
   return { ...context, pushState, replaceState }
 }
 describe('document privacy before any analytics SDK', () => {
+  // Con «-when-cross-origin», una pestaña abierta desde una invitación trae su llave como página anterior, y Google Ads la recoge.
+  it('una página del panel nunca le pasa su dirección completa a la siguiente', () => {
+    expect(readFileSync('public/_headers', 'utf8')).toMatch(/^\/\*\n(?: {2}.*\n)*? {2}Referrer-Policy: strict-origin\n/)
+  })
   it('statically declares noindex/no-referrer before scripts', () => {
     expect(readFileSync('public/_headers', 'utf8')).toContain(
       '/documentos/*\n  ! Referrer-Policy\n  Referrer-Policy: no-referrer\n  X-Robots-Tag: noindex, nofollow',
