@@ -1665,3 +1665,14 @@ describe('ProductWizardDialog: ver sin permiso, nombre en blanco y cerrar con ca
     })
   })
 })
+
+// El 12 % de los productos trae todavía un tipo viejo y el recuadro salía sin nada escrito.
+it.each([
+  ['BEVERAGE', 'products.create.types.beverage'],
+  ['REGULAR', 'Producto regular'],
+])('🔴 «Tipo de producto» dice el nombre también con los tipos viejos: %s', async (type, nombre) => {
+  http.get.mockResolvedValue({ data: { data: { ...existingProduct, type } } })
+  mount({ mode: 'edit', productType: type as ProductType })
+  await screen.findByDisplayValue('250')
+  expect(screen.getByText(nombre)).toBeInTheDocument()
+})

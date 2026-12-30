@@ -93,7 +93,7 @@ import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import api from '@/api'
 import { cn, includesNormalized } from '@/lib/utils'
 import { useMasterCatalogError } from '@/features/master-catalog/use-master-catalog-error'
-import { PRODUCT_TYPE_LABELS } from '@/lib/product-types'
+import { isCanonicalProductType, productTypeLabel } from '@/lib/product-types'
 import { VenueTierBadge } from '@/components/venue-tier-badge'
 import { useNombreDelPlan } from '@/hooks/usePlanOffer'
 import { usePlanQueTrae } from '@/hooks/usePlanQueTrae'
@@ -1633,7 +1633,9 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                         <div>
                           <p className="text-xs text-muted-foreground">{t('productTypes.label', { defaultValue: 'Tipo de producto' })}</p>
                           <p className="font-medium">
-                            {isSpanish ? PRODUCT_TYPE_LABELS[effectiveProductType]?.es : PRODUCT_TYPE_LABELS[effectiveProductType]?.en}
+                            {isCanonicalProductType(effectiveProductType)
+                              ? productTypeLabel(effectiveProductType, i18n.language)
+                              : tMenu(`products.create.types.${(effectiveProductType as string).toLowerCase()}`, { defaultValue: effectiveProductType })}
                           </p>
                         </div>
                       </div>
