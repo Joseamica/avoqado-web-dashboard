@@ -82,21 +82,18 @@ function cuerpoDe(data: ServiceFormData, foto: string | null, tipo?: string): Cu
   }
 }
 
-const lugaresPrendidos = (mapa: LayoutConfig | null) =>
-  mapa?.spots
-    .filter(s => s.enabled)
-    .map(s => s.id)
-    .sort() ?? []
+/** Cuántos lugares prendidos tiene el mapa; `null` = no hay mapa. */
+const lugaresDe = (mapa: LayoutConfig | null) => (mapa ? mapa.spots.filter(s => s.enabled).length : null)
 
 /**
  * hz:e8fc64b1:D1 · Lo que esta persona cambió frente a lo que la ventana le enseñó (`base`), más lo que un «Guardar» sin respuesta dejó en
  * duda: regresarlo a como estaba también es un cambio, porque quizá sí entró. Lo demás no viaja: pisaba lo que otra persona acababa de guardar.
  */
-function loSuyo(base: Cuerpo, enPantalla: Cuerpo, enDuda: Set<string>, cupoDelMapa: boolean): Cuerpo {
+function loSuyo(base: Cuerpo, enPantalla: Cuerpo, enDuda: Set<string>): Cuerpo {
   // `hashKey` no distingue el orden de las llaves: la base regresa los lugares en otro orden que el editor.
-  const suyo = (campo: string) => enDuda.has(campo) || hashKey([base[campo]]) !== hashKey([enPantalla[campo]])
-  // El cupo que puso el mapa va con sus lugares, aunque sea el mismo número.
-  return Object.fromEntries(Object.entries(enPantalla).filter(([campo]) => suyo(campo) || (campo === 'maxParticipants' && cupoDelMapa)))
+  return Object.fromEntries(
+    Object.entries(enPantalla).filter(([campo, valor]) => enDuda.has(campo) || hashKey([base[campo]]) !== hashKey([valor])),
+  )
 }
 
 export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, productId, serviceType }: ServiceFormDialogProps) {
@@ -111,8 +108,8 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
   // precedentes.md, hz:e8fc64b1:D1). «Guardar» manda sólo lo que difiere de esto.
   const [enseñado, setEnseñado] = useState<ServiceFormData | null>(null)
   const productQuery = useQuery({
-    // Cerrada no mira ninguna: la lectura a medias se cancela y la siguiente apertura pide la suya.
-    queryKey: ['product', venueId, open ? productId : undefined],
+    // Cada apertura pide la suya: cerrada no mira ninguna, así que la que iba a medias se cancela, y no se cuelga de la de otra pantalla.
+    queryKey: ['product', venueId, open ? productId : undefined, 'editar-servicio'],
     queryFn: leerConPlazoTotal(c => getProduct(venueId!, productId!, c)),
     retry: false, // los reintentos y el tope de 30 s son de `leerConPlazoTotal`
     enabled: !!venueId && !!productId && mode === 'edit' && open && !enseñado,
@@ -212,16 +209,17 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
     reset,
     watch,
     setValue,
+    getValues,
     formState: { errors, isSubmitting },
   } = form
 
-  const cupoDelMapa = useRef(false) // el cupo lo puso el mapa de lugares, no esta persona
+  const antesDelMapa = useRef<{ lugares: number | null; cupo: number | string } | null>(null) // lo que había cuando el mapa movió el cupo
   const enDuda = useRef(new Set<string>())
 
   useEffect(() => {
     if (!open) {
       setEnseñado(null)
-      cupoDelMapa.current = false
+      antesDelMapa.current = null
       enDuda.current.clear()
       eleccion.current++
       setCategorySearch('')
@@ -349,12 +347,7 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
       createMutation.mutate(data)
     } else {
       editMutation.mutate(
-        loSuyo(
-          cuerpoDe(enseñado!, enseñado!.imageUrl, effectiveType!),
-          cuerpoDe(data, uploadedImageUrl, effectiveType!),
-          enDuda.current,
-          cupoDelMapa.current,
-        ),
+        loSuyo(cuerpoDe(enseñado!, enseñado!.imageUrl, effectiveType!), cuerpoDe(data, uploadedImageUrl, effectiveType!), enDuda.current),
       )
     }
   })
@@ -531,7 +524,7 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
                         placeholder={t('services.form.maxParticipantsPlaceholder')}
                         {...register('maxParticipants', {
                           validate: v => !v || Number(v) > 0 || t('products.create.pricePositive'),
-                          onChange: () => (cupoDelMapa.current = false),
+                          onChange: () => (antesDelMapa.current = null),
                         })}
                       />
                       <p className="text-xs text-muted-foreground">{t('services.form.maxParticipantsHelp')}</p>
@@ -544,20 +537,14 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
                         <ClassLayoutEditor
                           value={field.value}
                           onChange={layout => {
-                            const lugares = lugaresPrendidos(layout)
-                            const cambiaron = lugares.length !== lugaresPrendidos(field.value).length
+                            const [habia, hay] = [lugaresDe(field.value), lugaresDe(layout)]
                             field.onChange(layout)
-                            const comoEstaban =
-                              !!enseñado?.layoutConfig && hashKey(lugares) === hashKey(lugaresPrendidos(enseñado.layoutConfig))
-                            if (layout && !comoEstaban) {
-                              if (!cambiaron) return // otro icono: el cupo no se mueve
-                              setValue('maxParticipants', lugares.length, { shouldDirty: true })
-                              cupoDelMapa.current = true
-                            } else if (enseñado && cupoDelMapa.current) {
-                              // Sin lugares, o con los mismos de antes, el cupo que puso el mapa no es de nadie: vuelve el que se enseñó.
-                              setValue('maxParticipants', enseñado.maxParticipants)
-                              cupoDelMapa.current = false
-                            }
+                            if (hay === habia) return // otro icono: el cupo no se mueve
+                            // El mapa pone el cupo. Si se quita, o vuelve a los lugares que tenía, vuelve también el cupo que había.
+                            const antes = (antesDelMapa.current ??= { lugares: habia, cupo: getValues('maxParticipants') })
+                            const deshecho = hay === null || hay === antes.lugares
+                            setValue('maxParticipants', deshecho ? antes.cupo : hay, { shouldDirty: true })
+                            if (deshecho) antesDelMapa.current = null
                           }}
                         />
                       )}

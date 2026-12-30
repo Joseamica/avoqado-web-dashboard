@@ -52,6 +52,18 @@ vi.mock('../ClassLayoutEditor', () => ({
       >
         primer lugar
       </button>
+      {/* Como el editor real: la fila que se quita y se vuelve a poner regresa con otro id. */}
+      <button type="button" onClick={() => onChange({ ...value, rows: value!.rows - 1, spots: value!.spots.slice(0, -1) })}>
+        una fila menos
+      </button>
+      <button
+        type="button"
+        onClick={() =>
+          onChange({ ...value, rows: value!.rows + 1, spots: [...value!.spots, { ...salon(value!.rows + 1).spots.at(-1)!, id: 'otro' }] })
+        }
+      >
+        una fila más
+      </button>
     </>
   ),
 }))
@@ -219,13 +231,13 @@ describe('otra persona guarda mientras la ventana está abierta: se queda como a
     expect(mandado()).toEqual([{ price: 380, imageUrl: null }])
   })
 
-  it('los lugares movidos conservan su cupo aunque otra persona cambie el cupo', async () => {
-    await abrir({ ...YOGA, maxParticipants: 3 }) // el cupo ya decía 3: moverlos no lo cambia, y aun así es suyo
+  it('si el mapa deja el mismo cupo que se enseñó, no viaja: esta persona no lo cambió y el ajeno se queda', async () => {
+    await abrir({ ...YOGA, maxParticipants: 3 })
     fireEvent.click(screen.getByRole('button', { name: 'salón de 2' }))
-    await otraPersonaCambia({ maxParticipants: 9 })
     expect(screen.getByLabelText(/maxParticipantsLabel/)).toHaveValue(3)
+    await otraPersonaCambia({ maxParticipants: 9 })
     await guardar()
-    expect(mandado()).toEqual([{ layoutConfig: salon(3), maxParticipants: 3 }])
+    expect(mandado()).toEqual([{ layoutConfig: salon(3) }])
   })
 
   it('quitar los lugares no lleva el cupo: el que otra persona puso se queda (Codex r1 #1)', async () => {
@@ -317,6 +329,28 @@ describe('otra persona guarda mientras la ventana está abierta: se queda como a
       expect(mandado()).toEqual([{ layoutConfig: { ...salon(2), showInstructor: false } }])
     },
   )
+
+  it('🔴 quitar una fila y volver a ponerla no toca el cupo, aunque sus lugares traigan otro id (Codex r6 #1)', async () => {
+    await abrir(YOGA)
+    fireEvent.click(screen.getByRole('button', { name: 'una fila menos' }))
+    expect(screen.getByLabelText(/maxParticipantsLabel/)).toHaveValue(1)
+    fireEvent.click(screen.getByRole('button', { name: 'una fila más' }))
+    expect(screen.getByLabelText(/maxParticipantsLabel/)).toHaveValue(2)
+    await otraPersonaCambia({ maxParticipants: 7 })
+    await guardar()
+    expect(mandado()).toEqual([{ layoutConfig: expect.objectContaining({ rows: 2 }) }])
+  })
+
+  it('🔴 deshacer un lugar regresa el cupo escrito a mano, no el que se enseñó (Codex r6 #2)', async () => {
+    await abrir({ ...YOGA, maxParticipants: 1 })
+    fireEvent.click(screen.getByRole('button', { name: 'sin instructor' }))
+    escribir(/maxParticipantsLabel/, '2')
+    fireEvent.click(screen.getByRole('button', { name: 'primer lugar' }))
+    fireEvent.click(screen.getByRole('button', { name: 'primer lugar' }))
+    expect(screen.getByLabelText(/maxParticipantsLabel/)).toHaveValue(2)
+    await guardar()
+    expect(mandado()).toEqual([{ maxParticipants: 2, layoutConfig: { ...salon(2), showInstructor: false } }])
+  })
 
   it('🔴 entrar y salir de un nombre importado con salto de línea no es un cambio (Codex r5 #1)', async () => {
     guardado = { ...CORTE, name: 'Corte\nDama' }
@@ -486,6 +520,12 @@ describe('la lectura al abrir', () => {
     expect(screen.queryByLabelText(PRECIO)).toBeNull()
     await act(async () => contestan[1]({ data: { ...CORTE, price: '380.00' } }))
     expect(await screen.findByLabelText(PRECIO)).toHaveValue(380)
+  })
+
+  it('🔴 no se cuelga de la lectura a medias de otra pantalla: pide la suya (Codex r6 #3)', async () => {
+    void qc.fetchQuery({ queryKey: ['product', 'v1', 'p1'], queryFn: () => new Promise(() => {}) }) // la ficha del producto, sin contestar
+    await abrir({ ...CORTE, price: '380.00' })
+    expect(screen.getByLabelText(PRECIO)).toHaveValue(380)
   })
 
   it('🔴 si el SERVIDOR se queda mudo hay un tope, y sale «Reintentar» (Codex r5 #4)', async () => {
