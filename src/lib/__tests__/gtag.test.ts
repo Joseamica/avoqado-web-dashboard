@@ -190,21 +190,48 @@ describe('anotarPagina — sin datos privados', () => {
   })
 
   // ChatGPT recuerda lo escrito en los formularios de la página donde corre y manda su huella con el alta: ahí van los de un cliente.
-  it('ChatGPT nunca corre en el panel; el clic de su anuncio se guarda al momento, donde lo busca su programa', () => {
-    const galleta = vi.spyOn(document, 'cookie', 'set')
-    enPagina('/signup')
-    anotarPagina()
-    expect(galleta).not.toHaveBeenCalled()
-    limpiar()
-    enPagina('/signup?oppref=CLIC%2F1&utm_source=chatgpt')
-    anotarPagina()
-    expect(galleta.mock.calls).toEqual([['__oppref=CLIC%2F1; Domain=avoqado.io; Path=/; Max-Age=2592000; SameSite=None; Secure']])
-    // El alta no lo lleva en la dirección: esa pestaña puede ser vieja, y volvería a guardar su clic encima del más nuevo.
-    trackSignup('email')
-    expect(marcos().map(m => m.src.split('#')[0])).toEqual(['https://dashboard.avoqado.io/medicion?utm_source=chatgpt'])
-    expect(JSON.stringify([capa(), conversiones()])).not.toContain('CLIC')
-    expect(document.documentElement.innerHTML).not.toContain('bzrcdn')
-    galleta.mockRestore()
+  describe('el anuncio de ChatGPT', () => {
+    const direcciones = () => marcos().map(m => m.src.replace('https://dashboard.avoqado.io', ''))
+    const llegaDe = (referrer: string) => vi.spyOn(document, 'referrer', 'get').mockReturnValue(referrer)
+    beforeEach(() => sessionStorage.clear())
+    afterEach(() => vi.restoreAllMocks())
+
+    it('su programa nunca corre en el panel; la página vacía le entrega el clic y él lo guarda', () => {
+      const galleta = vi.spyOn(document, 'cookie', 'set')
+      enPagina('/signup?oppref=CLIC%2F1&utm_source=chatgpt')
+      anotarPagina()
+      expect(marcos()).toHaveLength(1)
+      expect(new URLSearchParams(new URL(marcos()[0].src).hash.slice(1)).get('oppref')).toBe('CLIC/1')
+      // En la dirección, su programa lo tomaría como un clic nuevo; y Google también la lee.
+      expect(new URL(marcos()[0].src).search).toBe('?utm_source=chatgpt')
+      expect(galleta).not.toHaveBeenCalled()
+      expect(JSON.stringify(capa())).not.toContain('CLIC')
+      expect(document.documentElement.innerHTML).not.toContain('bzrcdn')
+    })
+
+    it('el alta lleva el clic de SU pestaña, aunque haya salido a Google y regresado', () => {
+      enPagina('/signup?oppref=B')
+      anotarPagina()
+      limpiar() // otra carga de la página: sólo queda lo de la pestaña
+      llegaDe('https://accounts.google.com/')
+      enPagina('/setup')
+      anotarPagina()
+      expect(direcciones()).toEqual([])
+      trackSignup('google')
+      expect(direcciones()[0]).toContain('oppref=B')
+    })
+
+    it('si regresa desde la LANDING, manda el clic que ella guardó, no el viejo de la pestaña', () => {
+      enPagina('/signup?oppref=VIEJO')
+      anotarPagina()
+      limpiar()
+      llegaDe('https://avoqado.io/pricing')
+      enPagina('/signup')
+      anotarPagina()
+      trackSignup('email')
+      expect(direcciones()).toHaveLength(1)
+      expect(direcciones()[0]).not.toContain('oppref')
+    })
   })
 
   it('en local no carga nada; en demo, Google', () => {

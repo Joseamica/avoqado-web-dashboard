@@ -62,6 +62,13 @@ describe('medicion.html — la página vacía que le avisa a Google y a ChatGPT'
     expect(abrir(`#evento=sign_up&pagina=${pagina}&method=email`).chatgpt).toEqual([])
   })
 
+  it('al llegar de un anuncio de ChatGPT sólo le entrega el clic: ni alta ni Google', () => {
+    const { w, scripts } = abrir('#pagina=x&oppref=CLIC', true, PRODUCCION)
+    expect(w.oaiq!.q.map(a => [...a])).toEqual([['init', { pixelId: 'CKPpCFauLQSBNmoD6g1hBw', oppref: 'CLIC' }]])
+    expect(scripts).toEqual(['https://bzrcdn.openai.com/sdk/oaiq.min.js'])
+    expect(w.dataLayer).toBeUndefined()
+  })
+
   it.each([
     ['#evento=otro', true],
     ['', true],

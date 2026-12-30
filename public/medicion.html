@@ -5,8 +5,8 @@
     <meta name="robots" content="noindex" />
     <title>Medición</title>
     <script>
-      // Página vacía que el panel abre, invisible, sólo al nacer una cuenta o al activar un plan (`abrirMedicion`,
-      // src/lib/gtag.ts). Desde aquí se le avisa a Google (marketing) y a ChatGPT Ads.
+      // Página vacía que el panel abre, invisible, sólo al nacer una cuenta, al activar un plan o al llegar de un
+      // anuncio de ChatGPT (`abrirMedicion`, src/lib/gtag.ts). Desde aquí se le avisa a Google (marketing) y a ChatGPT Ads.
       // 🔴 Ninguno de los dos corre en el panel: leen solos la página donde están. Google manda búsquedas y enlaces de salida con su
       // dirección completa; ChatGPT, la huella de lo escrito en los formularios. Aquí no hay nada que leer.
       ;(function () {
@@ -32,14 +32,16 @@
         }
 
         // 🔴 ChatGPT sólo en producción (lista blanca): en otro dominio, un alta de prueba mandaría un registro falso a la campaña.
-        // De qué anuncio vino lo lee de su galleta `__oppref`.
-        if (evento === 'sign_up' && window.location.hostname === 'dashboard.avoqado.io') {
+        // De qué anuncio vino se lo dice la pestaña (`oppref`); si no, lo busca en su galleta.
+        var alta = evento === 'sign_up'
+        var clic = dato.get('oppref')
+        if ((alta || clic) && window.location.hostname === 'dashboard.avoqado.io') {
           window.oaiq = function () {
             window.oaiq.q.push(arguments)
           }
           window.oaiq.q = []
-          window.oaiq('init', { pixelId: 'CKPpCFauLQSBNmoD6g1hBw' })
-          window.oaiq('measure', 'registration_completed', { type: 'customer_action' })
+          window.oaiq('init', clic ? { pixelId: 'CKPpCFauLQSBNmoD6g1hBw', oppref: clic } : { pixelId: 'CKPpCFauLQSBNmoD6g1hBw' })
+          if (alta) window.oaiq('measure', 'registration_completed', { type: 'customer_action' })
           cargar('https://bzrcdn.openai.com/sdk/oaiq.min.js')
         }
         if (!datos) return

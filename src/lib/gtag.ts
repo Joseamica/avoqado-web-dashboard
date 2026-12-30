@@ -68,11 +68,22 @@ function cargarEtiquetas(): void {
   gtag('config', GOOGLE_ADS)
   agregarScript(`https://www.googletagmanager.com/gtag/js?id=${GA_PRODUCTO}`)
 
-  // Llegó de un anuncio de ChatGPT: se guarda el clic igual que lo hace su programa, que nunca corre en el panel. Al momento, porque
-  // puede salir a Google enseguida.
-  const clic = new URLSearchParams(window.location.search).get('oppref')
+  // Llegó de un anuncio de ChatGPT: la pestaña recuerda su clic, porque puede salir a Google enseguida, y la página vacía se lo entrega
+  // a su programa, que lo guarda 30 días si hay permiso. Si regresa por la LANDING sin él, ella ya guardó uno más nuevo.
+  const clic = new URLSearchParams(window.location.search).get('oppref')?.trim()
   if (clic) {
-    document.cookie = `__oppref=${encodeURIComponent(clic)}; Domain=avoqado.io; Path=/; Max-Age=${30 * 86400}; SameSite=None; Secure`
+    recordarClic(clic)
+    abrirMedicion({ oppref: clic })
+  } else if (/^https:\/\/(www\.)?avoqado\.io\//.test(document.referrer)) recordarClic('')
+}
+
+/** Sin argumento, lo lee. Un almacén bloqueado sólo pierde el anuncio, nunca el alta. */
+function recordarClic(clic?: string): string | undefined {
+  try {
+    if (clic !== undefined) sessionStorage.setItem('avq_oppref', clic)
+    return sessionStorage.getItem('avq_oppref') || undefined
+  } catch {
+    return undefined
   }
 }
 
@@ -181,7 +192,7 @@ function abrirMedicion(datos: Record<string, string | undefined>): void {
  */
 export function trackSignup(method = 'email', launchOfferCode?: string): void {
   contar(() => {
-    abrirMedicion({ evento: 'sign_up', method, oferta: launchOfferCode })
+    abrirMedicion({ evento: 'sign_up', method, oferta: launchOfferCode, oppref: recordarClic() })
     // Meta: `Lead`, el MISMO evento que manda el formulario de la LANDING al crear la cuenta (GTM, tag 56). Así una campaña
     // que optimiza por «Lead» cuenta igual a quien se registra aquí, sin cambiar nada en Meta.
     fbq('track', 'Lead')
