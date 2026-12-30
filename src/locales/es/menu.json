@@ -872,6 +872,7 @@
     "discard": {
       "title": "¿Descartar cambios?",
       "description": "Lo que capturaste se va a perder.",
+      "doubtDescription": "No supimos si se guardó lo que cambiaste. Vuelve a abrirlo para ver cómo quedó.",
       "editDescription": "Lo que cambiaste no se ha guardado. Se queda como estaba.",
       "confirm": "Descartar",
       "keepEditing": "Seguir editando"

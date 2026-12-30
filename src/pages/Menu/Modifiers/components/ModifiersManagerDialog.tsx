@@ -306,7 +306,7 @@ export function ModifiersManagerDialog({ venueId, modifierGroupId, onClose }: Mo
     >
       <NoCerrarMientras guarda={guardando} sePuedeSalir tambienAlAbrir />
       <div className="mx-auto w-full max-w-2xl space-y-6 px-4 py-8">
-        {soloVer && (
+        {soloVer && subView.kind !== 'create' && (
           <p role="note" className="rounded-xl border border-input bg-muted p-4 text-sm">
             {t('soloVer')}
           </p>

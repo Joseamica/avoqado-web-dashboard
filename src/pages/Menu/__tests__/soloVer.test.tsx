@@ -3,7 +3,7 @@
  * Ahora lo ve apagado y se le dice. Sin saber su puesto no se apaga nada: decide el SERVIDOR.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
@@ -277,6 +277,11 @@ describe('Modificadores', () => {
     expect(document.querySelector('[data-tour="modifier-editor-products"] input')).toBeDisabled()
     expect(screen.getByTitle('remove')).toHaveClass('hidden') // la ✕ del producto elegido
 
+    // Con el teclado tampoco se quita el último producto.
+    const chip = document.querySelector('[data-tour="modifier-editor-products"] [data-disabled]') as HTMLElement
+    fireEvent.keyDown(chip, { key: 'Backspace' })
+    expect(within(document.querySelector('[data-tour="modifier-editor-products"]') as HTMLElement).getByText('Yoga')).toBeInTheDocument()
+
     await userEvent.click(within(document.querySelector('[data-tour="modifier-editor-list"]') as HTMLElement).getByText('Tapete propio'))
     expect(await screen.findByDisplayValue('TAP-1')).toBeDisabled()
     expect(screen.getByText(AVISO)).toBeInTheDocument()
@@ -284,6 +289,19 @@ describe('Modificadores', () => {
     screen.getAllByRole('switch').forEach(s => expect(s).toBeDisabled())
     await userEvent.click(screen.getByRole('button', { name: 'common:back' })) // el de volver sí responde
     expect(await screen.findByDisplayValue('Tapete')).toBeInTheDocument()
+  })
+
+  it('🔴 quien puede crear y no cambiar: al agregar una opción no le dice que sólo puede ver', async () => {
+    acceso.permisos.push('menu:create')
+    pintar(<ModifierGroups />)
+    await userEvent.click(within(await fila('Tapete')).getByText('Tapete'))
+    expect(await screen.findByText(AVISO)).toBeInTheDocument()
+    await userEvent.click(
+      within(document.querySelector('[data-tour="modifier-editor-list"]') as HTMLElement)
+        .getAllByRole('button')
+        .find(b => b.tagName === 'BUTTON')!,
+    )
+    await waitFor(() => expect(screen.queryByText(AVISO)).not.toBeInTheDocument())
   })
 
   it('con permiso sigue igual', async () => {
@@ -304,6 +322,7 @@ describe('Paquetes de créditos (piden su propio permiso, no el del menú)', () 
     const renglon = await fila('8 clases')
     expect(within(renglon).getByRole('switch')).toBeDisabled()
     expect(within(renglon).queryByRole('button')).not.toBeInTheDocument()
+    expect(screen.getByText('menu:soloVer')).toBeInTheDocument()
   })
 
   it('con permiso sigue igual', async () => {

@@ -374,6 +374,12 @@ export default function CreditPacks() {
         </PermissionGate>
       </div>
 
+      {soloVer && (
+        <p role="note" className="mb-6 rounded-xl border border-input bg-muted p-4 text-sm">
+          {t('menu:soloVer')}
+        </p>
+      )}
+
       {/* Underline tabs (hash-based) */}
       <Tabs value={activeTab} onValueChange={v => handleTabChange(v as TabValue)} className="space-y-6">
         <div className="border-b border-border">

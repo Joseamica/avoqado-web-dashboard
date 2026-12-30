@@ -324,7 +324,7 @@ const DnDMultipleSelector = React.forwardRef<MultipleSelectorRef, DnDMultipleSel
     const handleKeyDown = React.useCallback(
       (e: React.KeyboardEvent<HTMLDivElement>) => {
         const input = inputRef.current
-        if (!input) return
+        if (!input || disabled) return
         // If user presses Delete or Backspace with empty input, remove last
         if ((e.key === 'Delete' || e.key === 'Backspace') && input.value === '' && selected.length > 0) {
           const lastOption = selected[selected.length - 1]
@@ -336,7 +336,7 @@ const DnDMultipleSelector = React.forwardRef<MultipleSelectorRef, DnDMultipleSel
           input.blur()
         }
       },
-      [handleUnselect, selected],
+      [handleUnselect, selected, disabled],
     )
 
     React.useEffect(() => {

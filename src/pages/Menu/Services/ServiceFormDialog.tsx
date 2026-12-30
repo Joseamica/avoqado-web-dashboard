@@ -371,8 +371,8 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
     const alAbrir = mode === 'edit' ? enseñado : (form.formState.defaultValues as ServiceFormData)
     const hayCambios =
       !!alAbrir &&
-      !soloVer &&
       (uploading ||
+        esperaCategoria ||
         !!imageForCrop ||
         Object.keys(
           loSuyo(
@@ -898,7 +898,13 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
         open={confirmarDescartar}
         onOpenChange={setConfirmarDescartar}
         title={t('services.discard.title')}
-        message={t(mode === 'edit' ? 'services.discard.editDescription' : 'services.discard.description')}
+        message={t(
+          mode === 'create'
+            ? 'services.discard.description'
+            : enDuda.current.size > 0 // «Guardar» se quedó sin respuesta: pudo guardarse
+              ? 'services.discard.doubtDescription'
+              : 'services.discard.editDescription',
+        )}
         confirmLabel={t('services.discard.confirm')}
         cancelLabel={t('services.discard.keepEditing')}
         variant="destructive"

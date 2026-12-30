@@ -877,6 +877,7 @@
     "discard": {
       "title": "Discard changes?",
       "description": "What you entered will be lost.",
+      "doubtDescription": "We could not confirm whether your changes were saved. Open it again to see how it ended up.",
       "editDescription": "Your changes have not been saved. It will stay as it was.",
       "confirm": "Discard",
       "keepEditing": "Keep editing"

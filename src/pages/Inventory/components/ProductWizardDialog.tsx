@@ -1498,10 +1498,9 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
   // hz:e8fc64b1:D13: igual en el alta, con el interruptor o con «Quitar» (ahí no hay costo guardado: queda vacío). Las existencias se quedan.
   const cambiarVentaPorPeso = (checked: boolean) => {
     if (checked === !!step1Form.getValues('soldByWeight')) return
-    const costo = costoAlAbrir(checked)
-    if (step3SimpleForm.getValues('costPerUnit') > 0) setCostoVaciado(!(costo > 0))
+    if (mode !== 'edit' && step3SimpleForm.getValues('costPerUnit') > 0) setCostoVaciado(true)
     step1Form.setValue('soldByWeight', checked, { shouldDirty: true })
-    step3SimpleForm.setValue('costPerUnit', costo)
+    step3SimpleForm.setValue('costPerUnit', costoAlAbrir(checked))
   }
   const costoPorConfirmar =
     mode === 'edit' &&
