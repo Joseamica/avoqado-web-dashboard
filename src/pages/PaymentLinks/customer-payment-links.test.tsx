@@ -978,6 +978,20 @@ describe('contacto que esta persona no puede ver (hz:e255fb63:D1)', () => {
     expect(screen.queryByText('customer.createAndSend')).not.toBeInTheDocument()
   })
 
+  it('🔴 al repetir su teléfono, igual', async () => {
+    await alta('customer.phone', '5512345678')
+    fireEvent.click(screen.getByText('customer.save'))
+    await waitFor(() => expect(screen.getByTestId('selected-customer')).toHaveTextContent('Alice'))
+    expect(screen.getByText('customer.phoneTaken')).toBeInTheDocument()
+  })
+
+  it('dos que se llaman igual y sin contacto a la vista: la lista dice que hay otro', async () => {
+    mocks.customers.mockResolvedValue(page([{ ...oculto, nombreRepetido: true } as typeof alice]))
+    render(wrap(<CreatePaymentLinkDialog open onClose={vi.fn()} />))
+    await details()
+    expect(screen.getByRole('button', { name: /Alice/ })).toHaveTextContent('contactoOculto.nombreRepetido')
+  })
+
   it('con correo Y teléfono escritos no se da por hecho que los dos son suyos: que elija la persona', async () => {
     await alta('customer.email', alice.email)
     fireEvent.change(screen.getByLabelText('customer.phone'), { target: { value: '5599999999' } })
