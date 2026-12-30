@@ -47,6 +47,29 @@ describe('reloadForChunkError', () => {
     red.mockRestore()
   })
 
+  it('🔴 si la recarga no ocurre (alguien la detuvo), a los 10 s sale el error en vez de «Cargando...» sin fin (hz:18da2479:D1)', async () => {
+    vi.useFakeTimers()
+    const reload = vi.fn()
+    vi.stubGlobal('location', { ...window.location, reload })
+    const falla = new TypeError('Failed to fetch dynamically imported module')
+    const pieza = lazyWithRetry(() => Promise.reject(falla)) as unknown as { _init: (p: unknown) => unknown; _payload: unknown }
+    const pedir = () => {
+      try {
+        pieza._init(pieza._payload)
+      } catch (lanzado) {
+        return lanzado
+      }
+    }
+    pedir()
+    await vi.advanceTimersByTimeAsync(9_000)
+    expect(reload).toHaveBeenCalledTimes(1)
+    expect(pedir()).not.toBe(falla)
+    await vi.advanceTimersByTimeAsync(1_500)
+    expect(pedir()).toBe(falla)
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  })
+
   it('sin sessionStorage no recarga, porque no podría frenar el bucle', () => {
     const reload = vi.fn()
     const spy = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {

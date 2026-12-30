@@ -48,7 +48,8 @@ function textosDeArranque(idioma: Idioma): Promise<Textos> {
   return bajarTextos(idioma).catch(() => {
     try {
       if (navigator.onLine && !sessionStorage.getItem(RECARGA)) {
-        sessionStorage.setItem(RECARGA, '1')
+        // Lo que ya esperó: el aviso de `index.html` sigue contando desde ahí.
+        sessionStorage.setItem(RECARGA, String(Math.ceil(performance.now())))
         window.location.reload()
       }
     } catch {

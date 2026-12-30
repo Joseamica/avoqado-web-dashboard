@@ -107,7 +107,6 @@ export const PaymentProviders = lazyWithRetry(() => import('@/pages/Superadmin/P
 export const MerchantAccounts = lazyWithRetry(() => import('@/pages/Superadmin/MerchantAccounts'))
 export const EcommerceMerchantsGlobal = lazyWithRetry(() => import('@/pages/Superadmin/EcommerceMerchantsGlobal'))
 export const Aggregators = lazyWithRetry(() => import('@/pages/Superadmin/Aggregators'))
-export const SettlementReport = lazyWithRetry(() => import('@/pages/Reports/SettlementReport'))
 export const Terminals = lazyWithRetry(() => import('@/pages/Superadmin/Terminals'))
 export const PaymentAnalytics = lazyWithRetry(() => import('@/pages/Superadmin/PaymentAnalytics'))
 export const CostStructures = lazyWithRetry(() => import('@/pages/Superadmin/CostStructures'))

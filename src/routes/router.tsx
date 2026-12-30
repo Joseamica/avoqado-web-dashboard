@@ -74,7 +74,6 @@ import {
   PublicBookingPage,
   BookingManagePage,
   ReceiptViewer,
-  SettlementReport,
   ResetPassword,
   ConfirmEmailChange,
   EntrarConBoleto,
@@ -125,8 +124,10 @@ import {
   CelularesDePromotores,
 } from './lazyComponents'
 
-// Directa: es la salida cuando una pieza no baja, así que no puede ser otra pieza que baja aparte (hz:18da2479:D1).
+// Directas (hz:18da2479:D1): la pantalla de error es la salida cuando una pieza no baja, así que no puede ser otra pieza; el reporte
+// de liquidación pesa 3 KB y se abre desde una liga, con la señal que haya.
 import ErrorPage from '@/error-page'
+import SettlementReport from '@/pages/Reports/SettlementReport'
 import Root from '@/root'
 import { DashboardRouteResolver } from './DashboardRouteResolver'
 import { EmailVerifiedRoute } from './EmailVerifiedRoute'

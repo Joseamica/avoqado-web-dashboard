@@ -19,6 +19,10 @@
         const storageKey = 'vite-ui-theme'
         const getSystemTheme = () => (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
         const leer = llave => { try { return localStorage.getItem(llave) } catch (e) { return null } }
+        // Si los textos fallaron y la página se recargó sola, el aviso cuenta lo que ya se esperó (`RECARGA` en src/i18n.ts).
+        try {
+          document.documentElement.style.setProperty('--esperado', (Number(sessionStorage.getItem('textos-recarga')) || 0) + 'ms')
+        } catch (e) {}
         const setting = leer(storageKey) || 'system'
         const theme = setting === 'system' ? getSystemTheme() : setting
         if (theme === 'dark') document.documentElement.classList.add('dark')
@@ -64,7 +68,7 @@
       .arranque::before { content: ''; flex: 1 1 0; } /* con el aviso debajo, el logo sigue al centro; si no caben, sube */
       .arranque svg { flex: none; width: 80px; height: 80px; animation: arranque-late 1.8s ease-in-out infinite; }
       /* A los 15 s. 🔴 Sólo aquí, antes de que entre React: dentro del panel una recarga puede cortar algo que se está guardando (founder, 30-dic-2026: precedentes.md, «volver a cargar»). */
-      .tarda { flex: 1 0 0; margin: 0; padding: 32px 24px 0; visibility: hidden; animation: tarda 0s 15s forwards; }
+      .tarda { flex: 1 0 0; margin: 0; padding: 32px 24px 0; visibility: hidden; animation: tarda 0s calc(15s - var(--esperado, 0ms)) forwards; }
       .tarda a { color: inherit; text-decoration: underline; display: inline-block; padding: 8px; }
       html:lang(es) .tarda [lang='en'], html:not(:lang(es)) .tarda [lang='es'] { display: none; }
       @keyframes arranque-late { 50% { opacity: 0.45; } }

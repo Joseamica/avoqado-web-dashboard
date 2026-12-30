@@ -77,8 +77,8 @@ export function lazyWithRetry<T extends ComponentType<unknown>>(
       return await componentImport()
     } catch (error) {
       if (isChunkLoadError(error) && reloadForChunkError()) {
-        // Return a promise that never resolves (page will reload)
-        return new Promise(() => {})
+        // La página se está yendo. Si a los 10 s sigue aquí (alguien detuvo la recarga), sale la pantalla de error con «Reintentar».
+        return new Promise((_, reject) => setTimeout(() => reject(error), 10_000))
       }
       // Not a chunk error, or we already reloaded recently: let the error page show it
       throw error
