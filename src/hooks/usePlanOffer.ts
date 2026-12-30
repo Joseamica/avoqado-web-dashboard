@@ -12,22 +12,23 @@ export type OfertaDePlanes =
   /** Cargando, o cualquier respuesta que no es 200 (404 incluido): no hay montos que enseñar, nunca los de hoy en su lugar (r3 #1). */
   | { estado: 'cargando' | 'sinDato' }
 
-/** `liga` (planes libres): la de un plan oculto, en su propia llave; la global la leen los candados de todas las pantallas. */
-export function usePlanOffer(opciones?: { enabled?: boolean; liga?: string | null }): OfertaDePlanes {
+/** `liga` (planes libres): la de un plan oculto, en su propia llave; la global la leen los candados de todas las pantallas.
+ * `soloReciente` (registro): nunca un dato de más de un minuto, p. ej. sin red o al volver a la pestaña; se renueva antes de vencer. */
+export function usePlanOffer(opciones?: { enabled?: boolean; liga?: string | null; soloReciente?: boolean }): OfertaDePlanes {
   const liga = opciones?.liga || undefined
-  const { data, isPending, isError } = useQuery({
+  const { data, isPending, isError, isStale } = useQuery({
     queryKey: liga ? ['plan-offer', liga] : ['plan-offer'],
     queryFn: () => planOfferService.get(liga),
     staleTime: 60_000,
     retry: 1,
     // Un candado cambia en minutos sin recargar (Codex r7 #6): se refresca solo con la pestaña visible y al volver a ella.
-    refetchInterval: 5 * 60_000,
+    refetchInterval: opciones?.soloReciente ? 45_000 : 5 * 60_000,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
     enabled: opciones?.enabled ?? true,
   })
   // Una lectura que falla (también un refetch con `data` viejo) es «sin dato»: nunca montos de una lectura anterior.
-  if (isError) return { estado: 'sinDato' }
+  if (isError || (opciones?.soloReciente && data && isStale)) return { estado: 'sinDato' }
   if (data) return { estado: 'servidor', ...data }
   return { estado: isPending ? 'cargando' : 'sinDato' }
 }

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { renderHook, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '@/i18n'
 
@@ -185,6 +185,31 @@ describe('listas de funciones y «¿desde qué plan?»', () => {
     expect(opts.refetchInterval).toBe(5 * 60_000)
     expect(opts.refetchIntervalInBackground).toBe(false)
     expect(opts.refetchOnWindowFocus).toBe(true)
+  })
+
+  it('soloReciente (registro): con red se renueva sin parpadear; sin red, al minuto deja de dar el precio', async () => {
+    vi.useFakeTimers()
+    try {
+      get.mockResolvedValue({ data: oferta(2) })
+      const { result } = renderHook(() => ({ registro: usePlanOffer({ soloReciente: true }), panel: usePlanOffer() }), { wrapper })
+      const pasan = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
+      await pasan(10)
+      for (let i = 0; i < 18; i++) {
+        expect(result.current.registro.estado).toBe('servidor')
+        await pasan(10_000)
+      }
+      act(() => onlineManager.setOnline(false))
+      await pasan(61_000)
+      expect(result.current.registro.estado).toBe('sinDato')
+      expect(result.current.panel.estado).toBe('servidor')
+      get.mockResolvedValue({ data: oferta(3, 'Plus') })
+      act(() => onlineManager.setOnline(true))
+      await pasan(1_000)
+      expect(result.current.registro).toMatchObject({ estado: 'servidor', PRO: { displayName: 'Plus' } })
+    } finally {
+      onlineManager.setOnline(true)
+      vi.useRealTimers()
+    }
   })
 })
 
