@@ -1,3 +1,4 @@
+import { umbralDePocoStock } from '@/lib/pocoStock'
 import { cn } from '@/lib/utils'
 import type { Product } from '@/types'
 
@@ -39,11 +40,7 @@ export function InventoryBadge({ product, onClick, className, size = 'default' }
   const quantity = product.availableQuantity ?? 0
   const isClickable = !!onClick
 
-  // Determine threshold based on inventory method and product config
-  // QUANTITY: fallback to minimumStock or 10
-  // RECIPE: fallback to 5 portions
-  const defaultThreshold = product.inventoryMethod === 'RECIPE' ? 5 : Number(product.inventory?.minimumStock ?? 10)
-  const threshold = product.lowStockThreshold ?? defaultThreshold
+  const threshold = umbralDePocoStock(product)
 
   // Determine styling based on stock level - subtle colors
   const getStyles = () => {

@@ -81,6 +81,7 @@ import { filasConFamilias, rangoDePrecio, type FilaProducto } from '@/pages/Menu
 import { esAgrupable, sugerirDesdeNombres, type EstadoAgrupar } from '@/features/product-variants/groupExisting'
 import { Checkbox } from '@/components/ui/checkbox'
 import { useAccess } from '@/hooks/use-access'
+import { umbralDePocoStock } from '@/lib/pocoStock'
 import { mensajeDelServidor4xx, textoDelServidor } from '@/utils/apiError'
 
 // 🔴 `flexRender` pinta cada `cell` como componente: si `columns` cambia, React remonta TODAS las celdas y el foco del teclado cae al
@@ -371,17 +372,13 @@ export default function Products() {
       // For QUANTITY method: check against reorder point OR custom threshold
       if (product.inventoryMethod === 'QUANTITY') {
         const currentStock = Number(product.inventory?.currentStock ?? 0)
-        // Use custom threshold if set, otherwise fall back to reorderPoint
-        const threshold = product.lowStockThreshold ?? Number(product.inventory?.minimumStock ?? 10)
-        return currentStock <= threshold
+        return currentStock <= umbralDePocoStock(product)
       }
 
       // For RECIPE method: check availableQuantity against custom threshold
       if (product.inventoryMethod === 'RECIPE') {
         const availableQuantity = product.availableQuantity ?? 0
-        // Use custom threshold if set, otherwise default to 5 portions
-        const threshold = product.lowStockThreshold ?? 5
-        return availableQuantity <= threshold
+        return availableQuantity <= umbralDePocoStock(product)
       }
 
       return false
