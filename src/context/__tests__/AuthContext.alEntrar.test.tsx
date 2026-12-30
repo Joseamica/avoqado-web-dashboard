@@ -8,11 +8,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
  * A dónde llega cada quien al entrar: con la contraseña, con la sesión ya abierta («/» y «/login») o por la liga corta «/go/home». El
  * `AuthProvider`, el resolvedor y los porteros son los de verdad; sólo se finge el SERVIDOR. Nombres inventados.
  */
-const h = vi.hoisted(() => ({ getAuthStatus: vi.fn(), login: vi.fn() }))
+const h = vi.hoisted(() => ({ getAuthStatus: vi.fn(), login: vi.fn(), requestEmailCode: vi.fn(), getGoogleAuthUrl: vi.fn() }))
 vi.mock('@/services/auth.service', async () => ({
   ...(await vi.importActual<object>('@/services/auth.service')),
   getAuthStatus: () => h.getAuthStatus(),
   login: () => h.login(),
+  requestEmailCode: () => h.requestEmailCode(),
+  getGoogleAuthUrl: () => h.getGoogleAuthUrl(),
 }))
 vi.mock('@/lib/posthog', () => ({ track: vi.fn(), identifyUser: vi.fn(), resetUser: vi.fn() }))
 vi.mock('@/services/liveDemo.service', () => ({ isLiveDemoEnvironment: () => false }))
@@ -23,6 +25,7 @@ vi.mock('@/features/master-catalog/use-master-catalog-access', () => ({
 }))
 
 import { AuthProvider, useAuth } from '../AuthContext'
+import { UserAuthForm } from '@/pages/Auth/components/UserAuthForm'
 import { avisarSinPanel, separarSinPanel } from '@/lib/sinPanel'
 import { AdminProtectedRoute } from '@/routes/AdminProtectedRoute'
 import { DashboardRouteResolver } from '@/routes/DashboardRouteResolver'
@@ -69,7 +72,7 @@ const Entrar = () => {
   const { login } = useAuth()
   return <button onClick={() => login({ email: 'a@b.c', password: 'x' } as never)}>ENTRAR</button>
 }
-const pintar = (ruta: string) => {
+const pintar = (ruta: string, login = <Entrar />) => {
   const router = createMemoryRouter(
     [
       {
@@ -79,7 +82,7 @@ const pintar = (ruta: string) => {
           </AuthProvider>
         ),
         children: [
-          { path: '/login', element: <Entrar /> },
+          { path: '/login', element: login },
           { path: '/go', element: <DashboardRouteResolver /> },
           { path: '/go/*', element: <DashboardRouteResolver /> },
           { path: '/organizations/:orgId/master-catalog', element: <MasterCatalogProtectedRoute /> },
@@ -233,47 +236,72 @@ describe('A dónde llega al entrar', () => {
   })
 })
 
-describe('entra mientras el panel todavía revisa si ya había sesión (internet lento, hz:18da2479:D2)', () => {
-  // La respuesta vieja puede traer «borra la sesión» o la de otra persona: si llegara después de entrar, la sacaría o la cambiaría.
+describe('con internet lento, al entrar mientras se revisa si ya había sesión (hz:18da2479:D2)', () => {
+  // La respuesta de esa revisión puede borrar la sesión o traer la de otra persona: nada sale hasta que conteste.
   const conRevisionEnElAire = async () => {
     let contesta!: (r: object) => void
-    h.getAuthStatus.mockReset().mockReturnValueOnce(new Promise(r => (contesta = r)))
-    h.login.mockReset().mockImplementation(async () => {
+    let falla!: (e: Error) => void
+    h.getAuthStatus.mockReset().mockReturnValueOnce(new Promise((si, no) => ((contesta = si), (falla = no))))
+    for (const f of [h.login, h.requestEmailCode, h.getGoogleAuthUrl]) f.mockReset().mockRejectedValue(new Error('no debía salir'))
+    h.login.mockImplementation(async () => {
       h.getAuthStatus.mockResolvedValue(sesion({ venues: [CENTRO] }))
       return {}
     })
-    const app = pintar('/login')
-    await userEvent.click(await screen.findByText('ENTRAR'))
+    const app = pintar('/login', <UserAuthForm />)
+    await userEvent.type(await screen.findByLabelText('login.emailLabel'), 'a@b.co')
+    return { app, contesta, falla }
+  }
+  const escribeYEntra = async () => {
+    await userEvent.type(screen.getByLabelText('login.passwordLabel'), 'x')
+    await userEvent.click(screen.getByRole('button', { name: 'login.signInButton' }))
     await reposa()
-    return { app, contesta }
+    expect(screen.getByRole('button', { name: 'login.signingIn' })).toBeDisabled()
+    expect(h.login).not.toHaveBeenCalled()
   }
 
-  it('la contraseña sale cuando la revisión ya contestó, y entra', async () => {
-    const { app, contesta } = await conRevisionEnElAire()
-    expect(h.login).not.toHaveBeenCalled()
-    contesta({ authenticated: false, user: null })
+  it.each(['contesta', 'falla'] as const)('se escribe desde el principio; la contraseña sale cuando la revisión %s, y entra', async como => {
+    const { app, contesta, falla } = await conRevisionEnElAire()
+    await escribeYEntra()
+    if (como === 'contesta') contesta({ authenticated: false, user: null })
+    else falla(new Error('sin respuesta'))
     await llegaA(app, '/venues/centro/home')
     expect(h.login).toHaveBeenCalledTimes(1)
   })
 
-  it('si la revisión falla, entra igual', async () => {
-    h.getAuthStatus.mockReset().mockRejectedValueOnce(new Error('sin respuesta'))
-    h.login.mockReset().mockImplementation(async () => {
-      h.getAuthStatus.mockResolvedValue(sesion({ venues: [CENTRO] }))
-      return {}
-    })
-    const app = pintar('/login')
-    await userEvent.click(await screen.findByText('ENTRAR'))
-    await llegaA(app, '/venues/centro/home')
+  it('si ya había una sesión, llega a su panel como siempre y no se manda nada', async () => {
+    const { app, contesta } = await conRevisionEnElAire()
+    await escribeYEntra()
+    h.getAuthStatus.mockResolvedValue(sesion({ venues: [LAGO] }))
+    contesta(sesion({ venues: [LAGO] }))
+    await llegaA(app, '/venues/lago/home')
+    expect(h.login).not.toHaveBeenCalled()
   })
 
-  it('si había quedado abierta la sesión de otra persona, no pasa por su panel: entra quien puso su contraseña', async () => {
+  it('si mientras espera se va a otra pantalla, su contraseña ya no sale', async () => {
     const { app, contesta } = await conRevisionEnElAire()
-    const visto: string[] = []
-    app.router.subscribe(s => void visto.push(s.location.pathname))
-    contesta(sesion({ id: 'u2', venues: [LAGO] }))
-    await llegaA(app, '/venues/centro/home')
-    expect(visto.filter(r => r.includes('lago'))).toEqual([])
+    await escribeYEntra()
+    await act(() => app.router.navigate('/signup'))
+    contesta({ authenticated: false, user: null })
+    await llegaA(app, '/signup')
+    expect(h.login).not.toHaveBeenCalled()
+  })
+
+  it('el código por correo y Google también esperan', async () => {
+    const { contesta } = await conRevisionEnElAire()
+    await userEvent.click(screen.getByRole('button', { name: 'emailCode.enterWithCode' }))
+    await userEvent.click(screen.getByRole('button', { name: 'emailCode.send' }))
+    await reposa()
+    expect(h.requestEmailCode).not.toHaveBeenCalled()
+    contesta({ authenticated: false, user: null })
+    await waitFor(() => expect(h.requestEmailCode).toHaveBeenCalledTimes(1))
+
+    document.body.innerHTML = ''
+    const otra = await conRevisionEnElAire()
+    await userEvent.click(screen.getByRole('button', { name: 'login.continueWithGoogle' }))
+    await reposa()
+    expect(h.getGoogleAuthUrl).not.toHaveBeenCalled()
+    otra.contesta({ authenticated: false, user: null })
+    await waitFor(() => expect(h.getGoogleAuthUrl).toHaveBeenCalledTimes(1))
   })
 })
 

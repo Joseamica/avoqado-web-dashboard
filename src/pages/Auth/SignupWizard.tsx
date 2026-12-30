@@ -28,6 +28,7 @@ import { useAuth } from '@/context/AuthContext'
 import { emailCodeErrorKey, requestEmailCode } from '@/services/auth.service'
 import { EmailCodeForm } from './components/EmailCodeForm'
 import { restoreEmailCodeChallenge, saveEmailCodeChallenge } from './emailCodeChallenge'
+import { useAntesDeMandar } from './antesDeMandar'
 import { cn } from '@/lib/utils'
 import { trackSignup } from '@/lib/gtag'
 import { startSessionReplay, stopSessionReplay, track } from '@/lib/posthog'
@@ -50,7 +51,8 @@ interface SignupFormInputs {
 export default function SignupWizard() {
   const { t } = useTranslation('setup')
   const { t: authT } = useTranslation('auth')
-  const { loginWithGoogle } = useAuth()
+  const { loginWithGoogle, isSigningIn } = useAuth()
+  const seManda = useAntesDeMandar()
   const [isGoogleLoading, setIsGoogleLoading] = useState(false)
 
   const { search, state, key } = useLocation()
@@ -115,7 +117,7 @@ export default function SignupWizard() {
     required: t('step1.emailRequired'),
     validate: () => !emailRef.current?.validity.typeMismatch || t('step1.emailInvalid'),
   })
-  const busy = isSubmitting || isGoogleLoading
+  const busy = isSigningIn || isSubmitting || isGoogleLoading
   const [consentAccepted, setConsentAccepted] = useState(!!challenge)
   const [consentError, setConsentError] = useState('')
 
@@ -183,6 +185,7 @@ export default function SignupWizard() {
     setConsentError('')
     setIsGoogleLoading(true)
     try {
+      if (!(await seManda())) return
       const saved = guardarIntentoDeAltaGoogle(await resolverAtribucion())
       if (!saved) {
         descartarIntentoDeAltaGoogle()
@@ -211,6 +214,7 @@ export default function SignupWizard() {
     setConsentError('')
 
     const email = formData.email.trim().toLowerCase()
+    if (!(await seManda())) return
     track('signup_code_requested', { ...screenProps, method: 'email' })
     try {
       const signup = await resolverAtribucion()
@@ -370,7 +374,7 @@ export default function SignupWizard() {
             <p role="alert" className="ph-no-capture text-sm text-destructive">{requestError}</p>
           )}
           <Button type="submit" data-tour="signup-submit" className="h-12 w-full rounded-xl text-base" disabled={busy}>
-            {isSubmitting && <Icons.spinner className="size-4 animate-spin" aria-hidden="true" />}
+            {(isSigningIn || isSubmitting) && !isGoogleLoading && <Icons.spinner className="size-4 animate-spin" aria-hidden="true" />}
             {isSubmitting ? authT('emailCode.sending') : authT('emailCode.send')}
           </Button>
         </div>
