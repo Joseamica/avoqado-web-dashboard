@@ -50,6 +50,8 @@ const abrir = async (ajustes = savedSettings(), pestana = '#general') => {
   updateSettings.mockResolvedValue(ajustes)
   renderSettings([`${SETTINGS_PATH}${pestana}`])
   await screen.findByText('settings.title')
+  // El título sale un instante antes de que el formulario se llene: 75 es lo guardado y 100 lo de fábrica (hz:8095744c:D11).
+  await waitFor(() => expect(select('settings.pacing.onlineCapacity')).toHaveValue('75'))
   return userEvent.setup()
 }
 
