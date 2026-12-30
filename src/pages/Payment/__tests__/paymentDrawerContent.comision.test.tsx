@@ -124,6 +124,21 @@ describe('PaymentDrawerContent · comisión de la tarjeta', () => {
     expect(importeDe('detail.toYourBank')).toBe('$0.00')
   })
 
+  // Los dos textos siguen al signo del dinero, en cobro y en reembolso (una tarifa corregida después puede voltear la comisión).
+  it.each([
+    ['REGULAR', '100', '3', 'cardFee', '−$3.00', 'toYourBank', '$97.00'],
+    ['REGULAR', '100', '-3', 'cardFeeReturned', '+$3.00', 'toYourBank', '$103.00'],
+    ['REGULAR', '100', '103', 'cardFee', '−$103.00', 'fromYourBank', '−$3.00'],
+    ['REFUND', '-100', '-3', 'cardFeeReturned', '+$3.00', 'fromYourBank', '−$97.00'],
+    ['REFUND', '-100', '1', 'cardFee', '−$1.00', 'fromYourBank', '−$101.00'],
+    ['REFUND', '-100', '-103', 'cardFeeReturned', '+$103.00', 'toYourBank', '$3.00'],
+    ['REFUND', '-100', '0', 'cardFeeReturned', '$0.00', 'fromYourBank', '−$100.00'],
+  ])('%s de %s con comisión de %s', async (type, amount, cargo, comision, importe, banco, neto) => {
+    await abrir({ type, processor: 'TBD', amount, tipAmount: '0', transactionCost: { venueChargeAmount: cargo, venueFixedFee: '0' } })
+    expect(importeDe(`detail.${comision}`)).toBe(importe)
+    expect(importeDe(`detail.${banco}`)).toBe(neto)
+  })
+
   it.each([
     // «Emitir reembolso» del panel y del POS sólo se anota: el banco no movió nada, aunque el SERVIDOR le calcule su comisión.
     [
