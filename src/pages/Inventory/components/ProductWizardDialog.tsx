@@ -1084,9 +1084,10 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
         if (JSON.stringify(productData[campo]) === JSON.stringify(antes[campo])) delete productData[campo]
       // IVA por producto (6b): sólo si cambió; en el alta no (el producto nace al 16 %).
       if (iva && iva !== ivaActual) productData.ivaTratamiento = iva
-      // El precio es de una forma de venta: si esta persona la cambió, viaja el que vio con ella; si no, el SERVIDOR comprueba que siga igual.
+      // El precio es de una forma de venta: si esta persona la cambió, viaja el que vio con ella. Y siempre, cómo se vendía al abrir: si otra
+      // persona ya lo pasó a kilo, el SERVIDOR no guarda encima el precio de la pieza.
       if ('soldByWeight' in productData) productData.price = data.price
-      else if ('price' in productData) productData.expectedSoldByWeight = data.soldByWeight === true
+      if ('price' in productData) productData.expectedSoldByWeight = cargado.current.soldByWeight === true
     }
     if (esVariante) productData = sinCamposDelPadre(productData)
 
@@ -1203,7 +1204,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
         if (nuevo || tocado('reorderPoint')) existencias.reorderPoint = simpleStockData.reorderPoint
         if (nuevo || tocado('costPerUnit')) productData.cost = simpleStockData.costPerUnit
         // Las existencias, el mínimo y el costo también son por pieza o por kilo.
-        if (!('soldByWeight' in productData)) productData.expectedSoldByWeight = data.soldByWeight === true
+        productData.expectedSoldByWeight = cargado.current?.soldByWeight === true
         enviarEdicion({ ...productData, ...conLoQueSeVio }, existencias)
         return
       } else if (inventoryMethod === 'RECIPE') {
@@ -2199,6 +2200,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                                     placeholder="1"
                                     className="h-12 scroll-mt-24 text-base"
                                     {...step3RecipeForm.register('portionYield', { required: true, valueAsNumber: true, min: 1 })}
+                                    disabled={recetaSinLeer} // lo escrito antes de que llegue la receta se perdería al llegar
                                   />
                                   <p className="text-xs text-muted-foreground">{t('recipes.portionYieldHelp.description')}</p>
                                 </div>
@@ -2229,6 +2231,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                                           placeholder="0"
                                           className="h-12 scroll-mt-24 text-base"
                                           {...step3RecipeForm.register('prepTime', { valueAsNumber: true })}
+                                          disabled={recetaSinLeer}
                                         />
                                         <p className="text-xs text-muted-foreground">
                                           {t('recipes.prepTimeHelp', { defaultValue: 'Tiempo de preparación en minutos' })}
@@ -2245,6 +2248,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                                           placeholder="0"
                                           className="h-12 scroll-mt-24 text-base"
                                           {...step3RecipeForm.register('cookTime', { valueAsNumber: true })}
+                                          disabled={recetaSinLeer}
                                         />
                                         <p className="text-xs text-muted-foreground">
                                           {t('recipes.cookTimeHelp', { defaultValue: 'Tiempo de cocción en minutos' })}
@@ -2259,6 +2263,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                                         id="notes"
                                         rows={2}
                                         {...step3RecipeForm.register('notes')}
+                                        disabled={recetaSinLeer}
                                         placeholder={t('wizard.step3.notesPlaceholder')}
                                         className="resize-none"
                                       />

@@ -596,6 +596,24 @@ describe('asistente — respuestas y fotos entre aperturas', () => {
     expect(screen.queryByText('Insumo viejo')).not.toBeInTheDocument()
   })
 
+  it('🔴 mientras llega la receta no se escribe en ella: al llegar borraría lo escrito (Codex un envío r1 #4)', async () => {
+    plan.hasAccess = true
+    inv.productWizardApi.shouldUseInventory.mockResolvedValue({ data: { data: { hasInventoryFeature: true } } })
+    inv.productWizardApi.getWizardProgress.mockResolvedValue({ data: { data: { inventoryMethod: 'RECIPE', details: {} } } })
+    inv.rawMaterialsApi.getAll.mockResolvedValue({ data: { data: [] } })
+    const lectura = diferida()
+    inv.recipesApi.get.mockReturnValue(lectura.promise)
+    montar()
+    const porciones = await screen.findByLabelText(/^recipes\.fields\.portionYield/)
+    await userEvent.click(screen.getByRole('button', { name: /advancedOptions|Opciones avanzadas/ }))
+    const campos = [porciones, ...['prepTime', 'cookTime', 'notes'].map(c => screen.getByLabelText(`recipes.fields.${c}`))]
+    campos.forEach(c => expect(c).toBeDisabled())
+    await act(async () => { lectura.resolve({ data: { data: { id: 'r', portionYield: 6, notes: 'Batir', lines: [] } } }); await lectura.promise })
+    await waitFor(() => campos.forEach(c => expect(c).toBeEnabled()))
+    expect(porciones).toHaveValue(6)
+    expect(screen.getByLabelText('recipes.fields.notes')).toHaveValue('Batir')
+  })
+
   // Un alta sí se puede cerrar mientras se guarda: sigue hasta el final y avisa.
   it('cerrar un alta que se está guardando no pregunta si descartar', async () => {
     const guardado = diferida()

@@ -824,7 +824,7 @@ export const productWizardApi = {
 
   // Todo o nada; lo que otra persona cambió mientras tanto contesta 409 PRODUCT_CHANGED (hz:2cf27d4c:D3).
   editProduct: (venueId: string, productId: string, data: EditProductWithInventoryDto) =>
-    api.put(`/api/v1/dashboard/venues/${venueId}/inventory/products/${productId}/wizard`, data),
+    api.put(`/api/v1/dashboard/venues/${venueId}/inventory/products/${productId}/wizard`, data, { soloConNumero: true }),
 }
 
 // ===========================================

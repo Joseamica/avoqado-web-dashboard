@@ -340,7 +340,7 @@ describe('los datos que van juntos', () => {
     await userEvent.click(await interruptor('products.detail.soldByWeight'))
     await userEvent.click(guardarBtn()) // pide el costo por kilo
     await userEvent.type(await screen.findByLabelText('products.detail.inventory.costPerKg'), '40')
-    expect(await guardar()).toEqual({ soldByWeight: true, unit: 'KILOGRAM', cost: 40, price: 250 })
+    expect(await guardar()).toEqual({ soldByWeight: true, unit: 'KILOGRAM', cost: 40, price: 250, expectedSoldByWeight: false })
   })
 
   it('🔴 el precio y el costo viajan con su forma de venta: $25 por pieza no se vuelve $25 por kilo (Codex plan r1 #2)', async () => {
@@ -366,7 +366,7 @@ describe('los datos que van juntos', () => {
     expect(screen.getByDisplayValue('250')).toBeInTheDocument()
     await userEvent.click(guardarBtn())
     await userEvent.type(await screen.findByLabelText('products.detail.inventory.costPerKg'), '90')
-    expect(await guardar()).toEqual({ soldByWeight: true, unit: 'KILOGRAM', cost: 90, price: 250 })
+    expect(await guardar()).toEqual({ soldByWeight: true, unit: 'KILOGRAM', cost: 90, price: 250, expectedSoldByWeight: false })
   })
 
   it('🔴 si el SERVIDOR contesta que ya no se vende así, se relee sola y enseña el precio por kilo', async () => {
@@ -441,7 +441,7 @@ describe('los datos que van juntos', () => {
     await userEvent.type(await screen.findByLabelText('products.detail.inventory.costPerUnit'), '25')
     await userEvent.click(screen.getByRole('button', { name: 'datos' }))
     await userEvent.click(await interruptor('products.detail.soldByWeight'))
-    expect(await guardar()).toEqual({ soldByWeight: true, unit: 'KILOGRAM', price: 250 })
+    expect(await guardar()).toEqual({ soldByWeight: true, unit: 'KILOGRAM', price: 250, expectedSoldByWeight: false })
   })
 
   it('un grupo de modificadores ya borrado no prende «Guardar» ni se manda', async () => {

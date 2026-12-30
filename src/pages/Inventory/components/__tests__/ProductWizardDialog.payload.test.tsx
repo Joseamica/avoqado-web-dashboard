@@ -1339,11 +1339,14 @@ describe('ProductWizardDialog: guarda sólo lo que cambió esa persona', () => {
     expect(await screen.findByDisplayValue('400')).toBeInTheDocument()
   })
 
-  it('pasar a kilo manda el precio que esta persona vio por kilo', async () => {
+  it('🔴 pasar a kilo manda el precio que esta persona vio por kilo, y que lo vio por pieza: si otro ya lo pasó, no lo pisa', async () => {
     await abrir(cantidad)
     await openOptional('weight')
     await userEvent.click(await screen.findByRole('switch', { name: /soldByWeight/ }))
     change(await screen.findByLabelText(/^wizard\.step3\.costPerKg/), '90')
-    expect((await guardar()).product).toEqual({ soldByWeight: true, unit: 'KILOGRAM', price: 250, cost: 90, expectedInventoryMethod: 'QUANTITY' })
+    expect((await guardar()).product).toEqual({
+      ...{ soldByWeight: true, unit: 'KILOGRAM', price: 250, cost: 90 },
+      ...{ expectedSoldByWeight: false, expectedInventoryMethod: 'QUANTITY' },
+    })
   })
 })
