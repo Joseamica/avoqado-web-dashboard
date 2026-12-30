@@ -1,5 +1,5 @@
 /** hz:06682717:D1 · Historial de ventas: una cancelada no dice que se debe, ni en la lista ni en la ficha que ya estaba abierta al cancelarla. */
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, configure, render, screen, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
@@ -10,6 +10,8 @@ const m = vi.hoisted(() => ({
   avisos: {} as Record<string, Array<(e?: unknown) => void>>,
   /** Prendido, la ficha no contesta: queda aquí su plazo y con qué se vence. */
   colgada: false,
+  /** Lo que contesta la ficha en vez de la venta: un 404, un 500… */
+  falla: 0,
   enEspera: [] as Array<{ plazo?: number; vencer: (e?: object) => void }>,
   t: (key: string, o?: { defaultValue?: string }) => o?.defaultValue ?? key,
 }))
@@ -27,7 +29,7 @@ vi.mock('@/api', () => {
     source: 'TPV',
     createdAt: '2026-12-01T18:00:00.000Z',
     payments: [],
-    items: [],
+    items: [{ id: 'i1', productName: 'Café', quantity: 1, unitPrice: 69, total: 69 }],
     orderCustomers: [{ customerId: 'c1', isPrimary: true, customer: { id: 'c1', firstName: 'Ana', lastName: 'López' } }],
   })
   const get = async (url: string, config?: { timeout?: number }) => {
@@ -39,6 +41,7 @@ vi.mock('@/api', () => {
           vencer: (e = { code: 'ECONNABORTED' }) => no(Object.assign(new Error('sin respuesta'), e)),
         })
       })
+    if (url.endsWith('/orders/o1') && m.falla) throw Object.assign(new Error('falla'), { response: { status: m.falla } })
     if (url.endsWith('/orders/o1')) return { data: venta() }
     if (url.endsWith('/orders/summary')) return { data: { data: { groups: [], filteredGroups: [], total: 0, filteredTotal: 0 } } }
     return new Promise(() => {})
@@ -80,7 +83,7 @@ configure({ asyncUtilTimeout: 8_000 })
 
 const abrir = (ruta: string) =>
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 1 } } })}>
       <MemoryRouter initialEntries={[ruta]}>
         <Routes>
           <Route path="/venues/demo/orders/:orderId?" element={<Orders />} />
@@ -94,6 +97,7 @@ beforeEach(() => {
   m.estado = 'CONFIRMED'
   m.avisos = {}
   m.colgada = false
+  m.falla = 0
   m.enEspera = []
 })
 /** Lo que dice la ficha cuando se debe: su etiqueta y el renglón de Pagos. */
@@ -190,4 +194,57 @@ it('🔴 la PRIMERA carga no tiene plazo y se repite como siempre, también si e
   m.colgada = false
   act(() => m.enEspera[0].vencer())
   await waitFor(() => expect(deuda(screen.getByRole('dialog'))).toHaveLength(2), { timeout: 5_000 })
+})
+
+/** hz:06682717:D2: sin la venta en la mano, sólo un 404 dice que no existe. */
+const NO_ESTA = /^(detail\.notFound|Venta no encontrada)$/
+const VOLVER = /^(detail\.backToOrders|Volver a ventas)$/
+const reintentar = () => act(() => screen.getByRole('button', { name: 'retry' }).click())
+
+it('🔴 el SERVIDOR falla al abrir la ficha: dice que no se pudo cargar, no que la venta no existe', async () => {
+  m.falla = 500
+  abrir('/venues/demo/orders/o1')
+  const ficha = await screen.findByRole('dialog')
+  expect(await within(ficha).findByText('loadFailure.empty')).toBeInTheDocument()
+  expect(within(ficha).queryByText(NO_ESTA)).toBeNull()
+  expect(within(ficha).getByRole('button', { name: VOLVER })).toBeInTheDocument()
+  m.falla = 0
+  reintentar()
+  await waitFor(() => expect(deuda(ficha)).toHaveLength(2))
+})
+
+it('🔴 sin internet al abrir la ficha: lo mismo, y al volver la red carga sola', async () => {
+  onlineManager.setOnline(false)
+  try {
+    abrir('/venues/demo/orders/o1')
+    const ficha = await screen.findByRole('dialog')
+    expect(await within(ficha).findByText('loadFailure.empty')).toBeInTheDocument()
+    expect(within(ficha).queryByText(NO_ESTA)).toBeNull()
+    act(() => onlineManager.setOnline(true))
+    await waitFor(() => expect(deuda(ficha)).toHaveLength(2))
+  } finally {
+    onlineManager.setOnline(true)
+  }
+})
+
+it('la venta de verdad no existe (404): «Venta no encontrada», sin «Reintentar»', async () => {
+  m.falla = 404
+  abrir('/venues/demo/orders/o1')
+  const ficha = await screen.findByRole('dialog')
+  expect(await within(ficha).findByText(NO_ESTA)).toBeInTheDocument()
+  expect(within(ficha).queryByRole('button', { name: 'retry' })).toBeNull()
+  expect(within(ficha).getByRole('button', { name: VOLVER })).toBeInTheDocument()
+})
+
+it('🔴 la ventana «Productos» de la lista: si no cargó, no dice «Sin productos»', async () => {
+  m.falla = 500
+  abrir('/venues/demo/orders')
+  const productos = await screen.findByRole('button', { name: /productsCount|producto/i })
+  act(() => productos.click())
+  const ventana = await screen.findByRole('dialog')
+  expect(await within(ventana).findByText('loadFailure.empty')).toBeInTheDocument()
+  expect(within(ventana).queryByText('productsDialog.empty')).toBeNull()
+  m.falla = 0
+  reintentar()
+  expect(await within(ventana).findByText('Café')).toBeInTheDocument()
 })

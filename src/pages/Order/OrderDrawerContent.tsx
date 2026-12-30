@@ -4,6 +4,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useBreadcrumb } from '@/context/BreadcrumbContext'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { detalleNoCargo } from '@/lib/falloDeCarga'
 import { Currency } from '@/utils/currency'
 import { formatOrderNumber, getOrderStatusConfig } from '@/utils/orderStatus'
 import { OrderCardRefund } from '@/pages/OnlineOrdering/components/CardRefundSheet'
@@ -78,7 +79,11 @@ export function OrderDrawerContent({ orderId, onClose }: Props) {
   if (!order) {
     return (
       <div className="p-8 text-center space-y-3">
-        <p className="text-muted-foreground">{t('detail.notFound', { defaultValue: 'Venta no encontrada' })}</p>
+        {detalleNoCargo(orderQuery) ? (
+          <AvisoDeCarga query={orderQuery} hayDatos={false} />
+        ) : (
+          <p className="text-muted-foreground">{t('detail.notFound', { defaultValue: 'Venta no encontrada' })}</p>
+        )}
         <Button onClick={onClose}>{t('detail.backToOrders', { defaultValue: 'Volver a ventas' })}</Button>
       </div>
     )

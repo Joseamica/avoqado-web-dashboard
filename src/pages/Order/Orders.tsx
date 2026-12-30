@@ -20,7 +20,8 @@ import { SelectionSummaryBar } from '@/components/selection-summary-bar'
 import { StatusFilterTabs, type StatusTab } from '@/components/StatusFilterTabs'
 import { SummaryCards, type SummaryCardItem } from '@/components/SummaryCards'
 import { SummaryQueryBoundary } from '@/components/SummaryQueryBoundary'
-import { falloDeCarga, reintentarCarga } from '@/lib/falloDeCarga'
+import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { detalleNoCargo, falloDeCarga, reintentarCarga } from '@/lib/falloDeCarga'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -215,7 +216,7 @@ export default function Orders() {
 
   // Products dialog — clicking the "N productos" cell opens this without triggering row navigation
   const [productsDialogOrder, setProductsDialogOrder] = useState<Order | null>(null)
-  const { data: productsDialogFullOrder, isLoading: productsDialogLoading } = useVenta(venueId, productsDialogOrder?.id)
+  const productsDialogQuery = useVenta(venueId, productsDialogOrder?.id)
 
   const [sortField, setSortField] = useState<string | null>(null)
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc')
@@ -1709,10 +1710,12 @@ export default function Orders() {
                 : t('productsDialog.title', { number: '' })}
             </DialogTitle>
           </DialogHeader>
-          {productsDialogLoading ? (
+          {productsDialogQuery.isLoading ? (
             <p className="py-6 text-center text-sm text-muted-foreground">{t('productsDialog.loading')}</p>
-          ) : productsDialogFullOrder ? (
-            <ItemsSection order={productsDialogFullOrder} />
+          ) : productsDialogQuery.data ? (
+            <ItemsSection order={productsDialogQuery.data} />
+          ) : detalleNoCargo(productsDialogQuery) ? (
+            <AvisoDeCarga query={productsDialogQuery} hayDatos={false} />
           ) : (
             <p className="py-6 text-center text-sm text-muted-foreground">{t('productsDialog.empty')}</p>
           )}
