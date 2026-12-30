@@ -894,7 +894,7 @@
       "costPerKgRequired": "Escribe el costo por kilo",
       "costChanged": "Cambiaste cómo se vende: el costo anterior ({{costo}}) ya no aplica. Escríbelo de nuevo.",
       "reorderPoint": "Punto de Reorden",
-      "reorderPointHelp": "Nivel de stock que activa una alerta de reorden. Debe ser mayor que tu stock mínimo.",
+      "reorderPointHelp": "Al llegar a este número, el producto se marca con stock bajo en la lista de Productos.",
       "notesPlaceholder": "Instrucciones de preparación, notas de cocción, etc.",
       "ingredientsNote": "Puedes agregar ingredientes después de crear el producto",
       "successSimple": "¡Configuración de stock simple completada!",
@@ -952,7 +952,7 @@
       },
       "inventory": {
         "title": "Inventario",
-        "description": "Lleva cuántas piezas tienes y avisa cuando se acaben"
+        "description": "Lleva cuántas piezas tienes y marca en la lista lo que se está acabando"
       },
       "recipe": {
         "title": "Receta e insumos",

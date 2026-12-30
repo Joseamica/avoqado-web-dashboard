@@ -653,7 +653,7 @@
         "costPerKgHelp": "Cuánto te cuesta un kilo",
         "costChanged": "Cambiaste cómo se vende: el costo anterior ya no aplica. Escríbelo de nuevo.",
         "reorderPoint": "Punto de Reorden",
-        "reorderPointHelp": "Recibe alertas cuando el stock caiga por debajo de este número. Se cambia en «Configurar Inventario».",
+        "reorderPointHelp": "Al llegar a este número, el producto se marca con stock bajo en la lista de Productos. Se cambia en «Configurar Inventario».",
         "unit": "Unidad",
         "unitPlaceholder": "unidades, kg, L, etc.",
         "unitHelp": "Cómo mides este producto (unidades, kg, litros, etc.)",

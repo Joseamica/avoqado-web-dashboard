@@ -658,7 +658,7 @@
         "costPerKgHelp": "How much one kilogram costs you",
         "costChanged": "You changed how it is sold: the previous cost no longer applies. Enter it again.",
         "reorderPoint": "Reorder Point",
-        "reorderPointHelp": "Get alerts when stock falls below this number. Change it in “Configure Inventory”.",
+        "reorderPointHelp": "At this number, the product is marked as low stock in the Products list. Change it in “Configure Inventory”.",
         "unit": "Unit",
         "unitPlaceholder": "units, kg, L, etc.",
         "unitHelp": "How you measure this product (units, kg, liters, etc.)",

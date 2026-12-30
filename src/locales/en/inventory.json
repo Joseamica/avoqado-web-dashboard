@@ -894,7 +894,7 @@
       "costPerKgRequired": "Enter the cost per kilogram",
       "costChanged": "You changed how it is sold: the previous cost ({{costo}}) no longer applies. Enter it again.",
       "reorderPoint": "Reorder Point",
-      "reorderPointHelp": "Stock level that triggers a reorder alert. Should be higher than your minimum stock.",
+      "reorderPointHelp": "At this number, the product is marked as low stock in the Products list.",
       "notesPlaceholder": "Preparation instructions, cooking notes, etc.",
       "ingredientsNote": "You can add ingredients after creating the product",
       "successSimple": "Simple stock setup completed!",
@@ -952,7 +952,7 @@
       },
       "inventory": {
         "title": "Inventory",
-        "description": "Track how many items you have and get low stock alerts"
+        "description": "Track how many items you have and see in the list what is running low"
       },
       "recipe": {
         "title": "Recipe and ingredients",
