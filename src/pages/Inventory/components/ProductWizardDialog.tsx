@@ -1219,6 +1219,11 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
       } else if (inventoryMethod === 'RECIPE') {
         const recipeData = step3RecipeForm.getValues()
 
+        // «Con receta» pero sin receta, y no se empezó a armar una: eso no frena guardar lo demás.
+        const { ingredients, portionYield, prepTime, cookTime, notes } = recipeData
+        const sinArmar = !ingredients?.length && (portionYield ?? 1) === 1 && !prepTime && !cookTime && !notes
+        if (metodoVisto() === 'RECIPE' && recetaLeida.current?.vista === null && sinArmar) return enviarEdicion(productData)
+
         // Validate that at least one ingredient is added
         if (!recipeData.ingredients || recipeData.ingredients.length === 0) {
           toast({
@@ -1455,6 +1460,8 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
     })
   }
   // Existencias en blanco: el aviso va junto al campo (la validación del navegador no corre fuera del formulario principal).
+  // Se puede vender de más: un saldo en negativo que nadie tocó no frena guardar lo demás. Escribir otro negativo lo rechaza el SERVIDOR.
+  const existenciasMinimas = Math.min(0, inventarioLeido.current?.initialStock || 0)
   const pedirExistencias = () => {
     step3SimpleForm.setError('initialStock', { type: 'required', message: t('wizard.step3.initialStockRequired') })
     revealSection('inventory', section => section.querySelector<HTMLElement>('#initialStock'))
@@ -2063,14 +2070,14 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                                     id="initialStock"
                                     type="number"
                                     step="any"
-                                    min="0"
+                                    min={existenciasMinimas}
                                     placeholder="0"
                                     className="h-12 scroll-mt-24 text-base"
                                     {...step3SimpleForm.register('initialStock', {
                                       required: t('wizard.step3.initialStockRequired'),
                                       valueAsNumber: true,
                                       onChange: () => step3SimpleForm.clearErrors('initialStock'),
-                                      min: { value: 0, message: t('wizard.step3.initialStockMinimum') },
+                                      min: { value: existenciasMinimas, message: t('wizard.step3.initialStockMinimum') },
                                     })}
                                   />
                                   {step3SimpleForm.formState.errors.initialStock && (

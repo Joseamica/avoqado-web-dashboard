@@ -1253,6 +1253,27 @@ describe('ProductWizardDialog: guarda sólo lo que cambió esa persona', () => {
     expect(await guardar(2)).toMatchObject({ inventory: { recipe: { notes: 'Mía', lines: [{ rawMaterialId: 'rm2' }] } }, expectedRecipe: null })
   })
 
+  it('🔴 con existencias en negativo se puede cambiar lo demás: la sección que no se tocó no frena', async () => {
+    await abrir({ ...cantidad, details: { ...cantidad.details, currentStock: -8 } })
+    const existencias = await screen.findByDisplayValue('-8')
+    expect(existencias).toBeValid()
+    change(screen.getByDisplayValue('250'), '25')
+    expect(await guardar()).toEqual({ price: 25, expectedSoldByWeight: false })
+  })
+
+  it('🔴 «con receta» pero sin receta: se puede cambiar lo demás; si se empezó a armar una, pide el ingrediente', async () => {
+    await abrir({ inventoryMethod: 'RECIPE', details: {} })
+    await screen.findByRole('button', { name: 'recipes.addIngredient' })
+    await avanzadas()
+    change(screen.getByDisplayValue('250'), '25')
+    change(document.getElementById('notes')!, 'Batir')
+    await waitFor(() => expect(guardarBtn()).toBeEnabled())
+    await userEvent.click(guardarBtn())
+    expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'recipes.messages.noRecipe' }))
+    change(document.getElementById('notes')!, '')
+    expect(await guardar()).toEqual({ price: 25, expectedSoldByWeight: false })
+  })
+
   it('🔴 una receta sin ingredientes también es una receta: agregarle uno no la da por nueva (Codex plan r1 #1)', async () => {
     conReceta({ lines: [] })
     await abrir({ inventoryMethod: 'RECIPE', details: {} })

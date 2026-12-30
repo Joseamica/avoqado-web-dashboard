@@ -289,6 +289,8 @@ describe('simple product sections', () => {
     if (mode === 'create') { await fillProduct(); await waitFor(() => expect(opener('recipe')).toBeEnabled()); await openOptional('recipe') }
     else await screen.findByDisplayValue('Café en grano')
     const add = await screen.findByRole('button', { name: 'recipes.addIngredient' })
+    // Al editar, una receta que no se empezó a armar no frena lo demás (hz:2cf27d4c:D3): aquí sí se empezó.
+    if (mode === 'edit') await waitFor(() => { expect(document.getElementById('portionYield')).toBeEnabled(); changeValue('portionYield', '4') })
     const scroll = vi.spyOn(add, 'scrollIntoView')
     await userEvent.click(screen.getByRole('button', { name: mode === 'edit' ? 'save' : 'wizard.finish' }))
     await waitFor(() => expect(add).toHaveFocus())
