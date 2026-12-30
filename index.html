@@ -19,9 +19,11 @@
         const storageKey = 'vite-ui-theme'
         const getSystemTheme = () => (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
         const leer = llave => { try { return localStorage.getItem(llave) } catch (e) { return null } }
-        // Si los textos fallaron y la página se recargó sola, el aviso cuenta lo que ya se esperó (`RECARGA` en src/i18n.ts).
+        // Si los textos fallaron y la página se recargó sola (src/i18n.ts), el aviso cuenta desde que se abrió la primera.
         try {
-          document.documentElement.style.setProperty('--esperado', (Number(sessionStorage.getItem('textos-recarga')) || 0) + 'ms')
+          const desde = Number(sessionStorage.getItem('espera-desde'))
+          sessionStorage.removeItem('espera-desde')
+          if (desde) document.documentElement.style.setProperty('--esperado', Date.now() - desde + 'ms')
         } catch (e) {}
         const setting = leer(storageKey) || 'system'
         const theme = setting === 'system' ? getSystemTheme() : setting
