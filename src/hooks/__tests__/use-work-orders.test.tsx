@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { describe, expect, it, vi } from 'vitest'
-import type { FichaVista, FotoSubida } from '@/types/workOrder'
+import type { FichaVista } from '@/types/workOrder'
 
 vi.mock('@/api', () => ({ default: {} }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true, isLoading: false }) }))
@@ -18,20 +18,18 @@ const OTRA_FICHA = llaves.detail('v1', 'w2')
 const DE_OTRA_SUCURSAL = [llaves.board('v2'), llaves.detail('v2', 'w1')]
 
 /** Todo leído antes, y la acción lista para tocarse. */
-function montar<R extends FichaVista | FotoSubida = FichaVista>() {
+function montar() {
   const cliente = new QueryClient()
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={cliente}>{children}</QueryClientProvider>
   for (const llave of [...LO_DEMAS, FICHA, OTRA_FICHA, ...DE_OTRA_SUCURSAL]) cliente.setQueryData(llave, ficha())
   const viejas = (cuales: readonly (readonly unknown[])[]) => cuales.map(llave => cliente.getQueryState(llave)?.isInvalidated)
-  return { cliente, viejas, ...renderHook(() => useWorkOrderAction<R>('v1'), { wrapper }) }
+  return { cliente, viejas, ...renderHook(() => useWorkOrderAction('v1'), { wrapper }) }
 }
 
 describe('useWorkOrderAction', () => {
-  it.each([
-    ['la ficha', ficha({ version: 2 })],
-    ['la de una foto, `{ photoId, ficha }`', { photoId: 'p1', ficha: ficha({ version: 2 }) }],
-  ])('contesta %s: queda a la vista y lo demás de ESTA sucursal se vuelve a pedir', async (_forma, respuesta) => {
-    const { result, cliente, viejas } = montar<FichaVista | FotoSubida>()
+  it('la ficha que contesta queda a la vista y lo demás de ESTA sucursal se vuelve a pedir', async () => {
+    const respuesta = ficha({ version: 2 })
+    const { result, cliente, viejas } = montar()
     await act(async () => expect(await result.current.mutateAsync(() => Promise.resolve(respuesta))).toBe(respuesta))
     expect(cliente.getQueryData(FICHA)).toEqual(ficha({ version: 2 }))
     expect(viejas(LO_DEMAS)).toEqual(LO_DEMAS.map(() => true))

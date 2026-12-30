@@ -657,7 +657,10 @@ describe('Tablero · «Cargar más»', () => {
     srv.getWorkOrderColumn.mockImplementation(async (...a: Parameters<typeof pagina>) => {
       const leida = await pagina(...a)
       const [una, otra] = leida.cards
-      const cards = [{ ...una, itemId: 'Banco', title: 'Banco', workOrderId: 'o-1' }, { ...otra, title: 'Cotizada', workOrderId: 'o-2' }]
+      const cards = [
+        { ...una, itemId: 'Banco', title: 'Banco', workOrderId: 'o-1' },
+        { ...otra, title: 'Cotizada', workOrderId: 'o-2' },
+      ]
       return { ...leida, cards: [...cards, ...leida.cards.slice(2)] }
     })
     fireEvent.click(mas())

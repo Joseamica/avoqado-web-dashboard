@@ -242,6 +242,12 @@ function seLePierdeLaRespuestaA(funcion: Mock<(...a: unknown[]) => Promise<Ficha
     throw SIN_RED
   })
 }
+/** Ya no contesta nada, y los 10 s que se le espera a una lectura pasan en el momento. */
+function seQuedaMudo() {
+  srv.getWorkOrder.mockImplementation(() => new Promise(() => undefined))
+  const { setTimeout: deVerdad } = globalThis
+  vi.stubGlobal('setTimeout', (f: () => void, ms?: number, ...a: unknown[]) => deVerdad(f, ms === 10_000 ? 0 : ms, ...a))
+}
 /** Los ajustes cambian con el Cotizador abierto. */
 async function cambianLosAjustes(cambio: Partial<AjustesVista>) {
   srv.getWorkOrderSettings.mockResolvedValue({ available: true, ...AJUSTES, ...cambio })
@@ -274,10 +280,7 @@ beforeEach(() => {
     if (expectedVersion !== guardado!.version) throw CAMBIO
     return (guardado = { ...guardado!, version: expectedVersion + 1, status: 'ACCEPTED', agreed: guardado!.draft, draft: null })
   })
-  srv.uploadWorkOrderPhoto.mockImplementation(async (_v, _id, _item, _foto, clientKey) => ({
-    photoId: `foto-${clientKey}`,
-    ficha: guardado,
-  }))
+  srv.uploadWorkOrderPhoto.mockImplementation(async (_v, _id, _item, _foto, clientKey) => ({ photoId: `foto-${clientKey}` }))
   srv.getWorkOrder.mockImplementation(async () => guardado)
   clientes.getCustomers.mockResolvedValue({
     data: [CLIENTE, OTRO],
@@ -820,6 +823,29 @@ describe('Cotizador · costos y permisos', () => {
     await termino()
     expect(edicion().draft.pieces).toEqual([expect.not.objectContaining({ itemId: 'i-a' })])
     expect(guardado!.draft!.pieces[0].costs).toBeUndefined()
+  })
+
+  it('quitar una pieza y poner otra igual es otra pieza: cuenta como cambio, y al guardar no se conserva la que se quitó', async () => {
+    await abrir(encargo({ draft: cotizacion(pieza({ fields: [], costs: undefined })) }))
+    tocar('Agregar pieza')
+    escribir(enPieza(2).getByLabelText('¿Qué es?'), 'Mesa')
+    escribir(renglon(1, 2).getByLabelText('Concepto'), 'Hechura')
+    escribir(precio(1, 2), '10000')
+    tocar('Quitar «Pieza 1»')
+    fireEvent.click((await enLaPregunta()).getByRole('button', { name: 'Quitar' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    tocar('Cerrar')
+    fireEvent.click((await enLaPregunta()).getByRole('button', { name: 'Seguir aquí' }))
+    // Que se pierda la respuesta no cambia nada: la nueva trae el id que le puso el SERVIDOR, y es la nuestra.
+    seLePierdeLaRespuestaA(srv.saveWorkOrderDraft)
+    tocar('Guardar borrador')
+    await screen.findByText(/^No sabemos si se guardó/)
+    tocar('Guardar borrador')
+    await termino()
+    expect(edicion().draft.pieces).toEqual([expect.not.objectContaining({ itemId: expect.anything() })])
+    expect(guardado!.draft!.pieces.map(p => p.itemId)).toEqual(['i1'])
+    expect(srv.saveWorkOrderDraft).toHaveBeenCalledTimes(2)
+    expect(guardado!.version).toBe(2)
   })
 
   it('si le quitan el permiso con el Cotizador abierto, lo dice y ya no los manda', async () => {
@@ -1391,6 +1417,28 @@ describe('Cotizador · guardar, mandar y aprobar', () => {
     expect(onGuardada).not.toHaveBeenCalled()
   })
 
+  it('si cambió porque la clienta la aprobó, lo dice con las palabras de la ficha', async () => {
+    await abrir(encargo({ version: 4, pending: cotizacion(BORRADOR, { state: 'SENT' }) }))
+    guardado = { ...guardado!, version: 5, status: 'ACCEPTED', agreed: { ...guardado!.pending!, state: 'ACCEPTED' }, pending: null }
+    escribir(precio(), '12000')
+    tocar('Guardar borrador')
+    const aviso = (await screen.findByText('Este encargo cambió mientras lo editabas')).closest('[role]')!
+    expect(aviso).toHaveTextContent('Pasó de «Por aprobar» a «Aprobado». Lo que escribiste sigue aquí, pero no se guardó.')
+    expect(precio()).toHaveValue('12000')
+  })
+
+  it('409 y luego el SERVIDOR se queda mudo: no espera sin fin a leerlo, y se puede salir', async () => {
+    await abrir(encargo({ version: 4, draft: cotizacion(BORRADOR) }))
+    guardado = { ...guardado!, version: 5 }
+    seQuedaMudo()
+    escribir(precio(), '12000')
+    tocar('Guardar borrador')
+    expect(await screen.findByText('Este encargo cambió mientras lo editabas')).toBeInTheDocument()
+    expect(boton('Guardar borrador')).toBeEnabled()
+    expect(boton('Cerrar')).toBeEnabled()
+    expect(precio()).toHaveValue('12000')
+  })
+
   it('si el 409 es de un guardado propio cuya respuesta se perdió, lo reconoce y sigue', async () => {
     await abrir(encargo({ version: 4, draft: cotizacion(BORRADOR) }))
     escribir(precio(), '12000')
@@ -1406,7 +1454,7 @@ describe('Cotizador · guardar, mandar y aprobar', () => {
 
 describe('Cotizador · fotos', () => {
   const verFoto = (n: number) => fireEvent.click(foto(n).getByRole('switch', { name: `Tu cliente ve la foto ${n}` }))
-  const FOTO = { id: 'f1', itemId: 'i-a', previewUrl: 'https://fotos.test/x', locked: false }
+  const FOTO = { id: 'f1', itemId: 'i-a', clientKey: 'llave-1', previewUrl: 'https://fotos.test/x', locked: false }
 
   it('guardar y mandar con una foto que falla: no manda, conserva el encargo y retoma en la foto', async () => {
     await abrir()
@@ -1549,7 +1597,7 @@ describe('Cotizador · fotos', () => {
     expect(foto(1).getByText('Subiendo…')).toBeInTheDocument()
     expect(foto(2).getByText('Se sube al guardar')).toBeInTheDocument()
     expect(srv.uploadWorkOrderPhoto).toHaveBeenCalledTimes(1)
-    await act(async () => primera.contestar({ photoId: 'a', ficha: guardado }))
+    await act(async () => primera.contestar({ photoId: 'a' }))
     await termino()
     expect(srv.uploadWorkOrderPhoto).toHaveBeenCalledTimes(2)
   })
@@ -1571,7 +1619,7 @@ describe('Cotizador · fotos', () => {
     verFoto(1)
     srv.uploadWorkOrderPhoto.mockImplementationOnce(async () => {
       guardado = { ...guardado!, version: 9, photos: [{ ...FOTO, id: 'de-otra-persona', itemId: 'i1' }] }
-      return { photoId: 'la-mia', ficha: guardado }
+      return { photoId: 'la-mia' }
     })
     tocar('Guardar y mandar')
     expect(await screen.findByText('Este encargo cambió mientras lo editabas')).toBeInTheDocument()
@@ -1645,6 +1693,131 @@ describe('Cotizador · fotos', () => {
     tocar('Guardar borrador')
     await termino()
     expect(edicion()).toMatchObject({ expectedVersion: 5, draft: { pieces: [{ photoIds: [] }] } })
+  })
+
+  it('borrar una foto y el SERVIDOR se queda mudo al releer: lo dice y se puede salir', async () => {
+    await abrir(encargo({ version: 4, photos: [FOTO], draft: cotizacion(pieza({ photoIds: ['f1'] })) }))
+    srv.deleteWorkOrderPhoto.mockRejectedValue(SIN_RED)
+    seQuedaMudo()
+    tocar('Quitar la foto 1')
+    fireEvent.click((await enLaPregunta()).getByRole('button', { name: 'Quitar' }))
+    expect(await screen.findByText('No se quitó la foto')).toBeInTheDocument()
+    expect(cuantasFotos()).toBe(1)
+    expect(boton('Cerrar')).toBeEnabled()
+  })
+
+  it('si al borrarla el encargo ya había cambiado de estado, también lo dice', async () => {
+    await abrir(encargo({ version: 4, photos: [FOTO], pending: cotizacion(pieza({ photoIds: [] }), { state: 'SENT' }) }))
+    guardado = { ...guardado!, version: 5, status: 'CANCELLED' }
+    srv.deleteWorkOrderPhoto.mockRejectedValue(CAMBIO)
+    tocar('Quitar la foto 1')
+    fireEvent.click((await enLaPregunta()).getByRole('button', { name: 'Quitar' }))
+    expect(await screen.findByText(/^Pasó de «Por aprobar» a «Cancelado»\. Lo que escribiste sigue aquí/)).toBeInTheDocument()
+  })
+
+  describe('una que se quedó sin respuesta al subirla', () => {
+    /** `entro`: el SERVIDOR sí la guardó, y se perdió la respuesta. */
+    async function seQuedaEnDuda(entro: boolean) {
+      await abrir(encargo({ version: 4, draft: cotizacion(BORRADOR) }))
+      await ponerFoto()
+      srv.uploadWorkOrderPhoto.mockImplementationOnce(async (_v, _id, itemId, _foto, clientKey) => {
+        if (entro) guardado = { ...guardado!, photos: [{ ...FOTO, id: 'en-el-servidor', itemId, clientKey }] }
+        throw SIN_RED
+      })
+      tocar('Guardar borrador')
+      expect(await foto().findByText('No se subió')).toBeInTheDocument()
+      await waitFor(() => expect(boton('Guardar borrador')).toBeEnabled())
+    }
+    const quitarla = async () => {
+      tocar('Quitar la foto 1')
+      fireEvent.click((await enLaPregunta()).getByRole('button', { name: 'Quitar' }))
+    }
+
+    it('sí había entrado: al quitarla se borra allá, y volver a subirla no deja dos', async () => {
+      await seQuedaEnDuda(true)
+      srv.deleteWorkOrderPhoto.mockImplementation(async (_v, _id, photoId, version) => {
+        if (version !== guardado!.version) throw CAMBIO
+        const photos = guardado!.photos.filter(f => f.id !== photoId)
+        return (guardado = { ...guardado!, version: version + 1, photos })
+      })
+      await quitarla()
+      await waitFor(() => expect(cuantasFotos()).toBe(0))
+      expect(srv.deleteWorkOrderPhoto.mock.calls).toEqual([['v1', 'e1', 'en-el-servidor', 4]])
+      expect(guardado!.photos).toEqual([])
+      escribir(precio(), '11000')
+      tocar('Guardar borrador')
+      await termino()
+      expect(edicion().expectedVersion).toBe(5)
+    })
+
+    it('no había entrado: sólo se quita, y la versión sigue siendo la misma', async () => {
+      await seQuedaEnDuda(false)
+      await quitarla()
+      await waitFor(() => expect(cuantasFotos()).toBe(0))
+      expect(srv.getWorkOrder).toHaveBeenCalledTimes(1)
+      expect(srv.deleteWorkOrderPhoto).not.toHaveBeenCalled()
+      // Todo lo demás ya estaba guardado.
+      tocar('Cerrar')
+      expect(onClose).toHaveBeenCalledTimes(1)
+      escribir(precio(), '11000')
+      tocar('Guardar borrador')
+      await termino()
+      expect(edicion().expectedVersion).toBe(4)
+    })
+
+    it.each([
+      ['no hay red', () => void srv.getWorkOrder.mockRejectedValue(SIN_RED)],
+      ['el SERVIDOR está mudo', seQuedaMudo],
+    ])('%s y no se puede saber: se queda y lo dice', async (_caso, falla) => {
+      await seQuedaEnDuda(true)
+      falla()
+      await quitarla()
+      expect(await screen.findByText('No sabemos si se subió. Revisa tu internet y quítala otra vez.')).toBeInTheDocument()
+      expect(cuantasFotos()).toBe(1)
+      expect(srv.deleteWorkOrderPhoto).not.toHaveBeenCalled()
+      expect(boton('Cerrar')).toBeEnabled()
+      expect(boton('Guardar borrador')).toBeEnabled()
+    })
+
+    it('un no a la segunda no dice nada de la primera: se sigue averiguando', async () => {
+      await seQuedaEnDuda(true)
+      srv.uploadWorkOrderPhoto.mockRejectedValueOnce(rechazo(403, 'X', 'Ya no tienes permiso.'))
+      tocar('Reintentar la foto 1')
+      expect(await screen.findByText('Ya no tienes permiso.')).toBeInTheDocument()
+      srv.deleteWorkOrderPhoto.mockImplementation(async () => (guardado = { ...guardado!, version: 5, photos: [] }))
+      await quitarla()
+      await waitFor(() => expect(srv.deleteWorkOrderPhoto).toHaveBeenCalledWith('v1', 'e1', 'en-el-servidor', 4))
+    })
+  })
+
+  it('una que el SERVIDOR rechazó se quita en el momento: no está allá', async () => {
+    await abrir(encargo({ version: 4, draft: cotizacion(BORRADOR) }))
+    await ponerFoto()
+    srv.uploadWorkOrderPhoto.mockRejectedValueOnce(rechazo(400, 'X', 'No es una foto.'))
+    tocar('Guardar borrador')
+    await foto().findByText('No se subió')
+    await waitFor(() => expect(boton('Guardar borrador')).toBeEnabled())
+    tocar('Quitar la foto 1')
+    expect(cuantasFotos()).toBe(0)
+    expect(srv.getWorkOrder).not.toHaveBeenCalled()
+  })
+
+  it('las lecturas se marcan viejas una sola vez, al terminar de subir o al interrumpirse', async () => {
+    const { detail, history } = { detail: workOrderKeys.detail('v1', 'e1'), history: workOrderKeys.history('v1', 'e1') }
+    await abrir(encargo({ version: 4, draft: cotizacion(BORRADOR) }))
+    for (let i = 0; i < 4; i++) await ponerFoto()
+    const marcar = vi.spyOn(cliente, 'invalidateQueries')
+    const deVerdad = srv.uploadWorkOrderPhoto.getMockImplementation()!
+    srv.uploadWorkOrderPhoto.mockImplementationOnce(deVerdad).mockRejectedValueOnce(rechazo(400, 'X', 'No es una foto.'))
+    tocar('Guardar borrador')
+    await screen.findByText(/^La cotización se guardó, pero faltó subir una foto\./)
+    const marcadas = () => marcar.mock.calls.map(([f]) => f?.queryKey)
+    expect(marcadas()).toEqual([detail, history])
+    tocar('Reintentar la foto 2')
+    await termino()
+    expect(srv.uploadWorkOrderPhoto).toHaveBeenCalledTimes(5)
+    expect(marcadas()).toEqual([detail, history, detail, history])
+    expect(cliente.getQueryData(detail)).toBeUndefined()
   })
 
   it.each([
@@ -1862,7 +2035,7 @@ describe('Cotizador · salir', () => {
       ['entró otra persona', OTRA_SESION, common.guardado.OTRA_SESION, 'No sabemos si se quitó una foto'],
       ['choca', CAMBIO, 'Este encargo cambió mientras lo editabas'],
     ])('borrar una foto, y %s: también avisa', async (_caso, error, description, title = 'No se quitó una foto') => {
-      const photos = [{ id: 'f1', itemId: 'i-a', previewUrl: 'https://fotos.test/x', locked: false }]
+      const photos = [{ id: 'f1', itemId: 'i-a', clientKey: 'llave-1', previewUrl: 'https://fotos.test/x', locked: false }]
       const { unmount } = await abrir(encargo({ version: 4, photos, draft: cotizacion(BORRADOR) }))
       const pendiente = aplazada<FichaVista>()
       srv.deleteWorkOrderPhoto.mockReturnValueOnce(pendiente.promesa)

@@ -46,6 +46,8 @@ export interface FotoEscrita {
   visible: boolean
   locked?: boolean
   estado?: 'preparando' | 'subiendo' | 'fallo'
+  /** Un intento se quedó sin respuesta: puede que ya esté en el SERVIDOR, aunque otro intento haya dicho que no. */
+  enDuda?: boolean
 }
 export interface PiezaEscrita {
   id: string
@@ -324,8 +326,8 @@ export function revisar(e: Escrito, { ajustes, hoy, veCostos }: Contexto) {
 }
 
 /**
- * ¿Lo guardado es justo esto? Sin contar los ids de las piezas, que los pone el SERVIDOR, ni los costos que no se mandaron de una que ya existía: se
- * quedan como estén. Los datos en blanco no van en ninguno de los dos.
+ * ¿Lo guardado es justo esto? Una pieza que ya existía tiene que ser la misma; el id de una nueva lo pone el SERVIDOR y no se compara. Tampoco los costos
+ * que no se mandaron de una que ya existía: se quedan como estén. Los datos en blanco no van en ninguno de los dos.
  * `fotos: false`: sin mirar cuáles eligió, porque todavía faltan por subir y las elegidas se guardan juntas al final.
  */
 export function esLoMismo(draft: BorradorInput, guardado: CotizacionVista | null, { fotos = true } = {}): boolean {
@@ -338,6 +340,7 @@ export function esLoMismo(draft: BorradorInput, guardado: CotizacionVista | null
       d.promisedTime,
       d.terms || null,
       d.pieces.map((p, i) => [
+        draft.pieces[i]?.itemId && p.itemId,
         p.title,
         p.fields.map(f => [f.key, f.label, f.value, f.visibleToCustomer]),
         p.lines.map(l => [l.concept, l.quantity, l.unitPrice, l.satProductKey ?? null, l.satUnitKey ?? null]),
@@ -355,6 +358,7 @@ export const loEscrito = (e: Escrito) =>
   JSON.stringify([
     { ...e, customer: e.customer?.id, pieces: null },
     e.pieces.map(p => [
+      p.itemId, // quitar una y poner otra igual también es un cambio
       p.title,
       p.fields.filter(f => f.value.trim()),
       p.markupPercent,

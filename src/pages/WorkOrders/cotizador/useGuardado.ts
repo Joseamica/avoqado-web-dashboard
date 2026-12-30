@@ -4,8 +4,10 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useQueryClient } from '@tanstack/react-query'
 import { toast } from '@/hooks/use-toast'
-import { useWorkOrderAction } from '@/hooks/use-work-orders'
+import { useWorkOrderAction, workOrderKeys } from '@/hooks/use-work-orders'
+import { conTope, marcarViejas } from '@/lib/lecturaVieja'
 import { motivoDelError } from '@/lib/motivoDelError'
 import { cambioLaCuenta, sinRespuestaClara } from '@/lib/sinRespuestaClara'
 import {
@@ -17,7 +19,8 @@ import {
   sendWorkOrder,
   uploadWorkOrderPhoto,
 } from '@/services/workOrder.service'
-import type { FichaVista, FotoSubida } from '@/types/workOrder'
+import type { FichaVista } from '@/types/workOrder'
+import { pasoDe } from '../acciones'
 import { esLoMismo, loEscrito, nombreDelCliente, revisar, uuid, type Contexto, type Escrito, type FotoEscrita } from './borrador'
 
 /** Lo que sigue a guardar. */
@@ -73,8 +76,8 @@ export function useGuardado({
   puede: (despues: Despues) => boolean
 }) {
   const { t } = useTranslation('workOrders')
-  const accion = useWorkOrderAction<FichaVista>(venueId)
-  const subida = useWorkOrderAction<FotoSubida>(venueId)
+  const accion = useWorkOrderAction(venueId)
+  const qc = useQueryClient()
 
   /** Como lo dejó el último guardado de aquí. Su versión es la que se manda: si alguien más guardó después, el SERVIDOR lo rechaza. */
   const [guardada, ponerGuardada, laGuardada] = useAlDia<FichaVista | null>(() => ficha)
@@ -104,6 +107,9 @@ export function useGuardado({
   const enFoto = (id: string, cambio: Partial<FotoEscrita>) =>
     cambiar(e => ({ ...e, pieces: e.pieces.map(p => ({ ...p, photos: p.photos.map(f => (f.id === id ? { ...f, ...cambio } : f)) })) }))
 
+  /** Cómo está hoy, o `undefined` si no se pudo leer: sin red, o con un SERVIDOR mudo al que se le esperan 10 s. */
+  const leerHoy = (id: string) => conTope(getWorkOrder(venueId, id)).catch(() => undefined)
+
   /** Nada nuevo sale si la persona ya no está para ver en qué quedó. */
   const sigueAqui = () => {
     if (!vivo.current) throw new SeFue()
@@ -124,14 +130,14 @@ export function useGuardado({
 
   /**
    * Deja en el SERVIDOR justo lo que se ve, o truena. Contesta si alguien más tocó el encargo en ese momento (sin cambiar lo nuestro). Si ya estaba
-   * igual, no escribe.
+   * igual, no escribe: cada pieza ya es la guardada en ese lugar, y no otra que se llama y cuesta lo mismo.
    */
   const asegurar = async (): Promise<boolean> => {
     const { customer } = ahora.current
     const { draft } = revisar(ahora.current, contexto)
     const antes = laGuardada.current
     const fotos = !ahora.current.pieces.some(p => p.photos.some(f => !f.photoId))
-    if (antes && esLoMismo(draft, antes.draft, { fotos })) {
+    if (antes && draft.pieces.every(p => p.itemId) && esLoMismo(draft, antes.draft, { fotos })) {
       adoptar(antes)
       return false
     }
@@ -160,14 +166,21 @@ export function useGuardado({
       if (codigoDe(e) !== 'WORK_ORDER_CHANGED') throw e
       sigueAqui()
       // ¿Lo cambió alguien más, o es nuestro guardado de hace rato, que entró y se quedó sin respuesta?
-      nueva = await getWorkOrder(venueId, antes.id).catch(() => {
-        throw new Cambio(null)
-      })
+      const hoy = await leerHoy(antes.id)
+      if (!hoy) throw new Cambio(null)
+      nueva = hoy
     }
     if (!esLoMismo(draft, nueva.draft)) throw new Cambio(nueva)
     adoptar(nueva)
     return nueva.version !== antes.version + 1
   }
+
+  /** Que cambió y, si se sabe, de qué estado a cuál: lo más común es que la clienta la haya aprobado. */
+  const comoCambio = ({ hoy }: Cambio) => ({
+    titulo: t('quote.problems.changed'),
+    detalle: [hoy && laGuardada.current && pasoDe(laGuardada.current, hoy, t), t('quote.problems.changedHint')].filter(Boolean).join(' '),
+    ver: hoy ?? undefined,
+  })
 
   /** Todo lo que se ve y todo lo que se mandaría: también cambia si cambiaron los ajustes. */
   const comoEsta = () => loEscrito(ahora.current) + JSON.stringify(revisar(ahora.current, contexto).draft)
@@ -186,21 +199,25 @@ export function useGuardado({
 
       const pendientes = ahora.current.pieces.flatMap(p => p.photos.filter(f => !f.photoId).map(foto => ({ foto, itemId: p.itemId! })))
       fase = 'foto'
-      // De una en una: cada una ocupa hasta 8 MB del SERVIDOR mientras contesta.
-      for (const [i, { foto, itemId }] of pendientes.entries()) {
-        sigueAqui()
-        setPaso(t('quote.uploadingPhoto', { n: i + 1, total: pendientes.length }))
-        enFoto(foto.id, { estado: 'subiendo' })
-        try {
-          // Su ficha no se usa: subir no cambia la versión, y si trae otra es de alguien más.
-          const { photoId } = await subida.mutateAsync(() =>
-            uploadWorkOrderPhoto(venueId, laGuardada.current!.id, itemId, foto.archivo!, foto.id),
-          )
-          enFoto(foto.id, { photoId, estado: undefined })
-        } catch (e) {
-          enFoto(foto.id, { estado: 'fallo' })
-          throw e
+      const { id } = laGuardada.current!
+      try {
+        // De una en una: cada una ocupa hasta 8 MB del SERVIDOR mientras contesta.
+        for (const [i, { foto, itemId }] of pendientes.entries()) {
+          sigueAqui()
+          setPaso(t('quote.uploadingPhoto', { n: i + 1, total: pendientes.length }))
+          enFoto(foto.id, { estado: 'subiendo' })
+          try {
+            const { photoId } = await uploadWorkOrderPhoto(venueId, id, itemId, foto.archivo!, foto.id)
+            enFoto(foto.id, { photoId, estado: undefined })
+          } catch (e) {
+            enFoto(foto.id, { estado: 'fallo', ...(quienSabe(e) && { enDuda: true }) })
+            throw e
+          }
         }
+      } finally {
+        // Una vez por todas: hasta 120 fotos releerían la ficha 120 veces.
+        if (pendientes.length)
+          marcarViejas(qc, { queryKey: workOrderKeys.detail(venueId, id) }, { queryKey: workOrderKeys.history(venueId, id) })
       }
       fase = 'fotosElegidas'
       setPaso(t('quote.saving'))
@@ -242,7 +259,7 @@ export function useGuardado({
         const y = { nada: '', mandar: 'NotSent', aprobar: 'NotApproved' }[despues]
         setProblema({ titulo: t(`quote.problems.photoFailed${y}`), detalle: motivo })
       } else if (e instanceof Cambio) {
-        setProblema({ titulo: t('quote.problems.changed'), detalle: t('quote.problems.changedHint'), ver: e.hoy ?? undefined })
+        setProblema(comoCambio(e))
       } else if (enDuda) setProblema({ titulo: motivo ?? t('quote.problems.unconfirmed') })
       else {
         // El del SERVIDOR dice «Vuelve a abrir esta pantalla»: aquí no hace falta, y se perdería lo escrito.
@@ -284,34 +301,44 @@ export function useGuardado({
     toast({ variant: 'destructive', title: t(`quote.problems.${que}`, { name }), description, duration })
   }
 
-  /** Una foto que ya está en el SERVIDOR se borra en ese momento, y eso sí cambia la versión. */
-  const borrarFoto = async ({ photoId }: FotoEscrita) => {
+  /**
+   * Una foto que ya está en el SERVIDOR se borra en ese momento, y eso sí cambia la versión. Una que se quedó sin respuesta al subirla puede estar allá:
+   * se busca por su llave y, si no se puede saber, se queda aquí; quitarla y volver a subirla dejaría dos.
+   */
+  const borrarFoto = async (foto: FotoEscrita) => {
     if (ocupado.current) return
     ocupado.current = true
     setProblema(null)
     setPaso(t('quote.removingPhoto'))
     const antes = laGuardada.current!
     const estabaLimpio = loEscrito(ahora.current) === limpio
+    let { photoId } = foto
     try {
-      const nueva = await accion
-        .mutateAsync(() => deleteWorkOrderPhoto(venueId, antes.id, photoId!, antes.version))
-        .catch(async e => {
-          if (cambioLaCuenta(e)) throw e // tampoco se sabe, y la lectura ya sería a nombre de otra persona
-          // Pudo borrarse y perderse la respuesta, o ya la había quitado alguien.
-          const hoy = await getWorkOrder(venueId, antes.id).catch(() => null)
-          if (hoy && !hoy.photos.some(f => f.id === photoId)) return hoy
-          throw codigoDe(e) === 'WORK_ORDER_CHANGED' ? new Cambio(hoy) : e
-        })
-      // Un paso y no más: si trae otros cambios, el siguiente guardado choca en vez de pisarlos.
-      ponerGuardada(() => ({ ...nueva, version: antes.version + 1 }))
-      cambiar(e => ({ ...e, pieces: e.pieces.map(p => ({ ...p, photos: p.photos.filter(f => f.photoId !== photoId) })) }))
+      if (!photoId) {
+        const hoy = await leerHoy(antes.id)
+        if (!hoy) return vivo.current ? setProblema({ titulo: t('quote.photos.removeUnknown') }) : avisarDeLejos('borrarFoto', null, true)
+        photoId = hoy.photos.find(f => f.clientKey === foto.id)?.id
+      }
+      if (photoId) {
+        const nueva = await accion
+          .mutateAsync(() => deleteWorkOrderPhoto(venueId, antes.id, photoId!, antes.version))
+          .catch(async e => {
+            if (cambioLaCuenta(e)) throw e // tampoco se sabe, y la lectura ya sería a nombre de otra persona
+            // Pudo borrarse y perderse la respuesta, o ya la había quitado alguien.
+            const hoy = await leerHoy(antes.id)
+            if (hoy && !hoy.photos.some(f => f.id === photoId)) return hoy
+            throw codigoDe(e) === 'WORK_ORDER_CHANGED' ? new Cambio(hoy ?? null) : e
+          })
+        // Un paso y no más: si trae otros cambios, el siguiente guardado choca en vez de pisarlos.
+        ponerGuardada(() => ({ ...nueva, version: antes.version + 1 }))
+      }
+      cambiar(e => ({ ...e, pieces: e.pieces.map(p => ({ ...p, photos: p.photos.filter(f => f.id !== foto.id) })) }))
       if (estabaLimpio) setLimpio(loEscrito(ahora.current))
     } catch (e) {
       const enDuda = quienSabe(e)
       const motivo = motivoDe(e)
       if (!vivo.current) avisarDeLejos('borrarFoto', e, enDuda, motivo)
-      else if (e instanceof Cambio)
-        setProblema({ titulo: t('quote.problems.changed'), detalle: t('quote.problems.changedHint'), ver: e.hoy ?? undefined })
+      else if (e instanceof Cambio) setProblema(comoCambio(e))
       else setProblema(cambioLaCuenta(e) ? { titulo: motivo! } : { titulo: t('quote.photos.removeError'), detalle: motivo })
     } finally {
       ocupado.current = false

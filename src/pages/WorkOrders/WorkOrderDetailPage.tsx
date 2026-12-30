@@ -28,7 +28,7 @@ import {
 } from '@/services/workOrder.service'
 import type { AjustesVista, FichaVista } from '@/types/workOrder'
 import { useVenueDateTime } from '@/utils/datetime'
-import { accionesDe, estadoDe, type Accion, type Mensaje } from './acciones'
+import { accionesDe, estadoDe, pasoDe, type Accion, type Mensaje } from './acciones'
 import { PaginaNoDisponible } from './components/PaginaNoDisponible'
 import { CotizadorModal } from './cotizador/CotizadorModal'
 import { CancelarDialog } from './ficha/CancelarDialog'
@@ -108,10 +108,6 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
     setVentana(v => ({ accion: cual, ficha: de, vez: (v?.vez ?? 0) + 1 }))
     setAbierta(true)
   }
-  const pasoDe = (antes: FichaVista, ahora: FichaVista) =>
-    estadoDe(antes) === estadoDe(ahora)
-      ? undefined
-      : t('detail.changedStatus', { before: t(`detail.status.${estadoDe(antes)}`), now: t(`detail.status.${estadoDe(ahora)}`) })
 
   /**
    * Lo que le sale al cliente parte de lo que hay ahora, no de lo que se leyó al llegar: se vuelve a leer y sólo se abre si todavía toca. Si no se pudo
@@ -130,7 +126,7 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
     if (!sigueAqui.current || !leida?.isSuccess) return
     const sigue = accionesDe(leida.data, can).find((a): a is Mandar => a.tipo === 'share' && a.texto === texto)
     if (sigue) abrir(sigue, leida.data)
-    else setFallo({ titulo: t('detail.changed'), detalle: pasoDe(antes, leida.data) })
+    else setFallo({ titulo: t('detail.changed'), detalle: pasoDe(antes, leida.data, t) })
   }
 
   // La lista manda aquí con `mandar` al crear y mandar un encargo. Se borra de la dirección antes de abrir: al recargar o volver con «Atrás» ya no está.
@@ -233,7 +229,7 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
   // Ya se dijo que cambió y ya se leyó: la ventana dice en qué quedó y desde aquí sigue con eso.
   if (ventana?.cambio && !query.vieja) {
     setVentana({ ...ventana, ficha, cambio: false })
-    setFallo(f => f && { ...f, detalle: [t('detail.changed'), pasoDe(ventana.ficha, ficha)].filter(Boolean).join(' ') })
+    setFallo(f => f && { ...f, detalle: [t('detail.changed'), pasoDe(ventana.ficha, ficha, t)].filter(Boolean).join(' ') })
   }
 
   const acciones = accionesDe(ficha, can)

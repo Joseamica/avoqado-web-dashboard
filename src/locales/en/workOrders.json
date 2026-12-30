@@ -210,7 +210,8 @@
       "locked": "Already in a quote you sent",
       "removeTitle": "Remove this photo?",
       "removeDescription": "It is deleted from the order right now, even if you don't save the rest.",
-      "removeError": "The photo wasn't removed"
+      "removeError": "The photo wasn't removed",
+      "removeUnknown": "We don't know if it uploaded. Check your internet and remove it again."
     },
     "delivery": {
       "title": "Delivery and terms",

@@ -4,6 +4,7 @@
  * Un encargo tiene hasta tres versiones: la aprobada (`agreed`), la mandada que falta aprobar (`pending`) y el borrador (`draft`). Lo que se manda o se
  * aprueba es siempre lo más nuevo; lo que se quita es todo lo que falta aprobar.
  */
+import type { TFunction } from 'i18next'
 import type { CotizacionVista, FichaVista } from '@/types/workOrder'
 
 /** El mensaje que acompaña a la liga: una cotización por aprobar, el encargo ya aprobado o el aviso de que está listo. */
@@ -73,4 +74,10 @@ export function estadoDe({ status, agreed, pending, draft, items }: ParaSuEstado
   }
   if (!pending) return 'draft'
   return pending.expired ? 'expired' : 'sent'
+}
+
+/** «Pasó de «Por aprobar» a «Aprobado».», si entre una lectura y otra cambió de estado. */
+export function pasoDe(antes: FichaVista, ahora: FichaVista, t: TFunction<'workOrders'>) {
+  const [before, now] = [estadoDe(antes), estadoDe(ahora)]
+  return before === now ? undefined : t('detail.changedStatus', { before: t(`detail.status.${before}`), now: t(`detail.status.${now}`) })
 }

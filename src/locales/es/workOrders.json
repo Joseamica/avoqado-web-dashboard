@@ -210,7 +210,8 @@
       "locked": "Ya va en una cotización que mandaste",
       "removeTitle": "¿Quitar esta foto?",
       "removeDescription": "Se borra del encargo en este momento, aunque no guardes lo demás.",
-      "removeError": "No se quitó la foto"
+      "removeError": "No se quitó la foto",
+      "removeUnknown": "No sabemos si se subió. Revisa tu internet y quítala otra vez."
     },
     "delivery": {
       "title": "Entrega y condiciones",

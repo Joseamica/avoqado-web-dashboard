@@ -33,7 +33,7 @@ export function FotosDePieza({
   fotos: FotoEscrita[]
   /** Con lo de ahora mismo: mientras se redibujan, la persona sigue escribiendo. */
   onChange: (cambio: (fotos: FotoEscrita[]) => FotoEscrita[]) => void
-  /** Una que ya está en el SERVIDOR: se borra allá, y quien la recibe pregunta antes. */
+  /** Una que ya está en el SERVIDOR, o que puede estar: se borra allá, y quien la recibe pregunta antes. */
   onQuitarSubida: (foto: FotoEscrita) => void
   onReintentar: () => void
   ocupado: boolean
@@ -74,7 +74,7 @@ export function FotosDePieza({
               foto={foto}
               n={i + 1}
               onVisible={visible => onChange(antes => antes.map(f => (f.id === foto.id ? { ...f, visible } : f)))}
-              onQuitar={() => (foto.photoId ? onQuitarSubida(foto) : onChange(antes => antes.filter(f => f.id !== foto.id)))}
+              onQuitar={() => (foto.photoId || foto.enDuda ? onQuitarSubida(foto) : onChange(antes => antes.filter(f => f.id !== foto.id)))}
               onReintentar={onReintentar}
               ocupado={ocupado}
             />

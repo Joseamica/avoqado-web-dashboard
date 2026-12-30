@@ -18,7 +18,7 @@ import {
   updateWorkOrderSettings,
   type FiltrosDeEncargos,
 } from '@/services/workOrder.service'
-import type { AjustesInput, FichaVista, FotoSubida } from '@/types/workOrder'
+import type { AjustesInput, FichaVista } from '@/types/workOrder'
 
 export const workOrderKeys = {
   all: (venueId: string | undefined) => ['work-orders', venueId] as const,
@@ -190,15 +190,14 @@ export function useSaveWorkOrderSettings(venueId: string) {
  * Una acción sobre un encargo: `await mutateAsync(() => sendWorkOrder(venueId, id, version))` con `try/catch`, y ahí los avisos. En las opciones de
  * `mutate` se pierden si la persona ya se fue de la pantalla: TanStack sólo las llama mientras siga montada.
  *
- * La ficha que contesta el SERVIDOR (la de una foto viene en `{ photoId, ficha }`) queda en `detail`; listas, tablero, historial y ajustes se vuelven a
- * pedir, porque `hasLive` cambia al crear o cancelar. Si falla, también la ficha: pudo hacerse, o alguien más la cambió.
+ * La ficha que contesta el SERVIDOR queda en `detail`; listas, tablero, historial y ajustes se vuelven a pedir, porque `hasLive` cambia al crear o
+ * cancelar. Si falla, también la ficha: pudo hacerse, o alguien más la cambió. Subir una foto no la contesta: eso lo lleva `useGuardado`.
  */
-export function useWorkOrderAction<R extends FichaVista | FotoSubida = FichaVista>(venueId: string) {
+export function useWorkOrderAction(venueId: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (accion: () => Promise<R>) => accion(),
-    onSuccess: async respuesta => {
-      const ficha = 'ficha' in respuesta ? respuesta.ficha : (respuesta as FichaVista)
+    mutationFn: (accion: () => Promise<FichaVista>) => accion(),
+    onSuccess: async ficha => {
       const queryKey = workOrderKeys.detail(venueId, ficha.id)
       await qc.cancelQueries({ queryKey })
       qc.setQueryData(queryKey, ficha)

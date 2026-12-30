@@ -8,7 +8,6 @@ import type {
   CrearInput,
   EventoDeEncargo,
   FichaVista,
-  FotoSubida,
   ListaVista,
   PaginaDeColumna,
   RespuestaDeAjustes,
@@ -122,18 +121,26 @@ export async function moveWorkOrderItem(venueId: string, id: string, itemId: str
   return (await api.post(`/api/v1/dashboard/venues/${venueId}/work-orders/${id}/items/${itemId}/move`, { to })).data
 }
 
-/** `clientKey`: una por foto. Con la misma, el SERVIDOR contesta lo mismo sin guardarla dos veces, así que un corte de red se repite solo. */
+/**
+ * `clientKey`: una por foto. Con la misma, el SERVIDOR contesta lo mismo sin guardarla dos veces, así que un corte de red se repite solo. Los 60 s son
+ * de las dos vueltas juntas: un archivo no pasa por el guardado seguro del panel, y sin plazo un SERVIDOR mudo dejaba la pantalla sin salida.
+ */
 export async function uploadWorkOrderPhoto(
   venueId: string,
   id: string,
   itemId: string,
   photo: File,
   clientKey: string,
-): Promise<FotoSubida> {
+): Promise<{ photoId: string }> {
   const body = new FormData()
   body.append('photo', photo)
   body.append('clientKey', clientKey)
-  return (await api.post(`/api/v1/dashboard/venues/${venueId}/work-orders/${id}/items/${itemId}/photos`, body, { repetible: true })).data
+  return (
+    await api.post(`/api/v1/dashboard/venues/${venueId}/work-orders/${id}/items/${itemId}/photos`, body, {
+      repetible: true,
+      signal: AbortSignal.timeout(60_000),
+    })
+  ).data
 }
 
 export async function deleteWorkOrderPhoto(venueId: string, id: string, photoId: string, expectedVersion: number): Promise<FichaVista> {

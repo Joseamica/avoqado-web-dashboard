@@ -145,16 +145,12 @@ export interface FichaVista {
   draft: CotizacionVista | null
   /** Las vivas de lo aprobado. */
   items: { id: string; title: string; stageId: string | null; ready: boolean }[]
-  photos: { id: string; itemId: string; previewUrl: string; locked: boolean }[]
+  /** `clientKey`: la que le puso el Cotizador que la subió. Con ella se sabe si una que se quedó sin respuesta sí entró. */
+  photos: { id: string; itemId: string; clientKey: string; previewUrl: string; locked: boolean }[]
   cancelledAt: string | null
   cancelReason: string | null
   /** Quien la leyó ve costos: así una pieza sin `costs` es que no tiene, y no que se los callaron. Sin este dato cuenta como que no los ve. */
   costsVisible?: boolean
-}
-/** Lo que contesta subir una foto. */
-export interface FotoSubida {
-  photoId: string
-  ficha: FichaVista
 }
 
 export interface RenglonDeLista {
