@@ -1561,6 +1561,8 @@ describe('ProductWizardDialog: ver sin permiso, nombre en blanco y cerrar con ca
     mount({ mode: 'edit', productType: (producto.type as ProductType) ?? 'REGULAR', onOpenChange: cierra })
     await screen.findByDisplayValue('250')
     await waitFor(() => expect(screen.getByRole('button', { name: 'save' })).toBeEnabled())
+    // «Guardar» se prende al llegar lo leído; su sección se abre un instante después, y en una máquina lenta se tocaba antes de que saliera.
+    if (progreso) await screen.findByRole('radio', { name: /wizard\.step2\.quantityTracking/ })
   }
   const cantidad = { inventoryMethod: 'QUANTITY', details: { currentStock: 7, minimumStock: 3, reservedStock: 0, costPerUnit: 20 } }
   const receta = { inventoryMethod: 'RECIPE', details: {} }

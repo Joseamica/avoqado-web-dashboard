@@ -11,6 +11,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import type { Product } from '@/types'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useUnitTranslation } from '@/hooks/use-unit-translation'
+import { umbralDePocoStock } from '@/lib/pocoStock'
 import { productInventoryApi } from '@/services/inventory.service'
 
 interface InventoryDetailsModalProps {
@@ -58,22 +59,23 @@ export function InventoryDetailsModal({ product, open, onOpenChange }: Inventory
   }
 
   const quantity = product.availableQuantity ?? 0
+  const umbral = umbralDePocoStock(product) // el mismo de la lista: con un 5 fijo, 8 piezas de un mínimo de 10 decían «En Stock»
 
   const getStatusIcon = () => {
     if (quantity === 0) return <XCircle className="h-5 w-5 text-destructive" />
-    if (quantity <= 5) return <AlertTriangle className="h-5 w-5 text-orange-500" />
+    if (quantity <= umbral) return <AlertTriangle className="h-5 w-5 text-orange-500" />
     return <CheckCircle2 className="h-5 w-5 text-green-500" />
   }
 
   const getStatusText = () => {
     if (quantity === 0) return t('badge.status.outOfStock')
-    if (quantity <= 5) return t('badge.status.lowStock')
+    if (quantity <= umbral) return t('badge.status.lowStock')
     return t('badge.status.inStock')
   }
 
   const getStatusColor = () => {
     if (quantity === 0) return 'bg-destructive/10 text-destructive'
-    if (quantity <= 5) return 'bg-orange-500/10 text-orange-700 dark:text-orange-400'
+    if (quantity <= umbral) return 'bg-orange-500/10 text-orange-700 dark:text-orange-400'
     return 'bg-green-500/10 text-green-700 dark:text-green-400'
   }
 

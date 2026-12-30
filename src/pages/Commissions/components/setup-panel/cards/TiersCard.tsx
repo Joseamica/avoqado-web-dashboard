@@ -12,6 +12,8 @@ import type { SetupAction } from '../useSetupReducer'
 import { isCardValid, isCardTouched } from '../useSetupReducer'
 import SetupCard from '../SetupCard'
 import { ofreceNiveles } from '../../../tasaDelEsquema'
+import CampoPorcentaje from '../../CampoPorcentaje'
+import PistaDeMeta from '../../PistaDeMeta'
 
 const TIER_PERIOD_OPTIONS: TierPeriod[] = ['WEEKLY', 'BIWEEKLY', 'MONTHLY']
 const TIER_EMOJIS = ['🥉', '🥈', '🥇', '💎', '👑']
@@ -57,10 +59,12 @@ export default function TiersCard({ state, dispatch }: TiersCardProps) {
 
   const removeTier = (index: number) => {
     if (state.tiers.items.length <= 1) return
-    dispatch({
-      type: 'SET_TIERS',
-      data: { items: state.tiers.items.filter((_, i) => i !== index) },
-    })
+    // El número es el lugar en la lista: con el viejo, el siguiente «Agregar nivel» lo repetía y ya no se podía guardar. Y el que queda primero
+    // empieza en el importe que se ve: decía «desde $0» y se seguía pagando «desde la meta».
+    const items = state.tiers.items
+      .filter((_, i) => i !== index)
+      .map((nivel, i) => ({ ...nivel, level: i + 1, ...(i === 0 && { minThresholdType: 'FIXED' as const }) }))
+    dispatch({ type: 'SET_TIERS', data: { items } })
   }
 
   const updateTier = (index: number, updates: Partial<TierItem>) => {
@@ -131,7 +135,7 @@ export default function TiersCard({ state, dispatch }: TiersCardProps) {
                   {state.tiers.items.map((tier, index) => (
                     <div key={index} className="flex items-center gap-3 p-3 rounded-xl border border-input bg-card">
                       <span className="text-xl">{TIER_EMOJIS[index] || '🏅'}</span>
-                      <div className="flex-1 grid grid-cols-3 gap-2">
+                      <div className="flex-1 grid grid-cols-1 gap-2 sm:grid-cols-3">
                         <div>
                           <label className="text-[10px] text-muted-foreground">{t('wizard.advanced.tiers.fromHeader')}</label>
                           {index > 0 && tier.minThresholdType === 'STAFF_GOAL' ? (
@@ -200,16 +204,9 @@ export default function TiersCard({ state, dispatch }: TiersCardProps) {
                         <div>
                           <label className="text-[10px] text-muted-foreground">{t('wizard.advanced.tiers.commissionHeader')}</label>
                           <div className="relative">
-                            <Input
-                              type="number"
-                              step="0.1"
-                              min={0}
-                              max={100}
-                              value={(tier.rate * 100).toFixed(1)}
-                              onChange={e => {
-                                const raw = e.target.value
-                                updateTier(index, { rate: raw === '' ? 0 : Number(raw) / 100 })
-                              }}
+                            <CampoPorcentaje
+                              valor={tier.rate}
+                              onCambio={rate => updateTier(index, { rate: rate ?? 0 })}
                               className="h-8 text-xs font-semibold pr-6"
                             />
                             <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground">%</span>
@@ -228,6 +225,8 @@ export default function TiersCard({ state, dispatch }: TiersCardProps) {
                     </div>
                   ))}
                 </div>
+
+                {state.tiers.items.some(n => [n.minThresholdType, n.maxThresholdType].includes('STAFF_GOAL')) && <PistaDeMeta periodo={state.tiers.tierPeriod} />}
 
                 <Button variant="outline" size="sm" onClick={addTier} className="w-full">
                   <Plus className="w-4 h-4 mr-2" />

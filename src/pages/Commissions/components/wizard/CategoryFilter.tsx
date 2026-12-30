@@ -93,6 +93,7 @@ export default function CategoryFilter({ categoryIds, onChange }: CategoryFilter
 					)}
 				</PopoverContent>
 			</Popover>
+			{categoryIds.length === 0 && <p className="text-xs text-destructive">{t('setup.categories.noneSelected')}</p>}
 		</div>
 	)
 }

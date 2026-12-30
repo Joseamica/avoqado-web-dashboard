@@ -1782,7 +1782,12 @@ export default function SalesSummary() {
                               {t(`salesSummary.controls.metrics.options.${metric.key}`)}
                             </p>
                             <p className="text-xs text-muted-foreground leading-relaxed">
-                              {t(`salesSummary.controls.metrics.options.${metric.key}Desc`)}
+                              {/* Con forma de pago o comercio «Reembolsos» sí trae la propina. Por el filtro pedido: vale también mientras carga. */}
+                              {t(
+                                (isFiltered || !!apiFilters.merchantAccountId) && metric.key === 'refunds'
+                                  ? 'salesSummary.tooltips.refundsMovements'
+                                  : `salesSummary.controls.metrics.options.${metric.key}Desc`,
+                              )}
                             </p>
                           </div>
                           <div className="flex items-center gap-3 shrink-0">
@@ -2398,7 +2403,7 @@ export default function SalesSummary() {
                   count={data.transactions.refunded > 0 && data.summary.refunds !== 0 ? data.transactions.refunded : undefined}
                   countLabel={t('salesSummary.refundsCountLabel', { count: data.transactions.refunded })}
                   type="negative"
-                  tooltip={t('salesSummary.tooltips.refunds')}
+                  tooltip={t(cobradoConFiltro ? 'salesSummary.tooltips.refundsMovements' : 'salesSummary.tooltips.refunds')}
                   antes={antesDe('refunds', 'subeMal', comoResta)}
                 />
               )}

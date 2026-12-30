@@ -312,6 +312,65 @@ test.describe('Sales Summary — payment filter', () => {
     await expect(page.getByTestId('statement-filtered-note')).toBeVisible()
   })
 
+  // hz:nube0000:naa0573a · sin filtro «Refunds» va sin la propina; con filtro sí la trae. «Metrics» debe decir lo mismo que su renglón.
+  test('4b — the Refunds description in Metrics matches the active view', async ({ page }) => {
+    await setupSalesSummaryMocks(page)
+    await gotoReport(page)
+    const sheet = controlsSheet(page)
+
+    await page.getByRole('button', { name: /Metrics/i }).first().click()
+    await expect(sheet.getByText(/without the tip/i)).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(sheet).toHaveCount(0)
+
+    await openFilterPanel(page)
+    await sheet.getByText('Card', { exact: true }).click()
+    await applyFilter(page)
+    await expect(sheet).toHaveCount(0)
+
+    await page.getByRole('button', { name: /Metrics/i }).first().click()
+    await expect(sheet.getByText(/tips included/i)).toBeVisible()
+    await expect(sheet.getByText(/without the tip/i)).toHaveCount(0)
+  })
+
+  // Lo mismo con sólo un comercio elegido (sin forma de pago), desde que se aplica: también mientras la respuesta no llega.
+  test('4c — with only a merchant selected, Metrics also says the tip is included', async ({ page }) => {
+    await setupSalesSummaryMocks(page)
+    const cuenta = (id: string, displayName: string) => ({ id, displayName, active: true, provider: { id: 'p1', name: 'Blumon' } })
+    await page.route('**/api/v1/dashboard/venues/*/payment-config/merchant-accounts*', route =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: [cuenta('ma-1', 'Norte'), cuenta('ma-2', 'Sur')] }) }),
+    )
+    let soltar = () => {}
+    const enEspera = new Promise<void>(r => (soltar = r))
+    await page.route('**/api/v1/dashboard/reports/sales-summary*', async route => {
+      const conComercio = new URL(route.request().url()).searchParams.has('merchantAccountId')
+      if (conComercio) await enEspera
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ success: true, data: conComercio ? SUMMARY_FILTERED_AMEX : SUMMARY_UNFILTERED }),
+      })
+    })
+    await gotoReport(page)
+    const sheet = controlsSheet(page)
+
+    await page.getByRole('button', { name: /Merchant/i }).first().click()
+    await sheet.getByText('Norte', { exact: true }).click()
+    await Promise.all([
+      page.waitForRequest(r => r.url().includes('/reports/sales-summary') && r.url().includes('merchantAccountId=ma-1')),
+      sheet.locator('[data-panel="merchant"]').getByRole('button', { name: 'Apply', exact: true }).click(),
+    ])
+    await expect(sheet).toHaveCount(0)
+
+    await page.getByRole('button', { name: /Metrics/i }).first().click()
+    await expect(sheet.getByText(/tips included/i)).toBeVisible()
+    const llego = page.waitForResponse(r => r.url().includes('merchantAccountId=ma-1'))
+    soltar()
+    await llego
+    await expect(sheet.getByText(/tips included/i)).toBeVisible()
+    await expect(sheet.getByText(/without the tip/i)).toHaveCount(0)
+  })
+
   test('5 — enriched card-type detail lives in the period statement (Pro, unfiltered)', async ({ page }) => {
     await setupSalesSummaryMocks(page)
     await gotoReport(page)

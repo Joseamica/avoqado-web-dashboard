@@ -21,9 +21,10 @@ interface StepAmountProps {
 	onNext: () => void
 	onPrevious?: () => void
 	hideNavigation?: boolean
+	deLaOrganizacion?: boolean
 }
 
-export default function StepAmount({ data, updateData, onNext, onPrevious, hideNavigation }: StepAmountProps) {
+export default function StepAmount({ data, updateData, onNext, onPrevious, hideNavigation, deLaOrganizacion }: StepAmountProps) {
 	const { t } = useTranslation('commissions')
 	const [advancedOpen, setAdvancedOpen] = useState(
 		data.tiersEnabled || data.roleRatesEnabled || data.limitsEnabled
@@ -280,6 +281,7 @@ export default function StepAmount({ data, updateData, onNext, onPrevious, hideN
 							}}
 						/>
 					</div>
+					{data.useGoalAsTier && <p className="text-xs text-muted-foreground">{t('wizard.step2.goalTierWhich')}</p>}
 					{data.useGoalAsTier && (
 						<div className="grid grid-cols-2 gap-3 pt-1">
 							<div>
@@ -329,6 +331,7 @@ export default function StepAmount({ data, updateData, onNext, onPrevious, hideN
 				updateData={updateData}
 				isOpen={advancedOpen}
 				onOpenChange={setAdvancedOpen}
+				deLaOrganizacion={deLaOrganizacion}
 			/>
 
 			{/* Navigation */}
@@ -339,7 +342,7 @@ export default function StepAmount({ data, updateData, onNext, onPrevious, hideN
 							← {t('wizard.buttons.previous')}
 						</Button>
 					)}
-					<Button onClick={onNext}>
+					<Button onClick={onNext} disabled={data.filterByCategories && data.categoryIds.length === 0}>
 						{t('wizard.buttons.next')} →
 					</Button>
 				</div>
