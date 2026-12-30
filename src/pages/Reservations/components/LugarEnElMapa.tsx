@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
@@ -64,7 +64,13 @@ export function LugarEnElMapa({
         </Button>
       )}
       {abierta && (
-        <CambiarLugar venueId={venueId} classSessionId={classSessionId} reserva={reserva} nombre={nombre} onClose={() => setAbierta(false)} />
+        <CambiarLugar
+          venueId={venueId}
+          classSessionId={classSessionId}
+          reserva={reserva}
+          nombre={nombre}
+          onClose={() => setAbierta(false)}
+        />
       )}
     </span>
   )
@@ -89,6 +95,7 @@ function CambiarLugar({
   const queryClient = useQueryClient()
   // `null` = todavía no toca nada: se ve marcado el lugar de ahora.
   const [eleccion, setEleccion] = useState<string[] | null>(null)
+  const enviando = useRef(false) // dos toques seguidos llegan antes de que el botón se apague
   const clase = useQuery({
     queryKey: ['class-session', venueId, classSessionId],
     queryFn: () => classSessionService.getClassSession(venueId, classSessionId),
@@ -120,6 +127,7 @@ function CambiarLugar({
       toast({ title: error?.response?.data?.message ?? t('toasts.error'), variant: 'destructive' })
     },
     onSettled: () => {
+      enviando.current = false
       queryClient.invalidateQueries({ queryKey: ['class-session', venueId, classSessionId] })
       queryClient.invalidateQueries({ queryKey: ['class-sessions', venueId] })
       queryClient.invalidateQueries({ queryKey: ['reservation', venueId, reserva.id] })
@@ -148,7 +156,9 @@ function CambiarLugar({
         ) : (
           <div className="space-y-3">
             <p className="text-sm text-muted-foreground">
-              {hayOtro ? `${t('detail.changeClass.pickSpots', { count: personas })}. ${t('detail.changeClass.spotsHint')}` : t('spot.noFree')}
+              {hayOtro
+                ? `${t('detail.changeClass.pickSpots', { count: personas })}. ${t('detail.changeClass.spotsHint')}`
+                : t('spot.noFree')}
             </p>
             <MapaParaElegir
               layout={layout}
@@ -164,7 +174,11 @@ function CambiarLugar({
           </Button>
           <Button
             type="button"
-            onClick={() => guardar.mutate({ spotIds: marcados, previousSpotIds: deAhora })}
+            onClick={() => {
+              if (enviando.current) return
+              enviando.current = true
+              guardar.mutate({ spotIds: marcados, previousSpotIds: deAhora })
+            }}
             disabled={guardar.isPending || !layout || marcados.length !== personas || mismos(marcados, deAhora)}
           >
             {guardar.isPending ? t('detail.changeClass.saving') : t('spot.save')}

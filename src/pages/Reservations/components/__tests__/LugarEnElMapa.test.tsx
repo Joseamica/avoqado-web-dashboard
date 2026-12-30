@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import classSessionService from '@/services/classSession.service'
@@ -72,8 +72,12 @@ describe('LugarEnElMapa', () => {
     expect(screen.getByRole('button', { name: '2' })).toBeDisabled()
     expect(guardar()).toBeDisabled() // todavía es el mismo lugar
     fireEvent.click(tres)
-    fireEvent.click(guardar())
+    act(() => {
+      guardar().click()
+      guardar().click() // dos toques seguidos: un solo envío
+    })
     await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: 'spot.success' }))
+    expect(cambiar).toHaveBeenCalledTimes(1)
     expect(cambiar).toHaveBeenCalledWith('v1', 'ana', { spotIds: ['0-2'], previousSpotIds: ['0-0'] })
     await waitFor(() => expect(screen.queryByText('spot.save')).toBeNull())
   })
@@ -82,7 +86,9 @@ describe('LugarEnElMapa', () => {
     pintar()
     const tres = await abrir()
     leer.mockResolvedValue(clase(['0-0'], ['0-2']))
-    cambiar.mockRejectedValue({ response: { status: 409, data: { code: 'SPOTS_TAKEN', message: 'El lugar 3 ya está ocupado: elige otro.' } } })
+    cambiar.mockRejectedValue({
+      response: { status: 409, data: { code: 'SPOTS_TAKEN', message: 'El lugar 3 ya está ocupado: elige otro.' } },
+    })
     fireEvent.click(tres)
     fireEvent.click(guardar())
     await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'El lugar 3 ya está ocupado: elige otro.' })))
