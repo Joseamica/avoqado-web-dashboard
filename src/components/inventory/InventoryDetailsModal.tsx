@@ -11,6 +11,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import type { Product } from '@/types'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useUnitTranslation } from '@/hooks/use-unit-translation'
+import { useVerCostos } from '@/hooks/use-ver-costos'
 import { productInventoryApi } from '@/services/inventory.service'
 
 interface InventoryDetailsModalProps {
@@ -40,6 +41,7 @@ export function InventoryDetailsModal({ product, open, onOpenChange }: Inventory
   const { t } = useTranslation('inventory')
   const { venueId } = useCurrentVenue()
   const { getFullName, getShortLabel } = useUnitTranslation()
+  const veCostos = useVerCostos()
 
   // Fetch detailed inventory status
   const { data: inventoryStatus, isLoading } = useQuery({
@@ -199,7 +201,7 @@ export function InventoryDetailsModal({ product, open, onOpenChange }: Inventory
               )}
 
               {/* Recipe Cost */}
-              {typeof inventoryStatus.recipeCost === 'number' && (
+              {veCostos && typeof inventoryStatus.recipeCost === 'number' && (
                 <div className="rounded-lg border bg-muted/40 p-3">
                   <p className="text-xs text-muted-foreground">{t('badge.recipe.cost')}</p>
                   <p className="text-xl font-bold">${inventoryStatus.recipeCost.toFixed(2)}</p>

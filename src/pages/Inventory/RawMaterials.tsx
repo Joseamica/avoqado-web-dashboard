@@ -104,7 +104,9 @@ export default function RawMaterials() {
   const [usageFilter, setUsageFilter] = useState<string[]>([])
   const [stockRange, setStockRange] = useState<{ min: string; max: string } | null>(null)
   const [confirmedStockRange, setConfirmedStockRange] = useState<{ min: string; max: string } | null>(null)
-  const [costRange, setCostRange] = useState<{ min: string; max: string } | null>(null)
+  const [costRangeElegido, setCostRange] = useState<{ min: string; max: string } | null>(null)
+  // Un filtro que ya no se ve no descarta nada (hz:e255fb63:D1).
+  const costRange = veCostos ? costRangeElegido : null
 
   // Search state
   const [searchTerm, setSearchTerm] = useState(searchParams.get('search') || '')

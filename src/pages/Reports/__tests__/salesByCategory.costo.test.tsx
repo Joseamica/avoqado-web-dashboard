@@ -18,13 +18,14 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CategorySalesMetrics, SalesByCategoryResponse } from '@/services/reports/salesByCategory.service'
 import { agruparPorArea, ajusteDeRedondeo, csvDeVentasPorCategoria, margen, ordenarCategorias } from '../salesByCategoryAreas'
 
-const m = vi.hoisted(() => ({ respuesta: null as unknown }))
+const m = vi.hoisted(() => ({ respuesta: null as unknown, veCostos: true }))
 
 vi.mock('@/services/reports/salesByCategory.service', () => ({
   fetchSalesByCategory: () => Promise.resolve(m.respuesta),
   salesByCategoryKeys: { all: ['salesByCategory'], report: (f: unknown) => ['salesByCategory', 'report', f] },
 }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
+vi.mock('@/hooks/use-ver-costos', () => ({ useVerCostos: () => m.veCostos }))
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ activeVenue: { timezone: 'America/Mexico_City' } }) }))
 vi.mock('@/components/date-range-picker', () => ({ DateRangePicker: () => null }))
 vi.mock('../components/SalesByCategoryChart', () => ({ SalesByCategoryChart: () => null }))
@@ -144,6 +145,15 @@ describe('Ventas por categoría — costo, ganancia y margen', { timeout: 20_000
     expect(await renglon('BIZCOCHERO')).toHaveLength(6)
     expect(screen.queryByText('Ganancia')).not.toBeInTheDocument()
     expect(document.querySelector('[data-resumen-ganancia]')).toBeNull()
+  })
+
+  it('🔴 un reporte guardado con costos no los enseña si a la persona ya le quitaron la casilla (hz:e255fb63:D1)', async () => {
+    m.veCostos = false
+    m.respuesta = respuesta([conCosto('BIZCOCHERO', 600, 210)], true)
+    montar()
+    expect(await renglon('BIZCOCHERO')).toHaveLength(6)
+    expect(document.querySelector('[data-resumen-ganancia]')).toBeNull()
+    m.veCostos = true
   })
 
   it('con costo: costo, ganancia y margen por categoría, y «Sin costo» con «—» donde no hay', async () => {

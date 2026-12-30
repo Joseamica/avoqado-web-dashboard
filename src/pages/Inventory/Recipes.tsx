@@ -81,8 +81,10 @@ export default function Recipes() {
   const highlightProductId = searchParams.get('productId')
 
   // Tab state
-  const [activeTab, setActiveTab] = useState('recipes')
   const veCostos = useVerCostos()
+  const [pestana, setActiveTab] = useState('recipes')
+  // Si le quitan la casilla con «Precios» abierta, regresa a «Recetas»: no queda la tabla sin su pestaña (hz:e255fb63:D1).
+  const activeTab = veCostos ? pestana : 'recipes'
 
   // Dialog states — Recipes tab
   const [createDialogOpen, setCreateDialogOpen] = useState(false)

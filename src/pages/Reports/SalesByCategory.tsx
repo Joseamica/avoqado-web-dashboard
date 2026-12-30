@@ -17,6 +17,7 @@ import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
 import { cn } from '@/lib/utils'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { useVerCostos } from '@/hooks/use-ver-costos'
 import { Currency } from '@/utils/currency'
 import { getLast7Days } from '@/utils/datetime'
 import { useAuth } from '@/context/AuthContext'
@@ -204,6 +205,7 @@ export default function SalesByCategory() {
   const { t, i18n } = useTranslation('reports')
   const { t: tCommon } = useTranslation('common')
   const { venueId } = useCurrentVenue()
+  const veCostos = useVerCostos()
   const { activeVenue } = useAuth()
   const venueTimezone = activeVenue?.timezone || 'America/Mexico_City'
 
@@ -363,7 +365,7 @@ export default function SalesByCategory() {
 
   const totalGross = apiResponse?.totals.grossSales || 0
   // Costo, ganancia y margen (hz:5fad4f26:D19): sólo si el SERVIDOR los mandó (la persona ve el inventario).
-  const conCosto = !!apiResponse?.costIncluded
+  const conCosto = veCostos && !!apiResponse?.costIncluded
 
   // Las tres celdas del costo de un renglón, de un subtotal o del total. Sin costo lo dice con texto, nunca $0 con 100 % de margen;
   // lo estimado y los artículos sin costo se avisan junto al importe.

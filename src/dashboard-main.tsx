@@ -14,6 +14,7 @@ import { capturarLigaDelPlan } from './lib/ligaDelPlan'
 import { reloadForChunkError } from './lib/lazyWithRetry'
 import { initPostHog } from './lib/posthog'
 import { avisarDeGuardados } from './lib/avisosDeGuardado'
+import { vigilarCostos } from './lib/costosAlDia'
 import { crearQueryClient } from './lib/queryClient'
 
 // Avoqado Tour handoff (?demoTour=...): stash + strip BEFORE the router mounts —
@@ -38,6 +39,7 @@ window.addEventListener('vite:preloadError', () => {
 })
 
 const queryClient = crearQueryClient()
+vigilarCostos(queryClient)
 avisarDeGuardados()
 const showLoaderPreview = import.meta.env.DEV && new URLSearchParams(window.location.search).get('loaderPreview') === '1'
 

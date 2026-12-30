@@ -66,7 +66,9 @@ function Historial() {
   const [dateFilter, setDateFilter] = useState<DateFilter | null>(null)
   const [skuFilter, setSkuFilter] = useState<string[]>([])
   const [providerFilter, setProviderFilter] = useState<string[]>([])
-  const [totalCostFilter, setTotalCostFilter] = useState<AmountFilter | null>(null)
+  const [totalCostElegido, setTotalCostFilter] = useState<AmountFilter | null>(null)
+  // Un filtro que ya no se ve no descarta nada (hz:e255fb63:D1).
+  const totalCostFilter = veCostos ? totalCostElegido : null
   const [typeFilter, setTypeFilter] = useState<string[]>([])
 
   // Exportar: el archivo se arma en el SERVIDOR (carril en segundo plano), con búsqueda, un tipo y fechas.

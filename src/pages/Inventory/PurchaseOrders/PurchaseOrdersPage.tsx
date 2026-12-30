@@ -208,7 +208,7 @@ export default function PurchaseOrdersPage() {
         return (
           includesNormalized(po.orderNumber ?? '', debouncedSearchTerm) ||
           includesNormalized(po.supplier?.name ?? '', debouncedSearchTerm) ||
-          (veCostos && po.total.toString().includes(debouncedSearchTerm)) ||
+          (veCostos && po.total?.toString().includes(debouncedSearchTerm)) ||
           includesNormalized(po.status ?? '', debouncedSearchTerm) ||
           includesNormalized(po.notes ?? '', debouncedSearchTerm)
         )

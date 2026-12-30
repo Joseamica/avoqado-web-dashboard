@@ -979,7 +979,7 @@ function StockEditPopover({
 
   // For COUNT: allow 0 or any positive value. For others: require positive value
   const isValidAmount = isSummaryAmountValid(action, amount)
-  const canSave = isValidAmount && !costoInvalido
+  const canSave = isValidAmount && !costoInvalido && (veCostos || !requiresCost)
 
   const handleSave = () => {
     // La ventanita se cierra al guardar y tarda en irse: ahí cae el segundo clic de un doble clic.
@@ -1089,7 +1089,7 @@ function StockEditPopover({
           )}
 
           {/* Only show cost/supplier fields for RECEIVE and RETURN */}
-          {['RECEIVE', 'RETURN'].includes(action) && (
+          {veCostos && ['RECEIVE', 'RETURN'].includes(action) && (
             <>
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-2">
