@@ -21,6 +21,7 @@ import { ItemsSection } from './components/sections/ItemsSection'
 import { StampRewardsSection } from './components/StampRewardsSection'
 import { PaymentsSection, type EstadoDevolucion } from './components/sections/PaymentsSection'
 import { useAccionesDeLaVenta } from './components/useAccionesDeLaVenta'
+import { estaAnulada, suSaldoEsDeuda } from './porCobrar'
 
 interface Props {
   orderId: string
@@ -89,19 +90,14 @@ export function OrderDrawerContent({ orderId, onClose }: Props) {
   const statusCfg = getOrderStatusConfig(order.status)
   const paymentStatusCfg = getOrderStatusConfig(order.paymentStatus)
   const hasCustomerLink = Boolean((order.orderCustomers?.length || 0) > 0 || order.customerId)
-  const hasPendingBalance = Number(order.remainingBalance ?? 0) > 0
   // Carril del reembolso (server, 2026-08-18). Ausente = comportamiento de siempre.
   const refundState = order.refundState ?? 'NONE'
   const refundedAmount = Number(order.refundedAmount ?? 0)
   const isRefunded = refundState !== 'NONE'
-  const isPayLaterOrder =
-    hasCustomerLink &&
-    hasPendingBalance &&
-    (order.paymentStatus === 'PENDING' || order.paymentStatus === 'PARTIAL') &&
-    // 🔴 Una venta devuelta NO se persigue para cobrar: el saldo que quedó abierto
-    // es consecuencia del reembolso, no una deuda del cliente. Sin esto la pantalla
-    // decía "Por Cobrar" sobre dinero que el negocio ya regresó.
-    !isRefunded
+  // 🔴 Una venta devuelta NO se persigue para cobrar: el saldo que quedó abierto
+  // es consecuencia del reembolso, no una deuda del cliente. Sin esto la pantalla
+  // decía "Por Cobrar" sobre dinero que el negocio ya regresó.
+  const isPayLaterOrder = hasCustomerLink && suSaldoEsDeuda(order) && !isRefunded
 
   return (
     <div data-print-root className="flex flex-col h-full bg-background">
@@ -136,9 +132,12 @@ export function OrderDrawerContent({ orderId, onClose }: Props) {
             <Badge variant="outline" className={`${statusCfg.bg} ${statusCfg.color} ${statusCfg.border}`}>
               {t(`detail.statuses.${order.status}`, { defaultValue: order.status })}
             </Badge>
-            <Badge variant="outline" className={`${paymentStatusCfg.bg} ${paymentStatusCfg.color} ${paymentStatusCfg.border}`}>
-              {t(`detail.statuses.${order.paymentStatus}`, { defaultValue: order.paymentStatus })}
-            </Badge>
+            {/* Cancelada sin cobrar: su pago ya no está «Pendiente» de nada. Con dinero de por medio, su estado sí se dice. */}
+            {!(estaAnulada(order) && order.paymentStatus === 'PENDING') && (
+              <Badge variant="outline" className={`${paymentStatusCfg.bg} ${paymentStatusCfg.color} ${paymentStatusCfg.border}`}>
+                {t(`detail.statuses.${order.paymentStatus}`, { defaultValue: order.paymentStatus })}
+              </Badge>
+            )}
             {isPayLaterOrder && (
               <Badge
                 variant="outline"

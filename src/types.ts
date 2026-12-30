@@ -1124,6 +1124,8 @@ export interface Order extends ConContactoOculto {
   tipAmount: number
   paidAmount?: number
   remainingBalance?: number
+  /** true = «Pagar después»; false = se cobraba en el momento; null = no se sabe. Un servidor anterior no la manda. */
+  payLater?: boolean | null
   total: number
   customerName: string | null
   customerEmail: string | null

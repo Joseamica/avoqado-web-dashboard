@@ -81,6 +81,7 @@ import { describeOrderMutationError } from './orderMutationError'
 import { conAnuladosAlBorrar, conAnuladosEnLaConsulta, parametrosDePedidos, pedidosDesdeLaDireccion } from './pedidosDesdeLaDireccion'
 import { resumenDeActivos, resumenDeCancelados, resumenDePedidos, type FiltrosDelResumen } from './resumenesDePedidos'
 import { clienteDeLaVenta, nombreDelClienteDeLaVenta } from './clienteDeLaVenta'
+import { suSaldoEsDeuda } from './porCobrar'
 import { cambiosDeLaVenta, fechaParaElCampo, type CambiosDeVenta, type ValoresDeEdicion } from './editarVenta'
 
 // Table interface for dropdowns
@@ -773,10 +774,7 @@ export default function Orders() {
           const customerName = nombreDelClienteDeLaVenta(row.original) || t('customerWithoutName')
           // «Por cobrar» sigue siendo sólo de las ventas con lista de clientes, como en el reporte por cobrar del servidor: una mesa
           // abierta con su clienta puesta en el POS todavía no es una deuda.
-          const isPayLater =
-            (row.original.orderCustomers?.length ?? 0) > 0 &&
-            (row.original.paymentStatus === 'PENDING' || row.original.paymentStatus === 'PARTIAL') &&
-            Number(row.original.remainingBalance ?? 0) > 0
+          const isPayLater = (row.original.orderCustomers?.length ?? 0) > 0 && suSaldoEsDeuda(row.original)
 
           const nombre = puedeVerClientes ? (
             <Button
