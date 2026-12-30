@@ -7,6 +7,7 @@ import type { ReactElement } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import es from '@/locales/es/organization.json'
+import encargos from '@/locales/es/workOrders.json'
 
 const GERENTE = 'cmhvejgq300ad2gtxbrawgh7w'
 const fila = {
@@ -37,7 +38,8 @@ vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ activeVenue: { id: '
 
 // `t` REAL contra el español: una llave que faltara saldría cruda y se notaría.
 function traducir(llave: string, opts?: Record<string, unknown>): any {
-  const valor = llave.split('.').reduce<any>((o, k) => (o == null ? o : o[k]), es as any)
+  const [ruta, espacio] = llave.split(':').reverse()
+  const valor = ruta.split('.').reduce<any>((o, k) => (o == null ? o : o[k]), (espacio === 'workOrders' ? encargos : es) as any)
   if (opts?.returnObjects) return valor
   if (typeof valor !== 'string') return (opts?.defaultValue as string) ?? llave
   return valor.replace(/\{\{(\w+)\}\}/g, (_m, v) => String(opts?.[v] ?? `{{${v}}}`))
@@ -136,5 +138,44 @@ describe('las bitácoras dicen quién aprobó un encargo', () => {
     expect(boton).toHaveTextContent('Ana Prueba')
     fireEvent.click(boton)
     expect(renglon('Cómo se hizo')).toBe('Cómo se hizoEl personal, por el cliente')
+  })
+})
+
+// «Listo» no es una etapa del negocio: el SERVIDOR guarda `null`, y «—» no dice a dónde fue.
+describe('las bitácoras dicen a qué etapa se movió una pieza', () => {
+  const movida = (data: object, action = 'WORK_ORDER_PIECE_MOVED') => ({
+    ...respuesta,
+    logs: [{ ...fila, action, entity: 'WorkOrder', entityId: 'cmhvejgq300ad2gtxencargo1', data: { folio: 'E-1', piece: 'Mesa', ...data } }],
+  })
+  const { from, to } = es.activityLog.detailKeys
+
+  beforeEach(() => {
+    vi.mocked(getVenueActivityLogActions).mockResolvedValue([])
+    vi.mocked(teamService.getTeamMembers).mockResolvedValue({ data: [] } as any)
+    vi.mocked(getOrgActivityLogActions).mockResolvedValue([])
+    vi.mocked(getOrganizationVenues).mockResolvedValue([])
+  })
+
+  it.each([
+    ['a «Listo»', { from: 'En taller', to: null }, 'En taller', 'Listo'],
+    ['de regreso', { from: null, to: 'En taller' }, 'Listo', 'En taller'],
+  ])('%s: en la sucursal y en la organización', async (_caso, data, antes, despues) => {
+    vi.mocked(getVenueActivityLog).mockResolvedValue(movida(data) as any)
+    const { unmount } = pintar(<VenueActivityLog />)
+    fireEvent.click(await screen.findByRole('button', { name: /Pieza del encargo movida/ }, { timeout: 4000 }))
+    expect([renglon(from), renglon(to)]).toEqual([from + antes, to + despues])
+    unmount()
+
+    vi.mocked(getOrgActivityLog).mockResolvedValue(movida(data) as any)
+    pintar(<OrganizationActivityLog />)
+    fireEvent.click(await screen.findByRole('button', { name: es.activityLog.showDetails }, { timeout: 4000 }))
+    expect([renglon(from), renglon(to)]).toEqual([from + antes, to + despues])
+  })
+
+  it('en cualquier otra acción, un dato vacío sigue vacío', async () => {
+    vi.mocked(getVenueActivityLog).mockResolvedValue(movida({ from: 'A', to: null }, 'WORK_ORDER_CREATED') as any)
+    pintar(<VenueActivityLog />)
+    fireEvent.click(await screen.findByRole('button', { name: /Encargo creado/ }, { timeout: 4000 }))
+    expect(renglon(to)).toBe(to + es.activityLog.words.empty)
   })
 })
