@@ -1214,6 +1214,24 @@ describe('ProductWizardDialog: guarda sólo lo que cambió esa persona', () => {
     expect(editProduct.mock.calls[0][2].inventory.recipe).not.toHaveProperty('lines')
   })
 
+  it.each(['-5', '2.5'])('🔴 unos minutos mal escritos (%s) no se dan por vacíos al plegar «Opciones avanzadas» (Codex un envío r6 #3)', async minutos => {
+    conReceta()
+    await abrir({ inventoryMethod: 'RECIPE', details: {} })
+    await screen.findAllByText('Café molido', { selector: 'p' })
+    await avanzadas()
+    const campo = () => document.getElementById('prepTime') as HTMLInputElement
+    change(campo(), minutos)
+    await avanzadas() // se pliega
+    change(screen.getByDisplayValue('250'), '105')
+    await userEvent.click(guardarBtn())
+    await waitFor(() => expect(campo()).toBeVisible()) // se abre sola para enseñar cuál es
+    expect(http.put).not.toHaveBeenCalled()
+    expect(editProduct).not.toHaveBeenCalled()
+    change(campo(), '')
+    await avanzadas()
+    expect(await guardar()).toMatchObject({ product: { price: 105 }, inventory: { recipe: { prepTime: null } } })
+  })
+
   it('🔴 al prender una receta que ya existía viaja sólo lo que se tocó: el ingrediente que otro agregó se queda (Codex r3 #5)', async () => {
     conReceta()
     await abrir(cantidad)
@@ -1353,23 +1371,27 @@ describe('ProductWizardDialog: guarda sólo lo que cambió esa persona', () => {
     expect(await screen.findByLabelText(/^wizard\.step3\.costPerKg/)).toHaveValue(null)
   })
 
-  const reabrirTrasConflicto = async (lectura: Promise<unknown>) => {
-    http.put.mockRejectedValueOnce(falla(409, 'PRODUCT_CHANGED'))
-    inventory.productWizardApi.getWizardProgress.mockResolvedValue({ data: { data: cantidad } })
+  /** La ventana montada y su gemela cerrada, con la misma memoria de lecturas. */
+  const conVentana = () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
-    const ui = (open: boolean) => (
+    const ventana = (open: boolean) => (
       <QueryClientProvider client={client}>
         <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
           <ProductWizardDialog open={open} onOpenChange={() => undefined} mode="edit" productType="REGULAR" productId="p1" />
         </MemoryRouter>
       </QueryClientProvider>
     )
-    const { rerender } = render(ui(true))
+    return { ventana, ...render(ventana(true)) }
+  }
+  const reabrirTrasConflicto = async (lectura: Promise<unknown>) => {
+    http.put.mockRejectedValueOnce(falla(409, 'PRODUCT_CHANGED'))
+    inventory.productWizardApi.getWizardProgress.mockResolvedValue({ data: { data: cantidad } })
+    const { ventana, rerender } = conVentana()
     change(await screen.findByDisplayValue('250'), '25')
     http.get.mockReturnValue(lectura)
     await guardar(1)
-    rerender(ui(false))
-    rerender(ui(true))
+    rerender(ventana(false))
+    rerender(ventana(true))
     await new Promise(r => setTimeout(r, 20))
     expect(screen.queryByDisplayValue('250')).not.toBeInTheDocument()
   }
@@ -1389,6 +1411,21 @@ describe('ProductWizardDialog: guarda sólo lo que cambió esa persona', () => {
     http.get.mockResolvedValue(porKilo)
     await userEvent.click(await screen.findByRole('button', { name: 'retry' }))
     expect(await screen.findByDisplayValue('400')).toBeInTheDocument()
+  })
+
+  it('🔴 al volver a abrirla no enseña lo que recordaba de la vez pasada: espera lo de ahora (Codex un envío r6 #2)', async () => {
+    inventory.productWizardApi.getWizardProgress.mockResolvedValue({ data: { data: cantidad } })
+    const { ventana, rerender } = conVentana()
+    expect(await screen.findByDisplayValue('250')).toBeInTheDocument()
+    rerender(ventana(false))
+    let llega!: (r: unknown) => void
+    http.get.mockReturnValue(new Promise(r => (llega = r))) // mientras tanto cambió en la ficha, en otra computadora o en la tablet
+    rerender(ventana(true))
+    await new Promise(r => setTimeout(r, 20))
+    expect(screen.queryByDisplayValue('250')).not.toBeInTheDocument()
+    await act(async () => llega({ data: { data: { ...existingProduct, price: 300 } } }))
+    change(await screen.findByDisplayValue('300'), '250')
+    expect(await guardar()).toMatchObject({ price: 250 })
   })
 
   it('🔴 pasar a kilo manda el precio que esta persona vio por kilo, y que lo vio por pieza: si otro ya lo pasó, no lo pisa', async () => {

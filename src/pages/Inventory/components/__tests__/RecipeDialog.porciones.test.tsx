@@ -5,7 +5,7 @@
  * 2) Un ingrediente de 250 g de un insumo a $30/kg cuesta $7.50, no $7,500.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RecipeDialog } from '../RecipeDialog'
@@ -359,4 +359,107 @@ it.each(['prepTime', 'cookTime'])('🔴 escribir %s y volver a dejarlo vacío no
   await waitFor(() => expect(m.put).toHaveBeenCalledTimes(1))
   // Y sin número no se repite sola (r4 #2): el segundo intento escondería que el primero sí entró.
   expect(m.put.mock.calls[0].slice(1)).toEqual([{ notes: 'Nueva' }, { soloConNumero: true }])
+})
+
+// Codex un envío r6 #1 (regresión): mientras llegaba la receta de verdad se podía volver a tocar el lápiz con la cantidad de antes, y ✓ la regresaba.
+it.each([
+  ['se perdió la respuesta', () => m.patch.mockRejectedValue(new Error('Network Error'))],
+  ['quedó guardado', () => m.patch.mockResolvedValue({ data: {} })],
+])('🔴 %s: los ingredientes esperan la lectura nueva, también si falla y se reintenta', async (_caso, contesta) => {
+  m.patch.mockReset()
+  contesta()
+  montar(<RecipeDialog open onOpenChange={() => undefined} mode="edit" product={producto} />)
+  await waitFor(() => expect(porciones()?.value).toBe('24'))
+  fireEvent.change(porciones(), { target: { value: '12' } })
+  fireEvent.click(screen.getByTitle('Editar'))
+  fireEvent.change(screen.getByDisplayValue('250'), { target: { value: '300' } })
+  let falla!: (e: unknown) => void
+  m.get.mockReturnValue(new Promise((_, rechazar) => (falla = rechazar)))
+  fireEvent.click(screen.getByTitle('Guardar'))
+  await waitFor(() => expect(porciones()).toBeEnabled())
+  const quietos = () => {
+    for (const boton of [screen.getByTitle('Editar'), screen.getByTitle('Eliminar'), screen.getByRole('button', { name: 'recipes.addIngredient' })])
+      expect(boton).toBeDisabled()
+  }
+  quietos()
+  falla({ response: { status: 400, data: { message: 'No' } } })
+  const reintentar = await screen.findByRole('button', { name: 'retry' })
+  quietos()
+  m.get.mockResolvedValue({ data: { data: receta(300) } })
+  fireEvent.click(reintentar)
+  await waitFor(() => expect(screen.getByTitle('Editar')).toBeEnabled())
+  fireEvent.click(screen.getByTitle('Editar'))
+  expect(screen.getByDisplayValue('300')).toBeInTheDocument()
+  expect(porciones().value).toBe('12')
+})
+
+// Codex un envío r6 #4: «Guardar» decía «Receta actualizada» sin mandar la cantidad que seguía escrita en el renglón.
+describe('«Guardar» con una cantidad escrita y sin ✓', () => {
+  const escribir = async (cantidad: string) => {
+    m.put.mockReset().mockResolvedValue({ data: {} })
+    montar(<RecipeDialog open onOpenChange={() => undefined} mode="edit" product={producto} />)
+    await waitFor(() => expect(porciones()?.value).toBe('24'))
+    fireEvent.click(screen.getByTitle('Editar'))
+    fireEvent.change(screen.getByDisplayValue('250'), { target: { value: cantidad } })
+    m.toast.mockClear()
+    m.patch.mockClear()
+  }
+  const guardar = () => fireEvent.click(screen.getByRole('button', { name: 'save' }))
+
+  it('🔴 guarda primero esa cantidad y después lo demás', async () => {
+    await escribir('300')
+    fireEvent.change(porciones(), { target: { value: '12' } })
+    guardar()
+    await waitFor(() => expect(m.put).toHaveBeenCalledTimes(1))
+    expect(m.patch.mock.calls[0][1]).toEqual({ quantity: 300 })
+    expect(m.patch.mock.invocationCallOrder[0]).toBeLessThan(m.put.mock.invocationCallOrder[0])
+    expect(m.put.mock.calls[0][1]).toEqual({ portionYield: 12 })
+  })
+
+  it('🔴 si la cantidad no quedó, lo demás no se manda y sigue escrito', async () => {
+    await escribir('300')
+    m.patch.mockRejectedValueOnce({ response: { status: 400, data: { message: 'No se guardó' } } })
+    fireEvent.change(porciones(), { target: { value: '12' } })
+    guardar()
+    await waitFor(() => expect(m.toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'No se guardó' })))
+    expect(m.toast).toHaveBeenCalledTimes(1)
+    expect(m.put).not.toHaveBeenCalled()
+    expect(porciones().value).toBe('12')
+    expect(screen.getByDisplayValue('300')).toBeInTheDocument()
+  })
+
+  it.each(['', '0'])('🔴 una cantidad «%s» no se da por guardada', async cantidad => {
+    await escribir(cantidad)
+    guardar()
+    await new Promise(r => setTimeout(r, 20))
+    expect(m.put).not.toHaveBeenCalled()
+    expect(m.patch).not.toHaveBeenCalled()
+    expect(m.toast).not.toHaveBeenCalled()
+  })
+
+  it('🔴 abrir el lápiz y no cambiar nada no manda la cantidad de antes', async () => {
+    await escribir('250')
+    guardar()
+    await waitFor(() => expect(m.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'recipes.messages.updated' })))
+    expect(m.patch).not.toHaveBeenCalled()
+    expect(screen.queryByDisplayValue('250')).toBeNull()
+  })
+
+  it('🔴 si con el lápiz abierto llega la cantidad que puso otra persona, ✓ sin cambiar nada no la regresa', async () => {
+    m.patch.mockClear()
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={qc}>
+        <RecipeDialog open onOpenChange={() => undefined} mode="edit" product={producto} />
+      </QueryClientProvider>,
+    )
+    await waitFor(() => expect(porciones()?.value).toBe('24'))
+    fireEvent.click(screen.getByTitle('Editar'))
+    m.get.mockResolvedValue({ data: { data: { ...receta(300), portionYield: 6 } } })
+    await act(() => qc.refetchQueries({ queryKey: ['recipe'] }))
+    await waitFor(() => expect(porciones().value).toBe('6'))
+    fireEvent.click(screen.getByTitle('Guardar'))
+    expect(await screen.findByText(/300\.00/)).toBeInTheDocument()
+    expect(m.patch).not.toHaveBeenCalled()
+  })
 })

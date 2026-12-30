@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { Actualizando, AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -58,6 +58,7 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
   // time. Cancelling restores the original values without an API call.
   const [editingLineId, setEditingLineId] = useState<string | null>(null)
   const [editQuantity, setEditQuantity] = useState<string>('')
+  const cantidadVista = useRef('') // la que enseñaba el renglón al tocar el lápiz
   // Track ingredients for create mode
   const [tempIngredients, setTempIngredients] = useState<
     Array<{
@@ -214,9 +215,15 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
     // El renglón vuelve a enseñar lo guardado; las porciones y las notas sin mandar se quedan.
     onError: error => fallo(error, () => setEditingLineId(null)),
   })
-  const guardarCantidad = (recipeLineId: string) => {
+  /** Una cantidad que no se cambió no viaja: regresaría la que otra persona acaba de poner. `despues`: lo demás de la receta, ya que ésta quedó. */
+  const guardarCantidad = (despues?: () => void) => {
+    const renglon = recipe?.lines.find(l => l.id === editingLineId)
     const quantity = parseFloat(editQuantity)
-    if (quantity > 0 && !avisos.sinInternet()) updateLineMutation.mutate({ recipeLineId, quantity })
+    if (renglon && !(quantity > 0)) return
+    if (!renglon || quantity === Number(cantidadVista.current)) {
+      setEditingLineId(null)
+      despues?.()
+    } else if (!avisos.sinInternet()) updateLineMutation.mutate({ recipeLineId: renglon.id, quantity }, { onSuccess: despues })
   }
 
   const removeIngredientMutation = useMutation({
@@ -244,8 +251,10 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
       createMutation.mutate(payload)
     } else {
       if (!recipe) return
-      // Sólo lo que se tocó: lo demás regresaría lo que otra persona acaba de cambiar (hz:2cf27d4c:D3). Los ingredientes se guardan uno por uno.
-      updateMutation.mutate(Object.fromEntries(Object.entries(data).filter(([campo]) => dirtyFields[campo as keyof typeof dirtyFields])))
+      // Sólo lo que se tocó: lo demás regresaría lo que otra persona acaba de cambiar (hz:2cf27d4c:D3). Los ingredientes se guardan uno por uno; la
+      // cantidad que siga escrita sin su palomita va primero: antes decía «Receta actualizada» y no la mandaba.
+      const cambios = Object.fromEntries(Object.entries(data).filter(([campo]) => dirtyFields[campo as keyof typeof dirtyFields]))
+      guardarCantidad(() => updateMutation.mutate(cambios))
     }
   }
 
@@ -366,8 +375,9 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
                   </div>
                 )}
 
-                {/* Ingredients List */}
-                <div className="space-y-3">
+                {/* Ingredients List: con la receta de antes a la vista, el lápiz ofrecería la cantidad vieja y ✓ la regresaría. */}
+                <fieldset disabled={mode === 'edit' && recipeQuery.vieja} className="space-y-3">
+                  {mode === 'edit' && <Actualizando query={recipeQuery} />}
                   <div className="flex items-center justify-between">
                     <Label>{t('recipes.ingredients.title')}</Label>
                     <Button
@@ -483,6 +493,7 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
                                           type="number"
                                           step="0.001"
                                           min="0.001"
+                                          required
                                           value={editQuantity}
                                           onChange={e => setEditQuantity(e.target.value)}
                                           className="h-8 w-28 text-sm"
@@ -490,7 +501,7 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
                                           onKeyDown={e => {
                                             if (e.key === 'Enter') {
                                               e.preventDefault()
-                                              guardarCantidad(line.id)
+                                              guardarCantidad()
                                             }
                                             if (e.key === 'Escape') {
                                               setEditingLineId(null)
@@ -522,7 +533,7 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
                                         type="button"
                                         variant="ghost"
                                         size="sm"
-                                        onClick={() => guardarCantidad(line.id)}
+                                        onClick={() => guardarCantidad()}
                                         disabled={!editQuantity || parseFloat(editQuantity) <= 0}
                                         title={tCommon('save', { defaultValue: 'Guardar' })}
                                       >
@@ -553,7 +564,8 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
                                         size="sm"
                                         onClick={() => {
                                           setEditingLineId(line.id)
-                                          setEditQuantity(Number(line.quantity).toString())
+                                          cantidadVista.current = Number(line.quantity).toString()
+                                          setEditQuantity(cantidadVista.current)
                                         }}
                                         title={tCommon('edit', { defaultValue: 'Editar' })}
                                       >
@@ -576,7 +588,7 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
                       </div>
                     </div>
                   )}
-                </div>
+                </fieldset>
 
                 {/* Notes */}
                 <div className="space-y-2">

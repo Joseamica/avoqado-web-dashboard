@@ -697,15 +697,12 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
     },
   })
 
-  // Reabierta tras «alguien lo cambió»: lo guardado en memoria ya se sabe viejo y no llena el formulario. Se espera a las tres lecturas; si
-  // alguna falla, se dice con «Reintentar» (Codex r2 #6: al fallar enseñaba el precio de antes, y ya no se corregía).
+  // Lo que se recuerda de otra vez no llena el formulario: pudo cambiar en la ficha, en otra computadora o en la tablet, y aquí ya no se corregía. Se
+  // espera a las tres lecturas; si alguna falla, se dice con «Reintentar» (Codex r2 #6, un envío r6 #2).
   const porReleer =
     mode === 'edit' && open && !hasLoadedProductDetails
       ? [productoQuery, progresoQuery, recetaQuery].filter(
-          (q, i) =>
-            (q.isFetching || falloDeCarga(q)) &&
-            !esSinPermiso(q.error) &&
-            queryClient.getQueryState([['product-detail', 'product-wizard-progress', 'product-recipe'][i], venueId, productId])?.isInvalidated,
+          q => q.data !== undefined && (q.isFetching || falloDeCarga(q)) && !esSinPermiso(q.error),
         )
       : []
   const poniendoseAlDia = porReleer.length > 0
@@ -2223,7 +2220,17 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                                       <ChevronDown className={cn('h-4 w-4 transition-transform', advancedRecipeOpen && 'rotate-180')} />
                                     </Button>
                                   </CollapsibleTrigger>
-                                  <CollapsibleContent className="space-y-4 pt-2">
+                                  {/* Plegada sigue en el formulario: si no, el navegador dejaba de revisar los minutos y unos negativos borraban los
+                                      que tenía. Con uno mal escrito se abre sola y lo señala. */}
+                                  <CollapsibleContent
+                                    forceMount
+                                    className="space-y-4 pt-2 data-[state=closed]:hidden"
+                                    onInvalidCapture={({ target }) => {
+                                      if (advancedRecipeOpen) return
+                                      setAdvancedRecipeOpen(true)
+                                      requestAnimationFrame(() => (target as HTMLInputElement).reportValidity())
+                                    }}
+                                  >
                                     {/* Prep Time & Cook Time */}
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                       <div className="space-y-2">
@@ -2436,7 +2443,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                               <Input
                                 id="sku"
                                 aria-invalid={!!step1Form.formState.errors.sku}
-                                {...step1Form.register('sku', { validate: v => mode !== 'edit' || !!v?.trim() })}
+                                {...step1Form.register('sku', { validate: v => !cargado.current?.sku || !!v?.trim() })}
                                 placeholder={t(mode === 'edit' ? 'wizard.step1.skuPlaceholderEdit' : 'wizard.step1.skuPlaceholder')}
                                 className="h-12 scroll-mt-24 text-base"
                                 autoComplete="off"
