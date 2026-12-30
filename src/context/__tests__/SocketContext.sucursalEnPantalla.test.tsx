@@ -75,3 +75,11 @@ it('sin ninguna sucursal a la vista no inventa una: vale la de la sesión', () =
   abrir('/superadmin')
   expect(pedidas()).toEqual([undefined])
 })
+
+it('🔴 en la sucursal cuyo panel le quitaron no se conecta (sería rechazada en bucle); al ir a la otra, sí (hz:e255fb63:D1)', () => {
+  h.sesion = { ...h.sesion, allVenues: [allVenues[1]], user: { venues: [allVenues[1]], sinPanel: [allVenues[0]] } }
+  abrir('/venues/centro/home')
+  expect(pedidas()).toEqual([])
+  ir('/venues/puerto/home')
+  expect(pedidas()).toEqual(['v-b'])
+})
