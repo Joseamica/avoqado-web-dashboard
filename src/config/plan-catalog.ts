@@ -112,7 +112,7 @@ export const PLAN_TIERS: PlanTierDef[] = [
     priceMonthly: 1699,
     priceAnnual: 16990,
     checkout: 'self_serve', // Premium purchasable — Stripe product seeded (plan_premium_*)
-    featureKeys: ['allPro', 'cfdi', 'premiumInventory', 'premiumTeam', 'delivery', 'premiumOffline', 'premiumMultiSupport'],
+    featureKeys: ['allPro', 'cfdi', 'premiumInventory', 'premiumTeam', 'delivery', 'premiumOffline'],
     // 'ADVANCED_ANALYTICS' removed 2026-07-01: dead pay-per-feature code (never gated anything).
     // 25-sep: se quitó el renglón «Analítica predictiva» de la tarjeta: no hay pantalla detrás.
     // Las líneas de la tarjeta son TEMAS; la lista completa sale de `includes` (PlanComparison).

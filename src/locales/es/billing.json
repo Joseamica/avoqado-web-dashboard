@@ -161,8 +161,7 @@
       "proTablesSeats": "Servicio de mesas y usuarios ilimitados",
       "premiumInventory": "Inventario FIFO, recetas, costeo y reorden automático",
       "premiumTeam": "Tu equipo: comisiones y checador de asistencia",
-      "premiumOffline": "Tus aparatos se coordinan sin internet",
-      "premiumMultiSupport": "Soporte prioritario"
+      "premiumOffline": "Tus aparatos se coordinan sin internet"
     },
     "chooseAria": "Elige tu plan",
     "checkoutReceived": "Pago recibido. Estamos activando tu plan…",
