@@ -146,12 +146,9 @@ function CorregirDescanso({
     .map(b => [local(b.startTime), b.endTime ? local(b.endTime) : salida] as const)
   const comparten = (x: DateTime, y: DateTime) =>
     otros.reduce((total, o) => total + minutos(DateTime.max(o[0], x), DateTime.min(o[1], y)), 0)
-  // Al agregar no hay una hora de antes que diga cuál de las dos veces fue: la que no se encima con otro descanso y deja el más corto (de
-  // 1:30 a 2:00 son 30 minutos). Lo que dura se lee antes de guardar.
-  const dura = (x: DateTime) => {
-    const y = finDe(x)
-    return y ? +y - +x + (comparten(x, y) >= 1 ? 1e12 : 0) : 0
-  }
+  // Al agregar no hay una hora de antes que diga cuál de las dos veces fue: la que deja el más corto (de 1:30 a 2:00 son 30 minutos). Lo
+  // que dura se lee antes de guardar. No se busca la que no se encima: repetir uno que ya entró lo agregaría en la otra vuelta.
+  const dura = (x: DateTime) => +(finDe(x) ?? x) - +x
   const de = inicios.length
     ? inicios
         .filter(d => !descanso && d <= salida && d.toISODate() === inicios[0].toISODate())
@@ -187,9 +184,8 @@ function CorregirDescanso({
     },
     onSuccess: ({ repetida, totalHours }) => {
       const quedo = quitando ? 'break.removed' : descanso ? 'break.saved' : repetida ? 'break.already' : 'break.added'
-      // Otra persona movió sus descansos mientras éste se agregaba: se dicen las horas que de verdad quedaron.
-      const otras = !descanso && totalHours !== null && trabajadas !== null && Math.abs(totalHours * 60 - trabajadas) >= 1
-      listo(t(quedo, { name: staffName }) + (otras ? `. ${t('break.otherChanged', { value: texto(totalHours * 60) })}` : ''))
+      // Siempre las horas que de verdad quedaron: si otra persona movió algo mientras tanto, no son las que prometía la ventana.
+      listo(t(quedo, { name: staffName }) + (totalHours === null ? '' : `. ${t('break.nowWorked', { value: texto(totalHours * 60) })}`))
     },
     onError: (error: any) => {
       const code = error?.response?.data?.code

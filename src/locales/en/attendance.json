@@ -224,7 +224,7 @@
     "addOwn": "You cannot add your own break: someone else has to do it.",
     "added": "{{name}}'s break added",
     "already": "{{name}}'s break was already saved",
-    "otherChanged": "They worked {{value}}: someone else changed their breaks in the meantime.",
+    "nowWorked": "They worked {{value}}.",
     "fix": "Correct",
     "title": "Correct {{name}}'s break",
     "shift": "Shift from {{in}} to {{out}}, business time.",

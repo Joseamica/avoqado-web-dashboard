@@ -153,13 +153,16 @@ describe('agregar el que nadie marcó', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
-  it('🔴 dice lo que de verdad pasó: ya estaba, u otra persona movió sus descansos mientras tanto y no quedaron las horas prometidas', async () => {
-    const otra = 'break.otherChanged {"value":"hoursMinutes {\\"hours\\":8,\\"minutes\\":0}"}'
+  it('🔴 dice lo que de verdad quedó, con las horas que contestó el servidor: ni una deducción ni las que prometía la ventana', async () => {
+    const trabajo = (hours: number, minutes: number) =>
+      `break.nowWorked {"value":"hoursMinutes {\\"hours\\":${hours},\\"minutes\\":${minutes}}"}`
     for (const [respuesta, dice] of [
-      [{ totalHours: 8.5, repetida: true }, 'break.already {"name":"Raúl"}'],
-      [{ totalHours: 8.5, repetida: false }, 'break.added {"name":"Raúl"}'],
-      [{ totalHours: 8, repetida: false }, `break.added {"name":"Raúl"}. ${otra}`],
-      [{ totalHours: 8, repetida: true }, `break.already {"name":"Raúl"}. ${otra}`],
+      [{ totalHours: 8.5, repetida: true }, `break.already {"name":"Raúl"}. ${trabajo(8, 30)}`],
+      [{ totalHours: 8.5, repetida: false }, `break.added {"name":"Raúl"}. ${trabajo(8, 30)}`],
+      // Otra persona movió otro descanso un minuto mientras tanto.
+      [{ totalHours: 8.48, repetida: false }, `break.added {"name":"Raúl"}. ${trabajo(8, 29)}`],
+      [{ totalHours: 8, repetida: true }, `break.already {"name":"Raúl"}. ${trabajo(8, 0)}`],
+      [{ totalHours: null, repetida: false }, 'break.added {"name":"Raúl"}'],
     ] as const) {
       agregar.mockResolvedValueOnce({ timeEntryId: 'te1', breakMinutes: 30, ...respuesta })
       montar(sinDescansos())
@@ -185,8 +188,8 @@ describe('agregar el que nadie marcó', () => {
     expect(agregar.mock.calls[0][2].despues).toEqual({ startTime: '2026-11-01T09:30:00.000Z', endTime: '2026-11-01T10:00:00.000Z' })
   })
 
-  it('🔴 esa noche, con un descanso en la primera 1:00, el de 1:10 a 1:30 es el de la segunda vuelta: el otro se encimaría', async () => {
-    const primera = descanso('01:00', '01:20', { startTime: '2026-11-01T08:00:00.000Z', endTime: '2026-11-01T08:20:00.000Z' })
+  it('🔴 esa noche, repetir el de 1:10 a 1:30 que ya había entrado manda las mismas horas: nunca otro en la segunda vuelta', async () => {
+    const primera = descanso('01:10', '01:30', { startTime: '2026-11-01T08:10:00.000Z', endTime: '2026-11-01T08:30:00.000Z' })
     montar(
       checada({ clockInTime: '2026-11-01T05:00:00.000Z', clockOutTime: '2026-11-01T11:00:00.000Z', totalHours: 5.67, breaks: [primera] }),
       true,
@@ -196,7 +199,7 @@ describe('agregar el que nadie marcó', () => {
     llenar('01:10', '01:30')
     fireEvent.click(guardar())
     await waitFor(() => expect(agregar).toHaveBeenCalled())
-    expect(agregar.mock.calls[0][2].despues).toEqual({ startTime: '2026-11-01T09:10:00.000Z', endTime: '2026-11-01T09:30:00.000Z' })
+    expect(agregar.mock.calls[0][2].despues).toEqual({ startTime: '2026-11-01T08:10:00.000Z', endTime: '2026-11-01T08:30:00.000Z' })
   })
 
   it('turno de noche: las 0:15 son del día siguiente; y fuera de su turno no se manda', async () => {

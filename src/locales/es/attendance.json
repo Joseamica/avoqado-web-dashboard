@@ -224,7 +224,7 @@
     "addOwn": "No puedes agregar tu propio descanso: tiene que hacerlo otra persona.",
     "added": "Descanso de {{name}} agregado",
     "already": "Ese descanso de {{name}} ya estaba guardado",
-    "otherChanged": "Trabajó {{value}}: otra persona cambió sus descansos mientras tanto.",
+    "nowWorked": "Trabajó {{value}}.",
     "fix": "Corregir",
     "title": "Corregir el descanso de {{name}}",
     "shift": "Turno de {{in}} a {{out}}, hora del negocio.",
