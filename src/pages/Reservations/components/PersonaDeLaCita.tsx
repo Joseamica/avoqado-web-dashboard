@@ -145,7 +145,7 @@ function ElegirPersona({
       // Con su propia llave: en Ajustes, «Profesionistas por servicio» lee lo mismo, y releerlo desde aquí le borraba lo que llevaba sin guardar.
       queryKey: ['reservation-product-staff', venueId, id, 'al-asignar'],
       // La lectura se cancela al cerrar: si no, al volver a abrir se usaba la de antes, sin lo que la dueña acababa de guardar.
-      queryFn: ({ signal }: { signal: AbortSignal }) => reservationService.getProductStaff(venueId, id, signal),
+      queryFn: ({ signal }: { signal: AbortSignal }) => reservationService.getProductStaff(venueId, id, { signal }),
       enabled: porProfesionista,
       refetchOnMount: 'always' as const,
     })),

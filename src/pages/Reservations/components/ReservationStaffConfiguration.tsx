@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Loader2, Plus, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
-import { AvisoDeCarga, BotonReintentar } from '@/components/AvisoDeCarga'
+import { Actualizando, AvisoDeCarga, BotonReintentar } from '@/components/AvisoDeCarga'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -15,7 +15,8 @@ import { TimePicker } from '@/components/ui/time-picker'
 import { useAccess } from '@/hooks/use-access'
 import { useToast } from '@/hooks/use-toast'
 import { falloDeCarga } from '@/lib/falloDeCarga'
-import { conTope, invalidarLecturas } from '@/lib/lecturaVieja'
+import { invalidarLecturas, useConVieja } from '@/lib/lecturaVieja'
+import { leerConPlazoTotal } from '@/lib/reintentoSinPermiso'
 import { getProducts } from '@/services/menu.service'
 import { equipoCompleto } from '@/pages/Attendance/equipo'
 import reservationService from '@/services/reservation.service'
@@ -65,11 +66,19 @@ function ProductStaffEditor({
     setTocados({})
   }
 
-  const mappingQuery = useQuery({
-    queryKey: ['reservation-product-staff', venueId, productId],
-    queryFn: () => reservationService.getProductStaff(venueId, productId),
-    enabled: canRead && !!productId,
-  })
+  const deTodos = ['reservation-product-staff', venueId]
+  const mappingQuery = useConVieja(
+    useQuery({
+      queryKey: [...deTodos, productId],
+      queryFn: leerConPlazoTotal(c => reservationService.getProductStaff(venueId, productId, c)),
+      retry: false, // los reintentos y el tope de 30 s son de `leerConPlazoTotal`
+      enabled: canRead && !!productId,
+    }),
+    [...deTodos, productId],
+  )
+  // De la página, no de esta pantalla: quien se va mientras guarda y vuelve encontraba las casillas prendidas con la lista de antes.
+  const guardando = useIsMutating({ mutationKey: deTodos }) > 0
+  const apagado = guardando || mappingQuery.vieja
 
   // Sin nadie guardado se abre con la lista a la vista y nadie marcado: decía «Todo el equipo es elegible», y no lo atendía nadie (hz:15ec4b14:D14).
   const guardados = mappingQuery.data?.staffVenueIds ?? []
@@ -81,6 +90,7 @@ function ProductStaffEditor({
   ]
 
   const saveMutation = useMutation({
+    mutationKey: deTodos,
     mutationFn: (productId: string) => {
       const staffVenueIds = prepareProductStaffIds(
         restrictToSelected,
@@ -88,17 +98,17 @@ function ProductStaffEditor({
         [...guardados, ...members.map(member => member.id)], // el equipo de esta pantalla puede no traer a quien acaba de entrar
       )
       if (staffVenueIds === null) throw new Error('EMPTY_EXPLICIT_MAPPING')
-      return reservationService.replaceProductStaff(venueId, productId, staffVenueIds)
+      return reservationService.replaceProductStaff(venueId, productId, staffVenueIds, guardados)
     },
-    // Se vuelve a leer en vez de escribir lo contestado: una respuesta (o una lectura) atrasada ponía en pantalla lo de antes.
-    onSuccess: async (_, guardado) => {
-      toast({ title: t('settings.staffing.mappingSaved') })
+    // Del servicio que se guardó: mientras contestaba pudo elegirse otro, y su lista salía con la gente de éste.
+    onSuccess: (result, guardado) => {
+      queryClient.setQueryData([...deTodos, guardado], result)
+      descartar()
       queryClient.invalidateQueries({ queryKey: ['reservation-settings', venueId] }) // trae cuáles siguen sin nadie
-      const lectura = ['reservation-product-staff', venueId, guardado]
-      await conTope(invalidarLecturas(queryClient, { queryKey: lectura, refetchType: 'all' }))
-      // Si no se pudo releer, lo tocado encima de lo de antes es justo lo que se guardó: se queda.
-      if (!queryClient.getQueryState(lectura)?.isInvalidated) descartar()
+      toast({ title: t('settings.staffing.mappingSaved') })
     },
+    // Haya contestado o no, hasta volver a leerla no se edita: encima de una lista de antes, el siguiente guardado quitaba a quien se acababa de poner.
+    onSettled: (_result, _error, guardado) => void invalidarLecturas(queryClient, { queryKey: [...deTodos, guardado] }),
     onError: (error: any) => {
       toast({
         title: tCommon('error'),
@@ -164,6 +174,7 @@ function ProductStaffEditor({
 
           {productId && mappingQuery.data ? (
             <>
+              <Actualizando query={mappingQuery} />
               <div className="flex items-center justify-between gap-4 rounded-lg border border-input p-3">
                 <div>
                   <Label htmlFor="restrict-staff">{t('settings.staffing.restrictStaff')}</Label>
@@ -172,7 +183,7 @@ function ProductStaffEditor({
                 <Switch
                   id="restrict-staff"
                   checked={restrictToSelected}
-                  disabled={saveMutation.isPending}
+                  disabled={apagado}
                   onCheckedChange={checked => {
                     setRestriccion(checked)
                     if (marcados.length === 0) setTocados(Object.fromEntries(members.map(member => [member.id, true])))
@@ -186,7 +197,7 @@ function ProductStaffEditor({
                     <label key={member.id} className="flex cursor-pointer items-center gap-3 rounded-md px-3 py-2 hover:bg-muted/60">
                       <Checkbox
                         checked={marcados.includes(member.id)}
-                        disabled={saveMutation.isPending}
+                        disabled={apagado}
                         onCheckedChange={checked => toggleSelected(member.id, checked === true)}
                       />
                       <span className="min-w-0 flex-1 truncate text-sm">{memberName(member)}</span>
@@ -204,9 +215,9 @@ function ProductStaffEditor({
                 <Button
                   type="button"
                   onClick={() => saveMutation.mutate(productId)}
-                  disabled={!canUpdate || saveMutation.isPending || members.length === 0 || (restrictToSelected && marcados.length === 0)}
+                  disabled={!canUpdate || apagado || members.length === 0 || (restrictToSelected && marcados.length === 0)}
                 >
-                  {saveMutation.isPending ? tCommon('loading') : t('settings.staffing.saveMapping')}
+                  {guardando ? tCommon('loading') : t('settings.staffing.saveMapping')}
                 </Button>
               </div>
               {!canUpdate ? (
