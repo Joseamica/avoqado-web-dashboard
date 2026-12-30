@@ -1203,6 +1203,12 @@ describe('ProductWizardDialog: guarda sólo lo que cambió esa persona', () => {
     inventory.recipesApi.get.mockResolvedValue({ data: { data: { id: 'r1', portionYield: 2, prepTime: 5, notes: 'Caliente', lines: lineas, ...over } } })
   const avanzadas = () => userEvent.click(screen.getByRole('button', { name: 'common:advancedOptions' }))
 
+  it('una cantidad de milésimas se lee completa, no «0.00» (Codex un envío r10)', async () => {
+    conReceta({ lines: [{ ...lineas[0], quantity: '0.002' }] })
+    await abrir({ inventoryMethod: 'RECIPE', details: {} })
+    expect(await screen.findByText(/^0\.002 /)).toBeInTheDocument()
+  })
+
   it('🔴 cambiar o quitar las notas de una receta no manda sus ingredientes (Codex r1 #4)', async () => {
     conReceta()
     await abrir({ inventoryMethod: 'RECIPE', details: {} })

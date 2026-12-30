@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { esNoEncontrado, falloDeCarga } from '@/lib/falloDeCarga'
+import { existencia } from '@/lib/existencia'
 import { invalidarLecturas, useApertura } from '@/lib/lecturaVieja'
 import { esSinPermiso } from '@/lib/reintentoSinPermiso'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
@@ -2355,12 +2356,12 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                                                   {ingredient.isVariable && <InsigniaVariable grupo={ingredient.linkedModifierGroupName} />}
                                                 </div>
                                                 <p className="text-xs text-muted-foreground">
-                                                  {Number(ingredient.quantity).toFixed(2)} {getShortLabel(ingredient.unit)}
+                                                  {existencia(Number(ingredient.quantity))} {getShortLabel(ingredient.unit)}
                                                   {rawMaterial && (
                                                     <>
                                                       {ingredient.unit !== rawMaterial.unit && (
                                                         <span className="ml-1 text-muted-foreground/70">
-                                                          (= {enUnidadDelInsumo(Number(ingredient.quantity), ingredient.unit, rawMaterial.unit).toFixed(2)}{' '}
+                                                          (= {existencia(enUnidadDelInsumo(Number(ingredient.quantity), ingredient.unit, rawMaterial.unit))}{' '}
                                                           {getShortLabel(rawMaterial.unit)})
                                                         </span>
                                                       )}
