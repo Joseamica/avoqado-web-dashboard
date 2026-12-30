@@ -158,7 +158,10 @@ function servidor() {
       }
       if (que === 'GET ') return lista()
       if (que === 'GET board')
-        return { columns: [columna('quoted', null), ...ajustes.stages.map(e => columna(e.id, e.name)), columna('ready', null)] }
+        return {
+          columns: [columna('quoted', null), ...ajustes.stages.map(e => columna(e.id, e.name)), columna('ready', null)],
+          pageSize: 25,
+        }
       if (que === 'GET e1/history') return { events: [], total: 0 }
       if (que === 'POST ') return (ficha = crear(body as CrearInput))
 
