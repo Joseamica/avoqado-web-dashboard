@@ -33,7 +33,8 @@ let piezas: Record<string, Guardada>
 let etapas: { id: string; name: string }[]
 let archivadas: Record<string, string>
 
-const CARGA = 20
+/** Tarjetas por columna: las decide el SERVIDOR. */
+let CARGA = 20
 const tarjetasDe = (key: string): TarjetaDelTablero[] =>
   Object.entries(piezas)
     .filter(([, p]) => (key === 'archived' ? p.en in archivadas : p.en === key))
@@ -67,6 +68,7 @@ const tablero = async () => ({
     ...(tarjetasDe('archived').length ? [columna('archived', null)] : []),
     columna('ready', null),
   ],
+  pageSize: CARGA,
 })
 const pagina = async (_v: string, key: string, { page, pageSize }: { page: number; pageSize: number }) => ({
   cards: tarjetasDe(key).slice((page - 1) * pageSize, page * pageSize),
@@ -167,6 +169,7 @@ const reposo = (ms = 20) => act(() => new Promise<void>(listo => setTimeout(list
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-10T18:00:00Z') })
   h.sin = []
+  CARGA = 20
   etapas = [
     { id: 's1', name: 'Por empezar' },
     { id: 's2', name: 'En taller' },
@@ -632,6 +635,37 @@ describe('Tablero · «Cargar más»', () => {
     fireEvent.click(mas())
     await waitFor(() => expect(tarjetas('Por empezar')).toHaveLength(46))
     expect(screen.queryByRole('button', { name: 'Cargar más' })).not.toBeInTheDocument()
+  })
+
+  it('pide de a cuantas trae el tablero, no de a cuantas crea el panel: no se salta ninguna', async () => {
+    CARGA = 7
+    pintar()
+    await abierto()
+    expect(tarjetas('Por empezar')).toHaveLength(7)
+    fireEvent.click(mas())
+    await waitFor(() => expect(tarjetas('Por empezar')).toHaveLength(14))
+    expect(srv.getWorkOrderColumn.mock.calls[0].slice(0, 3)).toEqual(['v1', 's1', { page: 2, pageSize: 7 }])
+    expect(tarjetas('Por empezar')).toEqual(Array.from({ length: 14 }, (_, i) => `P${String(i).padStart(2, '0')}`))
+  })
+
+  it('lo que el tablero ya trae en otra columna no sale también en «Cargar más»', async () => {
+    // Otra persona las movió entre una lectura y la otra, y entraron otras tantas: el total sigue igual y nada obliga a releer.
+    piezas.Banco = { en: 's2', workOrderId: 'o-1' }
+    piezas.Cotizada = { en: 'quoted', workOrderId: 'o-2' }
+    pintar()
+    await abierto()
+    srv.getWorkOrderColumn.mockImplementation(async (...a: Parameters<typeof pagina>) => {
+      const leida = await pagina(...a)
+      const [una, otra] = leida.cards
+      const cards = [{ ...una, itemId: 'Banco', title: 'Banco', workOrderId: 'o-1' }, { ...otra, title: 'Cotizada', workOrderId: 'o-2' }]
+      return { ...leida, cards: [...cards, ...leida.cards.slice(2)] }
+    })
+    fireEvent.click(mas())
+    await waitFor(() => expect(tarjetas('Por empezar').length).toBeGreaterThan(20))
+    expect(tarjetas('Por empezar')).toHaveLength(38)
+    expect(screen.getAllByRole('link', { name: /Banco$/ })).toHaveLength(1)
+    expect(screen.getAllByRole('link', { name: /Cotizada$/ })).toHaveLength(1)
+    expect(tarjetas('En taller')).toEqual(['Banco'])
   })
 
   it('mover una que salió con «Cargar más» también la quita de ahí', async () => {

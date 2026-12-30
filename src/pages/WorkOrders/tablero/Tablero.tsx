@@ -37,6 +37,10 @@ type Mover = (tarjeta: TarjetaDelTablero, de: string, a: string, nombre: string)
 const idDelMenu = (itemId: string) => `mover-${itemId}`
 /** La tarjeta que se abrió. Al volver con «atrás» recibe el foco, y con él se desplazan hasta ella el tablero y su columna. */
 let abierta: string | null = null
+const idDe = (c: TarjetaDelTablero) => c.itemId ?? c.workOrderId
+/** En «Cotizado» la tarjeta es el encargo entero: sus piezas en otra columna son esa misma. */
+const esLaMisma = (a: TarjetaDelTablero, b: TarjetaDelTablero) =>
+  a.workOrderId === b.workOrderId && (!a.itemId || !b.itemId || a.itemId === b.itemId)
 const tiene = (cards: TarjetaDelTablero[], itemId: string | null) => cards.some(c => c.itemId === itemId)
 /** Como las ordena el SERVIDOR: por entrega, sin fecha al final; el mismo día, el folio más nuevo; y las de un encargo, siempre igual. */
 const enOrden = (a: TarjetaDelTablero, b: TarjetaDelTablero) =>
@@ -178,6 +182,8 @@ export function Tablero({ venueId, ajustes, onCrear }: { venueId: string; ajuste
               key={c.key}
               venueId={venueId}
               columna={c}
+              otras={datos.columns.filter(o => o !== c).flatMap(o => o.cards)}
+              pageSize={datos.pageSize}
               nombre={nombreDe(c)}
               total={totalDe(c)}
               leido={query.dataUpdatedAt}
@@ -204,6 +210,8 @@ function useQuieto<T>(valor: T, releyendo: boolean): T {
 function Columna({
   venueId,
   columna,
+  otras,
+  pageSize,
   nombre,
   total,
   leido,
@@ -215,6 +223,9 @@ function Columna({
 }: {
   venueId: string
   columna: ColumnaDelTablero
+  /** Lo que el tablero trae en las demás columnas. */
+  otras: TarjetaDelTablero[]
+  pageSize: number
   nombre: string
   /** El del SERVIDOR, no las tarjetas que se ven. */
   total: number
@@ -230,7 +241,7 @@ function Columna({
   const qc = useQueryClient()
   // La primera página viene en el tablero. Al volver de una ficha, las demás siguen en memoria.
   const [pedidas, setPedidas] = useState(() => !!qc.getQueryData(workOrderKeys.column(venueId, columna.key)))
-  const mas = useWorkOrderColumn(venueId, columna.key, pedidas)
+  const mas = useWorkOrderColumn(venueId, columna.key, pageSize, pedidas)
   const paginas = useQuieto(mas.data?.pages, releyendo)
   const ultima = paginas?.[paginas.length - 1]
   // Otra persona agregó o movió algo entre una lectura y otra: el tablero se vuelve a leer, y así todos los totales son del mismo momento.
@@ -239,12 +250,12 @@ function Columna({
     if (tableroViejo) marcarViejas(qc, { queryKey: workOrderKeys.board(venueId) })
   }, [tableroViejo, qc, venueId])
 
-  // Si una viene dos veces gana la primera: la del tablero.
+  // Si una viene dos veces gana la del tablero, también la que trae en otra columna.
+  const enOtra = (c: TarjetaDelTablero) => otras.some(o => esLaMisma(o, c))
   const vistas = new Set<string>()
-  let tarjetas = [...columna.cards, ...(paginas?.flatMap(p => p.cards) ?? [])].filter(c => {
-    const id = c.itemId ?? c.workOrderId
-    return !vistas.has(id) && vistas.add(id)
-  })
+  let tarjetas = [...columna.cards, ...(paginas?.flatMap(p => p.cards).filter(c => !enOtra(c)) ?? [])].filter(
+    c => !vistas.has(idDe(c)) && vistas.add(idDe(c)),
+  )
   for (const { tarjeta, a } of movidas) {
     if (a !== columna.key) tarjetas = tarjetas.filter(c => c.itemId !== tarjeta.itemId)
     else if (!tiene(tarjetas, tarjeta.itemId)) {
@@ -275,7 +286,7 @@ function Columna({
       <ul className="flex flex-col gap-2 md:min-h-0 md:overflow-y-auto">
         {tarjetas.map(c => (
           <Tarjeta
-            key={c.itemId ?? c.workOrderId}
+            key={idDe(c)}
             tarjeta={c}
             columna={columna.key}
             movida={movidas.find(m => m.tarjeta.itemId === c.itemId)}
@@ -339,7 +350,7 @@ function Tarjeta({
   const { fullBasePath } = useCurrentVenue()
   const cotizada = columna === 'quoted'
   const varias = c.pieces > 1
-  const idDeLaFicha = `encargo-${c.itemId ?? c.workOrderId}`
+  const idDeLaFicha = `encargo-${idDe(c)}`
   return (
     <li className="relative flex flex-col gap-1 rounded-xl border border-input bg-card p-3 text-sm hover:bg-muted/50">
       <Link

@@ -30,7 +30,7 @@ export const workOrderKeys = {
   history: (venueId: string | undefined, id: string) => ['work-orders', venueId, 'history', id] as const,
 }
 
-/** Tarjetas por columna y renglones por página: lo que contesta `GET /board` en cada columna. */
+/** Renglones de la lista por página. */
 export const WORK_ORDERS_PAGE_SIZE = 20
 /** Pasos del historial por página. */
 const PASOS = 50
@@ -120,15 +120,16 @@ export function useWorkOrderBoard(venueId: string | undefined) {
   )
 }
 
-/** De la segunda página en adelante: la primera ya viene en el tablero. `pedida`: alguien tocó «Cargar más» en esta columna. */
-export function useWorkOrderColumn(venueId: string | undefined, key: string, pedida: boolean) {
+/**
+ * De la segunda página en adelante: la primera ya viene en el tablero, y de a cuántas va lo dice él (`pageSize`). `pedida`: alguien tocó «Cargar más»
+ * en esta columna.
+ */
+export function useWorkOrderColumn(venueId: string | undefined, key: string, pageSize: number, pedida: boolean) {
   const { enabled } = useLectura(venueId)
   return useInfiniteQuery({
     queryKey: workOrderKeys.column(venueId, key),
     queryFn: ({ pageParam, signal }) =>
-      leerConPlazoTotal(config => getWorkOrderColumn(venueId!, key, { page: pageParam, pageSize: WORK_ORDERS_PAGE_SIZE }, config))({
-        signal,
-      }),
+      leerConPlazoTotal(config => getWorkOrderColumn(venueId!, key, { page: pageParam, pageSize }, config))({ signal }),
     initialPageParam: 2,
     getNextPageParam: ultima => (ultima.page * ultima.pageSize < ultima.total ? ultima.page + 1 : undefined),
     enabled: enabled && pedida,

@@ -41,7 +41,10 @@ export async function listWorkOrders(venueId: string, filtros: FiltrosDeEncargos
   ).data
 }
 
-export async function getWorkOrderBoard(venueId: string, config?: ConfigDeLectura): Promise<{ columns: ColumnaDelTablero[] }> {
+export async function getWorkOrderBoard(
+  venueId: string,
+  config?: ConfigDeLectura,
+): Promise<{ columns: ColumnaDelTablero[]; pageSize: number }> {
   return (await api.get(`/api/v1/dashboard/venues/${venueId}/work-orders/board`, config)).data
 }
 
