@@ -1746,7 +1746,7 @@ export default function ReservationSettings() {
                 venueId={venueId}
                 citas={citasSinNadie}
                 desde={updateMutation.submittedAt}
-                puedeAsignar={puedeAsignarPersona(can)}
+                puedeAsignar={puedeAsignarPersona(can, true)}
               />
             )}
 

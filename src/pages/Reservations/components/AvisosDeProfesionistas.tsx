@@ -1,8 +1,10 @@
 import { useQueries } from '@tanstack/react-query'
-import { AlertTriangle } from 'lucide-react'
+import { AlertTriangle, Loader2 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { BotonReintentar } from '@/components/AvisoDeCarga'
+import { falloDeCarga } from '@/lib/falloDeCarga'
 import type { CitasSinNadie } from '@/types/reservation'
 import { useVenueDateTime } from '@/utils/datetime'
 
@@ -66,7 +68,17 @@ export function AvisoDeCitasSinNadie({
   })
   const filas = citas.reservations.map((c, i) => {
     const ahora = leidas[i].dataUpdatedAt > desde ? leidas[i].data : undefined
-    return { ...c, startsAt: ahora?.startsAt ?? c.startsAt, status: ahora?.status ?? c.status, persona: ahora?.assignedStaff ?? null }
+    const persona = ahora?.assignedStaff ?? null
+    // Mientras se relee, o si no se pudo, «Sin asignar» sería afirmar lo que no se sabe.
+    const enDuda = falloDeCarga(leidas[i]) ? (
+      <span className="flex flex-wrap items-center gap-2 text-xs">
+        {t('settings.staffing.appointmentUnknown')}
+        <BotonReintentar query={leidas[i]} />
+      </span>
+    ) : (
+      leidas[i].isFetching && !persona && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+    )
+    return { ...c, startsAt: ahora?.startsAt ?? c.startsAt, status: ahora?.status ?? c.status, persona, enDuda }
   })
   const faltan = filas.filter(c => !c.persona && ['PENDING', 'CONFIRMED', 'CHECKED_IN'].includes(c.status)).length
   const lasDemas = citas.total - citas.reservations.length
@@ -99,6 +111,7 @@ export function AvisoDeCitasSinNadie({
                   persona={c.persona && { id: c.persona.id, nombre: [c.persona.firstName, c.persona.lastName].filter(Boolean).join(' ') }}
                   puedeCambiar={puedeAsignar}
                   prendiendo
+                  enDuda={c.enDuda}
                 />
               )}
             </li>

@@ -456,6 +456,8 @@ export interface StaffScheduleResult extends StaffSchedulePayload {
 
 export interface ProductStaffResult {
   productId: string
+  /** `false`: está apagado, archivado o no es de citas; una cita ya hecha con él la atiende cualquiera. */
+  requiresStaff?: boolean
   staffVenueIds: string[]
   staff: Array<{ staffVenueId: string; staffId: string }>
   explicit: boolean

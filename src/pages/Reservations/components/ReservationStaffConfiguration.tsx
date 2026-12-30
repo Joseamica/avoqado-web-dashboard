@@ -164,6 +164,7 @@ function ProductStaffEditor({
                 <Switch
                   id="restrict-staff"
                   checked={restrictToSelected}
+                  disabled={saveMutation.isPending}
                   onCheckedChange={checked => {
                     setRestrictToSelected(checked)
                     if (selectedIds.length === 0) setSelectedIds(members.map(member => member.id))
@@ -177,6 +178,7 @@ function ProductStaffEditor({
                     <label key={member.id} className="flex cursor-pointer items-center gap-3 rounded-md px-3 py-2 hover:bg-muted/60">
                       <Checkbox
                         checked={selectedIds.includes(member.id)}
+                        disabled={saveMutation.isPending}
                         onCheckedChange={checked => toggleSelected(member.id, checked === true)}
                       />
                       <span className="min-w-0 flex-1 truncate text-sm">{memberName(member)}</span>
