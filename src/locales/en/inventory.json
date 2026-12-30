@@ -532,7 +532,7 @@
       "currentPrice": "Current Price",
       "suggestedPrice": "Suggested Price",
       "recipeCost": "Recipe Cost",
-      "foodCostPercentage": "Food Cost %",
+      "foodCostPercentage": "Cost %",
       "markupPercentage": "Markup %",
       "contribution": "Contribution Margin",
       "estatus": "Status"
@@ -1466,7 +1466,7 @@
     },
     "step7": {
       "title": "Cost per unit",
-      "description": "What you pay per unit to the supplier. Example: <b>$45</b> per liter of milk. We use this to compute each product's cost and your <b>Food Cost %</b>."
+      "description": "What you pay per unit to the supplier. Example: <b>$45</b> per liter of milk. We use this to compute each product's cost and your <b>Cost %</b>."
     },
     "step8": {
       "title": "Save the ingredient",
