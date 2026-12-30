@@ -17,7 +17,7 @@
 //   VITE_POSTHOG_HOST=https://us.i.posthog.com   (optional, defaults to US)
 import posthog from 'posthog-js'
 import type { User } from '@/types'
-import { limpiarEventoDePostHog } from './posthogPrivacy'
+import { limpiarEventoDePostHog, limpiarPrimeraPagina } from './posthogPrivacy'
 import { isPrivateDocumentPage } from './privateDocumentPage'
 
 const KEY = import.meta.env.VITE_POSTHOG_KEY as string | undefined
@@ -32,6 +32,7 @@ export function initPostHog(): void {
       api_host: HOST,
       person_profiles: 'identified_only',
       before_send: event => {
+        limpiarPrimeraPagina(posthog)
         if (!event || isPrivateDocumentPage()) return null
         limpiarEventoDePostHog(event)
         return event

@@ -6,7 +6,7 @@
 //
 // Regla: pasa lo que se sabe que es de la app; lo demás se tapa. Una pantalla nueva queda cubierta sin hacer nada.
 import i18next from 'i18next'
-import type { CaptureResult } from 'posthog-js'
+import type { CaptureResult, PostHog } from 'posthog-js'
 
 export const OCULTO = '[oculto]'
 
@@ -84,4 +84,15 @@ export function limpiarEventoDePostHog(event: CaptureResult): void {
   }
   // Lo mismo que `$elements_chain`, en lista y sin limpiar. PostHog usa la cadena; esto es de versiones viejas.
   if (event.properties?.$elements_chain) delete event.properties.$elements
+}
+
+/**
+ * PostHog guarda la primera página de la visita y la manda también al pedir sus funciones (`/flags`), que no pasa por `before_send`.
+ * Se limpia donde la guarda. Esa consulta no se apaga: la encuesta del alta la necesita para salir.
+ */
+export function limpiarPrimeraPagina(posthog: Pick<PostHog, 'get_property' | 'register'>): void {
+  const primera = posthog.get_property('$initial_person_info') as { r?: string; u?: string } | undefined
+  if (!primera) return
+  const limpia = { r: primera.r && limpiarPagina(primera.r), u: primera.u && limpiarPagina(primera.u) }
+  if (limpia.r !== primera.r || limpia.u !== primera.u) posthog.register({ $initial_person_info: limpia })
 }
