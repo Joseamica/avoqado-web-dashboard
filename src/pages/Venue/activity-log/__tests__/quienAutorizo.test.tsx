@@ -85,3 +85,56 @@ describe('las bitácoras dicen quién autorizó', () => {
     expect(renglon('PIN de')).toBe('PIN deGerente Uno')
   })
 })
+
+// «Encargos»: lo que se aprobó desde la liga no trae ficha y no es del sistema: lo hizo el cliente.
+describe('las bitácoras dicen quién aprobó un encargo', () => {
+  const aprobado = (via: string) => ({
+    ...respuesta,
+    logs: [
+      {
+        ...fila,
+        action: 'WORK_ORDER_APPROVED',
+        entity: 'WorkOrder',
+        entityId: 'cmhvejgq300ad2gtxencargo1',
+        data: { folio: 'E-1', quoteNumber: 2, via, name: 'Carla Prueba' },
+        staff: via === 'STAFF' ? { firstName: 'Ana', lastName: 'Prueba' } : null,
+      },
+    ],
+  })
+
+  beforeEach(() => {
+    vi.mocked(getVenueActivityLogActions).mockResolvedValue([])
+    vi.mocked(teamService.getTeamMembers).mockResolvedValue({ data: [] } as any)
+    vi.mocked(getOrgActivityLogActions).mockResolvedValue([])
+    vi.mocked(getOrganizationVenues).mockResolvedValue([])
+  })
+
+  it('sucursal: desde la liga fue el cliente, no «Sistema», y el detalle dice cómo', async () => {
+    vi.mocked(getVenueActivityLog).mockResolvedValue(aprobado('LINK') as any)
+    pintar(<VenueActivityLog />)
+    const boton = await screen.findByRole('button', { name: /Encargo aprobado/ }, { timeout: 4000 })
+    expect(boton).toHaveTextContent('Cliente')
+    expect(boton).not.toHaveTextContent('Sistema')
+    fireEvent.click(boton)
+    expect(renglon('Cómo se hizo')).toBe('Cómo se hizoEl cliente, desde su liga')
+    expect(renglon('Versión')).toBe('Versión2')
+  })
+
+  it('organización: igual', async () => {
+    vi.mocked(getOrgActivityLog).mockResolvedValue(aprobado('LINK') as any)
+    pintar(<OrganizationActivityLog />)
+    fireEvent.click(await screen.findByRole('button', { name: es.activityLog.showDetails }, { timeout: 4000 }))
+    expect(screen.getByText('Cliente')).toBeInTheDocument()
+    expect(screen.queryByText('Sistema')).not.toBeInTheDocument()
+    expect(renglon('Cómo se hizo')).toBe('Cómo se hizoEl cliente, desde su liga')
+  })
+
+  it('por el cliente, en el negocio: dice qué persona fue', async () => {
+    vi.mocked(getVenueActivityLog).mockResolvedValue(aprobado('STAFF') as any)
+    pintar(<VenueActivityLog />)
+    const boton = await screen.findByRole('button', { name: /Encargo aprobado/ }, { timeout: 4000 })
+    expect(boton).toHaveTextContent('Ana Prueba')
+    fireEvent.click(boton)
+    expect(renglon('Cómo se hizo')).toBe('Cómo se hizoEl personal, por el cliente')
+  })
+})

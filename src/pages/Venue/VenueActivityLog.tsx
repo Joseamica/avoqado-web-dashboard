@@ -308,7 +308,7 @@ function ActivityRow({ log, personas }: { log: VenueActivityLogEntry; personas?:
   const entityId = formatEntityId(log.entityId)
   const entityLabel = log.entity ? t(`activityLog.entities.${log.entity}`, { defaultValue: log.entity }) : null
 
-  const who = quienLoHizo(log)
+  const who = quienLoHizo(log, t)
 
   const detailRows = useMemo(
     () =>

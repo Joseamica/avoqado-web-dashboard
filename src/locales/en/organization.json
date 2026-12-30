@@ -755,6 +755,7 @@
     "empty": "No activity recorded yet",
     "system": "System",
     "systemHint": "Done by the system, not a person",
+    "customer": "Customer",
     "columns": {
       "action": "Action",
       "entity": "On what",
@@ -803,6 +804,8 @@
       "retry": "Try again"
     },
     "entities": {
+      "WorkOrder": "Custom order",
+      "WorkOrderSettings": "Custom order settings",
       "AggregatorBooking": "Pass booking",
       "AggregatorConnection": "Pass app connection",
       "AccountMapping": "Account mapping",
@@ -1025,6 +1028,12 @@
       "VenueIvaPorProducto": "VAT by product"
     },
     "detailKeys": {
+      "quoteNumber": "Version",
+      "draftNumber": "Draft removed",
+      "piece": "Piece",
+      "photoId": "Photo",
+      "promisedOn": "Delivery",
+      "promisedTime": "Delivery time",
       "autoApplyMinCovers": "Added automatically from (guests)",
       "coupon": "Coupon",
       "provider": "Provider",
@@ -2974,6 +2983,18 @@
       "WORK_SHIFT_ASSIGNMENTS_UPDATED": "Shift assignments updated",
       "WORK_SHIFT_TEMPLATE_CREATED": "Shift template created",
       "WORK_SHIFT_TEMPLATE_UPDATED": "Shift template updated",
+      "WORK_ORDER_CREATED": "Custom order created",
+      "WORK_ORDER_DRAFT_SAVED": "Quote draft saved",
+      "WORK_ORDER_QUOTE_SENT": "Quote sent",
+      "WORK_ORDER_APPROVED": "Custom order approved",
+      "WORK_ORDER_CHANGE_DISCARDED": "Quote change discarded",
+      "WORK_ORDER_DATE_CHANGED": "Custom order delivery date changed",
+      "WORK_ORDER_LINK_RENEWED": "New link for the custom order; the previous one stopped opening",
+      "WORK_ORDER_CANCELLED": "Custom order cancelled",
+      "WORK_ORDER_PHOTO_ADDED": "Photo added to the custom order",
+      "WORK_ORDER_PHOTO_DELETED": "Photo removed from the custom order",
+      "WORK_ORDER_PIECE_MOVED": "Custom order piece moved to another stage",
+      "WORK_ORDER_SETTINGS_UPDATED": "Custom order settings saved",
       "ZONE_CREATED": "Zone created",
       "ZONE_DELETED": "Zone deleted",
       "ZONE_UPDATED": "Zone updated",
@@ -3074,6 +3095,22 @@
       "TPV_GEOFENCE_RULE_DELETED": "Geofence deleted"
     },
     "detailValues": {
+      "cambios_WorkOrderSettings": {
+        "enabled": "Use custom orders",
+        "preset": "Template",
+        "itemNoun": "What you call each piece",
+        "depositPercent": "Deposit",
+        "markupPercent": "Markup",
+        "validityDays": "Validity",
+        "ivaTratamiento": "VAT",
+        "terms": "Terms",
+        "howToPay": "How to pay",
+        "contactPhone": "WhatsApp phone",
+        "satProductKey": "SAT product code",
+        "satUnitKey": "SAT unit code",
+        "fields": "Details you ask for",
+        "stages": "Stages"
+      },
       "tipo_TimeEntry": {
         "ENTRADA": "Clock-in",
         "SALIDA": "Clock-out",
@@ -3374,6 +3411,8 @@
         "NINGUNO": "No paid plan"
       },
       "via": {
+        "LINK": "The customer, from their link",
+        "STAFF": "Staff, for the customer",
         "liga": "From the email link",
         "cobro": "When the plan was charged",
         "navegador": "From the browser",

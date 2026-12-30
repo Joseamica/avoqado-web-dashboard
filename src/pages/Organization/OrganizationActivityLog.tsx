@@ -290,8 +290,8 @@ function ActivityLogRow({ log, personas }: { log: OrgActivityLogEntry; personas?
           )}
         </TableCell>
         <TableCell>
-          {quienLoHizo(log) ? (
-            <span className="text-sm">{quienLoHizo(log)}</span>
+          {quienLoHizo(log, t) ? (
+            <span className="text-sm">{quienLoHizo(log, t)}</span>
           ) : (
             <span className="text-muted-foreground text-sm italic">{t('activityLog.system')}</span>
           )}
