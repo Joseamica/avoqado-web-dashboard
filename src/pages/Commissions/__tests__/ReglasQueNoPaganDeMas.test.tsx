@@ -25,7 +25,7 @@ import { initialState, setupReducer } from '../components/setup-panel/useSetupRe
 import type { CommissionSetupState } from '../components/setup-panel/types'
 import es from '@/locales/es/commissions.json'
 
-const m = vi.hoisted(() => ({ crear: vi.fn(), estado: null as unknown, nivel: vi.fn(), final: null as unknown }))
+const m = vi.hoisted(() => ({ crear: vi.fn(), estado: null as unknown, nivel: vi.fn(), excepcion: vi.fn(), final: null as unknown }))
 // Los textos reales en español: aquí importa lo que lee el dueño.
 vi.mock('react-i18next', async () => {
   const textos = (await import('@/locales/es/commissions.json')).default
@@ -50,7 +50,7 @@ vi.mock('@/hooks/useCommissions', async importOriginal => ({
   useUpdateCommissionTier: () => ({ mutateAsync: m.nivel, isPending: false }),
   useDeleteCommissionOverride: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useCreateCommissionOverride: () => ({ mutateAsync: vi.fn(), isPending: false }),
-  useUpdateCommissionOverride: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useUpdateCommissionOverride: () => ({ mutateAsync: m.excepcion, isPending: false }),
 }))
 vi.mock('@/services/commission.service', () => ({
   commissionService: { createConfig: m.crear, deleteConfig: vi.fn() },
@@ -221,6 +221,31 @@ describe('D15 · «Agregar excepción» deja poner otro porcentaje', () => {
     expect(screen.getByRole('spinbutton')).toHaveValue(null)
   })
 
+  it('🔴 «Editar excepción» manda sólo lo que se cambió: una nota no regresa a quien otra persona acaba de excluir, y borrar borra', async () => {
+    const o = {
+      id: 'o1', staffId: 's-ana', staff: { firstName: 'Ana', lastName: 'Ruiz' }, customRate: '0.12', excludeFromCommissions: false, active: true,
+      notes: 'x', effectiveFrom: '2026-01-01T06:00:00.000Z', effectiveTo: '2026-02-01T05:59:59.999Z',
+    }
+    const ventana = (key: string, calcType: 'PERCENTAGE' | 'FIXED') => (
+      <CreateOverrideDialog key={key} open onOpenChange={() => {}} configId="c1" override={o as never} calcType={calcType} />
+    )
+    const guardar = async () => {
+      m.excepcion.mockClear()
+      await userEvent.click(screen.getByRole('button', { name: es.actions.save }))
+      await waitFor(() => expect(m.excepcion).toHaveBeenCalled())
+      return m.excepcion.mock.calls[0][0].data
+    }
+    const { rerender } = render(ventana('1', 'PERCENTAGE'), { wrapper: envolver })
+    fireEvent.change(screen.getByLabelText(es.overrides.notes), { target: { value: 'y' } })
+    expect(await guardar()).toEqual({ notes: 'y' })
+
+    // En un monto fijo (la regla era de %) también se edita, sin tener que excluir a la persona.
+    rerender(ventana('2', 'FIXED'))
+    fireEvent.change(screen.getByLabelText(es.overrides.notes), { target: { value: '' } })
+    fireEvent.change(screen.getByLabelText(es.overrides.effectiveTo), { target: { value: '' } })
+    expect(await guardar()).toEqual({ notes: null, effectiveTo: null })
+  })
+
   it('🔴 en la ficha, a un excluido le sale «Excluido» y no una tasa que no cobra', () => {
     const excluida = {
       id: 'o1', staffId: 's-ana', staff: { firstName: 'Ana', lastName: 'Ruiz' }, customRate: 0.1, excludeFromCommissions: true, active: true,
@@ -288,15 +313,16 @@ describe('D21 · el panel dice qué meta cuenta', () => {
     minThreshold: '0', maxThreshold: '10000', minThresholdType: 'FIXED', maxThresholdType: 'FIXED',
   } as unknown as CommissionTier
 
-  it('🔴 un nivel ya guardado se puede editar; apagarlo no manda el periodo ni el tipo, que son de todos', async () => {
+  it('🔴 un nivel ya guardado se puede editar y manda sólo lo que se cambió; su número no se mueve', async () => {
     render(<CreateTierDialog open onOpenChange={() => {}} configId="c1" nextLevel={2} tier={guardado} />, { wrapper: envolver })
-    expect(screen.getAllByRole('spinbutton').map(c => (c as HTMLInputElement).value)).toEqual(['1', '0', '10000', '7'])
-    await userEvent.click(screen.getByRole('switch'))
+    const campos = screen.getAllByRole('spinbutton') as HTMLInputElement[]
+    expect(campos.map(c => c.value)).toEqual(['1', '0', '10000', '7'])
+    expect(campos[0]).toBeDisabled()
+    fireEvent.change(campos[2], { target: { value: '9000' } })
+    await userEvent.click(screen.getAllByRole('button', { name: es.wizard.advanced.tiers.useGoalBoundary })[0])
     await userEvent.click(screen.getByRole('button', { name: es.actions.save }))
     await waitFor(() => expect(m.nivel).toHaveBeenCalled())
-    const { data } = m.nivel.mock.calls[0][0]
-    expect(data).toMatchObject({ minThreshold: 0, maxThreshold: 10000, active: false })
-    expect([data.period, data.tierType]).toEqual([undefined, undefined])
+    expect(m.nivel.mock.calls[0][0].data).toEqual({ maxThreshold: 9000, minThresholdType: 'STAFF_GOAL' })
   })
 
   it('🔴 el % de un nivel se queda como se teclea también en su ventana, y ningún texto sale en clave', () => {

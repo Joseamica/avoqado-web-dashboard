@@ -253,7 +253,7 @@ export default function CommissionTierList({
 				configId={configId}
 				tier={editingTier}
 				otro={sortedTiers.find(nivel => nivel.id !== editingTier?.id)}
-				nextLevel={sortedTiers.length + 1}
+				nextLevel={Math.max(0, ...sortedTiers.map(t => t.tierLevel)) + 1}
 			/>
 
 			{/* Delete Confirmation Dialog */}

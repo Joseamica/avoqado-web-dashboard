@@ -309,8 +309,6 @@
   "tiers": {
     "createDescription": "Set where it starts and what rate it pays.",
     "editDescription": "Changes apply to sales from now on.",
-    "active": "Active",
-    "activeDescription": "When off, this tier does not pay or count.",
     "sameForAll": "Type and period are the same for every level: changing them here changes them all.",
     "title": "Tiers",
     "subtitle": "Progressive rates based on performance",

@@ -4,11 +4,10 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Switch } from '@/components/ui/switch'
 import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import { useCreateCommissionTier, useUpdateCommissionTier } from '@/hooks/useCommissions'
-import type { CommissionTier, TierPeriod, TierType, ThresholdType } from '@/types/commission'
+import type { CommissionTier, CreateCommissionTierInput, TierPeriod, TierType, ThresholdType } from '@/types/commission'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Target } from 'lucide-react'
 import { useEffect } from 'react'
@@ -33,7 +32,6 @@ const createTierSchema = z.object({
   maxThresholdType: z.enum(['FIXED', 'STAFF_GOAL']),
   rate: z.number().min(0, 'Rate must be >= 0').max(100, 'Rate must be <= 100'),
   tierPeriod: z.enum(['DAILY', 'WEEKLY', 'BIWEEKLY', 'MONTHLY', 'QUARTERLY', 'YEARLY']),
-  active: z.boolean(),
 })
 
 type TierFormData = z.infer<typeof createTierSchema>
@@ -68,7 +66,6 @@ export default function CreateTierDialog({ open, onOpenChange, configId, tier, o
     maxThresholdType: (tier?.maxThresholdType as ThresholdType) || 'FIXED',
     rate: tier ? Number(enPorcentaje(tier.rate)) : 0,
     tierPeriod,
-    active: tier?.active ?? true,
   }
 
   const createTierMutation = useCreateCommissionTier(configId)
@@ -102,34 +99,44 @@ export default function CreateTierDialog({ open, onOpenChange, configId, tier, o
     }
   }
 
-  // El tipo y el periodo son de TODOS los niveles: sólo viajan si aquí se cambiaron (o si es el primero). Una pestaña vieja que apaga un
-  // nivel no debe regresarlos (hz:15ec4b14:D21).
+  // Al editar sólo viaja lo que se cambió aquí: lo demás pudo cambiarlo otra persona mientras tanto (hz:15ec4b14:D21).
   const { dirtyFields } = form.formState
   const primero = !tier && !otro
 
   const guardar = async (data: TierFormData, paso: Paso) => {
-    const payload = {
-      tierLevel: data.tierLevel,
-      name: data.tierName,
-      tierType: primero || dirtyFields.tierType ? data.tierType : undefined,
-      minThreshold: data.minThreshold,
-      maxThreshold: data.maxThreshold,
-      minThresholdType: data.minThresholdType,
-      maxThresholdType: data.maxThresholdType,
-      rate: Number((data.rate / 100).toFixed(4)), // Convert percentage to decimal
-      period: primero || dirtyFields.tierPeriod ? data.tierPeriod : undefined,
-      active: data.active,
-    }
+    const rate = Number((data.rate / 100).toFixed(4)) // Convert percentage to decimal
 
     if (isEditing && tier) {
+      const d = dirtyFields
       await updateTierMutation.mutateAsync({
         tierId: tier.id,
-        data: payload,
+        data: {
+          ...(d.tierName && { name: data.tierName }),
+          ...(d.tierType && { tierType: data.tierType }),
+          ...(d.tierPeriod && { period: data.tierPeriod }),
+          ...(d.minThreshold && { minThreshold: data.minThreshold }),
+          ...(d.maxThreshold && { maxThreshold: data.maxThreshold }),
+          ...(d.minThresholdType && { minThresholdType: data.minThresholdType }),
+          ...(d.maxThresholdType && { maxThresholdType: data.maxThresholdType }),
+          ...(d.rate && { rate }),
+        },
       })
       toast({
         title: t('success.tierUpdated'),
       })
     } else {
+      const payload: CreateCommissionTierInput = {
+        tierLevel: data.tierLevel,
+        name: data.tierName,
+        minThreshold: data.minThreshold,
+        maxThreshold: data.maxThreshold,
+        minThresholdType: data.minThresholdType,
+        maxThresholdType: data.maxThresholdType,
+        rate,
+        // El tipo y el periodo son de TODOS los niveles: sólo viajan si aquí se cambiaron, o si es el primero.
+        ...((primero || dirtyFields.tierType) && { tierType: data.tierType }),
+        ...((primero || dirtyFields.tierPeriod) && { period: data.tierPeriod }),
+      }
       await paso('nivel', clave => createTierMutation.mutateAsync({ ...payload, clave }))
       toast({
         title: t('success.tierCreated'),
@@ -165,6 +172,7 @@ export default function CreateTierDialog({ open, onOpenChange, configId, tier, o
                         type="number"
                         min={1}
                         {...field}
+                        disabled={isEditing}
                         value={field.value ?? ''}
                         onChange={e => {
                           const raw = e.target.value
@@ -260,7 +268,7 @@ export default function CreateTierDialog({ open, onOpenChange, configId, tier, o
                         type="button"
                         onClick={() => {
                           const current = form.getValues('minThresholdType')
-                          form.setValue('minThresholdType', current === 'STAFF_GOAL' ? 'FIXED' : 'STAFF_GOAL')
+                          form.setValue('minThresholdType', current === 'STAFF_GOAL' ? 'FIXED' : 'STAFF_GOAL', { shouldDirty: true })
                         }}
                         aria-label={
                           form.watch('minThresholdType') === 'STAFF_GOAL'
@@ -311,7 +319,7 @@ export default function CreateTierDialog({ open, onOpenChange, configId, tier, o
                         type="button"
                         onClick={() => {
                           const current = form.getValues('maxThresholdType')
-                          form.setValue('maxThresholdType', current === 'STAFF_GOAL' ? 'FIXED' : 'STAFF_GOAL')
+                          form.setValue('maxThresholdType', current === 'STAFF_GOAL' ? 'FIXED' : 'STAFF_GOAL', { shouldDirty: true })
                         }}
                         aria-label={
                           form.watch('maxThresholdType') === 'STAFF_GOAL'
@@ -370,23 +378,6 @@ export default function CreateTierDialog({ open, onOpenChange, configId, tier, o
                     </div>
                   </FormControl>
                   <FormMessage />
-                </FormItem>
-              )}
-            />
-
-            {/* Active Toggle */}
-            <FormField
-              control={form.control}
-              name="active"
-              render={({ field }) => (
-                <FormItem className="flex items-center justify-between rounded-lg border p-3">
-                  <div className="space-y-0.5">
-                    <FormLabel className="text-base">{t('tiers.active')}</FormLabel>
-                    <p className="text-sm text-muted-foreground">{t('tiers.activeDescription')}</p>
-                  </div>
-                  <FormControl>
-                    <Switch checked={field.value} onCheckedChange={field.onChange} />
-                  </FormControl>
                 </FormItem>
               )}
             />

@@ -44,7 +44,7 @@ import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useCreateCommissionOverride, useUpdateCommissionOverride } from '@/hooks/useCommissions'
 import { teamService } from '@/services/team.service'
 import { useToast } from '@/hooks/use-toast'
-import type { CommissionCalcType, CommissionOverride } from '@/types/commission'
+import type { CommissionCalcType, CommissionOverride, CreateCommissionOverrideInput } from '@/types/commission'
 import { enPorcentaje, ofreceTasaPorPersona } from '../tasaDelEsquema'
 import CampoPorcentaje from './CampoPorcentaje'
 import { diaEnLaSede, finDelDiaEnLaSede, inicioDelDiaEnLaSede, useZonaDeLaSede } from '../fechasDeVigencia'
@@ -174,26 +174,39 @@ export default function CreateOverrideDialog({
 		}
 	}
 
+	// Al editar sólo viaja lo que se cambió aquí: corregir una nota no regresa a quien otra persona acaba de excluir (hz:15ec4b14:D15).
+	const { dirtyFields } = form.formState
+
 	const guardar = async (data: OverrideFormData, paso: Paso) => {
-		const payload = {
-			staffId: data.staffId,
-			customRate: !soloExcluir && data.customRate !== null ? Number((data.customRate / 100).toFixed(4)) : null,
-			excludeFromCommissions: data.excludeFromCommissions,
-			notes: data.notes || undefined,
-			effectiveFrom: data.effectiveFrom ? inicioDelDiaEnLaSede(data.effectiveFrom, zona) : undefined,
-			effectiveTo: data.effectiveTo ? finDelDiaEnLaSede(data.effectiveTo, zona) : undefined,
-			active: data.active,
-		}
+		const customRate = !soloExcluir && data.customRate !== null ? Number((data.customRate / 100).toFixed(4)) : null
+		const effectiveFrom = data.effectiveFrom ? inicioDelDiaEnLaSede(data.effectiveFrom, zona) : undefined
+		const effectiveTo = data.effectiveTo ? finDelDiaEnLaSede(data.effectiveTo, zona) : null
 
 		if (isEditing && override) {
+			const d = dirtyFields
 			await updateOverrideMutation.mutateAsync({
 				overrideId: override.id,
-				data: payload,
+				data: {
+					...(d.customRate && { customRate }),
+					...(d.excludeFromCommissions && { excludeFromCommissions: data.excludeFromCommissions }),
+					...(d.notes && { notes: data.notes || null }),
+					...(d.effectiveFrom && { effectiveFrom }),
+					...(d.effectiveTo && { effectiveTo }),
+					...(d.active && { active: data.active }),
+				},
 			})
 			toast({
 				title: t('success.overrideUpdated'),
 			})
 		} else {
+			const payload: CreateCommissionOverrideInput = {
+				staffId: data.staffId,
+				customRate,
+				excludeFromCommissions: data.excludeFromCommissions,
+				notes: data.notes || undefined,
+				effectiveFrom,
+				effectiveTo,
+			}
 			await paso('excepcion', clave => createOverrideMutation.mutateAsync({ ...payload, clave }))
 			toast({
 				title: t('success.overrideCreated'),
@@ -205,6 +218,8 @@ export default function CreateOverrideDialog({
 
 	const isPending = createOverrideMutation.isPending || updateOverrideMutation.isPending || envio.enviando
 	const excludeFromCommissions = form.watch('excludeFromCommissions')
+	// La regla era de % y pasó a monto fijo: su excepción de % se puede editar (vigencia, notas) sin tener que excluir a la persona.
+	const conPorcentajeDeAntes = isEditing && !override?.excludeFromCommissions
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
@@ -345,7 +360,7 @@ export default function CreateOverrideDialog({
 									<FormItem>
 										<FormLabel>{t('overrides.effectiveFrom')}</FormLabel>
 										<FormControl>
-											<Input type="date" {...field} />
+											<Input type="date" required={isEditing} {...field} />
 										</FormControl>
 										<FormMessage />
 									</FormItem>
@@ -359,7 +374,7 @@ export default function CreateOverrideDialog({
 									<FormItem>
 										<FormLabel>{t('overrides.effectiveTo')}</FormLabel>
 										<FormControl>
-											<Input type="date" {...field} />
+											<Input type="date" min={form.watch('effectiveFrom')} {...field} />
 										</FormControl>
 										<FormMessage />
 									</FormItem>
@@ -420,7 +435,7 @@ export default function CreateOverrideDialog({
 							>
 								{t('actions.cancel')}
 							</Button>
-							<Button type="submit" disabled={isPending || (soloExcluir && !excludeFromCommissions)}>
+							<Button type="submit" disabled={isPending || (soloExcluir && !excludeFromCommissions && !conPorcentajeDeAntes)}>
 								{isPending
 									? tCommon('common.saving')
 									: isEditing

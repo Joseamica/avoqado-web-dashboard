@@ -374,20 +374,24 @@ describe('Niveles y tasa propia en un esquema de monto fijo (final-fijo-niveles)
     describe('excepción de la ficha del esquema (CreateOverrideDialog)', () => {
       const EXCEPCION = {
         id: 'o1', configId: 'c1', staffId: 's-ana', staff: { firstName: 'Ana', lastName: 'Ruiz' }, customRate: 0.05,
-        excludeFromCommissions: true, notes: null, effectiveFrom: null, effectiveTo: null, active: true,
+        excludeFromCommissions: true, notes: null, effectiveFrom: '2026-01-01T06:00:00.000Z', effectiveTo: null, active: true,
       } as unknown as CommissionOverride
 
-      it('🔴 en un fijo no ofrece tasa propia y guarda la exclusión sin tasa', async () => {
+      it('🔴 en un fijo no ofrece tasa propia ni la manda, y no deja quitar «Excluir» (no habría qué ponerle)', async () => {
         render(<CreateOverrideDialog open onOpenChange={() => {}} configId="c1" override={EXCEPCION} calcType="FIXED" />, {
           wrapper: envolver,
         })
         expect(screen.queryByText('overrides.customRate')).toBeNull()
+        const excluir = screen.getByRole('switch', { name: 'overrides.excludeFromCommissions' })
+        fireEvent.click(excluir)
+        expect(screen.getByRole('button', { name: 'actions.save' })).toBeDisabled()
+        fireEvent.click(excluir)
         fireEvent.click(screen.getByRole('button', { name: 'actions.save' }))
         await waitFor(() => expect(m.guardarExcepcion).toHaveBeenCalled())
-        expect(m.guardarExcepcion.mock.calls[0][0]).toMatchObject({ overrideId: 'o1', data: { customRate: null, excludeFromCommissions: true } })
+        expect(m.guardarExcepcion.mock.calls[0][0]).toEqual({ overrideId: 'o1', data: {} })
       })
 
-      it('🔴 en un fijo, una excepción que no excluye no se puede guardar y dice por qué', () => {
+      it('🔴 en un fijo, una excepción de % heredada se puede editar sin tener que excluir a la persona, y dice qué cuenta', () => {
         render(
           <CreateOverrideDialog
             open
@@ -400,7 +404,7 @@ describe('Niveles y tasa propia en un esquema de monto fijo (final-fijo-niveles)
         )
         expect(screen.queryByText('overrides.customRate')).toBeNull()
         expect(screen.getByText('overrides.onlyExcludeInFixed')).toBeInTheDocument()
-        expect(screen.getByRole('button', { name: 'actions.save' })).toBeDisabled()
+        expect(screen.getByRole('button', { name: 'actions.save' })).toBeEnabled()
       })
 
       it('🔴 en un fijo, una excepción NUEVA arranca excluida (lo único que cuenta) y se puede crear; con porcentaje no', () => {
@@ -440,9 +444,10 @@ describe('Niveles y tasa propia en un esquema de monto fijo (final-fijo-niveles)
           { wrapper: envolver },
         )
         expect(screen.getByText('overrides.customRate')).toBeInTheDocument()
+        fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '7' } })
         fireEvent.click(screen.getByRole('button', { name: 'actions.save' }))
         await waitFor(() => expect(m.guardarExcepcion).toHaveBeenCalled())
-        expect(m.guardarExcepcion.mock.calls[0][0]).toMatchObject({ data: { customRate: 0.05, excludeFromCommissions: false } })
+        expect(m.guardarExcepcion.mock.calls[0][0]).toEqual({ overrideId: 'o1', data: { customRate: 0.07 } })
       })
     })
   })
