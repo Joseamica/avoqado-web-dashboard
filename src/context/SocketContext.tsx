@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { io, Socket } from 'socket.io-client'
 import { useVenueDeLaRuta } from '@/hooks/useVenueDeLaRuta'
+import { sinNingunPanel } from '@/lib/sinPanel'
 import { useAuth } from './AuthContext'
 
 interface SocketContextType {
@@ -44,7 +45,7 @@ export const SocketProvider: React.FC<SocketProviderProps> = ({ children }) => {
   const pendiente = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const { isAuthenticated: conSesion, isLoading, activeVenue, user } = useAuth()
   // Quien no entra al panel de ninguna de sus sucursales no abre avisos en vivo: el SERVIDOR los rechazaría una y otra vez (hz:e255fb63:D1).
-  const isAuthenticated = conSesion && !(user?.sinPanel?.length && !user.venues.length)
+  const isAuthenticated = conSesion && !sinNingunPanel(user)
   // La que se VE, no la de la sesión: ésa puede ser otra (hz:nube0000:na9ffc0c). Fuera de una sucursal, la última que se vio.
   const { venueId: venueDeLaRuta } = useVenueDeLaRuta()
   const venueId = venueDeLaRuta ?? activeVenue?.id

@@ -19,8 +19,12 @@ export function separarSinPanel<T extends { user: User | null }>(estado: T): T {
 export function sucursalSinPanel(user: Pick<User, 'venues' | 'sinPanel'> | null | undefined, pathname: string): SessionVenue | null {
   if (!user?.sinPanel?.length) return null
   const slug = (matchPath('/venues/:slug/*', pathname) ?? matchPath('/wl/venues/:slug/*', pathname))?.params.slug
-  return user.sinPanel.find(v => v.slug === slug) ?? (user.venues.length === 0 ? user.sinPanel[0] : null)
+  return user.sinPanel.find(v => v.slug === slug) ?? (sinNingunPanel(user) ? user.sinPanel[0] : null)
 }
+
+/** Ninguna de sus sucursales le abre el panel. */
+export const sinNingunPanel = (user: Pick<User, 'venues' | 'sinPanel'> | null | undefined) =>
+  !!user?.sinPanel?.length && user.venues.length === 0
 
 // El 403 `PANEL_SIN_ACCESO` llega en cualquier petición: `api.ts` avisa y `AuthContext` vuelve a leer la sesión, que es la que decide.
 const oyentes = new Set<() => void>()

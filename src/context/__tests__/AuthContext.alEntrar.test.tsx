@@ -158,13 +158,15 @@ describe('A dónde llega al entrar', () => {
     }
   })
 
-  it('sin panel en ninguna sucursal: se queda en «/» y no la manda al alta ni a crear un negocio (hz:e255fb63:D1)', async () => {
+  it('sin panel en ninguna sucursal: llega a la suya (ahí `ProtectedRoute` se lo dice), no al alta ni a crear un negocio (hz:e255fb63:D1)', async () => {
     const respuesta = separarSinPanel(
       sesion({ role: 'CASHIER', onboardingCompleted: false, venues: [sucursal('caja', 'CASHIER', { panel: false })] }) as never,
     )
-    await llegaA(await conContrasena(respuesta), '/')
-    document.body.innerHTML = ''
-    await llegaA(pintar('/login'), '/')
+    await llegaA(await conContrasena(respuesta), '/venues/caja/home')
+    for (const ruta of ['/login', '/']) {
+      document.body.innerHTML = ''
+      await llegaA(pintar(ruta), '/venues/caja/home')
+    }
     document.body.innerHTML = ''
     await llegaA(pintar('/venues/caja/orders'), '/venues/caja/orders')
   })

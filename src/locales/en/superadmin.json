@@ -680,8 +680,8 @@
     "noPermissionSection": "You do not have permission to access this section.",
     "sinPanel": {
       "titulo": "Your account is active",
-      "caja": "At {{venue}} you use the register and the terminal with your PIN. The computer dashboard isn't turned on for you.",
-      "pide": "If you need it, ask your administrator to turn it on in Roles and permissions.",
+      "caja": "At {{venue}} you work from the business devices, such as the register or the terminal. The computer dashboard isn't turned on for you.",
+      "pide": "If you need it, or if you don't have your PIN yet, ask your administrator. The dashboard is turned on in Roles and permissions.",
       "irA": "Go to {{venue}}",
       "yaMeLoActivaron": "It's on now",
       "todaviaNo": "It isn't turned on for you yet.",

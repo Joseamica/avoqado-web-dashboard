@@ -374,10 +374,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       }
     }
 
-    // La pantalla «Tu cuenta está activa» (`ProtectedRoute`) se queda donde está: ni al alta ni a otra sucursal sin que lo pida.
-    if (sucursalSinPanel(user, location.pathname)) {
+    // «Tu cuenta está activa» la enseña `ProtectedRoute` en la dirección de la sucursal, y ahí se queda: ni al alta ni a otra sin que lo pida.
+    const cerrada = sucursalSinPanel(user, location.pathname)
+    if (cerrada) {
       if (activeVenue) setActiveVenue(null) // si no, los avisos en vivo seguirían tocando la puerta de la que se cerró
-      if (location.pathname === '/login') navigate('/', { replace: true })
+      if (location.pathname === '/login' || location.pathname === '/') navigate(`${getVenueBasePath(cerrada)}/home`, { replace: true })
       return
     }
 
@@ -601,8 +602,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         return true
       }
 
-      if (sucursalSinPanel(freshUser, '/')) {
-        navigate('/', { replace: true })
+      const cerrada = sucursalSinPanel(freshUser, '/')
+      if (cerrada) {
+        navigate(`${getVenueBasePath(cerrada)}/home`, { replace: true })
         setLoginError(null)
         return true
       }
