@@ -403,6 +403,29 @@ describe('MenuImportDialog — familias de punta a punta', () => {
       expect(document.getElementById('csv-upload')).toBeInTheDocument()
     })
 
+    it('🔴 si termina de leer justo cuando la ventana cerrada se vacía, no queda nada que importar (Codex r13)', async () => {
+      const { soltar, abrir } = await leyendoA()
+      abrir(false)
+      await act(async () => {
+        await new Promise(r => setTimeout(r, 320))
+        void soltar()
+      })
+      abrir(true)
+      expect(botonImportar()).toBeNull()
+      expect(document.getElementById('csv-upload')).toBeInTheDocument()
+    })
+
+    it('🔴 cerrada y abierta enseguida: no se queda «leyendo» para siempre', async () => {
+      const { soltar, abrir } = await leyendoA()
+      abrir(false)
+      await soltar()
+      abrir(true)
+      expect(screen.getByRole('button', { name: 'actions.next' })).toBeEnabled()
+      importar.parseRawCSV.mockResolvedValue({ data: [fila('3')], filas: [] })
+      await siguiente()
+      expect(await screen.findByText('validation.valid')).toBeInTheDocument()
+    })
+
     // Codex r12 #1: la columna cambiada justo al terminar de leer se veía en pantalla, pero se importaba la de antes.
     it('🔴 mientras lee, las columnas no se pueden cambiar', async () => {
       const { soltar } = await leyendoA()

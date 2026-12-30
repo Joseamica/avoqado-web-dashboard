@@ -208,10 +208,12 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
 
   // El archivo de ahora. Leer uno tarda: si entretanto tocó «Atrás», eligió otro o cerró, esa lectura ya no cuenta. Entraba la del archivo
   // anterior con el nombre del nuevo a la vista (hz:2cf27d4c:D2, Codex r11 #1). Las columnas no se comparan: mientras lee no se pueden cambiar.
+  // Cerrada no hay ninguno, desde ese momento y no hasta que se vacía (300 ms).
   const elegido = useRef(file)
   useEffect(() => {
-    elegido.current = file
-  }, [file])
+    elegido.current = open ? file : null
+  }, [open, file])
+  const terminoDeLeer = (leido: File) => (!elegido.current || elegido.current === leido) && setIsValidating(false)
 
   // Reset state when dialog closes
   useEffect(() => {
@@ -316,7 +318,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
       })
       setFile(null)
     } finally {
-      if (elegido.current === selectedFile) setIsValidating(false)
+      terminoDeLeer(selectedFile)
     }
   }, [t, toast, traducir])
 
@@ -359,7 +361,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
         variant: 'destructive',
       })
     } finally {
-      if (elegido.current === file) setIsValidating(false)
+      terminoDeLeer(file)
     }
   }, [file, columnMapping, toast, t, traducir])
 
