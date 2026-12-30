@@ -25,6 +25,7 @@
       "merchantAccounts": "Cuentas merchant",
       "tenderTypes": "Formas de pago",
       "serviceCharges": "Cobros por servicio",
+      "workOrders": "Encargos",
       "receiptLayout": "Diseño del ticket",
       "serviceCourses": "Tiempos de servicio",
       "giftCards": "Tarjetas de regalo"

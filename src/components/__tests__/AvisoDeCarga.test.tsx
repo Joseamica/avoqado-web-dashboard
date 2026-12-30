@@ -56,6 +56,22 @@ describe('AvisoDeCarga', () => {
     fireEvent.click(screen.getByRole('button', { name: 'loadFailure.backToFirstPage' }))
     expect(volver).toHaveBeenCalledTimes(1)
   })
+
+  it('`textoConDatos` sólo cambia lo que dice de una lista que se ve vieja: ni sin datos, ni sin permiso, ni si ya no existe', () => {
+    const decir = (props: { hayDatos: boolean; status?: number; textoConDatos?: string }) => {
+      const { hayDatos, status = 500, textoConDatos = 'Es de antes' } = props
+      const query = consulta({ error: { response: { status } } })
+      const { container, unmount } = render(<AvisoDeCarga query={query} hayDatos={hayDatos} deUnRegistro textoConDatos={textoConDatos} />)
+      const dicho = container.querySelector('p')!.textContent
+      unmount()
+      return dicho
+    }
+    expect(decir({ hayDatos: true })).toBe('Es de antes')
+    expect(decir({ hayDatos: true, textoConDatos: '' })).toBe('loadFailure.partial')
+    expect(decir({ hayDatos: false })).toBe('loadFailure.empty')
+    expect(decir({ hayDatos: true, status: 403 })).toBe('loadFailure.forbidden')
+    expect(decir({ hayDatos: true, status: 404 })).toBe('loadFailure.notFound')
+  })
 })
 
 // hz:fefe1a4f:D4: tras guardar, lo de atrás queda a la vista con sus botones apagados hasta que se relee: si tarda, se dice por qué.

@@ -25,6 +25,7 @@
       "merchantAccounts": "Merchant accounts",
       "tenderTypes": "Payment types",
       "serviceCharges": "Service charges",
+      "workOrders": "Custom orders",
       "receiptLayout": "Receipt design",
       "serviceCourses": "Service courses",
       "giftCards": "Gift cards"
