@@ -403,7 +403,7 @@ export default function EditModifier({
                   name="durationMin"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>{t('modifiers.editModifier.fields.durationMin', 'Duración adicional (min)')}</FormLabel>
+                      <FormLabel>{t('modifiers.editModifier.fields.durationMin')}</FormLabel>
                       <FormControl>
                         <div>
                           <Input
@@ -425,12 +425,7 @@ export default function EditModifier({
                           />
                         </div>
                       </FormControl>
-                      <FormDescription>
-                        {t(
-                          'modifiers.editModifier.fields.durationMinDescription',
-                          'Si lo escogen, extiende el slot del booking por estos minutos.',
-                        )}
-                      </FormDescription>
+                      <FormDescription>{t('modifiers.editModifier.fields.durationMinDescription')}</FormDescription>
                       <FormMessage />
                     </FormItem>
                   )}

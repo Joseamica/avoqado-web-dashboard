@@ -300,6 +300,8 @@
       "namePlaceholder": "Ej: Grande, Extra...",
       "nameDescription": "Nombre que identifica este modificador",
       "extraPrice": "Precio extra",
+      "durationMin": "Duración adicional (min)",
+      "durationMinDescription": "Si la eligen, la cita dura estos minutos más. Déjalo vacío si no cambia la duración.",
       "extraPriceDescription": "Costo adicional por este modificador (0 si no tiene costo extra)",
       "sku": "SKU",
       "skuPlaceholder": "P000672",
@@ -404,6 +406,8 @@
         "skuPlaceholder": "P000672",
         "skuHelp": "Código de este extra en tu otro sistema de caja. Opcional. Sale impreso en el vale de caja externa.",
         "active": "Activo",
+        "durationMin": "Duración adicional (min)",
+        "durationMinDescription": "Si la eligen, la cita dura estos minutos más.",
         "activeDesc": "Cuando está activo, este modificador estará disponible para selección"
       },
       "validation": {
@@ -872,6 +876,7 @@
     "discard": {
       "title": "¿Descartar cambios?",
       "description": "Lo que capturaste se va a perder.",
+      "createDoubtDescription": "No supimos si se creó. Antes de capturarlo otra vez, búscalo en tu lista de servicios.",
       "doubtDescription": "No supimos si se guardó lo que cambiaste. Vuelve a abrirlo para ver cómo quedó.",
       "editDescription": "Lo que cambiaste no se ha guardado. Se queda como estaba.",
       "confirm": "Descartar",

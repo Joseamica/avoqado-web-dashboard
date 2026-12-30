@@ -300,6 +300,8 @@
       "namePlaceholder": "E.g.: Large, Extra...",
       "nameDescription": "Name that identifies this modifier",
       "extraPrice": "Extra price",
+      "durationMin": "Extra time (min)",
+      "durationMinDescription": "If they choose it, the appointment lasts this many more minutes. Leave it empty if it does not change the duration.",
       "extraPriceDescription": "Additional cost for this modifier (0 if no extra cost)",
       "sku": "SKU",
       "skuPlaceholder": "P000672",
@@ -415,6 +417,8 @@
         "skuPlaceholder": "P000672",
         "skuHelp": "This extra's code in your other cashier system. Optional. It is printed on the external-cashier ticket.",
         "active": "Active",
+        "durationMin": "Extra time (min)",
+        "durationMinDescription": "If they choose it, the appointment lasts this many more minutes.",
         "activeDesc": "When active, this modifier will be available for selection"
       },
       "validation": {
@@ -877,6 +881,7 @@
     "discard": {
       "title": "Discard changes?",
       "description": "What you entered will be lost.",
+      "createDoubtDescription": "We could not confirm whether it was created. Before entering it again, look for it in your list of services.",
       "doubtDescription": "We could not confirm whether your changes were saved. Open it again to see how it ended up.",
       "editDescription": "Your changes have not been saved. It will stay as it was.",
       "confirm": "Discard",
