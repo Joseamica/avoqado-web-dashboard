@@ -438,7 +438,8 @@
       "noRecipe": "This product doesn't have a recipe yet",
       "noRecipeShort": "No recipe",
       "productsWithoutRecipes": "{{count}} products without recipes",
-      "ingredientAddUnknown": "Check the ingredient list before adding it again.",
+      "ingredientAddUnknown": "Check the ingredient list before adding the ingredient again.",
+      "saveUnknownShown": "This is how it looks now: check it before repeating the change.",
       "ingredientAddFailed": "Could not add the ingredient",
       "selectIngredientFirst": "Select an ingredient first",
       "ingredientAddFailedFallback": "Check your connection and try again."
@@ -756,7 +757,7 @@
       "description": "What you typed is still here. Tap “Save” again when the connection is back."
     },
     "saveUnknown": {
-      "title": "We don’t know if “{{name}}” was saved",
+      "title": "We don’t know if the change to “{{name}}” was saved",
       "description": "Open it again and check how it looks before repeating the change."
     },
     "title": "Product Wizard",

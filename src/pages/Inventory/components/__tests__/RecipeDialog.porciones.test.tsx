@@ -14,11 +14,12 @@ const m = vi.hoisted(() => ({
   get: vi.fn(),
   patch: vi.fn(),
   put: vi.fn(),
+  borrar: vi.fn(),
   toast: vi.fn(),
   t: (k: string, o?: string | { defaultValue?: string }) => (typeof o === 'string' ? o : (o?.defaultValue ?? k)),
   venue: { venueId: 'v1', venueSlug: 'mi-negocio', fullBasePath: '/venues/mi-negocio', venue: { id: 'v1', name: 'Mi negocio' } },
 }))
-vi.mock('@/api', () => ({ default: { get: m.get, patch: m.patch, put: m.put, post: vi.fn(), delete: vi.fn() } }))
+vi.mock('@/api', () => ({ default: { get: m.get, patch: m.patch, put: m.put, post: vi.fn(), delete: m.borrar } }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => m.venue }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: m.toast }) }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: m.t, i18n: { language: 'es' } }), Trans: () => null }))
@@ -185,30 +186,130 @@ it.each(['prepTime', 'cookTime'])('🔴 %s vaciado y guardado no vuelve a viajar
   expect(m.put.mock.calls[1][1]).toEqual({ notes: 'Nueva' })
 })
 
-// Codex dirección r2 #2: si entró y se perdió la respuesta, seguir en la ventana volvía a mandar las porciones encima de las de otra persona.
+// Codex dirección r2 #2: si entró y se perdió la respuesta, seguir con lo escrito volvía a mandar las porciones encima de las de otra persona. Se queda
+// abierta (un envío r5): vuelve a leer y enseña lo que quedó.
 it.each([
   ['se perdió la respuesta', new Error('Network Error'), true],
   ['contestó un intermediario', { response: { status: 504, data: { message: 'Gateway Timeout' } } }, true],
   ['el SERVIDOR falló', { response: { status: 500, data: { message: 'No se guardó' }, headers: { 'x-envio-unico': '1' } } }, false],
   ['el SERVIDOR dijo que no', { response: { status: 400, data: { message: 'No se guardó' } } }, false],
-])('🔴 guardar la receta y %s: se cierra sólo si no se sabe', async (_caso, error, seCierra) => {
+])('🔴 guardar la receta y %s: si no se sabe, enseña lo que quedó; si no se guardó, conserva lo escrito', async (_caso, error, noSeSabe) => {
   const onOpenChange = vi.fn()
   m.toast.mockClear()
   m.put.mockReset().mockRejectedValue(error)
   montar(<RecipeDialog open onOpenChange={onOpenChange} mode="edit" product={producto} />)
   await waitFor(() => expect(porciones().value).toBe('24'))
   fireEvent.change(porciones(), { target: { value: '12' } })
+  let contestar!: (r: unknown) => void
+  m.get.mockReturnValue(new Promise(r => (contestar = r)))
   fireEvent.submit(porciones().closest('form')!)
   await waitFor(() => expect(m.toast).toHaveBeenCalledTimes(1))
-  if (seCierra) {
-    expect(m.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'wizard.saveUnknown.title', variant: 'destructive' }))
-    expect(onOpenChange).toHaveBeenCalledWith(false)
+  if (noSeSabe) {
+    expect(m.toast).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'wizard.saveUnknown.title', description: 'recipes.messages.saveUnknownShown', variant: 'destructive' }),
+    )
+    await waitFor(() => expect(porciones()).toBeNull()) // ni lo escrito ni lo de antes: todavía no se sabe
+    contestar({ data: { data: { ...receta(250), portionYield: 6 } } })
+    await waitFor(() => expect(porciones()?.value).toBe('6'))
+    fireEvent.change(document.getElementById('notes')!, { target: { value: 'Nueva' } })
+    m.put.mockResolvedValue({ data: {} })
+    fireEvent.submit(porciones().closest('form')!)
+    await waitFor(() => expect(m.put).toHaveBeenCalledTimes(2))
+    expect(m.put.mock.calls[1][1]).toEqual({ notes: 'Nueva' })
   } else {
     expect(m.toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'No se guardó', variant: 'destructive' }))
-    expect(onOpenChange).not.toHaveBeenCalled()
     await waitFor(() => expect(porciones()).toBeEnabled())
     expect(porciones().value).toBe('12')
   }
+  expect(onOpenChange).not.toHaveBeenCalled()
+})
+
+// Codex un envío r5 #2: se cerraba, se perdían la nota y las porciones que nunca se mandaron, y al reabrir seguían los 200 g que no quedaron.
+it('🔴 si no se sabe si quedó un ingrediente, enseña el guardado y conserva lo que todavía no se mandaba', async () => {
+  const onOpenChange = vi.fn()
+  m.toast.mockClear()
+  m.patch.mockReset().mockRejectedValue(new Error('Network Error'))
+  montar(<RecipeDialog open onOpenChange={onOpenChange} mode="edit" product={producto} />)
+  await waitFor(() => expect(porciones()?.value).toBe('24'))
+  fireEvent.change(porciones(), { target: { value: '12' } })
+  fireEvent.change(document.getElementById('notes')!, { target: { value: 'Borrador' } })
+  fireEvent.click(screen.getByTitle('Editar'))
+  fireEvent.change(screen.getByDisplayValue('250'), { target: { value: '300' } })
+  fireEvent.click(screen.getByTitle('Guardar'))
+  await waitFor(() => expect(m.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'wizard.saveUnknown.title' })))
+  await waitFor(() => expect(screen.getByText(/250\.00/)).toBeInTheDocument())
+  expect(screen.queryByDisplayValue('300')).toBeNull()
+  expect(porciones().value).toBe('12')
+  expect(document.getElementById('notes')).toHaveValue('Borrador')
+  expect(onOpenChange).not.toHaveBeenCalled()
+})
+
+it('🔴 una cantidad que se empezó a corregir no sigue ahí al cerrar y volver a abrir', async () => {
+  const ventana = (open: boolean) => <RecipeDialog open={open} onOpenChange={() => undefined} mode="edit" product={producto} />
+  const { rerender } = montar(ventana(true))
+  await waitFor(() => expect(porciones()?.value).toBe('24'))
+  fireEvent.click(screen.getByTitle('Editar'))
+  fireEvent.change(screen.getByDisplayValue('250'), { target: { value: '300' } })
+  rerender(ventana(false))
+  rerender(ventana(true))
+  await waitFor(() => expect(screen.getByText(/250\.00/)).toBeInTheDocument())
+  expect(screen.queryByDisplayValue('300')).toBeNull()
+})
+
+// Codex un envío r5 #3 y #7: guardar o quitar un ingrediente dejaba cerrar la ventana y abrir otra receta, y con Enter salían dos cantidades a la vez.
+it.each(['guardar', 'quitar'])('🔴 al %s un ingrediente, la ventana no se cierra ni se toca hasta que contesta', async accion => {
+  const onOpenChange = vi.fn()
+  m.patch.mockReset().mockReturnValue(new Promise(() => undefined))
+  m.borrar.mockReset().mockReturnValue(new Promise(() => undefined))
+  montar(<RecipeDialog open onOpenChange={onOpenChange} mode="edit" product={producto} />)
+  await waitFor(() => expect(porciones()?.value).toBe('24'))
+  if (accion === 'guardar') {
+    fireEvent.click(screen.getByTitle('Editar'))
+    fireEvent.change(screen.getByDisplayValue('250'), { target: { value: '300' } })
+    fireEvent.keyDown(screen.getByDisplayValue('300'), { key: 'Enter' })
+    await waitFor(() => expect(screen.getByDisplayValue('300')).toBeDisabled())
+  } else {
+    fireEvent.click(screen.getByTitle('Eliminar'))
+    await waitFor(() => expect(m.borrar).toHaveBeenCalledTimes(1))
+  }
+  await waitFor(() => expect(porciones()).toBeDisabled())
+  for (const nombre of ['Cancelar', 'save', 'recipes.delete', 'recipes.addIngredient'])
+    for (const boton of screen.getAllByRole('button', { name: nombre })) expect(boton).toBeDisabled()
+  fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+  expect(onOpenChange).not.toHaveBeenCalled()
+})
+
+// Codex un envío r5 #1 (regresión): el SERVIDOR contesta `null` cuando ya no hay receta, y la pantalla tronaba después de «Receta eliminada».
+it('🔴 eliminar la receta no truena cuando la relectura dice que ya no hay', async () => {
+  const onOpenChange = vi.fn()
+  m.borrar.mockReset().mockResolvedValue({ data: {} })
+  montar(<RecipeDialog open onOpenChange={onOpenChange} mode="edit" product={producto} />)
+  await waitFor(() => expect(porciones()?.value).toBe('24'))
+  m.get.mockResolvedValue({ data: { data: null } })
+  fireEvent.click(screen.getByRole('button', { name: 'recipes.delete' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'delete' }))
+  await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+  expect(await screen.findByText('recipes.messages.noRecipe')).toBeInTheDocument()
+})
+
+// Codex un envío r5 #5: una lectura que salió antes de guardar llegaba después y quitaba la marca de vieja; la ventana del producto enseñaba lo de antes.
+it('🔴 una lectura de la receta que salió antes de guardar no se queda como la buena', async () => {
+  m.put.mockReset().mockResolvedValue({ data: {} })
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  let llegar!: (r: unknown) => void
+  void qc.fetchQuery({ queryKey: ['product-recipe', 'v1', 'p1'], queryFn: () => new Promise(r => (llegar = r)) }).catch(() => undefined)
+  render(
+    <QueryClientProvider client={qc}>
+      <RecipeDialog open onOpenChange={() => undefined} mode="edit" product={producto} />
+    </QueryClientProvider>,
+  )
+  await waitFor(() => expect(porciones()?.value).toBe('24'))
+  fireEvent.change(porciones(), { target: { value: '12' } })
+  fireEvent.submit(porciones().closest('form')!)
+  await waitFor(() => expect(m.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'recipes.messages.updated' })))
+  llegar({ ...receta(250) })
+  await new Promise(r => setTimeout(r, 20))
+  expect(qc.getQueryData(['product-recipe', 'v1', 'p1'])).toBeUndefined()
 })
 
 // Codex un envío r4 #3 (regresión): sin internet desde antes no salió nada, y la ventana se cerraba con lo escrito.

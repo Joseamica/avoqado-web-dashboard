@@ -70,6 +70,22 @@ it.each([
   expect(qc.getQueryState(['recipe', 'v1', 'p1'])?.isInvalidated).toBe(seCierra)
 })
 
+// Codex un envío r5 #4: mientras guardaba se podía quitar la leche y elegir azúcar, y el aviso hablaba de la azúcar, que nunca salió.
+it('🔴 mientras se agrega un ingrediente no se puede cambiar por otro', async () => {
+  m.addLine.mockReturnValue(new Promise(() => undefined))
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <AddIngredientDialog open onOpenChange={() => undefined} product={{ id: 'p1', name: 'Latte' }} mode="edit" />
+    </QueryClientProvider>,
+  )
+  await userEvent.click(await screen.findByText('Leche'))
+  const cantidad = await screen.findByLabelText(/recipes.ingredients.quantity/)
+  await userEvent.type(cantidad, '2')
+  await userEvent.click(screen.getByRole('button', { name: 'save' }))
+  await waitFor(() => expect(cantidad).toBeDisabled())
+  expect(screen.getByRole('button', { name: 'selection.clear' })).toBeDisabled()
+})
+
 it('🔴 agregar un ingrediente sin internet no manda nada: lo dice y sigue abierta', async () => {
   const onOpenChange = vi.fn()
   render(

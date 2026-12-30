@@ -18,7 +18,7 @@ import { Currency } from '@/utils/currency'
 import { AddIngredientDialog } from './AddIngredientDialog'
 import { InsigniaVariable } from './InsigniaVariable'
 import { useAvisosDeGuardado } from './useAvisosDeGuardado'
-import { useConVieja } from '@/lib/lecturaVieja'
+import { marcarViejas, useConVieja } from '@/lib/lecturaVieja'
 import { leerConPlazoTotal } from '@/lib/reintentoSinPermiso'
 import { recipeCostBreakdown, recipeLineBatchCost } from '../recipeCost'
 
@@ -104,7 +104,7 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
   const [cargada, setCargada] = useState<string | null>(null)
   // Crear no lee nada. Al editar, sin la lectura no hay qué enseñar ni con qué comparar lo que se cambió; al abrir tampoco sirve la copia de antes de un
   // guardado: dejarla «como se ve» no viajaría (hz:2cf27d4c:D3).
-  const lecturaLista = mode !== 'edit' || (recipe !== undefined && (cargada === recipe.id || !recipeQuery.vieja))
+  const lecturaLista = mode !== 'edit' || (!!recipe && (cargada === recipe.id || !recipeQuery.vieja))
 
   // Fetch raw materials to show names in create mode (use same cache as AddIngredientDialog)
   const { data: rawMaterialsData } = useQuery({
@@ -120,7 +120,10 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
   // el dueño escribió y aún no guarda (p. ej. «Porciones» de 24 a 12): sólo al abrir se carga todo desde la receta
   // (hz:ddfcd1d0:D15).
   useEffect(() => {
-    if (!open) setCargada(null)
+    if (!open) {
+      setCargada(null)
+      setEditingLineId(null)
+    }
     if (open && mode === 'edit' && recipe && lecturaLista) {
       reset(
         {
@@ -143,19 +146,25 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
     }
   }, [open, mode, recipe, lecturaLista, cargada, reset])
 
-  const releer = () => {
-    for (const lectura of [['products-with-recipes'], ['recipe', venueId, product?.id], ['product-recipe', venueId, product?.id], ['rawMaterials', venueId]])
-      queryClient.invalidateQueries({ queryKey: lectura })
-  }
+  const releer = () =>
+    marcarViejas(
+      queryClient,
+      { queryKey: ['products-with-recipes'] },
+      { queryKey: ['recipe', venueId, product?.id] },
+      { queryKey: ['product-recipe', venueId, product?.id] },
+      { queryKey: ['rawMaterials', venueId] },
+    )
 
   const listo = (title: string) => {
     releer()
     toast({ title, variant: 'default' })
   }
 
-  const fallo = (error: any) => {
+  /** `alNoSaber`: si no se sabe si entró, la ventana se queda, vuelve a leer y enseña lo que quedó. Sin él (crear, eliminar) se cierra. */
+  const fallo = (error: any, alNoSaber?: () => void) => {
     releer()
-    if (avisos.noSeSabe(error, product?.name)) return onOpenChange(false)
+    if (avisos.noSeSabe(error, product?.name, alNoSaber && t('recipes.messages.saveUnknownShown')))
+      return alNoSaber ? alNoSaber() : onOpenChange(false)
     toast({ title: tCommon('error'), description: error.response.data.message, variant: 'destructive' })
     // Otra persona ya la creó: se cierra para que se vea.
     if (error.response.data.message.toLowerCase().includes('already exists')) onOpenChange(false)
@@ -169,7 +178,7 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
       reset()
       setTempIngredients([])
     },
-    onError: fallo,
+    onError: error => fallo(error),
   })
 
   const updateMutation = useMutation({
@@ -180,7 +189,8 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
       reset(getValues(), { keepValues: true })
       listo(t('recipes.messages.updated'))
     },
-    onError: fallo,
+    // Se llena otra vez con lo que diga la lectura nueva: lo escrito ya se mandó.
+    onError: error => fallo(error, () => setCargada(null)),
   })
 
   const deleteMutation = useMutation({
@@ -190,7 +200,7 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
       onOpenChange(false)
       reset()
     },
-    onError: fallo,
+    onError: error => fallo(error),
   })
 
   const updateLineMutation = useMutation({
@@ -201,7 +211,8 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
       setEditQuantity('')
       listo(t('recipes.messages.ingredientUpdated', { defaultValue: 'Ingrediente actualizado' }))
     },
-    onError: fallo,
+    // El renglón vuelve a enseñar lo guardado; las porciones y las notas sin mandar se quedan.
+    onError: error => fallo(error, () => setEditingLineId(null)),
   })
   const guardarCantidad = (recipeLineId: string) => {
     const quantity = parseFloat(editQuantity)
@@ -211,7 +222,7 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
   const removeIngredientMutation = useMutation({
     mutationFn: (recipeLineId: string) => recipesApi.removeLine(venueId, product!.id, recipeLineId),
     onSuccess: () => listo(t('recipes.messages.ingredientRemoved')),
-    onError: fallo,
+    onError: error => fallo(error, () => undefined),
   })
 
   const onSubmit = (data: Omit<CreateRecipeDto, 'lines'>) => {
@@ -249,6 +260,7 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
   if (!product) return null
 
   const isLoading = createMutation.isPending || updateMutation.isPending || deleteMutation.isPending
+  const guardando = isLoading || updateLineMutation.isPending || removeIngredientMutation.isPending
   const ingredients = recipe?.lines || []
   // `recipe.totalCost` ya es el costo de UNA porción (con las porciones guardadas) y se enseña tal cual, el mismo
   // centavo que en el detalle y la lista. La tanda es esa porción × las porciones guardadas. Sólo si el dueño cambia las porciones
@@ -264,7 +276,7 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
-          <NoCerrarMientras guarda={isLoading} />
+          <NoCerrarMientras guarda={guardando} />
           <DialogHeader>
             <DialogTitle>
               {mode === 'create' ? t('recipes.add') : t('recipes.edit')} - {product.name}
@@ -277,318 +289,320 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
             <div className="flex items-center justify-center py-8">
               <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
             </div>
-          ) : !lecturaLista ? null : (
-            <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
-              {/* Recipe Metadata */}
-              <div className="grid grid-cols-3 gap-4">
-                <div className="space-y-2">
-                  <div className="flex items-center gap-2">
-                    <Label htmlFor="portionYield">{t('recipes.fields.portionYield')} *</Label>
-                    <TooltipProvider delayDuration={200}>
-                      <TapTooltip>
-                        <TooltipTrigger asChild>
-                          <Info className="h-4 w-4 text-muted-foreground cursor-help" />
-                        </TooltipTrigger>
-                        <TooltipContent className="max-w-sm bg-popover text-popover-foreground border border-border" side="right">
-                          <div className="space-y-2 text-sm">
-                            <p className="font-semibold">{t('recipes.portionYieldHelp.title')}</p>
-                            <p>{t('recipes.portionYieldHelp.description')}</p>
-                            <div className="space-y-1 text-xs">
-                              <p className="font-medium">{t('recipes.portionYieldHelp.examples')}</p>
-                              <ul className="list-disc list-inside space-y-0.5 text-muted-foreground">
-                                <li>{t('recipes.portionYieldHelp.example1')}</li>
-                                <li>{t('recipes.portionYieldHelp.example2')}</li>
-                                <li>{t('recipes.portionYieldHelp.example3')}</li>
-                              </ul>
+          ) : !lecturaLista ? (
+            recipe === null && <p className="py-8 text-center text-sm text-muted-foreground">{t('recipes.messages.noRecipe')}</p>
+          ) : (
+            <form onSubmit={handleSubmit(onSubmit)}>
+              {/* Mientras guarda nada se toca: ni lo escrito, ni otro renglón, ni «Cancelar». */}
+              <fieldset disabled={guardando} className="contents space-y-6">
+                {/* Recipe Metadata */}
+                <div className="grid grid-cols-3 gap-4">
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-2">
+                      <Label htmlFor="portionYield">{t('recipes.fields.portionYield')} *</Label>
+                      <TooltipProvider delayDuration={200}>
+                        <TapTooltip>
+                          <TooltipTrigger asChild>
+                            <Info className="h-4 w-4 text-muted-foreground cursor-help" />
+                          </TooltipTrigger>
+                          <TooltipContent className="max-w-sm bg-popover text-popover-foreground border border-border" side="right">
+                            <div className="space-y-2 text-sm">
+                              <p className="font-semibold">{t('recipes.portionYieldHelp.title')}</p>
+                              <p>{t('recipes.portionYieldHelp.description')}</p>
+                              <div className="space-y-1 text-xs">
+                                <p className="font-medium">{t('recipes.portionYieldHelp.examples')}</p>
+                                <ul className="list-disc list-inside space-y-0.5 text-muted-foreground">
+                                  <li>{t('recipes.portionYieldHelp.example1')}</li>
+                                  <li>{t('recipes.portionYieldHelp.example2')}</li>
+                                  <li>{t('recipes.portionYieldHelp.example3')}</li>
+                                </ul>
+                              </div>
                             </div>
-                          </div>
-                        </TooltipContent>
-                      </TapTooltip>
-                    </TooltipProvider>
+                          </TooltipContent>
+                        </TapTooltip>
+                      </TooltipProvider>
+                    </div>
+                    <Input
+                      id="portionYield"
+                      type="number"
+                      step="1"
+                      min="1"
+                      {...register('portionYield', { required: true, valueAsNumber: true, min: 1 })}
+                    />
+                    {errors.portionYield && <p className="text-xs text-destructive">{t('validation.requiredMinValue', { value: '1' })}</p>}
                   </div>
-                  <Input
-                    id="portionYield"
-                    type="number"
-                    step="1"
-                    min="1"
-                    disabled={isLoading}
-                    {...register('portionYield', { required: true, valueAsNumber: true, min: 1 })}
-                  />
-                  {errors.portionYield && <p className="text-xs text-destructive">{t('validation.requiredMinValue', { value: '1' })}</p>}
-                </div>
 
-                <div className="space-y-2">
-                  <Label htmlFor="prepTime">{t('recipes.fields.prepTime')}</Label>
-                  <Input id="prepTime" type="number" step="1" disabled={isLoading} {...register('prepTime', { setValueAs: minutosOVacio })} />
-                </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="prepTime">{t('recipes.fields.prepTime')}</Label>
+                    <Input id="prepTime" type="number" step="1" {...register('prepTime', { setValueAs: minutosOVacio })} />
+                  </div>
 
-                <div className="space-y-2">
-                  <Label htmlFor="cookTime">{t('recipes.fields.cookTime')}</Label>
-                  <Input id="cookTime" type="number" step="1" disabled={isLoading} {...register('cookTime', { setValueAs: minutosOVacio })} />
-                </div>
-              </div>
-
-              {/* Cost Summary */}
-              {mode === 'edit' && recipe && (
-                <div className="p-4 rounded-lg bg-muted border border-border">
-                  <div className="grid grid-cols-3 gap-4">
-                    <div>
-                      <p className="text-xs text-muted-foreground">{t('recipes.fields.totalCost')}</p>
-                      <p className="text-lg font-bold text-foreground">{Currency(totalCost)}</p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-muted-foreground">{t('recipes.fields.costPerServing')}</p>
-                      <p className="text-lg font-bold text-foreground">{Currency(costPerServing)}</p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-muted-foreground">{t('pricing.fields.foodCostPercentage')}</p>
-                      <p className="text-lg font-bold text-foreground">
-                        {/* Sin precio de venta no hay porcentaje («Infinity%»). */}
-                        {Number.isFinite(salePrice) && salePrice > 0 ? `${((costPerServing / salePrice) * 100).toFixed(1)}%` : '—'}
-                      </p>
-                    </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="cookTime">{t('recipes.fields.cookTime')}</Label>
+                    <Input id="cookTime" type="number" step="1" {...register('cookTime', { setValueAs: minutosOVacio })} />
                   </div>
                 </div>
-              )}
 
-              {/* Ingredients List */}
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <Label>{t('recipes.ingredients.title')}</Label>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="border border-border"
-                    disabled={isLoading}
-                    onClick={() => setAddIngredientOpen(true)}
-                  >
-                    <Plus className="h-4 w-4 mr-1" />
-                    {t('recipes.addIngredient')}
-                  </Button>
-                </div>
-
-                {(mode === 'create' && tempIngredients.length === 0) || (mode === 'edit' && ingredients.length === 0) ? (
-                  <Alert>
-                    <AlertDescription>
-                      {t('recipes.messages.noRecipe')} - {t('recipes.addIngredient').toLowerCase()}
-                    </AlertDescription>
-                  </Alert>
-                ) : (
-                  <div className="max-h-[330px] overflow-y-auto rounded-md border border-border">
-                    <div className="space-y-2 p-3">
-                      {mode === 'create'
-                        ? tempIngredients.map((line, index) => {
-                            // Find the raw material name from the fetched data
-                            const rawMaterial = rawMaterialsData?.find(rm => rm.id === line.rawMaterialId)
-                            const ingredientName = rawMaterial?.name || line.rawMaterialId
-                            const costPerUnit = rawMaterial ? Number(rawMaterial.costPerUnit) : 0
-                            const lineCost = costoDelRenglon(line, rawMaterial)
-
-                            return (
-                              <div
-                                key={index}
-                                className="flex items-center gap-3 p-3 rounded-lg border border-border bg-card hover:bg-accent/50 transition-colors"
-                              >
-                                <div className="flex items-center justify-center w-10 h-10 rounded-lg bg-primary/10 border border-border">
-                                  {line.isVariable ? (
-                                    <RefreshCw className="h-5 w-5 text-amber-500" />
-                                  ) : (
-                                    <Package className="h-5 w-5 text-primary" />
-                                  )}
-                                </div>
-
-                                <div className="flex-1">
-                                  <div className="flex items-center gap-2">
-                                    <p className="text-sm font-medium text-foreground">
-                                      {ingredientName}
-                                      {line.isOptional && (
-                                        <span className="ml-2 text-xs text-muted-foreground">({t('recipes.ingredients.optional')})</span>
-                                      )}
-                                    </p>
-                                    {line.isVariable && <InsigniaVariable grupo={line.linkedModifierGroupName} />}
-                                  </div>
-                                  <p className="text-xs text-muted-foreground">
-                                    {Number(line.quantity).toFixed(2)} {line.unit}
-                                    {rawMaterial && (
-                                      <>
-                                        {' '}
-                                        × {Currency(costPerUnit)} = {Currency(lineCost)}
-                                      </>
-                                    )}
-                                  </p>
-                                </div>
-
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => setTempIngredients(prev => prev.filter((_, i) => i !== index))}
-                                >
-                                  <Trash2 className="h-4 w-4 text-destructive" />
-                                </Button>
-                              </div>
-                            )
-                          })
-                        : ingredients.map(line => {
-                            // `costPerServing` es un campo DERIVADO: llega null si a la receta
-                            // nunca se le recalculo el costo (pasa en los venues del demo), y
-                            // entonces cada ingrediente se pintaba en $0.00 aunque el costo total
-                            // de la receta fuera correcto — el dueno concluia que sus insumos no
-                            // cuestan nada. Cuando falta, se calcula igual que en modo `create`,
-                            // con datos que ya estan en pantalla.
-                            // Lo que cuesta en la tanda, igual que la suma de «Costo Total».
-                            const lineCost = recipeLineBatchCost(line, savedPortionYield) ?? costoDelRenglon(line, line.rawMaterial)
-                            const isEditing = editingLineId === line.id
-                            return (
-                              <div
-                                key={line.id}
-                                className="flex items-center gap-3 p-3 rounded-lg border border-border bg-card hover:bg-accent/50 transition-colors"
-                              >
-                                <div className="flex items-center justify-center w-10 h-10 rounded-lg bg-primary/10 border border-border">
-                                  {line.isVariable ? (
-                                    <RefreshCw className="h-5 w-5 text-amber-500" />
-                                  ) : (
-                                    <Package className="h-5 w-5 text-primary" />
-                                  )}
-                                </div>
-
-                                <div className="flex-1">
-                                  <div className="flex items-center gap-2">
-                                    <p className="text-sm font-medium text-foreground">
-                                      {line.rawMaterial.name}
-                                      {line.isOptional && (
-                                        <span className="ml-2 text-xs text-muted-foreground">({t('recipes.ingredients.optional')})</span>
-                                      )}
-                                    </p>
-                                    {line.isVariable && <InsigniaVariable grupo={line.linkedModifierGroup?.name} />}
-                                  </div>
-                                  {isEditing ? (
-                                    <div className="flex items-center gap-2 mt-1">
-                                      <Input
-                                        type="number"
-                                        step="0.001"
-                                        min="0.001"
-                                        value={editQuantity}
-                                        onChange={e => setEditQuantity(e.target.value)}
-                                        className="h-8 w-28 text-sm"
-                                        autoFocus
-                                        onKeyDown={e => {
-                                          if (e.key === 'Enter') {
-                                            e.preventDefault()
-                                            guardarCantidad(line.id)
-                                          }
-                                          if (e.key === 'Escape') {
-                                            setEditingLineId(null)
-                                            setEditQuantity('')
-                                          }
-                                        }}
-                                      />
-                                      <span className="text-xs text-muted-foreground">{getShortLabel(line.unit)}</span>
-                                    </div>
-                                  ) : (
-                                    <p className="text-xs text-muted-foreground">
-                                      {Number(line.quantity).toFixed(2)} {getShortLabel(line.unit)}
-                                      {line.unit !== line.rawMaterial.unit && (
-                                        <span className="ml-1 text-muted-foreground/70">
-                                          (= {enUnidadDelInsumo(Number(line.quantity), line.unit, line.rawMaterial.unit).toFixed(2)}{' '}
-                                          {getShortLabel(line.rawMaterial.unit)})
-                                        </span>
-                                      )}
-                                      {' × '}
-                                      {Currency(Number(line.rawMaterial.costPerUnit))}/{getShortLabel(line.rawMaterial.unit)} ={' '}
-                                      {Currency(lineCost)}
-                                    </p>
-                                  )}
-                                </div>
-
-                                {isEditing ? (
-                                  <>
-                                    <Button
-                                      type="button"
-                                      variant="ghost"
-                                      size="sm"
-                                      onClick={() => guardarCantidad(line.id)}
-                                      disabled={updateLineMutation.isPending || !editQuantity || parseFloat(editQuantity) <= 0}
-                                      title={tCommon('save', { defaultValue: 'Guardar' })}
-                                    >
-                                      {updateLineMutation.isPending ? (
-                                        <Loader2 className="h-4 w-4 animate-spin" />
-                                      ) : (
-                                        <Check className="h-4 w-4 text-green-600" />
-                                      )}
-                                    </Button>
-                                    <Button
-                                      type="button"
-                                      variant="ghost"
-                                      size="sm"
-                                      onClick={() => {
-                                        setEditingLineId(null)
-                                        setEditQuantity('')
-                                      }}
-                                      disabled={updateLineMutation.isPending}
-                                      title={tCommon('cancel', { defaultValue: 'Cancelar' })}
-                                    >
-                                      <X className="h-4 w-4" />
-                                    </Button>
-                                  </>
-                                ) : (
-                                  <>
-                                    <Button
-                                      type="button"
-                                      variant="ghost"
-                                      size="sm"
-                                      onClick={() => {
-                                        setEditingLineId(line.id)
-                                        setEditQuantity(Number(line.quantity).toString())
-                                      }}
-                                      title={tCommon('edit', { defaultValue: 'Editar' })}
-                                    >
-                                      <Pencil className="h-4 w-4 text-muted-foreground" />
-                                    </Button>
-                                    <Button
-                                      type="button"
-                                      variant="ghost"
-                                      size="sm"
-                                      onClick={() => !avisos.sinInternet() && removeIngredientMutation.mutate(line.id)}
-                                      disabled={removeIngredientMutation.isPending}
-                                    >
-                                      <Trash2 className="h-4 w-4 text-destructive" />
-                                    </Button>
-                                  </>
-                                )}
-                              </div>
-                            )
-                          })}
+                {/* Cost Summary */}
+                {mode === 'edit' && recipe && (
+                  <div className="p-4 rounded-lg bg-muted border border-border">
+                    <div className="grid grid-cols-3 gap-4">
+                      <div>
+                        <p className="text-xs text-muted-foreground">{t('recipes.fields.totalCost')}</p>
+                        <p className="text-lg font-bold text-foreground">{Currency(totalCost)}</p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-muted-foreground">{t('recipes.fields.costPerServing')}</p>
+                        <p className="text-lg font-bold text-foreground">{Currency(costPerServing)}</p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-muted-foreground">{t('pricing.fields.foodCostPercentage')}</p>
+                        <p className="text-lg font-bold text-foreground">
+                          {/* Sin precio de venta no hay porcentaje («Infinity%»). */}
+                          {Number.isFinite(salePrice) && salePrice > 0 ? `${((costPerServing / salePrice) * 100).toFixed(1)}%` : '—'}
+                        </p>
+                      </div>
                     </div>
                   </div>
                 )}
-              </div>
 
-              {/* Notes */}
-              <div className="space-y-2">
-                <Label htmlFor="notes">{t('recipes.fields.notes')}</Label>
-                <Textarea id="notes" rows={3} disabled={isLoading} {...register('notes')} />
-              </div>
-
-              <DialogFooter className="flex justify-between">
-                <div>
-                  {mode === 'edit' && (
-                    <Button type="button" variant="destructive" onClick={handleDeleteRecipe} disabled={isLoading}>
-                      {t('recipes.delete')}
+                {/* Ingredients List */}
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <Label>{t('recipes.ingredients.title')}</Label>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="border border-border"
+                      onClick={() => setAddIngredientOpen(true)}
+                    >
+                      <Plus className="h-4 w-4 mr-1" />
+                      {t('recipes.addIngredient')}
                     </Button>
+                  </div>
+
+                  {(mode === 'create' && tempIngredients.length === 0) || (mode === 'edit' && ingredients.length === 0) ? (
+                    <Alert>
+                      <AlertDescription>
+                        {t('recipes.messages.noRecipe')} - {t('recipes.addIngredient').toLowerCase()}
+                      </AlertDescription>
+                    </Alert>
+                  ) : (
+                    <div className="max-h-[330px] overflow-y-auto rounded-md border border-border">
+                      <div className="space-y-2 p-3">
+                        {mode === 'create'
+                          ? tempIngredients.map((line, index) => {
+                              // Find the raw material name from the fetched data
+                              const rawMaterial = rawMaterialsData?.find(rm => rm.id === line.rawMaterialId)
+                              const ingredientName = rawMaterial?.name || line.rawMaterialId
+                              const costPerUnit = rawMaterial ? Number(rawMaterial.costPerUnit) : 0
+                              const lineCost = costoDelRenglon(line, rawMaterial)
+
+                              return (
+                                <div
+                                  key={index}
+                                  className="flex items-center gap-3 p-3 rounded-lg border border-border bg-card hover:bg-accent/50 transition-colors"
+                                >
+                                  <div className="flex items-center justify-center w-10 h-10 rounded-lg bg-primary/10 border border-border">
+                                    {line.isVariable ? (
+                                      <RefreshCw className="h-5 w-5 text-amber-500" />
+                                    ) : (
+                                      <Package className="h-5 w-5 text-primary" />
+                                    )}
+                                  </div>
+
+                                  <div className="flex-1">
+                                    <div className="flex items-center gap-2">
+                                      <p className="text-sm font-medium text-foreground">
+                                        {ingredientName}
+                                        {line.isOptional && (
+                                          <span className="ml-2 text-xs text-muted-foreground">({t('recipes.ingredients.optional')})</span>
+                                        )}
+                                      </p>
+                                      {line.isVariable && <InsigniaVariable grupo={line.linkedModifierGroupName} />}
+                                    </div>
+                                    <p className="text-xs text-muted-foreground">
+                                      {Number(line.quantity).toFixed(2)} {line.unit}
+                                      {rawMaterial && (
+                                        <>
+                                          {' '}
+                                          × {Currency(costPerUnit)} = {Currency(lineCost)}
+                                        </>
+                                      )}
+                                    </p>
+                                  </div>
+
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => setTempIngredients(prev => prev.filter((_, i) => i !== index))}
+                                  >
+                                    <Trash2 className="h-4 w-4 text-destructive" />
+                                  </Button>
+                                </div>
+                              )
+                            })
+                          : ingredients.map(line => {
+                              // `costPerServing` es un campo DERIVADO: llega null si a la receta
+                              // nunca se le recalculo el costo (pasa en los venues del demo), y
+                              // entonces cada ingrediente se pintaba en $0.00 aunque el costo total
+                              // de la receta fuera correcto — el dueno concluia que sus insumos no
+                              // cuestan nada. Cuando falta, se calcula igual que en modo `create`,
+                              // con datos que ya estan en pantalla.
+                              // Lo que cuesta en la tanda, igual que la suma de «Costo Total».
+                              const lineCost = recipeLineBatchCost(line, savedPortionYield) ?? costoDelRenglon(line, line.rawMaterial)
+                              const isEditing = editingLineId === line.id
+                              return (
+                                <div
+                                  key={line.id}
+                                  className="flex items-center gap-3 p-3 rounded-lg border border-border bg-card hover:bg-accent/50 transition-colors"
+                                >
+                                  <div className="flex items-center justify-center w-10 h-10 rounded-lg bg-primary/10 border border-border">
+                                    {line.isVariable ? (
+                                      <RefreshCw className="h-5 w-5 text-amber-500" />
+                                    ) : (
+                                      <Package className="h-5 w-5 text-primary" />
+                                    )}
+                                  </div>
+
+                                  <div className="flex-1">
+                                    <div className="flex items-center gap-2">
+                                      <p className="text-sm font-medium text-foreground">
+                                        {line.rawMaterial.name}
+                                        {line.isOptional && (
+                                          <span className="ml-2 text-xs text-muted-foreground">({t('recipes.ingredients.optional')})</span>
+                                        )}
+                                      </p>
+                                      {line.isVariable && <InsigniaVariable grupo={line.linkedModifierGroup?.name} />}
+                                    </div>
+                                    {isEditing ? (
+                                      <div className="flex items-center gap-2 mt-1">
+                                        <Input
+                                          type="number"
+                                          step="0.001"
+                                          min="0.001"
+                                          value={editQuantity}
+                                          onChange={e => setEditQuantity(e.target.value)}
+                                          className="h-8 w-28 text-sm"
+                                          autoFocus
+                                          onKeyDown={e => {
+                                            if (e.key === 'Enter') {
+                                              e.preventDefault()
+                                              guardarCantidad(line.id)
+                                            }
+                                            if (e.key === 'Escape') {
+                                              setEditingLineId(null)
+                                              setEditQuantity('')
+                                            }
+                                          }}
+                                        />
+                                        <span className="text-xs text-muted-foreground">{getShortLabel(line.unit)}</span>
+                                      </div>
+                                    ) : (
+                                      <p className="text-xs text-muted-foreground">
+                                        {Number(line.quantity).toFixed(2)} {getShortLabel(line.unit)}
+                                        {line.unit !== line.rawMaterial.unit && (
+                                          <span className="ml-1 text-muted-foreground/70">
+                                            (= {enUnidadDelInsumo(Number(line.quantity), line.unit, line.rawMaterial.unit).toFixed(2)}{' '}
+                                            {getShortLabel(line.rawMaterial.unit)})
+                                          </span>
+                                        )}
+                                        {' × '}
+                                        {Currency(Number(line.rawMaterial.costPerUnit))}/{getShortLabel(line.rawMaterial.unit)} ={' '}
+                                        {Currency(lineCost)}
+                                      </p>
+                                    )}
+                                  </div>
+
+                                  {isEditing ? (
+                                    <>
+                                      <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="sm"
+                                        onClick={() => guardarCantidad(line.id)}
+                                        disabled={!editQuantity || parseFloat(editQuantity) <= 0}
+                                        title={tCommon('save', { defaultValue: 'Guardar' })}
+                                      >
+                                        {updateLineMutation.isPending ? (
+                                          <Loader2 className="h-4 w-4 animate-spin" />
+                                        ) : (
+                                          <Check className="h-4 w-4 text-green-600" />
+                                        )}
+                                      </Button>
+                                      <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="sm"
+                                        onClick={() => {
+                                          setEditingLineId(null)
+                                          setEditQuantity('')
+                                        }}
+                                        title={tCommon('cancel', { defaultValue: 'Cancelar' })}
+                                      >
+                                        <X className="h-4 w-4" />
+                                      </Button>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="sm"
+                                        onClick={() => {
+                                          setEditingLineId(line.id)
+                                          setEditQuantity(Number(line.quantity).toString())
+                                        }}
+                                        title={tCommon('edit', { defaultValue: 'Editar' })}
+                                      >
+                                        <Pencil className="h-4 w-4 text-muted-foreground" />
+                                      </Button>
+                                      <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="sm"
+                                        onClick={() => !avisos.sinInternet() && removeIngredientMutation.mutate(line.id)}
+                                        title={tCommon('delete', { defaultValue: 'Eliminar' })}
+                                      >
+                                        <Trash2 className="h-4 w-4 text-destructive" />
+                                      </Button>
+                                    </>
+                                  )}
+                                </div>
+                              )
+                            })}
+                      </div>
+                    </div>
                   )}
                 </div>
-                <div className="flex gap-2">
-                  <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isLoading}>
-                    {tCommon('cancel', { defaultValue: 'Cancelar' })}
-                  </Button>
-                  <Button type="submit" disabled={isLoading}>
-                    {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                    {t('save')}
-                  </Button>
+
+                {/* Notes */}
+                <div className="space-y-2">
+                  <Label htmlFor="notes">{t('recipes.fields.notes')}</Label>
+                  <Textarea id="notes" rows={3} {...register('notes')} />
                 </div>
-              </DialogFooter>
+
+                <DialogFooter className="flex justify-between">
+                  <div>
+                    {mode === 'edit' && (
+                      <Button type="button" variant="destructive" onClick={handleDeleteRecipe}>
+                        {t('recipes.delete')}
+                      </Button>
+                    )}
+                  </div>
+                  <div className="flex gap-2">
+                    <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+                      {tCommon('cancel', { defaultValue: 'Cancelar' })}
+                    </Button>
+                    <Button type="submit">
+                      {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                      {t('save')}
+                    </Button>
+                  </div>
+                </DialogFooter>
+              </fieldset>
             </form>
           )}
         </DialogContent>

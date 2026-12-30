@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { esNoEncontrado, falloDeCarga } from '@/lib/falloDeCarga'
+import { invalidarLecturas } from '@/lib/lecturaVieja'
 import { esSinPermiso } from '@/lib/reintentoSinPermiso'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { Button } from '@/components/ui/button'
@@ -711,7 +712,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
 
   const releerProducto = (venue: typeof venueId, producto: typeof productId) => {
     for (const lectura of ['product', 'product-detail', 'product-wizard-progress', 'product-recipe', 'recipe'])
-      queryClient.invalidateQueries({ queryKey: [lectura, venue, producto], refetchType: 'all' })
+      void invalidarLecturas(queryClient, { queryKey: [lectura, venue, producto], refetchType: 'all' })
   }
 
   // Handle wizard completion. `sesionDelEnvio` (de onMutate): si el asistente se cerró desde que se envió, el guardado sólo refresca la

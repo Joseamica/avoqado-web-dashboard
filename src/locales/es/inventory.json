@@ -438,7 +438,8 @@
       "noRecipe": "Este producto aún no tiene receta",
       "noRecipeShort": "Sin receta",
       "productsWithoutRecipes": "{{count}} productos sin receta",
-      "ingredientAddUnknown": "Revisa la lista de ingredientes antes de agregarlo otra vez.",
+      "ingredientAddUnknown": "Revisa la lista de ingredientes antes de agregar el ingrediente otra vez.",
+      "saveUnknownShown": "Te mostramos cómo quedó: revísalo antes de repetir el cambio.",
       "ingredientAddFailed": "No se pudo agregar el ingrediente",
       "selectIngredientFirst": "Selecciona primero un ingrediente",
       "ingredientAddFailedFallback": "Revisa tu conexión e intenta de nuevo."
@@ -756,7 +757,7 @@
       "description": "Lo que escribiste sigue aquí. Vuelve a tocar «Guardar» cuando regrese la conexión."
     },
     "saveUnknown": {
-      "title": "No sabemos si «{{name}}» se guardó",
+      "title": "No sabemos si se guardó el cambio en «{{name}}»",
       "description": "Ábrelo otra vez y revisa cómo quedó antes de repetir el cambio."
     },
     "title": "Asistente de Productos",

@@ -13,7 +13,7 @@ import type { EstadoDeCarga } from '@/lib/falloDeCarga'
 export const conTope = <T>(lectura: Promise<T>): Promise<T | undefined> =>
   Promise.race([lectura, new Promise<undefined>(listo => setTimeout(listo, 10_000))])
 
-type Cuales = Pick<InvalidateQueryFilters, 'queryKey' | 'predicate'>
+type Cuales = Pick<InvalidateQueryFilters, 'queryKey' | 'predicate' | 'refetchType'>
 
 /**
  * Marca como viejo lo que cuelga de `cuales` y lo vuelve a pedir; se puede esperar. Una lectura que salió antes de guardar llegaría con el dato de antes y
