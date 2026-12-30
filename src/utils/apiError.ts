@@ -3,8 +3,9 @@ import i18n from 'i18next'
 
 /**
  * El 403 de `checkPermission` del SERVIDOR (falta un permiso), dicho en palabras; `undefined` si el rechazo es otro (hz:446f6f48:D6).
- * Llega en inglés: con `required` (`checkPermission`), como «Permission 'tpv:read' required» a secas (`verifyAccess`) o «No access to
- * this venue» si le quitaron la sucursal con el panel abierto. Los de plan, «Ver como» y el modo demo traen su motivo y pasan tal cual.
+ * Llega en inglés: con `required` (`checkPermission`), como «Permission 'tpv:read' required» a secas o por su puesto en marca blanca
+ * (`verifyAccess`), o «No access to this venue» si le quitaron la sucursal con el panel abierto. Los de plan, «Ver como» y el modo demo
+ * traen su motivo y pasan tal cual. Una función apagada también llega en inglés, pero no es su permiso: dice que está apagada.
  */
 export function faltaPermiso(err: unknown): string | undefined {
   const r = (
@@ -12,7 +13,9 @@ export function faltaPermiso(err: unknown): string | undefined {
   )?.response
   if (r?.status !== 403 || !r.data) return undefined
   const { error, message, required } = r.data
-  const enIngles = typeof message === 'string' && /^(Permission '.+' required|No access to this venue)$/.test(message)
+  const texto = typeof message === 'string' ? message : ''
+  if (/^Feature '.+' is not enabled$/.test(texto)) return i18n.t('common:module_not_available_desc')
+  const enIngles = /^(Permission '.+' required|No access to this venue|Your role '.+' does not have access to this feature)$/.test(texto)
   if (!enIngles && !(error === 'Forbidden' && required)) return undefined
   return i18n.t('common:errors.missingPermission')
 }

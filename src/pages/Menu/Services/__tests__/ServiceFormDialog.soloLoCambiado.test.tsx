@@ -52,7 +52,7 @@ vi.mock('../ClassLayoutEditor', () => ({
       >
         primer lugar
       </button>
-      {/* Como el editor real: la fila que se quita y se vuelve a poner regresa con otro id. */}
+      {/* El editor real regresa la fila con sus mismos ids; aquí vuelve con otro, para ver que el cupo no depende de eso. */}
       <button type="button" onClick={() => onChange({ ...value, rows: value!.rows - 1, spots: value!.spots.slice(0, -1) })}>
         una fila menos
       </button>
@@ -617,5 +617,17 @@ describe('«Guardar» falla', () => {
     escribir(DESCRIPCION, 'Otra')
     await guardar()
     expect(mandado()).toEqual([{ price: 400 }, { description: 'Otra' }])
+  })
+
+  // hz:3558a552:D4: con todos los lugares apagados decía «Intenta de nuevo», y otra vez no lo arregla.
+  it.each([
+    ['🔴 si el SERVIDOR dice por qué no, se lee ese motivo', { response: { status: 400, data: { message: 'El mapa necesita al menos un lugar activo' } } }, 'El mapa necesita al menos un lugar activo'],
+    ['sin respuesta sigue el aviso de siempre, nunca el inglés de axios', new Error('Network Error'), 'services.toasts.errorDesc'],
+  ])('%s', async (_, error, dice) => {
+    await abrir(YOGA)
+    m.put.mockRejectedValueOnce(error)
+    fireEvent.click(screen.getByText('apagar lugares'))
+    await guardar()
+    expect(m.toast).toHaveBeenLastCalledWith(expect.objectContaining({ description: dice, variant: 'destructive' }))
   })
 })

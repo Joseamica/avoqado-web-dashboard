@@ -65,6 +65,7 @@ describe('el 403 de falta de permiso se dice en palabras, y sólo ése', () => {
     { error: 'Forbidden', message: "Permission 'menu:update' required", required: 'menu:update', userRole: 'CASHIER' },
     { error: 'Forbidden', message: 'One of these permissions required: a, b', required: ['a', 'b'], userRole: 'CASHIER' },
     { error: 'Forbidden', message: 'No access to this venue' }, // le quitaron la sucursal con el panel abierto
+    { message: "Your role 'ADMIN' does not have access to this feature", code: 'ROLE_NOT_ALLOWED' }, // marca blanca (hz:3558a552:D4)
   ])('checkPermission: %o', data => {
     for (const leer of [textoDelServidor, apiErrorDescription, mensajeDelServidor4xx]) expect(leer(con403(data))).toBe(SIN_PERMISO)
   })
@@ -77,6 +78,13 @@ describe('el 403 de falta de permiso se dice en palabras, y sólo ése', () => {
     expect(apiErrorDescription(con403(data))).toBe(data.message)
     expect(mensajeDelServidor4xx(con403(data))).toBe(data.message)
     expect(textoDelServidor(con403(data))).toBe('error' in data && data.error !== 'Forbidden' ? data.error : data.message)
+  })
+
+  // Codex r2 (hz:3558a552:D4): darle más permisos no lo arregla, así que no se dice que le faltan.
+  it('una función apagada dice que está apagada, en palabras', () => {
+    const err = con403({ message: "Feature 'AVOQADO_MENU' is not enabled", code: 'FEATURE_NOT_ENABLED' })
+    for (const leer of [textoDelServidor, apiErrorDescription, mensajeDelServidor4xx])
+      expect(leer(err)).toBe('Este módulo no está habilitado para tu sucursal. Por favor contacta a soporte para activarlo.')
   })
 
   it('el mismo cuerpo con otro status no es falta de permiso: va el texto del servidor', () => {
