@@ -299,7 +299,7 @@ export default function Recipes() {
     () => [
       { id: 'name', label: t('recipes.fields.product'), visible: recipesVisibleColumns.includes('name') },
       { id: 'price', label: t('recipes.fields.currentPrice'), visible: recipesVisibleColumns.includes('price') },
-      { id: 'recipeStatus', label: tCommon('status'), visible: recipesVisibleColumns.includes('recipeStatus') },
+      { id: 'recipeStatus', label: t('recipes.filters.recipeStatus'), visible: recipesVisibleColumns.includes('recipeStatus') },
       { id: 'portionYield', label: t('recipes.fields.portionYield'), visible: recipesVisibleColumns.includes('portionYield') },
       { id: 'recipeCost', label: t('recipes.fields.totalCost'), visible: recipesVisibleColumns.includes('recipeCost') },
       { id: 'foodCostPercentage', label: t('pricing.fields.foodCostPercentage'), visible: recipesVisibleColumns.includes('foodCostPercentage') },
@@ -472,8 +472,8 @@ export default function Recipes() {
       },
       {
         id: 'recipeStatus',
-        meta: { label: tCommon('status') },
-        header: tCommon('status'),
+        meta: { label: t('recipes.filters.recipeStatus') },
+        header: t('recipes.filters.recipeStatus'),
         cell: ({ row }) => {
           const product = row.original
           const hasRecipe = !!product.recipe
@@ -543,7 +543,7 @@ export default function Recipes() {
         accessorFn: row => (row.recipe ? foodCostPctParaOrdenar(row.recipe.totalCost, row.price) : 0),
         header: ({ column }) => (
           <Button variant="ghost" size="sm" className="h-8 px-2" onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}>
-            Food Cost %
+            {t('pricing.fields.foodCostPercentage')}
             <ArrowUpDown className="w-3 h-3 ml-1" />
           </Button>
         ),
