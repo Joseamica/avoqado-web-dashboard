@@ -85,11 +85,16 @@ describe('clics', () => {
     expect(clic('<button>Juan Pérez</button>', 'button').todo).not.toContain('Juan')
   })
 
-  it('un cliente que se llama como una palabra de la app se tapa si su botón trae algo más de él', () => {
-    const lista = '<button><span><span id="nombre">Flor</span><span>55 1234 5678</span></span></button>'
+  it('límite aceptado: de un cliente que se llama como una palabra de la app pasa esa palabra, y nada más de él', () => {
+    const lista = '<button><span><span id="nombre">Flor</span><span>55 1234 5678 · flor@example.com</span></span></button>'
     const { props, todo } = clic(lista, '#nombre')
-    expect(props.$el_text).toBe(OCULTO)
-    expect(todo).not.toContain('Flor')
+    expect(props.$el_text).toBe('Flor')
+    expect(todo).not.toMatch(/1234|flor@/)
+  })
+
+  it('el título de un botón se queda aunque lleve su descripción debajo', () => {
+    const { props } = clic('<button><p id="titulo">Elegir cliente</p><p>Una descripción</p></button>', '#titulo')
+    expect(props.$el_text).toBe('Elegir cliente')
   })
 
   it('un botón cuyo texto es el de un buscador se queda', () => {

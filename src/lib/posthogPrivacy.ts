@@ -9,7 +9,6 @@ import i18next from 'i18next'
 import type { CaptureResult, PostHog } from 'posthog-js'
 
 export const OCULTO = '[oculto]'
-const TEXTO_OCULTO = `text="${OCULTO}"`
 
 /** Con esto se miden los anuncios (los de `CAMPAIGN_PARAMS` de posthog-js) y el alta; ningún otro parámetro sale. */
 const PARAMETRO_DE_ANUNCIO =
@@ -63,7 +62,8 @@ let textos = { idioma: '', propios: new Set<string>() }
 const NOMBRE_DE_EJEMPLO = /name\w*placeholder/i
 const CORREO = /^\S+@\S+$/
 
-/** ¿Es un texto de la app (de `src/locales`)? El de un cliente no está ahí, y uno con un dato adentro («Hola, Ana») tampoco coincide. */
+/** ¿Es un texto de la app (de `src/locales`)? El de un cliente no está ahí, y uno con un dato adentro («Hola, Ana») tampoco coincide.
+ * Límite aceptado: una clienta «Flor» se llama igual que un ícono, y esa palabra pasa; su apellido, teléfono y correo, no. */
 function esTextoDeLaApp(texto: string): boolean {
   const idioma = i18next.resolvedLanguage ?? i18next.language ?? ''
   if (textos.idioma !== idioma) {
@@ -80,12 +80,9 @@ function esTextoDeLaApp(texto: string): boolean {
 
 const limpiarTexto = (texto: string) => (!texto || esTextoDeLaApp(texto) ? texto : OCULTO)
 
-/**
- * `$elements_chain` es una sola cadena: `button.clase:attr__title="…"text="…";div:…`, con las comillas de adentro como `\"`.
- * Si algún texto del botón no es de la app, se tapan todos: una clienta «Flor» se llama igual que un ícono, pero junto va su teléfono.
- */
+/** `$elements_chain` es una sola cadena: `button.clase:attr__title="…"text="…";div:…`, con las comillas de adentro como `\"`. */
 function limpiarCadena(cadena: string): string {
-  const limpia = cadena.replace(
+  return cadena.replace(
     /(attr__[^="]+|attr_id|href|text|nth-child|nth-of-type)="((?:\\"|[^"])*)"/g,
     (todo, nombre: string, valor: string) => {
       const texto = valor.replace(/\\"/g, '"')
@@ -93,7 +90,6 @@ function limpiarCadena(cadena: string): string {
       return ATRIBUTO_DE_LA_APP.test(nombre) || limpiarTexto(texto) === texto ? todo : `${nombre}="${OCULTO}"`
     },
   )
-  return limpia.includes(TEXTO_OCULTO) ? limpia.replace(/\btext="(?:\\"|[^"])*"/g, TEXTO_OCULTO) : limpia
 }
 
 /** Para `before_send`: limpia el evento ahí mismo. */
@@ -110,7 +106,6 @@ export function limpiarEventoDePostHog(event: CaptureResult): void {
   }
   // Lo mismo que `$elements_chain`, en lista y sin limpiar. PostHog usa la cadena; esto es de versiones viejas.
   if (event.properties?.$elements_chain) delete event.properties.$elements
-  if (event.properties?.$el_text && event.properties.$elements_chain?.includes(TEXTO_OCULTO)) event.properties.$el_text = OCULTO
 }
 
 /**
