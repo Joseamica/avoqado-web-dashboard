@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils'
 import { PERMISSION_CATEGORIES, CRITICAL_PERMISSIONS } from '@/lib/permissions/roleHierarchy'
 import { formatPermissionLabel, permisosQueCoinciden } from '@/lib/permissions/permissionGroups'
 import { anidarCasillas } from '@/lib/permissions/anidarCasillas'
-import { AvisoDeDependencia, LineaNecesita, useDependenciasDelEditor } from './DependenciasDelEditor'
+import { AvisoDeDependencia, LineaNecesita, NotaDeLaCasilla, useDependenciasDelEditor } from './DependenciasDelEditor'
 
 interface PermissionDetailPanelProps {
   categoryKey: string
@@ -129,6 +129,7 @@ function PermissionRow({
   // Editor de roles con dependencias a la vista (hz:e255fb63:D3): apagada y le falta algo → en gris con «Necesita: X».
   const dep = useDependenciasDelEditor()
   const faltan = dep ? dep.faltan(permission) : []
+  const fija = !!dep?.fijas?.has(permission)
   return (
     <div>
       <label
@@ -137,19 +138,19 @@ function PermissionRow({
           'hover:bg-accent/40',
           indented && 'pl-9',
           isCritical && 'cursor-not-allowed',
-          impliedBy && 'cursor-not-allowed bg-muted/40',
+          (impliedBy || fija) && 'cursor-not-allowed bg-muted/40',
           disabled && 'cursor-not-allowed opacity-60',
         )}
       >
         <Checkbox
           checked={estado ?? isEnabled}
           onCheckedChange={checked => {
-            if (isCritical || disabled || impliedBy) return
+            if (isCritical || disabled || impliedBy || fija) return
             if (alTocar) alTocar()
             else if (dep) dep.pedir(permission, [permission], !!checked)
             else onChange(permission, !!checked)
           }}
-          disabled={disabled || isCritical || !!impliedBy}
+          disabled={disabled || isCritical || !!impliedBy || fija}
           className={cn(
             'h-5 w-5 rounded mt-0.5 flex-shrink-0',
             (isEnabled || estado === 'indeterminate') &&
@@ -165,6 +166,7 @@ function PermissionRow({
             </span>
           )}
           {description && <p className="text-xs text-muted-foreground/70 mt-0.5 leading-relaxed">{description}</p>}
+          <NotaDeLaCasilla permiso={permission} marcada={isEnabled} />
         </div>
         {isCritical && (
           <TooltipProvider>
@@ -475,7 +477,7 @@ export function PermissionDetailPanel({
           <Switch
             checked={hasAnyEnabled}
             onCheckedChange={toggleAll}
-            disabled={disabled}
+            disabled={disabled || filteredPermissions.every(p => dep?.fijas?.has(p))}
             className={cn(
               'flex-shrink-0 mt-0.5 scale-110',
               hasAnyEnabled && 'data-[state=checked]:bg-foreground dark:data-[state=checked]:bg-foreground',

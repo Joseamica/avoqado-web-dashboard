@@ -203,6 +203,14 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
   // Sin el mapa no se edita ni se guarda (Codex r1 #5): una casilla marcada sin él no preguntaría por lo que necesita y el SERVIDOR
   // contestaría 409. Mientras se lee (o sin red, en pausa): «Cargando…»; si la lectura falla: el aviso con «Reintentar» (Codex r2 #3).
   const sinMapa = !dependencias
+  // La misma lectura que la tabla de atrás. Si falla, sólo falta el aviso.
+  const puestosQuery = useQuery({
+    queryKey: ['rolePermissions', venueId],
+    queryFn: leerConPlazoTotal(config => rolePermissionService.getAllRolePermissions(venueId, config)),
+    enabled: open && !!venueId,
+    retry: false,
+  })
+  const aparatosQueEnsenanElContacto = puestosQuery.data?.aparatosQueEnsenanElContacto
   const aplicar = useCallback(
     (permisos: string[], prender: boolean, extra: string[]) => {
       const todos = new Set([...permisos, ...extra].filter(p => !concedidos.has(p)))
@@ -243,8 +251,9 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
       confirmar: () => pendiente && aplicar(pendiente.permisos, pendiente.prender, pendiente.extra),
       cancelar: () => setPendiente(null),
       dependencias,
+      aparatosQueEnsenanElContacto,
     }
-  }, [dependencias, selectedPermissionsSet, concedidos, pendiente, aplicar, toast, t])
+  }, [dependencias, selectedPermissionsSet, concedidos, pendiente, aplicar, toast, t, aparatosQueEnsenanElContacto])
 
   const getCategoryStatus = useCallback(
     (categoryKey: keyof typeof PERMISSION_CATEGORIES) => {

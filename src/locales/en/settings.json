@@ -259,6 +259,7 @@
     "discard": "Discard",
     "cancel": "Cancel",
     "categories": {
+      "panel": "Dashboard access",
       "home": "Home Dashboard",
       "analytics": "Analytics",
       "settlements": "Settlements",
@@ -343,6 +344,7 @@
       "marketing": "Marketing"
     },
     "categoryDescriptions": {
+      "panel": "Who can sign in to Avoqado from a computer.",
       "home": "Access the main dashboard with business metrics and summary.",
       "analytics": "View and export analytics and performance reports.",
       "settlements": "Manage settlements, cash register cuts, and balances.",
@@ -463,6 +465,8 @@
       "tpv_command": "Remote commands"
     },
     "permissionLabels": {
+      "panel_access": "Sign in to the dashboard (computer)",
+      "customers_view-contact": "View customer phone and email",
       "home_read": "View home dashboard",
       "staffpay_read": "View staff pay",
       "staffpay_manage": "Manage staff pay",
@@ -739,6 +743,8 @@
       "accion": "“{{accion}}” everywhere"
     },
     "permissionDescriptions": {
+      "panel_access": "Without it they still take payments on the point of sale and the terminal; they just cannot sign in from a computer.",
+      "customers_view-contact": "Without it they only see the customer’s name on the point of sale, the terminal and the dashboard. Reservations, classes and online orders still show it, so they can call.",
       "venues_edit-info": "Name, address, contact, logo, cover and colors of the location, in «Settings › Venue information». Business type, time zone, currency and whether it sells stay with the owner and the admin.",
       "orders_read-all": "Without this permission, on the POS and the terminal the person sees everyone's pending checks, but only the paid ones in their name or that they charged. Whoever refunds or reprints other people's checks needs it. Reports and the web dashboard have their own permissions.",
       "tpv_command": "Clear cache, sync, refresh the menu, export logs, check for updates and factory reset. Lock, maintenance, restart, shut down and configure have their own checkbox and don't need this one.",
@@ -821,6 +827,9 @@
       "cash-machine": "Cash machine"
     },
     "dependencias": {
+      "siempreEntra": "Owners and administrators can always sign in.",
+      "aparatosLoEnsenan_one": "{{count}} device on an older app version still shows it.",
+      "aparatosLoEnsenan_other": "{{count}} devices on an older app version still show it.",
       "necesita": "Needs: {{nombres}}",
       "seActivara": "{{nombres}} will also be turned on",
       "seActivaran": "{{nombres}} will also be turned on",

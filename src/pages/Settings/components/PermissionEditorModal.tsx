@@ -41,7 +41,7 @@ import { useCategoriasVisibles } from './useCasillasVisibles'
 import PermissionCategoryNav from './PermissionCategoryNav'
 import PermissionDetailPanel from './PermissionDetailPanel'
 import PermissionSuperCategory from './PermissionSuperCategory'
-import { DependenciasDelEditorContext, type EditorDeDependencias, type PeticionPendiente } from './DependenciasDelEditor'
+import { casillasFijas, DependenciasDelEditorContext, type EditorDeDependencias, type PeticionPendiente } from './DependenciasDelEditor'
 import { motivoDelError } from '@/lib/motivoDelError'
 
 // Predefined colors for role badges
@@ -155,7 +155,8 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   // All permissions flat list
   const allPermissions = useMemo(() => Object.values(PERMISSION_CATEGORIES).flatMap(cat => cat.permissions), [])
 
-  const selectedPermissionsSet = useMemo(() => new Set(modifiedPermissions), [modifiedPermissions])
+  const fijas = useMemo(() => casillasFijas(role), [role])
+  const selectedPermissionsSet = useMemo(() => new Set([...modifiedPermissions, ...fijas]), [modifiedPermissions, fijas])
 
   /**
    * Lo que el rol tendría de fábrica. Es la base contra
@@ -194,6 +195,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   const dependencias = hasChanges ? (dependenciasAlAbrir ?? dependenciasDelGet) : dependenciasDelGet
 
   const currentRolePermission = rolePermissionsQuery.data?.data.find(rp => rp.role === role)
+  const aparatosQueEnsenanElContacto = rolePermissionsQuery.data?.aparatosQueEnsenanElContacto
   // Sin `admiteCambios`, sin `version` o sin dependencias (SERVIDOR viejo): el editor se comporta como hoy y manda `permissions`.
   const modoNuevoDelGet =
     currentRolePermission?.admiteCambios === true && currentRolePermission.version !== undefined && !!dependenciasDelGet
@@ -392,7 +394,8 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
     return {
       // Con «Todos los permisos» prendido no falta nada: el puesto lo puede todo.
       faltan: p => (todosPrendido ? [] : loQueNecesita(p, dependencias).filter(d => !selectedPermissionsSet.has(d))),
-      pedir: (ancla, permisos, prender) => {
+      pedir: (ancla, tocadas, prender) => {
+        const permisos = tocadas.filter(p => !fijas.has(p))
         if (permisos.length === 0) return
         const extra = prender
           ? [...new Set(permisos.flatMap(p => loQueNecesita(p, dependencias)))].filter(
@@ -415,8 +418,22 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
       confirmar: () => pendiente && aplicar(pendiente.permisos, pendiente.prender, pendiente.extra),
       cancelar: () => setPendiente(null),
       dependencias,
+      fijas,
+      aparatosQueEnsenanElContacto,
     }
-  }, [modoNuevo, dependencias, selectedPermissionsSet, pendiente, aplicar, isOwnRole, toast, t, todosPrendido])
+  }, [
+    modoNuevo,
+    dependencias,
+    selectedPermissionsSet,
+    pendiente,
+    aplicar,
+    isOwnRole,
+    toast,
+    t,
+    todosPrendido,
+    fijas,
+    aparatosQueEnsenanElContacto,
+  ])
 
   // Permission toggle
   const handlePermissionChange = useCallback((permission: string, enabled: boolean) => {

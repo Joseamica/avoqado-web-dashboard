@@ -259,6 +259,7 @@
     "discard": "Descartar",
     "cancel": "Cancelar",
     "categories": {
+      "panel": "Entrar al panel",
       "home": "Panel Principal",
       "analytics": "Analíticas",
       "settlements": "Liquidaciones",
@@ -343,6 +344,7 @@
       "marketing": "Marketing"
     },
     "categoryDescriptions": {
+      "panel": "Quién puede entrar a Avoqado desde la computadora.",
       "home": "Acceso al panel principal con métricas y resumen del negocio.",
       "analytics": "Ver y exportar reportes de analíticas y rendimiento.",
       "settlements": "Gestionar liquidaciones, cortes de caja y balances.",
@@ -468,6 +470,8 @@
       "tpv_command": "Comandos remotos"
     },
     "permissionLabels": {
+      "panel_access": "Entrar al panel (computadora)",
+      "customers_view-contact": "Ver teléfono y correo del cliente",
       "home_read": "Ver panel de inicio",
       "staffpay_read": "Ver pago al personal",
       "staffpay_manage": "Configurar pago al personal",
@@ -744,6 +748,8 @@
       "accion": "«{{accion}}» en todo"
     },
     "permissionDescriptions": {
+      "panel_access": "Sin esta casilla cobran igual en la caja y en la terminal; ya no entran desde la computadora.",
+      "customers_view-contact": "Sin esta casilla ven sólo el nombre del cliente en la caja, la terminal y el panel. En reservas, clases y pedidos en línea sí se ve, para poder llamarle.",
       "venues_edit-info": "Nombre, dirección, contacto, logo, portada y colores de la sucursal, en «Configuración › Información de la sucursal». El giro, la zona horaria, la moneda y si vende siguen siendo del dueño y del administrador.",
       "orders_read-all": "Sin este permiso, en el POS y en la terminal la persona ve las cuentas pendientes de todos, pero de las ya pagadas sólo las que están a su nombre o que ella cobró. Quien reembolsa o reimprime cuentas de otros lo necesita. Los reportes y el panel web tienen sus propios permisos.",
       "tpv_command": "Limpiar caché, sincronizar, refrescar el menú, exportar registros, buscar actualizaciones y el borrado de fábrica. Bloquear, mantenimiento, reiniciar, apagar y configurar tienen su propia casilla y no necesitan ésta.",
@@ -826,6 +832,9 @@
       "cash-machine": "Máquina de efectivo"
     },
     "dependencias": {
+      "siempreEntra": "El dueño y el administrador siempre entran.",
+      "aparatosLoEnsenan_one": "{{count}} aparato con una versión anterior de la app lo sigue mostrando.",
+      "aparatosLoEnsenan_other": "{{count}} aparatos con una versión anterior de la app lo siguen mostrando.",
       "necesita": "Necesita: {{nombres}}",
       "seActivara": "También se activará {{nombres}}",
       "seActivaran": "También se activarán {{nombres}}",

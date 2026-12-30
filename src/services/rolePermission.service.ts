@@ -84,6 +84,8 @@ export interface RolePermissionResponse {
 export interface AllRolePermissionsResponse {
   success: boolean
   data: RolePermission[]
+  /** hz:e255fb63:D1: cajas y terminales con una versión anterior, que enseñan el contacto aunque la casilla esté apagada. `null`: no se sabe. */
+  aparatosQueEnsenanElContacto?: number | null
 }
 
 export interface RoleHierarchyResponse {

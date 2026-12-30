@@ -20,6 +20,8 @@ type Clase = NivelDePermisos | 'fuera'
 
 /** `basico`: desde Básico · `ampliado`: desde Ampliado · `completo`: sólo Completo · `fuera`: ningún nivel. */
 export const CLASIFICACION: Readonly<Record<string, Clase>> = {
+  // hz:e255fb63:D1: de fábrica no lo traen mesero, cajera ni cocina
+  'panel:access': 'ampliado',
   // Panel Principal
   'home:read': 'basico',
   // Analíticas
@@ -251,6 +253,7 @@ export const CLASIFICACION: Readonly<Record<string, Clase>> = {
   'venue-fiscal-profile:manage': 'completo',
   // Gestión de Clientes
   'customers:read': 'basico',
+  'customers:view-contact': 'ampliado', // hz:e255fb63:D1: de fábrica no lo traen mesero, cajera ni cocina
   'customers:create': 'basico',
   'customers:update': 'ampliado',
   'customers:delete': 'ampliado',

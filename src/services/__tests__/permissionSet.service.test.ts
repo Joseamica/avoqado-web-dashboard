@@ -39,6 +39,6 @@ describe('permissionSetService: dice con qué editor guarda', () => {
   })
 
   it('el editor de hoy es el 3: el de hz:58b9ff48:D2, donde cada casilla de un conjunto concede sólo lo suyo', () => {
-    expect(EDITOR_DE_PERMISOS).toBe(3)
+    expect(EDITOR_DE_PERMISOS).toBe(4)
   })
 })

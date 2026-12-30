@@ -546,3 +546,46 @@ describe('Restablecer según lo que diga el SERVIDOR (hz:e255fb63:D1)', () => {
     expect(boton()).not.toBeInTheDocument()
   })
 })
+
+describe('Entrar al panel y ver el contacto del cliente (hz:e255fb63:D1)', () => {
+  const PANEL = /^Entrar al panel \(computadora\)/
+  const interruptor = () => screen.findByRole('switch', { name: /Deseleccionar todo|Seleccionar todo/i }, ESPERA)
+
+  it('🔴 dueño y administrador: marcada aunque su lista no la traiga, no se toca y dice por qué', async () => {
+    h.getAll.mockResolvedValue({ ...puesto(['orders:read'], { role: StaffRole.ADMIN }) })
+    renderEditor(undefined, StaffRole.ADMIN)
+    await buscar('Entrar al panel')
+    const c = await casilla(PANEL)
+    expect(c).toBeChecked()
+    expect(c).toBeDisabled()
+    expect(await interruptor()).toBeDisabled()
+    expect(screen.getAllByText('El dueño y el administrador siempre entran.').length).toBeGreaterThan(0)
+  })
+
+  it('al gerente sí se le quita, y dice que sigue cobrando', async () => {
+    h.getAll.mockResolvedValue(puesto(['orders:read', 'panel:access']))
+    renderEditor()
+    await buscar('Entrar al panel')
+    expect(screen.getAllByText(/cobran igual en la caja y en la terminal/).length).toBeGreaterThan(0)
+    expect(screen.queryByText('El dueño y el administrador siempre entran.')).toBeNull()
+    await userEvent.click(await casilla(PANEL))
+    expect((await guardar())[2]).toEqual({ marcar: [], desmarcar: ['panel:access'] })
+  })
+
+  it('con el contacto apagado dice cuántos aparatos lo siguen mostrando; encendido, con cero o sin saberlo, no', async () => {
+    const aviso = /aparatos? con una versión anterior de la app/
+    const con = async (lista: string[], aparatos?: number | null) => {
+      cleanup()
+      h.getAll.mockResolvedValue({ ...puesto(lista), aparatosQueEnsenanElContacto: aparatos })
+      renderEditor()
+      await buscar('teléfono y correo')
+      await casilla(/^Ver teléfono y correo del cliente/)
+      return screen.queryAllByText(aviso).map(e => e.textContent)
+    }
+    expect((await con(['customers:read'], 2))[0]).toBe('2 aparatos con una versión anterior de la app lo siguen mostrando.')
+    expect((await con(['customers:read'], 1))[0]).toBe('1 aparato con una versión anterior de la app lo sigue mostrando.')
+    expect(await con(['customers:read', 'customers:view-contact'], 2)).toEqual([])
+    expect(await con(['customers:read'], 0)).toEqual([])
+    expect(await con(['customers:read'], null)).toEqual([])
+  })
+})

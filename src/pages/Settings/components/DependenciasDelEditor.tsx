@@ -2,6 +2,7 @@ import { createContext, useContext } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { formatPermissionLabel } from '@/lib/permissions/permissionGroups'
+import { StaffRole } from '@/types'
 
 /**
  * Las dependencias a la vista en «Roles y permisos» («Permisos como Square», hz:e255fb63:D3, fase 3). Lo dan el editor de
@@ -34,7 +35,15 @@ export interface EditorDeDependencias {
   aMediasCompleta?: boolean
   /** El mapa del SERVIDOR (para acomodar lo avanzado debajo de lo básico). */
   dependencias?: Readonly<Record<string, readonly string[]>>
+  /** Casillas que este puesto tiene siempre (dueño y administrador entran al panel): se ven marcadas y no se tocan. */
+  fijas?: ReadonlySet<string>
+  /** Aparatos con una versión anterior, que enseñan el contacto del cliente aunque la casilla esté apagada. */
+  aparatosQueEnsenanElContacto?: number | null
 }
+
+/** Dueño y administrador entran al panel por su puesto: nadie deja un negocio sin quien lo abra (hz:e255fb63:D1; SERVIDOR `entraPorSuPuesto`). */
+export const casillasFijas = (role: StaffRole): ReadonlySet<string> =>
+  new Set(role === StaffRole.OWNER || role === StaffRole.ADMIN ? ['panel:access'] : [])
 
 export const DependenciasDelEditorContext = createContext<EditorDeDependencias | null>(null)
 
@@ -75,6 +84,20 @@ export function LineaNecesita({
       )}
     </span>
   )
+}
+
+/** Lo que el dueño debe saber de una casilla en ESTE puesto o negocio: por qué no se toca, o quién lo sigue viendo. */
+export function NotaDeLaCasilla({ permiso, marcada }: { permiso: string; marcada: boolean }) {
+  const { t } = useTranslation('settings')
+  const dep = useDependenciasDelEditor()
+  const aparatos = permiso === 'customers:view-contact' && !marcada ? (dep?.aparatosQueEnsenanElContacto ?? 0) : 0
+  const texto = dep?.fijas?.has(permiso)
+    ? t('rolePermissions.dependencias.siempreEntra')
+    : aparatos > 0
+      ? t('rolePermissions.dependencias.aparatosLoEnsenan', { count: aparatos })
+      : null
+  if (!texto) return null
+  return <span className="block text-xs text-foreground mt-0.5">{texto}</span>
 }
 
 /** El aviso de lo que también se prende o se apaga, con sus dos botones. Va pegado a la casilla, no en una ventana. */
