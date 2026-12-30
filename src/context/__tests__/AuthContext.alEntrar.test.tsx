@@ -186,7 +186,9 @@ describe('A dónde llega al entrar', () => {
     pintar('/venues/caja/orders')
     await screen.findByText('activa: caja en caja')
     h.getAuthStatus.mockClear()
-    h.getAuthStatus.mockResolvedValue(separarSinPanel(sesion({ role: 'CASHIER', venues: [sucursal('caja', 'CASHIER', { panel: false })] }) as never))
+    h.getAuthStatus.mockResolvedValue(
+      separarSinPanel(sesion({ role: 'CASHIER', venues: [sucursal('caja', 'CASHIER', { panel: false })] }) as never),
+    )
     act(() => Array.from({ length: 10 }).forEach(avisarSinPanel))
     await screen.findByText('activa: undefined en caja')
     expect(h.getAuthStatus).toHaveBeenCalledTimes(1)
