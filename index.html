@@ -89,57 +89,10 @@
       </div>
     </div>
     <!-- Va después del logo: un archivo externo en el <head> deja la pantalla en blanco mientras baja (hz:18da2479:D1).
-         🔴 Y antes que todo lo demás: guarda y borra credenciales de la dirección antes de que gtag, oaiq o PostHog la lean. -->
+         🔴 Y antes que todo lo demás: guarda y borra credenciales de la dirección antes de que Google o PostHog la lean. -->
     <script src="/document-privacy.js"></script>
-    <!-- Google tag (gtag.js) — dual-property setup (keeps product and marketing data apart):
-         · G-RHVHM6V578 (GA4 "Avoqado", product property 336228296): ALL dashboard usage.
-         · G-F6JCDF9K3P (GA4 "Avoqado Web", marketing property 540042836): NOT configured here —
-           daily usage sends NOTHING to marketing (not even enhanced-measurement scroll).
-           src/lib/gtag.ts configures it just-in-time to fire the sign_up event, the ONE
-           event that must land in marketing so ad-driven signups attribute in Google Ads.
-         · AW-18201754401 (Google Ads): keeps the dashboard tagged for Ads conversion coverage.
-         Cookies are cross-subdomain (.avoqado.io) so a landing ad-click session continues here.
-         Skipped entirely on localhost/dev so dev traffic never reaches any property. -->
-    <script>
-      window.dataLayer = window.dataLayer || []
-      function gtag() { dataLayer.push(arguments) }
-      ;(function () {
-        var h = window.location.hostname
-        var isLocalDev = h === 'localhost' || h === '127.0.0.1' || h.indexOf('192.168.') === 0 || /\.local$/.test(h)
-        if (isLocalDev || /^\/documentos(?:\/|$)/.test(window.location.pathname) || window.__AVOQADO_PRIVATE_DOCUMENTS__) return
-        gtag('consent', 'default', {
-          ad_storage: 'granted', ad_user_data: 'granted', ad_personalization: 'granted',
-          analytics_storage: 'granted', functionality_storage: 'granted', security_storage: 'granted',
-        })
-        gtag('js', new Date())
-        gtag('config', 'G-RHVHM6V578')
-        gtag('config', 'AW-18201754401')
-        var s = document.createElement('script')
-        s.async = true
-        s.src = 'https://www.googletagmanager.com/gtag/js?id=G-RHVHM6V578'
-        document.head.appendChild(s)
-      })()
-    </script>
-    <!-- Píxel de ChatGPT Ads (OpenAI). El dashboard es destino de anuncio igual que la
-         landing: sin esto, un alta que llegó de ChatGPT existe para Google y no para ChatGPT.
-         🔴 SÓLO en producción (lista blanca, no «todo menos local» como el gtag): develop se
-         publica en demo.dashboard.avoqado.io, donde el equipo hace altas de PRUEBA, y cada una
-         mandaría un registration_completed falso a la campaña — nadie llega a demo desde un
-         anuncio. Un dominio nuevo queda apagado por default en vez de ensuciar la conversión.
-         El stub es SÍNCRONO y encola, así que un `measure` disparado antes de que cargue el SDK
-         no se pierde. El único evento que se le manda es `registration_completed`, desde
-         trackSignup() (src/lib/gtag.ts), el embudo común del alta por correo y por Google. -->
-    <script>
-      ;(function () {
-        if (/^\/documentos(?:\/|$)/.test(window.location.pathname) || window.__AVOQADO_PRIVATE_DOCUMENTS__ || window.location.hostname !== 'dashboard.avoqado.io') return
-        window.oaiq = window.oaiq || function () { (window.oaiq.q = window.oaiq.q || []).push(arguments) }
-        window.oaiq('init', { pixelId: 'CKPpCFauLQSBNmoD6g1hBw' })
-        var s = document.createElement('script')
-        s.async = true
-        s.src = 'https://bzrcdn.openai.com/sdk/oaiq.min.js'
-        document.head.appendChild(s)
-      })()
-    </script>
+    <!-- Google (Analytics y Ads) y el píxel de ChatGPT Ads NO van aquí: los carga `anotarPagina` (src/lib/gtag.ts), que les da la
+         dirección ya sin datos de clientes. -->
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
