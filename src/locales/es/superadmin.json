@@ -888,7 +888,17 @@
     "needHelp": "¿Necesitas ayuda?",
     "contactUs": "Contáctanos",
     "logout": "Cerrar sesión",
-    "noPermissionSection": "No tienes permiso para acceder a esta sección."
+    "noPermissionSection": "No tienes permiso para acceder a esta sección.",
+    "sinPanel": {
+      "titulo": "Tu cuenta está activa",
+      "caja": "En {{venue}} trabajas desde los aparatos del negocio, como la caja o la terminal. El panel de la computadora no está activado para ti.",
+      "pide": "Si lo necesitas, pídele a tu administrador que te lo active en Roles y permisos.",
+      "misDatos": "Mis datos y mi PIN",
+      "irA": "Ir a {{venue}}",
+      "yaMeLoActivaron": "Ya me lo activaron",
+      "todaviaNo": "Todavía no está activado para ti.",
+      "sinRespuesta": "No pudimos revisarlo. Intenta de nuevo."
+    }
   },
   "templates": {
     "card": {

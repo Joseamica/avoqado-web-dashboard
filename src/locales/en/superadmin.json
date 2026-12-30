@@ -677,7 +677,17 @@
     "needHelp": "Need help?",
     "contactUs": "Contact us",
     "logout": "Log out",
-    "noPermissionSection": "You do not have permission to access this section."
+    "noPermissionSection": "You do not have permission to access this section.",
+    "sinPanel": {
+      "titulo": "Your account is active",
+      "caja": "At {{venue}} you work from the business devices, such as the register or the terminal. The computer dashboard isn't turned on for you.",
+      "pide": "If you need it, ask your administrator to turn it on in Roles and permissions.",
+      "misDatos": "My details and PIN",
+      "irA": "Go to {{venue}}",
+      "yaMeLoActivaron": "It's on now",
+      "todaviaNo": "It isn't turned on for you yet.",
+      "sinRespuesta": "We couldn't check. Try again."
+    }
   },
   "templates": {
     "card": {
