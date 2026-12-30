@@ -149,6 +149,21 @@ describe('la ficha guarda sólo lo que cambió esa persona (hz:2cf27d4c:D3)', ()
     expect(await guardar()).toEqual({ allergens: [] })
   })
 
+  it('🔴 al abrir, la ficha aparece ya llena: nunca vacía ni con «Guardar» prendido (hz:8095744c:D13)', async () => {
+    const vistas = new Set<string>()
+    const mira = new MutationObserver(() => {
+      const boton = screen.queryByRole<HTMLButtonElement>('button', { name: 'modifiers.forms.save' })
+      const nombre = screen.queryByPlaceholderText<HTMLInputElement>('products.create.namePlaceholder')
+      if (boton && nombre) vistas.add(`${nombre.value ? 'llena' : 'vacía'} · ${boton.disabled ? 'apagado' : 'prendido'}`)
+    })
+    mira.observe(document.body, { subtree: true, childList: true, attributes: true })
+    renderFicha()
+    await waitFor(() => expect(screen.getByPlaceholderText('products.create.namePlaceholder')).toHaveValue('Café en grano'))
+    await act(() => new Promise(r => setTimeout(r, 30)))
+    mira.disconnect()
+    expect([...vistas]).toEqual(['llena · apagado'])
+  })
+
   it('cambiar sólo el precio manda el precio (y con qué forma de venta lo vio), y el mismo precio escrito de otra forma no es un cambio', async () => {
     renderFicha()
     const precio = await screen.findByDisplayValue('250')

@@ -397,7 +397,9 @@ function Ficha() {
     toast({ title: t('products.detail.toasts.saved'), description: t('products.detail.toasts.savedDesc') })
   }
 
-  if (!venueId || !productId || isLoading || categoriesQuery.isLoading) {
+  // Hasta que lo leído esté en el formulario no hay ficha que enseñar: salía vacía un instante y, si los modificadores llegaban justo ahí,
+  // «Guardar» se prendía solo (hz:8095744c:D13).
+  if (!venueId || !productId || isLoading || categoriesQuery.isLoading || (data && base === FICHA_VACIA)) {
     return <div>{t('forms.messages.loading')}</div>
   }
 
