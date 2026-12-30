@@ -336,7 +336,7 @@ describe('Lista · páginas', () => {
     const mas = await screen.findByRole('button', { name: 'Cargar más' })
     srv.listWorkOrders.mockRejectedValueOnce(SIN_RED)
     fireEvent.click(mas)
-    expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos actualizar esta lista')
+    expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos actualizar esta información')
     expect(screen.getAllByRole('listitem')).toHaveLength(20)
     fireEvent.click(boton('Reintentar'))
     await screen.findByText('Mostrando 25 de 25')
@@ -513,7 +513,7 @@ describe('Lista · vacía, sin resultados y con error', () => {
     await screen.findAllByRole('listitem')
     srv.listWorkOrders.mockRejectedValue(SIN_RED)
     await act(() => cliente.invalidateQueries({ queryKey: workOrderKeys.all('v1') }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos actualizar esta lista')
+    expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos actualizar esta información')
     expect(screen.getAllByRole('listitem')).toHaveLength(3)
   })
 
