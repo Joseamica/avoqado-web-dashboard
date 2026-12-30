@@ -173,7 +173,7 @@ export function useRecipeCreationTour() {
             title: t('tourRecipe.step4.title', { defaultValue: 'Precio de venta' }),
             description: t('tourRecipe.step4.description', {
               defaultValue:
-                'Precio al público. Más adelante verás cuál es tu <b>Food Cost %</b> (qué porcentaje del precio son ingredientes).',
+                'Precio al público. Más adelante verás cuál es tu <b>Costo %</b> (qué porcentaje del precio son ingredientes).',
             }),
             side: 'bottom',
             align: 'start',
@@ -335,7 +335,7 @@ export function useRecipeCreationTour() {
             }),
             description: t('tourRecipe.step11.description', {
               defaultValue:
-                'Cuando termines de agregar ingredientes, haz clic en <b>Finalizar</b>. El sistema calcula automáticamente el <b>Costo Total</b> y el <b>Food Cost %</b>.',
+                'Cuando termines de agregar ingredientes, haz clic en <b>Finalizar</b>. El sistema calcula automáticamente el <b>Costo Total</b> y el <b>Costo %</b>.',
             }),
             side: 'bottom',
             align: 'end',

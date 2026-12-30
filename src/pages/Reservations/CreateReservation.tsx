@@ -33,6 +33,7 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { SearchCombobox, type SearchComboboxItem } from '@/components/search-combobox'
 import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
@@ -40,6 +41,7 @@ import { useDebounce } from '@/hooks/useDebounce'
 import { useToast } from '@/hooks/use-toast'
 import { useVenueDateTime } from '@/utils/datetime'
 import reservationService from '@/services/reservation.service'
+import { useContacto } from '@/components/ContactoOculto'
 import { customerService } from '@/services/customer.service'
 import { getProducts } from '@/services/menu.service'
 import { teamService } from '@/services/team.service'
@@ -355,14 +357,16 @@ export function CreateReservationForm({
     staleTime: 30_000,
   })
 
+  const { ambosOcultos, correo, telefono, nombre, nombreRepetido } = useContacto()
   const customerItems = useMemo<SearchComboboxItem[]>(() => {
     const allCustomers = customersPages?.pages.flatMap(p => p.data) ?? []
     return allCustomers.map(c => ({
       id: c.id,
-      label: [c.firstName, c.lastName].filter(Boolean).join(' ') || c.email || c.phone || 'Sin nombre',
-      description: [c.phone, c.email].filter(Boolean).join(' · ') || undefined,
+      label: nombre(c) || 'Sin nombre',
+      description: ambosOcultos(c) || [telefono(c), correo(c)].filter(Boolean).join(' · ') || undefined,
+      note: nombreRepetido(c),
     }))
-  }, [customersPages])
+  }, [customersPages, ambosOcultos, correo, telefono, nombre, nombreRepetido])
 
   // Fetch availability for selected date
   const horaDe = (slot: AvailableSlot) => DateTime.fromISO(slot.startsAt, { zone: 'utc' }).setZone(venueTimezone).toFormat('HH:mm')
@@ -667,6 +671,7 @@ export function CreateReservationForm({
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-8">
+      <NoCerrarMientras guarda={guardando} />
       {/* ─── LEFT COLUMN: Main form ─── */}
       <div className="space-y-8">
         {/* Cliente */}

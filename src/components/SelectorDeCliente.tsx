@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { z } from 'zod'
 import { AvisoDeCarga, BotonReintentar } from '@/components/AvisoDeCarga'
+import { Contacto, NombreRepetido, useContacto } from '@/components/ContactoOculto'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -9,6 +10,7 @@ import { useAccess } from '@/hooks/use-access'
 import { useDebounce } from '@/hooks/useDebounce'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { conTope } from '@/lib/lecturaVieja'
+import { nombreCompleto } from '@/lib/nombreCompleto'
 import customerService from '@/services/customer.service'
 import type { PaymentLinkCustomer } from '@/services/paymentLink.service'
 import { CountryCodePicker, DEFAULT_COUNTRY, type Country } from '@/pages/PaymentLinks/CountryCodePicker'
@@ -34,8 +36,6 @@ interface Props {
   tour: string
 }
 
-const suNombre = (c: PaymentLinkCustomer) => [c.firstName, c.lastName].filter(Boolean).join(' ')
-
 /**
  * Buscar un cliente o darlo de alta ahí mismo: en un encargo y en una liga de pago. Un alta que se cortó no se repite a ciegas: se busca, y sólo se
  * elige si hay una única ficha con justo esos datos.
@@ -53,6 +53,7 @@ export function SelectorDeCliente({
   idPrefix,
   tour,
 }: Props) {
+  const { ambosOcultos, correo, telefono, nombre } = useContacto()
   const { can } = useAccess()
   const queryClient = useQueryClient()
   const canRead = can('customers:read')
@@ -151,16 +152,17 @@ export function SelectorDeCliente({
           const matches = await conTope(customerService.getCustomers(venueId, { page: 1, pageSize: 20, search: data.email || data.phone }))
           if (!alive.current) return
           if (!matches) return setError('createFailed')
+          // Un dato oculto no se puede comparar aquí: si sólo se escribió ése, vale lo que encontró el SERVIDOR (busca exacto; hz:e255fb63:D1).
           const exact = matches.data.filter(
             c =>
               c.active === true &&
-              (!data.email || c.email?.trim().toLowerCase() === data.email) &&
-              (!data.phone || c.phone?.replace(/\D/g, '') === data.phone.replace(/\D/g, '')),
+              (!data.email || c.email?.trim().toLowerCase() === data.email || (c.contactoOculto?.correo && !data.phone)) &&
+              (!data.phone || c.phone?.replace(/\D/g, '') === data.phone.replace(/\D/g, '') || (c.contactoOculto?.telefono && !data.email)),
           )
           // A truncated page cannot prove uniqueness. Ask the operator instead.
           if (exact.length === 1 && !matches.meta.searchCapped && matches.meta.totalCount <= matches.data.length) {
             // Sin respuesta y con el nombre que se escribió, es la que acaba de nacer: no «ya era» de nadie.
-            const esLaNueva = status === undefined && suNombre(exact[0]) === (data.firstName ?? '')
+            const esLaNueva = status === undefined && nombreCompleto(exact[0]) === (data.firstName ?? '')
             elegir(exact[0], esLaNueva ? undefined : data.phone ? 'phoneTaken' : 'emailTaken')
             return
           }
@@ -187,8 +189,10 @@ export function SelectorDeCliente({
     <>
       {selected && (
         <div className="space-y-1 rounded-lg bg-muted p-3" data-testid="selected-customer">
-          <p className="font-medium">{suNombre(selected) || selected.email || selected.phone}</p>
-          <p className="text-sm text-muted-foreground">{[selected.email, selected.phone].filter(Boolean).join(' · ')}</p>
+          <p className="font-medium">{nombre(selected)}</p>
+          <div className="text-sm text-muted-foreground">
+            <Contacto de={selected} />
+          </div>
           {!readOnly &&
             (seCierraAlElegir ? (
               <Button
@@ -213,7 +217,7 @@ export function SelectorDeCliente({
       )}
       {selected && yaEra?.id === selected.id && (
         <p role="status" className="text-sm">
-          {texto(yaEra.llave, { name: suNombre(selected) || selected.email || selected.phone })}
+          {texto(yaEra.llave, { name: nombre(selected) })}
         </p>
       )}
       {readOnly ? (
@@ -263,11 +267,12 @@ export function SelectorDeCliente({
                       }}
                     >
                       <span>
-                        <span className="block font-medium">{suNombre(customer) || customer.email || customer.phone}</span>
+                        <span className="block font-medium">{nombre(customer)}</span>
                         <span className="block text-xs text-muted-foreground">
-                          {[customer.email, customer.phone].filter(Boolean).join(' · ')}
+                          {ambosOcultos(customer) || [correo(customer), telefono(customer)].filter(Boolean).join(' · ')}
                           {customer.active !== true && ` · ${texto('inactive')}`}
                         </span>
+                        <NombreRepetido de={customer} />
                       </span>
                     </Button>
                   ))}

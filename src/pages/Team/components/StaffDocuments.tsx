@@ -159,7 +159,7 @@ export function StaffDocuments({ venueId, staffId }: Props) {
           <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
             <div className="space-y-1.5">
               <Label className="text-xs">{t('documents.fields.type')}</Label>
-              <Select value={type} onValueChange={v => setType(v as StaffDocumentType)}>
+              <Select value={type} disabled={busy} onValueChange={v => setType(v as StaffDocumentType)}>
                 <SelectTrigger className="h-10">
                   <SelectValue />
                 </SelectTrigger>
@@ -177,12 +177,12 @@ export function StaffDocuments({ venueId, staffId }: Props) {
               <Label className="text-xs">
                 {type === 'OTHER' ? t('documents.fields.labelRequired') : t('documents.fields.label')}
               </Label>
-              <Input value={label} onChange={e => setLabel(e.target.value)} placeholder={t('documents.fields.labelPlaceholder')} className="h-10" />
+              <Input value={label} disabled={busy} onChange={e => setLabel(e.target.value)} placeholder={t('documents.fields.labelPlaceholder')} className="h-10" />
             </div>
 
             <div className="space-y-1.5">
               <Label className="text-xs">{t('documents.fields.expiresAt')}</Label>
-              <Input type="date" value={expiresAt} onChange={e => setExpiresAt(e.target.value)} className="h-10" />
+              <Input type="date" value={expiresAt} disabled={busy} onChange={e => setExpiresAt(e.target.value)} className="h-10" />
             </div>
           </div>
 

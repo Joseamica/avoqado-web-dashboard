@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Checkbox } from '@/components/ui/checkbox'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import api from '@/api'
 import { useVenueEditActions } from '../VenueEditLayout'
 import { useToast } from '@/hooks/use-toast'
@@ -771,6 +772,7 @@ export default function VenueDocuments() {
       {/* Superadmin Reject Dialog */}
       <Dialog open={isRejectDialogOpen} onOpenChange={setIsRejectDialogOpen}>
         <DialogContent className="sm:max-w-lg">
+          <NoCerrarMientras guarda={rejectKycMutation.isPending} sePuedeSalir tambienAlAbrir />
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <XCircle className="h-5 w-5 text-destructive" />

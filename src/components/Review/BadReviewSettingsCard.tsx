@@ -14,6 +14,8 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Checkbox } from '@/components/ui/checkbox'
+import { useGuardandoFicha } from '@/hooks/useGuardandoFicha'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { preguntasDelGiro } from '@/config/preguntasDelGiro'
 import { deriveBusinessCategory } from '@/config/sector-terminology'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
@@ -81,6 +83,7 @@ export function BadReviewSettingsDialog({ open, onOpenChange }: BadReviewSetting
     enabled: !!venueId,
   })
   const { data: venueSettings, isLoading } = venueSettingsQuery
+  const guardando = useGuardandoFicha(['venue-settings', venueId])
   // Sin la lectura, guardar pondría el umbral y los roles de fábrica encima de los reales.
   const lecturaLista = venueSettings !== undefined
 
@@ -98,6 +101,7 @@ export function BadReviewSettingsDialog({ open, onOpenChange }: BadReviewSetting
 
   // Update mutation
   const updateMutation = useMutation({
+    mutationKey: ['venue-settings', venueId],
     mutationFn: async (data: BadReviewSettings) => {
       const response = await api.put(`/api/v1/dashboard/venues/${venueId}/settings`, data)
       // Un SERVIDOR anterior descarta el campo y contesta 200: sin esto se diría «guardado» sin guardarlas.
@@ -106,8 +110,9 @@ export function BadReviewSettingsDialog({ open, onOpenChange }: BadReviewSetting
     },
     onSuccess: () => {
       toast({ title: t('settings.badReviews.toasts.updateSuccess') })
-      queryClient.invalidateQueries({ queryKey: ['venue-settings', venueId] })
       setIsDirty(false)
+      // Sigue «guardando» hasta releerlo: la lectura repone los campos y borraría lo que se escriba en medio.
+      return queryClient.invalidateQueries({ queryKey: ['venue-settings', venueId] })
     },
     onError: () => {
       toast({
@@ -162,6 +167,7 @@ export function BadReviewSettingsDialog({ open, onOpenChange }: BadReviewSetting
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto">
+        <NoCerrarMientras guarda={guardando} sePuedeSalir tambienAlAbrir />
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Bell className="h-5 w-5" />
@@ -327,8 +333,8 @@ export function BadReviewSettingsDialog({ open, onOpenChange }: BadReviewSetting
 
             {/* Save button */}
             <div className="flex justify-end pt-4 border-t">
-              <Button onClick={handleSave} disabled={!isDirty || updateMutation.isPending}>
-                {updateMutation.isPending ? t('settings.badReviews.saving') : tCommon('common.save')}
+              <Button onClick={handleSave} disabled={!isDirty || guardando}>
+                {guardando ? t('settings.badReviews.saving') : tCommon('common.save')}
               </Button>
             </div>
           </div>

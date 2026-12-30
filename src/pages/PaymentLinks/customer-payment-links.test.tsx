@@ -892,3 +892,45 @@ describe('customer payment links', () => {
     expect(mocks.share).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('contacto que esta persona no puede ver (hz:e255fb63:D1)', () => {
+  const oculto = { ...alice, email: null, phone: null, contactoOculto: { telefono: true, correo: true } } as unknown as typeof alice
+  const alta = async (campo: string, valor: string) => {
+    mocks.customers.mockResolvedValue(page([oculto]))
+    mocks.customerCreate.mockRejectedValue({ response: { status: 409 } })
+    render(wrap(<CreatePaymentLinkDialog open onClose={vi.fn()} />))
+    await details()
+    fireEvent.click(screen.getByText('customer.new'))
+    fireEvent.change(screen.getByLabelText(campo), { target: { value: valor } })
+  }
+
+  it('🔴 al repetir su correo se queda con el que el SERVIDOR encontró, aunque aquí no se vea', async () => {
+    await alta('customer.email', alice.email)
+    fireEvent.click(screen.getByText('customer.save'))
+    await waitFor(() => expect(screen.getByTestId('selected-customer')).toHaveTextContent('Alice'))
+    expect(screen.getByTestId('selected-customer')).toHaveTextContent(/contactoOculto\.correo.*contactoOculto\.telefono/)
+    // Sin teléfono a la vista no se ofrece mandarla sola: se comparte escribiendo el número.
+    expect(screen.queryByText('customer.createAndSend')).not.toBeInTheDocument()
+  })
+
+  it('con correo Y teléfono escritos no se da por hecho que los dos son suyos: que elija la persona', async () => {
+    await alta('customer.email', alice.email)
+    fireEvent.change(screen.getByLabelText('customer.phone'), { target: { value: '5599999999' } })
+    fireEvent.click(screen.getByText('customer.save'))
+    await screen.findByText('customer.chooseExisting')
+    expect(screen.queryByTestId('selected-customer')).not.toBeInTheDocument()
+  })
+
+  it('compartir una liga: dice que el teléfono está oculto y deja escribirlo', async () => {
+    render(
+      wrap(
+        <SharePaymentLinkDialog open onOpenChange={vi.fn()} link={{ ...link, customer: oculto }} venueId="venue-a" checkoutBaseUrl="https://checkout.example.test" />,
+      ),
+    )
+    expect(screen.getByText('contactoOculto.telefono')).toBeVisible()
+    expect(screen.getByRole('textbox')).toHaveValue('')
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '5512345678' } })
+    fireEvent.click(screen.getByText('share.sendButton'))
+    await waitFor(() => expect(mocks.share).toHaveBeenCalledWith('venue-a', 'link-a', '+525512345678'))
+  })
+})

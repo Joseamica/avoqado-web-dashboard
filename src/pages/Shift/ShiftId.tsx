@@ -1038,6 +1038,7 @@ export default function ShiftId() {
                         type="number"
                         step="0.01"
                         value={editedValues.totalSales}
+                        disabled={updateShiftMutation.isPending}
                         onChange={e => setEditedValues(prev => ({ ...prev, totalSales: parseFloat(e.target.value) || 0 }))}
                         className="h-7 w-28 text-xs text-right border-amber-400/50 focus:border-amber-400 focus:ring-amber-400/20"
                       />
@@ -1054,6 +1055,7 @@ export default function ShiftId() {
                         type="number"
                         step="0.01"
                         value={editedValues.totalTips}
+                        disabled={updateShiftMutation.isPending}
                         onChange={e => setEditedValues(prev => ({ ...prev, totalTips: parseFloat(e.target.value) || 0 }))}
                         className="h-7 w-28 text-xs text-right border-amber-400/50 focus:border-amber-400 focus:ring-amber-400/20"
                       />

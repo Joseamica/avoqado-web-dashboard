@@ -41,7 +41,7 @@ import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useDebounce } from '@/hooks/useDebounce'
 import { useToast } from '@/hooks/use-toast'
 import { falloDeCarga } from '@/lib/falloDeCarga'
-import { nombreCompleto } from '@/lib/nombreCompleto'
+import { NombreRepetido, useContacto } from '@/components/ContactoOculto'
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
 import customerService from '@/services/customer.service'
 import type { Customer, CustomerGroup } from '@/types/customer'
@@ -310,6 +310,7 @@ interface CustomerGroupFormProps {
 
 function CustomerGroupForm({ venueId, group, onSuccess }: CustomerGroupFormProps) {
   const { t } = useTranslation('customers')
+  const { correo, nombre } = useContacto()
   const { t: tCommon } = useTranslation('common')
   const { toast } = useToast()
   const queryClient = useQueryClient()
@@ -516,8 +517,9 @@ function CustomerGroupForm({ venueId, group, onSuccess }: CustomerGroupFormProps
                     <CommandItem key={customer.id} value={customer.id} disabled={searching} onSelect={() => toggleCustomer(customer)}>
                       <Check className={cn('mr-2 h-4 w-4', isSelected(customer) ? 'opacity-100' : 'opacity-0')} />
                       <div className="flex flex-col">
-                        <span>{nombreCompleto(customer) || customer.phone}</span>
-                        <span className="text-xs text-muted-foreground">{customer.email}</span>
+                        <span>{nombre(customer)}</span>
+                        <span className="text-xs text-muted-foreground">{correo(customer)}</span>
+                        <NombreRepetido de={customer} />
                       </div>
                     </CommandItem>
                   ))}
@@ -554,11 +556,11 @@ function CustomerGroupForm({ venueId, group, onSuccess }: CustomerGroupFormProps
           <div className="flex flex-wrap gap-2 mt-2 max-h-40 overflow-y-auto">
             {selectedCustomers.map(customer => (
               <Badge key={customer.id} variant="secondary" className="flex items-center gap-1 pr-1">
-                {nombreCompleto(customer) || customer.email || customer.phone}
+                {nombre(customer)}
                 <button
                   type="button"
                   disabled={isPending}
-                  aria-label={t('groups.form.removeCustomer', { name: nombreCompleto(customer) || customer.email || customer.phone })}
+                  aria-label={t('groups.form.removeCustomer', { name: nombre(customer) })}
                   onClick={() => toggleCustomer(customer)}
                   className="ml-1 rounded-full hover:bg-muted-foreground/20 p-0.5"
                 >

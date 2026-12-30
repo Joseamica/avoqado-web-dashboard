@@ -1,4 +1,5 @@
 import api from '@/api'
+import type { ConContactoOculto } from '@/components/ContactoOculto'
 
 export interface CustomFieldDefinition {
   id: string
@@ -93,7 +94,7 @@ export interface PaymentLink {
   }
 }
 
-export interface PaymentLinkCustomer {
+export interface PaymentLinkCustomer extends ConContactoOculto {
   id: string
   firstName: string | null
   lastName: string | null

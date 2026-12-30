@@ -1,3 +1,4 @@
+import { type ConContactoOculto, DatoOculto } from '@/components/ContactoOculto'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { esRespuestaDudosa, PLAZO_CON_LLAVE } from '@/lib/respuestaDudosa'
@@ -32,10 +33,12 @@ import { Textarea } from '@/components/ui/textarea'
 import { StatusPulse } from '@/components/ui/status-pulse'
 import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useAccess } from '@/hooks/use-access'
+import { useDebounce } from '@/hooks/useDebounce'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
 import { describeOrderMutationError } from '@/pages/Order/orderMutationError'
 import api from '@/api'
+import customerService from '@/services/customer.service'
 import { Currency } from '@/utils/currency'
 import { useVenueDateTime } from '@/utils/datetime'
 import { cn, includesNormalized } from '@/lib/utils'
@@ -65,10 +68,10 @@ interface AgingOrder {
   createdAt: string
   tableName: string | null
   customerId?: string | null
-  customer: {
+  customer: (ConContactoOculto & {
     name: string
     phone: string | null
-  } | null
+  }) | null
 }
 
 interface AgingSummary {
@@ -140,12 +143,13 @@ const inBucket = (days: number): BucketKey => {
 }
 
 // Fuera del componente: si naciera en cada pintado, `DataTable` rearmaría la lista y regresaría a la página 1.
-const buscarCuentas = (texto: string, cuentas: AgingOrder[]) => {
+const buscarCuentas = (texto: string, cuentas: AgingOrder[], hallados?: Set<string>) => {
   const buscado = texto.trim()
   // Un teléfono se busca por sus dígitos: se guarda «+52 55 1234 5678» y se escribe «5512345678» o «55-1234».
   const digitos = /^[\d\s()+-]+$/.test(buscado) ? buscado.replace(/\D/g, '') : ''
   return cuentas.filter(
-    ({ orderNumber, tableName, customer }) =>
+    ({ orderNumber, tableName, customer, customerId }) =>
+      hallados?.has(customerId ?? '') ||
       [orderNumber, tableName, customer?.name].some(dato => includesNormalized(dato ?? '', buscado)) ||
       (digitos !== '' && (customer?.phone ?? '').replace(/\D/g, '').includes(digitos)),
   )
@@ -290,6 +294,28 @@ export default function PayLaterAging() {
     return allOrders.filter(o => inBucket(o.daysOld) === selectedBucket)
   }, [allOrders, selectedBucket])
 
+  // Un teléfono oculto no se puede comparar aquí: de quién es el número (o el correo) escrito lo dice el SERVIDOR (hz:e255fb63:D1).
+  const [texto, setTexto] = useState('')
+  const contacto = useDebounce(texto.trim(), 300)
+  const preguntar =
+    (/^[\d\s()+-]{4,}$/.test(contacto) || contacto.includes('@')) &&
+    can('customers:read') &&
+    allOrders.some(o => o.customer?.contactoOculto)
+  const deQuienEs = useQuery({
+    queryKey: ['customers', venueId, 'por-cobrar', contacto],
+    queryFn: () => customerService.getCustomers(venueId!, { page: 1, pageSize: 100, search: contacto }),
+    select: r => new Set(r.data.map(c => c.id)),
+    enabled: preguntar && !!venueId,
+    staleTime: 30_000,
+    retry: 1,
+    refetchOnWindowFocus: false,
+  })
+  const hallados = preguntar ? deQuienEs.data : undefined
+  const cuentas = useMemo(
+    () => (texto ? buscarCuentas(texto, visibleOrders, hallados) : visibleOrders),
+    [texto, visibleOrders, hallados],
+  )
+
   const summary = data?.summary
   const totalBalance = summary?.total_balance || 0
 
@@ -348,8 +374,10 @@ export default function PayLaterAging() {
         cell: ({ row }) => (
           <div className="flex flex-col">
             <span className="font-medium">{row.original.customer?.name || t('payLaterAging.noName')}</span>
-            {row.original.customer?.phone && (
-              <span className="text-xs text-muted-foreground">{row.original.customer.phone}</span>
+            {row.original.customer && (row.original.customer.phone || row.original.customer.contactoOculto?.telefono) && (
+              <span className="text-xs text-muted-foreground">
+                {row.original.customer.phone || <DatoOculto de={row.original.customer} dato="telefono" />}
+              </span>
             )}
           </div>
         ),
@@ -612,13 +640,14 @@ export default function PayLaterAging() {
           </CardHeader>
           <CardContent>
             <DataTable
-              query={listQuery}
-              data={visibleOrders}
-              rowCount={visibleOrders.length}
+              query={preguntar && !falloDeCarga(listQuery) ? deQuienEs : listQuery}
+              data={cuentas}
+              rowCount={cuentas.length}
               columns={columns}
-              isLoading={isLoading}
+              isLoading={isLoading || (preguntar && deQuienEs.isLoading)}
               enableSearch={true}
-              onSearch={buscarCuentas}
+              searchValue={texto}
+              onSearchChange={setTexto}
               searchPlaceholder={t('payLaterAging.searchPlaceholder')}
               tableId="pay-later-aging:main"
               stickyFirstColumn={true}
@@ -684,6 +713,7 @@ export default function PayLaterAging() {
         }}
       >
         <AlertDialogContent>
+          <NoCerrarMientras guarda={cancelOrderMutation.isPending} />
           <AlertDialogHeader>
             <AlertDialogTitle>{t('payLaterAging.cancelOrder.dialogTitle', { order: orderToCancel?.orderNumber })}</AlertDialogTitle>
             <AlertDialogDescription>{t('payLaterAging.cancelOrder.dialogDesc')}</AlertDialogDescription>

@@ -5,7 +5,7 @@ import { useBreadcrumb } from '@/context/BreadcrumbContext'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { Skeleton } from '@/components/ui/skeleton'
 import { detalleNoCargo } from '@/lib/falloDeCarga'
-import { nombreCompleto } from '@/lib/nombreCompleto'
+import { DatoOculto, useContacto } from '@/components/ContactoOculto'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
 	ArrowLeft,
@@ -66,6 +66,7 @@ export default function CustomerDetail() {
 	const { toast } = useToast()
 	const queryClient = useQueryClient()
 	const { t, i18n } = useTranslation('customers')
+	const { nombre } = useContacto()
 	const { t: tCommon } = useTranslation()
 	const { t: tPacks } = useTranslation('creditPacks')
 	const { formatDate: formatDateVenue } = useVenueDateTime()
@@ -358,21 +359,21 @@ export default function CustomerDetail() {
 							</div>
 						</CardHeader>
 						<CardContent className="space-y-4">
-							{customer.email ? (
+							{customer.email || customer.contactoOculto?.correo ? (
 								<div className="flex items-center gap-3">
 									<Mail className="h-4 w-4 text-muted-foreground shrink-0" />
-									<span className="text-sm truncate">{customer.email}</span>
+									<span className="text-sm truncate">{customer.email || <DatoOculto de={customer} dato="correo" />}</span>
 								</div>
 							) : null}
 
-							{customer.phone ? (
+							{customer.phone || customer.contactoOculto?.telefono ? (
 								<div className="flex items-center gap-3">
 									<Phone className="h-4 w-4 text-muted-foreground shrink-0" />
-									<span className="text-sm">{customer.phone}</span>
+									<span className="text-sm">{customer.phone || <DatoOculto de={customer} dato="telefono" />}</span>
 								</div>
 							) : null}
 
-							{!customer.email && !customer.phone && (
+							{!customer.email && !customer.phone && !customer.contactoOculto && (
 								<p className="text-sm text-muted-foreground italic">
 									{t('detail.noContactInfo', { defaultValue: 'Sin información de contacto' })}
 								</p>
@@ -752,7 +753,7 @@ export default function CustomerDetail() {
 				<DeleteCustomerDialog
 					venueId={venueId}
 					customerId={customerId!}
-					name={nombreCompleto(customer) || customer.email || customer.phone || ''}
+					name={nombre(customer)}
 					open={showDeleteDialog}
 					onOpenChange={setShowDeleteDialog}
 					onDeleted={() => navigate(-1)}
@@ -767,7 +768,7 @@ export default function CustomerDetail() {
 						<DialogHeader>
 							<DialogTitle>{t('adjustPoints.title')}</DialogTitle>
 							<DialogDescription>
-								{t('adjustPoints.description', { name: nombreCompleto(customer) || customer.email || customer.phone })}
+								{t('adjustPoints.description', { name: nombre(customer) })}
 							</DialogDescription>
 						</DialogHeader>
 						<form onSubmit={handleAdjustSubmit(onAdjustSubmit)} className="space-y-4">

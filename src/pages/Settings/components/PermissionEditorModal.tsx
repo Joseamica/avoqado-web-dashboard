@@ -120,7 +120,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   // La `version` del GET con que se pintó el editor; cada PUT la lleva (r1 #10).
   const [versionAlAbrir, setVersionAlAbrir] = useState<string | undefined>(undefined)
   // Si el puesto estaba personalizado en la lectura del borrador: de ahí sale «Revertir a Predeterminados» (Codex r9 #7).
-  const [personalizadoAlAbrir, setPersonalizadoAlAbrir] = useState(false)
+  const [restableceAlAbrir, setRestableceAlAbrir] = useState(false)
   // «Restablecer» guarda la versión al abrir su confirmación y no la refresca aunque la lista se recargue (r1 #10).
   // Las dos versiones se fijan al abrir la confirmación: una lectura que llegue mientras está abierta no las cambia (Codex r19 #1).
   const [versionDeRestablecer, setVersionDeRestablecer] = useState<{ version?: string; versionApariencia?: string }>({})
@@ -257,7 +257,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
       setPendiente(null)
       setModoAlAbrir(modo)
       setDependenciasAlAbrir(deps)
-      setPersonalizadoAlAbrir(rp.isCustom)
+      setRestableceAlAbrir(rp.puedeRestablecer ?? rp.isCustom)
       setVersionAlAbrir(rp.version)
       // La Apariencia, de la MISMA lectura (rumbo C).
       setAparienciaAlAbrir(rp.apariencia)
@@ -886,7 +886,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   const headerActions = (
     <div className="flex items-center gap-2">
       {/* Sale de la lectura con que se armó el borrador (Codex r9 #7) y sólo con el editor ya cargado (r9 #4). */}
-      {permisosListos && !lecturaEnPausa && personalizadoAlAbrir && !soloLectura && (
+      {permisosListos && !lecturaEnPausa && restableceAlAbrir && !soloLectura && (
         <Button
           variant="ghost"
           size="sm"
