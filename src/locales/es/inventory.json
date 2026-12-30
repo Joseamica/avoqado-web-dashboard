@@ -539,7 +539,7 @@
       "currentPrice": "Precio Actual",
       "suggestedPrice": "Precio Sugerido",
       "recipeCost": "Costo de Receta",
-      "foodCostPercentage": "Costo de Alimentos %",
+      "foodCostPercentage": "Costo %",
       "markupPercentage": "Margen %",
       "contribution": "Margen de Contribución",
       "estatus": "Estatus"
@@ -1479,7 +1479,7 @@
     },
     "step7": {
       "title": "Costo por unidad",
-      "description": "Cuánto pagas por cada unidad al proveedor. Ejemplo: <b>$45</b> por litro de leche. Usaremos este dato para calcular el costo de cada producto y tu <b>Food Cost %</b>."
+      "description": "Cuánto pagas por cada unidad al proveedor. Ejemplo: <b>$45</b> por litro de leche. Usaremos este dato para calcular el costo de cada producto y tu <b>Costo %</b>."
     },
     "step8": {
       "title": "Guarda el ingrediente",

@@ -431,6 +431,7 @@ function NewExpenseModal({ onClose }: { onClose: () => void }) {
         </Button>
       }
     >
+      <NoCerrarMientras guarda={createMutation.isPending} sePuedeSalir />
       <div className="mx-auto max-w-2xl space-y-4 p-4">
         {/* Proveedor */}
         <div className="rounded-2xl border border-input bg-card p-4 space-y-3">

@@ -28,10 +28,10 @@ beforeEach(() => {
 })
 afterEach(() => onlineManager.setOnline(true))
 
-const montar = () =>
+const montar = (activos = NIVELES) =>
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
-      <NivelesSection activos={NIVELES} />
+      <NivelesSection activos={activos} />
     </QueryClientProvider>,
   )
 const agregarSinRed = async () => {
@@ -143,5 +143,35 @@ describe('niveles: doble clic (candado)', () => {
     })
     await waitFor(() => expect(m.toast).toHaveBeenCalledWith({ title: 'levels.archived' }))
     expect(m.update).toHaveBeenCalledTimes(1)
+  })
+  it('mientras guarda, el nombre no se puede cambiar; si falla, sí (hz:370b7320:D1)', async () => {
+    montar()
+    let fallar: (e: unknown) => void = () => {}
+    m.create.mockReturnValue(new Promise((_, r) => (fallar = r)))
+    const campo = screen.getByPlaceholderText('levels.namePlaceholder')
+    fireEvent.change(campo, { target: { value: 'Coach' } })
+    // Una tecla pegada al «Agregar», antes de que se pinte apagado.
+    act(() => {
+      screen.getByRole('button', { name: /levels\.add/ }).click()
+      fireEvent.change(campo, { target: { value: 'Coachz' } })
+    })
+    expect(campo).toHaveValue('Coach')
+    await waitFor(() => expect(campo).toHaveAttribute('readonly'))
+    await act(async () => fallar(new Error('x')))
+    await waitFor(() => expect(campo).not.toHaveAttribute('readonly'))
+    expect(campo).toHaveValue('Coach')
+  })
+  it('si mientras renombra un nivel se abre otro, al terminar no se cierra ese otro (hz:370b7320:D1)', async () => {
+    montar([...NIVELES, { id: 'jr', name: 'Junior', sortOrder: 1, archivedAt: null }])
+    let responder: (v: unknown) => void = () => {}
+    m.update.mockReturnValue(new Promise(r => (responder = r)))
+    fireEvent.click(screen.getAllByRole('button', { name: /levels\.rename/ })[0])
+    fireEvent.change(screen.getByLabelText('levels.newName'), { target: { value: 'Coach Senior' } })
+    fireEvent.click(screen.getByRole('button', { name: 'levels.save' }))
+    fireEvent.click(await screen.findByRole('button', { name: /levels\.rename.*Junior/ }))
+    expect(screen.getByLabelText('levels.newName')).toHaveValue('Junior')
+    await act(async () => responder({}))
+    await waitFor(() => expect(m.toast).toHaveBeenCalledWith({ title: 'levels.renamed' }))
+    expect(screen.getByLabelText('levels.newName')).toHaveValue('Junior')
   })
 })

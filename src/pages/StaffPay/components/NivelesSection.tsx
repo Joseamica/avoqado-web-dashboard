@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useToast } from '@/hooks/use-toast'
 import { useCreateLevel, useUpdateLevel } from '@/hooks/useStaffPay'
+import { cn } from '@/lib/utils'
 import type { NivelDto } from '@/types/staffPay'
 import { usePermisoDeConfigurar } from '../permisoDeConfigurar'
 import { AvisoSinConexion } from './AvisoSinConexion'
@@ -65,7 +66,7 @@ export function NivelesSection({ activos }: { activos: NivelDto[] }) {
     actualizando.current = true
     actualizar.mutate(
       { levelId: editando.id, name: nombre },
-      { onSuccess: () => { setEditando(null); toast({ title: t('levels.renamed') }) }, onError: fallar, onSettled: soltar(actualizando) },
+      { onSuccess: () => { setEditando(e => (e?.id === editando.id ? null : e)); toast({ title: t('levels.renamed') }) }, onError: fallar, onSettled: soltar(actualizando) },
     )
   }
   const archivar = () => {
@@ -96,9 +97,12 @@ export function NivelesSection({ activos }: { activos: NivelDto[] }) {
                 <Input
                   autoFocus
                   aria-label={t('levels.newName')}
-                  className="h-8 w-40"
+                  // `readOnly` y no `disabled`: no pierde el foco (hz:370b7320:D1).
+                  readOnly={actualizar.isPending}
+                  className={cn('h-8 w-40', actualizar.isPending && 'opacity-50')}
                   value={editando.nombre}
-                  onChange={e => setEditando({ id: n.id, nombre: e.target.value })}
+                  // El candado y no sólo `readOnly`: una tecla puede llegar antes de que se pinte.
+                  onChange={e => { if (!actualizando.current) setEditando({ id: n.id, nombre: e.target.value }) }}
                   onKeyDown={e => { if (e.key === 'Escape') setEditando(null) }}
                 />
                 <Button
@@ -162,9 +166,11 @@ export function NivelesSection({ activos }: { activos: NivelDto[] }) {
           <Input
             value={nuevoNivel}
             disabled={!permiso.puede}
+            readOnly={crearNivel.isPending}
+            className={cn(crearNivel.isPending && 'opacity-50')}
             aria-label={t('levels.namePlaceholder')}
             placeholder={t('levels.namePlaceholder')}
-            onChange={e => setNuevoNivel(e.target.value)}
+            onChange={e => { if (!creando.current) setNuevoNivel(e.target.value) }}
             data-tour="staffpay-level-name"
           />
           <Button type="submit" className="cursor-pointer" disabled={!permiso.puede || !nuevoNivel.trim() || crearNivel.isPending} data-tour="staffpay-level-add">

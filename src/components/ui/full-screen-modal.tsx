@@ -14,7 +14,7 @@ import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
-import { CerrarVentana, RaizDeVentana } from './no-cerrar-mientras'
+import { CerrarVentana, ContenidoDeVentana, RaizDeVentana } from './no-cerrar-mientras'
 import { cn } from '@/lib/utils'
 
 interface FullScreenModalProps {
@@ -67,7 +67,7 @@ export function FullScreenModal({
     <RaizDeVentana open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-card" />
-        <DialogPrimitive.Content
+        <ContenidoDeVentana
           className={cn(
             'fixed inset-0 z-50 flex flex-col bg-card',
             // Animation: slide up from bottom on open, slide down on close
@@ -134,7 +134,7 @@ export function FullScreenModal({
           <main data-fsm-content="" className={cn('flex-1 overflow-y-auto', contentClassName)}>
             {children}
           </main>
-        </DialogPrimitive.Content>
+        </ContenidoDeVentana>
       </DialogPrimitive.Portal>
     </RaizDeVentana>
   )

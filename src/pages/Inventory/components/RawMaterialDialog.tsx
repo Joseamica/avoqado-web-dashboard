@@ -21,6 +21,7 @@ import { Loader2, Info, Package, DollarSign, BarChart3, FileText, Wand2, Sparkle
 import { ALL_UNIT_OPTIONS, RAW_MATERIAL_CATEGORY_OPTIONS } from '@/lib/inventory-constants'
 import { Currency } from '@/utils/currency'
 import { TapTooltip, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import type { IvaCompra } from '../PurchaseOrders/impuestoDeLaOrden'
 
 // D8 (hz:b269897f:D8): el orden en que se ofrece el IVA de compra; el 16 % es el de fábrica (también el de un SERVIDOR viejo).
@@ -748,6 +749,7 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
       }
       contentClassName="bg-muted/30"
     >
+      <NoCerrarMientras guarda={guardandoEsta} sePuedeSalir />
       <form onSubmit={handleSubmit(onSubmit)} className="max-w-4xl mx-auto p-6 space-y-8">
         {/* Basic Information Section */}
         <section className="bg-card rounded-2xl border border-border/50 p-6">

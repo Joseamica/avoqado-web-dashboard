@@ -49,9 +49,10 @@ it.each(['CLASS', 'APPOINTMENTS_SERVICE'])('%s de un peso se guarda en cero y la
 
 it('una clase que ya es gratis se abre y se guarda sin tocar el precio', async () => {
   await abrir('CLASS', 0)
+  fireEvent.change(screen.getByLabelText(/descriptionLabel/), { target: { value: 'Trae tapete' } })
   guardar()
   await waitFor(() => expect(m.put).toHaveBeenCalled())
-  expect(m.put.mock.calls[0][1]).toMatchObject({ price: 0 })
+  expect(m.put.mock.calls[0][1]).toEqual({ description: 'Trae tapete' })
 })
 
 it.each([

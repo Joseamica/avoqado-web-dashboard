@@ -2685,7 +2685,11 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
         contentClassName="bg-muted/30"
         titleClassName="max-sm:sr-only pointer-events-none left-20 right-[13.5rem] translate-x-0 min-w-0 text-left sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:max-w-[calc(100%-28rem)] sm:text-center [&>*]:truncate"
       >
-        <NoCerrarMientras guarda={guardarEdicion.isPending} />
+        {/* Una edición no se cierra mientras guarda; un alta sí se puede dejar, pero sus campos se quedan quietos. */}
+        <NoCerrarMientras
+          guarda={guardarEdicion.isPending || (isLoading && sesionGuardando.current === sesion.current)}
+          sePuedeSalir={!guardarEdicion.isPending}
+        />
         <div className="mx-auto max-w-5xl min-w-0 p-3 sm:p-6 space-y-4 sm:space-y-6">
           {!lecturaSinLlegar && <AvisoDeCarga query={lecturasDeEdicion.find(q => falloDeCarga(q)) ?? null} hayDatos deUnRegistro />}
           {lecturaSinLlegar ? (

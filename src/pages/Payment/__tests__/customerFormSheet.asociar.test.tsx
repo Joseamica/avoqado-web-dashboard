@@ -392,3 +392,61 @@ describe('D3 · asociar un cliente que ya existe', () => {
     expect(m.ligas).toEqual(Array(2).fill({ url: LIGA, customerId: 'c7' }))
   })
 })
+
+describe('contacto que esta persona no puede ver (hz:e255fb63:D1)', () => {
+  const ROSA = { id: 'c7', firstName: 'Rosa', lastName: 'Lirio', email: null, phone: null }
+  const oculto = { ...ROSA, contactoOculto: { telefono: false, correo: true } }
+  async function pago(cliente: any) {
+    m.customer = cliente
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <PaymentDrawerContent paymentId="p1" onClose={() => {}} venueTimezone="America/Mexico_City" />
+      </QueryClientProvider>,
+    )
+    return screen.findByRole('button', { name: 'Rosa Lirio' })
+  }
+
+  it('🔴 guarda el apellido: el correo oculto sale apagado y no viaja; el teléfono que falta se puede escribir', async () => {
+    fireEvent.click(await pago(oculto))
+    await screen.findByRole('heading', { name: 'Editar cliente' })
+    expect(screen.getByPlaceholderText('contactoOculto.correo')).toBeDisabled()
+    expect(telefono()).toBeEnabled()
+    fireEvent.change(screen.getByDisplayValue('Lirio'), { target: { value: 'Pérez' } })
+    tocar('Guardar')
+    await waitFor(() => expect(m.ediciones).toEqual([{ firstName: 'Rosa', lastName: 'Pérez' }]))
+  })
+
+  it('🔴 el ticket se manda al correo de su ficha', async () => {
+    await pago(oculto)
+    tocar('Enviar ticket digital')
+    const correo = await screen.findByPlaceholderText('cliente@ejemplo.com')
+    expect(correo).toHaveAccessibleDescription(/contactoOculto\.alCorreoDe/)
+    tocar('Enviar')
+    await waitFor(() => expect(m.altas).toEqual([{ recipientCustomerId: 'c7' }]))
+  })
+
+  it('otro correo escrito a mano gana', async () => {
+    await pago(oculto)
+    tocar('Enviar ticket digital')
+    fireEvent.change(await screen.findByPlaceholderText('cliente@ejemplo.com'), { target: { value: 'otro@example.test' } })
+    tocar('Enviar')
+    await waitFor(() => expect(m.altas).toEqual([{ recipientEmail: 'otro@example.test' }]))
+  })
+
+  it('al elegir cliente: dice que está oculto y si hay otra persona con ese nombre', async () => {
+    m.directorio = [
+      { ...oculto, nombreRepetido: true },
+      { ...ROSA, id: 'c8', firstName: 'Eva', email: 'eva@example.test' },
+    ]
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <PaymentDrawerContent paymentId="p1" onClose={() => {}} venueTimezone="America/Mexico_City" />
+      </QueryClientProvider>,
+    )
+    const menu = (await screen.findAllByRole('button')).find(b => b.getAttribute('aria-haspopup') === 'menu')!
+    fireEvent.keyDown(menu, { key: 'Enter' })
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Añadir cliente' }))
+    expect(await screen.findByRole('button', { name: /Rosa Lirio.*contactoOculto\.correo.*contactoOculto\.nombreRepetido/ })).toBeEnabled()
+    expect(screen.getByRole('button', { name: /^Eva Lirio\s*eva@example.test$/ })).toBeEnabled()
+  })
+})

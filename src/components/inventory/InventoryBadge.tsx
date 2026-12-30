@@ -42,7 +42,7 @@ export function InventoryBadge({ product, onClick, className, size = 'default' }
   // Determine threshold based on inventory method and product config
   // QUANTITY: fallback to minimumStock or 10
   // RECIPE: fallback to 5 portions
-  const defaultThreshold = product.inventoryMethod === 'RECIPE' ? 5 : (Number(product.inventory?.minimumStock ?? 10))
+  const defaultThreshold = product.inventoryMethod === 'RECIPE' ? 5 : Number(product.inventory?.minimumStock ?? 10)
   const threshold = product.lowStockThreshold ?? defaultThreshold
 
   // Determine styling based on stock level - subtle colors
@@ -75,7 +75,14 @@ export function InventoryBadge({ product, onClick, className, size = 'default' }
         isClickable && 'cursor-pointer hover:underline transition-all',
         className,
       )}
-      onClick={onClick}
+      // El renglón de la lista también abre algo al tocarlo: sin detener el toque se abrían dos ventanas (hz:e8fc64b1:D4).
+      onClick={
+        onClick &&
+        (e => {
+          e.stopPropagation()
+          onClick()
+        })
+      }
     >
       {quantity}
     </span>

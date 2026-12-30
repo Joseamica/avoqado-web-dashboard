@@ -185,7 +185,7 @@ export function CerrarPeriodoModal({ open, fecha, etiqueta, onOpenChange, onCerr
       onCloseAutoFocus={foco.onCloseAutoFocus}
     >
       {/* También mientras averigua si se cerró: un ajuste que se empiece antes de saberlo se perdería al llegar el periodo cerrado. */}
-      <NoCerrarMientras guarda={enviando && !cerrar.isPaused} />
+      <NoCerrarMientras guarda={enviando} sePuedeSalir={cerrar.isPaused} />
       <div className="mx-auto max-w-xl space-y-4 p-6">
         {cerrar.isPaused && (
           <section role="status" className="flex items-start gap-2 rounded-2xl border border-amber-500/40 bg-card p-4 text-sm" data-tour="staffpay-close-offline">
