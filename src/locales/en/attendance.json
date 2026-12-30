@@ -223,6 +223,8 @@
     "addDescription": "For when they took a break and did not mark it. Hours worked are recalculated and it stays on record that you added it.",
     "addOwn": "You cannot add your own break: someone else has to do it.",
     "added": "{{name}}'s break added",
+    "already": "{{name}}'s break was already saved",
+    "addedOther": "{{name}}'s break added. Worked {{value}}: someone else changed their breaks while you were adding it.",
     "fix": "Correct",
     "title": "Correct {{name}}'s break",
     "shift": "Shift from {{in}} to {{out}}, business time.",

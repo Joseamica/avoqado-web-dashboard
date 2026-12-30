@@ -1,6 +1,6 @@
 /** Los descansos de una checada (hz:47a60776:D8 y D7), RENDERIZADOS: horas del NEGOCIO, se manda la versión que se vio y un doble toque manda una. */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { DateTime, Settings } from 'luxon'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -153,6 +153,36 @@ describe('agregar el que nadie marcó', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
+  it('🔴 dice lo que de verdad pasó: ya estaba, u otra persona movió sus descansos mientras tanto y no quedaron las horas prometidas', async () => {
+    for (const [respuesta, dice] of [
+      [{ totalHours: 8.5, repetida: true }, 'break.already {"name":"Raúl"}'],
+      [{ totalHours: 8.5, repetida: false }, 'break.added {"name":"Raúl"}'],
+      [{ totalHours: 8, repetida: false }, 'break.addedOther {"name":"Raúl","value":"hoursMinutes {\\"hours\\":8,\\"minutes\\":0}"}'],
+    ] as const) {
+      agregar.mockResolvedValueOnce({ timeEntryId: 'te1', breakMinutes: 30, ...respuesta })
+      montar(sinDescansos())
+      fireEvent.click(screen.getByText('break.add'))
+      llenar('14:00', '14:30')
+      fireEvent.click(guardar())
+      await waitFor(() => expect(toast).toHaveBeenLastCalledWith({ title: dice }))
+      cleanup()
+    }
+  })
+
+  it('🔴 la noche en que se atrasa el reloj: de la segunda 1:30 a las 2:00 son 30 minutos, no hora y media', async () => {
+    montar(
+      sinDescansos({ clockInTime: '2026-11-01T05:00:00.000Z', clockOutTime: '2026-11-01T11:00:00.000Z', totalHours: 6 }),
+      true,
+      'America/Tijuana',
+    )
+    fireEvent.click(screen.getByText('break.add'))
+    llenar('01:30', '02:00')
+    expect(screen.getByText(/break\.worked/)).toHaveTextContent('\\"hours\\":5,\\"minutes\\":30')
+    fireEvent.click(guardar())
+    await waitFor(() => expect(agregar).toHaveBeenCalled())
+    expect(agregar.mock.calls[0][2].despues).toEqual({ startTime: '2026-11-01T09:30:00.000Z', endTime: '2026-11-01T10:00:00.000Z' })
+  })
+
   it('turno de noche: las 0:15 son del día siguiente; y fuera de su turno no se manda', async () => {
     montar(sinDescansos({ clockInTime: iso('20:00'), clockOutTime: iso('04:00', '2026-12-16') }))
     fireEvent.click(screen.getByText('break.add'))
@@ -179,6 +209,7 @@ describe('agregar el que nadie marcó', () => {
     fireEvent.click(screen.getByText('break.add'))
     llenar('14:00', '14:30')
     expect(screen.getByText('break.addOwn')).toBeInTheDocument()
+    expect(screen.getByLabelText('break.start')).toBeDisabled() // que no lo llene en vano
     expect(guardar()).toBeDisabled()
   })
 })

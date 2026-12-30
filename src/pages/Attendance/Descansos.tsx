@@ -125,13 +125,14 @@ function CorregirDescanso({
   }
   const cerca = antesDe ?? entrada
   const lejos = (d: DateTime) => (d < entrada.minus({ minutes: 1 }) || d > salida ? 1e12 : 0) + Math.abs(+d - +cerca)
-  const de = !inicio
-    ? null
-    : antesDe && inicio === hhmm(antesDe)
-      ? antesDe
-      : [-1, 0, 1].flatMap(n => enElDia(cerca.plus({ days: n }), inicio)).sort((a, b) => lejos(a) - lejos(b))[0]
-  const a =
-    !de || !fin
+  const inicios =
+    antesDe && inicio === hhmm(antesDe)
+      ? [antesDe]
+      : !inicio
+        ? []
+        : [-1, 0, 1].flatMap(n => enElDia(cerca.plus({ days: n }), inicio)).sort((a, b) => lejos(a) - lejos(b))
+  const finDe = (de: DateTime) =>
+    !fin
       ? null
       : antesA && fin === hhmm(antesA) && antesA > de
         ? antesA
@@ -139,6 +140,15 @@ function CorregirDescanso({
             [0, 1].map(n => enElDia(de.plus({ days: n }), fin).filter(d => d > de)).find(l => l.length)!,
             antesA,
           )
+  // Al agregar no hay una hora de antes que diga cuál de las dos veces fue: la que deja el descanso más corto (de 1:30 a 2:00 son 30
+  // minutos). Lo que dura se lee antes de guardar.
+  const dura = (de: DateTime) => +(finDe(de) ?? 0) - +de
+  const de = inicios.length
+    ? inicios
+        .filter(d => !descanso && d <= salida && d.toISODate() === inicios[0].toISODate())
+        .reduce((x, y) => (dura(y) < dura(x) ? y : x), inicios[0])
+    : null
+  const a = de && finDe(de)
   // Y la noche en que se adelanta, una hora no existe: Luxon la cambia por otra. Se dice y no se manda.
   const noExiste = de && hhmm(de) !== inicio ? inicio : a && hhmm(a) !== fin ? fin : null
   const fuera = !!de && !!a && (de < entrada.minus({ minutes: 1 }) || a > salida)
@@ -172,7 +182,12 @@ function CorregirDescanso({
           })
         : attendanceService.agregarDescanso(venueId, entry.id, { llave, despues: horas(), motivo: porque })
     },
-    onSuccess: () => listo(t(quitando ? 'break.removed' : descanso ? 'break.saved' : 'break.added', { name: staffName })),
+    onSuccess: ({ repetida, totalHours }) => {
+      const quedo = quitando ? 'break.removed' : descanso ? 'break.saved' : repetida ? 'break.already' : 'break.added'
+      // Otra persona movió sus descansos mientras éste se agregaba: se dicen las horas que de verdad quedaron.
+      const otras = !descanso && !repetida && totalHours !== null && trabajadas !== null && Math.round(totalHours * 60 - trabajadas) !== 0
+      listo(otras ? t('break.addedOther', { name: staffName, value: texto(totalHours * 60) }) : t(quedo, { name: staffName }))
+    },
     onError: (error: any) => {
       const code = error?.response?.data?.code
       fallo(error)
@@ -212,6 +227,11 @@ function CorregirDescanso({
         >
           {/* Mientras guarda no se edita nada: lo que se cambiara ahí no iba en el envío. */}
           <fieldset disabled={guardar.isPending} className="space-y-4">
+            {esMia && (
+              <p className="text-sm text-destructive" role="alert">
+                {t(descanso ? 'break.own' : 'break.addOwn')}
+              </p>
+            )}
             {!quitando && (
               <>
                 <div className="grid grid-cols-2 gap-4">
@@ -222,12 +242,20 @@ function CorregirDescanso({
                       type="time"
                       className="h-12 text-base"
                       value={inicio}
+                      disabled={esMia}
                       onChange={e => setInicio(e.target.value)}
                     />
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="descanso-fin">{t('break.end')}</Label>
-                    <Input id="descanso-fin" type="time" className="h-12 text-base" value={fin} onChange={e => setFin(e.target.value)} />
+                    <Input
+                      id="descanso-fin"
+                      type="time"
+                      className="h-12 text-base"
+                      value={fin}
+                      disabled={esMia}
+                      onChange={e => setFin(e.target.value)}
+                    />
                   </div>
                 </div>
                 {(noExiste || fuera) && (
@@ -241,7 +269,7 @@ function CorregirDescanso({
             )}
             <div className="space-y-2">
               <Label id="descanso-motivo">{t('add.reason')}</Label>
-              <RadioGroup aria-labelledby="descanso-motivo" value={motivo} onValueChange={setMotivo}>
+              <RadioGroup aria-labelledby="descanso-motivo" value={motivo} onValueChange={setMotivo} disabled={esMia}>
                 {MOTIVOS[descanso ? 'corregir' : 'agregar'].map(m => (
                   <div key={m} className="flex items-center gap-2">
                     <RadioGroupItem id={`motivo-${m}`} value={m} />
@@ -262,11 +290,6 @@ function CorregirDescanso({
                 />
               )}
             </div>
-            {esMia && (
-              <p className="text-sm text-destructive" role="alert">
-                {t(descanso ? 'break.own' : 'break.addOwn')}
-              </p>
-            )}
             {(quitando || (a && !fuera && !noExiste)) && (
               <p className="text-sm text-muted-foreground" aria-live="polite">
                 {!quitando && t('break.result', { value: texto(nuevos) })}{' '}

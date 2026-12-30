@@ -223,6 +223,8 @@
     "addDescription": "Para cuando la persona descansó y no lo marcó. Sus horas trabajadas se recalculan y queda escrito que lo agregaste tú.",
     "addOwn": "No puedes agregar tu propio descanso: tiene que hacerlo otra persona.",
     "added": "Descanso de {{name}} agregado",
+    "already": "Ese descanso de {{name}} ya estaba guardado",
+    "addedOther": "Descanso de {{name}} agregado. Trabajó {{value}}: otra persona cambió sus descansos mientras lo agregabas.",
     "fix": "Corregir",
     "title": "Corregir el descanso de {{name}}",
     "shift": "Turno de {{in}} a {{out}}, hora del negocio.",
