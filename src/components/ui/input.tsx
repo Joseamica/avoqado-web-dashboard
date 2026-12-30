@@ -18,8 +18,8 @@ const DECIMAL_CON_COMA = /^-?\d+,\d{1,2}$/
  *    está el cursor, igual que si se hubiera copiado con punto. Cualquier otro texto entra como siempre.
  *
  * Y lo que deja de ser un número no entra (hz:f2a864fc:D8). El navegador ya rechaza las letras y el segundo punto, pero deja pasar la
- * «e» y un «-» fuera de lugar: con «100e» el campo enseña 100e, la pantalla recibe vacío y se guardaba $0 sin avisar. Al campo se le
- * regresa el número que tenía ANTES de que React lea el cambio, así que la pantalla nunca se entera del vacío.
+ * «e» y un «-» fuera de lugar: con «100e» el campo enseña 100e, la pantalla recibe vacío y se guardaba $0 sin avisar. La «e» se frena al
+ * entrar; lo demás, si dejó de ser un número, se quita y el evento no sigue: para la pantalla no pasó nada.
  */
 function useAyudaEnNumero(campo: React.RefObject<HTMLInputElement | null>, activo: boolean) {
   const [aviso, setAviso] = React.useState<{ texto: 'commaNotTyped' | 'notANumber' } | null>(null) // uno nuevo reinicia los 6 s
@@ -29,11 +29,15 @@ function useAyudaEnNumero(campo: React.RefObject<HTMLInputElement | null>, activ
     if (!activo || !el) return
     let sinEntrar = false
     let anterior = ''
-    let encimaDeTodo = false
+    let resto = ''
     const antes = (ev: Event) => {
       const e = ev as InputEvent
       anterior = el.value
-      encimaDeTodo = String(document.getSelection()) === anterior // vacío, o con todo seleccionado: empieza un número
+      resto = anterior.replace(String(document.getSelection()), '') // lo que queda del número: lo seleccionado se reemplaza
+      if (e.cancelable && /e/i.test(e.data ?? '')) {
+        e.preventDefault()
+        return setAviso({ texto: 'notANumber' })
+      }
       if (!e.data?.includes(',')) return
       const decimal = e.data.trim()
       // Sólo donde se puede hacer bien: se puede frenar (no es el teclado componiendo), no es algo soltado con el ratón y el cursor
@@ -57,9 +61,10 @@ function useAyudaEnNumero(campo: React.RefObject<HTMLInputElement | null>, activ
     const entro = (ev: Event) => {
       sinEntrar = false
       const { data } = ev as InputEvent
-      // Sin `data` es un borrado, y «-» o «.» al empezar es un número a medias: ésos siguen como siempre.
-      if (!data || !el.validity.badInput || (encimaDeTodo && /^[-.]$/.test(data))) return
+      // Sin `data` es un borrado, y «-», «.» o «-.» es un número que empieza: ésos siguen como siempre.
+      if (!data || !el.validity.badInput || /^(-|-?\.)$/.test(resto + data)) return
       el.value = anterior
+      ev.stopImmediatePropagation()
       setAviso({ texto: 'notANumber' })
     }
     el.addEventListener('beforeinput', antes)
