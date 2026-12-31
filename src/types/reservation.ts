@@ -330,6 +330,8 @@ export interface CitasSinNadie {
 export interface ReservationSettings {
   /** Servicios de cita que nadie tiene asignados. Opcional: un SERVIDOR de antes no los manda. */
   servicesWithoutStaff?: Array<{ id: string; name: string }>
+  /** «Calendario» sale en todas las cajas de la sucursal (hz:d3f49dab:D1). Un SERVIDOR de antes no lo manda. */
+  calendarInPos?: boolean
   scheduling: {
     slotIntervalMin: number
     defaultDurationMin: number
