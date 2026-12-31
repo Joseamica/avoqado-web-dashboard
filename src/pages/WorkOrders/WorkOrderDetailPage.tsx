@@ -34,6 +34,8 @@ import { PaginaNoDisponible } from './components/PaginaNoDisponible'
 import { CotizadorModal } from './cotizador/CotizadorModal'
 import { CancelarDialog } from './ficha/CancelarDialog'
 import { Cotizaciones } from './ficha/Cotizaciones'
+import { Dinero } from './ficha/dinero/Dinero'
+import { VentanasDeDinero, type DineroAbierto } from './ficha/dinero/VentanasDeDinero'
 import { FechaDialog } from './ficha/FechaDialog'
 import { Fotos } from './ficha/Fotos'
 import { Historial } from './ficha/Historial'
@@ -65,7 +67,7 @@ const Cargando = () => {
 /** Lo que se le pide al SERVIDOR. Su nombre es su llave en `doing`, `done`, `failed` y `unknown`. */
 type Que = Extract<Accion['tipo'], 'send' | 'approve' | 'discard' | 'newLink' | 'moveDate' | 'cancel'> | 'movePiece'
 /** `ficha`: la que la persona leyó al abrirla; su versión es la que se manda. `cambio`: ya se dijo que hay una más nueva y falta leerla. */
-type Abierta = { accion: Exclude<Accion, { tipo: 'send' | 'renew' | 'edit' }>; ficha: FichaVista; vez: number; cambio?: boolean }
+type Abierta = { accion: Exclude<Accion, { tipo: 'send' | 'renew' | 'edit' | 'money' }>; ficha: FichaVista; vez: number; cambio?: boolean }
 type Mandar = Extract<Accion, { tipo: 'share' }>
 
 function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes: AjustesVista }) {
@@ -84,6 +86,7 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
   const [ventana, setVentana] = useState<Abierta | null>(null)
   // Aparte de `ventana`, que se queda para que su texto no cambie mientras se desvanece.
   const [abierta, setAbierta] = useState(false)
+  const [dinero, setDinero] = useState<DineroAbierto | null>(null)
   const [haciendo, setHaciendo] = useState<Que | 'share' | null>(null)
   const [revisando, setRevisando] = useState(false)
   /** `pieza`: la que no se pudo mover; se dice junto a ella. */
@@ -239,6 +242,10 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
   }
 
   const acciones = accionesDe(ficha, can)
+  const pedirDinero = (cual: DineroAbierto) => {
+    setFallo(null)
+    setDinero(cual)
+  }
   const tocar = (a: Accion) => {
     if (a.tipo === 'send')
       return void hacer(
@@ -248,6 +255,7 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
         f => !f.draft && f.pending?.number === a.version,
       )
     if (a.tipo === 'share') return void revisarYAbrir(ficha, a.texto)
+    if (a.tipo === 'money') return pedirDinero({ accion: a.accion })
     if (a.tipo !== 'renew' && a.tipo !== 'edit') return abrir(a, ficha)
     setFallo(null)
     setEditando(true)
@@ -290,8 +298,16 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
   const espera = haciendo ? t(revisando ? 'detail.doing.checking' : `detail.doing.${haciendo}`) : ''
   const boton = (a: Accion, variant?: 'outline') => {
     const mandando = (a.tipo === 'send' || a.tipo === 'share') && haciendo === a.tipo
+    // Deshacer no es lo que sigue, aunque sea lo único que haya.
+    const deshace = a.texto === 'undoDelivery' || a.texto === 'terminalRemove'
     return (
-      <Button key={a.texto} variant={variant} disabled={apagado} onClick={() => tocar(a)} data-tour={`work-order-${a.tipo}`}>
+      <Button
+        key={a.texto}
+        variant={deshace ? 'outline' : variant}
+        disabled={apagado}
+        onClick={() => tocar(a)}
+        data-tour={`work-order-${a.tipo === 'money' ? a.texto : a.tipo}`}
+      >
         {mandando && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
         {mandando ? espera : t(`detail.actions.${a.texto}`)}
       </Button>
@@ -353,31 +369,33 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
           {fuerte && (
             <div className="flex flex-wrap gap-2 md:shrink-0 md:justify-end">
               {boton(fuerte)}
-              {boton(segunda, 'outline')}
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    disabled={apagado}
-                    aria-label={t('detail.actions.more')}
-                    data-tour="work-order-more-actions"
-                  >
-                    <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  {demas.map(a => (
-                    <DropdownMenuItem
-                      key={a.texto}
-                      className={a.tipo === 'cancel' ? 'text-destructive focus:text-destructive' : undefined}
-                      onSelect={() => tocar(a)}
+              {segunda && boton(segunda, 'outline')}
+              {demas.length > 0 && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      disabled={apagado}
+                      aria-label={t('detail.actions.more')}
+                      data-tour="work-order-more-actions"
                     >
-                      {t(`detail.actions.${a.texto}`)}
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
+                      <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    {demas.map(a => (
+                      <DropdownMenuItem
+                        key={a.texto}
+                        className={a.texto === 'cancel' ? 'text-destructive focus:text-destructive' : undefined}
+                        onSelect={() => tocar(a)}
+                      >
+                        {t(`detail.actions.${a.texto}`)}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
             </div>
           )}
         </div>
@@ -393,6 +411,7 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
         </section>
       )}
       {agreed && <Entrega ficha={ficha} acordada={agreed} />}
+      <Dinero ficha={ficha} apagado={apagado} alPedir={(movimiento, accion) => pedirDinero({ accion, movimiento })} />
       {ficha.items.length > 0 && (
         <Piezas
           items={ficha.items}
@@ -451,6 +470,7 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
           }
         />
       )}
+      <VentanasDeDinero abierta={dinero} ficha={ficha} alCerrar={() => setDinero(null)} alPedir={pedirDinero} />
       <CotizadorModal
         venueId={venueId}
         ficha={ficha}

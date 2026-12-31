@@ -345,7 +345,13 @@
       "newLink": "Hacer otra liga",
       "discardDraft": "Quitar borrador",
       "discardChange": "Quitar el cambio",
-      "cancel": "Cancelar encargo"
+      "cancel": "Cancelar encargo",
+      "collect": "Anotar abono",
+      "terminal": "Cobrar con la terminal",
+      "terminalRemove": "Quitar de la terminal",
+      "deliver": "Entregar",
+      "undoDelivery": "Deshacer entrega",
+      "forgive": "Perdonar lo que falta"
     },
     "doing": {
       "send": "Preparando la liga…",
@@ -392,6 +398,34 @@
     "checkHere": "Revisa aquí cómo quedó antes de repetirlo.",
     "checkThere": "Ábrelo y revisa cómo quedó antes de repetirlo.",
     "money": {
+      "title": "Dinero",
+      "agreed": "Acordado",
+      "receivedBefore": "Recibido antes de usar Avoqado",
+      "received": "Recibido",
+      "forgiven": "Perdonado",
+      "returned": "Regresado",
+      "remaining": "Falta",
+      "depositMissing": "Falta {{amount}} del anticipo",
+      "paid": "Pagado completo",
+      "owes": "Debe {{amount}}",
+      "owesDue": "Debe {{amount}} · vence el {{date}}",
+      "owesOverdue": "Debe {{amount}} · venció el {{date}}",
+      "movement": {
+        "correction": "Corrección",
+        "refunded": "Regresado",
+        "tip": "{{sign}} {{amount}} de propina",
+        "more": "Más acciones: {{what}}, {{amount}}, {{date}}",
+        "correct": "Lo anoté mal",
+        "refund": "Le regreso dinero",
+        "stillOwed": "Todavía lo debe"
+      },
+      "needsPermission": {
+        "title": "Hace falta un permiso",
+        "deliver": "Faltan {{amount}}. Para entregarlo así hace falta el permiso de entregar debiendo.",
+        "cancel": "Ya tiene una cuenta de cobro. Para cancelarlo así hace falta el permiso de devolver.",
+        "refund": "Para corregir o regresar un abono hace falta el permiso de devolver. Pídeselo a tu gerente.",
+        "forgive": "Para perdonar lo que falta hace falta el permiso de entregar debiendo. Pídeselo a tu gerente."
+      },
       "failed": "No se guardó lo último que hiciste en {{folio}}",
       "unsure": "No sabemos si quedó lo último que hiciste en {{folio}}",
       "unknown": {
@@ -548,6 +582,55 @@
       "pieceMoved": {
         "by": "{{by}} la movió a «{{to}}»",
         "nobody": "Se movió a «{{to}}»"
+      },
+      "due": "Vence el {{date}}",
+      "paymentAdded": {
+        "by": "{{by}} anotó un abono de {{amount}}",
+        "nobody": "Se anotó un abono de {{amount}}"
+      },
+      "refunded": {
+        "by": "{{by}} le regresó {{amount}} al cliente",
+        "nobody": "Se le regresaron {{amount}} al cliente"
+      },
+      "corrected": {
+        "by": "{{by}} corrigió un abono: {{before}} → {{after}}",
+        "nobody": "Se corrigió un abono: {{before}} → {{after}}"
+      },
+      "stillOwed": {
+        "by": "{{by}} dijo que todavía se deben los {{amount}} que se regresaron",
+        "nobody": "Todavía se deben los {{amount}} que se regresaron"
+      },
+      "delivered": {
+        "by": "{{by}} entregó el encargo",
+        "nobody": "Se entregó el encargo"
+      },
+      "deliveredOwing": {
+        "by": "{{by}} entregó el encargo debiendo {{amount}}",
+        "nobody": "Se entregó el encargo debiendo {{amount}}"
+      },
+      "deliveryUndone": {
+        "by": "{{by}} deshizo la entrega",
+        "nobody": "Se deshizo la entrega"
+      },
+      "forgiven": {
+        "by": "{{by}} perdonó {{amount}}. Motivo: {{reason}}",
+        "nobody": "Se perdonaron {{amount}}. Motivo: {{reason}}"
+      },
+      "cancelledKeeping": {
+        "by": "{{by}} canceló el encargo y el negocio se quedó con {{amount}}",
+        "nobody": "Se canceló el encargo y el negocio se quedó con {{amount}}"
+      },
+      "receivedBeforeSet": {
+        "by": "{{by}} cambió lo recibido antes de usar Avoqado: {{before}} → {{after}}",
+        "nobody": "Cambió lo recibido antes de usar Avoqado: {{before}} → {{after}}"
+      },
+      "sentToTerminal": {
+        "by": "{{by}} lo mandó a la terminal por {{amount}}",
+        "nobody": "Se mandó a la terminal por {{amount}}"
+      },
+      "terminalRemoved": {
+        "by": "{{by}} lo quitó de la terminal",
+        "nobody": "Se quitó de la terminal"
       }
     }
   },

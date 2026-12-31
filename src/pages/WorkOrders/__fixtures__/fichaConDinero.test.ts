@@ -75,6 +75,9 @@ it('trae todas las situaciones', () => {
     ['CREDIT_CARD', true],
   ])
   expect(f.listoYPagado).toMatchObject({ items: [{ ready: true }], money: { remaining: 0, movements: [{}, { manual: false, tip: 70 }] } })
+  expect(f.listoYDebe).toMatchObject({ status: 'ACCEPTED', items: [{ ready: true }], money: { remaining: 700 } })
+  expect(f.con25Abonos.money!.movements).toHaveLength(25)
+  expect(f.entregadoYPagado).toMatchObject({ status: 'DELIVERED', money: { remaining: 0, dueOn: null } })
   expect(f.pagadoConDevolucion.money).toMatchObject({ remaining: 0, returned: 100 })
   expect(f.devueltoQueVuelveADeber.money).toMatchObject({
     remaining: 800,

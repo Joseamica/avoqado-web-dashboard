@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import workOrders from '@/locales/es/workOrders.json'
 import type { CotizacionVista, FichaVista } from '@/types/workOrder'
+import { fichaConDinero } from './__fixtures__/fichaConDinero'
 import { accionesDe, estadoDe, fueLaNuestra, type Accion } from './acciones'
 
 const version = (number: number, mas: Partial<CotizacionVista> = {}) => ({ number, expired: false, ...mas }) as CotizacionVista
@@ -118,6 +119,143 @@ describe('accionesDe · las situaciones', () => {
     expect(de(encargo(1, 2, 0), 'share')?.mensaje).toBe('change')
     expect(de(encargo(1, 0, 0), 'share')?.mensaje).toBe('order')
     expect(de(encargo(1, 0, 0, { items: lista }), 'share')?.mensaje).toBe('ready')
+  })
+})
+
+describe('accionesDe · con dinero', () => {
+  const {
+    sinCuenta,
+    conDosAbonos,
+    listoYPagado,
+    listoYDebe,
+    entregadoQueDebe,
+    entregadoYPagado,
+    enLaTerminal,
+    canceladoConAlgo,
+    porAprobar,
+  } = fichaConDinero
+  const sin = (ficha: FichaVista, ...fuera: NonNullable<FichaVista['actions']>) => ({
+    ...ficha,
+    actions: ficha.actions!.filter(a => !fuera.includes(a)),
+  })
+  const quien = (ficha: FichaVista, ...permisos: string[]) => accionesDe(ficha, p => permisos.includes(p.replace('work-orders:', '')))
+  const CAMBIO = version(2)
+  const dicen = (acciones: Accion[]) => acciones.map(texto)
+  const ultima = (acciones: Accion[]) => acciones[acciones.length - 1]
+  /** Como la contesta el SERVIDOR con un cambio sin aprobar: no se entrega. */
+  const conCambio = (ficha: FichaVista, mas: Partial<FichaVista>) => ({ ...sin(ficha, 'DELIVER', 'DELIVER_OWING'), ...mas })
+
+  it.each<[string, string, string, FichaVista]>([
+    ['aprobado y debe', 'Anotar abono', 'Mandar otra vez', sinCuenta],
+    ['aprobado, con abonos y debe', 'Anotar abono', 'Mandar otra vez', conDosAbonos],
+    ['listo y pagado', 'Entregar', 'Mandar otra vez', listoYPagado],
+    ['listo y debe', 'Cobrar con la terminal', 'Mandar otra vez', listoYDebe],
+    ['listo y debe, sin terminal que sirva', 'Anotar abono', 'Mandar otra vez', sin(listoYDebe, 'TERMINAL')],
+    ['entregado y debe', 'Anotar abono', 'Anotar abono', entregadoQueDebe],
+    ['aprobado sin terminar y ya pagado', 'Mandar liga', 'Mandar otra vez', { ...listoYPagado, items: conDosAbonos.items }],
+  ])('%s → «%s»; con un cambio mandado, «%s»', (_, fuerte, conAlgoPorAprobar, ficha) => {
+    expect(textos(ficha)[0]).toBe(fuerte)
+    expect(textos(conCambio(ficha, { pending: CAMBIO }))[0]).toBe(conAlgoPorAprobar)
+    expect(textos(conCambio(ficha, { draft: CAMBIO }))[0]).toBe(conAlgoPorAprobar === 'Anotar abono' ? 'Anotar abono' : 'Mandar el cambio')
+  })
+
+  it('todo lo que se puede, en su orden: lo que sigue primero y «Cancelar» siempre al final', () => {
+    expect(textos(conDosAbonos)).toEqual([
+      'Anotar abono',
+      'Cobrar con la terminal',
+      'Mandar liga',
+      'Cambiar fecha',
+      'Entregar',
+      'Editar',
+      'Hacer otra liga',
+      'Perdonar lo que falta',
+      'Cancelar encargo',
+    ])
+    expect(textos(listoYDebe).slice(0, 4)).toEqual(['Cobrar con la terminal', 'Anotar abono', 'Entregar', 'Avisar que está listo'])
+    expect(textos(listoYPagado).slice(0, 2)).toEqual(['Entregar', 'Avisar que está listo'])
+    expect(textos(conCambio(conDosAbonos, { pending: CAMBIO }))).toEqual([
+      'Mandar otra vez',
+      'Aprobar por el cliente',
+      'Anotar abono',
+      'Cobrar con la terminal',
+      'Editar',
+      'Hacer otra liga',
+      'Quitar el cambio',
+      'Perdonar lo que falta',
+      'Cancelar encargo',
+    ])
+    expect(textos(entregadoQueDebe)).toEqual(['Anotar abono', 'Deshacer entrega', 'Perdonar lo que falta'])
+    expect(textos(entregadoYPagado)).toEqual(['Deshacer entrega'])
+    expect(textos(canceladoConAlgo)).toEqual([])
+  })
+
+  it('esperando en la terminal, de dinero sólo se puede quitar de ahí', () => {
+    expect(textos(enLaTerminal)).toEqual(['Mandar liga', 'Cambiar fecha', 'Editar', 'Hacer otra liga', 'Quitar de la terminal'])
+  })
+
+  it('con sólo `:collect` se cobra y nada de la cotización', () => {
+    const deCaja = (ficha: FichaVista) => dicen(quien({ ...ficha, actions: ['COLLECT'] }, 'read', 'collect', 'credit'))
+    expect(deCaja(conDosAbonos)).toEqual(['Anotar abono'])
+    expect(deCaja({ ...conDosAbonos, pending: CAMBIO })).toEqual(['Anotar abono'])
+    expect(deCaja(entregadoQueDebe)).toEqual(['Anotar abono'])
+  })
+
+  it('cancelar: sin cuenta, la ventana de hoy; con cuenta, la de dinero', () => {
+    expect(ultima(accionesDe(porAprobar, puede))).toEqual({ tipo: 'cancel', texto: 'cancel' })
+    expect(ultima(accionesDe(sinCuenta, puede))).toEqual({ tipo: 'cancel', texto: 'cancel' })
+    expect(ultima(accionesDe(conDosAbonos, puede))).toEqual({ tipo: 'money', accion: 'CANCEL_WITH_MONEY', texto: 'cancel' })
+  })
+
+  describe('lo que falta por permiso se queda, para que su ventana lo explique', () => {
+    const sinCredito = sin(conDosAbonos, 'DELIVER_OWING', 'FORGIVE')
+    const sinDevolver = sin(conDosAbonos, 'CANCEL_WITH_MONEY')
+    const TODOS = ['read', 'manage', 'collect', 'refund', 'credit']
+    const menos = (permiso: string) => TODOS.filter(p => p !== permiso)
+
+    it('«Entregar» debiendo, sin `:credit`', () => {
+      expect(dicen(quien(sinCredito, ...menos('credit')))).toContain('Entregar')
+      expect(dicen(quien({ ...conDosAbonos, actions: ['COLLECT', 'TERMINAL'] }, 'read', 'collect'))).toEqual([
+        'Anotar abono',
+        'Cobrar con la terminal',
+        'Entregar',
+      ])
+      expect(dicen(quien(sinCredito, ...menos('credit')))).not.toContain('Perdonar lo que falta') // eso lo dice el bloque «Dinero»
+    })
+    it('si el SERVIDOR sí la ofrece y aquí todavía no se sabe del permiso, sale una sola vez', () => {
+      expect(dicen(quien(conDosAbonos, ...menos('credit'))).filter(t => t === 'Entregar')).toHaveLength(1)
+      expect(dicen(quien(conDosAbonos, ...menos('refund'))).filter(t => t === 'Cancelar encargo')).toHaveLength(1)
+    })
+    it.each<[string, FichaVista, string[]]>([
+      ['tiene el permiso: es otra cosa', sinCredito, TODOS],
+      ['espera la terminal', enLaTerminal, menos('credit')],
+      ['falta que aprueben un cambio', { ...sinCredito, pending: CAMBIO }, menos('credit')],
+      ['falta mandar un cambio', { ...sinCredito, draft: CAMBIO }, menos('credit')],
+      ['ya se entregó', sin(entregadoQueDebe, 'UNDO_DELIVERY', 'FORGIVE'), menos('credit')],
+      ['ya no debe', sin(listoYPagado, 'DELIVER'), menos('credit')],
+      ['sólo puede leer', { ...sinCredito, actions: [] }, ['read']],
+    ])('no sale «Entregar» si %s', (_, ficha, permisos) => {
+      expect(dicen(quien(ficha, ...permisos))).not.toContain('Entregar')
+    })
+
+    it('«Cancelar» con cuenta, sin `:refund`', () => {
+      expect(ultima(quien(sinDevolver, ...menos('refund')))).toEqual({ tipo: 'money', accion: 'CANCEL_WITH_MONEY', texto: 'cancel' })
+    })
+    it.each<[string, FichaVista, string[]]>([
+      ['tiene el permiso: es otra cosa', sinDevolver, TODOS],
+      ['espera la terminal', enLaTerminal, menos('refund')],
+      ['tampoco lleva encargos', sinDevolver, ['read', 'collect']],
+      ['ya se entregó', entregadoQueDebe, menos('refund')],
+      ['todavía no tiene cuenta', sin(sinCuenta, 'CANCEL'), menos('refund')],
+    ])('no sale «Cancelar» si %s', (_, ficha, permisos) => {
+      expect(dicen(quien(ficha, ...permisos))).not.toContain('Cancelar encargo')
+    })
+  })
+
+  it('sin `actions` (un SERVIDOR de antes), la lista de siempre', () => {
+    const deAntes = { ...conDosAbonos, actions: undefined, money: undefined }
+    expect(textos(deAntes)).toEqual(['Mandar liga', 'Cambiar fecha', 'Editar', 'Hacer otra liga', 'Cancelar encargo'])
+    expect(quien(deAntes, 'read', 'collect')).toEqual([])
+    expect(textos({ ...deAntes, status: 'DELIVERED' })).toEqual([])
   })
 })
 

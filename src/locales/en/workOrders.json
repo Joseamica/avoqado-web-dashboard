@@ -345,7 +345,13 @@
       "newLink": "Make a new link",
       "discardDraft": "Discard draft",
       "discardChange": "Discard the change",
-      "cancel": "Cancel order"
+      "cancel": "Cancel order",
+      "collect": "Record a payment",
+      "terminal": "Charge on the terminal",
+      "terminalRemove": "Remove from the terminal",
+      "deliver": "Deliver",
+      "undoDelivery": "Undo delivery",
+      "forgive": "Forgive what's left"
     },
     "doing": {
       "send": "Getting the link ready…",
@@ -392,6 +398,34 @@
     "checkHere": "Check here how it ended up before doing it again.",
     "checkThere": "Open it and check how it ended up before doing it again.",
     "money": {
+      "title": "Money",
+      "agreed": "Agreed",
+      "receivedBefore": "Received before using Avoqado",
+      "received": "Received",
+      "forgiven": "Forgiven",
+      "returned": "Given back",
+      "remaining": "Left to pay",
+      "depositMissing": "{{amount}} of the deposit left to pay",
+      "paid": "Paid in full",
+      "owes": "Owes {{amount}}",
+      "owesDue": "Owes {{amount}} · due {{date}}",
+      "owesOverdue": "Owes {{amount}} · was due {{date}}",
+      "movement": {
+        "correction": "Correction",
+        "refunded": "Given back",
+        "tip": "{{sign}} {{amount}} tip",
+        "more": "More actions: {{what}}, {{amount}}, {{date}}",
+        "correct": "I recorded it wrong",
+        "refund": "Give money back",
+        "stillOwed": "They still owe it"
+      },
+      "needsPermission": {
+        "title": "A permission is needed",
+        "deliver": "{{amount}} left to pay. Delivering it like this needs the permission to deliver with money owed.",
+        "cancel": "It already has an open bill. Cancelling it like this needs the permission to give money back.",
+        "refund": "Correcting a payment or giving it back needs the permission to give money back. Ask your manager for it.",
+        "forgive": "Forgiving what's left needs the permission to deliver with money owed. Ask your manager for it."
+      },
       "failed": "Your last change to {{folio}} wasn't saved",
       "unsure": "We don't know if your last change to {{folio}} went through",
       "unknown": {
@@ -548,6 +582,55 @@
       "pieceMoved": {
         "by": "{{by}} moved it to “{{to}}”",
         "nobody": "It was moved to “{{to}}”"
+      },
+      "due": "Due {{date}}",
+      "paymentAdded": {
+        "by": "{{by}} recorded a payment of {{amount}}",
+        "nobody": "A payment of {{amount}} was recorded"
+      },
+      "refunded": {
+        "by": "{{by}} gave {{amount}} back to the customer",
+        "nobody": "{{amount}} was given back to the customer"
+      },
+      "corrected": {
+        "by": "{{by}} corrected a payment: {{before}} → {{after}}",
+        "nobody": "A payment was corrected: {{before}} → {{after}}"
+      },
+      "stillOwed": {
+        "by": "{{by}} said the {{amount}} given back is still owed",
+        "nobody": "The {{amount}} given back is still owed"
+      },
+      "delivered": {
+        "by": "{{by}} delivered the order",
+        "nobody": "The order was delivered"
+      },
+      "deliveredOwing": {
+        "by": "{{by}} delivered the order with {{amount}} owed",
+        "nobody": "The order was delivered with {{amount}} owed"
+      },
+      "deliveryUndone": {
+        "by": "{{by}} undid the delivery",
+        "nobody": "The delivery was undone"
+      },
+      "forgiven": {
+        "by": "{{by}} forgave {{amount}}. Reason: {{reason}}",
+        "nobody": "{{amount}} was forgiven. Reason: {{reason}}"
+      },
+      "cancelledKeeping": {
+        "by": "{{by}} cancelled the order and the business kept {{amount}}",
+        "nobody": "The order was cancelled and the business kept {{amount}}"
+      },
+      "receivedBeforeSet": {
+        "by": "{{by}} changed what was received before using Avoqado: {{before}} → {{after}}",
+        "nobody": "What was received before using Avoqado changed: {{before}} → {{after}}"
+      },
+      "sentToTerminal": {
+        "by": "{{by}} sent it to the terminal for {{amount}}",
+        "nobody": "It was sent to the terminal for {{amount}}"
+      },
+      "terminalRemoved": {
+        "by": "{{by}} removed it from the terminal",
+        "nobody": "It was removed from the terminal"
       }
     }
   },

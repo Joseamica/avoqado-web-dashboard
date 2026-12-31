@@ -178,6 +178,21 @@ export const fichaConDinero = {
     },
     ['COLLECT', 'TERMINAL', 'DELIVER_OWING', 'FORGIVE', 'CANCEL_WITH_MONEY'],
   ),
+  listoYDebe: encargo(
+    { agreed: 1000, received: 300, remaining: 700, accounts: [cuenta(1000, 700)], movements: [movimiento('p1', 300)] },
+    ['COLLECT', 'TERMINAL', 'DELIVER_OWING', 'FORGIVE', 'CANCEL_WITH_MONEY'],
+    { items: LISTAS },
+  ),
+  con25Abonos: encargo(
+    {
+      agreed: 3000,
+      received: 2500,
+      remaining: 500,
+      accounts: [cuenta(3000, 500)],
+      movements: Array.from({ length: 25 }, (_, i) => movimiento(`p${i + 1}`, 100)),
+    },
+    ['COLLECT', 'TERMINAL', 'DELIVER_OWING', 'FORGIVE', 'CANCEL_WITH_MONEY'],
+  ),
   /** Pagó $700 y se le perdonaron $300: su cuenta cerró en $700. */
   perdonado: encargo(
     { agreed: 1000, received: 700, forgiven: 300, remaining: 0, accounts: [cuenta(700, 0)], movements: [movimiento('p1', 700)] },
@@ -207,6 +222,18 @@ export const fichaConDinero = {
       movements: [movimiento('p1', 300, { method: 'BANK_TRANSFER', register: null })],
     },
     ['COLLECT', 'UNDO_DELIVERY', 'FORGIVE'],
+    { status: 'DELIVERED', items: LISTAS },
+  ),
+  entregadoYPagado: encargo(
+    {
+      agreed: 1000,
+      received: 1000,
+      remaining: 0,
+      deliveredAt: '2027-01-10T18:00:00.000Z',
+      accounts: [cuenta(1000, 0)],
+      movements: [movimiento('p1', 1000)],
+    },
+    ['UNDO_DELIVERY'],
     { status: 'DELIVERED', items: LISTAS },
   ),
   enLaTerminal: encargo(

@@ -5,7 +5,7 @@
  * aprueba es siempre lo más nuevo; lo que se quita es todo lo que falta aprobar.
  */
 import type { TFunction } from 'i18next'
-import type { CotizacionVista, FichaVista } from '@/types/workOrder'
+import type { AccionDeDinero, CotizacionVista, FichaVista } from '@/types/workOrder'
 
 /** El mensaje que acompaña a la liga: una cotización por aprobar, un cambio a lo ya aprobado, el encargo aprobado o el aviso de que está listo. */
 export type Mensaje = 'quote' | 'change' | 'order' | 'ready'
@@ -21,11 +21,63 @@ export type Accion =
   | { tipo: 'approve'; texto: 'approve'; version: number }
   | { tipo: 'discard'; texto: 'discardDraft' | 'discardChange'; quita: number[]; queda: number }
   | SinVersion<'renew' | 'moveDate' | 'edit' | 'newLink' | 'cancel'>
+  /** Abre su ventana en `VentanasDeDinero`. */
+  | { tipo: 'money'; accion: keyof typeof DE_DINERO; texto: (typeof DE_DINERO)[keyof typeof DE_DINERO] }
 type SinVersion<T extends string> = T extends string ? { tipo: T; texto: T } : never
 
-/** En orden: la primera es el botón fuerte. */
+/** `CANCEL` abre la ventana de siempre, y `RECEIVED_BEFORE` va en su renglón. */
+const DE_DINERO = {
+  COLLECT: 'collect',
+  TERMINAL: 'terminal',
+  TERMINAL_REMOVE: 'terminalRemove',
+  DELIVER: 'deliver',
+  DELIVER_OWING: 'deliver',
+  UNDO_DELIVERY: 'undoDelivery',
+  FORGIVE: 'forgive',
+  CANCEL_WITH_MONEY: 'cancel',
+} as const satisfies Partial<Record<AccionDeDinero, string>>
+
+/** En orden: la primera es el botón fuerte, lo que sigue. Las de dinero las dice el SERVIDOR en `actions`; sin `actions` (uno de antes) no hay ninguna. */
 export function accionesDe(ficha: FichaVista, puede: (permiso: string) => boolean): Accion[] {
-  if (!puede('work-orders:manage') || (ficha.status !== 'QUOTED' && ficha.status !== 'ACCEPTED')) return []
+  const { status, pending, draft, items, actions, money } = ficha
+  const cotiza = puede('work-orders:manage') && (status === 'QUOTED' || status === 'ACCEPTED')
+  const cotizacion = cotiza ? deLaCotizacion(ficha) : []
+  const cancelar: Accion = { tipo: 'cancel', texto: 'cancel' }
+  if (!actions) return cotiza ? [...cotizacion, cancelar] : []
+
+  const boton = (accion: keyof typeof DE_DINERO): Accion => ({ tipo: 'money', accion, texto: DE_DINERO[accion] })
+  const deDinero = (...cuales: (keyof typeof DE_DINERO)[]) => cuales.filter(a => actions.includes(a)).map(boton)
+  // Lo que no vino sólo por el permiso se queda y su ventana lo explica. Si es por otra cosa, no sale; y a quien sólo lee no se le ofrece nada.
+  const enMarcha = status === 'ACCEPTED' && !!money && !money.atTerminal
+  const entregar = deDinero('DELIVER', 'DELIVER_OWING')
+  if (!entregar.length && enMarcha && faltaPermisoDeFiar(ficha, puede) && (cotiza || puede('work-orders:collect')))
+    entregar.push(boton('DELIVER_OWING'))
+  const alFinal = actions.includes('CANCEL') ? [cancelar] : deDinero('CANCEL_WITH_MONEY')
+  if (!alFinal.length && enMarcha && cotiza && money.accounts.length > 0 && !puede('work-orders:refund'))
+    alFinal.push(boton('CANCEL_WITH_MONEY'))
+
+  const porAprobar = pending || draft
+  const listo = estaListo(items)
+  const cobrar = listo ? deDinero('TERMINAL', 'COLLECT') : deDinero('COLLECT', 'TERMINAL')
+  const [antes, despues] = porAprobar ? [[], cobrar] : listo ? [[...cobrar, ...entregar], []] : [cobrar, entregar]
+  return [
+    ...antes,
+    ...cotizacion.slice(0, 2),
+    ...despues,
+    ...cotizacion.slice(2),
+    ...deDinero('TERMINAL_REMOVE', 'UNDO_DELIVERY', 'FORGIVE'),
+    ...alFinal,
+  ]
+}
+
+const estaListo = (items: Pick<FichaVista['items'][number], 'ready'>[]) => items.length > 0 && items.every(p => p.ready)
+
+/** Debe y lo único que falta para entregarlo así o perdonarlo es el permiso: no espera en la terminal ni tiene un cambio por aprobar. */
+export const faltaPermisoDeFiar = ({ money, pending, draft }: FichaVista, puede: (permiso: string) => boolean) =>
+  !!money && money.remaining > 0 && !money.atTerminal && !pending && !draft && !puede('work-orders:credit')
+
+/** Mandar, aprobar, editar y lo que toca a sus versiones. */
+function deLaCotizacion(ficha: FichaVista): Accion[] {
   const { agreed, pending, draft } = ficha
   const porAprobar = draft ?? pending
   const acciones: Accion[] = []
@@ -36,7 +88,7 @@ export function accionesDe(ficha: FichaVista, puede: (permiso: string) => boolea
     acciones.push({ tipo: 'send', texto: pending ? 'sendNew' : agreed ? 'sendChange' : 'sendQuote', version: draft.number })
   else if (!draft && pending && !pending.expired) acciones.push({ tipo: 'share', texto: 'sendAgain', mensaje: mensajeDe(ficha) })
   else if (!porAprobar) {
-    const listo = ficha.items.length > 0 && ficha.items.every(p => p.ready)
+    const listo = estaListo(ficha.items)
     acciones.push({ tipo: 'share', ...(listo ? { texto: 'notifyReady', mensaje: 'ready' } : { texto: 'sendLink', mensaje: 'order' }) })
   }
 
@@ -54,7 +106,6 @@ export function accionesDe(ficha: FichaVista, puede: (permiso: string) => boolea
       quita: quita.flatMap(v => (v ? [v.number] : [])),
       queda: queda.number,
     })
-  acciones.push({ tipo: 'cancel', texto: 'cancel' })
   return acciones
 }
 
@@ -87,7 +138,7 @@ export function estadoDe({ status, agreed, pending, draft, items }: ParaSuEstado
   if (status === 'DELIVERED') return 'delivered'
   if (agreed) {
     if (pending || draft) return 'changePending'
-    return items.length > 0 && items.every(p => p.ready) ? 'ready' : 'approved'
+    return estaListo(items) ? 'ready' : 'approved'
   }
   if (!pending) return 'draft'
   return pending.expired ? 'expired' : 'sent'
