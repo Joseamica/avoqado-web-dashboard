@@ -5,7 +5,6 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useAccess } from '@/hooks/use-access'
 import { IccidBadge } from '../components/IccidBadge'
 import { RejectRegistrationDialog } from '../components/RejectRegistrationDialog'
 import {
@@ -61,10 +60,9 @@ function statusBadge(status: SimRegRequest['status']) {
 interface RequestRowProps {
   request: SimRegRequest
   orgId: string
-  canAct: boolean
 }
 
-function RequestRow({ request, orgId, canAct }: RequestRowProps) {
+function RequestRow({ request, orgId }: RequestRowProps) {
   const [expanded, setExpanded] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [rejectOpen, setRejectOpen] = useState(false)
@@ -153,15 +151,13 @@ function RequestRow({ request, orgId, canAct }: RequestRowProps) {
           <div className="space-y-1.5">
             {request.items.map(item => (
               <div key={item.id} className="flex items-center gap-2">
-                {canAct && (
-                  <Checkbox
-                    id={`sim-${item.id}`}
-                    checked={selected.has(item.serialNumber)}
-                    // Lo que se marcara mientras se guarda se perdería, y «Aprobar» sin marcas toma TODAS.
-                    disabled={approve.isPending}
-                    onCheckedChange={() => toggleItem(item.serialNumber)}
-                  />
-                )}
+                <Checkbox
+                  id={`sim-${item.id}`}
+                  checked={selected.has(item.serialNumber)}
+                  // Lo que se marcara mientras se guarda se perdería, y «Aprobar» sin marcas toma TODAS.
+                  disabled={approve.isPending}
+                  onCheckedChange={() => toggleItem(item.serialNumber)}
+                />
                 <IccidBadge value={item.serialNumber} />
                 {item.status !== 'PENDING' && (
                   <Badge
@@ -188,26 +184,24 @@ function RequestRow({ request, orgId, canAct }: RequestRowProps) {
             </p>
           )}
 
-          {canAct && (
-            <div className="flex items-center gap-2 pt-1">
-              {selected.size > 0 && (
-                <p className="text-xs text-muted-foreground mr-1">
-                  {selected.size} seleccionado{selected.size === 1 ? '' : 's'}
-                </p>
-              )}
-              <Button
-                size="sm"
-                onClick={handleApprove}
-                disabled={approve.isPending || !hasCategory}
-                title={!hasCategory ? 'Sin categoría propuesta — no se puede aprobar' : undefined}
-              >
-                {approve.isPending ? 'Aprobando…' : `Aprobar${allLabel}`}
-              </Button>
-              <Button size="sm" variant="outline" onClick={() => setRejectOpen(true)} disabled={approve.isPending}>
-                {`Rechazar${allLabel}`}
-              </Button>
-            </div>
-          )}
+          <div className="flex items-center gap-2 pt-1">
+            {selected.size > 0 && (
+              <p className="text-xs text-muted-foreground mr-1">
+                {selected.size} seleccionado{selected.size === 1 ? '' : 's'}
+              </p>
+            )}
+            <Button
+              size="sm"
+              onClick={handleApprove}
+              disabled={approve.isPending || !hasCategory}
+              title={!hasCategory ? 'Sin categoría propuesta — no se puede aprobar' : undefined}
+            >
+              {approve.isPending ? 'Aprobando…' : `Aprobar${allLabel}`}
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => setRejectOpen(true)} disabled={approve.isPending}>
+              {`Rechazar${allLabel}`}
+            </Button>
+          </div>
         </div>
       )}
 
@@ -224,12 +218,12 @@ function RequestRow({ request, orgId, canAct }: RequestRowProps) {
   )
 }
 
+// Sin candado de permiso en los botones: el SERVIDOR pide `sim-custody:approve-registration` para dar la lista, el mismo que para aprobar o
+// rechazar. `useAccess` depende de la sucursal abierta, y al recargar aquí no hay ninguna: los escondía (hz:f8cb3d68:D4).
 export function OrgSolicitudesTab({ orgId }: Props) {
   const { data, isLoading, hasNextPage, fetchNextPage, isFetching, isFetchingNextPage, isFetchNextPageError } =
     useSimRegistrationRequests(orgId)
   const { data: requestCount = 0 } = useSimRegistrationRequestsCount(orgId)
-  const { can } = useAccess()
-  const canAct = can('sim-custody:approve-registration')
 
   return (
     <div className="space-y-8">
@@ -262,7 +256,7 @@ export function OrgSolicitudesTab({ orgId }: Props) {
         ) : (
           <div className="space-y-3">
             {data.map(request => (
-              <RequestRow key={request.id} request={request} orgId={orgId} canAct={canAct} />
+              <RequestRow key={request.id} request={request} orgId={orgId} />
             ))}
             {hasNextPage && (
               <div className="flex flex-col items-center gap-1 pt-2">

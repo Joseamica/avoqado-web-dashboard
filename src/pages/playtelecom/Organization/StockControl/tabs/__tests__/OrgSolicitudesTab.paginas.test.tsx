@@ -6,7 +6,6 @@ import api from '@/api'
 import { OrgSolicitudesTab } from '../OrgSolicitudesTab'
 
 vi.mock('@/api', () => ({ default: { get: vi.fn(), post: vi.fn() } }))
-vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true }) }))
 vi.mock('../../components/StockApprovalQueue', () => ({ StockApprovalQueue: () => null }))
 
 const sim = (n: string) => ({ id: n, serialNumber: n, status: 'PENDING', rejectionReason: null })
