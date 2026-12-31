@@ -207,7 +207,7 @@
       "arrivalOnly": "Time the record arrived",
       "arrivedLate": "Arrived {{time}}",
       "title": "«Open drawer» without a sale",
-      "subtitle": "Each time someone tapped it on your point of sale without charging anything. It does not say whether the drawer opened: two taps in a row may mean the printer did not answer. It does not count when the drawer opens on its own for a cash payment or with the key.",
+      "subtitle": "Each time someone tapped it on your point of sale without charging anything. It does not say whether the drawer opened: two taps in a row may mean the printer did not answer. It does not count when the drawer opens on its own for a cash payment or with the key, or on a register with an app older than 2.25.88.",
       "empty": "No records yet. Records from a register without internet arrive when it reconnects.",
       "total_one": "{{count}} time in total",
       "total_other": "{{count}} times in total",

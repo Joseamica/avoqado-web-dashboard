@@ -207,7 +207,7 @@
       "arrivalOnly": "Hora en que llegó el registro",
       "arrivedLate": "Llegó el {{time}}",
       "title": "«Abrir cajón» sin una venta",
-      "subtitle": "Cada vez que alguien lo tocó en tu punto de venta sin cobrar nada. No dice si el cajón se abrió: dos toques seguidos pueden ser porque la impresora no contestó. No cuenta cuando se abre solo al cobrar en efectivo ni con la llave.",
+      "subtitle": "Cada vez que alguien lo tocó en tu punto de venta sin cobrar nada. No dice si el cajón se abrió: dos toques seguidos pueden ser porque la impresora no contestó. No cuenta cuando se abre solo al cobrar en efectivo ni con la llave, ni en una caja con la app anterior a la 2.25.88.",
       "empty": "Aún no hay registros. Los de una caja sin internet llegan cuando se reconecta.",
       "total_one": "{{count}} vez en total",
       "total_other": "{{count}} veces en total",
