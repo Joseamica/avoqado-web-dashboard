@@ -29,7 +29,12 @@
       "enSuFicha": "{{count}} la tienen escrita en su propia ficha y ésa gana a la de la categoría; cámbiala en «Configurar Inventario» › «Datos fiscales (CFDI)» de cada uno o, si es una variante (una talla, un color), con «Abrir» y el nombre de su familia:",
       "enSuFicha_one": "1 la tiene escrita en su propia ficha y ésa gana a la de la categoría; cámbiala en «Configurar Inventario» › «Datos fiscales (CFDI)» de su ficha o, si es una variante (una talla, un color), con «Abrir» y el nombre de su familia:",
       "yOtros": "y otros."
-    }
+    },
+    "ticket": "Ticket #{{ticket}}",
+    "nadaEnEstosFiltros": "No hay facturas con «{{busqueda}}» en estas fechas y filtros.",
+    "nadaEnTodo": "No encontramos facturas con «{{busqueda}}». Si es el ticket de una venta, busca también por el nombre o el RFC del cliente antes de darla por no facturada.",
+    "buscarEnTodo": "Buscar en todas las fechas",
+    "fechasDeLaFactura": "Las fechas son las de la factura. Para saber qué ventas de un mes ya tienen factura, exporta Historial de ventas con la columna «Factura del cliente»."
   },
   "columns": {
     "folio": "Serie-Folio",
@@ -71,10 +76,10 @@
     "status": "Estatus",
     "flow": "Flujo",
     "dateRange": "Rango de fechas",
-    "receptorRfc": "RFC receptor",
-    "receptorRfcPlaceholder": "Buscar por RFC...",
     "reset": "Borrar filtros",
-    "filterBy": "Filtrar por: {{field}}"
+    "filterBy": "Filtrar por: {{field}}",
+    "search": "Buscar factura",
+    "searchPlaceholder": "Ticket, cliente, RFC o folio…"
   },
   "actions": {
     "downloadXml": "Descargar XML",
@@ -822,6 +827,32 @@
       "04": "Tarjeta de crédito",
       "28": "Tarjeta de débito",
       "31": "Intermediario de pagos"
+    }
+  },
+  "excel": {
+    "boton": "Exportar",
+    "error": "No se pudo exportar. Inténtalo otra vez.",
+    "columnas": {
+      "ticket": "Ticket",
+      "folioVenta": "Folio de la venta",
+      "fechaVenta": "Fecha de la venta",
+      "tipo": "Tipo",
+      "estatus": "Estatus",
+      "factura": "Factura",
+      "sustituidaPor": "Sustituida por",
+      "uuid": "Folio fiscal (UUID)",
+      "fechaFactura": "Fecha de la factura",
+      "rfc": "RFC",
+      "receptor": "Cliente",
+      "subtotal": "Subtotal",
+      "impuestos": "Impuestos",
+      "total": "Total"
+    },
+    "tipos": {
+      "factura": "Factura",
+      "notaDeCredito": "Nota de crédito",
+      "extraccion": "Extracción de la global",
+      "global": "Factura global"
     }
   }
 }

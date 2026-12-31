@@ -67,3 +67,26 @@ describe('cfdiService.getExtraccionesPendientes — C3 (ola final, I-1)', () => 
     await expect(cfdiService.getExtraccionesPendientes('v1')).resolves.toEqual({ total: 0, enProceso: 0 })
   })
 })
+
+describe('cfdiService.getTodasLasCfdis — el Excel de Facturas (hz:eebc2dd4:D1)', () => {
+  const pagina = (desde: number, cuantas: number, total: number) => ({
+    data: { data: { cfdis: Array.from({ length: cuantas }, (_, i) => ({ id: `c${desde + i}` })), total } },
+  })
+  beforeEach(() => {
+    m.get.mockReset()
+  })
+
+  it('junta todas las páginas de 100 con el mismo filtro', async () => {
+    m.get.mockResolvedValueOnce(pagina(0, 100, 130)).mockResolvedValueOnce(pagina(100, 30, 130))
+    await expect(cfdiService.getTodasLasCfdis('v1', { search: 'ana' })).resolves.toHaveLength(130)
+    expect(m.get.mock.calls.map(c => c[1].params)).toEqual([
+      { search: 'ana', page: 1, pageSize: 100 },
+      { search: 'ana', page: 2, pageSize: 100 },
+    ])
+  })
+
+  it('🔴 si en medio se perdió una (la lista se movió), falla en vez de bajar un archivo incompleto', async () => {
+    m.get.mockResolvedValueOnce(pagina(0, 100, 130)).mockResolvedValueOnce(pagina(101, 29, 130))
+    await expect(cfdiService.getTodasLasCfdis('v1', {})).rejects.toThrow()
+  })
+})
