@@ -159,7 +159,7 @@ describe('«Agregar comercio» no cambia lo que sus ventas ya hacían', () => {
     await user.click(await screen.findByRole('option', { name: /Estética Luna/ }))
     await user.click(screen.getByRole('button', { name: es.merchants.add.button }))
     await waitFor(() => expect(m.guardar).toHaveBeenCalled())
-    return m.guardar.mock.calls[0].at(-1)
+    return m.guardar.mock.calls[0].slice(-1)[0]
   }
 
   it('🔴 no manda la autofactura: nace como la tenían sus ventas y lo decide el SERVIDOR, no una pestaña vieja', async () => {
