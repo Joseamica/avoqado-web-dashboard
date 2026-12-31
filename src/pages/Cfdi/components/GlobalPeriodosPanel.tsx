@@ -36,6 +36,7 @@ import {
   AvisoSemanaDeDosMeses,
   botonDeComplementaria,
   rangoFiscal,
+  sinRevisar,
   selloVigente,
   useAvisoDeLaGlobal,
 } from './facturaGlobalUi'
@@ -236,15 +237,13 @@ export function GlobalPeriodosPanel({
       <AlertDialog open={!!confirmar} onOpenChange={o => !o && !trigger.isPending && setConfirmar(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>
-              {confirmar ? t('globalInvoice.periods.confirmTitle', { period: rango(confirmar.periodo) }) : ''}
-            </AlertDialogTitle>
+            <AlertDialogTitle>{porEmitir ? t('globalInvoice.periods.confirmTitle', { period: rango(porEmitir) }) : ''}</AlertDialogTitle>
             <AlertDialogDescription>
               {t('globalInvoice.periods.confirmDescription')}
               {confirmar?.tarde ? ` ${t('globalInvoice.periods.issueLate')}` : ''}
             </AlertDialogDescription>
           </AlertDialogHeader>
-          {porEmitir?.cerroAntesDePrenderla ? <AvisoCerroAntes periodo={rango(porEmitir)} /> : periodos.isError && <AvisoCerroAntes />}
+          {porEmitir?.cerroAntesDePrenderla ? <AvisoCerroAntes periodo={rango(porEmitir)} /> : sinRevisar(periodos) && <AvisoCerroAntes />}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={trigger.isPending}>{t('globalInvoice.confirm.cancel')}</AlertDialogCancel>
             <AlertDialogAction

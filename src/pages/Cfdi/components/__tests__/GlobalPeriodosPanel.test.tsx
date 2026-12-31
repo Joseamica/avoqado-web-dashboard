@@ -4,7 +4,7 @@
  */
 import { describe, it, expect, vi } from 'vitest'
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import es from '@/locales/es/cfdi.json'
 import en from '@/locales/en/cfdi.json'
 import type { GlobalDeOtraPeriodicidad, PeriodoDeLaGlobal } from '@/services/cfdi.service'
@@ -473,6 +473,29 @@ describe('GlobalPeriodosPanel · el periodo cerró antes de prender la global', 
     llega(respuesta([periodo(4, { motivo: NO_SALE_SOLA, cerroAntesDePrenderla: true })]))
     expect(await d.findByRole('alert')).toHaveTextContent(/4 oct\.? 2026 cerró antes/)
     expect(d.getByRole('button', { name: g.confirm.confirm })).toBeEnabled()
+  })
+  it('🔴 sin internet la relectura se queda en pausa: también avisa del contador', async () => {
+    m.getGlobalPeriodos.mockResolvedValue(respuesta([periodo(4, { motivo: MOTIVO })]))
+    pintar()
+    const f = within(await screen.findByTestId(`periodo-${dia(4)}`))
+    onlineManager.setOnline(false)
+    try {
+      fireEvent.click(f.getByRole('button', { name: g.periods.issue }))
+      const aviso = await within(screen.getByRole('alertdialog')).findByRole('alert')
+      expect(aviso).toHaveTextContent(traducir('globalInvoice.periods.closedBeforeUnknown'))
+    } finally {
+      onlineManager.setOnline(true)
+    }
+  })
+  it('🔴 si al releer el periodo ya es otro (alguien cambió la periodicidad), el título dice el que se va a timbrar', async () => {
+    m.getGlobalPeriodos.mockResolvedValueOnce(respuesta([periodo(4, {})]))
+    pintar()
+    const f = within(await screen.findByTestId(`periodo-${dia(4)}`))
+    m.getGlobalPeriodos.mockResolvedValue(respuesta([periodo(4, { hasta: dia(8) })]))
+    fireEvent.click(f.getByRole('button', { name: g.periods.issue }))
+    await waitFor(() =>
+      expect(within(screen.getByRole('alertdialog')).getByRole('heading')).toHaveTextContent(/4 oct\.? 2026 – 7 oct\.? 2026/),
+    )
   })
   it('🔴 si al abrir no se pudo releer, «Emitir» avisa del contador aunque la lista vieja no lo diga', async () => {
     m.getGlobalPeriodos.mockResolvedValueOnce(respuesta([periodo(4, { motivo: MOTIVO })]))

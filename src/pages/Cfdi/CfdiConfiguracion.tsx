@@ -39,7 +39,7 @@ import { EmisorFormModal } from './components/EmisorFormModal'
 import { GlobalComplementariaDialog } from './components/GlobalComplementariaDialog'
 import { GlobalExcluidasDialog } from './components/GlobalExcluidasDialog'
 import { GlobalPeriodosPanel } from './components/GlobalPeriodosPanel'
-import { AvisoCerroAntes, rangoFiscal, useAvisoDeLaGlobal } from './components/facturaGlobalUi'
+import { AvisoCerroAntes, rangoFiscal, sinRevisar, useAvisoDeLaGlobal } from './components/facturaGlobalUi'
 import { GlobalDelComercioDialog } from './components/GlobalDelComercioDialog'
 import { ManifiestoSection } from './components/ManifiestoSection'
 import { RegresarComercioDialog } from './components/RegresarComercioDialog'
@@ -206,7 +206,7 @@ export function GlobalInvoiceSection({ emisores, live }: { emisores: Emisor[]; l
           {ultimo?.cerroAntesDePrenderla ? (
             <AvisoCerroAntes periodo={rangoFiscal(ultimo.desde, ultimo.hasta, i18n.language, venueTimezone)} />
           ) : (
-            recientes.isError && <AvisoCerroAntes />
+            sinRevisar(recientes) && <AvisoCerroAntes />
           )}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={triggerMutation.isPending}>{t('globalInvoice.confirm.cancel')}</AlertDialogCancel>

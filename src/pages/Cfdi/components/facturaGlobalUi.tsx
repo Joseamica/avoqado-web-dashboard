@@ -58,6 +58,9 @@ export const selloVigente = (emisor?: Pick<Emisor, 'csdStatus'> & Partial<Pick<E
 
 const AMBAR = 'rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-foreground'
 
+/** La consulta que decide el aviso de abajo falló, o espera en pausa a que vuelva el internet: lo que hay en pantalla puede ser viejo. */
+export const sinRevisar = (consulta: { isError: boolean; isPaused: boolean }): boolean => consulta.isError || consulta.isPaused
+
 /**
  * hz:9d7aece9:D3: antes de timbrar a mano un periodo que cerró sin la global de hoy: el contador pudo ya declarar esas ventas. Sin `periodo`,
  * no se pudo revisar si es el caso, y se avisa igual.

@@ -238,6 +238,9 @@ export function useUploadCsd() {
 
   return useMutation({
     mutationFn: ({ emisorId, data }: { emisorId: string; data: UploadCsdRequest }) => cfdiService.uploadCsd(venueId!, emisorId, data),
+    // hz:9d7aece9:D3: el primer sello, o el que reemplaza a uno vencido, decide desde cuándo sale sola la global. También si falló: la
+    // respuesta pudo perderse.
+    onSettled: (_data, _err, { emisorId }) => invalidarLaGlobal(queryClient, venueId, emisorId),
     onSuccess: (_data, { emisorId }) => {
       queryClient.invalidateQueries({ queryKey: fiscalConfigQueryKey(venueId) })
       // hz:b0c28cec:D6: Facturapi liga la Carta Manifiesto ya firmada al tener CSD; sin esto seguía «pendiente» hasta recargar.

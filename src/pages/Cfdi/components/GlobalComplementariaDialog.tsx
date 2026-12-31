@@ -16,7 +16,15 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { useEmitGlobalComplementaria, useGlobalComplementariaPreview } from '@/hooks/use-cfdi'
 import type { CorregidasPendientes } from '@/services/cfdi.service'
 import { GlobalExcluidasDialog } from './GlobalExcluidasDialog'
-import { AvisoCerroAntes, avisoDeError, rangoFiscal, textoDelServidor, useAvisoDeLaGlobal, type Traducir } from './facturaGlobalUi'
+import {
+  AvisoCerroAntes,
+  avisoDeError,
+  rangoFiscal,
+  sinRevisar,
+  textoDelServidor,
+  useAvisoDeLaGlobal,
+  type Traducir,
+} from './facturaGlobalUi'
 import { useVenueDateTime } from '@/utils/datetime'
 
 export interface GlobalComplementariaDialogProps {
@@ -126,7 +134,7 @@ export function GlobalComplementariaDialog({ emisorId, principalId, onOpenChange
             (vista.cerroAntesDePrenderla ? (
               <AvisoCerroAntes periodo={rangoFiscal(vista.periodo.desde, vista.periodo.hasta, i18n.language, venueTimezone)} />
             ) : (
-              preview.isError && <AvisoCerroAntes />
+              sinRevisar(preview) && <AvisoCerroAntes />
             ))}
 
           {puedeEmitir && <p className="text-xs text-muted-foreground">{t('globalInvoice.complementaryDialog.irreversible')}</p>}
