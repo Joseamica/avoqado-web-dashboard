@@ -514,32 +514,3 @@ export interface UpdateSalesGoalInput {
   period?: SalesGoalPeriod
   active?: boolean
 }
-
-// ============================================
-// Org Payout Config Types
-// ============================================
-
-export interface OrgPayoutConfig {
-  id: string
-  organizationId: string
-  aggregationPeriod: string
-  requireApproval: boolean
-  paymentMethods: string[]
-  createdAt: string
-  updatedAt: string
-}
-
-export interface OrgPayoutConfigInput {
-  aggregationPeriod?: string
-  requireApproval?: boolean
-  paymentMethods?: string[]
-}
-
-export interface ResolvedPayoutConfig {
-  config: {
-    aggregationPeriod: string
-    requireApproval: boolean
-    paymentMethods: string[]
-  }
-  source: 'venue' | 'organization'
-}

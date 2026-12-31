@@ -22,9 +22,6 @@ import type {
 	SalesGoal,
 	CreateSalesGoalInput,
 	UpdateSalesGoalInput,
-	OrgPayoutConfig,
-	OrgPayoutConfigInput,
-	ResolvedPayoutConfig,
 } from '@/types/commission'
 
 const BASE_URL = '/api/v1/dashboard/commissions'
@@ -374,33 +371,6 @@ export const commissionService = {
 	// Delete org-level commission config
 	async deleteOrgConfig(venueId: string, configId: string): Promise<void> {
 		await api.delete(`${BASE_URL}/venues/${venueId}/org-configs/${configId}`)
-	},
-
-	// ==========================================
-	// ORG-LEVEL PAYOUT CONFIG
-	// ==========================================
-
-	// Get org-level payout config
-	async getOrgPayoutConfig(venueId: string): Promise<OrgPayoutConfig | null> {
-		const response = await api.get(`${BASE_URL}/venues/${venueId}/org-payout-config`)
-		return response.data?.data || null
-	},
-
-	// Get effective payout config (resolved: venue or org fallback)
-	async getEffectivePayoutConfig(venueId: string): Promise<ResolvedPayoutConfig> {
-		const response = await api.get(`${BASE_URL}/venues/${venueId}/effective-payout-config`)
-		return response.data?.data
-	},
-
-	// Create or update org-level payout config (upsert)
-	async upsertOrgPayoutConfig(venueId: string, data: OrgPayoutConfigInput): Promise<OrgPayoutConfig> {
-		const response = await api.put(`${BASE_URL}/venues/${venueId}/org-payout-config`, data)
-		return response.data?.data || response.data
-	},
-
-	// Delete org-level payout config
-	async deleteOrgPayoutConfig(venueId: string): Promise<void> {
-		await api.delete(`${BASE_URL}/venues/${venueId}/org-payout-config`)
 	},
 }
 
