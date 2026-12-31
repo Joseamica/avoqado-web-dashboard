@@ -198,6 +198,19 @@ describe('la ficha de categoría manda sólo lo que esa persona cambió (hz:8095
     expect(await guardar(2)).toEqual({ name: 'Bebidas' })
   })
 
+  it('🔴 si la relectura dice que el horario sí entró, deja de ser suyo: no regresa el que otra persona ponga después', async () => {
+    const qc = pintar()
+    svc.updateMenuCategory.mockRejectedValueOnce(new Error('Network Error'))
+    await poner(HASTA, '13:00') // viajan las dos horas, aunque sólo cambió una
+    svc.getMenuCategory.mockResolvedValue(categoria({ availableUntil: '13:00' }))
+    await guardar(1)
+    await releer(qc, { availableUntil: '13:00' })
+    await releer(qc, { availableFrom: '14:00', availableUntil: '18:00' })
+    expect(await campo(DESDE)).toHaveValue('14:00')
+    await poner(NOMBRE, 'Bebidas frías')
+    expect(await guardar(2)).toEqual({ name: 'Bebidas frías' })
+  })
+
   it('🔴 lo mismo con un menú que quitó y vuelve a poner', async () => {
     pintar()
     svc.updateMenuCategory.mockRejectedValueOnce(new Error('Network Error'))

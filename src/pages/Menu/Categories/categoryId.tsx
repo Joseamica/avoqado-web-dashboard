@@ -241,7 +241,7 @@ function FichaDeCategoria() {
       const antes = guardado.current
       const nada = new Set<string>()
       const suyo = antes ? loSuyo(hoy, loSuyo(antes, cuerpoDe(form.getValues()), enDuda.current, JUNTOS), nada, JUNTOS) : {}
-      const cambiaron = antes ? loSuyo(antes, hoy, nada) : {}
+      const cambiaron = antes ? loSuyo(antes, hoy, nada, JUNTOS) : {}
       for (const campo of Object.keys(hoy)) {
         if (campo in suyo) continue
         if (campo in cambiaron) enDuda.current.delete(campo) // la lectura ya trae lo que se mandó
@@ -260,6 +260,7 @@ function FichaDeCategoria() {
       const areaDeHoy = data.reportArea ?? null
       const areaEnLaFicha = form.getValues('reportArea') as string | null | undefined // sin valor: la primera lectura
       const areaPendiente = areaEnLaFicha !== undefined && areaEnLaFicha !== areaGuardada.current && areaEnLaFicha !== areaDeHoy
+      if (areaGuardada.current !== areaDeHoy) enDuda.current.delete('reportArea')
       areaGuardada.current = areaDeHoy
       if (!areaPendiente) form.setValue('reportArea', areaDeHoy)
       // Menús y productos: mientras el dueño no los toque, la ficha sigue al servidor (si otro gerente los cambió y la ficha se
