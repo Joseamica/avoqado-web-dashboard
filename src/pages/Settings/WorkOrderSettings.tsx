@@ -364,8 +364,15 @@ function Formulario({ venueId, sucursal, ajustes, query }: { venueId: string; su
                 const llave = tipo === 'product' ? 'satProductKey' : 'satUnitKey'
                 return (
                   <div key={tipo} className="flex flex-col gap-1.5" data-tour={`work-orders-sat-${tipo}`}>
-                    <Label>{t(`cfdi:satKeys.${tipo}Key`)}</Label>
-                    <SatKeyPicker type={tipo} venueId={venueId} value={borrador[llave]} onChange={clave => cambiar({ [llave]: clave })} />
+                    <Label htmlFor={`wo-${llave}`}>{t(`cfdi:satKeys.${tipo}Key`)}</Label>
+                    <SatKeyPicker
+                      type={tipo}
+                      venueId={venueId}
+                      value={borrador[llave]}
+                      onChange={clave => cambiar({ [llave]: clave })}
+                      {...avisos.props(llave)}
+                    />
+                    {avisos.texto(llave)}
                   </div>
                 )
               })}

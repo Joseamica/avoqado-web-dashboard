@@ -21,6 +21,10 @@ interface SatKeyPickerProps {
   disabled?: boolean
   /** Optional placeholder override for the trigger when nothing is selected. */
   placeholder?: string
+  /** Para ligarle su etiqueta y su error. */
+  id?: string
+  'aria-invalid'?: true
+  'aria-describedby'?: string
 }
 
 /**
@@ -31,7 +35,7 @@ interface SatKeyPickerProps {
  * options. When a value is set but we only know the key (e.g. prefilled on edit
  * before any search), the trigger shows the bare key. Clearable.
  */
-export function SatKeyPicker({ type, value, onChange, venueId, disabled, placeholder }: SatKeyPickerProps) {
+export function SatKeyPicker({ type, value, onChange, venueId, disabled, placeholder, ...delCampo }: SatKeyPickerProps) {
   const { t } = useTranslation('cfdi')
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
@@ -62,12 +66,9 @@ export function SatKeyPicker({ type, value, onChange, venueId, disabled, placeho
           aria-expanded={open}
           disabled={disabled || !venueId}
           className="w-full justify-between font-normal bg-transparent shadow-xs text-sm h-12"
+          {...delCampo}
         >
-          {value ? (
-            <span className="truncate">{selectedLabel}</span>
-          ) : (
-            <span className="text-muted-foreground">{triggerPlaceholder}</span>
-          )}
+          {value ? <span className="truncate">{selectedLabel}</span> : <span className="text-muted-foreground">{triggerPlaceholder}</span>}
           <span className="ml-2 flex items-center gap-1 shrink-0">
             {value && !disabled && (
               <span
