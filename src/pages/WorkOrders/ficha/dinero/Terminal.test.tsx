@@ -29,6 +29,7 @@ vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ activeVenue: { timez
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', fullBasePath: '/venues/demo' }) }))
 vi.mock('../../cotizador/CotizadorModal', () => ({ CotizadorModal: () => null }))
 
+import { getConnectionStatus } from '@/api'
 import { workOrderKeys } from '@/hooks/use-work-orders'
 import { avisarDeGuardados } from '@/lib/avisosDeGuardado'
 import { fichaConDinero } from '../../__fixtures__/fichaConDinero'
@@ -47,6 +48,8 @@ let averigua: boolean
 let hayLecturas: boolean
 /** Cuántas veces se leyó la ficha. */
 let lecturas: number
+/** ¿Se cortó la última lectura? */
+let cortada: () => boolean | undefined
 let escrituras: { ruta: string; cuerpo: Record<string, unknown> }[]
 let folios: Map<string, { status: number; data: object }>
 
@@ -113,7 +116,10 @@ function atiende(config: InternalAxiosRequestConfig) {
     })
   if (config.method === 'get') {
     const que = ruta.split('/work-orders/')[1]
-    if (que === 'w1') lecturas++
+    if (que === 'w1') {
+      lecturas++
+      cortada = () => config.signal?.aborted
+    }
     if (!hayLecturas) return corte()
     if (que === 'settings') return responder(200, { available: true, enabled: true, stages: [], itemNoun: 'pieza', markupPercent: 30 })
     if (que.endsWith('/history')) return responder(200, { events: [], total: 0 })
@@ -200,6 +206,11 @@ async function abrir(de: FichaVista = listoYDebe) {
   tocar('Cobrar con la terminal')
   await pasan(50)
 }
+/** Por otro lado, no la de cada 5 s. */
+async function releer() {
+  void qc.invalidateQueries({ queryKey: workOrderKeys.detail('v1', 'w1') })
+  await pasan(50)
+}
 async function abrirQuitar(de: FichaVista = enLaTerminal) {
   await entrar(conDinero(de, { atTerminal: DESDE }))
   fireEvent.click(enLaBanda().getByRole('button', { name: 'Quitar' }))
@@ -207,6 +218,7 @@ async function abrirQuitar(de: FichaVista = enLaTerminal) {
 }
 const DUDA = 'No sabemos si quedó. Intenta otra vez: no se hace dos veces.'
 const YA_PAGO = 'Ya se pagó en la terminal.'
+const YA_NO = 'Este encargo cambió y esto ya no se puede hacer. Cierra y revisa cómo quedó.'
 
 beforeEach(async () => {
   await i18next.use(initReactI18next).init({
@@ -300,6 +312,14 @@ describe('Cobrar con la terminal', () => {
       expect(escrituras).toHaveLength(1)
     })
 
+    it('y mientras tanto lo cancelaron: dice que ya no se puede, no que actualice', async () => {
+      await entrar(ninguna(1))
+      ficha = conDinero(ficha, { remaining: 0 }, { status: 'CANCELLED', actions: [] })
+      tocar('Cobrar con la terminal')
+      await pasan(50)
+      expect(arriba()).toEqual([YA_NO])
+    })
+
     it('actualizaron una mientras tanto: ya se puede', async () => {
       await entrar(ninguna(1))
       ficha = structuredClone(listoYDebe)
@@ -346,6 +366,20 @@ describe('Cobrar con la terminal', () => {
       expect(banda()).toBeTruthy()
     })
 
+    it('🔴 no sabemos, y en eso recibieron un abono: sigue diciendo lo que se mandó, y repetirlo no cobra la cifra nueva', async () => {
+      await abrir()
+      averigua = false
+      guion = ['no-llega']
+      ficha = conDinero(ficha, { received: 500, remaining: 500 }, { version: 8 })
+      await mandar(YA_AVERIGUO)
+      expect(arriba()).toEqual([DUDA])
+      expect(screen.getByRole('alertdialog')).toHaveAccessibleDescription(/por \$700\.00/)
+      await mandar()
+      expect(escrituras.map(e => e.cuerpo)).toEqual([{ expectedVersion: 7 }, { expectedVersion: 7 }])
+      expect(arriba()).toEqual(['Este encargo cambió mientras lo tenías abierto. Ahora falta $500.00.'])
+      expect(banda()).toBeUndefined()
+    })
+
     it('🔴 y al releer ya lo pagaron: lo dice, y ya no se puede mandar otra vez', async () => {
       await abrir()
       averigua = false
@@ -360,6 +394,21 @@ describe('Cobrar con la terminal', () => {
       expect(boton('Cancelar')).toBeEnabled()
       expect(escrituras).toHaveLength(1)
     })
+  })
+
+  it('🔴 lo que faltaba se anotó a mano: no dice que se pagó en la terminal, aunque antes sí hubo un cobro ahí', async () => {
+    const [deLaTerminal, aMano] = listoYPagado.money.movements
+    const adicional = conDinero(listoYPagado, { agreed: 1300, remaining: 300 }, { actions: listoYDebe.actions })
+    await abrir(adicional)
+    const devolucion: MovimientoVista = { ...deLaTerminal, id: 'r1', kind: 'REFUND', amount: 50, of: deLaTerminal.id }
+    ficha = conDinero(
+      ficha,
+      { received: 1300, remaining: 0, movements: [{ ...aMano, id: 'p3' }, devolucion, deLaTerminal, aMano] },
+      { version: 8, actions: ['DELIVER'] },
+    )
+    await mandar()
+    expect(arriba()).toEqual([YA_NO])
+    expect(confirmar()).toBeDisabled()
   })
 
   it('🔴 lo pagaron entre que lo vio y lo tocó: lo dice, sin ofrecer otro cobro', async () => {
@@ -419,7 +468,24 @@ describe('mientras espera en la terminal', () => {
     const van = lecturas
     await pasan(30_000)
     expect(lecturas).toBe(van)
+    ficha = { ...ficha, version: 9 }
+    await releer()
     expect(avisos()).toHaveLength(1)
+  })
+
+  it('lo pagan sin que esperara ahí: eso lo dice quien lo anota', async () => {
+    await entrar(listoYDebe)
+    pagan()
+    await releer()
+    expect(screen.getByText('Pagado completo')).toBeInTheDocument()
+    expect(toast).not.toHaveBeenCalled()
+  })
+
+  it('🔴 con la ficha sin releer, «Quitar» va apagado', async () => {
+    await entra()
+    hayLecturas = false
+    await releer()
+    expect(enLaBanda().getByRole('button', { name: 'Quitar' })).toBeDisabled()
   })
 
   it('🔴 otra persona la quita: la banda se va sin decir que se pagó, y regresa «Anotar abono»', async () => {
@@ -432,7 +498,11 @@ describe('mientras espera en la terminal', () => {
   })
 
   it.each<[string, () => void]>([
-    ['se canceló', () => (ficha = conDinero(ficha, { atTerminal: null, remaining: 0 }, { status: 'CANCELLED', actions: [] }))],
+    ['la quitaron y anotaron un abono', () => (ficha = conDinero(ficha, { atTerminal: null, received: 500, remaining: 500 }))],
+    [
+      'la quitaron, anotaron un abono y se canceló',
+      () => (ficha = conDinero(ficha, { atTerminal: null, received: 500, remaining: 0 }, { status: 'CANCELLED', actions: [] })),
+    ],
     [
       'se perdonó lo que faltaba',
       () => (ficha = conDinero(ficha, { atTerminal: null, remaining: 0, forgiven: 700 }, { actions: ['DELIVER'] })),
@@ -453,6 +523,7 @@ describe('mientras espera en la terminal', () => {
     expect(lecturas).toBeLessThanOrEqual(4)
     expect(banda()).toBeTruthy()
     expect(screen.queryByRole('alert')).toBeNull()
+    expect(getConnectionStatus().isServerReachable).toBe(true) // ni la franja de «Servidor no disponible»
     expect(enLaBanda().getByRole('button', { name: 'Quitar' })).toBeEnabled()
     hayLecturas = true
     pagan()
@@ -469,11 +540,16 @@ describe('mientras espera en la terminal', () => {
     expect(lecturas).toBe(3)
   })
 
-  it('al salir de la ficha se deja de leer', async () => {
+  it('al salir de la ficha se deja de leer, y se corta la que iba en camino', async () => {
     await entra()
+    demora = 8_000
+    await pasan(5_100)
+    expect(lecturas).toBe(2)
+    expect(cortada()).toBe(false)
     cleanup()
+    expect(cortada()).toBe(true)
     await pasan(20_000)
-    expect(lecturas).toBe(1)
+    expect(lecturas).toBe(2)
   })
 
   it('🔴 una lectura que salió antes de quitarla no la regresa a la pantalla', async () => {
@@ -581,6 +657,36 @@ describe('Quitar de la terminal', () => {
     averigua = false
     guion = ['pierde']
     await mandar(YA_AVERIGUO)
+    cerrada()
+    expect(avisos()).toEqual(['Se quitó E-0142 de la terminal'])
+  })
+
+  it('🔴 no llegó, y otra persona le cambió algo: sigue ahí, y no dice que se quitó', async () => {
+    await abrirQuitar()
+    averigua = false
+    guion = ['no-llega']
+    ficha = { ...ficha, version: 8, promisedOn: '2027-01-25' }
+    await mandar(YA_AVERIGUO)
+    expect(arriba()).toEqual([DUDA])
+    expect(banda()).toBeTruthy()
+    expect(toast).not.toHaveBeenCalled()
+  })
+
+  it('🔴 hasta releer no se quita; si no se pudo, lo dice', async () => {
+    await entrar(conDinero(enLaTerminal, { atTerminal: DESDE }))
+    hayLecturas = false
+    fireEvent.click(enLaBanda().getByRole('button', { name: 'Quitar' }))
+    await pasan(10_000)
+    expect(ventana().getByText('No pudimos actualizar este encargo: lo que ves puede ser de antes.')).toBeInTheDocument()
+    expect(confirmar()).toBeDisabled()
+  })
+
+  it('🔴 lo pagaron, hubo un adicional y otra persona lo volvió a mandar: al quitarlo sí dice que se quitó', async () => {
+    await abrirQuitar()
+    pagan()
+    ficha = conDinero(ficha, { agreed: 1300, remaining: 300, atTerminal: DESDE }, { version: 9, actions: ['TERMINAL_REMOVE'] })
+    await pasan(5_100)
+    await mandar()
     cerrada()
     expect(avisos()).toEqual(['Se quitó E-0142 de la terminal'])
   })

@@ -183,7 +183,7 @@ export function useEsperaEnLaTerminal(venueId: string, id: string, espera: boole
     queryFn: async ({ signal }) => {
       const antes = qc.getQueryState(queryKey)
       if (antes?.fetchStatus !== 'idle') return null // ya la están leyendo
-      const ficha = await getWorkOrder(venueId, id, { timeout: PLAZO, _retry: true, deFondo: true, signal })
+      const ficha = await getWorkOrder(venueId, id, { timeout: PLAZO, deFondo: true, signal })
       if (qc.getQueryState(queryKey) !== antes) return null
       qc.setQueryData(queryKey, ficha)
       if (!ficha.money?.atTerminal) marcarLasDemas(qc, venueId)
