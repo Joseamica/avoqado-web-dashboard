@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useCallback, useRef, useState } from 'react'
 import { useForm, Controller } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
-import { hashKey, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Calendar, Users, Loader2, ImagePlus } from 'lucide-react'
 import Cropper from 'react-easy-crop'
 
@@ -30,6 +30,7 @@ import { includesNormalized } from '@/lib/utils'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { leerConPlazoTotal } from '@/lib/reintentoSinPermiso'
 import { esRespuestaDudosa } from '@/lib/respuestaDudosa'
+import { loSuyo } from '@/lib/soloLoQueCambio'
 import { PaquetesQueDejanDeVenderse } from '@/pages/CreditPacks/PaquetesQueDejanDeVenderse'
 
 interface ServiceFormData {
@@ -88,17 +89,6 @@ function cuerpoDe(data: ServiceFormData, foto: string | null, tipo?: string): Cu
 
 /** Cuántos lugares prendidos tiene el mapa; `null` = no hay mapa. */
 const lugaresDe = (mapa: LayoutConfig | null) => (mapa ? mapa.spots.filter(s => s.enabled).length : null)
-
-/**
- * hz:e8fc64b1:D1 · Lo que esta persona cambió frente a lo que la ventana le enseñó (`base`), más lo que un «Guardar» sin respuesta dejó en
- * duda: regresarlo a como estaba también es un cambio, porque quizá sí entró. Lo demás no viaja: pisaba lo que otra persona acababa de guardar.
- */
-function loSuyo(base: Cuerpo, enPantalla: Cuerpo, enDuda: Set<string>): Cuerpo {
-  // `hashKey` no distingue el orden de las llaves: la base regresa los lugares en otro orden que el editor.
-  return Object.fromEntries(
-    Object.entries(enPantalla).filter(([campo, valor]) => enDuda.has(campo) || hashKey([base[campo]]) !== hashKey([valor])),
-  )
-}
 
 export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, productId, serviceType }: ServiceFormDialogProps) {
   const { t } = useTranslation('menu')
