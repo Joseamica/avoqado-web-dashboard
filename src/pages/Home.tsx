@@ -51,6 +51,7 @@ import { getRoleHierarchyLevel, ROLE_HIERARCHY } from '@/lib/permissions/roleHie
 import { HAYCASH_ONBOARDING_URL, openPartner } from '@/config/partners'
 import { StaffRole } from '@/types'
 import { PerformanceChart } from '@/components/home/PerformanceChart'
+import { VentasDeHoyCard } from '@/components/home/VentasDeHoyCard'
 import { TrendBadge } from '@/components/home/TrendBadge'
 import { Currency } from '@/utils/currency'
 import { buildCompareOptions, detectRangeKind, periodoEnCurso, type CompareOption } from '@/utils/dashboard-comparison'
@@ -70,11 +71,14 @@ const dinero = (n: number | null | undefined) => (n == null ? '—' : Currency(n
 export default function Home() {
   const { t, i18n } = useTranslation('home')
   const location = useLocation()
-  const { role, can } = useAccess()
+  const { role, can, isLoading: permisosCargando } = useAccess()
   // hz:117e7d39:D5 (founder «a», 2-dic): «Ventas por hora laboral» es una fila más de «Rendimiento», sólo en restaurantes y para quien
   // ve Asistencia (las horas salen del checador). Sin eso no se pinta ni se pide.
   const { category } = useDashboardSector()
-  const conVentasPorHora = category === 'FOOD_SERVICE' && can('analytics:read') && can('attendance:read')
+  // hz:e255fb63:D1: `analytics:read` son las ventas de cualquier día; `sales:view-today`, sólo las de hoy. Sin ninguna, el Inicio no trae ventas.
+  // Mientras llegan los permisos se pinta y se pide como siempre: el SERVIDOR decide, y la dueña no espera una vuelta más.
+  const conVentas = permisosCargando || can('analytics:read')
+  const conVentasPorHora = category === 'FOOD_SERVICE' && conVentas && can('attendance:read')
   // Con «Centro de negocios» a la vista nadie ve la comparación: el reloj de «Rendimiento» no pide nada (hz:117e7d39:D9, Codex r3 #7).
   // hz:117e7d39:D6: el Inicio corta el día a las 4:00 a. m. (`conDiaDeNegocio`); «Liquidación de hoy» sigue con el día del banco.
   const dashboardData = useDashboardData({
@@ -82,7 +86,10 @@ export default function Home() {
     relojEnPausa: location.hash === '#business',
     conVentasPorHora,
     conDiaDeNegocio: true,
+    sinVentas: !conVentas,
   })
+  // Un «sin permiso» que llega antes que los permisos no se enseña: en cuanto lleguen, esa sección se cambia o se va.
+  const lecturaBasica = permisosCargando ? null : dashboardData.basicQuery
   const { selectedRange, compareRange, setSelectedRange, setCompareRange, setCompareType, setComparisonLabel, setActiveFilter } =
     dashboardData
   const localeCode = getIntlLocale(i18n.language)
@@ -599,6 +606,8 @@ export default function Home() {
                 Performance es naturalmente alto; usamos `self-start` en
                 Acciones para que no se estire artificialmente. */}
             <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+              {!conVentas && can('sales:view-today') && venueId && <VentasDeHoyCard venueId={venueId} venueTimezone={venueTimezone} />}
+              {conVentas && (
               <Card className="rounded-2xl border-input xl:col-span-9" data-tour="home-performance-section">
                 <CardContent className="space-y-5 p-6">
                   <h2 className="text-2xl font-semibold tracking-tight">{t('newHome.performance.title')}</h2>
@@ -653,8 +662,8 @@ export default function Home() {
                   </div>
 
                   {/* Sin la lectura no hay «$0»: al dueño le parecería que no vendió nada. Los filtros de arriba siguen. */}
-                  <AvisoDeCarga query={dashboardData.basicQuery} hayDatos={dashboardData.basicData !== undefined} />
-                  {dashboardData.basicData === undefined && !falloDeCarga(dashboardData.basicQuery) && <Skeleton className="h-64 w-full" />}
+                  <AvisoDeCarga query={lecturaBasica} hayDatos={dashboardData.basicData !== undefined} />
+                  {dashboardData.basicData === undefined && !falloDeCarga(lecturaBasica) && <Skeleton className="h-64 w-full" />}
                   {dashboardData.basicData !== undefined && (
                     <>
                   {dashboardData.comparacionCaida && (
@@ -781,13 +790,14 @@ export default function Home() {
                   )}
                 </CardContent>
               </Card>
+              )}
 
               <div className="space-y-4 self-start xl:col-span-3">
                 <Card className="rounded-2xl border-input">
                   <CardContent className="space-y-3 p-5">
                     <p className="text-sm text-muted-foreground">{t('newHome.side.quickActions')}</p>
                     <div className="space-y-1">
-                      {quickActions.map(({ key, icon: Icon, path }) => (
+                      {quickActions.filter(({ key }) => key !== 'reports' || conVentas || can('reports:read')).map(({ key, icon: Icon, path }) => (
                         <button
                           key={key}
                           type="button"
@@ -822,12 +832,14 @@ export default function Home() {
                   </Card>
                 )}
 
+                {conVentas && (
                 <Card className="rounded-2xl border-input">
                   <CardContent className="space-y-2 p-5">
                     <p className="text-sm text-muted-foreground">{t('newHome.side.context')}</p>
                     <p className="text-sm text-muted-foreground">{t('newHome.side.contextDescription', { date: selectedDateLabel })}</p>
                   </CardContent>
                 </Card>
+                )}
               </div>
             </div>
           </TabsContent>
@@ -866,7 +878,7 @@ export default function Home() {
               <BusinessCard
                 icon={CreditCard}
                 title={t('newHome.businessCenter.payments')}
-                subtitle={dashboardData.basicData === undefined && falloDeCarga(dashboardData.basicQuery) ? '—' : t('newHome.businessCenter.paymentsSubCount', { count: dashboardData.totalTransactions })}
+                subtitle={!conVentas ? t('newHome.side.actions.viewPayments') : dashboardData.basicData === undefined && falloDeCarga(dashboardData.basicQuery) ? '—' : t('newHome.businessCenter.paymentsSubCount', { count: dashboardData.totalTransactions })}
                 isLoading={dashboardData.isBasicLoading}
                 onClick={() => navigate(`${fullBasePath}/payments`)}
               />
