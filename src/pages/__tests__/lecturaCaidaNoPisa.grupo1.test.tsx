@@ -310,7 +310,8 @@ const CASOS: Caso[] = [
       prendeOApaga()
       toca(boton('orgPayout.save'))
     },
-    conservaLoReal: cuerpo => expect(cuerpo).toMatchObject({ aggregationPeriod: 'WEEKLY', paymentMethods: ['CASH'] }),
+    // Sólo viaja lo que se cambió (hz:99f43982:D1): lo demás no se puede pisar.
+    conservaLoReal: cuerpo => expect(cuerpo).toEqual({ requireApproval: true }),
   },
   {
     nombre: 'Programa de sellos',

@@ -21,6 +21,7 @@ import {
 } from '@/hooks/useCommissions'
 import { useToast } from '@/hooks/use-toast'
 import { cn } from '@/lib/utils'
+import type { OrgPayoutConfigInput } from '@/types/commission'
 
 const PERIODS = ['WEEKLY', 'BIWEEKLY', 'MONTHLY', 'QUARTERLY'] as const
 const METHODS = ['CASH', 'BANK_TRANSFER'] as const
@@ -36,50 +37,32 @@ export default function OrgPayoutConfigSection() {
 	const lecturaLista = orgPayoutConfig !== undefined
 	const upsertMutation = useUpsertOrgPayoutConfig()
 
-	const [aggregationPeriod, setAggregationPeriod] = useState<string>(
-		orgPayoutConfig?.aggregationPeriod ?? 'MONTHLY'
-	)
-	const [requireApproval, setRequireApproval] = useState(
-		orgPayoutConfig?.requireApproval ?? true
-	)
-	const [paymentMethods, setPaymentMethods] = useState<string[]>(
-		orgPayoutConfig?.paymentMethods ?? ['CASH', 'BANK_TRANSFER']
-	)
-	const [hasChanges, setHasChanges] = useState(false)
-
-	// Sigue a lo guardado mientras no haya cambios sin guardar: primero llega la copia que ya se tenía, que otra sucursal pudo haber cambiado.
-	const [mostrada, setMostrada] = useState<typeof orgPayoutConfig>()
-	if (orgPayoutConfig && orgPayoutConfig !== mostrada && !hasChanges) {
-		setAggregationPeriod(orgPayoutConfig.aggregationPeriod)
-		setRequireApproval(orgPayoutConfig.requireApproval)
-		setPaymentMethods(orgPayoutConfig.paymentMethods)
-		setMostrada(orgPayoutConfig)
+	// Se ve lo guardado con los cambios de esta persona encima, y sólo viajan los cambios: lo que otra guardó, aquí o en otra sucursal, no se regresa.
+	const [cambios, setCambios] = useState<OrgPayoutConfigInput>({})
+	const hasChanges = Object.keys(cambios).length > 0
+	const { aggregationPeriod, requireApproval, paymentMethods } = {
+		aggregationPeriod: 'MONTHLY',
+		requireApproval: true,
+		paymentMethods: ['CASH', 'BANK_TRANSFER'],
+		...orgPayoutConfig,
+		...cambios,
 	}
+	const cambiar = (nuevo: OrgPayoutConfigInput) => setCambios(antes => ({ ...antes, ...nuevo }))
 
 	if (!can('commissions:org-manage')) return null
 
 	const togglePaymentMethod = (method: string) => {
-		setPaymentMethods(prev => {
-			const next = prev.includes(method)
-				? prev.filter(m => m !== method)
-				: [...prev, method]
-			// Must have at least one method
-			return next.length > 0 ? next : prev
-		})
-		setHasChanges(true)
+		const next = paymentMethods.includes(method) ? paymentMethods.filter(m => m !== method) : [...paymentMethods, method]
+		// Must have at least one method
+		if (next.length > 0) cambiar({ paymentMethods: next })
 	}
 
 	const handleSave = async () => {
-		setHasChanges(false) // antes de mandar: lo que se cambie mientras contesta sigue sin guardar
 		try {
-			await upsertMutation.mutateAsync({
-				aggregationPeriod,
-				requireApproval,
-				paymentMethods,
-			})
+			await upsertMutation.mutateAsync(orgPayoutConfig ? cambios : { aggregationPeriod, requireApproval, paymentMethods })
+			setCambios(ahora => (ahora === cambios ? {} : ahora)) // lo que se cambió mientras contestaba sigue sin guardar
 			toast({ title: t('orgPayout.saveSuccess') })
 		} catch {
-			setHasChanges(true)
 			toast({ title: t('orgPayout.error'), variant: 'destructive' })
 		}
 	}
@@ -96,7 +79,7 @@ export default function OrgPayoutConfigSection() {
 						<p className="text-sm text-muted-foreground">{t('orgPayout.description')}</p>
 					</div>
 				</div>
-				{(hasChanges || upsertMutation.isPending) && lecturaLista && (
+				{hasChanges && lecturaLista && (
 					<Button
 						size="sm"
 						onClick={handleSave}
@@ -119,10 +102,7 @@ export default function OrgPayoutConfigSection() {
 						<Label className="text-sm font-medium">{t('orgPayout.aggregationPeriod')}</Label>
 						<Select
 							value={aggregationPeriod}
-							onValueChange={(v) => {
-								setAggregationPeriod(v)
-								setHasChanges(true)
-							}}
+							onValueChange={(v) => cambiar({ aggregationPeriod: v })}
 						>
 							<SelectTrigger className="w-full">
 								<SelectValue />
@@ -143,10 +123,7 @@ export default function OrgPayoutConfigSection() {
 						<div className="flex items-center gap-2 mt-2">
 							<Switch
 								checked={requireApproval}
-								onCheckedChange={(v) => {
-									setRequireApproval(v)
-									setHasChanges(true)
-								}}
+								onCheckedChange={(v) => cambiar({ requireApproval: v })}
 							/>
 							<span className="text-sm text-muted-foreground">
 								{requireApproval ? t('config.active') : t('config.inactive')}

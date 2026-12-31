@@ -682,7 +682,8 @@ export function useUpsertOrgPayoutConfig() {
 
 	return useMutation({
 		mutationFn: (data: OrgPayoutConfigInput) => commissionService.upsertOrgPayoutConfig(venueId!, data),
-		onSuccess: () => {
+		onSuccess: guardada => {
+			queryClient.setQueryData(commissionKeys.orgPayoutConfig(venueId), guardada)
 			queryClient.invalidateQueries({ queryKey: commissionKeys.all }) // es de TODA la organización: también lo que guardaron sus otras sucursales
 		},
 	})
