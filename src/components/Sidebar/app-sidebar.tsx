@@ -935,6 +935,8 @@ export function AppSidebar({
     })() as any[]
 
     // ── Reportes ──
+    // La marca blanca no conoce ADVANCED_REPORTS: ahí lo dice cada reporte con lo que contesta el SERVIDOR (hz:0a8a6dbd:D4).
+    const sinReportesAvanzados = !isWhiteLabelVenue && !hasFeatureAccess('ADVANCED_REPORTS')
     const reportsSubItems = [
       {
         title: t('sidebar:availableBalance'),
@@ -965,7 +967,7 @@ export function AppSidebar({
         url: 'reports/sales-by-item',
         icon: Receipt,
         permission: 'reports:read',
-        premiumLocked: !hasFeatureAccess('ADVANCED_REPORTS'),
+        premiumLocked: sinReportesAvanzados,
         gatedFeature: 'ADVANCED_REPORTS',
         keywords: ['reporte de productos', 'items vendidos'],
       },
@@ -977,6 +979,8 @@ export function AppSidebar({
         url: 'reports/sales-by-category',
         icon: Tag,
         permission: 'reports:read',
+        premiumLocked: sinReportesAvanzados,
+        gatedFeature: 'ADVANCED_REPORTS',
         keywords: ['categorias', 'familias de productos', 'ventas por categoria'],
       },
       {
@@ -991,6 +995,8 @@ export function AppSidebar({
         url: 'reports/refunds',
         icon: RefreshCw,
         permission: 'reports:read',
+        premiumLocked: sinReportesAvanzados,
+        gatedFeature: 'ADVANCED_REPORTS',
         keywords: ['reembolsos', 'devoluciones', 'refunds', 'dinero devuelto'],
       },
       {
@@ -1306,7 +1312,7 @@ export function AppSidebar({
 
     // Reportes — NO tier badge: Free can access the section (basic today-only Sales Summary).
     // The Pro parts are gated INSIDE: SalesSummary filters/history + the fully-Pro sub-pages
-    // (Ventas por Artículo) each show their own <FeatureGate feature="ADVANCED_REPORTS"> paywall.
+    // (Ventas por Artículo, Ventas por Categoría, Reembolsos) each show their own <FeatureGate feature="ADVANCED_REPORTS"> paywall.
     if (reportsSubItems.length > 0) {
       mainItems.push({
         title: t('sidebar:reportsMenu.title', { defaultValue: 'Reportes' }),

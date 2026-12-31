@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react'
+import { useLayoutEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
@@ -12,6 +12,9 @@ import { LeyendaDelCorte } from '@/components/LeyendaDelCorte'
 import { HORA_DE_CORTE, rangoParaArchivo } from '@/lib/diasDeNegocio'
 import { cn } from '@/lib/utils'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { useReportesAvanzados } from '@/hooks/use-reportes-avanzados'
+import { reintentarSalvoSinPermiso } from '@/lib/reintentoSinPermiso'
+import { FeatureGate } from '@/components/billing/FeatureGate'
 import { Currency } from '@/utils/currency'
 import { getLast7Days, useVenueDateTime } from '@/utils/datetime'
 import { useAuth } from '@/context/AuthContext'
@@ -52,6 +55,7 @@ export default function Refunds() {
   const { venueId } = useCurrentVenue()
   const { activeVenue } = useAuth()
   const { formatDateTime } = useVenueDateTime()
+  const { abierto, alFallar } = useReportesAvanzados()
   const venueTimezone = activeVenue?.timezone || 'America/Mexico_City'
 
   // Date range state
@@ -73,8 +77,11 @@ export default function Refunds() {
   const reportQuery = useQuery({
     queryKey: refundsKeys.report(apiFilters),
     queryFn: () => fetchRefunds(apiFilters),
+    enabled: abierto,
+    retry: reintentarSalvoSinPermiso,
     staleTime: 1000 * 60 * 5,
   })
+  useLayoutEffect(() => alFallar(reportQuery.error), [reportQuery.error, alFallar])
   const { data: apiResponse } = reportQuery
   const isLoading = apiResponse === undefined && !falloDeCarga(reportQuery)
   const isError = apiResponse === undefined && falloDeCarga(reportQuery)
@@ -179,7 +186,7 @@ export default function Refunds() {
       </div>
 
       {/* Debajo del filtro: sin red es la salida a un periodo ya leído. */}
-      <AvisoDeCarga query={reportQuery} hayDatos={apiResponse !== undefined} />
+      {abierto && <AvisoDeCarga query={reportQuery} hayDatos={apiResponse !== undefined} />}
 
       {/* Summary Stats */}
       {apiResponse && (
@@ -320,6 +327,21 @@ export default function Refunds() {
       )}
     </>
   )
+
+  // Sin Pro, el reporte va con su candado (hz:0a8a6dbd:D4). «Cambios por revisar» no es de Pro: sigue a la vista.
+  if (!abierto) {
+    return (
+      <div className="p-4 md:p-6 space-y-6">
+        <ExchangesToReviewSection />
+        <FeatureGate feature="ADVANCED_REPORTS" cerrado>
+          <div className="space-y-6">
+            {reportHeader}
+            <RefundsSkeleton />
+          </div>
+        </FeatureGate>
+      </div>
+    )
+  }
 
   return (
     <div className="p-4 md:p-6 space-y-6">
