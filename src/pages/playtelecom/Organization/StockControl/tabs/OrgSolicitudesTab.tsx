@@ -8,7 +8,12 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useAccess } from '@/hooks/use-access'
 import { IccidBadge } from '../components/IccidBadge'
 import { RejectRegistrationDialog } from '../components/RejectRegistrationDialog'
-import { useSimRegistrationRequests, useApproveSimRegistration, type SimRegRequest } from '../hooks/useSimRegistrationRequests'
+import {
+  useSimRegistrationRequests,
+  useSimRegistrationRequestsCount,
+  useApproveSimRegistration,
+  type SimRegRequest,
+} from '../hooks/useSimRegistrationRequests'
 import { StockApprovalQueue } from '../components/StockApprovalQueue'
 
 interface Props {
@@ -65,6 +70,10 @@ function RequestRow({ request, orgId, canAct }: RequestRowProps) {
   const [rejectOpen, setRejectOpen] = useState(false)
   const approve = useApproveSimRegistration(orgId)
 
+  // Sólo se quitan las marcas que sí se mandaron: una hecha mientras se guardaba se conserva. Si se borraran todas,
+  // el siguiente «Aprobar» iría sin números y tomaría TODAS las pendientes.
+  const unmark = (sent?: string[]) => setSelected(prev => new Set([...prev].filter(sn => !sent?.includes(sn))))
+
   const toggleItem = (serialNumber: string) => {
     setSelected(prev => {
       const next = new Set(prev)
@@ -79,14 +88,22 @@ function RequestRow({ request, orgId, canAct }: RequestRowProps) {
 
   const selectedSerials = selected.size > 0 ? Array.from(selected) : undefined
   const hasCategory = !!request.proposedCategory
+  const totalSims = request.totalSims ?? request.items.length
+  const partial = request.items.length < totalSims
+  // Sin marcar ninguna, el SERVIDOR toma TODAS las pendientes, también las que aún no se cargan: el botón lo dice.
+  const allLabel = partial && selected.size === 0 ? ` las ${request.pendingSims} pendientes` : ''
 
   const handleApprove = () => {
     if (!hasCategory) return
-    approve.mutate({
-      requestId: request.id,
-      categoryId: request.proposedCategory!.id,
-      serialNumbers: selectedSerials,
-    })
+    // Sin limpiar las marcas, el siguiente «Aprobar» volvería a mandar las ya aprobadas y no aprobaría el resto.
+    approve.mutate(
+      {
+        requestId: request.id,
+        categoryId: request.proposedCategory!.id,
+        serialNumbers: selectedSerials,
+      },
+      { onSuccess: () => unmark(selectedSerials) },
+    )
   }
 
   return (
@@ -109,7 +126,8 @@ function RequestRow({ request, orgId, canAct }: RequestRowProps) {
           <div className="flex items-start gap-4">
             <div>
               <p className="text-xs text-muted-foreground">SIMs</p>
-              <p className="font-semibold">{request.items.length}</p>
+              <p className="font-semibold">{totalSims}</p>
+              {partial && <p className="text-xs text-muted-foreground whitespace-nowrap">{request.items.length} cargadas</p>}
             </div>
             <div>
               <p className="text-xs text-muted-foreground">Fecha</p>
@@ -139,6 +157,8 @@ function RequestRow({ request, orgId, canAct }: RequestRowProps) {
                   <Checkbox
                     id={`sim-${item.id}`}
                     checked={selected.has(item.serialNumber)}
+                    // Lo que se marcara mientras se guarda se perdería, y «Aprobar» sin marcas toma TODAS.
+                    disabled={approve.isPending}
                     onCheckedChange={() => toggleItem(item.serialNumber)}
                   />
                 )}
@@ -162,6 +182,12 @@ function RequestRow({ request, orgId, canAct }: RequestRowProps) {
             ))}
           </div>
 
+          {partial && (
+            <p className="text-xs text-muted-foreground">
+              Se ven {request.items.length} de {totalSims} SIMs
+            </p>
+          )}
+
           {canAct && (
             <div className="flex items-center gap-2 pt-1">
               {selected.size > 0 && (
@@ -175,10 +201,10 @@ function RequestRow({ request, orgId, canAct }: RequestRowProps) {
                 disabled={approve.isPending || !hasCategory}
                 title={!hasCategory ? 'Sin categoría propuesta — no se puede aprobar' : undefined}
               >
-                {approve.isPending ? 'Aprobando…' : 'Aprobar'}
+                {approve.isPending ? 'Aprobando…' : `Aprobar${allLabel}`}
               </Button>
-              <Button size="sm" variant="outline" onClick={() => setRejectOpen(true)}>
-                Rechazar
+              <Button size="sm" variant="outline" onClick={() => setRejectOpen(true)} disabled={approve.isPending}>
+                {`Rechazar${allLabel}`}
               </Button>
             </div>
           )}
@@ -191,13 +217,17 @@ function RequestRow({ request, orgId, canAct }: RequestRowProps) {
         orgId={orgId}
         requestId={request.id}
         serialNumbers={selectedSerials}
+        pendingSims={request.pendingSims}
+        onRejected={unmark}
       />
     </div>
   )
 }
 
 export function OrgSolicitudesTab({ orgId }: Props) {
-  const { data, isLoading } = useSimRegistrationRequests(orgId)
+  const { data, isLoading, hasNextPage, fetchNextPage, isFetching, isFetchingNextPage, isFetchNextPageError } =
+    useSimRegistrationRequests(orgId)
+  const { data: requestCount = 0 } = useSimRegistrationRequestsCount(orgId)
   const { can } = useAccess()
   const canAct = can('sim-custody:approve-registration')
 
@@ -234,6 +264,20 @@ export function OrgSolicitudesTab({ orgId }: Props) {
             {data.map(request => (
               <RequestRow key={request.id} request={request} orgId={orgId} canAct={canAct} />
             ))}
+            {hasNextPage && (
+              <div className="flex flex-col items-center gap-1 pt-2">
+                {requestCount > data.length && (
+                  <p className="text-xs text-muted-foreground">
+                    Se ven {data.length} de {requestCount} solicitudes
+                  </p>
+                )}
+                {isFetchNextPageError && <p className="text-xs text-destructive">No se pudieron cargar más. Inténtalo otra vez.</p>}
+                {/* `isFetching`: pedir otra página a media recarga cancelaría la recarga. */}
+                <Button variant="outline" size="sm" onClick={() => fetchNextPage()} disabled={isFetching}>
+                  {isFetchingNextPage ? 'Cargando…' : 'Cargar más'}
+                </Button>
+              </div>
+            )}
           </div>
         )}
       </section>
