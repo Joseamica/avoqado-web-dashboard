@@ -22,6 +22,7 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
 import { useToast } from '@/hooks/use-toast'
 import { cn } from '@/lib/utils'
 import {
@@ -817,9 +818,26 @@ function AvailableBalanceContent() {
 // so the page must show the upsell paywall instead of letting a non-PRO venue hit a 403.
 // Mirrors the SalesByItem / SalesSummary FeatureGate pattern.
 export default function AvailableBalance() {
+  const { hasAccess, isLoading, isResolved } = useTierFeatureAccess('ADVANCED_REPORTS')
+  const { venueId } = useCurrentVenue()
+  // Se espera sólo la PRIMERA lectura del plan de cada sucursal: releer un plan que falló regresa a «cargando», y cerrar ahí la
+  // pantalla borraba lo que se estaba capturando. `isResolved` = ya se sabe (o ni se pregunta: superadmin, demo, marca blanca).
+  const [abiertaEn, setAbiertaEn] = useState<string | null>()
+  const lista = hasAccess && (isResolved || !isLoading || abiertaEn === venueId)
+  if (lista && abiertaEn !== venueId) setAbiertaEn(venueId)
   return (
     <FeatureGate feature="ADVANCED_REPORTS">
-      <AvailableBalanceContent />
+      {lista ? (
+        <AvailableBalanceContent />
+      ) : (
+        // Detrás del candado no se pide nada: antes se leía «No tienes permiso» bajo el cartel (hz:1931f580:D1).
+        // Tampoco mientras el plan se lee: ahí el candado todavía deja pasar y las peticiones salían igual. Si la lectura falla, se abre.
+        <div className="space-y-4 p-6">
+          <Skeleton className="h-8 w-64 animate-none" />
+          <Skeleton className="h-40 animate-none rounded-2xl" />
+          <Skeleton className="h-64 animate-none rounded-2xl" />
+        </div>
+      )}
     </FeatureGate>
   )
 }

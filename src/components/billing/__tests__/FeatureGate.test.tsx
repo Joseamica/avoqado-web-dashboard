@@ -209,6 +209,15 @@ describe('FeatureGate', () => {
     expect(teaser).not.toHaveClass('z-10')
   })
 
+  // hz:1931f580:D1: con el ratón no se podía tocar lo borroso, pero con Tab y Enter sí. jsdom no aplica `inert`: sólo se puede leer.
+  it('🔴 lo de atrás del candado queda inerte (ni Tab ni lector de pantalla); el cartel y su botón no', () => {
+    mockUseQuery.mockReturnValue({ data: makePlanState('GRATIS'), isLoading: false })
+    renderGate(<button type="button">botón de atrás</button>)
+
+    expect(screen.getByText('botón de atrás').closest('[inert]')).not.toBeNull()
+    expect(screen.getByText('featureGate.upgrade:Premium').closest('[inert]')).toBeNull()
+  })
+
   it('normal venue on PREMIUM tier + CFDI feature → renders children without paywall', () => {
     mockUseQuery.mockReturnValue({ data: makePlanState('PREMIUM'), isLoading: false })
 
