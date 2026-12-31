@@ -873,7 +873,7 @@
       "devueltas": "Devueltas completas (no se facturan)",
       "regalo": "Tarjetas de regalo vendidas (se facturan cuando se usan)",
       "paquetes": "Paquetes cobrados en línea (no incluidos)",
-      "depositos": "Depósitos de reservas cobrados en línea (no incluidos)",
+      "depositos": "Depósitos de reservas cobrados en línea (aparte; si ya se usaron, su venta está en «Por revisar»)",
       "otrasMonedas": "También hubo paquetes cobrados en línea en otra moneda (no incluidos).",
       "adelantadoVariosRfc": "Lo cobrado en línea es de toda la sucursal: no se sabe de cuál RFC es.",
       "ticket": "Ticket",
@@ -896,11 +896,24 @@
       "sinDesglose": "Sin desglose de productos",
       "devuelto": "Devuelto",
       "motivo": "Por qué",
-      "formaSinNombre": "Forma {{clave}}",
       "notas": {
         "suma": "Cobrado = ya facturado + falta facturar + por revisar. Los importes llevan IVA y no llevan propina.",
         "mes": "Cada venta es del mes de su último cobro. La que se pagó de dos formas cuenta completa en la forma con más dinero.",
         "abiertas": "Las cuentas que todavía deben no aparecen, aunque tengan abonos."
+      },
+      "formas": {
+        "12": "Dación en pago",
+        "13": "Pago por subrogación",
+        "14": "Pago por consignación",
+        "15": "Condonación",
+        "17": "Compensación",
+        "23": "Novación",
+        "24": "Confusión",
+        "25": "Remisión de deuda",
+        "26": "Prescripción o caducidad",
+        "27": "A satisfacción del acreedor",
+        "30": "Aplicación de anticipos",
+        "99": "Por definir"
       }
     },
     "hayPorRevisar_other": "{{count}} ventas quedaron en la hoja «Por revisar»: tu contador no debe sumarlas sin verlas."

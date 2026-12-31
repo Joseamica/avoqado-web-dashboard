@@ -873,7 +873,7 @@
       "devueltas": "Fully refunded (not invoiced)",
       "regalo": "Gift cards sold (invoiced when used)",
       "paquetes": "Packages paid online (not included)",
-      "depositos": "Booking deposits paid online (not included)",
+      "depositos": "Booking deposits paid online (separate; once used, their sale is on “To check”)",
       "otrasMonedas": "There were also packages paid online in another currency (not included).",
       "adelantadoVariosRfc": "What was paid online is for the whole location: we cannot tell which RFC it belongs to.",
       "ticket": "Ticket",
@@ -896,11 +896,24 @@
       "sinDesglose": "No product detail",
       "devuelto": "Refunded",
       "motivo": "Why",
-      "formaSinNombre": "Method {{clave}}",
       "notas": {
         "suma": "Collected = already invoiced + left to invoice + to check. Amounts include VAT and exclude tips.",
         "mes": "Each sale belongs to the month of its last payment. A sale paid two ways counts whole in the method with the most money.",
         "abiertas": "Orders that still owe money do not appear, even if they have partial payments."
+      },
+      "formas": {
+        "12": "Payment in kind",
+        "13": "Payment by subrogation",
+        "14": "Payment by consignment",
+        "15": "Debt forgiveness",
+        "17": "Offset",
+        "23": "Novation",
+        "24": "Merger",
+        "25": "Debt remission",
+        "26": "Expiration",
+        "27": "To the creditor's satisfaction",
+        "30": "Applied advance",
+        "99": "To be defined"
       }
     },
     "hayPorRevisar_other": "{{count}} sales are on the “To check” sheet: your accountant should not add them without looking."

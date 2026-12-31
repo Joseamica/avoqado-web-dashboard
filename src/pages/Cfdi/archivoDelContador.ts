@@ -72,10 +72,9 @@ export async function libroDelContador(a: ArchivoDelContador, t: T, tFormas: T, 
   const libro = new ExcelJS.Workbook()
   const x = (c: string, o?: Record<string, unknown>) => t(`paraElContador.archivo.${c}`, o)
   const fecha = (iso: string) => DateTime.fromISO(iso).setZone(a.zona).toFormat('yyyy-MM-dd HH:mm')
-  const formaDe = (clave: string) => {
-    const nombre = tFormas(`form.satCodes.${clave}`, { defaultValue: '' })
-    return nombre ? `${clave} ${nombre}` : x('formaSinNombre', { clave })
-  }
+  // Las que un negocio puede poner en Tipos de pago tienen su nombre allá; el resto del catálogo del SAT, aquí.
+  const formaDe = (clave: string) =>
+    `${clave} ${tFormas(`form.satCodes.${clave}`, { defaultValue: '' }) || t(`paraElContador.archivo.formas.${clave}`, { defaultValue: '' })}`.trim()
   const tasas = TASAS.filter(q => a.resumen.some(r => r.iva[q]))
   // 16 y 8 llevan base e IVA; en las demás el IVA es $0 y basta el importe.
   const conIva = (q: TasaDelMes) => q === 'IVA_16' || q === 'IVA_8'

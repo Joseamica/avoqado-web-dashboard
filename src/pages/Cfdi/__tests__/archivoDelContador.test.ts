@@ -215,6 +215,22 @@ describe('libroDelContador', () => {
     ])
   })
 
+  it('toda forma de pago del SAT sale con nombre, también las que no están en Tipos de pago', async () => {
+    const [r] = pagina().resumen
+    const l = await libro(
+      juntarPaginas([
+        pagina({
+          resumen: [
+            { ...r, forma: '17' },
+            { ...r, forma: '99' },
+          ],
+        }),
+      ]),
+    )
+    const nombres = filas(l.getWorksheet('Resumen')).map(f => f[0])
+    expect(nombres).toEqual(expect.arrayContaining(['17 Compensación', '99 Por definir']))
+  })
+
   it('un mes sin terminar lo dice arriba; sin nada por revisar no hay hoja', async () => {
     const l = await libro(juntarPaginas([pagina({ corte: '2026-12-20T18:00:00.000Z' })]))
     expect(filas(l.getWorksheet('Resumen')).flat()).toContain(es.paraElContador.archivo.mesEnCurso)
