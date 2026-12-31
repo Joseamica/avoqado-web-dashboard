@@ -211,7 +211,7 @@ describe('C1 · invalidaciones acotadas al emisor (I1, M3)', () => {
     preparar()
     const { wrapper, llaves } = conEspia()
     const { result } = renderHook(() => useUploadCsd(), { wrapper })
-    const data = { cerBase64: 'AA==', keyBase64: 'BB==', csdPassword: 'x' }
+    const data = { cerBase64: 'AA==', keyBase64: 'BB==', password: 'x' }
     await act(() => result.current.mutateAsync({ emisorId: 'e1', data }).catch(() => {}))
     for (const llave of lasTres('e1')) expect(llaves()).toContain(llave)
   })
