@@ -40,7 +40,9 @@ export function VentasDeHoyCard({ venueId, venueTimezone }: { venueId: string; v
     // SERVIDOR sigue contestando el mismo día.
     refetchInterval: q => (q.state.data ? Math.max(UN_MINUTO, Date.parse(q.state.data.hasta) - Date.now() + 1000) : false),
   })
-  const hoy = query.data
+  // Lo leído antes de que terminara su día no se queda como «hoy» si la lectura nueva falla. Los dos lados con el reloj de esta computadora.
+  const fin = query.data ? Date.parse(query.data.hasta) : 0
+  const hoy = query.dataUpdatedAt <= fin && Date.now() > fin ? undefined : query.data
   const locale = getIntlLocale(i18n.language)
   const dia = hoy && DateTime.fromISO(hoy.dia).setLocale(locale).toFormat('ccc d LLL')
   const hora = DateTime.fromMillis(query.dataUpdatedAt).setZone(venueTimezone).setLocale(locale).toLocaleString(DateTime.TIME_SIMPLE)

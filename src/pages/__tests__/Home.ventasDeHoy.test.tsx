@@ -136,3 +136,15 @@ it('🔴 con red lenta, mientras llegan los permisos: la sección ya está y sus
   expect(document.querySelector('[data-tour="home-performance-section"]')).not.toBeNull()
   expect(screen.queryByTestId('ventas-de-hoy')).toBeNull()
 })
+
+it('🔴 la pestaña que amaneció abierta no enseña lo de ayer como «hoy» si la lectura nueva falla', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-31T03:00:00Z') })
+  abre(['sales:view-today'])
+  const tarjeta = await screen.findByTestId('ventas-de-hoy')
+  await waitFor(() => expect(tarjeta.textContent).toContain('$900'))
+  m.hoy = () => Promise.reject(Object.assign(new Error('x'), { response: { status: 500 } }))
+  vi.setSystemTime(Date.parse('2026-12-31T15:00:00Z'))
+  fireEvent(window, new Event('visibilitychange'))
+  await waitFor(() => expect(tarjeta.textContent).toContain('loadFailure'), { timeout: 8000 })
+  expect(tarjeta.textContent).not.toContain('$900')
+}, 15_000)
