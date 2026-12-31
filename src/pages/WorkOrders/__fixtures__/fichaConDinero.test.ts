@@ -65,9 +65,13 @@ it.each(Object.entries(conMoney))('%s: cada movimiento permite sólo lo que el S
     if (status === 'CANCELLED') expect(x, x.id).toMatchObject({ correctable: false, stillOwedAvailable: false })
     if (atTerminal) expect(x, x.id).toMatchObject({ refundWays: [], correctable: false, stillOwedAvailable: false })
 
-    expect(x.correction, x.id).toBe(x.corrects !== null)
-    if (x.corrects) expect(movements.find(o => o.id === x.corrects)).toMatchObject({ kind: 'PAYMENT', correction: false, method: x.method })
-    const correcciones = movements.filter(o => o.corrects === x.id)
+    expect(x.of !== null, x.id).toBe(x.correction || x.kind === 'REFUND')
+    if (x.of) expect(movements.find(o => o.id === x.of)).toMatchObject({ kind: 'PAYMENT', correction: false })
+    if (x.correction) expect(movements.find(o => o.id === x.of)!.method, x.id).toBe(x.method)
+    const suyos = movements.filter(o => o.of === x.id)
+    const salio = suma(suyos.filter(o => o.kind === 'REFUND').map(o => o.amount + o.tip))
+    if (x.kind === 'PAYMENT') expect(x.refundable, x.id).toBe(pesos(x.amount + x.tip - salio))
+    const correcciones = suyos.filter(o => o.correction)
     expect(x.enteredAmount, x.id).toBe(suma([x.amount, ...correcciones.map(o => (o.kind === 'PAYMENT' ? o.amount : -o.amount))]))
   }
 })

@@ -39,7 +39,7 @@ const movimiento = (id: string, amount: number, mas: Partial<MovimientoVista> = 
   register: 'Caja principal',
   manual: true,
   correction: false,
-  corrects: null,
+  of: null,
   enteredAmount: amount,
   reopened: false,
   refundable: amount + (mas.tip ?? 0),
@@ -49,8 +49,8 @@ const movimiento = (id: string, amount: number, mas: Partial<MovimientoVista> = 
   orderId: 'o1',
   ...mas,
 })
-const regreso = (id: string, amount: number, mas: Partial<MovimientoVista> = {}) =>
-  movimiento(id, amount, { kind: 'REFUND', at: '2027-01-10T17:30:00.000Z', refundable: 0, refundWays: [], correctable: false, ...mas })
+const regreso = (id: string, of: string, amount: number, mas: Partial<MovimientoVista> = {}) =>
+  movimiento(id, amount, { kind: 'REFUND', of, at: '2027-01-10T17:30:00.000Z', refundable: 0, refundWays: [], correctable: false, ...mas })
 
 const cuenta = (total: number, remaining: number, mas: Partial<DineroVista['accounts'][number]> = {}): DineroVista['accounts'][number] => ({
   orderId: 'o1',
@@ -160,7 +160,7 @@ export const fichaConDinero = {
       remaining: 800,
       depositMissing: 100,
       accounts: [cuenta(1000, 800)],
-      movements: [regreso('r1', 300, { reopened: true }), movimiento('p1', 500, { refundable: 200 })],
+      movements: [regreso('r1', 'p1', 300, { reopened: true }), movimiento('p1', 500, { refundable: 200 })],
     },
     ['COLLECT', 'TERMINAL', 'DELIVER_OWING', 'FORGIVE', 'CANCEL_WITH_MONEY'],
   ),
@@ -172,8 +172,8 @@ export const fichaConDinero = {
       remaining: 400,
       accounts: [cuenta(1000, 400)],
       movements: [
-        regreso('r1', 300, { method: 'BANK_TRANSFER', register: null, correction: true, corrects: 'p2', reopened: true }),
-        movimiento('p3', 200, { correction: true, corrects: 'p1', correctable: false, at: '2027-01-10T16:00:00.000Z' }),
+        regreso('r1', 'p2', 300, { method: 'BANK_TRANSFER', register: null, correction: true, reopened: true }),
+        movimiento('p3', 200, { correction: true, of: 'p1', correctable: false, at: '2027-01-10T16:00:00.000Z' }),
         movimiento('p2', 400, { method: 'BANK_TRANSFER', register: null, enteredAmount: 100, refundable: 100, at: MAS_TARDE }),
         movimiento('p1', 300, { enteredAmount: 500 }),
       ],
@@ -207,7 +207,7 @@ export const fichaConDinero = {
       returned: 100,
       remaining: 0,
       accounts: [cuenta(1000, 0)],
-      movements: [regreso('r1', 100, { stillOwedAvailable: true }), movimiento('p1', 1000, { refundable: 900 })],
+      movements: [regreso('r1', 'p1', 100, { stillOwedAvailable: true }), movimiento('p1', 1000, { refundable: 900 })],
     },
     ['DELIVER', 'CANCEL_WITH_MONEY'],
   ),
@@ -257,7 +257,7 @@ export const fichaConDinero = {
       returned: 100,
       remaining: 0,
       accounts: [cuenta(200, 0, { saleOn: '2027-01-10' })],
-      movements: [regreso('r1', 100, { reopened: true }), movimiento('p1', 300, { refundable: 200, correctable: false })],
+      movements: [regreso('r1', 'p1', 100, { reopened: true }), movimiento('p1', 300, { refundable: 200, correctable: false })],
     },
     [],
     { status: 'CANCELLED', cancelledAt: '2027-01-10T18:00:00.000Z', cancelReason: 'Ya no lo quiso' },

@@ -82,7 +82,7 @@ function mover(m: Partial<MovimientoVista> & Pick<MovimientoVista, 'kind' | 'amo
     tip: 0,
     by: 'Ana',
     correction: false,
-    corrects: null,
+    of: original.id,
     enteredAmount: m.amount,
     refundable: m.kind === 'PAYMENT' ? m.amount : 0,
     refundWays: [],
@@ -123,7 +123,7 @@ function regresar(id: string, amount: number, mas: Partial<MovimientoVista> = {}
 function corregir(id: string, a: number, mas: Partial<MovimientoVista> = {}, dueOn?: unknown) {
   const de = elDe(id)
   const mas_ = redondo(a - de.enteredAmount)
-  mover({ kind: mas_ > 0 ? 'PAYMENT' : 'REFUND', amount: Math.abs(mas_), correction: true, corrects: id, ...mas }, de, dueOn)
+  mover({ kind: mas_ > 0 ? 'PAYMENT' : 'REFUND', amount: Math.abs(mas_), correction: true, ...mas }, de, dueOn)
 }
 function hacer(ruta: string, cuerpo: Record<string, unknown>): { status: number; data: object } {
   const bien = () => ({ status: 200, data: ficha })
@@ -593,6 +593,14 @@ describe('Le regreso dinero', () => {
     expect(escrituras[0].cuerpo).toEqual({ moneyKey: expect.any(String), seenRefundable: 200, amount: 200, how: 'SAME' })
   })
 
+  it('por donde entró, sin ser tarjeta: no habla de una tarjeta', async () => {
+    const de = conUno(200)
+    const movements = de.money!.movements.map(m => ({ ...m, method: 'DIGITAL_WALLET', register: null, refundWays: ['SAME' as const] }))
+    await abrir('Le regreso dinero', { ...de, money: { ...de.money!, movements } }, /\$200\.00/)
+    expect(ventana().getByText('Con la misma forma de pago: aquí sólo queda anotada.')).toBeInTheDocument()
+    expect(ventana().queryByText(/tarjeta/i)).toBeNull()
+  })
+
   it('más de lo que se puede: junto al importe, sin esperar al SERVIDOR', async () => {
     await abrir('Le regreso dinero', devueltoQueVuelveADeber, /Efectivo, \$500\.00/)
     fireEvent.click(como('Transferencia Bancaria'))
@@ -962,16 +970,6 @@ describe.each([
     expect(confirmar()).toBeEnabled()
   })
 
-  it('🔴 lo mandaron a la terminal: gana el motivo del SERVIDOR, no uno general', async () => {
-    await abrirla()
-    const message = 'Está esperando en la terminal. Quítalo de ahí primero.'
-    guion = [{ status: 409, code: 'WORK_ORDER_AT_TERMINAL', message }]
-    Object.assign(ficha.money!.movements[0], { correctable: false, refundWays: [] })
-    await mandar()
-    expect(arriba()).toEqual([message])
-    expect(confirmar()).toBeDisabled()
-  })
-
   it('esa llave ya era de otra: se cierra y dice que la anterior sí se anotó', async () => {
     await abrirla()
     guion = [{ status: 409, ...REPETIDA }]
@@ -1071,6 +1069,42 @@ it('🔴 otro abono corregido mientras tanto no contesta por el mío', async () 
   expect(ventana().queryByText(/Luis/)).toBeNull()
 })
 
+it('🔴 dos abonos iguales y otra persona regresa el OTRO: la mía no aparece', async () => {
+  const EL_MIO = /Efectivo, \$300\.00.*9 ene/
+  const { money } = listoYDebe
+  const otro = { ...money.movements[0], id: 'p0', at: '2027-01-08T17:12:00.000Z' }
+  const cuenta = { ...money.accounts[0], remaining: 400 }
+  const dos = { ...money, received: 600, remaining: 400, accounts: [cuenta], movements: [...money.movements, otro] }
+  await abrir('Le regreso dinero', { ...listoYDebe, money: dos }, EL_MIO)
+  escribir('200')
+  fireEvent.click(como('Efectivo'))
+  averigua = false
+  guion = ['no-llega']
+  await mandar(YA_AVERIGUO)
+  regresar('p0', 200, { by: 'Luis' })
+  fireEvent.click(boton('Cerrar'))
+  await pasan(50)
+  tocar('Le regreso dinero', EL_MIO)
+  await pasan(50)
+  expect(ventana().getByText('La devolución que intentaste a las 5:12 p.m. no aparece.')).toBeInTheDocument()
+  expect(ventana().queryByText(/Luis/)).toBeNull()
+})
+
+it('🔴 una devolución de este abono no es su corrección: ni se menciona', async () => {
+  await abrir('Lo anoté mal', listoYDebe, EFECTIVO_300)
+  escribir('200')
+  averigua = false
+  guion = ['no-llega']
+  await mandar(YA_AVERIGUO)
+  regresar('p1', 100, { by: 'Luis' })
+  fireEvent.click(boton('Cerrar'))
+  await pasan(50)
+  tocar('Lo anoté mal', EFECTIVO_300)
+  await pasan(50)
+  expect(ventana().getByText('La corrección que intentaste a las 5:12 p.m. no aparece.')).toBeInTheDocument()
+  expect(ventana().queryByText(/Luis/)).toBeNull()
+})
+
 it.each<[string, () => void, RegExp | null]>([
   ['del mismo importe, por transferencia: no es la mía', () => regresar('p1', 200, { by: 'Luis', method: 'BANK_TRANSFER' }), /Luis/],
   ['una corrección no es una devolución: ni se menciona', () => corregir('p1', 100, { by: 'Luis' }), null],
@@ -1124,8 +1158,76 @@ describe('🔴 los decimales no hacen dudar de lo que sí es', () => {
   })
 })
 
+// ---------- Lo que es igual en las tres ----------
+const REGRESADO = /Regresado · Efectivo, −\$100\.00/
+describe.each<[Que, FichaVista, RegExp, () => void]>([
+  ['Lo anoté mal', listoYDebe, EFECTIVO_300, () => escribir('100')],
+  ['Le regreso dinero', listoYDebe, EFECTIVO_300, () => (escribir('100'), fireEvent.click(como('Transferencia Bancaria')))],
+  ['Todavía lo debe', pagadoConDevolucion, REGRESADO, () => {}],
+])('«%s» · lo mandaron a la terminal', (que, de, cual, llenar) => {
+  const message = 'Está esperando en la terminal. Quítalo de ahí primero.'
+  const NO = { status: 409, code: 'WORK_ORDER_AT_TERMINAL', message }
+  const aLaTerminal = () => {
+    const nada = { correctable: false, refundWays: [], stillOwedAvailable: false }
+    const movements = ficha.money!.movements.map(m => ({ ...m, ...nada }))
+    const atTerminal = { since: '2027-01-10T23:12:00.000Z' }
+    ficha = { ...ficha, version: 8, actions: ['TERMINAL_REMOVE'], money: { ...ficha.money!, atTerminal, movements } }
+  }
+
+  it('🔴 al mandar: el motivo del SERVIDOR con «Quitar», que cierra ésta y pide la suya', async () => {
+    await abrir(que, de, cual)
+    llenar()
+    aLaTerminal()
+    guion = [NO]
+    await mandar()
+    expect(arriba()).toEqual([`${message}Quitar`])
+    expect(confirmar()).toBeDisabled()
+    fireEvent.click(boton('Quitar'))
+    await pasan(50)
+    cerrada()
+  })
+
+  it('al abrir, si ya estaba ahí: lo dice sin tener que mandar', async () => {
+    await entrar(de)
+    aLaTerminal()
+    tocar(que, cual)
+    await pasan(50)
+    expect(arriba()).toEqual(['Está esperando en la terminal. Toca «Quitar» para hacer este cambio.Quitar'])
+    expect(confirmar()).toBeDisabled()
+  })
+
+  it('🔴 si no se pudo releer, «Quitar» no se toca: quizá ya lo cobraron', async () => {
+    await abrir(que, de, cual)
+    llenar()
+    guion = [NO]
+    hayLecturas = false
+    await mandar(10_000)
+    expect(arriba()).toContain(`${message}Quitar`)
+    expect(boton('Quitar')).toBeDisabled()
+  })
+
+  it('🔴 en duda, no tapa que no sabemos si quedó ni que se puede repetir', async () => {
+    await abrir(que, de, cual)
+    llenar()
+    averigua = false
+    guion = ['no-llega']
+    aLaTerminal()
+    await mandar(YA_AVERIGUO)
+    expect(arriba()).toEqual([expect.stringMatching(/^No sabemos si/)])
+    expect(boton('Intentar otra vez')).toBeEnabled()
+  })
+
+  it('ya lo habían quitado: no estorba y se puede seguir', async () => {
+    await abrir(que, de, cual)
+    llenar()
+    guion = [NO]
+    await mandar()
+    expect(arriba()).toEqual([])
+    expect(confirmar()).toBeEnabled()
+  })
+})
+
 describe('Todavía lo debe', () => {
-  const REGRESADO = /Regresado · Efectivo, −\$100\.00/
   const otraDeuda = { ...entregadoYPagado, money: { ...pagadoConDevolucion.money, deliveredAt: '2027-01-10T18:00:00.000Z' } }
 
   it('pregunta con el importe; sale con la versión y vuelve a faltar', async () => {

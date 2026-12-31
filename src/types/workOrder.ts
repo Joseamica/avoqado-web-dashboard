@@ -252,9 +252,10 @@ export interface MovimientoVista {
   register: string | null
   /** Lo anotó una persona; `false`: lo cobró la terminal. */
   manual: boolean
+  /** Se anotó mal y se corrigió; `false` en una devolución: el cliente sí recibió dinero. */
   correction: boolean
-  /** El movimiento que corrige. */
-  corrects: string | null
+  /** El cobro del que salió, en toda devolución y en toda corrección. */
+  of: string | null
   /** Cuánto dice que entró, ya con sus correcciones. */
   enteredAmount: number
   /** Lo que se regresó volvió a deberse. */

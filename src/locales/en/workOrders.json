@@ -492,6 +492,7 @@
         "saving": "Saving…",
         "done": "Changed what was received before using Avoqado on {{folio}}"
       },
+      "atTerminal": "It's waiting on the terminal. Tap “Remove” to make this change.",
       "owedAgain": "{{amount}} is owed again.",
       "dueOn": {
         "label": "What day will they pay it?",
@@ -527,7 +528,8 @@
         "how": "How are you giving it back?",
         "howMissing": "Choose how you're giving it back.",
         "transfer": "You make the transfer; it's only recorded here.",
-        "same": "With the same card: you refund it on that terminal; it's only recorded here.",
+        "sameCard": "With the same card: you refund it on that terminal; it's only recorded here.",
+        "same": "With the same payment method: it's only recorded here.",
         "save": "Give back {{amount}}",
         "done": "Recorded that you gave back {{amount}} on {{folio}}",
         "previousDone": "The previous refund was recorded.",

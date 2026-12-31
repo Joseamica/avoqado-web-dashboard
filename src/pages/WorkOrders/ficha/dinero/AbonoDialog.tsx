@@ -15,6 +15,7 @@ import { Currency } from '@/utils/currency'
 import { importeIlegible, leerImporte } from '@/utils/leerNumero'
 import { CampoDeImporte } from './CampoDeImporte'
 import { enfocar } from './campos'
+import { EnLaTerminal } from './EnLaTerminal'
 import { EnQueQuedo, type EnDuda } from './EnQueQuedo'
 import { Opcion } from './Opcion'
 import { ID_DE_LA_CAJA, SelectorDeCaja, type Caja } from './SelectorDeCaja'
@@ -135,12 +136,9 @@ export function AbonoDialog(props: Props) {
   }
 
   const quedanEnLaNota = TOPE_DE_LA_NOTA - (nota?.length ?? 0)
-  const mal = (texto: string, boton?: ReactNode) => (
+  const mal = (texto: string) => (
     <Alert variant="destructive">
-      <AlertDescription>
-        {texto}
-        {boton}
-      </AlertDescription>
+      <AlertDescription>{texto}</AlertDescription>
     </Alert>
   )
   const aviso = congelado ? (
@@ -161,29 +159,20 @@ export function AbonoDialog(props: Props) {
           esElMio={m => m.amount === enDuda.importe && m.method === enDuda.forma}
         />
       )}
-      {enTerminal
-        ? mal(
-            tipo === 'terminal' ? error!.texto : t('detail.money.payment.atTerminal'),
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="mt-2"
-              disabled={vieja}
-              onClick={onQuitarDeLaTerminal}
-              data-tour="work-order-payment-terminal-remove"
-            >
-              {t('detail.money.payment.remove')}
-            </Button>,
-          )
-        : tipo === 'otro' || tipo === 'fecha' || tipo === 'forma'
-          ? mal(error!.texto)
-          : yaNo
-            ? mal(t('detail.money.notNow'))
-            : tipo === 'cambio' &&
-              mal(
-                [t('detail.changed'), !vieja && t('detail.money.payment.nowLeft', { amount: Currency(falta) })].filter(Boolean).join(' '),
-              )}
+      {enTerminal ? (
+        <EnLaTerminal
+          texto={tipo === 'terminal' ? error!.texto : t('detail.money.payment.atTerminal')}
+          apagado={vieja}
+          onQuitar={onQuitarDeLaTerminal}
+        />
+      ) : tipo === 'otro' || tipo === 'fecha' || tipo === 'forma' ? (
+        mal(error!.texto)
+      ) : yaNo ? (
+        mal(t('detail.money.notNow'))
+      ) : (
+        tipo === 'cambio' &&
+        mal([t('detail.changed'), !vieja && t('detail.money.payment.nowLeft', { amount: Currency(falta) })].filter(Boolean).join(' '))
+      )}
     </>
   )
 

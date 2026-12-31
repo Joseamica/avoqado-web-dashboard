@@ -13,6 +13,7 @@ import { useDias } from '../../useDias'
 import { CampoDeImporte } from './CampoDeImporte'
 import { comoSeEscribe, enfocar } from './campos'
 import { DiaDePago, ID_DEL_DIA } from './DiaDePago'
+import { EnLaTerminal } from './EnLaTerminal'
 import { EnQueQuedo } from './EnQueQuedo'
 import { useEnvioDeDinero } from './useEnvioDeDinero'
 import type { PropsDeMovimiento } from './VentanasDeDinero'
@@ -20,7 +21,18 @@ import type { PropsDeMovimiento } from './VentanasDeDinero'
 const IMPORTE = 'work-order-correct-amount'
 
 /** Se anotó otra cifra: aquí se escribe cuánto entró DE VERDAD, no la diferencia. Se monta al abrirla. */
-export function CorregirDialog({ venueId, ficha, money, movimiento, vieja, lectura, enDuda, onEnDuda, onCerrar }: PropsDeMovimiento) {
+export function CorregirDialog({
+  venueId,
+  ficha,
+  money,
+  movimiento,
+  vieja,
+  lectura,
+  enDuda,
+  onEnDuda,
+  onCerrar,
+  onQuitarDeLaTerminal,
+}: PropsDeMovimiento) {
   const { t } = useTranslation('workOrders')
   const { t: tComun } = useTranslation()
   const { t: tPago } = useTranslation('payment')
@@ -98,7 +110,8 @@ export function CorregirDialog({ venueId, ficha, money, movimiento, vieja, lectu
     onCerrar()
   }
 
-  const conLugar = tipo === 'importe' || tipo === 'cambio' || (tipo === 'fecha' && (pideDia || !esElMandado))
+  const enTerminal = !congelado && (vieja ? tipo === 'terminal' : !!money.atTerminal)
+  const conLugar = tipo === 'importe' || tipo === 'cambio' || tipo === 'terminal' || (tipo === 'fecha' && (pideDia || !esElMandado))
   const arriba =
     tipo && !conLugar
       ? error!.texto
@@ -129,14 +142,22 @@ export function CorregirDialog({ venueId, ficha, money, movimiento, vieja, lectu
             <EnQueQuedo
               de="correct"
               duda={enDuda}
-              nuevos={money.movements.filter(m => m.corrects === id && !enDuda.vistos.includes(m.id))}
+              nuevos={money.movements.filter(m => m.correction && m.of === id && !enDuda.vistos.includes(m.id))}
               esElMio={m => (m.kind === 'REFUND' ? -m.amount : m.amount) === enDuda.importe}
             />
           )}
-          {arriba && (
-            <Alert variant="destructive">
-              <AlertDescription>{arriba}</AlertDescription>
-            </Alert>
+          {enTerminal ? (
+            <EnLaTerminal
+              texto={tipo === 'terminal' ? error!.texto : t('detail.money.atTerminal')}
+              apagado={vieja}
+              onQuitar={onQuitarDeLaTerminal}
+            />
+          ) : (
+            arriba && (
+              <Alert variant="destructive">
+                <AlertDescription>{arriba}</AlertDescription>
+              </Alert>
+            )
           )}
           {congelado && mandado && (
             <p className="break-words text-sm font-medium">

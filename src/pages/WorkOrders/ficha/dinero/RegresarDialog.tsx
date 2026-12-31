@@ -16,6 +16,7 @@ import { useDias } from '../../useDias'
 import { CampoDeImporte } from './CampoDeImporte'
 import { enfocar } from './campos'
 import { DiaDePago, ID_DEL_DIA } from './DiaDePago'
+import { EnLaTerminal } from './EnLaTerminal'
 import { EnQueQuedo } from './EnQueQuedo'
 import { Opcion } from './Opcion'
 import { ID_DE_LA_CAJA, SelectorDeCaja, type Caja } from './SelectorDeCaja'
@@ -26,7 +27,18 @@ const IMPORTE = 'work-order-refund-amount'
 const FORMA = 'work-order-refund-how'
 
 /** El cliente recibe dinero de un abono. Lo que se puede regresar, y cómo, lo dice el SERVIDOR. Se monta al abrirla. */
-export function RegresarDialog({ venueId, ficha, money, movimiento, vieja, lectura, enDuda, onEnDuda, onCerrar }: PropsDeMovimiento) {
+export function RegresarDialog({
+  venueId,
+  ficha,
+  money,
+  movimiento,
+  vieja,
+  lectura,
+  enDuda,
+  onEnDuda,
+  onCerrar,
+  onQuitarDeLaTerminal,
+}: PropsDeMovimiento) {
   const { t } = useTranslation('workOrders')
   const { t: tComun } = useTranslation()
   const { t: tPago } = useTranslation('payment')
@@ -141,9 +153,11 @@ export function RegresarDialog({ venueId, ficha, money, movimiento, vieja, lectu
     onCerrar()
   }
 
+  const enTerminal = !congelado && (vieja ? tipo === 'terminal' : !!money.atTerminal)
   const conLugar =
     tipo === 'importe' ||
     tipo === 'cambio' ||
+    tipo === 'terminal' ||
     tipo === 'forma' ||
     (tipo === 'caja' && mandado?.como === 'CASH') ||
     (tipo === 'fecha' && pideDia)
@@ -155,7 +169,7 @@ export function RegresarDialog({ venueId, ficha, money, movimiento, vieja, lectu
         : tipo === 'cambio' &&
           [t('detail.changed'), !vieja && t('detail.money.refund.nowLeft', { amount: Currency(refundable) })].filter(Boolean).join(' ')
   const bien = !!cuanto && !errorDelImporte
-  const nota = como === 'BANK_TRANSFER' ? 'transfer' : como === 'SAME' && 'same'
+  const nota = como === 'BANK_TRANSFER' ? 'transfer' : como === 'SAME' && (movimiento.method.endsWith('CARD') ? 'sameCard' : 'same')
 
   return (
     <Ventana
@@ -185,14 +199,24 @@ export function RegresarDialog({ venueId, ficha, money, movimiento, vieja, lectu
             <EnQueQuedo
               de="refund"
               duda={enDuda}
-              nuevos={money.movements.filter(m => m.kind === 'REFUND' && !m.correction && !enDuda.vistos.includes(m.id))}
+              nuevos={money.movements.filter(
+                m => m.kind === 'REFUND' && !m.correction && m.of === movimiento.id && !enDuda.vistos.includes(m.id),
+              )}
               esElMio={m => aCentavos(m.amount + m.tip) === enDuda.importe && m.method === enDuda.forma}
             />
           )}
-          {arriba && (
-            <Alert variant="destructive">
-              <AlertDescription>{arriba}</AlertDescription>
-            </Alert>
+          {enTerminal ? (
+            <EnLaTerminal
+              texto={tipo === 'terminal' ? error!.texto : t('detail.money.atTerminal')}
+              apagado={vieja}
+              onQuitar={onQuitarDeLaTerminal}
+            />
+          ) : (
+            arriba && (
+              <Alert variant="destructive">
+                <AlertDescription>{arriba}</AlertDescription>
+              </Alert>
+            )
           )}
           {congelado && mandado && (
             <p className="break-words text-sm font-medium">

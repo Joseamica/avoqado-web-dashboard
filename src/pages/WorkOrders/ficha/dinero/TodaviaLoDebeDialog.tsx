@@ -10,6 +10,7 @@ import { Currency } from '@/utils/currency'
 import { useDias } from '../../useDias'
 import { enfocar } from './campos'
 import { DiaDePago, ID_DEL_DIA } from './DiaDePago'
+import { EnLaTerminal } from './EnLaTerminal'
 import { useEnvioDeDinero } from './useEnvioDeDinero'
 import type { PropsDeMovimiento } from './VentanasDeDinero'
 
@@ -22,6 +23,7 @@ export function TodaviaLoDebeDialog({
   vieja,
   lectura,
   onCerrar,
+  onQuitarDeLaTerminal,
 }: Omit<PropsDeMovimiento, 'enDuda' | 'onEnDuda'>) {
   const { t } = useTranslation('workOrders')
   const { t: tComun } = useTranslation()
@@ -69,8 +71,9 @@ export function TodaviaLoDebeDialog({
       quedo,
     })
   }
+  const enTerminal = !congelado && (vieja ? tipo === 'terminal' : !!money.atTerminal)
   const arriba =
-    tipo && tipo !== 'cambio' && !(tipo === 'fecha' && pideDia)
+    tipo && tipo !== 'cambio' && tipo !== 'terminal' && !(tipo === 'fecha' && pideDia)
       ? error!.texto
       : yaNo
         ? t('detail.money.notNow')
@@ -93,10 +96,18 @@ export function TodaviaLoDebeDialog({
         <>
           <NoCerrarMientras guarda={enviando} />
           {!congelado && lectura}
-          {arriba && (
-            <Alert variant="destructive">
-              <AlertDescription>{arriba}</AlertDescription>
-            </Alert>
+          {enTerminal ? (
+            <EnLaTerminal
+              texto={tipo === 'terminal' ? error!.texto : t('detail.money.atTerminal')}
+              apagado={vieja}
+              onQuitar={onQuitarDeLaTerminal}
+            />
+          ) : (
+            arriba && (
+              <Alert variant="destructive">
+                <AlertDescription>{arriba}</AlertDescription>
+              </Alert>
+            )
           )}
         </>
       }

@@ -49,6 +49,7 @@ export interface PropsDeMovimiento {
   enDuda: EnDuda | null
   onEnDuda: (duda: EnDuda | null) => void
   onCerrar: () => void
+  onQuitarDeLaTerminal: () => void
 }
 
 /** Las ventanas de lo que mueve dinero. Las acciones que se quedaron a la vista sin el permiso, aquí dicen cuál hace falta. */
@@ -65,9 +66,15 @@ export function VentanasDeDinero({ venueId, abierta, ficha, vieja, lectura, alCe
     enDuda: (cual && enDuda[cual]) || null,
     onEnDuda: (duda: EnDuda | null) => setEnDuda(antes => ({ ...antes, [cual!]: duda })),
   }
+  const onQuitarDeLaTerminal = () => alPedir({ accion: 'TERMINAL_REMOVE' })
   if (abierta?.movimiento && money) {
     const { id } = abierta.movimiento
-    const deMovimiento = { ...deVentana, money, movimiento: money.movements.find(m => m.id === id) ?? abierta.movimiento }
+    const deMovimiento = {
+      ...deVentana,
+      onQuitarDeLaTerminal,
+      money,
+      movimiento: money.movements.find(m => m.id === id) ?? abierta.movimiento,
+    }
     if (abierta.accion === 'correct') return <CorregirDialog {...deMovimiento} {...suDuda} />
     if (abierta.accion === 'refund') return <RegresarDialog {...deMovimiento} {...suDuda} />
     return <TodaviaLoDebeDialog {...deMovimiento} />
@@ -79,7 +86,7 @@ export function VentanasDeDinero({ venueId, abierta, ficha, vieja, lectura, alCe
         {...suDuda}
         money={money}
         onTerminal={() => alPedir({ accion: 'TERMINAL' })}
-        onQuitarDeLaTerminal={() => alPedir({ accion: 'TERMINAL_REMOVE' })}
+        onQuitarDeLaTerminal={onQuitarDeLaTerminal}
       />
     )
   if (abierta?.accion === 'RECEIVED_BEFORE') return <RecibidoAntesDialog {...deVentana} />
