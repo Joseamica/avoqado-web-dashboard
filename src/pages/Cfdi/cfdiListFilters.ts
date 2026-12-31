@@ -32,6 +32,17 @@ export function mesEnCurso(timezone: string, ahora: DateTime = DateTime.now()): 
   return { from: hoy.startOf('month').toJSDate(), to: hoy.endOf('day').toJSDate() }
 }
 
+/** «Buscar en todas las fechas»: el mismo «desde siempre» del selector de fechas. */
+export function todasLasFechas(timezone: string, ahora: DateTime = DateTime.now()): { from: Date; to: Date } {
+  return { from: DateTime.fromObject({ year: 2000 }, { zone: timezone }).toJSDate(), to: ahora.setZone(timezone).endOf('day').toJSDate() }
+}
+
+/** El ticket como sale impreso y en Historial de ventas: las últimas 6. */
+export function ticketDeLaVenta(orderNumber?: string | null): string | null {
+  if (!orderNumber) return null
+  return orderNumber.length > 6 ? orderNumber.slice(-6) : orderNumber
+}
+
 export type BadgeVariant = 'default' | 'secondary' | 'destructive' | 'outline'
 
 /**
