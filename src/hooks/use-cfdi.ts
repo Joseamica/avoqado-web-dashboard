@@ -166,7 +166,9 @@ export function useUpsertEmisor() {
       invalidarLaGlobal(queryClient, venueId, emisorId)
       toast({ title: t('toast.emisorSaved') })
     },
-    onError: (err: any) => {
+    onError: (err: any, { emisorId }) => {
+      // Si se perdió la respuesta, el cambio pudo quedar guardado: los periodos que tiene enfrente serían los de antes (hz:9d7aece9:D3).
+      invalidarLaGlobal(queryClient, venueId, emisorId)
       // Ronda 2 (residual de la re-revisión): sólo el texto de NUESTRO servidor, nunca el «Request failed…» de axios.
       toast({ title: t('toast.emisorSaveError'), description: textoDelServidor(err), variant: 'destructive' })
     },
@@ -255,6 +257,11 @@ export function useUpsertMerchantConfig() {
   const { toast } = useToast()
   const { t } = useTranslation('cfdi')
 
+  const releerLaGlobal = (data: UpsertMerchantConfigRequest, previo?: { emisorAnterior: string | null }) => {
+    for (const emisorId of new Set([data.fiscalEmisorId, previo?.emisorAnterior]))
+      if (emisorId) invalidarLaGlobal(queryClient, venueId, emisorId)
+  }
+
   return useMutation<MerchantConfig, any, UpsertMerchantConfigRequest, { emisorAnterior: string | null }>({
     mutationFn: data => cfdiService.upsertMerchantConfig(venueId!, data),
     // Ola final (punto 6): el RFC al que pertenecía el comercio ANTES de guardar, leído antes de que nada refresque la configuración.
@@ -263,13 +270,13 @@ export function useUpsertMerchantConfig() {
       // Ola final (punto 6): «Facturación activa», «Incluir en global» y el RFC del comercio deciden qué ventas entran a la global de su RFC
       // y si está apagada (`globalApagada`). Sin esto, el panel seguiría diciendo «apagada» después de prenderla aquí mismo. Sólo los RFC
       // que cambian: el de ahora y, si se movió, el de antes.
-      for (const emisorId of new Set([data.fiscalEmisorId, previo?.emisorAnterior]))
-        if (emisorId) invalidarLaGlobal(queryClient, venueId, emisorId)
+      releerLaGlobal(data, previo)
       toast({ title: t('toast.merchantSaved') })
       // Termina con la lista ya releída: el siguiente cambio parte de lo que quedó guardado.
       return queryClient.invalidateQueries({ queryKey: fiscalConfigQueryKey(venueId) })
     },
-    onError: (err: any) => {
+    onError: (err: any, data, previo) => {
+      releerLaGlobal(data, previo) // si se perdió la respuesta, el cambio pudo quedar guardado
       toast({ title: t('toast.merchantSaveError'), description: apiErrorDescription(err), variant: 'destructive' })
       // hz:0e700fcf:D1: el rechazo puede ser porque otra persona ya lo agregó o lo quitó; la lista que tiene enfrente es la vieja.
       return queryClient.invalidateQueries({ queryKey: fiscalConfigQueryKey(venueId) })
@@ -292,7 +299,8 @@ export function useQuitarMerchantConfig() {
       toast({ title: t('toast.merchantRemoved') })
       return releerConfiguracion()
     },
-    onError: (err: any) => {
+    onError: (err: any, config) => {
+      invalidarLaGlobal(queryClient, venueId, config.fiscalEmisorId)
       toast({ title: t('toast.merchantRemoveError'), description: apiErrorDescription(err), variant: 'destructive' })
       return releerConfiguracion()
     },
@@ -420,7 +428,9 @@ export function useIssueCfdi() {
       toast({
         title: t('issueDialog.toast.success'),
         // Con punto: sin él, la frase quedaba pegada al UUID («…DC6F8851166C La factura salió…»).
-        description: cfdi ? [t('issueDialog.toast.successDetail', { folio, uuid: cfdi.uuid }), extras.join(' ')].filter(Boolean).join('. ') : undefined,
+        description: cfdi
+          ? [t('issueDialog.toast.successDetail', { folio, uuid: cfdi.uuid }), extras.join(' ')].filter(Boolean).join('. ')
+          : undefined,
         ...(extras.length ? { duration: DURACION_AVISO_LARGO_MS } : {}),
       })
     },
@@ -521,9 +531,10 @@ const CONSULTA_PESADA_DE_LA_GLOBAL = {
 
 /**
  * C1 (Tarea 8, C1-P16 = B): los periodos cerrados RECIENTES del emisor con el estado de su global. Sin paginación hacia atrás:
- * un periodo más viejo se pide a soporte.
+ * un periodo más viejo se pide a soporte. `alAbrir`: un diálogo que va a timbrar con esto los lee al abrirse, nunca los de hace un
+ * minuto (hz:9d7aece9:D3).
  */
-export function useGlobalPeriodos(emisorId: string | null, options?: { enabled?: boolean }) {
+export function useGlobalPeriodos(emisorId: string | null, options?: { enabled?: boolean; alAbrir?: boolean }) {
   const { venueId } = useCurrentVenue()
   const enabled = options?.enabled ?? true
   return useQuery({
@@ -531,6 +542,7 @@ export function useGlobalPeriodos(emisorId: string | null, options?: { enabled?:
     queryFn: () => cfdiService.getGlobalPeriodos(venueId!, emisorId!),
     enabled: !!venueId && !!emisorId && enabled,
     ...CONSULTA_PESADA_DE_LA_GLOBAL,
+    ...(options?.alAbrir && { staleTime: 0 }),
   })
 }
 
@@ -616,6 +628,8 @@ export function useGlobalComplementariaPreview(emisorId: string | null, principa
     queryFn: () => cfdiService.getGlobalComplementariaPreview(venueId!, emisorId!, principalId!),
     enabled: !!venueId && !!emisorId && !!principalId,
     ...CONSULTA_PESADA_DE_LA_GLOBAL,
+    // Con esta vista se decide timbrar: se lee al abrir, nunca la de hace un minuto (hz:9d7aece9:D3).
+    staleTime: 0,
   })
 }
 
@@ -823,12 +837,12 @@ export function useCancelCfdi() {
       // Ronda 1 (I1): `enDuda` del servidor manda; `ENVIANDO` no afirma que el SAT la tiene (texto neutro).
       const enDuda = res?.enDuda || res?.estado === 'CANCELACION_EN_DUDA'
       const descripcion = enDuda
-          ? t('cancelacion.enDuda')
-          : res?.estado === 'EN_TRAMITE'
-            ? t('cancelacion.enTramite')
-            : res?.estado === 'ENVIANDO'
-              ? t('cancelacion.enviando')
-              : undefined
+        ? t('cancelacion.enDuda')
+        : res?.estado === 'EN_TRAMITE'
+          ? t('cancelacion.enTramite')
+          : res?.estado === 'ENVIANDO'
+            ? t('cancelacion.enviando')
+            : undefined
       // C2-pulido (m1 de la revisión): el «en duda» trae una instrucción (consulta su estado): dura lo que los demás avisos de espera.
       toast({
         title: t('toast.cancelRequested'),

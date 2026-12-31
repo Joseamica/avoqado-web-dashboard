@@ -234,3 +234,24 @@ it.each([
   expect(await screen.findByText(g.complementaryDialog.irreversible)).toBeInTheDocument()
   expect(!!screen.queryByText(/Si tu contador ya facturó esas ventas, no la emitas/)).toBe(avisa)
 })
+
+it('🔴 hz:9d7aece9:D3 · con la vista de hace un rato guardada, no deja emitir hasta releerla', async () => {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const dialogo = (principalId: string | null) => (
+    <QueryClientProvider client={qc}>
+      <GlobalComplementariaDialog emisorId="e1" principalId={principalId} onOpenChange={() => {}} />
+    </QueryClientProvider>
+  )
+  let llega: (v: unknown) => void = () => {}
+  m.getGlobalComplementariaPreview.mockResolvedValueOnce(vista())
+  const { rerender } = render(dialogo('g1'))
+  await screen.findByText(g.complementaryDialog.irreversible)
+  rerender(dialogo(null))
+  m.getGlobalComplementariaPreview.mockReturnValueOnce(new Promise(r => (llega = r)))
+  rerender(dialogo('g1'))
+  const emitir = await screen.findByRole('button', { name: g.complementaryDialog.issue })
+  expect(emitir).toBeDisabled()
+  llega(vista({ cerroAntesDePrenderla: true }))
+  expect(await screen.findByText(/Si tu contador ya facturó esas ventas, no la emitas/)).toBeInTheDocument()
+  expect(emitir).toBeEnabled()
+})

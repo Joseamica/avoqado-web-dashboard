@@ -187,6 +187,20 @@ describe('C1 · invalidaciones acotadas al emisor (I1, M3)', () => {
     for (const llave of lasTres()) expect(llaves()).not.toContain(llave)
   })
 
+  it('🔴 hz:9d7aece9:D3: si se pierde la respuesta, el cambio pudo quedar guardado: la global se relee igual (comercio y RFC)', async () => {
+    m.upsertMerchantConfig.mockRejectedValue(new Error('Network Error'))
+    m.updateEmisor.mockRejectedValue(new Error('Network Error'))
+    const { wrapper, llaves, qc } = conEspia()
+    qc.setQueryData(['fiscal-config', 'v1'], { emisores: [], merchantConfigs: [comercio('e1')] })
+    const comercioHook = renderHook(() => useUpsertMerchantConfig(), { wrapper })
+    await act(() => comercioHook.result.current.mutateAsync({ ...guardarComercio, fiscalEmisorId: 'e2' }).catch(() => {}))
+    for (const llave of [...lasTres('e1'), ...lasTres('e2')]) expect(llaves()).toContain(llave)
+    const emisorHook = renderHook(() => useUpsertEmisor(), { wrapper })
+    const data = { rfc: 'X', legalName: 'X', regimenFiscal: '601', lugarExpedicion: '06000' }
+    await act(() => emisorHook.result.current.mutateAsync({ emisorId: 'e3', data }).catch(() => {}))
+    for (const llave of lasTres('e3')) expect(llaves()).toContain(llave)
+  })
+
   it('🔴 6 (ola final): mover un comercio a otro RFC refresca la global de los DOS (el de antes y el de ahora)', async () => {
     m.upsertMerchantConfig.mockResolvedValue(comercio('e2'))
     const { wrapper, llaves, qc } = conEspia()

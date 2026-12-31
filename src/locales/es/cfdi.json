@@ -547,7 +547,8 @@
       "current": "Periodo en curso: {{period}}. Su factura global sale sola cuando termine.",
       "closedBefore": "El periodo {{period}} cerró antes de que prendieras tu factura global o cambiaras qué ventas entran. Si tu contador ya facturó esas ventas, no la emitas: se declararían dos veces.",
       "closedBeforeUnknown": "No pudimos revisar si este periodo cerró antes de que prendieras tu factura global. Si tu contador ya facturó esas ventas, no la generes: se declararían dos veces.",
-      "weekOfTwoMonths": "Tu factura global es semanal y esta semana empezó en {{month}} ({{from}}). Si tu contador ya hizo la factura global de ese mes, préndela el {{next}} y pídele que facture hasta el día anterior; si no, esos días se declararían dos veces."
+      "weekOfTwoMonths": "Tu factura global es semanal y esta semana empezó en {{month}} ({{from}}). Si tu contador ya hizo la factura global de ese mes, préndela el {{next}} y pídele que facture hasta el día anterior; si no, esos días se declararían dos veces.",
+      "weekOfTwoMonthsOn": "Esta semana empezó en {{month}} ({{from}}). Si tu contador ya hizo la factura global de ese mes, esos días se declararían dos veces: apaga tu factura global, préndela otra vez el {{next}} y pídele que facture hasta el día anterior."
     },
     "complementaryDialog": {
       "title": "Factura global complementaria",

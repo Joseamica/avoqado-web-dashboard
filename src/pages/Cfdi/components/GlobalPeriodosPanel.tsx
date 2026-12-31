@@ -31,7 +31,14 @@ import type { Emisor, EstadoDelPeriodo, PeriodoDeLaGlobal } from '@/services/cfd
 import { GlobalComplementariaDialog } from './GlobalComplementariaDialog'
 import { GlobalExcluidasDialog } from './GlobalExcluidasDialog'
 import { GlobalOtrasPeriodicidades } from './GlobalOtrasPeriodicidades'
-import { AvisoCerroAntes, botonDeComplementaria, rangoFiscal, selloVigente, useAvisoDeLaGlobal } from './facturaGlobalUi'
+import {
+  AvisoCerroAntes,
+  AvisoSemanaDeDosMeses,
+  botonDeComplementaria,
+  rangoFiscal,
+  selloVigente,
+  useAvisoDeLaGlobal,
+} from './facturaGlobalUi'
 import { useVenueDateTime } from '@/utils/datetime'
 
 const ETIQUETA: Record<EstadoDelPeriodo, string> = {
@@ -51,7 +58,11 @@ const ESTADO_DE_COMPLEMENTARIA: Record<string, string> = { TIMBRADA: 'stamped', 
 /** Qué listado abrir: el de una global que ya existe por su id (C1-32), o el de un periodo reciente por su inicio. */
 type Excluidas = { principalId?: string; desde?: string }
 
-export function GlobalPeriodosPanel({ emisor }: { emisor: Pick<Emisor, 'id' | 'csdStatus'> }) {
+export function GlobalPeriodosPanel({
+  emisor,
+}: {
+  emisor: Pick<Emisor, 'id' | 'csdStatus'> & Partial<Pick<Emisor, 'csdExpiresAt' | 'globalPeriodicity'>>
+}) {
   const { t, i18n } = useTranslation('cfdi')
   const { venueTimezone } = useVenueDateTime()
   const { avisarResultado, avisarError } = useAvisoDeLaGlobal()
@@ -128,6 +139,9 @@ export function GlobalPeriodosPanel({ emisor }: { emisor: Pick<Emisor, 'id' | 'c
       {!apagada && periodos.data?.enCurso && selloVigente(emisor) && (
         <p className="text-xs text-muted-foreground">{t('globalInvoice.periods.current', { period: rango(periodos.data.enCurso) })}</p>
       )}
+      {!apagada && periodos.data?.enCurso?.empezoEnMesCerrado && (
+        <AvisoSemanaDeDosMeses periodicidad={emisor.globalPeriodicity} yaPrendida />
+      )}
       {!apagada && periodos.data && periodos.data.periodos.length === 0 && (
         <p className="text-xs text-muted-foreground">{t('globalInvoice.periods.empty')}</p>
       )}
@@ -152,7 +166,16 @@ export function GlobalPeriodosPanel({ emisor }: { emisor: Pick<Emisor, 'id' | 'c
                     {t('globalInvoice.excluded.see')}
                   </Button>
                   {sinTimbre && (
-                    <Button variant="outline" size="sm" disabled={!!emitiendo} onClick={() => setConfirmar({ periodo: p, tarde: i > 0 })}>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={!!emitiendo}
+                      onClick={() => {
+                        // Se relee al abrir: otra pestaña, o un guardado cuya respuesta se perdió, pudo cambiar qué entra a la global.
+                        periodos.refetch()
+                        setConfirmar({ periodo: p, tarde: i > 0 })
+                      }}
+                    >
                       {ocupado ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <FileText className="mr-1.5 h-4 w-4" />}
                       {t('globalInvoice.periods.issue')}
                     </Button>
@@ -221,7 +244,7 @@ export function GlobalPeriodosPanel({ emisor }: { emisor: Pick<Emisor, 'id' | 'c
               {confirmar?.tarde ? ` ${t('globalInvoice.periods.issueLate')}` : ''}
             </AlertDialogDescription>
           </AlertDialogHeader>
-          {porEmitir?.cerroAntesDePrenderla && <AvisoCerroAntes periodo={rango(porEmitir)} />}
+          {porEmitir?.cerroAntesDePrenderla ? <AvisoCerroAntes periodo={rango(porEmitir)} /> : periodos.isError && <AvisoCerroAntes />}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={trigger.isPending}>{t('globalInvoice.confirm.cancel')}</AlertDialogCancel>
             <AlertDialogAction

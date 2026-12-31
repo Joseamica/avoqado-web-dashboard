@@ -547,7 +547,8 @@
       "current": "Current period: {{period}}. Its global invoice is issued on its own when it ends.",
       "closedBefore": "The period {{period}} closed before you turned on your global invoice or changed which sales go in. If your accountant already invoiced those sales, don't issue it: they would be reported twice.",
       "closedBeforeUnknown": "We couldn't check whether this period closed before you turned on your global invoice. If your accountant already invoiced those sales, don't generate it: they would be reported twice.",
-      "weekOfTwoMonths": "Your global invoice is weekly and this week started in {{month}} ({{from}}). If your accountant already issued that month's global invoice, turn this on on {{next}} and ask them to invoice through the day before; otherwise those days would be reported twice."
+      "weekOfTwoMonths": "Your global invoice is weekly and this week started in {{month}} ({{from}}). If your accountant already issued that month's global invoice, turn this on on {{next}} and ask them to invoice through the day before; otherwise those days would be reported twice.",
+      "weekOfTwoMonthsOn": "This week started in {{month}} ({{from}}). If your accountant already issued that month's global invoice, those days would be reported twice: turn your global invoice off, turn it back on on {{next}}, and ask them to invoice through the day before."
     },
     "complementaryDialog": {
       "title": "Complementary global invoice",

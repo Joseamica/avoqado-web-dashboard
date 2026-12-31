@@ -97,7 +97,10 @@ export function GlobalInvoiceSection({ emisores, live }: { emisores: Emisor[]; l
   const [confirmEmisor, setConfirmEmisor] = useState<Emisor | null>(null)
   const [pendingId, setPendingId] = useState<string | null>(null)
   // hz:9d7aece9:D3: el botón timbra el último periodo cerrado, el primero de la lista (la misma consulta que ya pidió el panel).
-  const recientes = useGlobalPeriodos(confirmEmisor?.id ?? null, { enabled: live && confirmEmisor?.csdStatus === 'ACTIVE' })
+  const recientes = useGlobalPeriodos(confirmEmisor?.id ?? null, {
+    enabled: live && confirmEmisor?.csdStatus === 'ACTIVE',
+    alAbrir: true,
+  })
   const ultimo = recientes.data?.periodos[0]
 
   const runTrigger = (emisor: Emisor) => {

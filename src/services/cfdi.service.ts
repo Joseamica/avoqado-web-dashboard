@@ -673,8 +673,11 @@ export interface GlobalPeriodosResponse {
    * servidor anterior no lo manda, y entonces la pantalla se comporta como siempre.
    */
   globalApagada?: boolean
-  /** hz:9d7aece9:D3 (opcional): el periodo que está corriendo, para decir con fechas cuál es la primera global que sale sola. */
-  enCurso?: Pick<PeriodoDeLaGlobal, 'desde' | 'hasta'> | null
+  /**
+   * hz:9d7aece9:D3 (opcional): el periodo que está corriendo, para decir con fechas cuál es la primera global que sale sola.
+   * `empezoEnMesCerrado`: trae días de un mes que ya había terminado al prenderla, y el contador pudo ya declararlos.
+   */
+  enCurso?: (Pick<PeriodoDeLaGlobal, 'desde' | 'hasta'> & { empezoEnMesCerrado?: boolean }) | null
 }
 
 /** Una venta que no entró a la factura global, con su motivo (C1, Tarea 12). */

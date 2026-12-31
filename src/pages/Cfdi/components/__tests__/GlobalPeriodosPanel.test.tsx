@@ -76,11 +76,11 @@ const CUATRO: PeriodoDeLaGlobal[] = [
   periodo(3, { estado: 'CANCELADA', cfdiId: 'g4', folio: 'G-8', corregidasPendientes: { n: 3, completo: false } }),
 ]
 
-function pintar(csdStatus: 'ACTIVE' | 'EXPIRED' = 'ACTIVE') {
+function pintar(csdStatus: 'ACTIVE' | 'EXPIRED' = 'ACTIVE', globalPeriodicity?: 'SEMANAL') {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={qc}>
-      <GlobalPeriodosPanel emisor={{ id: 'e1', csdStatus }} />
+      <GlobalPeriodosPanel emisor={{ id: 'e1', csdStatus, globalPeriodicity }} />
     </QueryClientProvider>,
   )
 }
@@ -90,7 +90,12 @@ const respuesta = (periodos: PeriodoDeLaGlobal[], otras: GlobalDeOtraPeriodicida
   otrasPeriodicidades: { globales: otras, completo },
 })
 const fila = (d: number) => screen.getByTestId(`periodo-${dia(d)}`)
-const confirmar = () => fireEvent.click(screen.getByRole('button', { name: g.confirm.confirm }))
+/** «Emitir» vuelve a leer el periodo al abrir (hz:9d7aece9:D3): el botón se enciende cuando llega. */
+const confirmar = async () => {
+  const boton = screen.getByRole('button', { name: g.confirm.confirm })
+  await waitFor(() => expect(boton).toBeEnabled())
+  fireEvent.click(boton)
+}
 
 describe('GlobalPeriodosPanel', () => {
   it('pinta cada periodo con su estado, el motivo del que no se timbró y sus complementarias; sin «periodos anteriores»: uno más viejo se pide a soporte', async () => {
@@ -124,14 +129,14 @@ describe('GlobalPeriodosPanel', () => {
     fireEvent.click(within(fila(5)).getByRole('button', { name: g.periods.issue }))
     // M7 (a): timbrar es irreversible: nada sale antes de confirmar.
     expect(m.triggerGlobalCfdi).not.toHaveBeenCalled()
-    confirmar()
+    await confirmar()
     await waitFor(() => expect(m.triggerGlobalCfdi).toHaveBeenCalledWith('v1', 'e1', dia(5)))
     await waitFor(() =>
       expect(m.toast).toHaveBeenCalledWith(expect.objectContaining({ description: expect.stringContaining(g.periods.issueLate) })),
     )
 
     fireEvent.click(within(fila(4)).getByRole('button', { name: g.periods.issue }))
-    confirmar()
+    await confirmar()
     await waitFor(() => expect(m.triggerGlobalCfdi).toHaveBeenCalledWith('v1', 'e1', dia(4)))
     expect(m.triggerGlobalCfdi).toHaveBeenCalledTimes(2)
   })
@@ -169,7 +174,7 @@ describe('GlobalPeriodosPanel', () => {
     pintar()
     await screen.findByTestId(`periodo-${dia(4)}`)
     fireEvent.click(within(fila(4)).getByRole('button', { name: g.periods.issue }))
-    confirmar()
+    await confirmar()
     await waitFor(() => expect(m.toast).toHaveBeenCalledWith(expect.objectContaining({ title: g.periods.busy, variant: 'destructive' })))
   })
 
@@ -213,7 +218,7 @@ describe('GlobalPeriodosPanel', () => {
     await screen.findByTestId(`periodo-${dia(6)}`)
     fireEvent.click(within(fila(6)).getByRole('button', { name: g.periods.issue }))
     expect(screen.getByRole('alertdialog')).not.toHaveTextContent(g.periods.issueLate)
-    confirmar()
+    await confirmar()
     await waitFor(() => expect(m.toast).toHaveBeenCalled())
     expect(JSON.stringify(m.toast.mock.calls)).not.toContain(g.periods.issueLate)
   })
@@ -397,7 +402,7 @@ describe('GlobalPeriodosPanel', () => {
     pintar()
     await screen.findByTestId(`periodo-${dia(4)}`)
     fireEvent.click(within(fila(4)).getByRole('button', { name: g.periods.issue }))
-    confirmar()
+    await confirmar()
     await pulsarVerCuales(2)
     expect(screen.getByTestId('excluidas').textContent).toBe('gx')
   })
@@ -410,7 +415,7 @@ describe('GlobalPeriodosPanel', () => {
     pintar()
     await screen.findByTestId(`periodo-${dia(4)}`)
     fireEvent.click(within(fila(4)).getByRole('button', { name: g.periods.issue }))
-    confirmar()
+    await confirmar()
     await pulsarVerCuales(3)
     expect(screen.getByTestId('excluidas').textContent).toBe(dia(4))
   })
@@ -456,19 +461,39 @@ describe('GlobalPeriodosPanel · el periodo cerró antes de prender la global', 
     fireEvent.click(f.getByRole('button', { name: g.periods.issue }))
     expect(within(screen.getByRole('alertdialog')).queryByRole('alert')).not.toBeInTheDocument()
   })
-  it('🔴 si la lista se relee con el diálogo abierto, no se confirma con lo viejo: espera y enseña el aviso', async () => {
+  it('🔴 «Emitir» relee al abrir (otra pestaña o una respuesta perdida pudo cambiar la global): espera y enseña el aviso', async () => {
     m.getGlobalPeriodos.mockResolvedValueOnce(respuesta([periodo(4, { motivo: MOTIVO })]))
     pintar()
     const f = within(await screen.findByTestId(`periodo-${dia(4)}`))
-    fireEvent.click(f.getByRole('button', { name: g.periods.issue }))
     let llega: (v: unknown) => void = () => {}
     m.getGlobalPeriodos.mockReturnValueOnce(new Promise(r => (llega = r)))
-    fireEvent.click(screen.getByText(g.periods.refresh))
+    fireEvent.click(f.getByRole('button', { name: g.periods.issue }))
     const d = within(screen.getByRole('alertdialog'))
     await waitFor(() => expect(d.getByRole('button', { name: g.confirm.confirm })).toBeDisabled())
     llega(respuesta([periodo(4, { motivo: NO_SALE_SOLA, cerroAntesDePrenderla: true })]))
     expect(await d.findByRole('alert')).toHaveTextContent(/4 oct\.? 2026 cerró antes/)
     expect(d.getByRole('button', { name: g.confirm.confirm })).toBeEnabled()
+  })
+  it('🔴 si al abrir no se pudo releer, «Emitir» avisa del contador aunque la lista vieja no lo diga', async () => {
+    m.getGlobalPeriodos.mockResolvedValueOnce(respuesta([periodo(4, { motivo: MOTIVO })]))
+    pintar()
+    const f = within(await screen.findByTestId(`periodo-${dia(4)}`))
+    m.getGlobalPeriodos.mockRejectedValue({ response: { status: 400, data: {} } })
+    fireEvent.click(f.getByRole('button', { name: g.periods.issue }))
+    const aviso = await within(screen.getByRole('alertdialog')).findByRole('alert')
+    expect(aviso).toHaveTextContent(traducir('globalInvoice.periods.closedBeforeUnknown'))
+  })
+  it.each([
+    ['🔴 si el SERVIDOR lo dice, se advierte junto al periodo en curso', true],
+    ['control — si no, no', undefined],
+  ])('la semana que empezó en un mes ya cerrado · %s', async (_n, empezoEnMesCerrado) => {
+    vi.useFakeTimers({ now: new Date('2026-10-01T18:00:00Z'), toFake: ['Date'] })
+    const enCurso = { desde: dia(5), hasta: dia(6), empezoEnMesCerrado }
+    m.getGlobalPeriodos.mockResolvedValue({ ...respuesta([periodo(4, {})]), globalApagada: false, enCurso })
+    pintar('ACTIVE', 'SEMANAL')
+    await screen.findByText(/Periodo en curso: 5 oct\.? 2026/)
+    expect(!!screen.queryByText(/esos días se declararían dos veces: apaga tu factura global/)).toBe(!!empezoEnMesCerrado)
+    vi.useRealTimers()
   })
   it.each([
     [false, true],

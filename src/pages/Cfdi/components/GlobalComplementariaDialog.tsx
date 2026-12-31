@@ -122,9 +122,12 @@ export function GlobalComplementariaDialog({ emisorId, principalId, onOpenChange
             </p>
           )}
 
-          {puedeEmitir && vista.cerroAntesDePrenderla && (
-            <AvisoCerroAntes periodo={rangoFiscal(vista.periodo.desde, vista.periodo.hasta, i18n.language, venueTimezone)} />
-          )}
+          {puedeEmitir &&
+            (vista.cerroAntesDePrenderla ? (
+              <AvisoCerroAntes periodo={rangoFiscal(vista.periodo.desde, vista.periodo.hasta, i18n.language, venueTimezone)} />
+            ) : (
+              preview.isError && <AvisoCerroAntes />
+            ))}
 
           {puedeEmitir && <p className="text-xs text-muted-foreground">{t('globalInvoice.complementaryDialog.irreversible')}</p>}
 
@@ -153,8 +156,8 @@ export function GlobalComplementariaDialog({ emisorId, principalId, onOpenChange
                 {puedeEmitir ? t('globalInvoice.complementaryDialog.cancel') : t('globalInvoice.complementaryDialog.close')}
               </Button>
               {puedeEmitir && (
-                <Button disabled={emitir.isPending} onClick={onEmitir}>
-                  {emitir.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                <Button disabled={emitir.isPending || preview.isFetching} onClick={onEmitir}>
+                  {(emitir.isPending || preview.isFetching) && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                   {emitir.isPending ? t('globalInvoice.complementaryDialog.issuing') : t('globalInvoice.complementaryDialog.issue')}
                 </Button>
               )}

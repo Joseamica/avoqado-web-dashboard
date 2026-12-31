@@ -154,7 +154,7 @@ describe('EmisorFormModal · las terminales que nadie ha agregado en la factura 
     expect(screen.getByText(f.globalPrender)).toBeInTheDocument()
   })
 
-  it.each([
+  it.each<[string, Emisor['globalPeriodicity'], string, boolean]>([
     ['🔴 semanal, la semana empezó el mes pasado', 'SEMANAL', '2026-12-02T18:00:00Z', true],
     ['semanal, la semana entera es de este mes', 'SEMANAL', '2026-12-09T18:00:00Z', false],
     ['mensual', 'MENSUAL', '2026-12-02T18:00:00Z', false],

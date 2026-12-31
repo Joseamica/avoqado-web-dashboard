@@ -53,7 +53,7 @@ export function rangoFiscal(desde: string, hasta: string, idioma?: string, zona?
 }
 
 /** El SERVIDOR no pasa un sello a «vencido»: se queda `ACTIVE` con su fecha. Sin esto la pantalla prometía una factura que el PAC rechaza. */
-export const selloVigente = (emisor?: Pick<Emisor, 'csdStatus' | 'csdExpiresAt'>): boolean =>
+export const selloVigente = (emisor?: Pick<Emisor, 'csdStatus'> & Partial<Pick<Emisor, 'csdExpiresAt'>>): boolean =>
   emisor?.csdStatus === 'ACTIVE' && !(emisor.csdExpiresAt && new Date(emisor.csdExpiresAt) <= new Date())
 
 const AMBAR = 'rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-foreground'
@@ -73,9 +73,10 @@ export function AvisoCerroAntes({ periodo }: { periodo?: string }) {
 
 /**
  * hz:9d7aece9:D3: al prender la global, la semana en curso puede traer días de un mes que ya terminó, y el contador casi siempre lo factura por
- * mes: esos días saldrían dos veces. Sólo la semanal cruza de mes. La semana va de lunes a domingo, como la corta el SERVIDOR.
+ * mes: esos días saldrían dos veces. (La bimestral también cruza, pero ese régimen declara por bimestre.) La semana va de lunes a domingo,
+ * como la corta el SERVIDOR. `yaPrendida`: el panel, durante esa semana, cuando el SERVIDOR lo dice.
  */
-export function AvisoSemanaDeDosMeses({ periodicidad }: { periodicidad?: Emisor['globalPeriodicity'] }) {
+export function AvisoSemanaDeDosMeses({ periodicidad, yaPrendida }: { periodicidad?: Emisor['globalPeriodicity']; yaPrendida?: boolean }) {
   const { t, i18n } = useTranslation('cfdi')
   const { venueTimezone } = useVenueDateTime()
   const hoy = DateTime.now().setZone(zonaDelCorte(venueTimezone)).setLocale(getIntlLocale(i18n.language))
@@ -83,7 +84,7 @@ export function AvisoSemanaDeDosMeses({ periodicidad }: { periodicidad?: Emisor[
   if (periodicidad !== 'SEMANAL' || lunes.hasSame(hoy, 'month')) return null
   return (
     <p role="status" className={AMBAR}>
-      {t('globalInvoice.periods.weekOfTwoMonths', {
+      {t(`globalInvoice.periods.${yaPrendida ? 'weekOfTwoMonthsOn' : 'weekOfTwoMonths'}`, {
         month: lunes.toFormat('LLLL'),
         from: lunes.toLocaleString(DateTime.DATE_MED),
         next: lunes.plus({ weeks: 1 }).toLocaleString(DateTime.DATE_MED),
