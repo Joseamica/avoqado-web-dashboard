@@ -1,3 +1,4 @@
+import type { DateRangeOfHours } from '@/services/reservation.service'
 import type { DaySchedule, OperatingHours, SpecialDate } from '@/types/reservation'
 
 type Rango = DaySchedule['ranges'][number]
@@ -52,4 +53,16 @@ export function juntarSeguidas(fechas: SpecialDate[]): Array<DaySchedule & { fro
     else juntas.push({ from: date, to: date, enabled, ranges })
   }
   return juntas
+}
+
+/** Lo que se le manda al SERVIDOR: el mismo horario de una fecha a otra, o quitarlo. */
+export type CambioDeFecha = DateRangeOfHours & { remove?: boolean }
+
+/** ¿La lista del SERVIDOR ya trae ese cambio, en todos sus días? */
+export function yaQuedo({ from, to = from, remove, enabled, ranges = [] }: CambioDeFecha, fechas: SpecialDate[]): boolean {
+  const suyas = fechas.filter(f => f.date >= from && f.date <= to)
+  if (remove) return suyas.length === 0
+  const horas = (rangos: Rango[]) => rangos.map(r => `${r.open}-${r.close}`).join()
+  const dias = (Date.parse(to) - Date.parse(from)) / 86_400_000 + 1
+  return suyas.length === dias && suyas.every(f => f.enabled === enabled && horas(f.ranges) === horas(ranges))
 }
