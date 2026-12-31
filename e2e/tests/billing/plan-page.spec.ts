@@ -36,7 +36,8 @@ test('shows every function by area, adds functions to the selection and fits a p
   await hideDevtools(page)
   await page.goto('/venues/venue-alpha/settings/billing/subscriptions')
   const grid = page.locator('[data-tour="feature-grid"]')
-  await expect(grid.getByRole('heading', { name: 'Features · all 5' })).toBeVisible({ timeout: 15_000 })
+  // The server still sends CHATBOT (legacy): the grid neither shows nor counts it, so 5 entries read as 4.
+  await expect(grid.getByRole('heading', { name: 'Features · all 4' })).toBeVisible({ timeout: 15_000 })
   await expect(page.locator('[data-tour="plan-option-free"]')).toHaveAttribute('aria-checked', 'true')
   await grid.getByRole('checkbox', { name: 'Select Loyalty program' }).click()
   await grid.getByRole('checkbox', { name: 'Select Reservations and appointments' }).click()

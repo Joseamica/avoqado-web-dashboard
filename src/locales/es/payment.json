@@ -663,6 +663,10 @@
     },
     "cashRounding": "Redondeo de efectivo",
     "cashReceived": "Efectivo",
+    "cardFee": "Comisión por tarjeta",
+    "cardFeeReturned": "Comisión devuelta",
+    "toYourBank": "Llega a tu banco",
+    "fromYourBank": "Se descuenta de tu banco",
     "deliveryFee": "Cargos del pedido a domicilio",
     "appPromotion": "Promoción de la app",
     "customAmount": "Importe personalizado",
@@ -937,6 +941,7 @@
       "ACCIDENTAL_CHARGE": "Cargo accidental",
       "CANCELLED_ORDER": "Pedido cancelado",
       "FRAUDULENT_CHARGE": "Cargo fraudulento",
+      "DELIVERY_ITEM_REMOVED": "Producto retirado por la app de reparto",
       "OTHER": "Otro"
     },
     "restock": {

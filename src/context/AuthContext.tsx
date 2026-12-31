@@ -45,6 +45,8 @@ interface AuthContextType {
   user: User | null
   activeVenue: Venue | null
   isLoading: boolean
+  /** Ya mandó su contraseña. `isLoading` también es «revisando si ya había sesión». */
+  isSigningIn: boolean
   login: (data: LoginData) => void
   finishSignIn: (data?: { pendingInvitations?: authService.PendingInvitation[]; businessCreated?: boolean }) => Promise<boolean>
   signup: (data: SignupData) => Promise<void>
@@ -1199,6 +1201,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     activeVenue,
     isLoading:
       isStatusLoading || isLiveDemoInitializing || loginMutation.isPending || signupMutation.isPending || switchVenueMutation.isPending,
+    isSigningIn: loginMutation.isPending,
     login: loginMutation.mutate,
     finishSignIn,
     signup: async (data: SignupData) => {

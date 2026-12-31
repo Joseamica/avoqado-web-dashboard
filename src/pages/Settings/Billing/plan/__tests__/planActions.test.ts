@@ -629,7 +629,7 @@ describe('summarizeSelection', () => {
     expect(model.lines.map(line => line.price)).toEqual([0, 199, 129])
     expect(model.monthlyTotal).toBe(328)
     expect(model.payToday).toBeNull()
-    expect(model.hint).toEqual({ tier: 'PRO', covered: 2, more: 2, price: 1158.84 })
+    expect(model.hint).toEqual({ tier: 'PRO', covered: 2, more: 1, price: 1158.84 })
   })
 
   it('Gratis → Pro yearly pays the classic first charge today, IVA included', () => {
@@ -755,10 +755,10 @@ describe('prices and counts', () => {
     expect(classicPrice('PRO', 'annual', OFERTA_V1)).toBe(11588.4)
   })
 
-  it('counts a plan functions from the catalog, never the quoted ones', () => {
-    expect(tierFeatureCount(ENTRIES, 'FREE')).toBe(2)
-    expect(tierFeatureCount(ENTRIES, 'PRO')).toBe(4)
-    expect(tierFeatureCount(ENTRIES, 'PREMIUM')).toBe(6)
+  it('counts a plan functions from the catalog, never the quoted ones nor the legacy chatbot', () => {
+    expect(tierFeatureCount(ENTRIES, 'FREE')).toBe(1)
+    expect(tierFeatureCount(ENTRIES, 'PRO')).toBe(3)
+    expect(tierFeatureCount(ENTRIES, 'PREMIUM')).toBe(5)
   })
 })
 

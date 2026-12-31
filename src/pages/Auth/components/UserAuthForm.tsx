@@ -27,7 +27,7 @@ export function UserAuthForm({ className, ...props }: React.ComponentProps<'form
   const storageScope = 'login:' + key
   // NOTE: Redirect logic moved to AuthContext - it handles ALL login redirects synchronously
   // after refetch completes to avoid race conditions with useEffect-based redirects
-  const { login, loginWithGoogle, isLoading, loginError, clearLoginError } = useAuth()
+  const { login, loginWithGoogle, isLoading, isSigningIn, loginError, clearLoginError } = useAuth()
   const [isGoogleLoading, setIsGoogleLoading] = useState(false)
   const [challenge, setChallenge] = useState(() => restoreEmailCodeChallenge(storageScope))
   const [codeMode, setCodeMode] = useState(!!challenge)
@@ -87,7 +87,10 @@ export function UserAuthForm({ className, ...props }: React.ComponentProps<'form
     defaultValues: challenge ? { email: challenge.email } : demoCredentials,
   })
 
-  const busy = isLoading || isSubmitting || isGoogleLoading
+  // Mientras se revisa si ya había sesión se puede escribir, pero no mandar: esa respuesta puede borrar la sesión o traer la de otra persona,
+  // y guardar el clic para después lo mandaba cuando ya había cambiado de pantalla (hz:18da2479:D2).
+  const busy = isSigningIn || isSubmitting || isGoogleLoading
+  const sinMandar = busy || isLoading
   const onSubmit: SubmitHandler<Inputs> = async formData => {
     if (isLoading || isGoogleLoading) return
     if (codeMode) {
@@ -120,7 +123,7 @@ export function UserAuthForm({ className, ...props }: React.ComponentProps<'form
   }
 
   const handleGoogleLogin = async () => {
-    if (busy || !googleAvailable) return
+    if (sinMandar || !googleAvailable) return
     // Esto es INICIAR sesión: un intento de alta que haya quedado de otra pestaña o de un «atrás» no
     // puede viajar con él (el callback lo leería como alta y mostraría «Ya tenías una cuenta…»).
     descartarIntentoDeAltaGoogle()
@@ -274,11 +277,11 @@ export function UserAuthForm({ className, ...props }: React.ComponentProps<'form
           </>
         )}
         {codeMode && codeError && <p className="text-sm text-destructive" role="alert">{t(codeError)}</p>}
-        <Button type="submit" className="h-11 w-full" disabled={busy} data-tour={codeMode ? 'login-email-code-send' : undefined}>
+        <Button type="submit" className="h-11 w-full" disabled={sinMandar} data-tour={codeMode ? 'login-email-code-send' : undefined}>
           {(isLoading || isSubmitting) && <Icons.spinner className="mr-2 size-4 animate-spin" aria-hidden="true" />}
           {codeMode
             ? t(isSubmitting ? 'emailCode.sending' : 'emailCode.send')
-            : isLoading ? t('login.signingIn', { defaultValue: 'Iniciando sesión...' }) : t('login.signInButton')}
+            : isSigningIn ? t('login.signingIn', { defaultValue: 'Iniciando sesión...' }) : t('login.signInButton')}
         </Button>
         {!isDemoEnvironment && (
           <Button
@@ -307,7 +310,7 @@ export function UserAuthForm({ className, ...props }: React.ComponentProps<'form
                 <span className="bg-background px-4 text-muted-foreground">{t('login.orContinueWith')}</span>
               </div>
             </div>
-            <Button variant="outline" className="h-11 w-full" type="button" disabled={busy} onClick={handleGoogleLogin}>
+            <Button variant="outline" className="h-11 w-full" type="button" disabled={sinMandar} onClick={handleGoogleLogin}>
               {isGoogleLoading ? (
                 <Icons.spinner className="mr-2 w-4 h-4 animate-spin" aria-hidden="true" />
               ) : (

@@ -7,41 +7,11 @@
 // Regla: pasa lo que se sabe que es de la app; lo demás se tapa. Una pantalla nueva queda cubierta sin hacer nada.
 import i18next from 'i18next'
 import type { CaptureResult, PostHog } from 'posthog-js'
-
-export const OCULTO = '[oculto]'
-
-/** Con esto se miden los anuncios (los de `CAMPAIGN_PARAMS` de posthog-js) y el alta; ningún otro parámetro sale. */
-const PARAMETRO_DE_ANUNCIO =
-  /^(utm_\w+|gad_source|gclid|gclsrc|gbraid|wbraid|dclid|fbclid|msclkid|ttclid|twclid|igshid|li_fat_id|rdt_cid|epik|qclid|sccid|irclid|mc_cid|_kx|oferta|hybridOffer)=/
-
-/** Rutas cuyo último tramo abre algo sin contraseña (`router.tsx`). Desde el principio: `/venues/invite/…` es un negocio. */
-const LLAVE_EN_LA_RUTA =
-  /^((?:https?:\/\/[^/]+)?\/+(?:auth\/reset-password|invite|receipts\/public|reports\/settlement|book\/[^/]+\/manage)\/).+/i
+import { limpiarPagina, OCULTO } from './paginaLimpia'
 
 /** Atributos que escribe la app, nunca un dato. Los demás (aria-label, title, value, data-*…) sólo pasan si su texto es de la app. */
 const ATRIBUTO_DE_LA_APP =
   /^(nth-child|nth-of-type|attr_id|attr__(id|class|type|role|name|target|rel|tabindex|disabled|data-(tour|testid|state|slot|side|align|orientation)|aria-(expanded|selected|checked|pressed|haspopup|hidden|disabled|current)))$/
-
-/** El router abre igual `/auth/reset%2Dpassword/…`: se busca la llave en la ruta ya descifrada, y si no hay, la ruta sale tal cual. */
-function limpiarRuta(ruta: string): string {
-  let clara = ruta
-  try {
-    clara = decodeURIComponent(ruta)
-  } catch {
-    /* Un «%» suelto: se busca en la ruta como viene. */
-  }
-  return LLAVE_EN_LA_RUTA.test(clara) ? clara.replace(LLAVE_EN_LA_RUTA, `$1${OCULTO}`) : ruta
-}
-
-function limpiarPagina(url: string): string {
-  const [ruta, ...consulta] = url.split('#', 1)[0].split('?')
-  const anuncio = consulta
-    .join('?')
-    .replace(/^\?+/, '')
-    .split('&')
-    .filter(par => PARAMETRO_DE_ANUNCIO.test(par))
-  return limpiarRuta(ruta) + (anuncio.length ? `?${anuncio.join('&')}` : '')
-}
 
 function limpiarEnlace(href: string): string {
   try {
