@@ -13,7 +13,7 @@ interface Props {
   pendingAmount: number
   /** Number of upcoming deposit days carrying that money (0 = unknown/outside window) */
   pendingCount: number
-  /** Devoluciones o comisiones por descontar: ya restadas de `nextAmount` o, sin próximo depósito, por restar del que siga */
+  /** Devoluciones o comisiones por descontar: ya restadas de `nextAmount` y de `pendingAmount`; sin ninguno de los dos, por restar del que siga */
   pendingDeduction?: number
   timezone: string
   formatCurrency: (n: number) => string
@@ -57,9 +57,10 @@ export function NextDepositHero({
     </p>
   )
 
+  // Si se ve un importe, ya lo trae restado: «Faltan por descontar» junto a él haría restarlo dos veces.
   const deductionLine = pendingDeduction > 0 && (
     <p className="mt-1 text-sm text-muted-foreground">
-      {t(dateInfo ? 'hero.alreadyDeducted' : 'hero.willDeduct', { amount: formatCurrency(pendingDeduction) })}
+      {t(dateInfo || pendingAmount > 0 ? 'hero.alreadyDeducted' : 'hero.willDeduct', { amount: formatCurrency(pendingDeduction) })}
     </p>
   )
 
@@ -85,8 +86,8 @@ export function NextDepositHero({
       ) : (
         <>
           <p className="mt-1.5 text-base font-medium">{t('hero.noUpcoming')}</p>
-          {deductionLine}
           {inTransitLine}
+          {deductionLine}
           {!deductionLine && !inTransitLine && <p className="mt-1 text-sm text-muted-foreground">{t('hero.noUpcomingHint')}</p>}
         </>
       )}
