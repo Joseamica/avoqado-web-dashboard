@@ -74,7 +74,8 @@ export default function PromotionSales() {
     to: defaultDateRange.to,
   })
   const [reportType, setReportType] = useState<PromotionReportType>('summary')
-  // Con el candado puesto no se pide nada (hz:4830814c:D1). `!isLoading`: recién cargada, el candado deja pasar sin saber todavía.
+  // Con el candado puesto no se pide nada (hz:4830814c:D1). Recién cargada, el candado deja pasar sin saber todavía: se espera la
+  // primera lectura del plan, salvo que ya esté resuelto (superadmin y demo, aunque otra pieza lo esté leyendo).
   const plan = useTierFeatureAccess('PROMOTIONS')
 
   const apiFilters = useMemo(
@@ -91,7 +92,7 @@ export default function PromotionSales() {
     queryKey: promotionSalesKeys.report(apiFilters),
     queryFn: () => fetchPromotionSales(apiFilters),
     staleTime: 1000 * 60 * 5,
-    enabled: plan.hasAccess && !plan.isLoading,
+    enabled: plan.hasAccess && (plan.isResolved || !plan.isLoading),
   })
   const { data: apiResponse } = reportQuery
   const isLoading = apiResponse === undefined && !falloDeCarga(reportQuery)

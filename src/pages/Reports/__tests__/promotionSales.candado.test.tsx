@@ -8,7 +8,7 @@ import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const red = vi.hoisted(() => ({ abierto: false, leyendo: false, pedidos: [] as string[], t: (k: string) => k }))
+const red = vi.hoisted(() => ({ abierto: false, leyendo: false, resuelto: false, pedidos: [] as string[], t: (k: string) => k }))
 vi.mock('@/api', () => {
   const pedir = async (url: string) => {
     red.pedidos.push(url)
@@ -23,7 +23,7 @@ vi.mock('@/api', () => {
   }
 })
 vi.mock('@/hooks/use-tier-feature-access', () => ({
-  useTierFeatureAccess: () => ({ hasAccess: red.abierto, isLoading: red.leyendo, isResolved: !red.leyendo, requiredTier: 'PRO' }),
+  useTierFeatureAccess: () => ({ hasAccess: red.abierto, isLoading: red.leyendo, isResolved: red.resuelto || !red.leyendo, requiredTier: 'PRO' }),
 }))
 // El candado de verdad tiene su propia prueba; aquí sólo importa qué se monta detrás.
 vi.mock('@/components/billing/FeatureGate', () => ({ FeatureGate: ({ children }: { children: ReactNode }) => <>{children}</> }))
@@ -50,6 +50,7 @@ const pintar = () =>
 beforeEach(() => {
   red.pedidos = []
   red.leyendo = false
+  red.resuelto = false
 })
 afterEach(cleanup)
 
@@ -66,6 +67,15 @@ describe('Promociones y el candado del plan', () => {
     red.leyendo = true
     pintar()
     expect(red.pedidos).toEqual([])
+  })
+
+  // Superadmin y sucursal demo no dependen del plan, pero otra pieza de la pantalla lo lee y `isLoading` se comparte.
+  it('🔴 quien no depende del plan no espera a que alguien más termine de leerlo', () => {
+    red.abierto = true
+    red.leyendo = true
+    red.resuelto = true
+    pintar()
+    expect(red.pedidos.some(url => url.includes('/reports/promotions'))).toBe(true)
   })
 
   it('con la función abierta pide el reporte como siempre', () => {
