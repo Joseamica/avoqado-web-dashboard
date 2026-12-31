@@ -331,7 +331,7 @@
     "autofacturaSinComercioHint": "Apagado por defecto. Para negocios que cobran sin terminal: al prenderlo, tu cliente escanea el QR de su ticket y se factura solo. El efectivo además necesita «Facturar ventas en efectivo».",
     "autofacturaConNuevos": "Que el cliente se facture solo con el QR del ticket",
     "autofacturaConNuevosHint": "Apagado por defecto. Al prenderlo, tu cliente escanea el QR de su ticket y se factura solo. Vale para lo cobrado con {{nombres}} y para lo cobrado sin terminal. El efectivo además necesita «Facturar ventas en efectivo».",
-    "autofacturaVariosRfcNuevos": "Lo cobrado con {{nombres}} tampoco se factura hasta que elijas su RFC en «Comercios».",
+    "autofacturaVariosRfcNuevos": "Lo cobrado con {{nombres}} tampoco se factura hasta que elijas su RFC en «Comercios». Si no te deja, escríbenos a soporte.",
     "autofacturaSinComercioConComercios": "Este RFC tiene comercios ligados: la autofactura del ticket se prende en cada comercio, en la sección «Comercios» de esta página.",
     "autofacturaSinComercioVariosRfc": "Tu negocio tiene varios RFC: las ventas cobradas sin terminal no se pueden facturar con el QR del ticket, porque no se sabe a cuál RFC pertenecen.",
     "saveError": "No se pudo guardar el emisor. Revisa los datos e intenta de nuevo."

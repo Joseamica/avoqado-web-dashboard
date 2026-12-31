@@ -171,7 +171,13 @@ describe('El interruptor «Que el cliente se facture solo con el QR del ticket»
     expect(screen.queryByText(conNuevos)).not.toBeInTheDocument()
   })
 
-  it('control — sin comercios por agregar, o con el RFC ya ligado a uno: los textos de siempre', async () => {
+  it('control — con un comercio ya ligado manda «Comercios», aunque falte otro por agregar', async () => {
+    await abrir(conf({ merchantConfigs: [ligado()] }), es.emisores.edit)
+    expect(screen.getByText(f.autofacturaSinComercioConComercios)).toBeInTheDocument()
+    expect(screen.queryByText(f.autofacturaConNuevos)).not.toBeInTheDocument()
+  })
+
+  it('control — sin comercios por agregar: los textos de siempre', async () => {
     await abrir(conf({ comerciosSinLigar: [] }), es.emisores.edit)
     expect(screen.getByRole('switch', { name: f.autofacturaSinComercio })).toBeInTheDocument()
     expect(screen.getByText(f.autofacturaSinComercioHint)).toBeInTheDocument()
