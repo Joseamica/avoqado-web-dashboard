@@ -34,7 +34,7 @@
     "nadaEnEstosFiltros": "No invoices match “{{busqueda}}” in these dates and filters.",
     "nadaEnTodo": "No invoices match “{{busqueda}}”. If it is a sale’s receipt, also search by the customer’s name or RFC before treating it as not invoiced.",
     "buscarEnTodo": "Search all dates",
-    "fechasDeLaFactura": "Dates are the invoice’s. To see which sales of a month are already invoiced, choose up to today and use “Sale date” in the Excel file."
+    "fechasDeLaFactura": "Dates are the invoice’s. To see which sales of a month already have an invoice, export the sales history with the “Customer invoice” column."
   },
   "columns": {
     "folio": "Series-Folio",

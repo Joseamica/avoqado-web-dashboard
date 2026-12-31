@@ -34,7 +34,7 @@
     "nadaEnEstosFiltros": "No hay facturas con «{{busqueda}}» en estas fechas y filtros.",
     "nadaEnTodo": "No encontramos facturas con «{{busqueda}}». Si es el ticket de una venta, busca también por el nombre o el RFC del cliente antes de darla por no facturada.",
     "buscarEnTodo": "Buscar en todas las fechas",
-    "fechasDeLaFactura": "Las fechas son las de la factura. Para saber qué ventas de un mes ya se facturaron, elige hasta hoy y guíate por «Fecha de la venta» en el Excel."
+    "fechasDeLaFactura": "Las fechas son las de la factura. Para saber qué ventas de un mes ya tienen factura, exporta Historial de ventas con la columna «Factura del cliente»."
   },
   "columns": {
     "folio": "Serie-Folio",
