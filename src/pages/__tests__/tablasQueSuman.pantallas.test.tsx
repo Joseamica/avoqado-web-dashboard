@@ -21,7 +21,7 @@ const red = vi.hoisted(() => ({
     modules: [],
     features: [],
   },
-  t: (k: string, o?: unknown) => (k === 'breakdown.uncosted' ? `${k} ${JSON.stringify(o)}` : k),
+  t: (k: string, o?: unknown) => (k === 'breakdown.uncosted' || k === 'hero.inTransit' ? `${k} ${JSON.stringify(o)}` : k),
 }))
 vi.mock('@/api', () => {
   const get = async (url: string) => ({ data: red.rutas.find(([patron]) => patron.test(url))?.[1] ?? { success: true, data: [] } })
@@ -184,5 +184,27 @@ describe('Saldo Disponible · desglose por tipo de tarjeta (D3)', () => {
     pintar(<AvailableBalance />, saldo(extra))
     await waitFor(() => expect(screen.getByText('breakdown.title')).toBeTruthy())
     expect(screen.queryByText(/breakdown\.uncosted/)).toBeNull()
+  })
+
+  // hz:52f90cc6:D9: «Tarjetas» sumaba el desglose, que no trae los pagos en línea: su dinero en camino desaparecía.
+  it('«Tarjetas» enseña el mismo dinero en camino que «Todo» y cuenta también los pagos en línea; «Efectivo» sólo lo suyo', async () => {
+    const rutas = saldo({ availableNow: 59, pendingSettlement: 1250, uncostedCount: 3, uncostedAmount: 1250 })
+    const tarjeta = (rutas[0][1] as { data: object[] }).data[0]
+    rutas[0][1] = { data: [tarjeta, { ...tarjeta, cardType: 'CASH', transactionCount: 2, settledAmount: 50, netAmount: 50, fees: 0 }] }
+    pintar(<AvailableBalance />, rutas)
+
+    const pestana = (nombre: string) => screen.getByRole('button', { name: new RegExp(`tabs\\.${nombre}`) })
+    await waitFor(() => expect(pestana('all').textContent).toContain('12'))
+    expect(pestana('cards').textContent).toContain('10')
+    expect(pestana('cash').textContent).toContain('2')
+    const enCamino = () => screen.queryAllByText('hero.inTransit {"amount":"$1,250.00"}').length
+    expect(enCamino()).toBe(1)
+
+    fireEvent.click(pestana('cards'))
+    expect(enCamino()).toBe(1)
+
+    fireEvent.click(pestana('cash'))
+    expect(enCamino()).toBe(0)
+    expect(screen.getByText('$50.00')).toBeTruthy()
   })
 })
