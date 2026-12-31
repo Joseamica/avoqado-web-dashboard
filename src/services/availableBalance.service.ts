@@ -39,6 +39,7 @@ export interface CardTypeBreakdown {
   fees: number
   netAmount: number // totalSales - fees
   settlementDays: number | null
+  settlementDayType?: 'BUSINESS_DAYS' | 'CALENDAR_DAYS'
   pendingAmount: number
   settledAmount: number
   transactionCount: number
