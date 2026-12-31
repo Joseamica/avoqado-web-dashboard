@@ -16,6 +16,7 @@ import { nombreCompleto } from '@/lib/nombreCompleto'
 import { esRespuestaDudosa } from '@/lib/respuestaDudosa'
 import { equipoCompleto } from '@/pages/Attendance/equipo'
 import reservationService from '@/services/reservation.service'
+import { Currency } from '@/utils/currency'
 import { useVenueDateTime } from '@/utils/datetime'
 
 import type { Reservation, ReservationSettings } from '@/types/reservation'
@@ -49,6 +50,9 @@ export function usePuedeAsignarPersona(venueId: string | null | undefined): bool
 
 const serviciosDe = (cita: Reservation) => (cita.productIds?.length ? cita.productIds : cita.productId ? [cita.productId] : [])
 
+/** hz:db4e970e:D1: ya llegó (o ya se completó): no se agenda a nadie, se corrige quién la atendió. */
+export const citaYaAtendida = (cita: Pick<Reservation, 'status'>) => ['CHECKED_IN', 'COMPLETED'].includes(cita.status)
+
 /** La cita como está ahora; la misma llave que su ficha. */
 export const citaDeAhora = (venueId: string, id: string) => ({
   queryKey: ['reservation', venueId, id],
@@ -71,6 +75,7 @@ export function PersonaDeLaCita({
   cliente,
   persona,
   puedeCambiar,
+  yaLlego = false,
   prendiendo,
   enDuda,
 }: {
@@ -79,6 +84,7 @@ export function PersonaDeLaCita({
   cliente: string
   persona: { id: string; nombre: string } | null
   puedeCambiar: boolean
+  yaLlego?: boolean
   /** Se está por prender «Personal disponible»: ya cuenta quién hace cada servicio. */
   prendiendo?: boolean
   /** No se sabe quién la atiende (se está releyendo, o no se pudo): va en lugar del nombre y del botón. La ventana abierta no se cierra por eso. */
@@ -95,13 +101,20 @@ export function PersonaDeLaCita({
           variant="link"
           className="h-6 p-0 text-xs underline"
           onClick={() => setAbierta(true)}
-          aria-label={t(persona ? 'person.changeFor' : 'person.chooseFor', { name: cliente })}
+          aria-label={t(yaLlego ? 'person.changeAttendedFor' : persona ? 'person.changeFor' : 'person.chooseFor', { name: cliente })}
         >
           {t(persona ? 'person.change' : 'person.choose')}
         </Button>
       )}
       {abierta && (
-        <ElegirPersona venueId={venueId} citaId={cita.id} cliente={cliente} prendiendo={prendiendo} onClose={() => setAbierta(false)} />
+        <ElegirPersona
+          venueId={venueId}
+          citaId={cita.id}
+          cliente={cliente}
+          llegada={yaLlego}
+          prendiendo={prendiendo}
+          onClose={() => setAbierta(false)}
+        />
       )}
     </span>
   )
@@ -111,12 +124,14 @@ function ElegirPersona({
   venueId,
   citaId,
   cliente,
+  llegada,
   prendiendo = false,
   onClose,
 }: {
   venueId: string
   citaId: string
   cliente: string
+  llegada: boolean
   prendiendo?: boolean
   onClose: () => void
 }) {
@@ -137,8 +152,12 @@ function ElegirPersona({
   const elegida = marcada?.staffId ?? deAhora
   const equipo = useQuery({ ...equipoCompleto(venueId), staleTime: 60_000 })
   const ajustes = useQuery(ajustesDeCitas(venueId))
-  // Quién hace el servicio sólo cuenta donde se agenda por profesionista; en los demás, como al crear la cita, puede cualquiera.
-  const porProfesionista = prendiendo || (!!ajustes.data && agendaPorProfesionista(ajustes.data))
+  const yaLlego = cita.data ? citaYaAtendida(cita.data) : llegada
+  const cuenta = yaLlego ? cita.data?.unpaidOrder : null
+  const fija = yaLlego ? cita.data?.staffLocked : null
+  // Quién hace el servicio sólo cuenta donde se agenda por profesionista; en los demás, como al crear la cita, puede cualquiera. Y si ya la
+  // atendieron, fue quien fue.
+  const porProfesionista = !yaLlego && (prendiendo || (!!ajustes.data && agendaPorProfesionista(ajustes.data)))
   const servicios = cita.data ? serviciosDe(cita.data) : []
   const hacen = useQueries({
     queries: servicios.map(id => ({
@@ -190,7 +209,8 @@ function ElegirPersona({
             assignedStaff: { id: staffId, firstName: quien.firstName ?? '', lastName: quien.lastName ?? '' },
           },
       )
-      toast({ title: t('person.success', { staff: nombreDe(quien), name: deQuien }) })
+      if (cuenta) void queryClient.invalidateQueries({ queryKey: ['order', venueId, cuenta.id] })
+      toast({ title: t(yaLlego ? 'person.successAttended' : 'person.success', { staff: nombreDe(quien), name: deQuien }) })
       onClose()
     },
     onError: (error: any) => {
@@ -216,8 +236,8 @@ function ElegirPersona({
       <DialogContent hasTitle className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
         <NoCerrarMientras guarda={guardar.isPending} />
         <DialogHeader>
-          <DialogTitle>{t('person.title', { name: deQuien })}</DialogTitle>
-          <DialogDescription>{t('person.description')}</DialogDescription>
+          <DialogTitle>{t(yaLlego ? 'person.titleAttended' : 'person.title', { name: deQuien })}</DialogTitle>
+          <DialogDescription>{t(yaLlego ? 'person.descriptionAttended' : 'person.description')}</DialogDescription>
         </DialogHeader>
         {cargando ? (
           <div className="flex justify-center py-8">
@@ -251,6 +271,13 @@ function ElegirPersona({
                     ))}
                   </SelectContent>
                 </Select>
+                {fija && <p className="text-sm text-destructive">{t(`person.locked.${fija.code}`, { folio: fija.orderNumber })}</p>}
+                {cuenta && !fija && (
+                  <div className="space-y-1 text-sm text-muted-foreground">
+                    <p>{t('person.orderMoves', { folio: cuenta.orderNumber })}</p>
+                    {!!cuenta.paidCents && <p>{t('person.paidStays', { amount: Currency(cuenta.paidCents, true) })}</p>}
+                  </div>
+                )}
                 {nadie && (
                   <p className="text-xs text-destructive">
                     {t(cadaUnoTieneAAlguien ? 'person.nobodyDoesAll' : 'form.staffMappingRequired')}
@@ -271,7 +298,7 @@ function ElegirPersona({
               enviando.current = true
               guardar.mutate(marcada)
             }}
-            disabled={guardar.isPending || cargando || !!fallo || !marcada || yaNoPuede || elegida === deAhora}
+            disabled={guardar.isPending || cargando || !!fallo || !!fija || !marcada || yaNoPuede || elegida === deAhora}
           >
             {guardar.isPending ? t('detail.changeClass.saving') : tCommon('save')}
           </Button>

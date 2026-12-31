@@ -212,8 +212,9 @@ export interface Emisor {
    */
   includeOffTerminalSalesInGlobal?: boolean
   /**
-   * hz:b0c28cec:D3: que el cliente se facture solo con el QR del ticket de una venta cobrada SIN terminal. Sólo cuenta si es el ÚNICO RFC
-   * del negocio y no tiene comercios ligados. Default false. Opcional: un servidor anterior no lo manda (se lee como apagado).
+   * Que el cliente se facture solo con el QR del ticket: el interruptor del NEGOCIO (hz:b0c28cec:D3 y hz:9d7aece9:D2). Vale para lo cobrado
+   * sin terminal y para los comercios que nadie ha agregado; sólo cuenta si es el ÚNICO RFC. Default false. Opcional: un servidor anterior no
+   * lo manda (se lee como apagado).
    */
   autofacturaSinComercio?: boolean
   /** Opt-in: que el efectivo cuente en los libros fiscales (IVA/ISR/pólizas). Default false. */
@@ -238,8 +239,8 @@ export interface UpsertEmisorRequest {
   invoiceCashSales?: boolean
   /** C1 (T10): incluir en la global las ventas cobradas fuera de la terminal. */
   includeOffTerminalSalesInGlobal?: boolean
-  /** hz:b0c28cec:D3: autofactura con el QR del ticket de un RFC sin comercios. */
-  autofacturaSinComercio?: boolean
+  /** El interruptor del negocio para el QR del ticket. Se manda SÓLO si la persona lo movió: así una pestaña vieja no pisa el de otra. */
+  autofacturaDelNegocio?: boolean
   /** Opt-in: que el efectivo cuente en los libros fiscales (IVA/ISR/pólizas). */
   includeCashInAccounting?: boolean
   /** Tasa de ISN (fracción 0-0.10). */
@@ -269,6 +270,8 @@ export interface MerchantConfig {
 }
 
 export interface UpsertMerchantConfigRequest {
+  /** La fila que se está editando. Si alguien ya la regresó a «Igual que tu negocio», el SERVIDOR contesta 409 en vez de volver a crearla. */
+  configId?: string
   /** Exactly one of merchantAccountId / ecommerceMerchantId must be set. */
   merchantAccountId?: string
   ecommerceMerchantId?: string
@@ -284,13 +287,13 @@ export interface UpsertMerchantConfigRequest {
 /**
  * hz:0e700fcf:D1: un comercio con que cobra el negocio y que nadie ha agregado (una terminal nueva). Sus ventas usan la configuración del
  * negocio, con su único RFC; con varios RFC no se facturan hasta elegirle uno.
- * `seAgrega: false` = el SERVIDOR no deja agregarlo aquí (lo configuró otra sucursal, o llega por la terminal o la organización).
  */
 export interface ComercioSinLigar {
   kind: 'merchantAccount' | 'ecommerceMerchant'
   id: string
   nombre: string
-  seAgrega: boolean
+  /** `false`: ya no se cobra con él aquí; sale por sus ventas pasadas. Un servidor anterior no lo manda (sólo enviaba los que sí). */
+  enUso?: boolean
 }
 
 export interface FiscalConfig {
@@ -848,6 +851,11 @@ export const cfdiService = {
   async upsertMerchantConfig(venueId: string, data: UpsertMerchantConfigRequest): Promise<MerchantConfig> {
     const response = await api.put(`/api/v1/dashboard/venues/${venueId}/fiscal/merchant-config`, data)
     return response.data?.data ?? response.data
+  },
+
+  /** El comercio vuelve a «Igual que tu negocio» (hz:9d7aece9:D2). Repetirlo contesta igual de bien. */
+  async quitarMerchantConfig(venueId: string, configId: string): Promise<void> {
+    await api.delete(`/api/v1/dashboard/venues/${venueId}/fiscal/merchant-config/${configId}`)
   },
 
   /**

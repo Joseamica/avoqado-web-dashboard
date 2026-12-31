@@ -104,15 +104,19 @@ export function useCreateCommissionConfig() {
 	})
 }
 
-/** Hook for updating a commission config. La lista lee los esquemas «efectivos»: también se refresca (desactivar lo saca de ahí). */
-export function useUpdateCommissionConfig() {
+/**
+ * Hook for updating a commission config. La lista lee los esquemas «efectivos»: también se refresca (desactivar lo saca de ahí).
+ * `delNegocio`: es de TODA la organización; va por su ruta y refresca también lo que guardaron sus otras sucursales.
+ */
+export function useUpdateCommissionConfig(delNegocio = false) {
 	const { venueId } = useCurrentVenue()
 	const queryClient = useQueryClient()
 
 	return useMutation({
 		mutationFn: ({ configId, data }: { configId: string; data: UpdateCommissionConfigInput }) =>
-			commissionService.updateConfig(venueId!, configId, data),
+			delNegocio ? commissionService.updateOrgConfig(venueId!, configId, data) : commissionService.updateConfig(venueId!, configId, data),
 		onSuccess: (_, { configId }) => {
+			if (delNegocio) return void queryClient.invalidateQueries({ queryKey: commissionKeys.all })
 			queryClient.invalidateQueries({ queryKey: commissionKeys.configs(venueId) })
 			queryClient.invalidateQueries({ queryKey: commissionKeys.config(venueId, configId) })
 			queryClient.invalidateQueries({ queryKey: commissionKeys.effectiveConfigs(venueId) })
@@ -611,18 +615,7 @@ export function useCreateOrgCommissionConfig() {
 /**
  * Hook for updating an org-level commission config
  */
-export function useUpdateOrgCommissionConfig() {
-	const { venueId } = useCurrentVenue()
-	const queryClient = useQueryClient()
-
-	return useMutation({
-		mutationFn: ({ configId, data }: { configId: string; data: UpdateCommissionConfigInput }) =>
-			commissionService.updateOrgConfig(venueId!, configId, data),
-		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: commissionKeys.all }) // es de TODA la organización: también lo que guardaron sus otras sucursales
-		},
-	})
-}
+export const useUpdateOrgCommissionConfig = () => useUpdateCommissionConfig(true)
 
 /**
  * Hook for deleting an org-level commission config

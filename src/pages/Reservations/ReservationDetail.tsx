@@ -69,7 +69,7 @@ import {
 import { AnticipoCard } from './components/AnticipoCard'
 import { CambiarDeClase } from './components/CambiarDeClase'
 import { LugarEnElMapa } from './components/LugarEnElMapa'
-import { PersonaDeLaCita, usePuedeAsignarPersona } from './components/PersonaDeLaCita'
+import { citaYaAtendida, PersonaDeLaCita, puedeAsignarPersona, usePuedeAsignarPersona } from './components/PersonaDeLaCita'
 import { DepositoAlCancelar, DepositoAlNoVenir } from './components/DestinoDelDeposito'
 import { DevolverDeposito } from './components/DevolverDeposito'
 import { PreguntaDelAnticipo } from './components/PreguntaDelAnticipo'
@@ -533,6 +533,7 @@ function FichaDeReserva() {
   const canUndoNoShow = reservation.status === 'NO_SHOW' // «Sí llegó»: el botón se oculta solo sin reservations:update
   const canCancel = puedeCancelar && ['PENDING', 'CONFIRMED'].includes(reservation.status)
   const canReschedule = puedeModificar && ['PENDING', 'CONFIRMED'].includes(reservation.status)
+  const yaLlego = citaYaAtendida(reservation)
   // hz:0e9fdf20:D4: si otra persona la cancela o marca la llegada con la ventana abierta, ya no aplica y se cierra: lo que falte contestar
   // está en la ficha. De verdad, no sólo escondida: al «Deshacer llegada» volvería sola con lo que se había marcado.
   if (showCancelDialog && !canCancel) setShowCancelDialog(false)
@@ -825,10 +826,19 @@ function FichaDeReserva() {
                             nombre: nombreCompleto(reservation.assignedStaff),
                           }
                         }
+                        yaLlego={yaLlego}
                         puedeCambiar={
-                          puedeAsignar && !reservation.classSessionId && ['PENDING', 'CONFIRMED'].includes(reservation.status)
+                          !reservation.classSessionId &&
+                          (yaLlego
+                            ? puedeAsignarPersona(can) && reservation.staffLocked === null
+                            : puedeAsignar && ['PENDING', 'CONFIRMED'].includes(reservation.status))
                         }
                       />
+                      {yaLlego && !reservation.classSessionId && puedeAsignarPersona(can) && reservation.staffLocked && (
+                        <p className="text-xs font-normal text-muted-foreground">
+                          {t(`person.locked.${reservation.staffLocked.code}`, { folio: reservation.staffLocked.orderNumber })}
+                        </p>
+                      )}
                     </div>
                   </div>
                 </div>

@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
-import { useCommissionConfigs } from '@/hooks/useCommissions'
+import { useCommissionConfigs, useOrgCommissionConfigs } from '@/hooks/useCommissions'
 import { getMenuCategories } from '@/services/menu.service'
 import type { CommissionConfig } from '@/types/commission'
 import { reemplazadoPor, solapesDe, type EsquemaDePago, type Solape } from '../quienPaga'
@@ -52,8 +52,14 @@ export function AvisoDeSolapes({ solapes, max = 3 }: { solapes: Solape<EsquemaDe
 
 /** Al reactivar: si lo reemplazó otro, por cuál; y con qué esquemas activos chocaría y cuál pagaría. */
 export function AvisoAlReactivar({ config }: { config: CommissionConfig }) {
+  return config.venueId === null ? <AlReactivarDelNegocio config={config} /> : <AlReactivarDeLaSede config={config} />
+}
+
+const AlReactivarDeLaSede = ({ config }: { config: CommissionConfig }) => <Choques config={config} todos={useCommissionConfigs(true).data} />
+const AlReactivarDelNegocio = ({ config }: { config: CommissionConfig }) => <Choques config={config} todos={useOrgCommissionConfigs().data} />
+
+function Choques({ config, todos = [] }: { config: CommissionConfig; todos?: CommissionConfig[] }) {
   const { t } = useTranslation('commissions')
-  const { data: todos = [] } = useCommissionConfigs(true)
   const activos = todos.filter(c => c.active && c.id !== config.id)
   const reemplazo = reemplazadoPor(config, activos)
   const solapes = solapesDe(config, activos)

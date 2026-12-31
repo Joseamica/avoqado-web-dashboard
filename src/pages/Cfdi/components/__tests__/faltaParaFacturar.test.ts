@@ -1,7 +1,7 @@
 /**
- * «Nueva factura» sin nada listo: la misma regla que el SERVIDOR (`loadOrderForCfdiFromDb` + `validateBeforeStamp`). Una venta sólo se
- * factura con un emisor con CSD activo y un comercio de ESE emisor con la facturación encendida; basta UNA pareja lista para dejar pasar:
- * con varios emisores o comercios, qué venta se puede facturar lo decide el servidor.
+ * «Nueva factura» sin nada listo: la misma regla que el SERVIDOR (`loadOrderForCfdiFromDb` + `validateBeforeStamp`). Con UN RFC basta su CSD
+ * activo; con varios, un comercio encendido de un emisor con CSD activo. Basta UNA pareja lista para dejar pasar: con varios emisores o
+ * comercios, qué venta se puede facturar lo decide el servidor.
  */
 import { describe, expect, it } from 'vitest'
 import type { Emisor, FiscalConfig, MerchantConfig } from '@/services/cfdi.service'
@@ -25,8 +25,13 @@ describe('queFaltaParaFacturar', () => {
     expect(queFaltaParaFacturar(config([emisor('e1', 'ACTIVE')]))).toBeNull()
   })
 
-  it('con su comercio apagado ⇒ falta el comercio (la regla de siempre)', () => {
-    expect(queFaltaParaFacturar(config([emisor('e1', 'ACTIVE')], [comercio('e1', false)]))).toBe('comercio')
+  // hz:9d7aece9:D2: apagarle la facturación a un comercio es sólo de ese comercio; lo demás se sigue facturando.
+  it('🔴 un solo RFC con su comercio apagado ⇒ no falta nada', () => {
+    expect(queFaltaParaFacturar(config([emisor('e1', 'ACTIVE')], [comercio('e1', false)]))).toBeNull()
+  })
+
+  it('dos RFC y sus comercios apagados ⇒ falta el comercio', () => {
+    expect(queFaltaParaFacturar(config([emisor('a', 'ACTIVE'), emisor('b', 'ACTIVE')], [comercio('a', false)]))).toBe('comercio')
   })
 
   it('A: dos RFC y ningún comercio ⇒ sigue faltando el comercio (con varios RFC el servidor no elige)', () => {
