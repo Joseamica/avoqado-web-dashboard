@@ -140,10 +140,9 @@
     },
     "features": {
       "pos": "Card payments (POS)",
-      "menuOrders": "Menu, orders & tables",
+      "menuOrders": "Menu and orders",
       "inventoryBasic": "Basic inventory",
       "dailyReports": "Today's reports",
-      "chatbotBeta": "Chatbot",
       "seats2": "Up to 2 users",
       "multiVenueView": "All your locations together",
       "allFree": "Everything in {{plan}}",
@@ -162,8 +161,7 @@
       "proTablesSeats": "Table service and unlimited users",
       "premiumInventory": "FIFO inventory, recipes, costing and auto-reorder",
       "premiumTeam": "Your team: commissions and attendance clock",
-      "premiumOffline": "Your devices stay in sync without internet",
-      "premiumMultiSupport": "Priority support"
+      "premiumOffline": "Your devices stay in sync without internet"
     },
     "chooseAria": "Choose your plan",
     "checkoutReceived": "Payment received. We are activating your plan…",
@@ -220,7 +218,6 @@
         "staffPay": "Staff pay (classes, commissions and tips)",
         "commissions": "Commissions",
         "attendance": "Attendance clock",
-        "chatbot": "Chatbot",
         "aiAssistant": "AI assistant and MCP",
         "offline": "Devices in sync without internet"
       },

@@ -61,10 +61,15 @@ export function classicPrice(tier: 'PRO' | 'PREMIUM', interval: 'monthly' | 'ann
 const fueraDeVentaEnOferta = (tier: 'PRO' | 'PREMIUM', oferta: OfertaDePlanes | undefined) =>
   oferta?.estado === 'servidor' && !oferta[tier].onSale
 
-/** How many functions a plan brings, counted from the catalog (functions sold by quote don't count). */
+/** How many functions a plan brings, counted from the catalog (functions sold by quote and the legacy chatbot don't count). */
 export function tierFeatureCount(entries: FeatureGridEntry[], tier: PlanTarget): number {
-  return entries.filter(entry => entry.offering !== 'CONTACT' && entry.minimumTier && TIER_RANK[entry.minimumTier] <= TIER_RANK[tier])
-    .length
+  return entries.filter(
+    entry =>
+      entry.featureCode !== 'CHATBOT' &&
+      entry.offering !== 'CONTACT' &&
+      entry.minimumTier &&
+      TIER_RANK[entry.minimumTier] <= TIER_RANK[tier],
+  ).length
 }
 
 /** Functions of the replaced subscriptions that nothing else keeps: the quote must list them as dropped. */

@@ -76,6 +76,7 @@ describe('plan-catalog', () => {
     expect(premium.priceMonthly).toBe(1699)
   })
 
+  // Uber Eats y DiDi se siguen anunciando aunque todavía no se conecten: se construyen después, no se quitan (founder, 30-dic-2026): hz:957077e6:D1.
   it('Premium card lists the delivery bullet (Uber Eats/Rappi/DiDi teaser)', () => {
     const premium = PLAN_TIERS.find(t => t.id === 'PREMIUM')!
     expect(premium.featureKeys).toContain('delivery')
@@ -87,6 +88,15 @@ describe('plan-catalog', () => {
     expect((billingFr as { plan?: { features?: { delivery?: string } } }).plan?.features?.delivery).toBe(
       'Livraison (Uber Eats, Rappi, DiDi)',
     )
+  })
+
+  // hz:957077e6:D1: Mesas empieza en un plan de pago y el chatbot del panel ya no se usa; Gratis no los anuncia.
+  it('🔴 Gratis no promete mesas ni chatbot', () => {
+    const gratis = PLAN_TIERS.find(t => t.id === 'FREE')!
+    for (const { plan } of [billingEs, billingEn]) {
+      const textos = gratis.featureKeys.map(k => (plan.features as Record<string, string>)[k])
+      expect(textos.filter(t => !t || /mesa|table|chatbot/i.test(t))).toEqual([])
+    }
   })
 
   // Ver juntas todas las sucursales es de todos los planes: Premium ya no lo vende.

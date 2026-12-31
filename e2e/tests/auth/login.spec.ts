@@ -195,6 +195,38 @@ async function gotoLogin(page: Page, searchParams = '') {
 // ─── Tests: Login Page ──────────────────────────────────────────
 
 test.describe('Login Page', () => {
+  test('con internet lento se puede escribir desde el principio, y entrar en cuanto el servidor contesta (hz:18da2479:D2)', async ({ page }) => {
+    const mocks = await setupLoginMocks(page)
+    await mocks.mockLoginSuccess()
+    let contesta = () => {}
+    const llega = new Promise<void>(r => (contesta = r))
+    let entradas = 0
+    page.on('request', r => void (r.url().endsWith('/auth/login') && r.method() === 'POST' && entradas++))
+    await page.route(
+      '**/api/v1/dashboard/auth/status',
+      async route => {
+        await llega
+        await route.fulfill({ json: { authenticated: false, user: null } })
+      },
+      { times: 1 },
+    )
+
+    await gotoLogin(page)
+    const entrar = page.locator('form button[type="submit"]')
+    await expect(entrar).not.toHaveText(/Iniciando|Signing/)
+    await page.locator('#email').fill('owner@test.com')
+    await page.locator('#password').fill('password123')
+    await page.locator('#password').press('Enter')
+    await expect(entrar).toBeDisabled()
+    expect(entradas).toBe(0)
+
+    contesta()
+    await expect(entrar).toBeEnabled()
+    await entrar.click()
+    await expect(page).not.toHaveURL(/\/login/, { timeout: 10_000 })
+    expect(entradas).toBe(1)
+  })
+
   test('renders login form with all expected elements', async ({ page }) => {
     await setupLoginMocks(page)
     await gotoLogin(page)
