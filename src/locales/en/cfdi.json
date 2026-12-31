@@ -386,6 +386,7 @@
     "unlinked": {
       "badge": "Same as your business",
       "badgeSeveralRfc": "RFC not chosen",
+      "notInUse": "(no longer used here)",
       "sameAsBusiness": "These sales use your business settings: the ones on your RFC, same as sales charged without a terminal.",
       "severalRfc": "Your business has several RFCs and we don't know which one to invoice these sales with, so they can't be invoiced yet.",
       "notInGlobal": "If you use Avoqado's global invoice, these sales don't go into it until you add the merchant and turn on \"Include in global\".",

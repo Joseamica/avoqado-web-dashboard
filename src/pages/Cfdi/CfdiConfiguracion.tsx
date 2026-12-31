@@ -340,7 +340,12 @@ function AddMerchantConfig({
   // Guard `?? []` because a 2xx with a `null` body slips past the `= []` query
   // default (which only applies when `data === undefined`) and would crash `.filter`.
   const unconfigured = useMemo<UnconfiguredMerchant[]>(() => {
-    if (sinLigar) return sinLigar.map(c => ({ kind: c.kind, id: c.id, label: c.nombre }))
+    if (sinLigar)
+      return sinLigar.map(c => ({
+        kind: c.kind,
+        id: c.id,
+        label: c.enUso === false ? `${c.nombre} ${t('merchants.unlinked.notInUse')}` : c.nombre,
+      }))
     const configuredAccountIds = new Set(merchantConfigs.map(c => c.merchantAccountId).filter(Boolean) as string[])
     const configuredEcommerceIds = new Set(merchantConfigs.map(c => c.ecommerceMerchantId).filter(Boolean) as string[])
 
@@ -357,7 +362,7 @@ function AddMerchantConfig({
       .map(m => ({ kind: 'ecommerceMerchant', id: m.id, label: m.channelName }))
 
     return [...accountOptions, ...ecommerceOptions]
-  }, [sinLigar, merchantAccounts, ecommerceMerchants, merchantConfigs])
+  }, [sinLigar, merchantAccounts, ecommerceMerchants, merchantConfigs, t])
 
   // Compound key `kind:id` keeps the two namespaces from colliding in the Select.
   const [selectedKey, setSelectedKey] = useState<string>('')
@@ -387,7 +392,7 @@ function AddMerchantConfig({
   return (
     <div className="rounded-xl border border-input bg-card p-5">
       <div className="mb-4 flex items-center gap-2">
-        <Store className="h-4 w-4 text-muted-foreground" />
+        <Store className="h-4 w-4 shrink-0 text-muted-foreground" />
         <div>
           <p className="font-medium">{t('merchants.add.title')}</p>
           <p className="text-xs text-muted-foreground">{t('merchants.add.description')}</p>
@@ -768,7 +773,7 @@ export default function CfdiConfiguracion() {
               open={emisorModal.open}
               emisor={emisorModal.emisor}
               variosRfc={emisores.length > (emisorModal.emisor ? 1 : 0)} // en un alta, el nuevo se suma a los que ya hay
-              sinLigar={porAgregar.map(c => c.nombre)}
+              sinLigar={porAgregar.filter(c => c.enUso !== false).map(c => c.nombre)}
               onClose={() => setEmisorModal({ open: false, emisor: null })}
             />
             <UploadCsdModal open={csdModal.open} emisor={csdModal.emisor} onClose={() => setCsdModal({ open: false, emisor: null })} />
@@ -780,6 +785,7 @@ export default function CfdiConfiguracion() {
             config={regresar}
             nombre={merchantLabel(regresar)}
             emisor={emisores.find(e => e.id === regresar.fiscalEmisorId)}
+            esElUnico={merchantConfigs.length === 1}
             onClose={() => setRegresar(null)}
           />
         )}

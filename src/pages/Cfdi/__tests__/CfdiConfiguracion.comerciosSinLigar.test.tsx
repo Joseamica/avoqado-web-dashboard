@@ -197,6 +197,16 @@ describe('«Agregar comercio» no cambia lo que sus ventas ya hacían', () => {
   })
 })
 
+it('🔴 la cuenta con que ya no se cobra sale por sus ventas pasadas, y lo dice; la que sí, no', async () => {
+  m.config.mockResolvedValue(conf({ comerciosSinLigar: [{ ...nueva, enUso: true }, { ...web, enUso: false }] }))
+  const user = userEvent.setup()
+  pintar()
+  const filas = within(await tarjeta()).getAllByRole('listitem')
+  expect(filas.map(li => li.textContent)).toEqual([nueva.nombre, `Tienda Web ${u.notInUse}`])
+  await user.click(screen.getAllByRole('combobox')[0])
+  expect((await screen.findByRole('option', { name: /Tienda Web/ })).textContent).toContain(u.notInUse)
+})
+
 describe('Un comercio agregado: lo suyo es sólo suyo, y se puede regresar', () => {
   const propia = es.merchants.own
   const conQr = { ...rfc, autofacturaSinComercio: true }
@@ -259,6 +269,17 @@ describe('Un comercio agregado: lo suyo es sólo suyo, y se puede regresar', () 
     await user.click(await boton())
     const d = within(await screen.findByRole('alertdialog'))
     expect(d.queryAllByRole('listitem').map(li => li.textContent)).toEqual(esperado)
+  })
+
+  it('🔴 con el sello vencido pero OTRO comercio agregado, el QR sí va a salir: lo dice', async () => {
+    const otro = ligado({ id: 'mc2', merchantAccountId: 'ma2', merchantAccount: { id: 'ma2', alias: 'Barra', displayName: 'Barra' } })
+    const vencido = { ...conQr, csdExpiresAt: '2020-01-01T00:00:00Z' }
+    m.config.mockResolvedValue(conf({ emisores: [vencido], merchantConfigs: [ligado({ autofacturaEnabled: false }), otro] }))
+    const user = userEvent.setup()
+    pintar()
+    await user.click((await screen.findAllByRole('button', { name: propia.button }))[0])
+    const d = within(await screen.findByRole('alertdialog'))
+    expect(d.getAllByRole('listitem').map(li => li.textContent)).toEqual([propia.qrOn])
   })
 
   it('🔴 si falla, se queda como estaba y la lista se lee otra vez', async () => {

@@ -386,6 +386,7 @@
     "unlinked": {
       "badge": "Igual que tu negocio",
       "badgeSeveralRfc": "Falta elegir su RFC",
+      "notInUse": "(ya no se usa aquí)",
       "sameAsBusiness": "Sus ventas usan la configuración de tu negocio: la de tu RFC, igual que lo cobrado sin terminal.",
       "severalRfc": "Tu negocio tiene varios RFC y no sabemos con cuál facturar sus ventas, así que todavía no se pueden facturar.",
       "notInGlobal": "Si usas la factura global de Avoqado, no entran hasta que agregues el comercio y prendas «Incluir en global».",

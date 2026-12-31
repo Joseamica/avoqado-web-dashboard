@@ -15,14 +15,14 @@ import { useQuitarMerchantConfig } from '@/hooks/use-cfdi'
 import type { Emisor, MerchantConfig } from '@/services/cfdi.service'
 
 /** Lo que cambia al regresar el comercio, sólo lo que de verdad cambia: sin su configuración propia usa la del RFC del negocio. */
-function loQueCambia(config: MerchantConfig, emisor: Emisor): string[] {
+function loQueCambia(config: MerchantConfig, emisor: Emisor, esElUnico: boolean): string[] {
   const qrDelNegocio = !!emisor.autofacturaSinComercio
-  // Con el sello sin activar o vencido el ticket no lo ofrece, aunque el interruptor esté prendido.
-  const selloSirve = emisor.csdStatus === 'ACTIVE' && !(emisor.csdExpiresAt && new Date(emisor.csdExpiresAt) <= new Date())
+  // Sin ningún comercio agregado, el SERVIDOR no ofrece el QR con el sello sin activar o vencido, aunque el interruptor esté prendido.
+  const ofreceraQr = !esElUnico || (emisor.csdStatus === 'ACTIVE' && !(emisor.csdExpiresAt && new Date(emisor.csdExpiresAt) <= new Date()))
   const teniaQr = config.facturacionEnabled && config.autofacturaEnabled
   return [
     !config.facturacionEnabled && 'facturacion',
-    teniaQr !== qrDelNegocio && (qrDelNegocio ? selloSirve && 'qrOn' : 'qrOff'),
+    teniaQr !== qrDelNegocio && (qrDelNegocio ? ofreceraQr && 'qrOn' : 'qrOff'),
     config.facturacionEnabled && config.includeInGlobal && 'global',
     !config.includeInAccounting && 'accounting',
   ].filter((k): k is string => !!k)
@@ -35,16 +35,19 @@ export function RegresarComercioDialog({
   config,
   nombre,
   emisor,
+  esElUnico,
   onClose,
 }: {
   config: MerchantConfig
   nombre: string
   emisor?: Emisor
+  /** No hay otro comercio agregado: al regresarlo, el RFC se queda sin ninguno. */
+  esElUnico: boolean
   onClose: () => void
 }) {
   const { t } = useTranslation('cfdi')
   const quitar = useQuitarMerchantConfig()
-  const cambios = emisor ? loQueCambia(config, emisor) : []
+  const cambios = emisor ? loQueCambia(config, emisor, esElUnico) : []
 
   return (
     <AlertDialog open onOpenChange={abierto => !abierto && !quitar.isPending && onClose()}>

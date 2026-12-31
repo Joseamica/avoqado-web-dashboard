@@ -292,6 +292,8 @@ export interface ComercioSinLigar {
   kind: 'merchantAccount' | 'ecommerceMerchant'
   id: string
   nombre: string
+  /** `false`: ya no se cobra con él aquí; sale por sus ventas pasadas. Un servidor anterior no lo manda (sólo enviaba los que sí). */
+  enUso?: boolean
 }
 
 export interface FiscalConfig {

@@ -28,6 +28,7 @@ export function ComerciosSinLigar({ comercios, variosRfc }: { comercios: Comerci
           {comercios.map(c => (
             <li key={`${c.kind}:${c.id}`} className="font-medium break-words">
               {c.nombre}
+              {c.enUso === false && <span className="font-normal text-muted-foreground"> {t('merchants.unlinked.notInUse')}</span>}
             </li>
           ))}
         </ul>
