@@ -388,9 +388,12 @@
       "badgeOff": "No factura",
       "withQr": "Sus ventas se facturan como las demás: tú desde el panel, o tu cliente con el QR del ticket. No tienes que hacer nada.",
       "withoutQr": "Sus ventas las facturas tú desde el panel. Tu cliente no puede con el QR del ticket, porque tu negocio no lo tiene prendido en todas sus ventas.",
-      "severalRfc": "Tu negocio tiene varios RFC y no sabemos con cuál facturar sus ventas, así que todavía no se pueden facturar. Agrega el comercio abajo y elige su RFC.",
-      "off": "Tu negocio tiene la facturación apagada en todos sus comercios, así que estas ventas tampoco se facturan. Para facturarlas, agrega el comercio abajo.",
-      "notInGlobal": "No entran a tu factura global. Para incluirlas, agrega el comercio abajo y prende «Incluir en global»."
+      "severalRfc": "Tu negocio tiene varios RFC y no sabemos con cuál facturar sus ventas, así que todavía no se pueden facturar.",
+      "off": "Tu negocio tiene la facturación apagada en todos sus comercios, así que estas ventas tampoco se facturan.",
+      "noCsd": "El sello digital (CSD) de tu RFC no está activo o ya venció, así que estas ventas todavía no se pueden facturar. Revísalo arriba, en «Emisores».",
+      "notInGlobal": "No entran a tu factura global hasta que agregues el comercio y prendas «Incluir en global».",
+      "addBelow": "Para facturarlas, agrega el comercio abajo y elige su RFC.",
+      "bySupport": "Para cambiar algo de {{nombres}}, escríbenos a soporte."
     }
   },
   "globalInvoice": {

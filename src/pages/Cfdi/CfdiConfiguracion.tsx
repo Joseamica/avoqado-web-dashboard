@@ -340,7 +340,7 @@ function AddMerchantConfig({
   // Guard `?? []` because a 2xx with a `null` body slips past the `= []` query
   // default (which only applies when `data === undefined`) and would crash `.filter`.
   const unconfigured = useMemo<UnconfiguredMerchant[]>(() => {
-    if (sinLigar) return sinLigar.map(c => ({ kind: c.kind, id: c.id, label: c.nombre }))
+    if (sinLigar) return sinLigar.filter(c => c.seAgrega).map(c => ({ kind: c.kind, id: c.id, label: c.nombre }))
     const configuredAccountIds = new Set(merchantConfigs.map(c => c.merchantAccountId).filter(Boolean) as string[])
     const configuredEcommerceIds = new Set(merchantConfigs.map(c => c.ecommerceMerchantId).filter(Boolean) as string[])
 
@@ -377,6 +377,7 @@ function AddMerchantConfig({
 
   // Nothing left to configure → subtle empty state (no add control).
   if (unconfigured.length === 0) {
+    if (sinLigar?.length) return null // los que quedan no se agregan aquí: la tarjeta de arriba lo dice
     return (
       <div className="rounded-xl border border-dashed border-input bg-card p-4 text-center text-sm text-muted-foreground">
         {t('merchants.add.allConfigured')}

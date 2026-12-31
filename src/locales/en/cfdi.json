@@ -388,9 +388,12 @@
       "badgeOff": "Not invoicing",
       "withQr": "These sales are invoiced like the rest: by you from the dashboard, or by your customer with the receipt QR. You don't have to do anything.",
       "withoutQr": "You invoice these sales from the dashboard. Your customer can't use the receipt QR, because your business doesn't have it on for all its sales.",
-      "severalRfc": "Your business has several RFCs and we don't know which one to invoice these sales with, so they can't be invoiced yet. Add the merchant below and choose its RFC.",
-      "off": "Your business has invoicing turned off for all its merchants, so these sales aren't invoiced either. To invoice them, add the merchant below.",
-      "notInGlobal": "These sales don't go into your global invoice. To include them, add the merchant below and turn on \"Include in global\"."
+      "severalRfc": "Your business has several RFCs and we don't know which one to invoice these sales with, so they can't be invoiced yet.",
+      "off": "Your business has invoicing turned off for all its merchants, so these sales aren't invoiced either.",
+      "noCsd": "Your RFC's digital seal (CSD) isn't active or has expired, so these sales can't be invoiced yet. Check it above, in \"Issuers\".",
+      "notInGlobal": "These sales don't go into your global invoice until you add the merchant and turn on \"Include in global\".",
+      "addBelow": "To invoice them, add the merchant below and choose its RFC.",
+      "bySupport": "To change anything about {{nombres}}, contact support."
     }
   },
   "globalInvoice": {

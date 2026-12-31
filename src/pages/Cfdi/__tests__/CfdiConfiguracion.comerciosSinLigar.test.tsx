@@ -12,9 +12,9 @@ import es from '@/locales/es/cfdi.json'
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string) => {
-      const raw = key.split('.').reduce<any>((o, k) => o?.[k], es as any)
-      return typeof raw === 'string' ? raw : key
+    t: (key: string, o?: Record<string, string>) => {
+      const raw = key.split('.').reduce<any>((v, k) => v?.[k], es as any)
+      return typeof raw === 'string' ? raw.replace(/{{(\w+)}}/g, (_, k) => o?.[k] ?? '') : key
     },
     i18n: { language: 'es' },
   }),
@@ -44,7 +44,7 @@ Element.prototype.scrollIntoView ??= () => {}
 
 const u = es.merchants.unlinked
 const rfc = { id: 'e1', legalName: 'Estética Luna', rfc: 'ABC123456T1A', csdStatus: 'ACTIVE', globalPeriodicity: 'MENSUAL' }
-const nueva = { kind: 'merchantAccount', id: 'ma-nueva', nombre: 'PAX barra' }
+const nueva = { kind: 'merchantAccount', id: 'ma-nueva', nombre: 'PAX barra', seAgrega: true }
 const ligado = (o = {}) => ({
   id: 'mc1',
   merchantAccountId: 'ma1',
@@ -57,7 +57,8 @@ const ligado = (o = {}) => ({
   merchantAccount: { id: 'ma1', alias: 'Caja', displayName: 'Caja' },
   ...o,
 })
-const web = { kind: 'ecommerceMerchant', id: 'web', nombre: 'Tienda Web' }
+const web = { kind: 'ecommerceMerchant', id: 'web', nombre: 'Tienda Web', seAgrega: true }
+const ajena = { kind: 'merchantAccount', id: 'ma-ajena', nombre: 'Terminal prestada', seAgrega: false }
 const conf = (sinLigar: object | undefined, o = {}) => ({
   emisores: [rfc],
   merchantConfigs: [],
@@ -88,6 +89,7 @@ describe('Comercios que nadie ha agregado', () => {
     ['con el QR del negocio apagado', { autofactura: false }, u.withoutQr, u.badge],
     ['varios RFC', { motivo: 'VARIOS_RFC' }, u.severalRfc, u.badgeSeveralRfc],
     ['la facturación apagada en todos', { motivo: 'FACTURACION_APAGADA' }, u.off, u.badgeOff],
+    ['🔴 el sello del RFC vencido', { motivo: 'SIN_CSD' }, u.noCsd, u.badgeOff],
   ])('%s ⇒ sale en la lista y dice qué pasa con sus ventas', async (_n, sinLigar, texto, etiqueta) => {
     m.config.mockResolvedValue(conf(sinLigar))
     pintar()
@@ -135,6 +137,25 @@ it('🔴 «Agregar comercio» ofrece los mismos que la tarjeta: sin esperar otra
   ])
 })
 
+it('🔴 el que no se puede agregar aquí no se ofrece: la tarjeta manda a soporte y no pide «agrégalo abajo»', async () => {
+  m.config.mockResolvedValue(conf({ motivo: 'VARIOS_RFC', comercios: [ajena] }))
+  pintar()
+  const r = within(await tarjeta())
+  expect(r.getByText(u.bySupport.replace('{{nombres}}', 'Terminal prestada'))).toBeInTheDocument()
+  expect(r.queryByText(u.addBelow)).not.toBeInTheDocument()
+  expect(screen.queryByText(es.merchants.add.title)).not.toBeInTheDocument()
+  expect(screen.queryByText(es.merchants.add.allConfigured)).not.toBeInTheDocument()
+})
+
+it('con uno que sí y otro que no: ofrece sólo el que sí', async () => {
+  m.config.mockResolvedValue(conf({ motivo: 'VARIOS_RFC', comercios: [nueva, ajena] }))
+  const user = userEvent.setup()
+  pintar()
+  expect(within(await tarjeta()).getByText(u.addBelow)).toBeInTheDocument()
+  await user.click(screen.getAllByRole('combobox')[0])
+  expect((await screen.findAllByRole('option')).map(o => o.textContent)).toEqual([`PAX barra${es.merchants.add.tagInPerson}`])
+})
+
 describe('«Agregar comercio» no cambia lo que sus ventas ya hacían', () => {
   async function agregar() {
     const user = userEvent.setup()
@@ -155,6 +176,14 @@ describe('«Agregar comercio» no cambia lo que sus ventas ya hacían', () => {
     const enviado = await agregar()
     expect(enviado).toMatchObject({ merchantAccountId: 'ma-nueva', fiscalEmisorId: 'e1', facturacionEnabled: true, includeInGlobal: false })
     expect(enviado).not.toHaveProperty('autofacturaEnabled')
+  })
+
+  it('🔴 otra persona ya lo agregó con otra configuración ⇒ se lee otra vez la lista, no se queda la vieja', async () => {
+    m.config.mockResolvedValue(conf({ autofactura: true }))
+    m.guardar.mockRejectedValue({ response: { status: 409, data: { error: 'Alguien ya agregó este comercio' } } })
+    const antes = m.config.mock.calls.length
+    await agregar()
+    await waitFor(() => expect(m.config.mock.calls.length).toBeGreaterThan(antes + 1))
   })
 
   it('SERVIDOR anterior (la exige) ⇒ apagada, como antes', async () => {
