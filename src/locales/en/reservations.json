@@ -441,7 +441,7 @@
     "datesReversed": "“Until” can't be before the first day.",
     "closedDay": "Closed",
     "otherHours": "Different hours",
-    "staffNote": "Staff with their own work schedule only show up on those days if they work them. Add “Special hours” for them in Settings › Appointments.",
+    "staffNote": "Staff with their own work schedule only show up on those days if they work them. Add “Special hours” for them in Settings › General, Appointments tab.",
     "saveDay": "Save",
     "savedDays": "Days with their own hours",
     "noSavedDays": "None yet.",

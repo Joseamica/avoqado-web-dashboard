@@ -442,7 +442,7 @@
     "datesReversed": "«Hasta» no puede ser antes del primer día.",
     "closedDay": "Cerrado",
     "otherHours": "Otro horario",
-    "staffNote": "Quien tiene su propio horario de trabajo sólo sale esos días si le toca trabajar. Agrégale un «Horario especial» en Configuración › Citas.",
+    "staffNote": "Quien tiene su propio horario de trabajo sólo sale esos días si le toca trabajar. Agrégale un «Horario especial» en Ajustes › General, pestaña Citas.",
     "saveDay": "Guardar",
     "savedDays": "Días con su propio horario",
     "noSavedDays": "Todavía no hay ninguno.",
