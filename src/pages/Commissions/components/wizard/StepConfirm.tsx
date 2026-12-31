@@ -52,7 +52,10 @@ export default function StepConfirm({
 	const isFixed = data.calcType === 'FIXED'
 	// En un fijo no hay niveles (son porcentajes): aunque se hayan prendido antes de elegir «Monto fijo», no se guardan ni se presentan.
 	const conNiveles = ofreceNiveles(data.calcType) && data.tiersEnabled
-	let exampleCommission = isFixed ? data.fixedAmount : exampleSale * data.defaultRate
+	// Con niveles, la tasa con la que empieza la persona: la del nivel que arranca en $0; si ninguno arranca ahí, la base.
+	const desdeCero = conNiveles ? data.tiers.find(tier => tier.minThresholdType !== 'STAFF_GOAL' && !tier.minThreshold) : undefined
+	const exampleRate = desdeCero?.rate ?? data.defaultRate
+	let exampleCommission = isFixed ? data.fixedAmount : exampleSale * exampleRate
 	if (data.limitsEnabled && !isFixed) {
 		if (data.minAmount !== null && exampleCommission < data.minAmount) {
 			exampleCommission = data.minAmount
@@ -313,7 +316,7 @@ export default function StepConfirm({
 						<span>
 							{isFixed
 								? t('wizard.step3.commissionFixed')
-								: t('wizard.step3.commissionAmount', { rate: enPorcentaje(data.defaultRate) })
+								: t('wizard.step3.commissionAmount', { rate: enPorcentaje(exampleRate) })
 							}
 						</span>
 						<span className="font-medium">{formatCurrency(exampleCommission)}</span>

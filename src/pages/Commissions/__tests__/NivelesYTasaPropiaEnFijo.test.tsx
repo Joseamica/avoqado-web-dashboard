@@ -30,10 +30,11 @@ const m = vi.hoisted(() => ({
   crearAlta: vi.fn(async (_venueId: string, _input: unknown) => ({ id: 'c-panel' })),
   crearNiveles: vi.fn(async (_venueId: string, _configId: string, _niveles: unknown) => []),
   guardarExcepcion: vi.fn(async (_input: unknown) => ({})),
+  toast: vi.fn(),
   estadoDelPanel: null as null | CommissionSetupState,
 }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k, i18n: { language: 'es' } }) }))
-vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: m.toast }) }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', fullBasePath: '/venues/x' }) }))
 vi.mock('@/hooks/use-role-config', () => {
   const activeRoles = [{ role: 'WAITER' }, { role: 'CASHIER' }, { role: 'MANAGER' }]
@@ -158,6 +159,33 @@ describe('Niveles y tasa propia en un esquema de monto fijo (final-fijo-niveles)
       expect(m.crear.mock.calls[0][0]).toMatchObject({ calcType: 'FIXED', defaultRate: 10, useGoalAsTier: false, goalBonusRate: null })
     })
 
+    it('🔴 «Meta como escalón» y «Comisión por niveles» no quedan prendidas a la vez, y se dice cuál se apagó (hz:99f43982:D1)', async () => {
+      const ref = montar()
+      abrirAvanzado()
+      const [meta, niveles] = ['wizard.step2.goalTier', 'wizard.advanced.tiers.title'].map(x => within(bloque(x)).getByRole('switch'))
+      fireEvent.click(meta)
+      expect(m.toast).not.toHaveBeenCalled()
+      fireEvent.click(niveles)
+      expect(m.toast).toHaveBeenLastCalledWith({
+        title: 'wizard.advanced.mutualExclusive.tiersEnabled',
+        description: 'wizard.advanced.mutualExclusive.goalTierDisabled',
+      })
+      expect([meta, niveles].map(x => x.getAttribute('aria-checked'))).toEqual(['false', 'true'])
+      fireEvent.click(meta)
+      expect(m.toast).toHaveBeenLastCalledWith({
+        title: 'wizard.advanced.mutualExclusive.goalTierEnabled',
+        description: 'wizard.advanced.mutualExclusive.tiersDisabled',
+      })
+      expect([meta, niveles].map(x => x.getAttribute('aria-checked'))).toEqual(['true', 'false'])
+      fireEvent.click(niveles)
+      await act(async () => {
+        await ref.current!.submit()
+      })
+      const cuerpo = m.crear.mock.calls[0][0] as { tiers: unknown[] }
+      expect(cuerpo).toMatchObject({ calcType: 'TIERED', useGoalAsTier: false, goalBonusRate: null })
+      expect(cuerpo.tiers).toHaveLength(3)
+    })
+
     it('🔴 con porcentaje, los niveles viajan DENTRO del esquema TIERED, en una sola llamada (ft-graves, D-NIVELES)', async () => {
       const ref = montar()
       abrirAvanzado()
@@ -224,6 +252,45 @@ describe('Niveles y tasa propia en un esquema de monto fijo (final-fijo-niveles)
     it('🔴 un porcentaje con meta como nivel que pasa a «Monto fijo» se guarda FIXED y sin meta como nivel', async () => {
       const data = await guardar({ ...base, calcType: 'TIERED', useGoalAsTier: true, goalBonusRate: 0.06 }, true)
       expect(data).toMatchObject({ calcType: 'FIXED', defaultRate: 10, useGoalAsTier: false, goalBonusRate: null })
+    })
+
+    it('🔴 prender «Meta como escalón» dice que apaga los niveles; al arrepentirse, el esquema los conserva (hz:99f43982:D1)', async () => {
+      const config = { ...base, name: 'Esquema', calcType: 'TIERED', tiers: NIVELES } as unknown as CommissionConfig
+      render(<EditConfigDialog open onOpenChange={() => {}} config={config} />, { wrapper: envolver })
+      const meta = within(bloque('wizard.step2.goalTier')).getByRole('switch')
+      fireEvent.click(meta)
+      expect(m.toast).toHaveBeenLastCalledWith({
+        title: 'wizard.advanced.mutualExclusive.goalTierEnabled',
+        description: 'wizard.advanced.mutualExclusive.tiersDisabled',
+      })
+      fireEvent.click(meta)
+      fireEvent.change(screen.getByLabelText('config.name'), { target: { value: 'Niveles' } })
+      fireEvent.click(screen.getByRole('button', { name: 'actions.save' }))
+      await waitFor(() => expect(m.editar).toHaveBeenCalled())
+      expect((m.editar.mock.calls[0][0] as { data: Record<string, unknown> }).data).toEqual({ name: 'Niveles' })
+    })
+
+    /** Prende y/o apaga «Meta como escalón», cambia el nombre y guarda; devuelve lo que viajó. */
+    const guardarTrasLaMeta = async (toques: number) => {
+      for (let i = 0; i < toques; i++) fireEvent.click(within(bloque('wizard.step2.goalTier')).getByRole('switch'))
+      fireEvent.change(screen.getByLabelText('config.name'), { target: { value: 'Otro' } })
+      fireEvent.click(screen.getByRole('button', { name: 'actions.save' }))
+      await waitFor(() => expect(m.editar).toHaveBeenCalled())
+      return (m.editar.mock.calls[0][0] as { data: Record<string, unknown> }).data
+    }
+
+    it('🔴 si cambió los niveles por tasas por rol, prender y apagar la meta no se los regresa (Codex r1-7)', async () => {
+      const config = { ...base, calcType: 'TIERED', tiers: NIVELES } as unknown as CommissionConfig
+      render(<EditConfigDialog open onOpenChange={() => {}} config={config} />, { wrapper: envolver })
+      fireEvent.click(within(bloque('wizard.advanced.roleRates.title')).getByRole('switch'))
+      const data = await guardarTrasLaMeta(2)
+      expect(data).toMatchObject({ calcType: 'PERCENTAGE', roleRates: { WAITER: 0.03, CASHIER: 0.025, MANAGER: 0.015 } })
+    })
+
+    it('🔴 quitar una meta que ya estaba guardada regresa los niveles que la regla conserva (Codex r1-9)', async () => {
+      const config = { ...base, calcType: 'TIERED', useGoalAsTier: true, goalBonusRate: 0.06, tiers: NIVELES } as unknown as CommissionConfig
+      render(<EditConfigDialog open onOpenChange={() => {}} config={config} />, { wrapper: envolver })
+      expect(await guardarTrasLaMeta(1)).toEqual({ name: 'Otro', useGoalAsTier: false, goalBonusRate: null })
     })
 
     it('control: un esquema por niveles que se queda en porcentaje sigue TIERED (no se manda ningún cambio de tipo)', async () => {
@@ -343,6 +410,15 @@ describe('Niveles y tasa propia en un esquema de monto fijo (final-fijo-niveles)
       expect(screen.getByText(/wizard\.step3\.perSaleFixed/)).toBeInTheDocument()
       rerender(<StepConfirm data={DATOS} {...props} />)
       expect(screen.getByText('wizard.step3.tiers')).toBeInTheDocument()
+    })
+
+    it('🔴 el ejemplo del resumen usa la tasa con la que empieza la persona: la del nivel desde $0; si no hay, la base', () => {
+      const props = { updateData: () => {}, onPrevious: () => {}, onSubmit: () => {}, isSubmitting: false, hideNavigation: true }
+      const comision = () => screen.getByText('wizard.step3.commissionAmount').nextElementSibling?.textContent
+      const { rerender } = render(<StepConfirm data={DATOS} {...props} />)
+      expect(comision()).toMatch(/^\$20/) // $1,000 al 2 % de Bronce, no al 3 % de la base
+      rerender(<StepConfirm data={{ ...DATOS, tiers: [{ ...DATOS.tiers[0], minThreshold: 500 }] }} {...props} />)
+      expect(comision()).toMatch(/^\$30/)
     })
 
     it('🔴 la tarjeta «Comisión por Niveles» del panel se ve apagada en un fijo, explica por qué y no abre', () => {

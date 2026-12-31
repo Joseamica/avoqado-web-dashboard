@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { GlassCard } from '@/components/ui/glass-card'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
-import { conSigno, redondeoDe } from '@/lib/redondeoDeEfectivo'
+import { comisionConSigno, conSigno, redondeoDe } from '@/lib/redondeoDeEfectivo'
 
 export interface CardTypeBreakdownItem {
   cardType: string
@@ -167,7 +167,7 @@ export function CardTypeBreakdownStrip({
                   </td>
                 )}
                 <td className="hidden py-2 px-2 text-right tabular-nums text-muted-foreground md:table-cell">
-                  {isCash ? '—' : `-${formatCurrency(card.fees)}`}
+                  {comisionConSigno(card.fees)}
                 </td>
                 <td className="py-2 px-2 text-right font-medium tabular-nums">{formatCurrency(card.netAmount)}</td>
                 <td className="hidden py-2 px-2 text-right tabular-nums text-muted-foreground sm:table-cell">{pct.toFixed(1)}%</td>
@@ -194,7 +194,7 @@ export function CardTypeBreakdownStrip({
                 {totals.rounding !== 0 ? conSigno(totals.rounding) : '—'}
               </td>
             )}
-            <td className="hidden py-2 px-2 text-right tabular-nums md:table-cell">-{formatCurrency(totals.fees)}</td>
+            <td className="hidden py-2 px-2 text-right tabular-nums md:table-cell">{comisionConSigno(totals.fees)}</td>
             <td className="py-2 px-2 text-right tabular-nums">{formatCurrency(total)}</td>
             <td className="hidden py-2 px-2 text-right tabular-nums sm:table-cell">100%</td>
             <td className="hidden py-2 px-2 text-right tabular-nums md:table-cell">{totals.txns}</td>

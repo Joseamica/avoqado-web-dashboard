@@ -12,6 +12,7 @@ const { createCalls, responde } = vi.hoisted(() => ({
   responde: { con: (): Promise<unknown> => Promise.resolve({ id: 'mod-new' }) },
 }))
 
+vi.mock('@/hooks/use-ver-costos', () => ({ useVerCostos: () => true }))
 vi.mock('@/services/menu.service', () => ({
   createModifier: (...args: unknown[]) => {
     createCalls.push(args)

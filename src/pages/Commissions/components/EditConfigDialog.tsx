@@ -498,8 +498,16 @@ export default function EditConfigDialog({ open, onOpenChange, config }: EditCon
                 checked={data.useGoalAsTier}
                 disabled={isRateLocked}
                 onCheckedChange={checked => {
-                  updateData({ useGoalAsTier: checked })
-                  if (checked) updateData({ tiersEnabled: false })
+                  if (checked && data.tiersEnabled) {
+                    toast({
+                      title: t('wizard.advanced.mutualExclusive.goalTierEnabled'),
+                      description: t('wizard.advanced.mutualExclusive.tiersDisabled'),
+                    })
+                  }
+                  // Al apagarla regresan los niveles que la regla conserva (aquí no hay otro botón para prenderlos y se guardaba sin
+                  // ellos), salvo que ya eligió tasas por rol.
+                  const conservaNiveles = config.calcType === 'TIERED' && !!config.tiers?.length
+                  updateData({ useGoalAsTier: checked, tiersEnabled: !checked && conservaNiveles && !data.roleRatesEnabled })
                 }}
               />
             </div>

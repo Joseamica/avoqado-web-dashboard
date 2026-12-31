@@ -102,6 +102,19 @@ describe('el que inició y nunca marcó su regreso (hz:47a60776:D7)', () => {
     expect(screen.getByText('break.label: 14:00, break.noReturn')).toBeInTheDocument()
   })
 
+  // El que no cayó en ningún turno se enseña en el más cercano a su hora, que puede ser el de otro día.
+  it.each([
+    ['de ayer: dice de qué día es', { clockInTime: iso('14:00') }, iso('10:00', '2026-12-14'), '14/12, 10:00'],
+    ['de hoy, antes de su entrada: basta la hora', { clockInTime: iso('14:00') }, iso('10:00'), '10:00'],
+    ['de la madrugada de su turno de noche: basta la hora', { clockInTime: iso('22:00', '2026-12-14') }, iso('02:00'), '02:00'],
+  ])('%s', (_caso, turno, hora, dicho) => {
+    montar(
+      checada({ ...turno, clockOutTime: null, breaks: [descanso('14:00', null, { startTime: hora, endTime: hora, sinRegreso: true })] }),
+      false,
+    )
+    expect(screen.getByText(`break.label: ${dicho}, break.noReturn`)).toBeInTheDocument()
+  })
+
   it('🔴 «Corregir» abre con su inicio y sin fin: el gerente sólo pone a qué hora regresó', async () => {
     montar(sinRegreso())
     fireEvent.click(screen.getByText('break.fix'))
@@ -118,6 +131,26 @@ describe('el que inició y nunca marcó su regreso (hz:47a60776:D7)', () => {
         despues: { startTime: iso('14:00'), endTime: iso('14:30') },
         motivo: 'break.reasons.forgot',
       }),
+    )
+  })
+
+  // Buscaba el día alrededor del descanso y no del turno: «Guardar» se quedaba apagado con horas que sí cabían (hz:47a60776:D7).
+  it.each(['12:05', '12:00'])('el que es de dos días antes que su turno se corrige con las horas de ese turno (%s)', async inicio => {
+    const hora = iso('12:00', '2026-12-13')
+    montar(checada({ totalHours: 9, breaks: [descanso('14:00', null, { startTime: hora, endTime: hora, sinRegreso: true })] }))
+    fireEvent.click(screen.getByText('break.fix'))
+    expect(screen.getByText(/15\/12 · 13\/12, 12:00, break\.noReturn/, { selector: 'span.block' })).toBeInTheDocument()
+    escribe('break.start', inicio)
+    escribe('break.end', '12:35')
+    elige('forgot')
+    fireEvent.click(guardar())
+    await waitFor(() =>
+      expect(corregir).toHaveBeenCalledWith(
+        'v1',
+        'te1',
+        'b1',
+        expect.objectContaining({ despues: { startTime: iso(inicio), endTime: iso('12:35') } }),
+      ),
     )
   })
 })
@@ -150,6 +183,25 @@ describe('agregar el que nadie marcó', () => {
     await waitFor(() => expect(invalidar).toHaveBeenCalledWith({ queryKey: ['attendance'] }))
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(corregir).not.toHaveBeenCalled()
+  })
+
+  // Prometía 6 h 55 min y guardaba 6 h 56 min; y en un turno viejo de semanas, más horas de las que caben (Codex, código r16 #3 y #5).
+  it.each<[string, Partial<TimeEntry>, number, number]>([
+    [
+      'lo que dos ya comparten cuenta una vez',
+      {
+        clockOutTime: iso('17:00'),
+        breaks: [descanso('12:00:31', '12:20:14', { id: 'a' }), descanso('12:20:10', '12:35', { id: 'b' })],
+      },
+      6,
+      56,
+    ],
+    ['nunca más de lo que cabe', { clockInTime: iso('09:00', '2026-11-03') }, 999, 59],
+  ])('promete las horas que guarda el servidor: %s', (_, mas, hours, minutes) => {
+    montar(sinDescansos(mas))
+    fireEvent.click(screen.getByText('break.add'))
+    llenar('14:00', '14:30')
+    expect(screen.getByText(/break\.worked/)).toHaveTextContent(`"value":"hoursMinutes {\\"hours\\":${hours},\\"minutes\\":${minutes}}"`)
   })
 
   it('🔴 sin respuesta: conserva lo escrito y repetir manda la MISMA llave; otra ventana, otra', async () => {

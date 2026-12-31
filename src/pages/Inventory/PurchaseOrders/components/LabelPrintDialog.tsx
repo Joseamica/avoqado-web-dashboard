@@ -241,18 +241,18 @@ export function LabelPrintDialog({ open, onOpenChange, purchaseOrder, venueId }:
                       { key: 'price', label: t('labels.details.price') },
                       { key: 'unitAbbr', label: t('labels.details.unitAbbr') },
                     ].map(({ key, label }) => (
-                      <div
+                      // `label`: picar el cuadrito también cuenta, no sólo su texto.
+                      <label
                         key={key}
-                        onClick={() => setDetails({ ...details, [key]: !details[key as keyof typeof details] })}
                         className="flex items-center gap-3 p-2 rounded-md hover:bg-muted/50 cursor-pointer transition-colors"
                       >
                         <Checkbox
                           checked={details[key as keyof typeof details]}
-                          onClick={e => e.stopPropagation()}
+                          onCheckedChange={si => setDetails(antes => ({ ...antes, [key]: si === true }))}
                           className="cursor-pointer"
                         />
                         <span className="text-sm flex-1">{label}</span>
-                      </div>
+                      </label>
                     ))}
                   </div>
                 </div>

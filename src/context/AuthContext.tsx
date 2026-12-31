@@ -73,7 +73,7 @@ export function selectAuthenticatedUser(statusData: authService.AuthStatusRespon
   return statusData?.authenticated === true && statusData.user ? statusData.user : null
 }
 
-const AuthContext = createContext<AuthContextType | undefined>(undefined)
+export const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
 export function hasVenueAccessForSlug(
   user: User | null,

@@ -8,7 +8,7 @@
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import type { ReactElement, ReactNode } from 'react'
+import { cloneElement, type ReactElement, type ReactNode } from 'react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -33,6 +33,8 @@ const m = vi.hoisted(() => ({
     venue: { id: 'v1', name: 'Mi negocio', timezone: 'America/Mexico_City' },
   },
 }))
+const casilla = vi.hoisted(() => ({ ve: true }))
+vi.mock('@/hooks/use-ver-costos', () => ({ useVerCostos: () => casilla.ve }))
 vi.mock('@/api', () => ({ default: { get: m.get, put: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() } }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => m.venue }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => undefined }) }))
@@ -130,15 +132,18 @@ const PRODUCTO = {
 let client: QueryClient
 function montar(ui: ReactElement) {
   client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } } })
-  render(
+  casilla.ve = true
+  const arbol = () => (
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={['/venues/mi-negocio/pantalla']}>
         <Routes>
-          <Route path="/venues/:slug/pantalla" element={ui} />
+          <Route path="/venues/:slug/pantalla" element={cloneElement(ui)} />
         </Routes>
       </MemoryRouter>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   )
+  const { rerender } = render(arbol())
+  return () => rerender(arbol())
 }
 async function asentar() {
   await waitFor(() => expect(client.isFetching()).toBe(0))
@@ -201,6 +206,20 @@ describe('Lista de recetas', () => {
 
     expect(await screen.findByText(`${Currency(POR_PORCION)} / porción`)).toBeInTheDocument()
     expect(screen.getByText(Currency(TANDA))).toBeInTheDocument()
+  })
+
+  it('🔴 con «Precios» abierta le quitan «Ver costos»: regresa a «Recetas» (hz:e255fb63:D1, Codex panel r1 #3)', async () => {
+    const otraVez = montar(<Recipes />)
+    await asentar()
+    fireEvent.click(screen.getByText('tabs.pricing', { exact: false }))
+    await asentar()
+    const conPrecios = document.body.textContent
+    casilla.ve = false
+    otraVez()
+    await asentar()
+    expect(document.body.textContent).not.toBe(conPrecios)
+    expect(document.body.textContent).not.toMatch(/%|\$3\.85|\$92\.40/)
+    expect(screen.getByText('Pan dulce')).toBeInTheDocument()
   })
 })
 

@@ -9,6 +9,8 @@ export function csvDeLaOrden(
   order: Pick<PurchaseOrder, 'subtotal' | 'taxAmount' | 'total'>,
   items: PurchaseOrder['items'],
   encabezadoCerrada: string,
+  /** Sin «Ver costos» el archivo trae los mismos renglones, sin los importes (hz:e255fb63:D1). */
+  veCostos = true,
 ): string {
   const rows = items.map(item => [
     // Sin protección, exportar una orden con mercancía de reventa tiraba TypeError y no se generaba ningún archivo.
@@ -16,15 +18,11 @@ export function csvDeLaOrden(
     objetivoDelRenglon(item)?.sku || 'N/A',
     item.quantityOrdered,
     cerradoDelRenglon(item),
-    item.unitPrice,
-    item.total,
+    ...(veCostos ? [item.unitPrice, item.total] : []),
   ])
   return [
-    ['Item', 'SKU', 'Quantity', encabezadoCerrada, 'Unit Price', 'Total'].join(','),
+    ['Item', 'SKU', 'Quantity', encabezadoCerrada, ...(veCostos ? ['Unit Price', 'Total'] : [])].join(','),
     ...rows.map(row => row.join(',')),
-    '',
-    `Subtotal,,,,,${order.subtotal}`,
-    `Tax,,,,,${order.taxAmount}`,
-    `Total,,,,,${order.total}`,
+    ...(veCostos ? ['', `Subtotal,,,,,${order.subtotal}`, `Tax,,,,,${order.taxAmount}`, `Total,,,,,${order.total}`] : []),
   ].join('\n')
 }

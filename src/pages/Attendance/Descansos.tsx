@@ -1,6 +1,6 @@
 import { useMutation } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
-import { DateTime } from 'luxon'
+import { DateTime, Interval } from 'luxon'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -28,9 +28,16 @@ interface Props {
   puedeCorregir: boolean
 }
 
+/** El que no cayó en ningún turno sale en el más cercano a su hora, que puede ser de otro día. */
+const fueraDeSuTurno = (e: TimeEntry, { startTime }: TimeEntryBreak) =>
+  startTime < e.clockInTime || (!!e.clockOutTime && startTime > e.clockOutTime)
+/** Ahí la hora sola engaña: su día va antes. */
+const suDia = (e: TimeEntry, b: TimeEntryBreak, formatDate: (iso: string) => string) =>
+  fueraDeSuTurno(e, b) && formatDate(b.startTime) !== formatDate(e.clockInTime) ? `${formatDate(b.startTime)}, ` : ''
+
 export function Descansos({ entry, venueId, venueTimezone, staffName, puedeCorregir }: Props) {
   const { t } = useTranslation('attendance')
-  const { formatTime } = useVenueDateTime()
+  const { formatTime, formatDate } = useVenueDateTime()
   // El descanso como se veía al abrir: la lista se refresca sola debajo, y se corrige lo que se leyó.
   const [visto, setVisto] = useState<TimeEntryBreak | 'nuevo' | null>(null)
   // Quién lo corrigió, cuándo y por qué, con las horas de antes.
@@ -44,7 +51,8 @@ export function Descansos({ entry, venueId, venueTimezone, staffName, puedeCorre
       {descansos.map(b => (
         <p key={b.id} className="flex flex-wrap items-center gap-x-2">
           <span>
-            {t('break.label')}: {formatTime(b.startTime)}
+            {t('break.label')}: {suDia(entry, b, formatDate)}
+            {formatTime(b.startTime)}
             {b.sinRegreso ? `, ${t('break.noReturn')}` : ` → ${b.endTime ? formatTime(b.endTime) : t('break.unfinished')}`}
           </span>
           {puedeCorregir && (
@@ -127,11 +135,13 @@ function CorregirDescanso({
     const caben = horas.filter(d => d <= salida)
     return (caben.length ? caben : horas).reduce((x, y) => (a && Math.abs(+y - +a) < Math.abs(+x - +a) ? y : x))
   }
-  const cerca = antesDe ?? entrada
+  // El que es de otro día se corrige con las horas de este turno, también si se deja la que traía.
+  const suya = descanso && !fueraDeSuTurno(entry, descanso) ? antesDe : null
+  const cerca = suya ?? entrada
   const lejos = (d: DateTime) => (d < entrada.minus({ minutes: 1 }) || d > salida ? 1e12 : 0) + Math.abs(+d - +cerca)
   const inicios =
-    antesDe && inicio === hhmm(antesDe)
-      ? [antesDe]
+    suya && inicio === hhmm(suya)
+      ? [suya]
       : !inicio
         ? []
         : [-1, 0, 1].flatMap(n => enElDia(cerca.plus({ days: n }), inicio)).sort((a, b) => lejos(a) - lejos(b))
@@ -148,8 +158,6 @@ function CorregirDescanso({
   const otros = (entry.breaks ?? [])
     .filter(b => b.id !== descanso?.id)
     .map(b => [local(b.startTime), b.endTime ? local(b.endTime) : salida] as const)
-  const comparten = (x: DateTime, y: DateTime) =>
-    otros.reduce((total, o) => total + minutos(DateTime.max(o[0], x), DateTime.min(o[1], y)), 0)
   // Al agregar no hay una hora de antes que diga cuál de las dos veces fue: la que deja el más corto (de 1:30 a 2:00 son 30 minutos). Lo
   // que dura se lee antes de guardar. No se busca la que no se encima: repetir uno que ya entró lo agregaría en la otra vuelta.
   const dura = (x: DateTime) => +(finDe(x) ?? x) - +x
@@ -165,10 +173,13 @@ function CorregirDescanso({
 
   const texto = (min: number) => t('hoursMinutes', { hours: Math.floor(Math.round(min) / 60), minutes: Math.round(min) % 60 })
   const nuevos = quitando || !de || !a ? 0 : minutos(de, a)
-  // La misma cuenta que hace el servidor al guardar, con sus dos decimales: lo que aquí se promete es lo que queda.
-  // Lo que comparten por los segundos que no se ven cuenta una vez: el servidor los deja pegados, no encimados.
-  const deOtros = otros.reduce((total, [x, y]) => total + minutos(x, y), 0) - (quitando || !de || !a ? 0 : comparten(de, a))
-  const trabajadas = entry.clockOutTime ? Number(((minutos(entrada, salida) - deOtros - nuevos) / 60).toFixed(2)) * 60 : null
+  // La misma cuenta que hace el servidor al guardar (`cuentaDelTurno`), con sus dos decimales y su tope: lo que aquí se promete es lo que queda.
+  // Lo que dos descansos comparten, por los segundos que no se ven, cuenta una vez.
+  const turno = Interval.fromDateTimes(entrada, salida)
+  const tramos = [...otros, ...(quitando || !de || !a ? [] : [[de, a] as const])]
+  const descansados = Interval.merge(tramos.flatMap(([x, y]) => (y > x && Interval.fromDateTimes(x, y).intersection(turno)) || []))
+  const ms = descansados.reduce((total, i) => total + i.length(), 0)
+  const trabajadas = entry.clockOutTime ? Math.min(999.99, Number(((+salida - +entrada - ms) / 3_600_000).toFixed(2))) * 60 : null
 
   const esMia = entry.staffId === user?.id
   const porque = motivo === 'other' ? otro.trim() : motivo && t(`break.reasons.${motivo}`)
@@ -208,8 +219,9 @@ function CorregirDescanso({
   }
 
   const comoEstaba =
+    descanso &&
     antesDe &&
-    ` · ${hhmm(antesDe)}${descanso?.sinRegreso ? `, ${t('break.noReturn')}` : ` → ${antesA ? hhmm(antesA) : t('break.unfinished')}`}`
+    ` · ${suDia(entry, descanso, formatDate)}${hhmm(antesDe)}${descanso.sinRegreso ? `, ${t('break.noReturn')}` : ` → ${antesA ? hhmm(antesA) : t('break.unfinished')}`}`
   return (
     <Dialog open onOpenChange={v => !v && !guardar.isPending && alCerrar()}>
       <DialogContent>

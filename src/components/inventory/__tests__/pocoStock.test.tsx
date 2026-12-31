@@ -5,6 +5,7 @@ import type { Product } from '@/types'
 import { InventoryBadge } from '../InventoryBadge'
 import { InventoryDetailsModal } from '../InventoryDetailsModal'
 
+vi.mock('@/hooks/use-ver-costos', () => ({ useVerCostos: () => true }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k }) }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
 vi.mock('@/hooks/use-unit-translation', () => ({ useUnitTranslation: () => ({ getFullName: String, getShortLabel: String }) }))

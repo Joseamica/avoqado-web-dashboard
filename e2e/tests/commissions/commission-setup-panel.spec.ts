@@ -228,7 +228,7 @@ test.describe('Commission Setup Panel', () => {
     const dialog = await getCardDialog(page)
 
     // Fill name — Input has no explicit type="text", use placeholder
-    const nameInput = dialog.getByPlaceholder(/Waiter Commission/i)
+    const nameInput = dialog.getByPlaceholder(/Sales Commission/i)
     await expect(nameInput).toBeVisible()
     await nameInput.fill('Comisión Meseros Q2')
 
@@ -254,7 +254,7 @@ test.describe('Commission Setup Panel', () => {
     await nameCard.click()
 
     const dialog = await getCardDialog(page)
-    await dialog.getByPlaceholder(/Waiter Commission/i).fill('Comisión Test')
+    await dialog.getByPlaceholder(/Sales Commission/i).fill('Comisión Test')
     await dialog.getByRole('button', { name: /Save/i }).click()
     await expect(page.locator('[role="dialog"]')).toHaveCount(1, { timeout: 3_000 })
 
@@ -278,7 +278,7 @@ test.describe('Commission Setup Panel', () => {
     await nameCard.click()
 
     const dialog = await getCardDialog(page)
-    await dialog.getByPlaceholder(/Waiter Commission/i).fill('Should Reset')
+    await dialog.getByPlaceholder(/Sales Commission/i).fill('Should Reset')
     await dialog.getByRole('button', { name: /Save/i }).click()
     await expect(page.locator('[role="dialog"]')).toHaveCount(1, { timeout: 3_000 })
 
@@ -335,7 +335,7 @@ test.describe('Commission Setup Panel', () => {
     await nameCard.click()
 
     const dialog = await getCardDialog(page)
-    await dialog.getByPlaceholder(/Waiter Commission/i).fill('Comisión E2E Test')
+    await dialog.getByPlaceholder(/Sales Commission/i).fill('Comisión E2E Test')
     await dialog.getByRole('button', { name: /Save/i }).click()
     await expect(page.locator('[role="dialog"]')).toHaveCount(1, { timeout: 3_000 })
 

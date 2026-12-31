@@ -76,7 +76,7 @@
       "title": "Nombre y Vigencia",
       "pending": "Asigna un nombre",
       "label": "Nombre de la configuración",
-      "placeholder": "Ej: Comisión Meseros",
+      "placeholder": "Ej: Comisión de ventas",
       "validitySection": "Vigencia",
       "from": "Desde",
       "to": "Hasta",
@@ -597,14 +597,14 @@
     "step1": {
       "title": "¿Quién recibe esta comisión?",
       "subtitle": "Selecciona quién gana la comisión cuando se cierra una venta",
-      "optionServer": "Quien atendió la mesa",
-      "optionServerDesc": "El mesero o empleado que tomó la orden y atendió al cliente durante su visita.",
+      "optionServer": "Quien atendió",
+      "optionServerDesc": "El empleado que atendió al cliente durante su visita.",
       "optionServerRecommended": "Más común",
       "optionProcessor": "Quien cobró",
       "optionProcessorDesc": "El empleado que procesó el pago en la terminal. Útil si tienes un cajero dedicado.",
       "helpTitle": "¿Cuál es la diferencia?",
       "helpSame": "Si el mismo empleado atiende Y cobra → Da igual cuál elijas, ambos funcionan igual.",
-      "helpDifferent": "Si tienes cajero dedicado → \"Quien cobró\" le da la comisión al cajero, no al mesero."
+      "helpDifferent": "Si tienes cajero dedicado → \"Quien cobró\" le da la comisión al cajero, no a quien atendió."
     },
     "step2": {
       "title": "¿Cuánto es la comisión?",
@@ -655,7 +655,7 @@
     },
     "step3": {
       "title": "¡Casi listo! Nombra esta configuración",
-      "namePlaceholder": "Comisión Meseros",
+      "namePlaceholder": "Comisión de ventas",
       "nameHint": "Un nombre que te ayude a identificarla después",
       "summaryTitle": "Resumen de tu configuración",
       "recipient": "Receptor",
@@ -682,7 +682,7 @@
       "subtotal": "Subtotal venta:",
       "commissionAmount": "Comisión ({{rate}}%):",
       "commissionFixed": "Comisión fija:",
-      "resultText": "El mesero que atendió ganaría {{amount}} de comisión",
+      "resultText": "El empleado ganaría {{amount}} de comisión por esta venta",
       "aggregationPeriod": "Período de resumen",
       "aggregationPeriodHint": "Cada cuándo agrupar comisiones para nómina",
       "periodOptions": {
@@ -789,7 +789,9 @@
         "tiersEnabled": "Comisión por niveles activada",
         "roleRatesDisabled": "Se desactivó \"Tasas por rol\" porque no pueden estar activas ambas opciones a la vez.",
         "roleRatesEnabled": "Tasas por rol activada",
-        "tiersDisabled": "Se desactivó \"Comisión por niveles\" porque no pueden estar activas ambas opciones a la vez."
+        "tiersDisabled": "Se desactivó \"Comisión por niveles\" porque no pueden estar activas ambas opciones a la vez.",
+        "goalTierEnabled": "Meta como escalón activada",
+        "goalTierDisabled": "Se desactivó \"Meta como escalón\" porque no pueden estar activas ambas opciones a la vez."
       }
     },
     "buttons": {
@@ -817,18 +819,18 @@
   },
   "orgConfig": {
     "title": "Configuración de negocio",
-    "description": "Configuraciones por defecto que heredan todas las tiendas sin configuración propia",
+    "description": "Configuraciones por defecto que heredan todas las sucursales sin configuración propia. En las comisiones por niveles, cada sucursal cuenta sólo lo que se vende ahí.",
     "source": {
-      "venue": "Tienda",
+      "venue": "Sucursal",
       "organization": "Negocio"
     },
     "inherited": "Heredado del negocio",
     "custom": "Configuración personalizada",
     "customize": "Personalizar",
     "revertToOrg": "Usar la del negocio",
-    "revertConfirm": "¿Eliminar la configuración personalizada? La tienda heredará la configuración del negocio.",
+    "revertConfirm": "¿Eliminar la configuración personalizada? La sucursal heredará la configuración del negocio.",
     "empty": "Sin configuraciones del negocio",
-    "emptyDescription": "Las configuraciones del negocio se aplican como valores por defecto a todas las tiendas",
+    "emptyDescription": "Las configuraciones del negocio se aplican como valores por defecto a todas las sucursales",
     "createSuccess": "Configuración del negocio creada",
     "updateSuccess": "Configuración del negocio actualizada",
     "deleteSuccess": "Configuración del negocio eliminada",
@@ -836,7 +838,7 @@
   },
   "orgPayout": {
     "title": "Configuración de pagos del negocio",
-    "description": "Reglas de pago por defecto para todas las tiendas",
+    "description": "Reglas de pago por defecto para todas las sucursales",
     "aggregationPeriod": "Período de Agregación",
     "requireApproval": "Requiere Aprobación",
     "paymentMethods": "Métodos de Pago",
@@ -857,7 +859,7 @@
     "empty": "Sin configuración de pago",
     "emptyDescription": "Configura las reglas de pago por defecto para el negocio",
     "source": {
-      "venue": "Tienda",
+      "venue": "Sucursal",
       "organization": "Negocio"
     }
   }

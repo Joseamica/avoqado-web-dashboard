@@ -119,7 +119,12 @@
       "AVOQADO_ANDROID": "Avoqado Android",
       "PHONE": "Phone",
       "POS": "POS",
-      "PAYMENT_LINK": "Payment link"
+      "PAYMENT_LINK": "Payment link",
+      "DASHBOARD_MANUAL": "Recorded in the dashboard",
+      "UBER_EATS": "Uber Eats",
+      "RAPPI": "Rappi",
+      "DIDI_FOOD": "DiDi Food",
+      "DELIVERY_PLATFORM": "Other delivery app"
     },
     "items": {
       "perUnit": "ea",
@@ -167,6 +172,7 @@
       "ACCIDENTAL_CHARGE": "Accidental charge",
       "CANCELLED_ORDER": "Cancelled order",
       "FRAUDULENT_CHARGE": "Fraudulent charge",
+      "DELIVERY_ITEM_REMOVED": "Item removed by the delivery app",
       "OTHER": "Other"
     },
     "activity": {
