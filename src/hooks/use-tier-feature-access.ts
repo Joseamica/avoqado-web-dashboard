@@ -21,6 +21,8 @@ export interface TierFeatureAccess {
    * como hoy, con `requiredTier`); `null` = ningún plan la trae. Manda sobre `requiredTier` para el nombre del cartel.
    */
   requiredPlan?: PlanQueAbreLaFuncion | null
+  /** `hasAccess` lo contestó la marca blanca (sus funciones prendidas), no el plan. */
+  porMarcaBlanca?: boolean
 }
 
 /** Un peldaño de la escalera de planes del SERVIDOR (planes libres). */
@@ -65,6 +67,8 @@ export function useVenueTier(): {
   planDelNegocio: string | undefined
   isLoading: boolean
   isResolved: boolean
+  /** Ver `TierFeatureAccess.porMarcaBlanca`. */
+  porMarcaBlanca: boolean
 } {
   const { canFeature, role, isWhiteLabelEnabled } = useAccess()
   const { venueId, venue } = useCurrentVenue()
@@ -175,7 +179,18 @@ export function useVenueTier(): {
     [planTierInfo, escalera],
   )
 
-  return { venueTier, hasFeatureAccess, planDeLaFuncion, escalera, planDelNegocio: planTierInfo?.planId, isLoading, isResolved }
+  // El mismo orden de `hasFeatureAccess`: SUPERADMIN y demo van antes que la marca blanca.
+  const porMarcaBlanca = isWhiteLabelEnabled && !isSuperadmin && !isDemoVenue
+  return {
+    venueTier,
+    hasFeatureAccess,
+    planDeLaFuncion,
+    escalera,
+    planDelNegocio: planTierInfo?.planId,
+    isLoading,
+    isResolved,
+    porMarcaBlanca,
+  }
 }
 
 /**
@@ -240,7 +255,7 @@ export function useVenuePlanTier(
 
 /** Single-feature convenience wrapper around {@link useVenueTier}. */
 export function useTierFeatureAccess(feature: string, requiredTierOverride?: TierId): TierFeatureAccess {
-  const { hasFeatureAccess, planDeLaFuncion, isLoading, isResolved } = useVenueTier()
+  const { hasFeatureAccess, planDeLaFuncion, isLoading, isResolved, porMarcaBlanca } = useVenueTier()
   const planQueAbre = usePlanQueAbre()
   // Con un tier forzado por quien llama, el cartel es el de ese tier (como hoy).
   const requiredPlan = requiredTierOverride ? undefined : planDeLaFuncion(feature)
@@ -248,5 +263,5 @@ export function useTierFeatureAccess(feature: string, requiredTierOverride?: Tie
     () => (requiredPlan === null ? null : (requiredTierOverride ?? planQueAbre(feature))),
     [requiredPlan, requiredTierOverride, feature, planQueAbre],
   )
-  return { hasAccess: hasFeatureAccess(feature), requiredTier, requiredPlan, isLoading, isResolved }
+  return { hasAccess: hasFeatureAccess(feature), requiredTier, requiredPlan, isLoading, isResolved, porMarcaBlanca }
 }

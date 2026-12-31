@@ -46,9 +46,9 @@ export function SettlementTimelineTable({ data, formatCurrency, cardTypeLabel }:
   const todayKey = useMemo(() => dayKeyOf(new Date().toISOString()), [dayKeyOf])
 
   const dayLabelOf = useMemo(() => {
-    const fmt = new Intl.DateTimeFormat(i18n.language, { timeZone: venueTimezone, weekday: 'short', day: 'numeric', month: 'short' })
-    return (iso: string) => fmt.format(new Date(iso))
-  }, [i18n.language, venueTimezone])
+    const fmt = new Intl.DateTimeFormat(i18n.language, { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' })
+    return (dayKey: string) => fmt.format(new Date(dayKey))
+  }, [i18n.language])
 
   const filtered = useMemo(() => {
     if (cardTypeFilter === 'all') return data
@@ -65,7 +65,7 @@ export function SettlementTimelineTable({ data, formatCurrency, cardTypeLabel }:
   const dayGroups = useMemo<DayGroup[]>(() => {
     const map = new Map<string, DayGroup>()
     for (const e of filtered) {
-      const dayKey = dayKeyOf(e.date)
+      const dayKey = e.date.slice(0, 10) // ya es el día del negocio, como medianoche UTC: convertirlo a su zona lo atrasa un día
       let g = map.get(dayKey)
       if (!g) {
         g = { dayKey, entries: [], net: 0, txns: 0 }
@@ -78,7 +78,7 @@ export function SettlementTimelineTable({ data, formatCurrency, cardTypeLabel }:
     const groups = Array.from(map.values()).sort((a, b) => (a.dayKey < b.dayKey ? -1 : a.dayKey > b.dayKey ? 1 : 0))
     for (const g of groups) g.entries.sort((a, b) => b.netAmount - a.netAmount)
     return groups
-  }, [filtered, dayKeyOf])
+  }, [filtered])
 
   // Default window: last RECENT_WINDOW_DAYS days + today + future. Older days sit
   // behind one "show earlier" button so the relevant part is visible immediately.
@@ -102,7 +102,7 @@ export function SettlementTimelineTable({ data, formatCurrency, cardTypeLabel }:
       {/* Toolbar: card-type filter + summary */}
       <div className="flex flex-wrap items-center gap-3">
         <Select value={cardTypeFilter} onValueChange={setCardTypeFilter}>
-          <SelectTrigger className="h-9 w-[180px] text-sm">
+          <SelectTrigger className="h-9 w-[220px] text-sm">
             <SelectValue placeholder={t('timeline.filterAll')} />
           </SelectTrigger>
           <SelectContent>
@@ -157,16 +157,16 @@ export function SettlementTimelineTable({ data, formatCurrency, cardTypeLabel }:
               )}
             >
               <span className="flex items-center gap-2 text-sm font-semibold capitalize">
-                {dayLabelOf(g.entries[0].date)}
+                {dayLabelOf(g.dayKey)}
                 {isToday && (
                   <Badge variant="outline" className="h-4 border-amber-500/50 px-1.5 text-[10px] text-amber-600 dark:text-amber-400">
                     {t('timeline.today')}
                   </Badge>
                 )}
               </span>
-              <span className="shrink-0 text-sm tabular-nums">
+              <span className="shrink-0 text-right text-sm tabular-nums">
                 <span className="font-semibold">{formatCurrency(g.net)}</span>
-                <span className="ml-2 text-xs text-muted-foreground">{t('timeline.txns', { count: g.txns })}</span>
+                <span className="block text-xs text-muted-foreground md:ml-2 md:inline">{t('timeline.txns', { count: g.txns })}</span>
               </span>
             </header>
 

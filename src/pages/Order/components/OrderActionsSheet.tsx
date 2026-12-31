@@ -14,6 +14,7 @@ import { IssueCfdiDialog } from '@/pages/Cfdi/components/IssueCfdiDialog'
 import { correoValido } from '@/pages/GiftCards/giftCardText'
 import { CorreoDelTicket } from '@/pages/Payment/components/CorreoDelTicket'
 import { etiquetaDeMetodo } from '@/pages/Payment/etiquetaDeMetodo'
+import { fallo } from '@/pages/Payment/paymentSummary'
 import { clienteDeLaVenta } from '@/pages/Order/clienteDeLaVenta'
 import type { Order } from '@/types'
 import { Currency } from '@/utils/currency'
@@ -55,6 +56,7 @@ export function OrderActionsSheet({ order, open, onOpenChange, fullBasePath }: P
   const cliente = clienteDeLaVenta(order)
   const deCorreoOculto = cliente?.contactoOculto?.correo ? cliente : null
   const hasOne = payments.length === 1
+  const conTicket = payments.filter(p => !fallo(p)) // un cobro que falló no tiene ticket que mandar
   const reset = () => {
     setView('menu')
     setSelectedPaymentId(null)
@@ -92,8 +94,8 @@ export function OrderActionsSheet({ order, open, onOpenChange, fullBasePath }: P
     else setView('select-for-view')
   }
   const handleSendReceipt = () => {
-    if (hasOne) {
-      setSelectedPaymentId(payments[0].id)
+    if (conTicket.length === 1) {
+      setSelectedPaymentId(conTicket[0].id)
       setView('send-receipt')
     } else setView('select-for-receipt')
   }
@@ -133,7 +135,7 @@ export function OrderActionsSheet({ order, open, onOpenChange, fullBasePath }: P
                   variant="secondary"
                   className="w-full justify-center h-12 rounded-full"
                   onClick={handleSendReceipt}
-                  disabled={payments.length === 0}
+                  disabled={conTicket.length === 0}
                 >
                   {t('drawer.actions.sendReceipt')}
                 </Button>
@@ -158,7 +160,7 @@ export function OrderActionsSheet({ order, open, onOpenChange, fullBasePath }: P
 
         {(view === 'select-for-view' || view === 'select-for-receipt') && (
           <div className="space-y-2">
-            {payments.map(p => (
+            {(view === 'select-for-view' ? payments : conTicket).map(p => (
               <Button
                 key={p.id}
                 variant="outline"
@@ -172,7 +174,10 @@ export function OrderActionsSheet({ order, open, onOpenChange, fullBasePath }: P
                 }}
               >
                 <span>{nombreDeMarca(p.cardBrand, t) || etiquetaDeMetodo(p.method, tPayment, p.tenderSystemKind)}</span>
-                <span>{Currency(Number((p as any).amount) + Number((p as any).tipAmount))}</span>
+                <span>
+                  {Currency(Number((p as any).amount) + Number((p as any).tipAmount))}
+                  {fallo(p) && ` · ${t('detail.statuses.FAILED')}`}
+                </span>
               </Button>
             ))}
           </div>

@@ -56,10 +56,20 @@ describe('paymentCardsForTab', () => {
   it('"todos": el reembolso con monto negativo se resta solo de lo cobrado y de las ventas netas', () => {
     const c = paymentCardsForTab(groups, 'all')
     expect(c.count).toBe(12)
-    // 653.49 + 55.25 + 100 − 50 + 70 + 20 + 30 = 878.74
-    expect(c.totalCollected).toBeCloseTo(878.74, 2)
-    // 653.49 + 100 − 50 + 70 + 20 + 30 = 823.49
-    expect(c.netSales).toBeCloseTo(823.49, 2)
+    // 653.49 + 55.25 + 100 − 50 + 70 + 20 = 848.74 (el FAILED de 30 se cuenta, no suma)
+    expect(c.totalCollected).toBeCloseTo(848.74, 2)
+    // 653.49 + 100 − 50 + 70 + 20 = 793.49
+    expect(c.netSales).toBeCloseTo(793.49, 2)
+  })
+
+  it('🔴 hz:2949dded:D4: lo que falló se cuenta como transacción, pero no suma ni resta: ese dinero no se movió', () => {
+    const conFallidos: PaymentSummaryGroup[] = [
+      { status: 'COMPLETED', type: 'REGULAR', count: 1, amount: 100, tipAmount: 10 },
+      { status: 'FAILED', type: 'REGULAR', count: 1, amount: 500, tipAmount: 0 },
+      { status: 'FAILED', type: 'REFUND', count: 1, amount: -20, tipAmount: -2 },
+    ]
+    expect(paymentCardsForTab(conFallidos, 'all')).toEqual({ count: 3, totalCollected: 110, netSales: 100 })
+    expect(paymentCardsForTab(conFallidos, 'refunded')).toEqual({ count: 1, totalCollected: 0, netSales: 0 })
   })
 
   it('"completados": sólo COMPLETED sin reembolsos', () => {

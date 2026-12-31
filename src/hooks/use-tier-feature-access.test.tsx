@@ -66,6 +66,22 @@ describe('useTierFeatureAccess entitlement resolution', () => {
     expect(result.current.hasAccess).toBe(true)
     expect(result.current.isResolved).toBe(true)
   })
+  // hz:0a8a6dbd:D4: la marca blanca no conoce los códigos del plan. Quien pregunta debe saber que ese «no» no lo dijo el plan.
+  it.each([
+    ['OWNER', 'ACTIVE', true],
+    ['SUPERADMIN', 'ACTIVE', false],
+    ['OWNER', 'LIVE_DEMO', false],
+  ])('marca blanca: %s en un negocio %s → porMarcaBlanca = %s', (role, status, esperado) => {
+    mockUseAccess.mockReturnValue({ canFeature: vi.fn(() => false), role, isWhiteLabelEnabled: true })
+    mockUseCurrentVenue.mockReturnValue({ venueId: 'venue-1', venue: { id: 'venue-1', status } })
+    mockUseQuery.mockReturnValue({ data: undefined, isLoading: false, isSuccess: false })
+
+    const { result } = renderHook(() => useTierFeatureAccess('ADVANCED_REPORTS'))
+
+    expect(result.current.porMarcaBlanca).toBe(esperado)
+    expect(result.current.hasAccess).toBe(!esperado)
+  })
+
   it('🔴 R4-8: con grantedFeatureCodes, una concesión vieja en la caché de /features NO gana', () => {
     mockUseQuery.mockImplementation((options: { queryKey: string[] }) => {
       if (options.queryKey[2] === 'planTier') {

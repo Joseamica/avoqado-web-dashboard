@@ -1,5 +1,5 @@
 import { publicApi } from '@/api'
-import type { OperatingHours } from '@/types/reservation'
+import type { OperatingHours, SpecialDate } from '@/types/reservation'
 
 // ==========================================
 // Public Booking Service (Unauthenticated)
@@ -29,6 +29,7 @@ export interface PublicVenueInfo {
     requireEmail: boolean
   }
   operatingHours?: OperatingHours
+  specialDates?: SpecialDate[]
 }
 
 const parseNullableNumber = (value: unknown): number | null => {

@@ -119,6 +119,7 @@
     "empty": "No pudimos cargar esta información. Inténtalo de nuevo.",
     "partial": "No pudimos actualizar esta información: puede estar incompleta o desactualizada.",
     "forbidden": "No tienes permiso para ver esta información.",
+    "notInPlan": "Esto no viene en el plan del negocio.",
     "notFound": "Este registro ya no existe.",
     "legacyQr": "No pudimos leer todos los cobros del sistema anterior de QR. Este total puede estar incompleto: vuelve a intentar."
   },
@@ -397,7 +398,7 @@
     "searchPlaceholder": "Buscar sucursales...",
     "noResults": "No se encontraron sucursales.",
     "tier": {
-      "free": "Free",
+      "free": "Gratis",
       "basic": "Básico",
       "pro": "Pro",
       "premium": "Premium",

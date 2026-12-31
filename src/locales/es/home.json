@@ -317,7 +317,7 @@
           "steps": {
             "overview": {
               "title": "Reservaciones",
-              "description": "Calendario, lista de espera y widget de reservas en línea para tu sitio web. Gestiona el flujo de comensales."
+              "description": "Calendario, lista de espera y widget de reservas en línea para tu sitio web. Gestiona el flujo de clientes."
             }
           }
         },
@@ -325,7 +325,7 @@
           "steps": {
             "overview": {
               "title": "Equipo",
-              "description": "Invita meseros, cocineros o gerentes. Asigna roles, controla turnos y comisiones por persona."
+              "description": "Invita a tu equipo. Asigna roles, controla turnos y comisiones por persona."
             }
           }
         },
@@ -382,7 +382,7 @@
         },
         "team": {
           "title": "Invita a tu equipo",
-          "description": "Agrega meseros, cocineros o gerentes y asigna permisos por rol."
+          "description": "Agrega a las personas de tu equipo y asigna permisos por rol."
         },
         "tpv": {
           "title": "Registra tus terminales (TPV)",

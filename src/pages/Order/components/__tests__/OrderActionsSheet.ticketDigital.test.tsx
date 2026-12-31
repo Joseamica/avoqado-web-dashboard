@@ -3,7 +3,7 @@
  * hz:828283a6:D7 · «Ver la información de la transacción» igual: a los demás los llevaba a «Acceso denegado».
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import es from '@/locales/es/orders.json'
@@ -58,6 +58,27 @@ describe('OrderActionsSheet · Enviar ticket', () => {
         recipientEmail: 'cliente@example.test',
       }),
     )
+  })
+
+  it('🔴 un cobro que falló no tiene ticket: con otro bueno manda el bueno, y solo apaga el botón (hz:2949dded:D4)', async () => {
+    m.permisos = ['orders:read', 'payments:read']
+    const fallido = { id: 'p0', method: 'CASH', amount: 500, tipAmount: 0, status: 'FAILED' }
+    const { unmount } = abrir({ ...orden, payments: [fallido, ...orden.payments!] } as unknown as Order)
+    fireEvent.click(enviar()!)
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'cliente@example.test' } })
+    fireEvent.click(enviar()!)
+    await waitFor(() => expect(m.post).toHaveBeenCalledWith('/api/v1/dashboard/venues/v1/payments/p1/send-receipt', expect.anything()))
+    unmount()
+
+    abrir({ ...orden, payments: [fallido] } as unknown as Order)
+    expect(enviar()).toBeDisabled()
+    expect(verTransaccion()).toBeEnabled()
+    cleanup()
+
+    abrir({ ...orden, payments: [fallido, ...orden.payments!] } as unknown as Order)
+    fireEvent.click(verTransaccion()!)
+    expect(screen.getByRole('button', { name: /500/ })).toHaveTextContent(es.detail.statuses.FAILED)
+    expect(screen.getByRole('button', { name: /100/ })).not.toHaveTextContent(es.detail.statuses.FAILED)
   })
 })
 

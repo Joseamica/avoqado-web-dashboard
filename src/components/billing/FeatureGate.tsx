@@ -24,6 +24,8 @@ interface FeatureGateProps {
    * No lo lleva la página o la pestaña que la persona eligió abrir, ni el candado que sale al prender algo.
    */
   sinToque?: boolean
+  /** La pantalla ya sabe por el SERVIDOR si está cerrada (`useReportesAvanzados`): manda sobre lo que el panel sabe del plan. */
+  cerrado?: boolean
   children: React.ReactNode
 }
 
@@ -53,7 +55,9 @@ const ACCENT: Record<string, string> = {
 function BorrosoConCartel({ cartel, children }: { cartel: React.ReactNode; children: React.ReactNode }) {
   return (
     <div className="relative grid grid-cols-[minmax(0,1fr)] overflow-clip rounded-2xl border border-input">
-      <div aria-hidden className="pointer-events-none col-start-1 row-start-1 select-none opacity-50 blur-[5px]">
+      {/* 🔴 `inert`: sin él, Tab y Enter abrían los botones borrosos (hz:1931f580:D1). React 18 no conoce la propiedad y va como texto
+          vacío; en React 19 es `inert={true}` (con texto vacío la apaga). */}
+      <div {...{ inert: '' }} aria-hidden className="pointer-events-none col-start-1 row-start-1 select-none opacity-50 blur-[5px]">
         {children}
       </div>
       {/* 🔴 `relative z-10` (E6a-fix2 C1): el borroso lleva `opacity-50`, que lo pinta en la capa de los posicionados; sin z propio, el texto
@@ -98,12 +102,13 @@ function FueraDeLosPlanes({ feature, texto, children }: { feature: string; texto
   )
 }
 
-export function FeatureGate({ feature, requiredTier, sinToque, children }: FeatureGateProps) {
+export function FeatureGate({ feature, requiredTier, sinToque, cerrado, children }: FeatureGateProps) {
   const { t } = useTranslation('billing')
   const { fullBasePath, venueId } = useCurrentVenue()
   const navigate = useNavigate()
   // Tier-aware access (gates normal venues by plan tier — unlike canFeature which is white-label-only).
-  const { hasAccess, requiredTier: tierDelCatalogo, requiredPlan } = useTierFeatureAccess(feature, requiredTier)
+  const { hasAccess: loTraeElPlan, requiredTier: tierDelCatalogo, requiredPlan } = useTierFeatureAccess(feature, requiredTier)
+  const hasAccess = cerrado === undefined ? loTraeElPlan : !cerrado
   // Planes libres: el plan que abre la función (Básico, por ejemplo) manda sobre el tier, que sólo pone el ícono y el color.
   const tierId: TierId | null = !requiredPlan
     ? tierDelCatalogo

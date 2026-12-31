@@ -336,7 +336,7 @@
         },
         "team": {
           "title": "Invitez votre équipe",
-          "description": "Ajoutez serveurs, cuisiniers ou gérants et attribuez des autorisations par rôle."
+          "description": "Ajoutez les membres de votre équipe et attribuez des autorisations par rôle."
         },
         "tpv": {
           "title": "Enregistrez vos terminaux (TPV)",

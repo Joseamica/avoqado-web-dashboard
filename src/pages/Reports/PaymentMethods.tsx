@@ -1,4 +1,4 @@
-import { useState, useMemo, Fragment } from 'react'
+import { Fragment, useLayoutEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
@@ -14,8 +14,9 @@ import { HORA_DE_CORTE, rangoParaArchivo } from '@/lib/diasDeNegocio'
 import { comisionConSigno, conSigno } from '@/lib/redondeoDeEfectivo'
 import { cn } from '@/lib/utils'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { useRangoDeReporte } from '@/hooks/use-rango-de-reporte'
+import { reintentarSalvoSinPermiso } from '@/lib/reintentoSinPermiso'
 import { Currency } from '@/utils/currency'
-import { getLast7Days } from '@/utils/datetime'
 import { useAuth } from '@/context/AuthContext'
 import {
   fetchPaymentMethods,
@@ -23,6 +24,7 @@ import {
   type PaymentBucket,
   type CardSubType,
 } from '@/services/reports/paymentMethods.service'
+import { SoloHoy } from './components/SoloHoy'
 import { Banknote, CreditCard, Wallet, QrCode, Download, ChevronDown, ChevronRight } from 'lucide-react'
 
 // ============================================
@@ -69,12 +71,8 @@ export default function PaymentMethods() {
   const { activeVenue } = useAuth()
   const venueTimezone = activeVenue?.timezone || 'America/Mexico_City'
 
-  // Date range state
-  const defaultDateRange = useMemo(() => getLast7Days(venueTimezone, HORA_DE_CORTE), [venueTimezone])
-  const [dateRange, setDateRange] = useState<{ from: Date; to: Date }>({
-    from: defaultDateRange.from,
-    to: defaultDateRange.to,
-  })
+  // Lee el Resumen de ventas: en el plan Gratis el SERVIDOR sólo contesta el día de hoy (hz:0a8a6dbd:D4).
+  const { hasAccess, alFallar, dateRange, setDateRange } = useRangoDeReporte(venueTimezone)
 
   // Which buckets are expanded to show their card sub-types
   const [expanded, setExpanded] = useState<Set<PaymentBucket>>(new Set())
@@ -100,8 +98,10 @@ export default function PaymentMethods() {
   const reportQuery = useQuery({
     queryKey: paymentMethodsKeys.report(apiFilters),
     queryFn: () => fetchPaymentMethods(apiFilters),
+    retry: reintentarSalvoSinPermiso,
     staleTime: 1000 * 60 * 5,
   })
+  useLayoutEffect(() => alFallar(reportQuery.error), [reportQuery.error, alFallar])
   const { data: apiResponse } = reportQuery
   const isLoading = apiResponse === undefined && !falloDeCarga(reportQuery)
 
@@ -197,18 +197,22 @@ export default function PaymentMethods() {
       </div>
 
       {/* Date Range Picker */}
-      <div className="flex flex-wrap items-center gap-3">
-        <DateRangePicker
-          initialDateFrom={dateRange.from}
-          initialDateTo={dateRange.to}
-          onUpdate={handleDateRangeUpdate}
-          align="start"
-          locale={i18n.language}
-          showCompare={false}
-          horaDeCorte={HORA_DE_CORTE}
-        />
-        <LeyendaDelCorte />
-      </div>
+      {hasAccess ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <DateRangePicker
+            initialDateFrom={dateRange.from}
+            initialDateTo={dateRange.to}
+            onUpdate={handleDateRangeUpdate}
+            align="start"
+            locale={i18n.language}
+            showCompare={false}
+            horaDeCorte={HORA_DE_CORTE}
+          />
+          <LeyendaDelCorte />
+        </div>
+      ) : (
+        <SoloHoy />
+      )}
 
       {/* Debajo del filtro: sin red es la salida a un periodo ya leído. */}
       <AvisoDeCarga query={reportQuery} hayDatos={apiResponse !== undefined} />
