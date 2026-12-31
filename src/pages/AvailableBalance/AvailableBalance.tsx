@@ -560,6 +560,7 @@ function AvailableBalanceContent() {
             fees: c.fees,
             transactionCount: c.transactionCount,
             settlementDays: c.settlementDays,
+            settlementDayType: c.settlementDayType,
           }))}
           formatCurrency={Currency}
           cardTypeLabel={key => t(`cardType.${key.toLowerCase()}`, key)}
