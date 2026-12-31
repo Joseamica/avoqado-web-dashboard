@@ -203,7 +203,7 @@ jobs:
           echo "📐 Build size: $SIZE"
 
       - name: 📤 Upload build artifacts
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           # En un PR lleva su destino: sus pruebas se comparan con esa rama del SERVIDOR, y `repetido` sólo acepta las de develop.
           name: dashboard-build-${{ github.base_ref && format('{0}-', github.base_ref) }}${{ github.sha }}
