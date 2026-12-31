@@ -605,11 +605,11 @@ export function NavMain({
     if (item.comingSoon) {
       return (
         <SidebarMenuItem key={item.url} data-tour={tourKey(item.url)} className={cn('group/sidebar-item', itemHidden && isSuperadmin && 'opacity-40')}>
-          <SidebarMenuButton tooltip={item.title} className="opacity-50 cursor-not-allowed pointer-events-none">
+          <SidebarMenuButton tooltip={item.title} className="opacity-50 cursor-not-allowed pointer-events-none h-auto!">
             {item.icon && <item.icon />}
-            <span className="flex items-center gap-2">
+            <span className="flex flex-wrap items-center gap-x-2">
               {item.title}
-              <span className="rounded-full bg-muted-foreground/10 px-1.5 py-px text-[9px] font-medium text-muted-foreground">
+              <span className="rounded-full bg-muted-foreground/10 px-1.5 py-px text-[9px] leading-4 font-medium text-muted-foreground">
                 {t('common:common.comingSoon', { defaultValue: 'Muy pronto' })}
               </span>
             </span>
