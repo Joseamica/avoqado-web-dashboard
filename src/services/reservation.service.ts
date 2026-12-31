@@ -20,7 +20,16 @@ import type {
   UndoCheckInResult,
   UndoNoShowPlan,
   UndoNoShowResult,
+  DaySchedule,
+  SpecialDate,
+  SpecialDatesResult,
 } from '@/types/reservation'
+
+/** De una fecha a otra, el mismo horario. */
+export interface DateRangeOfHours extends Partial<DaySchedule> {
+  from: string
+  to?: string
+}
 
 // Query parameters
 export interface ReservationQueryParams {
@@ -348,6 +357,35 @@ export const reservationService = {
 
   async updateSettings(venueId: string, data: Partial<ReservationSettings>): Promise<ReservationSettings> {
     const response = await api.put(`/api/v1/dashboard/venues/${venueId}/reservations/settings`, data)
+    return response.data
+  },
+
+  // El horario de un solo día (o de `from` a `to`). Repetir el mismo guardado deja lo mismo.
+  async getSpecialDates(venueId: string): Promise<{ specialDates: SpecialDate[] }> {
+    const response = await api.get(`/api/v1/dashboard/venues/${venueId}/reservations/special-dates`, { timeout: 15_000 })
+    return response.data
+  },
+
+  /** Lo que contestaría al guardar (o al quitar, con `remove`), sin guardar nada. */
+  async previewSpecialDates(
+    venueId: string,
+    data: DateRangeOfHours & { remove?: boolean },
+    signal?: AbortSignal,
+  ): Promise<SpecialDatesResult> {
+    const response = await api.post(`/api/v1/dashboard/venues/${venueId}/reservations/special-dates/preview`, data, {
+      timeout: 15_000,
+      signal,
+    })
+    return response.data
+  },
+
+  async setSpecialDates(venueId: string, data: DateRangeOfHours & { version: string }): Promise<SpecialDatesResult> {
+    const response = await api.put(`/api/v1/dashboard/venues/${venueId}/reservations/special-dates`, data)
+    return response.data
+  },
+
+  async removeSpecialDates(venueId: string, params: { from: string; to?: string; version: string }): Promise<SpecialDatesResult> {
+    const response = await api.delete(`/api/v1/dashboard/venues/${venueId}/reservations/special-dates`, { params })
     return response.data
   },
 

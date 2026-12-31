@@ -24,7 +24,9 @@ const TZ = 'America/Mexico_City'
 function dayOffset(n: number): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date(Date.now() + n * 86_400_000))
 }
-/** Noon venue-local timestamp for a day key (safe from tz day-boundary drift). */
+/** The server's `date`: the venue day, already resolved, as UTC midnight (hz:52f90cc6:D1). */
+const day = (key: string) => `${key}T00:00:00.000Z`
+/** The server's `estimatedSettlementDate`: noon venue-local. */
 const at = (key: string) => `${key}T12:00:00-06:00`
 
 const OLD_DAY = dayOffset(-20)
@@ -33,14 +35,14 @@ const TODAY = dayOffset(0)
 
 const TIMELINE = [
   // Old day — must sit behind the "show earlier" button.
-  { date: at(OLD_DAY), cardType: 'CREDIT', transactionCount: 1, grossAmount: 520, fees: 20, netAmount: 500, status: 'SETTLED', estimatedSettlementDate: at(dayOffset(-19)) },
+  { date: day(OLD_DAY), cardType: 'CREDIT', transactionCount: 1, grossAmount: 520, fees: 20, netAmount: 500, status: 'SETTLED', estimatedSettlementDate: at(dayOffset(-19)) },
   // A recent past day with two card types.
-  { date: at(PAST_DAY), cardType: 'CREDIT', transactionCount: 1, grossAmount: 885.5, fees: 70.84, netAmount: 814.66, status: 'SETTLED', estimatedSettlementDate: at(dayOffset(-2)) },
-  { date: at(PAST_DAY), cardType: 'AMEX', transactionCount: 1, grossAmount: 85, fees: 6.8, netAmount: 78.2, status: 'SETTLED', estimatedSettlementDate: at(dayOffset(-1)) },
+  { date: day(PAST_DAY), cardType: 'CREDIT', transactionCount: 1, grossAmount: 885.5, fees: 70.84, netAmount: 814.66, status: 'SETTLED', estimatedSettlementDate: at(dayOffset(-2)) },
+  { date: day(PAST_DAY), cardType: 'AMEX', transactionCount: 1, grossAmount: 85, fees: 6.8, netAmount: 78.2, status: 'SETTLED', estimatedSettlementDate: at(dayOffset(-1)) },
   // TODAY with three entries (the screenshot's "Jun 7" case: Amex + Cash + Credit).
-  { date: at(TODAY), cardType: 'AMEX', transactionCount: 2, grossAmount: 1046, fees: 43.68, netAmount: 1002.32, status: 'PENDING', estimatedSettlementDate: at(dayOffset(4)) },
-  { date: at(TODAY), cardType: 'CASH', transactionCount: 1, grossAmount: 2000, fees: 0, netAmount: 2000, status: 'SETTLED', estimatedSettlementDate: null },
-  { date: at(TODAY), cardType: 'CREDIT', transactionCount: 1, grossAmount: 100, fees: 4.18, netAmount: 95.82, status: 'PENDING', estimatedSettlementDate: at(dayOffset(2)) },
+  { date: day(TODAY), cardType: 'AMEX', transactionCount: 2, grossAmount: 1046, fees: 43.68, netAmount: 1002.32, status: 'PENDING', estimatedSettlementDate: at(dayOffset(4)) },
+  { date: day(TODAY), cardType: 'CASH', transactionCount: 1, grossAmount: 2000, fees: 0, netAmount: 2000, status: 'SETTLED', estimatedSettlementDate: null },
+  { date: day(TODAY), cardType: 'CREDIT', transactionCount: 1, grossAmount: 100, fees: 4.18, netAmount: 95.82, status: 'PENDING', estimatedSettlementDate: at(dayOffset(2)) },
 ]
 
 const CARD_BREAKDOWN = [

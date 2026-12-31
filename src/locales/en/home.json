@@ -325,7 +325,7 @@
           "steps": {
             "overview": {
               "title": "Team",
-              "description": "Invite servers, cooks, or managers. Assign roles, manage shifts and commissions."
+              "description": "Invite your team. Assign roles, manage shifts and commissions."
             }
           }
         },
@@ -382,7 +382,7 @@
         },
         "team": {
           "title": "Invite your team",
-          "description": "Add waiters, cooks, or managers and assign role-based permissions."
+          "description": "Add your team members and assign role-based permissions."
         },
         "tpv": {
           "title": "Register your terminals (POS)",

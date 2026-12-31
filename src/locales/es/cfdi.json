@@ -329,6 +329,9 @@
     "includeOffTerminalSalesInGlobalHint": "Apagado por defecto: esas ventas no entran a la factura global. El efectivo además necesita «Facturar ventas en efectivo». Si tu negocio tiene varios RFC no aplica, porque no se sabe a cuál pertenecen.",
     "autofacturaSinComercio": "Que el cliente se facture solo con el QR del ticket (ventas cobradas sin terminal)",
     "autofacturaSinComercioHint": "Apagado por defecto. Para negocios que cobran sin terminal: al prenderlo, tu cliente escanea el QR de su ticket y se factura solo. El efectivo además necesita «Facturar ventas en efectivo».",
+    "autofacturaConNuevos": "Que el cliente se facture solo con el QR del ticket",
+    "autofacturaConNuevosHint": "Apagado por defecto. Al prenderlo, tu cliente escanea el QR de su ticket y se factura solo. Vale para lo cobrado con {{nombres}} y para lo cobrado sin terminal. El efectivo además necesita «Facturar ventas en efectivo».",
+    "autofacturaVariosRfcNuevos": "Lo cobrado con {{nombres}} tampoco se factura hasta que elijas su RFC en «Comercios». Si no te deja, escríbenos a soporte.",
     "autofacturaSinComercioConComercios": "Este RFC tiene comercios ligados: la autofactura del ticket se prende en cada comercio, en la sección «Comercios» de esta página.",
     "autofacturaSinComercioVariosRfc": "Tu negocio tiene varios RFC: las ventas cobradas sin terminal no se pueden facturar con el QR del ticket, porque no se sabe a cuál RFC pertenecen.",
     "saveError": "No se pudo guardar el emisor. Revisa los datos e intenta de nuevo."
@@ -366,7 +369,7 @@
     "save": "Guardar",
     "add": {
       "title": "Agregar comercio",
-      "description": "Vincula una cuenta o canal que aún no factura con un emisor.",
+      "description": "Agrega un comercio para elegir su RFC, si ofrece el QR o si no factura. Si le apagas la «Autofactura», los que no has agregado y lo cobrado sin terminal tampoco ofrecen el QR; y si ninguno factura, tampoco se facturan.",
       "selectMerchant": "Selecciona un comercio",
       "selectEmisorFirst": "Registra un emisor antes de agregar un comercio.",
       "tagInPerson": "Presencial",
@@ -381,7 +384,17 @@
       "confirm": "Sí, que Avoqado la emita",
       "cancel": "Cancelar"
     },
-    "includeInAccounting": "En contabilidad"
+    "includeInAccounting": "En contabilidad",
+    "unlinked": {
+      "badge": "Igual que tu negocio",
+      "badgeSeveralRfc": "Falta elegir su RFC",
+      "sameAsBusiness": "Sus ventas usan la misma configuración de facturación que las demás de tu negocio.",
+      "severalRfc": "Tu negocio tiene varios RFC y no sabemos con cuál facturar sus ventas, así que todavía no se pueden facturar.",
+      "notInGlobal": "Si usas la factura global de Avoqado, no entran hasta que agregues el comercio y prendas «Incluir en global».",
+      "notInGlobalBySupport": "Si usas la factura global de Avoqado, sus ventas todavía no entran en ella.",
+      "addBelow": "Para facturarlas, agrega el comercio abajo y elige su RFC. Luego prende su «Autofactura» si quieres que el ticket ofrezca el QR.",
+      "bySupport": "Para cambiar algo de {{nombres}}, escríbenos a soporte."
+    }
   },
   "globalInvoice": {
     "title": "Factura global",

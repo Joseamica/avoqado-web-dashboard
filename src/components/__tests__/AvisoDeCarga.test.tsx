@@ -72,6 +72,16 @@ describe('AvisoDeCarga', () => {
     expect(decir({ hayDatos: true, status: 403 })).toBe('loadFailure.forbidden')
     expect(decir({ hayDatos: true, status: 404 })).toBe('loadFailure.notFound')
   })
+
+  // hz:0a8a6dbd:D4: al dueño le decía que él no tenía permiso.
+  it.each([[{ subscriptionRequired: true }], [{ trialExpired: true }], [{ suspended: true }]])(
+    '🔴 un 403 del plan del negocio (%j) no culpa a los permisos de la persona, ni ofrece reintentar',
+    data => {
+      render(<AvisoDeCarga query={consulta({ error: { response: { status: 403, data } } })} hayDatos={false} />)
+      expect(screen.getByText('loadFailure.notInPlan')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'retry' })).toBeNull()
+    },
+  )
 })
 
 // hz:fefe1a4f:D4: tras guardar, lo de atrás queda a la vista con sus botones apagados hasta que se relee: si tarda, se dice por qué.

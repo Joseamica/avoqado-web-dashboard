@@ -301,6 +301,7 @@ export default function PublicBookingPage() {
 						maxAdvanceDays={30} // Default, could come from settings in the future
 						timezone={venueInfo.timezone}
 						operatingHours={venueInfo.operatingHours}
+						specialDates={venueInfo.specialDates}
 					/>
 				)}
 

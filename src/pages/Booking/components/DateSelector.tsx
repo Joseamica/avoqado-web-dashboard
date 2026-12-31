@@ -1,7 +1,8 @@
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Calendar } from '@/components/ui/calendar'
-import type { OperatingHours } from '@/types/reservation'
+import { diaCerrado } from '@/pages/Reservations/components/horarioDelDia'
+import type { OperatingHours, SpecialDate } from '@/types/reservation'
 
 interface DateSelectorProps {
 	selectedDate: Date | undefined
@@ -9,11 +10,11 @@ interface DateSelectorProps {
 	maxAdvanceDays: number
 	timezone: string
 	operatingHours?: OperatingHours
+	/** Los días con su propio horario: uno cerrado sale en gris, y un domingo que abre se puede tocar. */
+	specialDates?: SpecialDate[]
 }
 
-const DAY_MAP = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'] as const
-
-export function DateSelector({ selectedDate, onSelect, maxAdvanceDays, timezone, operatingHours }: DateSelectorProps) {
+export function DateSelector({ selectedDate, onSelect, maxAdvanceDays, timezone, operatingHours, specialDates }: DateSelectorProps) {
 	const { t } = useTranslation('reservations')
 
 	const { fromDate, toDate } = useMemo(() => {
@@ -26,23 +27,10 @@ export function DateSelector({ selectedDate, onSelect, maxAdvanceDays, timezone,
 		return { fromDate: from, toDate: to }
 	}, [maxAdvanceDays, timezone])
 
-	// Compute closed days of week from operating hours
-	const disabledMatchers = useMemo(() => {
-		const matchers: Array<{ before: Date } | { after: Date } | { dayOfWeek: number[] }> = [
-			{ before: fromDate },
-			{ after: toDate },
-		]
-		if (operatingHours) {
-			const closedDays: number[] = []
-			DAY_MAP.forEach((name, i) => {
-				if (!operatingHours[name]?.enabled) closedDays.push(i)
-			})
-			if (closedDays.length > 0) {
-				matchers.push({ dayOfWeek: closedDays })
-			}
-		}
-		return matchers
-	}, [fromDate, toDate, operatingHours])
+	const disabledMatchers = useMemo(
+		() => [{ before: fromDate }, { after: toDate }, (fecha: Date) => diaCerrado(fecha, operatingHours, specialDates)],
+		[fromDate, toDate, operatingHours, specialDates],
+	)
 
 	return (
 		<div className="space-y-4">

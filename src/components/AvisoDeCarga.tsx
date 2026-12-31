@@ -4,7 +4,7 @@ import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { SummaryQueryBoundary } from '@/components/SummaryQueryBoundary'
 import { esNoEncontrado, falloDeCarga, reintentarCarga, reintentarSirve, type EstadoDeCarga } from '@/lib/falloDeCarga'
-import { esSinPermiso } from '@/lib/reintentoSinPermiso'
+import { esSinPermiso, rechazoDelPlan } from '@/lib/reintentoSinPermiso'
 import { cn } from '@/lib/utils'
 
 /** «Reintentar» para un aviso con texto propio. Reintentar no arregla un 403 ni un 404: ahí no sale. */
@@ -96,7 +96,17 @@ export function AvisoDeCarga({
   const message =
     ((sinPermiso || noExiste) && !sesionVencida && motivoDelServidor) ||
     (!sinPermiso && !noExiste && hayDatos && textoConDatos) ||
-    t(sinPermiso ? 'loadFailure.forbidden' : noExiste ? 'loadFailure.notFound' : hayDatos ? 'loadFailure.partial' : 'loadFailure.empty')
+    t(
+      sinPermiso
+        ? rechazoDelPlan(query.error)
+          ? 'loadFailure.notInPlan'
+          : 'loadFailure.forbidden'
+        : noExiste
+          ? 'loadFailure.notFound'
+          : hayDatos
+            ? 'loadFailure.partial'
+            : 'loadFailure.empty',
+    )
   return (
     <>
       <SummaryQueryBoundary

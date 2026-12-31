@@ -109,3 +109,28 @@ describe('Menú «Clientes» — Tarjetas de regalo', () => {
     expect(clientes().map(i => i.url)).not.toContain('gift-cards')
   })
 })
+
+// hz:0a8a6dbd:D4: el candado de la pantalla y la marca del menú dicen lo mismo.
+describe('Reportes que vienen en Pro', () => {
+  it('🔴 sin Pro, Reembolsos y Ventas por categoría llevan su marca; Formas de pago y Descuentos se abren sin ella', () => {
+    m.planCompleto = false
+    render(<AppSidebar user={usuario as never} />)
+    const marca = Object.fromEntries((m.captured?.subSidebarSections.reports ?? []).map(i => [i.url, !!i.premiumLocked]))
+    expect(marca).toMatchObject({
+      'reports/refunds': true,
+      'reports/sales-by-category': true,
+      'reports/sales-by-item': true,
+      'reports/payment-methods': false,
+      'reports/discounts': false,
+      'reports/sales-summary': false,
+    })
+  })
+
+  it('🔴 en marca blanca no se marcan: el panel no sabe si su plan los trae y la pantalla sí lo pregunta', () => {
+    m.planCompleto = false
+    m.whiteLabel = true
+    render(<AppSidebar user={usuario as never} />)
+    const marca = Object.fromEntries((m.captured?.subSidebarSections.reports ?? []).map(i => [i.url, !!i.premiumLocked]))
+    expect(marca).toMatchObject({ 'reports/refunds': false, 'reports/sales-by-category': false, 'reports/sales-by-item': false })
+  })
+})
