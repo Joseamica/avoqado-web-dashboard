@@ -445,6 +445,10 @@ function DashboardContent() {
     if (lowerSegment === 'orders' && pathSegments[index - 1]?.toLowerCase() === 'devices') {
       return t('tpv:tabs.orders')
     }
+    // «reports/payment-methods» es cómo pagó el cliente («Formas de pago»); en Facturación es la tarjeta del plan («Métodos de pago»).
+    if (lowerSegment === 'payment-methods' && pathSegments[index - 1]?.toLowerCase() === 'reports') {
+      return t('sidebar:reportsMenu.paymentMethods')
+    }
     // La palabra del giro, igual que en el menú lateral: «Menú», «Catálogo», «Productos/Servicios»…
     if (lowerSegment === 'menumaker') return term('menu')
     if (routeKeyMap[lowerSegment]) {

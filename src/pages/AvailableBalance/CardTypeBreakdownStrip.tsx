@@ -139,13 +139,18 @@ export function CardTypeBreakdownStrip({
             <th className="py-2 px-2 text-right font-medium">Neto</th>
             <th className="hidden py-2 px-2 text-right font-medium sm:table-cell">%</th>
             <th className="hidden py-2 px-2 text-right font-medium md:table-cell">Transacciones</th>
-            <th className="py-2 pl-2 text-right font-medium">Liquidación</th>
+            <th className="hidden py-2 pl-2 text-right font-medium sm:table-cell">Liquidación</th>
           </tr>
         </thead>
         <tbody>
           {sorted.map(card => {
             const pct = total > 0 ? (card.netAmount / total) * 100 : 0
             const isCash = card.cardType === cashKey
+            const liquidacion = isCash
+              ? 'Inmediato'
+              : card.settlementDays !== null
+                ? `${card.settlementDays} ${card.settlementDays === 1 ? 'día háb.' : 'días háb.'}`
+                : '—'
             return (
               <tr key={card.cardType} className="border-b border-border/20 last:border-0">
                 <td className="py-2 pr-2">
@@ -154,7 +159,11 @@ export function CardTypeBreakdownStrip({
                       aria-hidden
                       className={cn('h-2 w-2 shrink-0 rounded-full', PROPORTION_COLORS[card.cardType] ?? 'bg-foreground/30')}
                     />
-                    <span className="font-medium">{cardTypeLabel(card.cardType)}</span>
+                    <div>
+                      <span className="font-medium">{cardTypeLabel(card.cardType)}</span>
+                      {/* En el teléfono la columna «Liquidación» no cabe: va debajo del nombre */}
+                      <span className="block text-xs text-muted-foreground sm:hidden">{liquidacion}</span>
+                    </div>
                   </div>
                 </td>
                 <td className="hidden py-2 px-2 text-right tabular-nums text-muted-foreground lg:table-cell">
@@ -174,13 +183,7 @@ export function CardTypeBreakdownStrip({
                 <td className="py-2 px-2 text-right font-medium tabular-nums">{formatCurrency(card.netAmount)}</td>
                 <td className="hidden py-2 px-2 text-right tabular-nums text-muted-foreground sm:table-cell">{pct.toFixed(1)}%</td>
                 <td className="hidden py-2 px-2 text-right tabular-nums text-muted-foreground md:table-cell">{card.transactionCount}</td>
-                <td className="py-2 pl-2 text-right text-xs text-muted-foreground">
-                  {isCash
-                    ? 'Inmediato'
-                    : card.settlementDays !== null
-                      ? `${card.settlementDays} ${card.settlementDays === 1 ? 'día háb.' : 'días háb.'}`
-                      : '—'}
-                </td>
+                <td className="hidden py-2 pl-2 text-right text-xs text-muted-foreground sm:table-cell">{liquidacion}</td>
               </tr>
             )
           })}
@@ -200,7 +203,7 @@ export function CardTypeBreakdownStrip({
             <td className="py-2 px-2 text-right tabular-nums">{formatCurrency(total)}</td>
             <td className="hidden py-2 px-2 text-right tabular-nums sm:table-cell">100%</td>
             <td className="hidden py-2 px-2 text-right tabular-nums md:table-cell">{totals.txns}</td>
-            <td className="py-2 pl-2" />
+            <td className="hidden py-2 pl-2 sm:table-cell" />
           </tr>
         </tbody>
       </table>
