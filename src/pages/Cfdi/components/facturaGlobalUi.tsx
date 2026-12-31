@@ -9,8 +9,9 @@ import { DateTime } from 'luxon'
 import { useTranslation } from 'react-i18next'
 import { ToastAction } from '@/components/ui/toast'
 import { useToast } from '@/hooks/use-toast'
-import type { CorregidasPendientes, GlobalCfdiAlreadyStamped, GlobalCfdiResult, GlobalPeriod } from '@/services/cfdi.service'
+import type { CorregidasPendientes, Emisor, GlobalCfdiAlreadyStamped, GlobalCfdiResult, GlobalPeriod } from '@/services/cfdi.service'
 import { textoDelServidor } from '@/utils/apiError'
+import { useVenueDateTime } from '@/utils/datetime'
 import { getIntlLocale } from '@/utils/i18n-locale'
 import { DURACION_AVISO_LARGO_MS } from './issueCfdiErrors'
 
@@ -49,6 +50,50 @@ export function rangoFiscal(desde: string, hasta: string, idioma?: string, zona?
   const dia = (d: DateTime) => d.toLocaleString(DateTime.DATE_MED)
   if (!fin.isValid || inicio.hasSame(fin, 'day')) return dia(inicio)
   return `${dia(inicio)} – ${dia(fin)}`
+}
+
+/** El SERVIDOR no pasa un sello a «vencido»: se queda `ACTIVE` con su fecha. Sin esto la pantalla prometía una factura que el PAC rechaza. */
+export const selloVigente = (emisor?: Pick<Emisor, 'csdStatus'> & Partial<Pick<Emisor, 'csdExpiresAt'>>): boolean =>
+  emisor?.csdStatus === 'ACTIVE' && !(emisor.csdExpiresAt && new Date(emisor.csdExpiresAt) <= new Date())
+
+const AMBAR = 'rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-foreground'
+
+/** La consulta que decide el aviso de abajo falló, o espera en pausa a que vuelva el internet: lo que hay en pantalla puede ser viejo. */
+export const sinRevisar = (consulta: { isError: boolean; isPaused: boolean }): boolean => consulta.isError || consulta.isPaused
+
+/**
+ * hz:9d7aece9:D3: antes de timbrar a mano un periodo que cerró sin la global de hoy: el contador pudo ya declarar esas ventas. Sin `periodo`,
+ * no se pudo revisar si es el caso, y se avisa igual.
+ */
+export function AvisoCerroAntes({ periodo }: { periodo?: string }) {
+  const { t } = useTranslation('cfdi')
+  return (
+    <p role="alert" className={AMBAR}>
+      {periodo ? t('globalInvoice.periods.closedBefore', { period: periodo }) : t('globalInvoice.periods.closedBeforeUnknown')}
+    </p>
+  )
+}
+
+/**
+ * hz:9d7aece9:D3: al prender la global, la semana en curso puede traer días de un mes que ya terminó, y el contador casi siempre lo factura por
+ * mes: esos días saldrían dos veces. (La bimestral también cruza, pero ese régimen declara por bimestre.) La semana va de lunes a domingo,
+ * como la corta el SERVIDOR. `yaPrendida`: el panel, durante esa semana, cuando el SERVIDOR lo dice.
+ */
+export function AvisoSemanaDeDosMeses({ periodicidad, yaPrendida }: { periodicidad?: Emisor['globalPeriodicity']; yaPrendida?: boolean }) {
+  const { t, i18n } = useTranslation('cfdi')
+  const { venueTimezone } = useVenueDateTime()
+  const hoy = DateTime.now().setZone(zonaDelCorte(venueTimezone)).setLocale(getIntlLocale(i18n.language))
+  const lunes = hoy.startOf('week')
+  if (periodicidad !== 'SEMANAL' || lunes.hasSame(hoy, 'month')) return null
+  return (
+    <p role="status" className={AMBAR}>
+      {t(`globalInvoice.periods.${yaPrendida ? 'weekOfTwoMonthsOn' : 'weekOfTwoMonths'}`, {
+        month: lunes.toFormat('LLLL'),
+        from: lunes.toLocaleString(DateTime.DATE_MED),
+        next: lunes.plus({ weeks: 1 }).toLocaleString(DateTime.DATE_MED),
+      })}
+    </p>
+  )
 }
 
 /**

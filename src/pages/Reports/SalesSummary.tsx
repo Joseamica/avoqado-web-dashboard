@@ -27,7 +27,7 @@ import { getIntlLocale } from '@/utils/i18n-locale'
 import { zonaValida } from '@/utils/datetime'
 import { useAuth } from '@/context/AuthContext'
 import { usePlanQueTrae } from '@/hooks/usePlanQueTrae'
-import { planTierQueryKey } from '@/hooks/use-tier-feature-access'
+import { planTierQueryKey, useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
 import { useRangoDeReporte } from '@/hooks/use-rango-de-reporte'
 import { SoloHoy } from './components/SoloHoy'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -840,6 +840,8 @@ export default function SalesSummary() {
   // Plan Gratis: el resumen básico del día de hoy. El histórico y los desgloses son de Pro, y el SERVIDOR lo hace cumplir
   // (`clampSalesSummaryRangeToToday`).
   const { hasAccess, alFallar, dateRange, setDateRange } = useRangoDeReporte(venueTimezone)
+  // Marca blanca: lo que cae al banco es de «Saldo disponible», que se prende aparte (de fábrica, sólo para el dueño). hz:8b989ab1:D3.
+  const { hasAccess: veDepositos } = useTierFeatureAccess('ADVANCED_REPORTS', undefined, 'AVOQADO_BALANCE')
   // Codex D1 código r2 #1: el plan que trae los reportes completos, no «Pro» escrito a mano; `null` = ya ningún plan los trae.
   const reportesEn = usePlanQueTrae()('ADVANCED_REPORTS')
 
@@ -1106,14 +1108,14 @@ export default function SalesSummary() {
       // Always request the per-merchant card breakdown + settlement projection for
       // the reconciliation view (both additive / opt-in on the backend).
       includeMerchantBreakdown: true,
-      includeSettlementProjection: true,
+      includeSettlementProjection: veDepositos,
       // Carril G: «Ventas por canal» (todos los planes, decisión del founder del 22-nov) y lo cobrado por adelantado (D5).
       includeChannelBreakdown: true,
       includePrepaid: true,
       // Carril F2: el otro periodo viene en la MISMA respuesta (una sola petición, un solo instante para los dos lados).
       ...(hasAccess && compararCon !== 'none' ? { compareTo: compararCon } : {}),
     }
-  }, [venueId, hasAccess, dateRange.from, dateRange.to, effectiveReportType, merchantAccountId, filtroDePago, cardTypeFilter, compararCon])
+  }, [venueId, hasAccess, veDepositos, dateRange.from, dateRange.to, effectiveReportType, merchantAccountId, filtroDePago, cardTypeFilter, compararCon])
 
   // Fetch sales summary data from API
   const salesQuery = useQuery({
@@ -1171,7 +1173,7 @@ export default function SalesSummary() {
   // Show the statement only when advanced reporting is unlocked, no payment-method
   // filter is active (it would collapse the by-method view to 100%), and the
   // backend returned the detailed buckets the hero bar needs.
-  const showStatement = hasAccess && !isFiltered && detailedBuckets.length > 0
+  const showStatement = hasAccess && veDepositos && !isFiltered && detailedBuckets.length > 0
 
   // Transform API response to component data format
   const data = useMemo(() => {
@@ -1935,6 +1937,7 @@ export default function SalesSummary() {
             apiResponse?.summary ? apiResponse.summary.transactionCount + (apiResponse.summary.refundCount ?? 0) : undefined
           }
           reportType={effectiveReportType}
+          conDepositos={veDepositos}
         />
       )}
 
@@ -2694,7 +2697,7 @@ export default function SalesSummary() {
           {venueId && !merchantAccountId && <SettlementWeekStrip venueId={venueId} venueTimezone={venueTimezone} />}
         </>
       )}
-      {hasAccess && isFiltered && (
+      {hasAccess && veDepositos && isFiltered && (
         <p className="px-1 text-xs text-muted-foreground" data-testid="statement-filtered-note">
           {t('salesSummary.statement.filteredNote')}
         </p>
