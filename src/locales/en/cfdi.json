@@ -327,13 +327,11 @@
     "bimestralOnly621": "The SAT only allows the bimonthly periodicity for tax regime 621 (Incorporación Fiscal).",
     "includeOffTerminalSalesInGlobal": "Include in the global invoice the sales charged outside the terminal (cash, transfer, vouchers and custom payment types)",
     "includeOffTerminalSalesInGlobalHint": "Off by default: those sales do not go into the global invoice. Cash also needs \"Invoice cash sales\". If your business has several RFCs it does not apply, because it is not known which one they belong to.",
-    "autofacturaSinComercio": "Let the customer self-invoice with the receipt QR (sales charged without a terminal)",
-    "autofacturaSinComercioHint": "Off by default. For businesses that charge without a terminal: when on, your customer scans the QR on their receipt and invoices themselves. Cash also needs \"Invoice cash sales\".",
-    "autofacturaConNuevos": "Let the customer self-invoice with the receipt QR",
-    "autofacturaConNuevosHint": "Off by default. When on, your customer scans the QR on their receipt and invoices themselves. It applies to sales charged with {{nombres}} and to sales charged without a terminal. Cash also needs \"Invoice cash sales\".",
-    "autofacturaVariosRfcNuevos": "Sales charged with {{nombres}} can't be invoiced either until you choose their RFC in \"Merchants\". If it doesn't let you, contact support.",
-    "autofacturaSinComercioConComercios": "This RFC has linked merchants: receipt self-invoicing is turned on for each merchant, in the \"Merchants\" section of this page.",
-    "autofacturaSinComercioVariosRfc": "Your business has several RFCs: sales charged without a terminal can't be invoiced with the receipt QR, because it is not known which RFC they belong to.",
+    "autofacturaDelNegocio": "Let the customer self-invoice with the receipt QR",
+    "autofacturaDelNegocioHint": "Off by default. When on, your customer scans the QR on their receipt and invoices themselves. It applies to sales charged only without a terminal and to the merchants you haven't added in \"Merchants\"; the ones you added have their own \"Self-service invoicing\". Cash also needs \"Invoice cash sales\".",
+    "autofacturaDelNegocioNuevos": "Not added today: {{nombres}}.",
+    "autofacturaVariosRfcNuevos": "Sales charged with {{nombres}} can't be invoiced either until you choose their RFC in \"Merchants\".",
+    "autofacturaVariosRfc": "Your business has several RFCs: sales charged without a terminal can't be invoiced with the receipt QR, because it is not known which RFC they belong to.",
     "saveError": "The issuer could not be saved. Check the data and try again."
   },
   "periodicity": {
@@ -369,7 +367,7 @@
     "save": "Save",
     "add": {
       "title": "Add merchant",
-      "description": "Add a merchant to choose its RFC, whether it offers the QR, or that it does not invoice. If you turn off its \"Self-service invoicing\", the ones you haven't added and sales charged without a terminal don't offer the QR either; and if none of them invoices, those aren't invoiced either.",
+      "description": "Add it to give it its own settings: which RFC it invoices with, whether it offers the QR, whether it goes into the global invoice, or that it does not invoice. It only changes that merchant.",
       "selectMerchant": "Select a merchant",
       "selectEmisorFirst": "Register an issuer before adding a merchant.",
       "tagInPerson": "In-person",
@@ -388,12 +386,23 @@
     "unlinked": {
       "badge": "Same as your business",
       "badgeSeveralRfc": "RFC not chosen",
-      "sameAsBusiness": "These sales use the same invoicing settings as the rest of your business.",
+      "sameAsBusiness": "These sales use your business settings: the ones on your RFC, same as sales charged without a terminal.",
       "severalRfc": "Your business has several RFCs and we don't know which one to invoice these sales with, so they can't be invoiced yet.",
       "notInGlobal": "If you use Avoqado's global invoice, these sales don't go into it until you add the merchant and turn on \"Include in global\".",
-      "notInGlobalBySupport": "If you use Avoqado's global invoice, these sales don't go into it yet.",
-      "addBelow": "To invoice them, add the merchant below and choose its RFC. Then turn on its \"Self-service invoicing\" if you want the receipt to offer the QR.",
-      "bySupport": "To change anything about {{nombres}}, contact support."
+      "addBelow": "To invoice them, add the merchant below and choose its RFC. Then turn on its \"Self-service invoicing\" if you want the receipt to offer the QR."
+    },
+    "own": {
+      "badge": "Own settings",
+      "button": "Back to same as your business",
+      "title": "Should {{nombre}} go back to the same settings as your business?",
+      "description": "Its own settings are removed and its sales use the ones on your RFC. If you want them again later, add the merchant again.",
+      "facturacion": "Its sales can be invoiced again.",
+      "qrOn": "Its receipt will offer the QR to self-invoice, because your RFC has it on.",
+      "qrOff": "Its receipt will stop offering the QR to self-invoice, because your RFC has it off.",
+      "global": "Its sales stop going into Avoqado's global invoice, including the ones you already charged and nobody has invoiced.",
+      "accounting": "Its sales count in your accounting again.",
+      "confirm": "Yes, same as my business",
+      "cancel": "Cancel"
     }
   },
   "globalInvoice": {
@@ -591,7 +600,9 @@
     "emailSentRegistered": "Invoice sent to the customer's email",
     "emailError": "The invoice could not be emailed",
     "cancelRejected": "It was not cancelled",
-    "cancelRejectedDetail": "The invoice remains valid."
+    "cancelRejectedDetail": "The invoice remains valid.",
+    "merchantRemoved": "Done: that merchant now goes the same as your business.",
+    "merchantRemoveError": "The merchant could not be changed back"
   },
   "creditNote": {
     "title": "Credit note (CFDI de Egreso)",

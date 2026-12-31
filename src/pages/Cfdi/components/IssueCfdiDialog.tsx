@@ -38,7 +38,6 @@ const EN_FACTURACION = { permiso: 'cfdi:configure', ruta: 'cfdi/configuracion', 
 const DONDE_SE_ARREGLA = new Map([
   ['COMERCIO_SIN_CONFIGURAR', EN_FACTURACION],
   ['FACTURACION_APAGADA', EN_FACTURACION],
-  ['SIN_COMERCIO_ENCENDIDO', EN_FACTURACION],
   ['SIN_EMISOR', EN_FACTURACION],
   // hz:e1c9f36f:D4: el gerente puede facturar y ver las formas de pago, pero cambiarlas es del dueño o un administrador.
   [
@@ -222,7 +221,13 @@ export function IssueCfdiDialog({ open, onOpenChange, orderId, onIssued }: Issue
 
         // 403 — feature not active or merchant not enabled (upsell).
         if (status === 403) {
-          toast({ title: planDeFacturacion ? t('issueDialog.errors.forbidden', { plan: planDeFacturacion.plan }) : t('issueDialog.errors.forbiddenSinPlan'), description: data.error || '', variant: 'destructive' })
+          toast({
+            title: planDeFacturacion
+              ? t('issueDialog.errors.forbidden', { plan: planDeFacturacion.plan })
+              : t('issueDialog.errors.forbiddenSinPlan'),
+            description: data.error || '',
+            variant: 'destructive',
+          })
           return
         }
 
