@@ -130,4 +130,23 @@ describe('Resumen de ventas · lo que se recibe antes de la venta', () => {
     for (const { tooltips } of [es.salesSummary, en.salesSummary])
       expect(tooltips).toMatchObject({ workOrderPayments: expect.stringMatching(/.{40,}/), alreadyReceived: expect.stringMatching(/.{40,}/) })
   })
+
+  it('con algo ya recibido, «Ganancia neta» sale de las ventas netas; sin eso, los textos de siempre', () => {
+    expect(es.salesSummary).toMatchObject({
+      netProfitCaptionWithReceived: 'Ventas netas sin comisiones. No lleva propinas: son del personal',
+      netProfitCaption: 'Neto cobrado sin propinas (son del personal) y sin comisiones a empleados',
+      tooltips: {
+        totalCollectedWithReceived: 'Tampoco incluye lo que ya habías recibido: va en su renglón.',
+        totalCollected: 'Dinero recibido: ventas netas + propinas - comisiones de plataforma y de terceros',
+      },
+    })
+    expect(en.salesSummary).toMatchObject({
+      netProfitCaptionWithReceived: 'Net sales without fees or commissions. Tips are not included: they belong to staff',
+      netProfitCaption: 'Net collected without tips (they belong to staff) and without employee commissions',
+      tooltips: {
+        totalCollectedWithReceived: 'It also leaves out what you had already received: it has its own row.',
+        totalCollected: 'Money received: net sales + tips - platform and third-party fees',
+      },
+    })
+  })
 })

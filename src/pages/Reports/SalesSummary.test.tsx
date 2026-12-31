@@ -781,11 +781,42 @@ describe('SalesSummary · lo que se recibe antes de la venta (hz:57ef22f9)', () 
     expect(container.textContent).not.toContain('NaN')
   })
 
+  // Con algo ya recibido, «Ganancia neta» no es «Neto cobrado sin propinas»: sale de las ventas netas.
+  const FRASE = 'salesSummary.tooltips.totalCollectedWithReceived'
+  const A_CREDITO = [{ cardType: 'DEBIT', settlementDays: 1 }, { cardType: 'AMEX', settlementDays: 3 }]
+  it.each([
+    ['sin tarjetas de regalo', SUMMARY, [], `salesSummary.tooltips.totalCollected. ${FRASE}`],
+    ['con tarjetas de regalo', CON_TARJETAS, [], `salesSummary.tooltips.totalCollectedWithGiftCards. ${FRASE}`],
+    ['con tiempos de depósito', SUMMARY, A_CREDITO, `salesSummary.tooltips.totalCollected. ${FRASE}. salesSummary.tooltips.totalCollectedSettlement(debitDays=1,amexDays=3)`],
+  ])('🔴 con el renglón, el texto de «Ganancia neta» y la ayuda de «Neto cobrado» lo dicen · %s', async (_, summary, settlement, ayuda) => {
+    h.settlement = settlement
+    h.response = respuesta({ summary: { ...summary, workOrderPaymentsApplied: 300 } })
+    pintar()
+    expect(await screen.findByText(ayuda)).toBeInTheDocument()
+    expect(screen.getByText('salesSummary.netProfitCaptionWithReceived')).toBeInTheDocument()
+    expect(screen.queryByText('salesSummary.netProfitCaption')).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['sin tarjetas de regalo', SUMMARY, [], 'salesSummary.tooltips.totalCollected'],
+    ['con tarjetas de regalo', CON_TARJETAS, [], 'salesSummary.tooltips.totalCollectedWithGiftCards'],
+    ['con tiempos de depósito', SUMMARY, A_CREDITO, 'salesSummary.tooltips.totalCollected. salesSummary.tooltips.totalCollectedSettlement(debitDays=1,amexDays=3)'],
+  ])('control · sin el renglón, los dos textos de hoy, completos · %s', async (_, summary, settlement, ayuda) => {
+    h.settlement = settlement
+    h.response = respuesta({ summary: { ...summary, workOrderPaymentsApplied: 0, reservationPrepaymentsApplied: 0 } })
+    const { container } = pintar()
+    expect(await screen.findByText(ayuda)).toBeInTheDocument()
+    expect(screen.getByText('salesSummary.netProfitCaption')).toBeInTheDocument()
+    expect(container.textContent).not.toContain('WithReceived')
+  })
+
   it('en la vista de movimientos (filtro de pago o comercio) «Ya lo habías recibido» no sale: ahí la cuenta parte de los cobros', async () => {
     h.response = respuesta({ summary: { ...SUMMARY, workOrderPaymentsApplied: 300 }, filtered: true })
     pintar()
     await screen.findByText('salesSummary.rows.totalCollected')
     expect(screen.queryByText(YA)).not.toBeInTheDocument()
+    expect(screen.getByText('salesSummary.tooltips.totalCollectedMovements')).toBeInTheDocument()
+    expect(screen.getByText('salesSummary.netProfitCaption')).toBeInTheDocument()
   })
 })
 
@@ -1313,6 +1344,7 @@ describe('SalesSummary · comparar con otro periodo (carril F2, hz:fefa11b6:D7)'
     pintar()
     await tarjetaDelTotal()
     for (const k of ['workOrderPayments', 'alreadyReceived']) expect(screen.queryByText(`salesSummary.rows.${k}`)).not.toBeInTheDocument()
+    expect(screen.getByText('salesSummary.netProfitCaption')).toBeInTheDocument()
     await elegir('previous_period')
     const antesEn = (k: string) =>
       within(screen.getByText(`salesSummary.rows.${k}`).closest('.justify-between') as HTMLElement).getByTestId('comparado').textContent
@@ -1321,6 +1353,8 @@ describe('SalesSummary · comparar con otro periodo (carril F2, hz:fefa11b6:D7)'
     // La suma de los dos campos, en negativo como su renglón.
     expect(antesEn('alreadyReceived')).toContain('-$280.00')
     expect(montoDe('salesSummary.rows.alreadyReceived')).toBe('$0.00')
+    // Los textos siguen al renglón, también cuando sale sólo por el otro periodo.
+    expect(screen.getByText('salesSummary.netProfitCaptionWithReceived')).toBeInTheDocument()
   })
 
   it('🔴 plan Gratis: la píldora va con candado, sin menú, y la petición nunca lleva compareTo', async () => {

@@ -677,6 +677,7 @@
       "totalCollected": "Dinero recibido: ventas netas + propinas - comisiones de plataforma y de terceros",
       "totalCollectedWithGiftCards": "Ventas netas + propinas − comisiones. No incluye lo cargado en tarjetas de regalo (va en su renglón) y sí incluye lo que se pagó con saldo de tarjeta.",
       "totalCollectedWithGiftCardsNoLoadsRow": "Ventas netas + propinas − comisiones. No incluye lo cargado en tarjetas de regalo y sí incluye lo que se pagó con saldo de tarjeta.",
+      "totalCollectedWithReceived": "Tampoco incluye lo que ya habías recibido: va en su renglón.",
       "totalCollectedSettlement": "El tiempo de depósito varía según la forma de pago: tarjetas de débito y crédito se liquidan en {{debitDays}} día(s) hábil(es), mientras que Amex e internacionales tardan {{amexDays}} día(s) hábil(es).",
       "netProfit": "Ventas netas - comisiones de plataforma - comisiones de terceros - comisiones a empleados. No resta lo que te costó lo que vendiste",
       "giftCardLoads": "Saldo que vendiste en tarjetas de regalo, menos las cancelaciones. No es venta todavía: cuenta como venta cuando el cliente lo usa.",
@@ -1039,6 +1040,7 @@
     },
     "movementsLabel": "movimientos",
     "netProfitCaption": "Neto cobrado sin propinas (son del personal) y sin comisiones a empleados",
+    "netProfitCaptionWithReceived": "Ventas netas sin comisiones. No lleva propinas: son del personal",
     "paymentSplit": {
       "title": "Por forma de pago",
       "tooltip": "Cómo se reparte por forma de pago lo registrado en el periodo. Es otra cuenta: no es «Neto cobrado» ni «Cobraste», y no resta comisiones. Puede traer propinas, abonos de cuentas abiertas y pagos con saldo (de tarjetas de regalo o a favor), que no siempre son dinero nuevo del periodo.",

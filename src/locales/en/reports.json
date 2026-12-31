@@ -677,6 +677,7 @@
       "totalCollected": "Money received: net sales + tips - platform and third-party fees",
       "totalCollectedWithGiftCards": "Net sales + tips − fees. It doesn't include what was loaded on gift cards (that has its own row) and it does include what was paid with gift card balance.",
       "totalCollectedWithGiftCardsNoLoadsRow": "Net sales + tips − fees. It doesn't include what was loaded on gift cards and it does include what was paid with gift card balance.",
+      "totalCollectedWithReceived": "It also leaves out what you had already received: it has its own row.",
       "totalCollectedSettlement": "Deposit timing varies by payment method: debit and credit cards settle in {{debitDays}} business day(s), while Amex and international cards take {{amexDays}} business day(s).",
       "netProfit": "Net sales - platform fees - third-party fees - staff commissions. It does not subtract what the goods you sold cost you",
       "giftCardLoads": "Balance you sold on gift cards, minus cancellations. It isn't a sale yet: it counts as a sale when the customer uses it.",
@@ -1039,6 +1040,7 @@
     },
     "movementsLabel": "movements",
     "netProfitCaption": "Net collected without tips (they belong to staff) and without employee commissions",
+    "netProfitCaptionWithReceived": "Net sales without fees or commissions. Tips are not included: they belong to staff",
     "paymentSplit": {
       "title": "By payment method",
       "tooltip": "How what was recorded in the period splits by payment method. It is a different figure: it is not «Net collected» nor «You collected», and it does not subtract fees. It may include tips, open-tab deposits and payments with balance (gift card or store credit), which are not always new money for the period.",

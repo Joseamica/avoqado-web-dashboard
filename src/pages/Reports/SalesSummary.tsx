@@ -2097,6 +2097,8 @@ export default function SalesSummary() {
       ? t('salesSummary.depositsCountLabelWithRefunds', { count, refunded: pesos(refunded) })
       : t('salesSummary.depositsCountLabel', { count })
   const yaRecibidoAntes = yaRecibidoDe(comparado?.summary)
+  /** El renglón «Ya lo habías recibido», y los textos de «Neto cobrado» y «Ganancia neta» que lo mencionan. */
+  const hayYaRecibido = !sinMetricasDeOrden && (data.summary.yaRecibido !== 0 || yaRecibidoAntes !== 0)
   // El renglón «Tarjetas de regalo cargadas»: sin filtro de pago y si no es cero. Sin él, el tooltip no lo menciona (lote ⭐).
   const hayRenglonDeCargas =
     !isFiltered && typeof data.summary.giftCardLoads === 'number' && (data.summary.giftCardLoads !== 0 || enComparado('giftCardLoads'))
@@ -2153,13 +2155,17 @@ export default function SalesSummary() {
   const hayCifrasDeTarjetas =
     !isFiltered && ((data.summary.giftCardLoads ?? 0) !== 0 || (data.summary.paidWithGiftCardBalance ?? 0) !== 0)
   // En la vista de movimientos «Neto cobrado» sale de los pagos del filtro, no de las ventas netas (Codex r4 #4).
-  const tooltipTotalCobrado = sinMetricasDeOrden
+  const ayudaTotalCobrado = sinMetricasDeOrden
     ? t('salesSummary.tooltips.totalCollectedMovements')
     : !hayCifrasDeTarjetas
     ? t(data.summary.baseDeCaja ? 'salesSummary.tooltips.totalCollected' : 'salesSummary.tooltips.totalCollectedOld')
     : hayRenglonDeCargas
       ? t('salesSummary.tooltips.totalCollectedWithGiftCards')
       : t('salesSummary.tooltips.totalCollectedWithGiftCardsNoLoadsRow')
+  const conFrase = (texto: string, frase: string) => `${texto.replace(/\.$/, '')}. ${frase}`
+  const tooltipTotalCobrado = hayYaRecibido
+    ? conFrase(ayudaTotalCobrado, t('salesSummary.tooltips.totalCollectedWithReceived'))
+    : ayudaTotalCobrado
 
   // Lo pagado con saldo NO es un bucket (B5): va aparte y sin porcentaje, porque no es dinero que entró en el periodo (entró
   // cuando se vendió la tarjeta). BRUTO como los buckets; lo que regresó al saldo se dice aparte, sin restar en el panel (M2).
@@ -2435,7 +2441,7 @@ export default function SalesSummary() {
               )}
 
               {/* Se vendió en el periodo pero se había pagado antes: si hubo, se ve siempre, para que la cuenta cuadre. */}
-              {!sinMetricasDeOrden && (data.summary.yaRecibido !== 0 || yaRecibidoAntes !== 0) && (
+              {hayYaRecibido && (
                 <SummaryRow
                   label={t('salesSummary.rows.alreadyReceived')}
                   value={comoResta(data.summary.yaRecibido)}
@@ -2463,7 +2469,7 @@ export default function SalesSummary() {
                     bold
                     tooltip={
                       settlementConfigs.length > 0
-                        ? `${tooltipTotalCobrado.replace(/\.$/, '')}. ${t('salesSummary.tooltips.totalCollectedSettlement', { debitDays: settlementLabels.debitDays, amexDays: settlementLabels.amexDays })}`
+                        ? conFrase(tooltipTotalCobrado, t('salesSummary.tooltips.totalCollectedSettlement', { debitDays: settlementLabels.debitDays, amexDays: settlementLabels.amexDays }))
                         : tooltipTotalCobrado
                     }
                     // D16.3: los dos «netos» de la página miden distinto; se dice aquí, donde se comparan. Con un filtro de pago o de
@@ -2508,7 +2514,8 @@ export default function SalesSummary() {
                     type="total"
                     bold
                     // Codex r1 #4: debajo de «Neto cobrado − empleados» la cuenta no da sin decir que también salen las propinas.
-                    caption={t('salesSummary.netProfitCaption')}
+                    // Con algo ya recibido no sale de «Neto cobrado», que ya lo resta: sale de «Ventas netas».
+                    caption={t(hayYaRecibido ? 'salesSummary.netProfitCaptionWithReceived' : 'salesSummary.netProfitCaption')}
                     tooltip={t(
                       sinMetricasDeOrden
                         ? 'salesSummary.tooltips.netProfitMovements'
