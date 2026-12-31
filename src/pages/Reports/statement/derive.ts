@@ -123,7 +123,8 @@ export function deriveStatement(input: DeriveStatementInput): StatementModel {
   const cardSubs: StatementCardSub[] = (cardBucket?.subBuckets ?? [])
     // The fee on the same per-charge rounding as «Comisiones» and the merchants (Codex r5 #2); an old SERVIDOR: the raw sum.
     .map(sub => ({ type: sub.type, amount: chargedOf(sub), count: chargedCountOf(sub), platformFees: sub.platformFeesCents ?? sub.platformFees, pct: 0 }))
-    .filter(sub => sub.amount > 0)
+    // Sólo devoluciones: sale si regresó comisión, para que el detalle sume lo que dice «Comisiones» (hz:1764cda1:D2).
+    .filter(sub => sub.amount > 0 || Math.abs(sub.platformFees) >= 0.005)
     .map(sub => ({ ...sub, pct: pctOf(sub.amount, cardCharged) }))
 
   // Timeline — YYYY-MM-DD sorts chronologically as a string.

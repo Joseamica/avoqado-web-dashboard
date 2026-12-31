@@ -555,6 +555,27 @@ describe('deriveStatement — devoluciones, en línea y comisión de terceros', 
     expect(m.unprojected).toBe(200)
   })
 
+  it('hz:1764cda1:D2: una sub-caja que sólo tuvo devoluciones sí sale si trae comisión: sin ella, el detalle no suma «Comisiones»', () => {
+    const m = deriveStatement({
+      buckets: [
+        bucket({
+          bucket: 'CARD', amount: 0, count: 2, platformFees: 0, chargedAmount: 100, chargedCount: 1,
+          subBuckets: [
+            { type: 'DEBIT', amount: 100, count: 1, percentage: 100, platformFees: 3, chargedAmount: 100, chargedCount: 1 },
+            { type: 'CREDIT', amount: -100, count: 1, percentage: 0, platformFees: -3, chargedAmount: 0, chargedCount: 0 },
+          ],
+        }),
+      ],
+      merchants: [],
+      calendar: [],
+      todayKey: TODAY,
+    })
+    expect(m.cardSubs.map(s => [s.type, s.amount, s.count, s.pct, s.platformFees])).toEqual([
+      ['DEBIT', 100, 1, 100, 3],
+      ['CREDIT', 0, 0, 0, -3],
+    ])
+  })
+
   it('el detalle por tipo de tarjeta usa lo cobrado: una sub-caja que sólo tuvo devoluciones no sale', () => {
     const m = deriveStatement({
       buckets: [

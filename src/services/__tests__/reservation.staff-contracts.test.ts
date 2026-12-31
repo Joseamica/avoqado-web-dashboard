@@ -74,7 +74,7 @@ describe('reservation staff-aware HTTP contracts', () => {
 
     await expect(reservationService.getProductStaff('venue-1', 'service-1')).resolves.toEqual(mapping)
     await expect(
-      reservationService.replaceProductStaff('venue-1', 'service-1', ['staff-venue-1']),
+      reservationService.replaceProductStaff('venue-1', 'service-1', ['staff-venue-1'], ['staff-venue-2']),
     ).resolves.toEqual(mapping)
 
     expect(mockedApi.get).toHaveBeenCalledWith(
@@ -83,7 +83,7 @@ describe('reservation staff-aware HTTP contracts', () => {
     )
     expect(mockedApi.put).toHaveBeenCalledWith(
       '/api/v1/dashboard/venues/venue-1/reservations/products/service-1/staff',
-      { staffVenueIds: ['staff-venue-1'] },
+      { staffVenueIds: ['staff-venue-1'], expectedStaffVenueIds: ['staff-venue-2'] },
     )
   })
 })

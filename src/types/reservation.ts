@@ -284,7 +284,26 @@ export interface OperatingHours {
   sunday: DaySchedule
 }
 
+/** hz:15ec4b14:D14: una cita próxima que frenó prender «Personal disponible» porque nadie la atiende. */
+export interface CitaSinNadie {
+  id: string
+  confirmationCode: string
+  status: ReservationStatus
+  startsAt: string
+  productId: string | null
+  serviceName: string | null
+  customerName: string | null
+}
+
+/** Hasta 50 citas, las más próximas primero, y cuántas son en total. */
+export interface CitasSinNadie {
+  total: number
+  reservations: CitaSinNadie[]
+}
+
 export interface ReservationSettings {
+  /** Servicios de cita que nadie tiene asignados. Opcional: un SERVIDOR de antes no los manda. */
+  servicesWithoutStaff?: Array<{ id: string; name: string }>
   scheduling: {
     slotIntervalMin: number
     defaultDurationMin: number
@@ -437,6 +456,8 @@ export interface StaffScheduleResult extends StaffSchedulePayload {
 
 export interface ProductStaffResult {
   productId: string
+  /** `false`: está apagado, archivado o no es de citas; una cita ya hecha con él la atiende cualquiera. */
+  requiresStaff?: boolean
   staffVenueIds: string[]
   staff: Array<{ staffVenueId: string; staffId: string }>
   explicit: boolean
@@ -453,6 +474,10 @@ export interface UpdateReservationRequest {
   tableId?: string | null
   productId?: string | null
   assignedStaffId?: string | null
+  /** Hora, persona y servicios que se estaban viendo al cambiar a quien la atiende: si ya cambiaron, 409 `APPOINTMENT_CHANGED`. */
+  expectedStartsAt?: string
+  expectedStaffId?: string | null
+  expectedProductIds?: string[]
   specialRequests?: string | null
   internalNotes?: string | null
   tags?: string[]

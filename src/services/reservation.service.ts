@@ -1,5 +1,6 @@
 import api from '@/api'
 import { conLlave } from '@/lib/llaveDeEnvio'
+import type { ConfigDeLectura } from '@/lib/reintentoSinPermiso'
 import { PLAZO_DE_UN_CAMBIO } from '@/lib/respuestaDudosa'
 import type {
   DepositAnswer,
@@ -96,7 +97,7 @@ export const reservationService = {
   },
 
   async updateReservation(venueId: string, id: string, data: UpdateReservationRequest): Promise<Reservation> {
-    const response = await api.put(`/api/v1/dashboard/venues/${venueId}/reservations/${id}`, data)
+    const response = await api.put(`/api/v1/dashboard/venues/${venueId}/reservations/${id}`, data, PLAZO_DE_UN_CAMBIO)
     return response.data
   },
 
@@ -360,13 +361,20 @@ export const reservationService = {
     return response.data
   },
 
-  async getProductStaff(venueId: string, productId: string): Promise<ProductStaffResult> {
-    const response = await api.get(`/api/v1/dashboard/venues/${venueId}/reservations/products/${productId}/staff`, { timeout: 15_000 })
+  async getProductStaff(venueId: string, productId: string, config?: Partial<ConfigDeLectura>): Promise<ProductStaffResult> {
+    const response = await api.get(`/api/v1/dashboard/venues/${venueId}/reservations/products/${productId}/staff`, {
+      timeout: 15_000,
+      ...config,
+    })
     return response.data
   },
 
-  async replaceProductStaff(venueId: string, productId: string, staffVenueIds: string[]): Promise<ProductStaffResult> {
-    const response = await api.put(`/api/v1/dashboard/venues/${venueId}/reservations/products/${productId}/staff`, { staffVenueIds })
+  /** `vistos`: la lista que se veía al guardar; si ya cambió, el SERVIDOR no la pisa y contesta 409. */
+  async replaceProductStaff(venueId: string, productId: string, staffVenueIds: string[], vistos: string[]): Promise<ProductStaffResult> {
+    const response = await api.put(`/api/v1/dashboard/venues/${venueId}/reservations/products/${productId}/staff`, {
+      staffVenueIds,
+      expectedStaffVenueIds: vistos,
+    })
     return response.data
   },
 }
