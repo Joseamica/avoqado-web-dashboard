@@ -235,6 +235,9 @@
   },
   "managers": {
     "attendance": {
+      "meal": "Comida",
+      "mealNow": "en curso",
+      "mealClosedItself": "se cerró sola",
       "approve": "Aprobar",
       "reject": "Rechazar",
       "ownEntryHint": "Es tu propia checada: la valida otra persona",
@@ -411,6 +414,8 @@
       "requireFacadePhotoDesc": "Foto panorámica de la tienda al iniciar turno",
       "requireDepositPhoto": "Foto de Voucher Bancario",
       "requireDepositPhotoDesc": "Foto del comprobante de depósito al registrar salida",
+      "registrarComida": "Registro de Comida",
+      "registrarComidaDesc": "El promotor marca su comida en la app de campo: máximo 45 minutos, una por turno. Mientras come no puede vender.",
       "enableCashPayments": "Cobros en Efectivo",
       "enableCashPaymentsDesc": "Permitir recibir dinero físico",
       "enableCardPayments": "Cobros con Tarjeta",

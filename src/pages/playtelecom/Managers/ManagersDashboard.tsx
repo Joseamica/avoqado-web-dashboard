@@ -50,6 +50,7 @@ import {
   DepositApprovalDialog,
   type ManagerKpiData,
   type AttendanceEntry,
+  type ComidaDelTurno,
 } from './components'
 import { LocationDialog } from './components/LocationDialog'
 
@@ -184,9 +185,11 @@ export function ManagersDashboard() {
     const timeOpts: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit', hour12: true, timeZone: venueTimezone }
     const dateOpts: Intl.DateTimeFormatOptions = { weekday: 'long', day: '2-digit', month: 'short', timeZone: venueTimezone }
 
+    const hora = (iso: string) => new Date(iso).toLocaleTimeString('es-MX', timeOpts).toUpperCase()
+
     const buildRow = (
       persona: (typeof attendanceData.staff)[number],
-      te: { agregadaAMano?: boolean; id?: string; clockInTime: string | null; clockOutTime: string | null; checkInPhotoUrl?: string | null; facadePhotoUrl?: string | null; checkOutPhotoUrl?: string | null; depositPhotoUrl?: string | null; clockInLocation?: { lat: number; lng: number } | null; clockOutLocation?: { lat: number; lng: number } | null; validationStatus?: string; cashSales?: number; isLate?: boolean; salidaOlvidada?: boolean; notaSalidaOlvidada?: string | null },
+      te: { agregadaAMano?: boolean; id?: string; clockInTime: string | null; clockOutTime: string | null; checkInPhotoUrl?: string | null; facadePhotoUrl?: string | null; checkOutPhotoUrl?: string | null; depositPhotoUrl?: string | null; clockInLocation?: { lat: number; lng: number } | null; clockOutLocation?: { lat: number; lng: number } | null; validationStatus?: string; cashSales?: number; isLate?: boolean; salidaOlvidada?: boolean; notaSalidaOlvidada?: string | null; comida?: ComidaDelTurno | null },
     ): AttendanceEntry => {
       // La que agregó un gerente no trae foto ni ubicación: no se le presta la de otra checada de esa persona (hz:47a60776:D3).
       const entry = te.agregadaAMano
@@ -243,6 +246,11 @@ export function ManagersDashboard() {
         venueId: entry.venueId,
         venueTimezone: (entry as { venueTimezone?: string }).venueTimezone,
         notaSalidaOlvidada: te.notaSalidaOlvidada ?? null,
+        comida: te.comida && {
+          inicio: hora(te.comida.inicio),
+          fin: te.comida.fin && hora(te.comida.fin),
+          seCerroSola: te.comida.seCerroSola,
+        },
       }
     }
 
@@ -265,6 +273,7 @@ export function ManagersDashboard() {
           salidaOlvidada?: boolean
           agregadaAMano?: boolean
           notaSalidaOlvidada?: string | null
+          comida?: ComidaDelTurno | null
         }> | undefined
 
         if (allEntries && allEntries.length > 0) {

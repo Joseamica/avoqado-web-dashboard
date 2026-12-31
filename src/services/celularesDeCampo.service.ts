@@ -76,7 +76,15 @@ export interface CelularDesvinculado {
   yaEstaba: boolean
 }
 
-export type TipoDeEnvio = 'VENTA' | 'ENTRADA' | 'SALIDA' | 'CUSTODIA_ACEPTAR' | 'CUSTODIA_RECHAZAR' | 'EVIDENCIA'
+export type TipoDeEnvio =
+  | 'VENTA'
+  | 'ENTRADA'
+  | 'SALIDA'
+  | 'COMIDA_INICIO'
+  | 'COMIDA_FIN'
+  | 'CUSTODIA_ACEPTAR'
+  | 'CUSTODIA_RECHAZAR'
+  | 'EVIDENCIA'
 export type MotivoDeRetencion = 'PERSONA_DADA_DE_BAJA' | 'FUERA_DE_PLAZO' | 'NO_REPORTADA' | 'SIN_PERMISO' | 'RECHAZADO' | 'APLICADO_EN_GRACIA' | 'CELULAR_PERDIDO'
 export type EstadoDelRetenido = 'PENDIENTE' | 'APLICANDO' | 'APLICADO' | 'DESCARTADO'
 
