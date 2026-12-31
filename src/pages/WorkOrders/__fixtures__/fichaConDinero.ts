@@ -180,6 +180,21 @@ export const fichaConDinero = {
     },
     ['COLLECT', 'TERMINAL', 'DELIVER_OWING', 'FORGIVE', 'CANCEL_WITH_MONEY'],
   ),
+  /** $300 que eran $500 y al final $400: las dos correcciones apuntan al abono original. */
+  corregidoDosVeces: encargo(
+    {
+      agreed: 1000,
+      received: 400,
+      remaining: 600,
+      accounts: [cuenta(1000, 600)],
+      movements: [
+        regreso('r1', 'p1', 100, { correction: true, reopened: true }),
+        movimiento('p2', 200, { correction: true, of: 'p1', correctable: false, at: '2027-01-10T16:00:00.000Z' }),
+        movimiento('p1', 300, { enteredAmount: 400, refundable: 200 }),
+      ],
+    },
+    ['COLLECT', 'TERMINAL', 'DELIVER_OWING', 'FORGIVE', 'CANCEL_WITH_MONEY'],
+  ),
   listoYDebe: encargo(
     { agreed: 1000, received: 300, remaining: 700, accounts: [cuenta(1000, 700)], movements: [movimiento('p1', 300)] },
     ['COLLECT', 'TERMINAL', 'DELIVER_OWING', 'FORGIVE', 'CANCEL_WITH_MONEY'],

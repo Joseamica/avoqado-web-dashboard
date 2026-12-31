@@ -67,10 +67,17 @@ it.each(Object.entries(conMoney))('%s: cada movimiento permite sólo lo que el S
 
     expect(x.of !== null, x.id).toBe(x.correction || x.kind === 'REFUND')
     if (x.of) expect(movements.find(o => o.id === x.of)).toMatchObject({ kind: 'PAYMENT', correction: false })
-    if (x.correction) expect(movements.find(o => o.id === x.of)!.method, x.id).toBe(x.method)
+    if (x.correction) {
+      expect(movements.find(o => o.id === x.of)!.method, x.id).toBe(x.method)
+      expect(x.correctable, x.id).toBe(false)
+    }
     const suyos = movements.filter(o => o.of === x.id)
-    const salio = suma(suyos.filter(o => o.kind === 'REFUND').map(o => o.amount + o.tip))
-    if (x.kind === 'PAYMENT') expect(x.refundable, x.id).toBe(pesos(x.amount + x.tip - salio))
+    if (x.kind === 'PAYMENT' && !x.correction) {
+      // Una devolución nombra al original aunque salga de su corrección: se cuadran juntos.
+      const entro = [x, ...suyos.filter(o => o.kind === 'PAYMENT')]
+      const salio = suma(suyos.filter(o => o.kind === 'REFUND').map(o => o.amount + o.tip))
+      expect(suma(entro.map(o => o.refundable)), x.id).toBe(pesos(suma(entro.map(o => o.amount + o.tip)) - salio))
+    }
     const correcciones = suyos.filter(o => o.correction)
     expect(x.enteredAmount, x.id).toBe(suma([x.amount, ...correcciones.map(o => (o.kind === 'PAYMENT' ? o.amount : -o.amount))]))
   }
