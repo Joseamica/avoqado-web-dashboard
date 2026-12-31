@@ -401,6 +401,7 @@
     "labelDetails": "Detalles de la Etiqueta",
     "details": {
       "itemName": "Nombre del producto o insumo",
+      "variantName": "Nombre de la variante",
       "price": "Precio",
       "unitAbbr": "Abreviatura de Unidad"
     },
