@@ -274,15 +274,28 @@ export interface UpsertMerchantConfigRequest {
   ecommerceMerchantId?: string
   fiscalEmisorId: string
   facturacionEnabled: boolean
-  autofacturaEnabled: boolean
+  /** hz:0e700fcf:D1: sin él, un alta nace como la tenían las ventas de ese comercio y un cambio no la mueve (lo decide el SERVIDOR). */
+  autofacturaEnabled?: boolean
   includeInGlobal: boolean
   /** Opt-out: excluir este merchant de los libros fiscales. */
   includeInAccounting?: boolean
 }
 
+/**
+ * hz:0e700fcf:D1: los comercios con que cobra el negocio y que nadie ha agregado (una terminal nueva), y qué usan HOY sus ventas. Lo decide el
+ * SERVIDOR con la misma regla que al facturar. `motivo` nulo = se facturan con el RFC del negocio; `autofactura` = también con el QR del ticket.
+ */
+export interface ComerciosSinLigar {
+  comercios: { kind: 'merchantAccount' | 'ecommerceMerchant'; id: string; nombre: string }[]
+  autofactura: boolean
+  motivo: 'SIN_RFC' | 'VARIOS_RFC' | 'FACTURACION_APAGADA' | null
+}
+
 export interface FiscalConfig {
   emisores: Emisor[]
   merchantConfigs: MerchantConfig[]
+  /** Opcional: un servidor anterior no lo manda (la lista queda como antes). */
+  comerciosSinLigar?: ComerciosSinLigar
 }
 
 // ─── CFDI (issued invoices) ─────────────────────────────────────────────────
@@ -778,6 +791,7 @@ export const cfdiService = {
     return {
       emisores: data?.emisores ?? [],
       merchantConfigs: data?.merchantConfigs ?? [],
+      comerciosSinLigar: data?.comerciosSinLigar,
     }
   },
 

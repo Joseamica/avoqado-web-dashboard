@@ -1,0 +1,150 @@
+/**
+ * hz:0e700fcf:D1: a un negocio que ya facturaba se le pone una terminal. Antes, Facturación › Configuración no decía nada de ella y, al
+ * agregarla a mano, nacía con la «Autofactura» apagada: eso apagaba también el QR de lo cobrado sin terminal. Página, hooks y servicio de
+ * facturas REALES; sólo la red es falsa (con el servicio falso no se vio que `getFiscalConfig` tiraba el dato nuevo).
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter } from 'react-router-dom'
+import es from '@/locales/es/cfdi.json'
+
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({
+    t: (key: string) => {
+      const raw = key.split('.').reduce<any>((o, k) => o?.[k], es as any)
+      return typeof raw === 'string' ? raw : key
+    },
+    i18n: { language: 'es' },
+  }),
+}))
+vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
+vi.mock('@/hooks/use-tier-feature-access', () => ({ useTierFeatureAccess: () => ({ hasAccess: true }) }))
+vi.mock('@/components/billing/FeatureGate', () => ({ FeatureGate: ({ children }: any) => <>{children}</> }))
+vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatDate: (d: string) => d, formatDateTime: (d: string) => d }) }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
+vi.mock('../components/ManifiestoSection', () => ({ ManifiestoSection: () => null }))
+
+const m = vi.hoisted(() => ({ config: vi.fn(), guardar: vi.fn(), cuentas: vi.fn() }))
+vi.mock('@/api', () => ({
+  default: {
+    get: (url: string) => (url.endsWith('/fiscal/config') ? m.config().then((data: unknown) => ({ data })) : new Promise(() => {})),
+    put: m.guardar,
+  },
+}))
+vi.mock('@/services/paymentProvider.service', () => ({ paymentProviderAPI: { getVenueMerchantAccountsByVenueId: m.cuentas } }))
+vi.mock('@/services/ecommerceMerchant.service', () => ({ ecommerceMerchantAPI: { listByVenue: () => Promise.resolve([]) } }))
+
+import CfdiConfiguracion from '../CfdiConfiguracion'
+
+// jsdom no los trae y el menú de Radix los llama al abrirse.
+Element.prototype.hasPointerCapture ??= () => false
+Element.prototype.scrollIntoView ??= () => {}
+
+const u = es.merchants.unlinked
+const rfc = { id: 'e1', legalName: 'Estética Luna', rfc: 'ABC123456T1A', csdStatus: 'ACTIVE', globalPeriodicity: 'MENSUAL' }
+const nueva = { kind: 'merchantAccount', id: 'ma-nueva', nombre: 'PAX barra' }
+const ligado = (o = {}) => ({
+  id: 'mc1',
+  merchantAccountId: 'ma1',
+  ecommerceMerchantId: null,
+  fiscalEmisorId: 'e1',
+  facturacionEnabled: true,
+  autofacturaEnabled: true,
+  includeInGlobal: false,
+  includeInAccounting: true,
+  merchantAccount: { id: 'ma1', alias: 'Caja', displayName: 'Caja' },
+  ...o,
+})
+const web = { kind: 'ecommerceMerchant', id: 'web', nombre: 'Tienda Web' }
+const conf = (sinLigar: object | undefined, o = {}) => ({
+  emisores: [rfc],
+  merchantConfigs: [],
+  ...(sinLigar ? { comerciosSinLigar: { comercios: [nueva, web], autofactura: false, motivo: null, ...sinLigar } } : {}),
+  ...o,
+})
+
+function pintar() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter>
+        <CfdiConfiguracion />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+const tarjeta = () => screen.findByTestId('comercios-sin-ligar')
+
+beforeEach(() => {
+  m.cuentas.mockResolvedValue([{ id: 'ma-nueva', displayName: 'PAX barra' }])
+  m.guardar.mockReset().mockResolvedValue({ data: { config: {} } })
+})
+
+describe('Comercios que nadie ha agregado', () => {
+  it.each([
+    ['🔴 con el QR del negocio prendido', { autofactura: true }, u.withQr, u.badge],
+    ['con el QR del negocio apagado', { autofactura: false }, u.withoutQr, u.badge],
+    ['varios RFC', { motivo: 'VARIOS_RFC' }, u.severalRfc, u.badgeSeveralRfc],
+    ['la facturación apagada en todos', { motivo: 'FACTURACION_APAGADA' }, u.off, u.badgeOff],
+  ])('%s ⇒ sale en la lista y dice qué pasa con sus ventas', async (_n, sinLigar, texto, etiqueta) => {
+    m.config.mockResolvedValue(conf(sinLigar))
+    pintar()
+    const r = within(await tarjeta())
+    expect(r.getAllByRole('listitem').map(li => li.textContent)).toEqual(['PAX barra', 'Tienda Web'])
+    expect(r.getByText(texto)).toBeInTheDocument()
+    expect(r.getByText(etiqueta)).toBeInTheDocument()
+    expect(screen.queryByText(es.merchants.empty)).not.toBeInTheDocument()
+  })
+
+  it('la global prendida en otro comercio ⇒ avisa que éste no entra; sin global, no lo menciona', async () => {
+    m.config.mockResolvedValue(conf({ autofactura: true }, { merchantConfigs: [ligado({ includeInGlobal: true })] }))
+    pintar()
+    expect(within(await tarjeta()).getByText(u.notInGlobal)).toBeInTheDocument()
+  })
+
+  it('sin global en el negocio ⇒ no la menciona', async () => {
+    m.config.mockResolvedValue(conf({ autofactura: true }, { merchantConfigs: [ligado()] }))
+    pintar()
+    expect(within(await tarjeta()).queryByText(u.notInGlobal)).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['sin RFC todavía (lo dice «Emisores»)', conf({ motivo: 'SIN_RFC' }, { emisores: [] })],
+    ['SERVIDOR anterior, sin el dato', conf(undefined)],
+  ])('%s ⇒ la lista queda como antes', async (_n, respuesta) => {
+    m.config.mockResolvedValue(respuesta)
+    pintar()
+    expect(await screen.findByText(es.merchants.empty)).toBeInTheDocument()
+    expect(screen.queryByTestId('comercios-sin-ligar')).not.toBeInTheDocument()
+  })
+})
+
+describe('«Agregar comercio» no cambia lo que sus ventas ya hacían', () => {
+  async function agregar() {
+    const user = userEvent.setup()
+    pintar()
+    const [comercio, emisor] = await screen.findAllByRole('combobox')
+    await waitFor(() => expect(emisor).toBeEnabled())
+    await user.click(comercio)
+    await user.click(await screen.findByRole('option', { name: /PAX barra/ }))
+    await user.click(emisor)
+    await user.click(await screen.findByRole('option', { name: /Estética Luna/ }))
+    await user.click(screen.getByRole('button', { name: es.merchants.add.button }))
+    await waitFor(() => expect(m.guardar).toHaveBeenCalled())
+    return m.guardar.mock.calls[0].at(-1)
+  }
+
+  it('🔴 no manda la autofactura: nace como la tenían sus ventas y lo decide el SERVIDOR, no una pestaña vieja', async () => {
+    m.config.mockResolvedValue(conf({ autofactura: true }))
+    const enviado = await agregar()
+    expect(enviado).toMatchObject({ merchantAccountId: 'ma-nueva', fiscalEmisorId: 'e1', facturacionEnabled: true, includeInGlobal: false })
+    expect(enviado).not.toHaveProperty('autofacturaEnabled')
+  })
+
+  it('SERVIDOR anterior (la exige) ⇒ apagada, como antes', async () => {
+    m.config.mockResolvedValue(conf(undefined))
+    expect(await agregar()).toMatchObject({ autofacturaEnabled: false })
+  })
+})

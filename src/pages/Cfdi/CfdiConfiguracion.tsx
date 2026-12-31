@@ -34,6 +34,7 @@ import { FeatureGate } from '@/components/billing/FeatureGate'
 import { paymentProviderAPI } from '@/services/paymentProvider.service'
 import { ecommerceMerchantAPI } from '@/services/ecommerceMerchant.service'
 import type { CsdStatus, Emisor, MerchantConfig } from '@/services/cfdi.service'
+import { ComerciosSinLigar } from './components/ComerciosSinLigar'
 import { EmisorFormModal } from './components/EmisorFormModal'
 import { contextoAutofacturaDelRfc } from './components/autofacturaSinComercio'
 import { GlobalComplementariaDialog } from './components/GlobalComplementariaDialog'
@@ -467,6 +468,9 @@ export default function CfdiConfiguracion() {
   // When locked, feed sample cards so the teaser looks real behind the blur.
   const emisores = useMemo(() => (hasCfdi ? (data?.emisores ?? []) : SAMPLE_EMISORES), [data, hasCfdi])
   const merchantConfigs = useMemo(() => (hasCfdi ? (data?.merchantConfigs ?? []) : []), [data, hasCfdi])
+  // hz:0e700fcf:D1: los que nadie ha agregado. Sin RFC todavía no hay nada que decir de ellos (lo dice «Emisores»).
+  const sinLigar =
+    hasCfdi && data?.comerciosSinLigar?.comercios.length && data.comerciosSinLigar.motivo !== 'SIN_RFC' ? data.comerciosSinLigar : null
 
   const saveMerchant = (config: MerchantConfig, patch: Partial<MerchantConfig>) => {
     const next = { ...config, ...patch }
@@ -486,7 +490,8 @@ export default function CfdiConfiguracion() {
    * Create the FIRST fiscal config for a merchant that had none. Sends EXACTLY
    * one of merchantAccountId / ecommerceMerchantId (the discriminated union
    * guarantees it) so the backend XOR guard never trips. Defaults: facturación on,
-   * autofactura off, and NOT in the global (opt-in — see includeInGlobal below).
+   * autofactura decided by the server, as its sales already had it (hz:0e700fcf:D1: starting it off also
+   * turned off the QR of the sales charged without a terminal), and NOT in the global (opt-in — see includeInGlobal below).
    */
   const addMerchantConfig = ({
     merchant,
@@ -499,7 +504,7 @@ export default function CfdiConfiguracion() {
       ...(merchant.kind === 'merchantAccount' ? { merchantAccountId: merchant.id } : { ecommerceMerchantId: merchant.id }),
       fiscalEmisorId,
       facturacionEnabled: true,
-      autofacturaEnabled: false,
+      ...(data?.comerciosSinLigar ? {} : { autofacturaEnabled: false }), // un SERVIDOR anterior la exige
       includeInGlobal: false,
       includeInAccounting: true, // opt-out: por default el merchant SÍ entra a la contabilidad
     })
@@ -633,7 +638,8 @@ export default function CfdiConfiguracion() {
             </div>
 
             {merchantConfigs.length === 0 ? (
-              !sinLeer && (
+              !sinLeer &&
+              !sinLigar && (
                 <div className="rounded-lg border border-input bg-card p-8 text-center text-sm text-muted-foreground">
                   {t('merchants.empty')}
                 </div>
@@ -702,6 +708,10 @@ export default function CfdiConfiguracion() {
                   </div>
                 ))}
               </div>
+            )}
+
+            {sinLigar && (
+              <ComerciosSinLigar datos={sinLigar} hayGlobal={merchantConfigs.some(c => c.facturacionEnabled && c.includeInGlobal)} />
             )}
 
             {/* Add a config to a merchant that has none yet. Skipped behind the
