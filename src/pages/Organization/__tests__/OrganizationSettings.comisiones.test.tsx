@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -163,7 +163,7 @@ describe('pestaña Comisiones de la organización', () => {
     m.pagos.mockResolvedValue({ ...guardado, requireApproval: true })
     guardar()
     await waitFor(() => expect(screen.queryByRole('button', { name: 'orgPayout.save' })).not.toBeInTheDocument())
-    expect(m.guardarPagos.mock.calls[2][1]).toMatchObject({ requireApproval: true })
+    expect(m.guardarPagos.mock.calls.slice(1).map(c => c[1])).toEqual([{ requireApproval: true }, { requireApproval: true }]) // lo ya guardado no se vuelve a mandar (Codex r5-5)
     expect(screen.getByRole('switch')).toBeChecked()
   })
 
@@ -179,6 +179,28 @@ describe('pestaña Comisiones de la organización', () => {
     m.guardarPagos.mockResolvedValue({})
     fireEvent.click(screen.getByRole('button', { name: 'orgPayout.save' }))
     await waitFor(() => expect(m.guardarPagos.mock.calls[0][1]).toEqual({ paymentMethods: ['BANK_TRANSFER'] }))
+  })
+
+  it('🔴 una lectura que venía de antes de guardar no regresa el formulario a lo viejo (Codex r5-6)', async () => {
+    const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const llave = commissionKeys.orgPayoutConfig('sede-norte')
+    const guardado = { aggregationPeriod: 'MONTHLY', requireApproval: false, paymentMethods: ['CASH', 'BANK_TRANSFER'] }
+    let llegaTarde!: (v: unknown) => void
+    let contestar!: (v: unknown) => void
+    cliente.setQueryData(llave, null, { updatedAt: 1 })
+    m.pagos.mockImplementation(() => new Promise(r => (llegaTarde = r)))
+    m.guardarPagos.mockImplementationOnce(() => new Promise(r => (contestar = r)))
+    await abrirComisiones(null, undefined, cliente)
+    fireEvent.click(await screen.findByRole('switch'))
+    fireEvent.click(screen.getByRole('button', { name: 'orgPayout.save' }))
+    await waitFor(() => expect(m.guardarPagos).toHaveBeenCalled())
+    expect(m.pagos).toHaveBeenCalledTimes(1)
+    cleanup() // guarda y se sale
+    contestar(guardado)
+    await waitFor(() => expect(cliente.getQueryData(llave)).toEqual(guardado))
+    llegaTarde(null)
+    await new Promise(r => setTimeout(r, 20))
+    expect(cliente.getQueryData(llave)).toEqual(guardado)
   })
 
   it('sin permiso, lo explica', async () => {

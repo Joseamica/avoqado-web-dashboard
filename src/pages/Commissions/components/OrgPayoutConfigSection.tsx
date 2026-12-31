@@ -60,7 +60,8 @@ export default function OrgPayoutConfigSection() {
 	const handleSave = async () => {
 		try {
 			await upsertMutation.mutateAsync(orgPayoutConfig ? cambios : { aggregationPeriod, requireApproval, paymentMethods })
-			setCambios(ahora => (ahora === cambios ? {} : ahora)) // lo que se cambió mientras contestaba sigue sin guardar
+			// Lo que se cambió mientras contestaba sigue sin guardar; lo ya guardado no se vuelve a mandar.
+			setCambios(ahora => Object.fromEntries(Object.entries(ahora).filter(([campo, valor]) => valor !== cambios[campo as keyof typeof cambios])))
 			toast({ title: t('orgPayout.saveSuccess') })
 		} catch {
 			toast({ title: t('orgPayout.error'), variant: 'destructive' })
