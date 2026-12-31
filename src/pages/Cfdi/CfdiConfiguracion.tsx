@@ -33,7 +33,7 @@ import {
 import { FeatureGate } from '@/components/billing/FeatureGate'
 import { paymentProviderAPI } from '@/services/paymentProvider.service'
 import { ecommerceMerchantAPI } from '@/services/ecommerceMerchant.service'
-import type { CsdStatus, Emisor, MerchantConfig } from '@/services/cfdi.service'
+import type { CsdStatus, Emisor, FiscalConfig, MerchantConfig } from '@/services/cfdi.service'
 import { ComerciosSinLigar } from './components/ComerciosSinLigar'
 import { EmisorFormModal } from './components/EmisorFormModal'
 import { contextoAutofacturaDelRfc } from './components/autofacturaSinComercio'
@@ -284,36 +284,34 @@ const SAMPLE_EMISORES: Emisor[] = [
 ]
 
 /**
- * A merchant of the venue that does NOT yet have a MerchantFiscalConfig. The
- * fiscal/config endpoint only returns merchants that already have a config, so
- * we list the venue's merchants from their own endpoints (in-person via
- * payment-config, online via ecommerce-merchants) and subtract the configured
- * ones to build the "add" dropdown.
+ * A merchant of the venue that does NOT yet have a MerchantFiscalConfig: an
+ * option of the "add" dropdown.
  */
 type UnconfiguredMerchant =
   { kind: 'merchantAccount'; id: string; label: string } | { kind: 'ecommerceMerchant'; id: string; label: string }
 
 /**
  * "Agregar comercio" — lets the user attach a fiscal config to a merchant that
- * has none yet. Lists the venue's in-person merchant accounts + e-commerce
- * channels, removes the ones already in `merchantConfigs`, and on add calls the
+ * has none yet, and on add calls the
  * SAME upsert hook the rows use (which CREATES the config for a new
  * merchant/emisor pair and invalidates the fiscal-config query).
  *
- * Listing merchants requires `settlements:read` (in-person) / e-commerce read
- * access; if the user lacks either we treat that list as empty and degrade
- * gracefully rather than crashing the whole Comercios section.
+ * The list comes with the fiscal config itself (`sinLigar`, hz:0e700fcf:D1): the same merchants the card above names, with no
+ * extra request, loading gap or permission. Only an older server needs the two queries below: they require `settlements:read`
+ * (in-person) / e-commerce read access, and without it that list is empty.
  */
 function AddMerchantConfig({
   venueId,
   emisores,
   merchantConfigs,
+  sinLigar,
   onAdd,
   isAdding,
 }: {
   venueId: string
   emisores: Emisor[]
   merchantConfigs: MerchantConfig[]
+  sinLigar?: NonNullable<FiscalConfig['comerciosSinLigar']>['comercios']
   onAdd: (params: { merchant: UnconfiguredMerchant; fiscalEmisorId: string }) => void
   isAdding: boolean
 }) {
@@ -324,7 +322,7 @@ function AddMerchantConfig({
   const { data: merchantAccounts = [] } = useQuery({
     queryKey: ['fiscal-add-merchant-accounts', venueId],
     queryFn: async () => (await paymentProviderAPI.getVenueMerchantAccountsByVenueId(venueId)) ?? [],
-    enabled: !!venueId,
+    enabled: !!venueId && !sinLigar,
     staleTime: 60 * 1000,
     retry: false,
   })
@@ -333,7 +331,7 @@ function AddMerchantConfig({
   const { data: ecommerceMerchants = [] } = useQuery({
     queryKey: ['fiscal-add-ecommerce-merchants', venueId],
     queryFn: async () => (await ecommerceMerchantAPI.listByVenue(venueId)) ?? [],
-    enabled: !!venueId,
+    enabled: !!venueId && !sinLigar,
     staleTime: 60 * 1000,
     retry: false,
   })
@@ -342,6 +340,7 @@ function AddMerchantConfig({
   // Guard `?? []` because a 2xx with a `null` body slips past the `= []` query
   // default (which only applies when `data === undefined`) and would crash `.filter`.
   const unconfigured = useMemo<UnconfiguredMerchant[]>(() => {
+    if (sinLigar) return sinLigar.map(c => ({ kind: c.kind, id: c.id, label: c.nombre }))
     const configuredAccountIds = new Set(merchantConfigs.map(c => c.merchantAccountId).filter(Boolean) as string[])
     const configuredEcommerceIds = new Set(merchantConfigs.map(c => c.ecommerceMerchantId).filter(Boolean) as string[])
 
@@ -358,7 +357,7 @@ function AddMerchantConfig({
       .map(m => ({ kind: 'ecommerceMerchant', id: m.id, label: m.channelName }))
 
     return [...accountOptions, ...ecommerceOptions]
-  }, [merchantAccounts, ecommerceMerchants, merchantConfigs])
+  }, [sinLigar, merchantAccounts, ecommerceMerchants, merchantConfigs])
 
   // Compound key `kind:id` keeps the two namespaces from colliding in the Select.
   const [selectedKey, setSelectedKey] = useState<string>('')
@@ -721,6 +720,7 @@ export default function CfdiConfiguracion() {
                 venueId={venueId}
                 emisores={emisores}
                 merchantConfigs={merchantConfigs}
+                sinLigar={data?.comerciosSinLigar?.comercios}
                 onAdd={addMerchantConfig}
                 isAdding={upsertMerchant.isPending}
               />

@@ -22,10 +22,10 @@ export function ComerciosSinLigar({ datos, hayGlobal }: { datos: Datos; hayGloba
       data-testid="comercios-sin-ligar"
       className={`rounded-xl border p-5 ${datos.motivo === 'VARIOS_RFC' ? 'border-amber-500/30 bg-amber-500/10' : 'border-input bg-card'}`}
     >
-      <div className="mb-2 flex items-start justify-between gap-3">
+      <div className="mb-2 flex flex-col-reverse items-start gap-2 sm:flex-row sm:justify-between sm:gap-3">
         <ul className="min-w-0 space-y-1">
           {datos.comercios.map(c => (
-            <li key={`${c.kind}:${c.id}`} className="font-medium truncate">
+            <li key={`${c.kind}:${c.id}`} className="font-medium break-words">
               {c.nombre}
             </li>
           ))}

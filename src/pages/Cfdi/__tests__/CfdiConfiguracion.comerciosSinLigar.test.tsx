@@ -121,6 +121,20 @@ describe('Comercios que nadie ha agregado', () => {
   })
 })
 
+it('🔴 «Agregar comercio» ofrece los mismos que la tarjeta: sin esperar otra consulta ni decir «ya están configurados»', async () => {
+  m.cuentas.mockReturnValue(new Promise(() => {})) // red lenta, o sin permiso de ver las cuentas de cobro
+  m.config.mockResolvedValue(conf({ autofactura: true }))
+  const user = userEvent.setup()
+  pintar()
+  await tarjeta()
+  expect(screen.queryByText(es.merchants.add.allConfigured)).not.toBeInTheDocument()
+  await user.click(screen.getAllByRole('combobox')[0])
+  expect((await screen.findAllByRole('option')).map(o => o.textContent)).toEqual([
+    `PAX barra${es.merchants.add.tagInPerson}`,
+    `Tienda Web${es.merchants.add.tagOnline}`,
+  ])
+})
+
 describe('«Agregar comercio» no cambia lo que sus ventas ya hacían', () => {
   async function agregar() {
     const user = userEvent.setup()
