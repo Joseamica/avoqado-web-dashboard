@@ -46,6 +46,7 @@ import { esMontoFijo, textoDeTasa, usaTasasPorRol } from '../tasaDelEsquema'
 import { soloPersonasElegidas } from '../aQuienAplica'
 import { fechaEnLaSede, useZonaDeLaSede } from '../fechasDeVigencia'
 import DesactivarEsquema from './DesactivarEsquema'
+import EstadoDeComision from './EstadoDeComision'
 
 // GlassCard with hover effect
 const GlassCard: React.FC<{
@@ -169,9 +170,7 @@ export default function CommissionConfigCard({ config, source, onRevertToOrg }: 
 							<div>
 								<h3 className="font-semibold">{config.name}</h3>
 								<div className="flex items-center gap-2 mt-1 flex-wrap">
-									<Badge variant={config.active ? 'default' : 'secondary'}>
-										{config.active ? t('config.active') : t('config.inactive')}
-									</Badge>
+									<EstadoDeComision config={config} />
 									{source && (
 										<Badge
 											variant="outline"

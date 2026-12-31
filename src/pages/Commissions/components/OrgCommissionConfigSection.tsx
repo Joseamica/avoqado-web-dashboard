@@ -38,6 +38,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { cn } from '@/lib/utils'
 import type { CommissionConfig } from '@/types/commission'
 import { CreateCommissionWizard } from './wizard'
+import EstadoDeComision from './EstadoDeComision'
 import { fechaEnLaSede, useZonaDeLaSede } from '../fechasDeVigencia'
 
 export default function OrgCommissionConfigSection() {
@@ -142,9 +143,7 @@ export default function OrgCommissionConfigSection() {
 											</Badge>
 										</div>
 										<div className="flex items-center gap-2 mt-1">
-											<Badge variant={config.active ? 'default' : 'secondary'} className="text-xs">
-												{config.active ? t('config.active') : t('config.inactive')}
-											</Badge>
+											<EstadoDeComision config={config} />
 											<span className="text-xs text-muted-foreground">
 												{t('calcTypes.' + config.calcType)}
 											</span>

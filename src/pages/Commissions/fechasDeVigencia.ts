@@ -19,6 +19,14 @@ export function useZonaDeLaSede(): string {
   return zonaValida(venue?.timezone)
 }
 
+export type Vigencia = 'vigente' | 'programada' | 'vencida'
+
+/** En qué momento va una comisión según sus fechas: la misma regla con la que el servidor elige la que paga (los dos extremos cuentan). */
+export function vigenciaDe(c: { effectiveFrom: string; effectiveTo: string | null }, ahora: Date = new Date()): Vigencia {
+  if (new Date(c.effectiveFrom) > ahora) return 'programada'
+  return c.effectiveTo && new Date(c.effectiveTo) < ahora ? 'vencida' : 'vigente'
+}
+
 /** «Hoy» como YYYY-MM-DD en la zona del negocio. */
 export function hoyEnLaSede(zona: string): string {
   return DateTime.now().setZone(zonaValida(zona)).toISODate() as string

@@ -132,20 +132,6 @@
       "filterLabel": "Filtrar por categorías",
       "filterDesc": "Solo calcular comisión sobre ventas de categorías específicas"
     },
-    "period": {
-      "title": "Período de Resumen",
-      "description": "¿Cada cuándo se agrupan las comisiones para nómina?",
-      "options": {
-        "WEEKLY": "Semanal",
-        "BIWEEKLY": "Quincenal",
-        "MONTHLY": "Mensual"
-      },
-      "hints": {
-        "WEEKLY": "Se reinicia cada lunes. Ideal para pagos semanales.",
-        "BIWEEKLY": "Se reinicia cada quincena. El más común en México.",
-        "MONTHLY": "Se reinicia el día 1. Alineado con nómina mensual."
-      }
-    },
     "tiers": {
       "title": "Comisión por Niveles",
       "onlyPercentage": "Sólo aplica con comisión por porcentaje",
@@ -214,11 +200,16 @@
     "reactivate": "Reactivar",
     "reactivateTitle": "¿Reactivar «{{name}}»?",
     "reactivateDesc": "Vuelve a calcular comisiones desde ahora.",
+    "reactivateExpired": "Sus fechas ya vencieron: aunque lo reactives, no paga hasta que le cambies la fecha de fin en «Editar Configuración».",
+    "reactivateScheduled": "Todavía no empieza: calcula comisiones a partir del {{fecha}}.",
     "reactivateConfirm": "Reactivar",
     "reactivated": "«{{name}}» volvió a calcular comisiones",
+    "reactivatedExpired": "«{{name}}» quedó reactivado, pero sigue vencido: cámbiale la fecha de fin para que pague",
+    "reactivatedScheduled": "«{{name}}» quedó reactivado: calcula comisiones a partir del {{fecha}}",
     "reactivateReplacedBy": "Este esquema fue reemplazado por «{{otro}}».",
     "reactivateNoOverlap": "No comparte categorías con ningún esquema activo.",
     "overlap": {
+      "from": "A partir del {{fecha}}:",
       "categories": "«{{a}}» y «{{b}}» comparten {{categorias}}: paga sólo «{{paga}}», el de mayor prioridad.",
       "categoriesTie": "«{{a}}» y «{{b}}» comparten {{categorias}} y tienen la misma prioridad ({{prioridad}}): sube la prioridad del que deba pagar.",
       "general": "«{{a}}» y «{{b}}» son generales (todas las categorías): paga sólo «{{paga}}», el de mayor prioridad.",
@@ -274,6 +265,8 @@
     "active": "Activa",
     "activeDescription": "Activa o desactiva esta configuración",
     "inactive": "Inactiva",
+    "expired": "Vencida",
+    "startsOn": "Empieza el {{fecha}}",
     "noConfigs": "No hay configuraciones de comisión",
     "noConfigsDescription": "Crea tu primera configuración para empezar a calcular comisiones",
     "viewDetails": "Ver Detalles",
@@ -689,13 +682,6 @@
       "commissionAmount": "Comisión ({{rate}}%):",
       "commissionFixed": "Comisión fija:",
       "resultText": "El empleado ganaría {{amount}} de comisión por esta venta",
-      "aggregationPeriod": "Período de resumen",
-      "aggregationPeriodHint": "Cada cuándo agrupar comisiones para nómina",
-      "periodOptions": {
-        "WEEKLY": "Semanal",
-        "BIWEEKLY": "Quincenal",
-        "MONTHLY": "Mensual"
-      },
       "priority": "Prioridad",
       "priorityHint": "Mayor número = se aplica primero si hay varias configs"
     },
@@ -825,13 +811,13 @@
   },
   "orgConfig": {
     "ficha": {
-      "aviso": "Es de todo el negocio: la usan las sucursales que no tienen una comisión propia.",
+      "aviso": "Es de todo el negocio: la usan las sucursales que no tienen una comisión propia vigente.",
       "cambia": "Lo que cambies aquí cambia en todas ellas.",
       "soloVer": "Tú sólo puedes verla: la cambia el dueño o quien administra la organización.",
       "niveles": "Los niveles de una comisión de todo el negocio no se cambian aquí. Para usar otros, crea una nueva en los ajustes de tu organización, en «Comisiones», y desactiva ésta."
     },
     "title": "Configuración de negocio",
-    "description": "Configuraciones por defecto que heredan todas las sucursales sin configuración propia. En las comisiones por niveles, cada sucursal cuenta sólo lo que se vende ahí.",
+    "description": "Configuraciones por defecto que heredan todas las sucursales sin configuración propia vigente. En las comisiones por niveles, cada sucursal cuenta sólo lo que se vende ahí.",
     "source": {
       "venue": "Sucursal",
       "organization": "Negocio"

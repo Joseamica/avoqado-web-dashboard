@@ -52,10 +52,6 @@ export interface CategoriesSlice {
   categoryIds: string[]
 }
 
-export interface PeriodSlice {
-  aggregationPeriod: TierPeriod
-}
-
 export interface TiersSlice {
   enabled: boolean
   tierPeriod: TierPeriod
@@ -81,7 +77,6 @@ export interface CommissionSetupState {
   name: NameSlice
   calculationBase: CalculationBaseSlice
   categories: CategoriesSlice
-  period: PeriodSlice
   tiers: TiersSlice
   roleRates: RoleRatesSlice
   limits: LimitsSlice
@@ -95,7 +90,6 @@ export type CardKey =
   | 'name'
   | 'calculationBase'
   | 'categories'
-  | 'period'
   | 'tiers'
   | 'roleRates'
   | 'limits'
@@ -104,7 +98,6 @@ export const REQUIRED_CARDS: CardKey[] = ['rate', 'name']
 
 export const OPTIONAL_WITH_DEFAULTS: CardKey[] = [
   'calculationBase',
-  'period',
   'staff',
 ]
 
