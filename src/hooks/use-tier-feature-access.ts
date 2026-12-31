@@ -42,8 +42,8 @@ const INTERRUPTOR_DE: Record<string, string[]> = {
   TABLE_SERVICE: ['AVOQADO_SETTINGS'],
 }
 /**
- * Las que la marca blanca prende con el MISMO código del plan (`PERMISSION_TO_FEATURE_MAP` del SERVIDOR y `FEATURE_REGISTRY`), y las dos
- * que están fuera de ella a propósito (GIFT_CARDS y SERVICE_PAY, ver el menú): sólo decide ella. Una función que no está aquí ni en
+ * Las que la marca blanca prende con el MISMO código del plan (`PERMISSION_TO_FEATURE_MAP` del SERVIDOR y `FEATURE_REGISTRY`), y las
+ * tres que están fuera de ella a propósito (GIFT_CARDS, SERVICE_PAY y ONLINE_ORDERING, ver el menú): sólo decide ella. Una función que no está aquí ni en
  * `INTERRUPTOR_DE` no se puede prender ahí, así que la decide el plan, como en el SERVIDOR (hz:8b989ab1:D1).
  */
 const LAS_NOMBRA_LA_MARCA = new Set([
@@ -56,6 +56,7 @@ const LAS_NOMBRA_LA_MARCA = new Set([
   'SERIALIZED_INVENTORY',
   'GIFT_CARDS',
   'SERVICE_PAY',
+  'ONLINE_ORDERING',
 ])
 
 /** Un peldaño de la escalera de planes del SERVIDOR (planes libres). */

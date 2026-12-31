@@ -164,7 +164,7 @@ describe('useTierFeatureAccess entitlement resolution', () => {
       expect(pregunta(codigo)).toBe(true)
     })
 
-    it.each(['UPSELL', 'DELIVERY_CHANNELS', 'AGGREGATOR_PASSES', 'REFERRAL_PROGRAM', 'CFDI', 'VENUE_AUDIT_LOG', 'GIFT_CARDS', 'SERVICE_PAY'])(
+    it.each(['UPSELL', 'DELIVERY_CHANNELS', 'AGGREGATOR_PASSES', 'REFERRAL_PROGRAM', 'CFDI', 'VENUE_AUDIT_LOG', 'GIFT_CARDS', 'SERVICE_PAY', 'ONLINE_ORDERING'])(
       '🔴 %s sí la nombra la marca (o está fuera a propósito): sin prenderla sigue cerrada aunque el plan la traiga',
       codigo => {
         conPrendidas([], { ...PREMIUM, exempt: true })
