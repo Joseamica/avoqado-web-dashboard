@@ -249,6 +249,8 @@ describe('Un comercio agregado: lo suyo es sólo suyo, y se puede regresar', () 
   it.each([
     ['nada cambia', {}, conQr, []],
     ['pierde el QR', {}, rfc, [propia.qrOff]],
+    ['no promete el QR con el sello sin activar', { autofacturaEnabled: false }, { ...conQr, csdStatus: 'NONE' }, []],
+    ['ni con el sello vencido', { autofacturaEnabled: false }, { ...conQr, csdExpiresAt: '2020-01-01T00:00:00Z' }, []],
     ['estaba apagado del todo', { facturacionEnabled: false, includeInGlobal: true }, conQr, [propia.facturacion, propia.qrOn]],
   ])('el aviso sólo dice lo que de verdad cambia: %s', async (_n, fila, emisorDelNegocio, esperado) => {
     m.config.mockResolvedValue(conf({ emisores: [emisorDelNegocio], merchantConfigs: [ligado(fila)] }))
