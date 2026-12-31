@@ -34,12 +34,14 @@ interface AdvancedConfigProps {
 	mode?: 'create' | 'edit'
 	/** Un esquema de la organización no lleva excepciones: el SERVIDOR sólo las guarda en los de una sucursal. */
 	deLaOrganizacion?: boolean
+	/** La regla guardada paga por niveles: al apagar «Tasas por rol» vuelve a ellos. */
+	conservaNiveles?: boolean
 }
 
 const tierPeriodOptions: TierPeriod[] = ['WEEKLY', 'BIWEEKLY', 'MONTHLY']
 const tierEmojis = ['🥉', '🥈', '🥇', '💎', '👑']
 
-export default function AdvancedConfig({ data, updateData, isOpen, onOpenChange, mode = 'create', deLaOrganizacion }: AdvancedConfigProps) {
+export default function AdvancedConfig({ data, updateData, isOpen, onOpenChange, mode = 'create', deLaOrganizacion, conservaNiveles = false }: AdvancedConfigProps) {
 	const isEditMode = mode === 'edit'
 	const { t, i18n } = useTranslation('commissions')
 	const { toast } = useToast()
@@ -455,7 +457,8 @@ export default function AdvancedConfig({ data, updateData, isOpen, onOpenChange,
 										}
 										updateData({ roleRatesEnabled: true, tiersEnabled: false, roleRates: initialRates })
 									} else {
-										updateData({ roleRatesEnabled: false })
+										// Al editar no hay interruptor de niveles: si no regresan aquí, la regla se guardaría pareja (hz:523de63d:D2).
+										updateData({ roleRatesEnabled: false, ...(conservaNiveles && !data.useGoalAsTier ? { tiersEnabled: true } : {}) })
 									}
 								}}
 							/>

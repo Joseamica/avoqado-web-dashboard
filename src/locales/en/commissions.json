@@ -131,20 +131,6 @@
       "filterLabel": "Filter by categories",
       "filterDesc": "Only calculate commission on sales from specific categories"
     },
-    "period": {
-      "title": "Summary Period",
-      "description": "How often are commissions grouped for payroll?",
-      "options": {
-        "WEEKLY": "Weekly",
-        "BIWEEKLY": "Biweekly",
-        "MONTHLY": "Monthly"
-      },
-      "hints": {
-        "WEEKLY": "Resets every Monday. Ideal for weekly payroll.",
-        "BIWEEKLY": "Resets every two weeks. Common in many regions.",
-        "MONTHLY": "Resets on the 1st. Aligned with monthly payroll."
-      }
-    },
     "tiers": {
       "title": "Tiered Commission",
       "onlyPercentage": "Only applies to percentage commissions",
@@ -213,6 +199,7 @@
     "reactivate": "Reactivate",
     "reactivateTitle": "Reactivate “{{name}}”?",
     "reactivateDesc": "It calculates commissions again from now on.",
+    "reactivateExpired": "Its dates have passed: even if you reactivate it, it won't pay until you change its end date in “Edit Configuration”.",
     "reactivateConfirm": "Reactivate",
     "reactivated": "“{{name}}” calculates commissions again",
     "reactivateReplacedBy": "This scheme was replaced by “{{otro}}”.",
@@ -273,6 +260,8 @@
     "active": "Active",
     "activeDescription": "Enable or disable this configuration",
     "inactive": "Inactive",
+    "expired": "Expired",
+    "startsOn": "Starts {{fecha}}",
     "noConfigs": "No commission configurations",
     "noConfigsDescription": "Create your first configuration to start calculating commissions",
     "viewDetails": "View Details",
@@ -688,13 +677,6 @@
       "subtotal": "Sale subtotal:",
       "commissionAmount": "Commission ({{rate}}%):",
       "resultText": "The employee would earn {{amount}} in commission for this sale",
-      "aggregationPeriod": "Summary period",
-      "aggregationPeriodHint": "How often to group commissions for payroll",
-      "periodOptions": {
-        "WEEKLY": "Weekly",
-        "BIWEEKLY": "Biweekly",
-        "MONTHLY": "Monthly"
-      },
       "priority": "Priority",
       "priorityHint": "Higher number = applied first when multiple configs exist"
     },

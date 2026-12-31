@@ -82,7 +82,7 @@ export const commissionService = {
 	async replaceConfig(
 		venueId: string,
 		configId: string,
-		cambios: Omit<UpdateCommissionConfigInput, 'active' | 'aggregationPeriod'>,
+		cambios: Omit<UpdateCommissionConfigInput, 'active'>,
 		clave?: string,
 	): Promise<CommissionConfig & { reemplazado?: { id: string; active: boolean } }> {
 		const response = await api.post(`${BASE_URL}/venues/${venueId}/configs/${configId}/copy`, { replace: true, ...cambios }, conClave(clave))

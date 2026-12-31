@@ -132,20 +132,6 @@
       "filterLabel": "Filtrar por categorías",
       "filterDesc": "Solo calcular comisión sobre ventas de categorías específicas"
     },
-    "period": {
-      "title": "Período de Resumen",
-      "description": "¿Cada cuándo se agrupan las comisiones para nómina?",
-      "options": {
-        "WEEKLY": "Semanal",
-        "BIWEEKLY": "Quincenal",
-        "MONTHLY": "Mensual"
-      },
-      "hints": {
-        "WEEKLY": "Se reinicia cada lunes. Ideal para pagos semanales.",
-        "BIWEEKLY": "Se reinicia cada quincena. El más común en México.",
-        "MONTHLY": "Se reinicia el día 1. Alineado con nómina mensual."
-      }
-    },
     "tiers": {
       "title": "Comisión por Niveles",
       "onlyPercentage": "Sólo aplica con comisión por porcentaje",
@@ -214,6 +200,7 @@
     "reactivate": "Reactivar",
     "reactivateTitle": "¿Reactivar «{{name}}»?",
     "reactivateDesc": "Vuelve a calcular comisiones desde ahora.",
+    "reactivateExpired": "Sus fechas ya vencieron: aunque la reactives, no paga hasta que le cambies la fecha de fin en «Editar Configuración».",
     "reactivateConfirm": "Reactivar",
     "reactivated": "«{{name}}» volvió a calcular comisiones",
     "reactivateReplacedBy": "Este esquema fue reemplazado por «{{otro}}».",
@@ -274,6 +261,8 @@
     "active": "Activa",
     "activeDescription": "Activa o desactiva esta configuración",
     "inactive": "Inactiva",
+    "expired": "Vencida",
+    "startsOn": "Empieza el {{fecha}}",
     "noConfigs": "No hay configuraciones de comisión",
     "noConfigsDescription": "Crea tu primera configuración para empezar a calcular comisiones",
     "viewDetails": "Ver Detalles",
@@ -689,13 +678,6 @@
       "commissionAmount": "Comisión ({{rate}}%):",
       "commissionFixed": "Comisión fija:",
       "resultText": "El empleado ganaría {{amount}} de comisión por esta venta",
-      "aggregationPeriod": "Período de resumen",
-      "aggregationPeriodHint": "Cada cuándo agrupar comisiones para nómina",
-      "periodOptions": {
-        "WEEKLY": "Semanal",
-        "BIWEEKLY": "Quincenal",
-        "MONTHLY": "Mensual"
-      },
       "priority": "Prioridad",
       "priorityHint": "Mayor número = se aplica primero si hay varias configs"
     },

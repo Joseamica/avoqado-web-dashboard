@@ -6,7 +6,10 @@ import type { CommissionConfig } from '@/types/commission'
  * misma prioridad no está definido cuál: la pantalla lo dice y pide subir la prioridad del que deba pagar.
  */
 
-export type EsquemaDePago = Pick<CommissionConfig, 'id' | 'name' | 'priority' | 'filterByCategories' | 'categoryIds'>
+export type EsquemaDePago = Pick<
+  CommissionConfig,
+  'id' | 'venueId' | 'name' | 'priority' | 'filterByCategories' | 'categoryIds' | 'effectiveFrom' | 'effectiveTo'
+>
 
 export interface Solape<E extends EsquemaDePago = EsquemaDePago> {
   a: E
@@ -19,8 +22,16 @@ export interface Solape<E extends EsquemaDePago = EsquemaDePago> {
 
 export const esGeneral = (e: EsquemaDePago) => !e.filterByCategories || !e.categoryIds?.length
 
+/** ¿De hoy en adelante hay un momento en que pagarían las dos? Una vencida ya no; la de la sucursal y la del negocio, nunca: una suple a la otra. */
+function coinciden(a: EsquemaDePago, b: EsquemaDePago): boolean {
+  if ((a.venueId === null) !== (b.venueId === null)) return false
+  const ms = (f: string | null) => (f ? new Date(f).getTime() : Infinity)
+  return Math.max(ms(a.effectiveFrom), ms(b.effectiveFrom), Date.now()) <= Math.min(ms(a.effectiveTo), ms(b.effectiveTo))
+}
+
 /** El solape entre dos esquemas, o `null` si no comparten nada (uno general y otro por categorías no se cuentan aquí). */
 export function solape<E extends EsquemaDePago>(a: E, b: E): Solape<E> | null {
+  if (!coinciden(a, b)) return null
   let categorias: string[] | null
   if (esGeneral(a) && esGeneral(b)) categorias = null
   else if (esGeneral(a) || esGeneral(b)) return null

@@ -88,7 +88,7 @@ const DATOS = {
   tiers: [{ tierLevel: 1, name: 'Bronce', minThreshold: 0, maxThreshold: null, rate: 0.02 }],
   roleRatesEnabled: false, roleRates: {}, limitsEnabled: false, minAmount: null, maxAmount: null, overridesEnabled: true,
   overrides: [{ staffId: 's-ana', staffName: 'Ana Ruiz', customRate: 0.05, excludeFromCommissions: false }], name: 'Fijo',
-  customValidityEnabled: false, effectiveFrom: '2026-10-01', effectiveTo: null, aggregationPeriod: 'MONTHLY', priority: 1,
+  customValidityEnabled: false, effectiveFrom: '2026-10-01', effectiveTo: null, priority: 1,
 } as WizardData
 
 const bloque = (titulo: string) => screen.getByText(titulo).closest('.rounded-xl') as HTMLElement

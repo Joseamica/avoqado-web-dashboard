@@ -15,6 +15,7 @@ import { PermissionGate } from '@/components/PermissionGate'
 import { useUpdateCommissionConfig } from '@/hooks/useCommissions'
 import { useToast } from '@/hooks/use-toast'
 import type { CommissionConfig } from '@/types/commission'
+import { vigenciaDe } from '../fechasDeVigencia'
 import { AvisoAlReactivar } from './AvisoDeSolapes'
 
 interface DesactivarEsquemaProps {
@@ -38,6 +39,8 @@ export default function DesactivarEsquema({ config, variante = 'boton', onHecho 
   const enVuelo = useRef(false)
   const desactivar = config.active
   const prefijo = desactivar ? 'config.deactivate' : 'config.reactivate'
+  // Reactivar una vencida no la pone a pagar: falta cambiarle la fecha de fin.
+  const sigueVencida = !desactivar && vigenciaDe(config) === 'vencida'
 
   const confirmar = async () => {
     if (enVuelo.current) return
@@ -85,9 +88,9 @@ export default function DesactivarEsquema({ config, variante = 'boton', onHecho 
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t(`${prefijo}Title`, { name: config.name })}</AlertDialogTitle>
-            <AlertDialogDescription>{t(`${prefijo}Desc`)}</AlertDialogDescription>
+            <AlertDialogDescription>{t(sigueVencida ? 'config.reactivateExpired' : `${prefijo}Desc`)}</AlertDialogDescription>
             {/* Reactivar puede hacer que paguen dos: se dice con cuáles choca y cuál paga (ft-graves, D-REACTIVAR) */}
-            {!desactivar && abierto && <AvisoAlReactivar config={config} />}
+            {!desactivar && !sigueVencida && abierto && <AvisoAlReactivar config={config} />}
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={actualizar.isPending}>{t('actions.cancel')}</AlertDialogCancel>

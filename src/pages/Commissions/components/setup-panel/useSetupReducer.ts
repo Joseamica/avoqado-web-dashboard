@@ -6,7 +6,6 @@ import type {
   NameSlice,
   CalculationBaseSlice,
   CategoriesSlice,
-  PeriodSlice,
   TiersSlice,
   RoleRatesSlice,
   LimitsSlice,
@@ -20,7 +19,6 @@ export type SetupAction =
   | { type: 'SET_NAME'; data: Partial<NameSlice> }
   | { type: 'SET_CALCULATION_BASE'; data: Partial<CalculationBaseSlice> }
   | { type: 'SET_CATEGORIES'; data: Partial<CategoriesSlice> }
-  | { type: 'SET_PERIOD'; data: Partial<PeriodSlice> }
   | { type: 'SET_TIERS'; data: Partial<TiersSlice> }
   | { type: 'SET_ROLE_RATES'; data: Partial<RoleRatesSlice> }
   | { type: 'SET_LIMITS'; data: Partial<LimitsSlice> }
@@ -54,9 +52,6 @@ export function initialState(): CommissionSetupState {
     categories: {
       filterEnabled: false,
       categoryIds: [],
-    },
-    period: {
-      aggregationPeriod: 'MONTHLY',
     },
     tiers: {
       enabled: false,
@@ -96,8 +91,6 @@ export function setupReducer(
       return { ...state, calculationBase: { ...state.calculationBase, ...action.data } }
     case 'SET_CATEGORIES':
       return { ...state, categories: { ...state.categories, ...action.data } }
-    case 'SET_PERIOD':
-      return { ...state, period: { ...state.period, ...action.data } }
     case 'SET_TIERS': {
       const next = { ...state.tiers, ...action.data }
       if (next.enabled && state.roleRates.enabled) {
@@ -140,8 +133,6 @@ export function isCardValid(state: CommissionSetupState, card: CardKey): boolean
       return true
     case 'categories':
       return !state.categories.filterEnabled || state.categories.categoryIds.length > 0
-    case 'period':
-      return true
     case 'tiers':
       return !state.tiers.enabled || state.tiers.items.length > 0
     case 'roleRates':
@@ -174,8 +165,6 @@ export function isCardTouched(state: CommissionSetupState, card: CardKey): boole
       )
     case 'categories':
       return state.categories.filterEnabled !== init.categories.filterEnabled
-    case 'period':
-      return state.period.aggregationPeriod !== init.period.aggregationPeriod
     case 'tiers':
       return state.tiers.enabled !== init.tiers.enabled
     case 'roleRates':
