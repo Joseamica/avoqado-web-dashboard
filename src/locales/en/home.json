@@ -457,6 +457,16 @@
         "demasiadosDias": "Pick 366 days or fewer to see sales per labor hour"
       }
     },
+    "ventasDeHoy": {
+      "title": "Today's sales",
+      "leido": "{{dia}} · as of {{hora}}",
+      "actualizar": "Refresh",
+      "actualizando": "Refreshing…",
+      "cobrado": "Collected",
+      "cobradoNota": "Tips included, refunds already subtracted.",
+      "cobros": "Payments",
+      "reembolsos": "Refunds"
+    },
     "datePicker": {
       "label": "Date",
       "today": "Today",

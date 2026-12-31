@@ -82,6 +82,7 @@ const FAMILIAS = ['basic_metrics', 'home_ventas', 'home_indicadores', 'home_vent
  * `conIndicadores`: pide órdenes y reservas (sólo «Gráficas (Home)» las enseña, y sólo si su tablero las trae).
  * `relojEnPausa`: la comparación no está a la vista (otra pestaña del Inicio): el reloj no pide nada y se pone al día al volver.
  * `conVentasPorHora`: la fila «Ventas por hora laboral» del Inicio (hz:117e7d39:D5; sólo restaurantes y con permiso de Asistencia).
+ * `sinVentas`: la persona no puede ver las ventas de cualquier día (`analytics:read`): no se pide ninguna; lo demás cuelga de las cifras básicas.
  * `conDiaDeNegocio`: los días van de 4:00 a. m. a 4:00 a. m. (hz:117e7d39:D6): los rangos por omisión cortan a `HORA_DE_CORTE` y cada
  * petición lleva la marca `diaDeNegocio=1`. Sólo el Inicio la pasa; «Gráficas (Home)» (legacy) no, y queda con el calendario.
  */
@@ -91,12 +92,14 @@ export const useDashboardData = ({
   relojEnPausa = false,
   conVentasPorHora = false,
   conDiaDeNegocio = false,
+  sinVentas = false,
 }: {
   conDesglose?: boolean
   conIndicadores?: boolean
   relojEnPausa?: boolean
   conVentasPorHora?: boolean
   conDiaDeNegocio?: boolean
+  sinVentas?: boolean
 } = {}) => {
   const { t } = useTranslation('home')
   const queryClient = useQueryClient()
@@ -205,6 +208,7 @@ export const useDashboardData = ({
     gcTime: 0, // Don't cache results
     refetchOnWindowFocus: false,
     refetchOnMount: true,
+    enabled: !sinVentas,
   })
   const { data: basicData, isLoading: isBasicLoading, isError: isBasicError, error: basicError, refetch: refetchBasicData } = basicQuery
 
@@ -219,7 +223,7 @@ export const useDashboardData = ({
     // Salvo si había fallado: ésa sí se vuelve a pedir, para que su aviso no se quede hasta que alguien toque «Reintentar» (r4).
     refetchOnReconnect: siFallo,
     refetchOnMount: true,
-    enabled: !!compareType,
+    enabled: !!compareType && !sinVentas,
   })
   const { data: compareData, isLoading: isCompareLoading, refetch: refetchCompareData } = compareQuery
   // hz:117e7d39:D8: si hay contra qué comparar lo dice la MISMA regla de toda lectura del panel (`estadoDeLectura`). Una recarga

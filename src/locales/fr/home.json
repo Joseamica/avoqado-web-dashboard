@@ -390,6 +390,16 @@
         "tips": "Pourboires"
       }
     },
+    "ventasDeHoy": {
+      "title": "Ventes du jour",
+      "leido": "{{dia}} · lu à {{hora}}",
+      "actualizar": "Actualiser",
+      "actualizando": "Actualisation…",
+      "cobrado": "Encaissé",
+      "cobradoNota": "Pourboires inclus, remboursements déduits.",
+      "cobros": "Encaissements",
+      "reembolsos": "Remboursements"
+    },
     "datePicker": {
       "label": "Date",
       "today": "Aujourd'hui",
