@@ -102,6 +102,19 @@ describe('el que inició y nunca marcó su regreso (hz:47a60776:D7)', () => {
     expect(screen.getByText('break.label: 14:00, break.noReturn')).toBeInTheDocument()
   })
 
+  // El que no cayó en ningún turno se enseña en el más cercano a su hora, que puede ser el de otro día.
+  it.each([
+    ['de ayer: dice de qué día es', { clockInTime: iso('14:00') }, iso('10:00', '2026-12-14'), '14/12, 10:00'],
+    ['de hoy, antes de su entrada: basta la hora', { clockInTime: iso('14:00') }, iso('10:00'), '10:00'],
+    ['de la madrugada de su turno de noche: basta la hora', { clockInTime: iso('22:00', '2026-12-14') }, iso('02:00'), '02:00'],
+  ])('%s', (_caso, turno, hora, dicho) => {
+    montar(
+      checada({ ...turno, clockOutTime: null, breaks: [descanso('14:00', null, { startTime: hora, endTime: hora, sinRegreso: true })] }),
+      false,
+    )
+    expect(screen.getByText(`break.label: ${dicho}, break.noReturn`)).toBeInTheDocument()
+  })
+
   it('🔴 «Corregir» abre con su inicio y sin fin: el gerente sólo pone a qué hora regresó', async () => {
     montar(sinRegreso())
     fireEvent.click(screen.getByText('break.fix'))

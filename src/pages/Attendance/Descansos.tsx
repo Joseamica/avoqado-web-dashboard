@@ -30,7 +30,7 @@ interface Props {
 
 export function Descansos({ entry, venueId, venueTimezone, staffName, puedeCorregir }: Props) {
   const { t } = useTranslation('attendance')
-  const { formatTime } = useVenueDateTime()
+  const { formatTime, formatDate } = useVenueDateTime()
   // El descanso como se veía al abrir: la lista se refresca sola debajo, y se corrige lo que se leyó.
   const [visto, setVisto] = useState<TimeEntryBreak | 'nuevo' | null>(null)
   // Quién lo corrigió, cuándo y por qué, con las horas de antes.
@@ -38,13 +38,19 @@ export function Descansos({ entry, venueId, venueTimezone, staffName, puedeCorre
   // El que se quitó sigue guardado, en cero minutos: aquí ya sólo se lee su nota.
   const descansos = (entry.breaks ?? []).filter(b => !(b.corregidoAt && b.startTime === b.endTime))
   if (!descansos.length && !correcciones.length && !visto && !puedeCorregir) return null
+  // El que no cayó en ningún turno sale en el más cercano a su hora, que puede ser de otro día: ahí la hora sola engaña.
+  const suDia = ({ startTime }: TimeEntryBreak) => {
+    const fuera = startTime < entry.clockInTime || (!!entry.clockOutTime && startTime > entry.clockOutTime)
+    return fuera && formatDate(startTime) !== formatDate(entry.clockInTime) ? `${formatDate(startTime)}, ` : ''
+  }
 
   return (
     <div className="space-y-1 text-xs text-muted-foreground">
       {descansos.map(b => (
         <p key={b.id} className="flex flex-wrap items-center gap-x-2">
           <span>
-            {t('break.label')}: {formatTime(b.startTime)}
+            {t('break.label')}: {suDia(b)}
+            {formatTime(b.startTime)}
             {b.sinRegreso ? `, ${t('break.noReturn')}` : ` → ${b.endTime ? formatTime(b.endTime) : t('break.unfinished')}`}
           </span>
           {puedeCorregir && (
