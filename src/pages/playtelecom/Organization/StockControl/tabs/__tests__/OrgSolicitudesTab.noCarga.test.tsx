@@ -37,7 +37,7 @@ const dosVeces = (texto: string) => waitFor(() => expect(screen.getAllByText(tex
 
 let qc: QueryClient
 const pintar = () => {
-  qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  qc = new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 1 } } })
   render(
     <QueryClientProvider client={qc}>
       <OrgSolicitudesTab orgId="org" />
@@ -120,6 +120,62 @@ describe('OrgSolicitudesTab cuando la lista no carga', () => {
     await dosVeces(aviso)
     expect(screen.queryAllByText('STOCK-1')).toHaveLength(siguen)
     expect(screen.queryAllByLabelText('Expandir')).toHaveLength(siguen)
+  })
+
+  describe('al buscar', () => {
+    const buscar = (texto: string) => fireEvent.change(screen.getByPlaceholderText('Buscar por ICCID…'), { target: { value: texto } })
+    const pendiente = () => vi.mocked(api.get).mockReturnValue(new Promise(() => {}))
+
+    it('sin resultados dice que nada coincide; y mientras llega la siguiente búsqueda no dice que no hay', async () => {
+      contesta([porAprobar], [solicitud])
+      pintar()
+      await cargadas()
+      contesta([], [solicitud])
+      buscar('999')
+      await screen.findByText('Ninguna SIM pendiente coincide con tu búsqueda')
+      expect(screen.queryByText(VACIAS)).toBeNull()
+
+      pendiente()
+      buscar('STOCK-1')
+      expect(screen.queryByText('Ninguna SIM pendiente coincide con tu búsqueda')).toBeNull()
+      expect(screen.queryByText(VACIAS)).toBeNull()
+    })
+
+    it('mientras llega, sigue a la vista la lista anterior si tenía algo', async () => {
+      contesta([porAprobar], [solicitud])
+      pintar()
+      await cargadas()
+      pendiente()
+      buscar('7')
+      expect(screen.getByText('STOCK-1')).toBeTruthy()
+    })
+
+    it('sin permiso, escribir no regresa la lista vieja ni sus botones', async () => {
+      contesta([porAprobar], [solicitud])
+      pintar()
+      await cargadas()
+      falla(403)
+      void qc.invalidateQueries()
+      await dosVeces(SIN_PERMISO)
+      pendiente()
+      buscar('7')
+      buscar('78')
+      expect(screen.queryByText('STOCK-1')).toBeNull()
+      expect(screen.queryByRole('button', { name: /Aprobar/ })).toBeNull()
+    })
+  })
+
+  it('tras una relectura fallida, «Cargar más» no dice que falló antes de intentarlo', async () => {
+    contesta([porAprobar], [solicitud], 'c2')
+    pintar()
+    await cargadas()
+    falla(500)
+    void qc.invalidateQueries()
+    await dosVeces(VIEJA)
+    vi.mocked(api.get).mockReturnValue(new Promise(() => {}))
+    screen.getAllByRole('button', { name: 'Cargar más' }).forEach(b => fireEvent.click(b))
+    await waitFor(() => expect(screen.getAllByText('Cargando…')).toHaveLength(2))
+    expect(screen.queryByText(/No se pudieron cargar más/)).toBeNull()
   })
 
   it('vacías de verdad: lo dice, sin aviso de error', async () => {

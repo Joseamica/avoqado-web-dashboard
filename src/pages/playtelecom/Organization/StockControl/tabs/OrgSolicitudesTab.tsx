@@ -273,7 +273,9 @@ export function OrgSolicitudesTab({ orgId }: Props) {
                     Se ven {data.length} de {requestCount} solicitudes
                   </p>
                 )}
-                {isFetchNextPageError && <p className="text-xs text-destructive">No se pudieron cargar más. Inténtalo otra vez.</p>}
+                {isFetchNextPageError && !isFetchingNextPage && (
+                  <p className="text-xs text-destructive">No se pudieron cargar más. Inténtalo otra vez.</p>
+                )}
                 {/* `isFetching`: pedir otra página a media recarga cancelaría la recarga. */}
                 <Button variant="outline" size="sm" onClick={() => fetchNextPage()} disabled={isFetching}>
                   {isFetchingNextPage ? 'Cargando…' : 'Cargar más'}

@@ -58,8 +58,10 @@ export function StockApprovalQueue({ orgId }: Props) {
 
   const query = useStockApprovals(orgId, search)
   const { isFetching, hasNextPage, fetchNextPage, isFetchingNextPage, isFetchNextPageError } = query
-  // Igual que las altas (`OrgSolicitudesTab`): sin permiso no se enseña ni lo guardado (hz:cd104650:D1).
-  const data = esSinPermiso(query.error) ? undefined : query.data
+  // Igual que las altas (`OrgSolicitudesTab`): sin permiso no se enseña ni lo guardado. Y mientras llega una búsqueda, la lista de la anterior
+  // evita el parpadeo, pero si estaba vacía no dice nada de ésta: «No hay…» sería falso (hz:cd104650:D1).
+  const vaciaPrestada = query.isPlaceholderData && !query.data?.pages.some(p => p.items.length > 0)
+  const data = esSinPermiso(query.error) || vaciaPrestada ? undefined : query.data
   const approve = useApproveStock(orgId)
 
   const items = data?.pages.flatMap(p => p.items) ?? []
@@ -128,7 +130,9 @@ export function StockApprovalQueue({ orgId }: Props) {
       {/* Empty state */}
       {data && items.length === 0 && (
         <GlassCard className="p-12 text-center">
-          <p className="text-muted-foreground text-sm">No hay SIMs pendientes de aprobación</p>
+          <p className="text-muted-foreground text-sm">
+            {search ? 'Ninguna SIM pendiente coincide con tu búsqueda' : 'No hay SIMs pendientes de aprobación'}
+          </p>
         </GlassCard>
       )}
 
@@ -166,7 +170,9 @@ export function StockApprovalQueue({ orgId }: Props) {
       {/* Load more */}
       {data && hasNextPage && (
         <div className="flex flex-col items-center gap-1 pt-2">
-          {isFetchNextPageError && <p className="text-xs text-destructive">No se pudieron cargar más. Inténtalo otra vez.</p>}
+          {isFetchNextPageError && !isFetchingNextPage && (
+            <p className="text-xs text-destructive">No se pudieron cargar más. Inténtalo otra vez.</p>
+          )}
           <Button variant="outline" size="sm" onClick={() => fetchNextPage()} disabled={isFetchingNextPage}>
             {isFetchingNextPage ? 'Cargando…' : 'Cargar más'}
           </Button>
