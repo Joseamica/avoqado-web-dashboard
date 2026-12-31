@@ -191,6 +191,9 @@ export default function VenueIntegrations() {
   const whatsappConnected = !!chatStatus?.mode && chatStatus.mode !== 'DISABLED'
   const ecommerceConnected = merchants.length > 0
   const banksConnected = bankConnections.some(c => c.status === 'CONNECTED')
+  // El banco conectado es legacy (founder, 27-dic: «ya no lo uso, es legacy»; docs/agentes/legacy.md del workspace): no se le ofrece a quien
+  // no lo tiene. Quien ya lo conectó conserva su tarjeta, también si toca reconectar o si su lectura falla (hz:054be7fb:D2).
+  const verBanks = banksConnected || bankConnections.some(c => c.status === 'NEEDS_REAUTH') || detalleNoCargo(banksQuery)
   const passesConnected = passesOverview?.connections.some(c => c.status === 'ACTIVE') ?? false
   const shopifyConnection = shopifyOverview?.connection ?? null
   // `ACTIVA` con un error permanente (FALTA_PERMISO…) sigue siendo ACTIVA en el server pero NADA sincroniza: no es «Conectada».
@@ -322,9 +325,9 @@ export default function VenueIntegrations() {
         />
 
         {/* Cuentas de banco — OWNER (financialConnections:manage). La gestión vive ahora en el hub
-            "Bancos" (sidebar); esta tarjeta solo redirige allá (una sola fuente de verdad). */}
+            "Bancos"; esta tarjeta solo redirige allá (una sola fuente de verdad), y sólo a quien ya tiene su banco. */}
         <PermissionGate permission="financialConnections:manage">
-          <IntegrationCard
+          {verBanks && <IntegrationCard
             icon={Landmark}
             title={t('edit.integrations.catalog.banks.title')}
             description={t('edit.integrations.catalog.banks.description')}
@@ -333,7 +336,7 @@ export default function VenueIntegrations() {
             actionVariant={banksConnected || banksSinLeer ? 'outline' : 'default'}
             onAction={() => navigate(`${fullBasePath}/bancos`)}
             dataTour="integration-card-banks"
-          />
+          />}
         </PermissionGate>
 
         {/* Crypto — OWNER+ only. No status dot: connection state isn't known
