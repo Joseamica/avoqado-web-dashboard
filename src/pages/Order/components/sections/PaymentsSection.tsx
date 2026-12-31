@@ -108,7 +108,7 @@ const PaymentRow = ({ p, venueTimezone }: { p: Payment; venueTimezone: string })
       ? `${nombreDeMarca((p as any).cardBrand, t)}${last4 ? ` ····${last4}` : ''}`
       : etiquetaDeMetodo((p as any).method, tPayment, p.tenderSystemKind)
   const color = fallido ? 'text-muted-foreground' : isRefund ? 'text-red-700 dark:text-red-400' : 'text-foreground'
-  const receipt = (p as any).receipts?.[0]
+  const receipt = fallido ? undefined : (p as any).receipts?.[0] // su ticket diría «Total pagado»
   const processedByName = (p as any).processedBy
     ? `${(p as any).processedBy.firstName ?? ''} ${(p as any).processedBy.lastName ?? ''}`.trim()
     : null

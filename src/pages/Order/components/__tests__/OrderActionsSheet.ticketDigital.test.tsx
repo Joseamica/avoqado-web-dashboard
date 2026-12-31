@@ -3,7 +3,7 @@
  * hz:828283a6:D7 · «Ver la información de la transacción» igual: a los demás los llevaba a «Acceso denegado».
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import es from '@/locales/es/orders.json'
@@ -73,6 +73,12 @@ describe('OrderActionsSheet · Enviar ticket', () => {
     abrir({ ...orden, payments: [fallido] } as unknown as Order)
     expect(enviar()).toBeDisabled()
     expect(verTransaccion()).toBeEnabled()
+    cleanup()
+
+    abrir({ ...orden, payments: [fallido, ...orden.payments!] } as unknown as Order)
+    fireEvent.click(verTransaccion()!)
+    expect(screen.getByRole('button', { name: /500/ })).toHaveTextContent(es.detail.statuses.FAILED)
+    expect(screen.getByRole('button', { name: /100/ })).not.toHaveTextContent(es.detail.statuses.FAILED)
   })
 })
 

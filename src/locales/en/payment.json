@@ -690,7 +690,8 @@
       "payment": "Failed payment of {{amount}}",
       "refund": "Failed refund of {{amount}}",
       "notCounted": "It didn’t go through, so it isn’t counted in your sales.",
-      "refundAmount": "Amount not refunded"
+      "venue": "Location",
+      "customer": "Customer"
     },
     "items": {
       "courtesy": "Courtesy",

@@ -174,7 +174,10 @@ export function OrderActionsSheet({ order, open, onOpenChange, fullBasePath }: P
                 }}
               >
                 <span>{nombreDeMarca(p.cardBrand, t) || etiquetaDeMetodo(p.method, tPayment, p.tenderSystemKind)}</span>
-                <span>{Currency(Number((p as any).amount) + Number((p as any).tipAmount))}</span>
+                <span>
+                  {Currency(Number((p as any).amount) + Number((p as any).tipAmount))}
+                  {fallo(p) && ` · ${t('detail.statuses.FAILED')}`}
+                </span>
               </Button>
             ))}
           </div>

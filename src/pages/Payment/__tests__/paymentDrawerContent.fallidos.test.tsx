@@ -28,7 +28,7 @@ vi.mock('@/api', () => ({
     get: async (url: string) => {
       if (url.endsWith('/payments/p1')) return { data: m.payment }
       if (url.endsWith('/payments/p1/refunds')) return { data: { success: true, data: m.refunds } }
-      if (url.endsWith('/payments/p1/receipts')) return { data: [] }
+      if (url.endsWith('/payments/p1/receipts')) return { data: [{ id: 'd1', accessKey: 'llave-1234' }] }
       throw new Error(`GET inesperado: ${url}`)
     },
     post: async () => ({ data: {} }),
@@ -75,7 +75,7 @@ async function pintar(payment: unknown, refunds: unknown[] = []) {
       </QueryClientProvider>
     </MemoryRouter>,
   )
-  await screen.findAllByText('Total')
+  await screen.findAllByRole('heading', { level: 2 })
 }
 const titulos = () => screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent)
 async function emitirReembolso() {
@@ -88,6 +88,10 @@ it('🔴 un cobro que falló: lo dice, dice que no suma, y no se puede reembolsa
   await pintar(pago({ status: 'FAILED' }))
   expect(titulos()).toEqual(['detail.failed.payment $500.00'])
   expect(screen.getByText('detail.failed.notCounted')).toBeInTheDocument()
+  // Ni el desglose (salía «Total $500») ni el ticket, que diría «Total pagado».
+  expect(screen.queryByText('Total')).toBeNull()
+  expect(screen.queryByText(/Ticket n/)).toBeNull()
+  expect(screen.getByRole('button', { name: 'Enviar ticket' })).toBeDisabled()
   expect(await emitirReembolso()).toHaveAttribute('data-disabled')
 })
 
@@ -96,6 +100,8 @@ it('🔴 un reembolso que falló, abierto solo: nunca «reembolsado»', async ()
   expect(titulos()).toEqual(['detail.failed.refund $250.00'])
   expect(screen.queryByText(/reembolsado/i)).toBeNull()
   expect(screen.queryByText('detail.refundedAmount')).toBeNull()
+  expect(screen.queryByText('Total')).toBeNull()
+  expect(screen.queryByText(/-\$/)).toBeNull()
 })
 
 it('🔴 en el cobro original, la devolución que falló no se pinta como hecha y la buena sí', async () => {
@@ -103,6 +109,8 @@ it('🔴 en el cobro original, la devolución que falló no se pinta como hecha 
   await screen.findByText('detail.failed.refund $250.00')
   expect(titulos()).toEqual(['detail.failed.refund $250.00', '$250.00 reembolsado', '$500.00 pagado'])
   expect(screen.getAllByText('detail.failed.notCounted')).toHaveLength(1)
+  expect(screen.getAllByText('Total')).toHaveLength(2) // el reembolso bueno y el cobro
+  expect(await screen.findByText(/Ticket n/)).toBeInTheDocument()
   expect(await emitirReembolso()).not.toHaveAttribute('data-disabled')
 })
 
@@ -112,7 +120,8 @@ it('los textos están donde la pantalla los busca, en español y en inglés', ()
       payment: expect.stringContaining('{{amount}}'),
       refund: expect.stringContaining('{{amount}}'),
       notCounted: expect.any(String),
-      refundAmount: expect.any(String),
+      venue: expect.any(String),
+      customer: expect.any(String),
     })
     expect(idioma.statuses.failed).toEqual(expect.any(String))
     expect(idioma.types.refundFailed).toEqual(expect.any(String))

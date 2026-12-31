@@ -269,17 +269,19 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
             })),
           }
         })
-      : [
-          {
-            name: t('detail.customAmount', { defaultValue: 'Importe personalizado' }),
-            quantity: 1,
-            unitPrice: amount,
-            total: amount,
-            isCustom: true,
-            isCourtesy: false,
-            modifiers: [],
-          },
-        ]
+      : pagoFallido
+        ? [] // sin productos sólo diría otra vez su importe
+        : [
+            {
+              name: t('detail.customAmount', { defaultValue: 'Importe personalizado' }),
+              quantity: 1,
+              unitPrice: amount,
+              total: amount,
+              isCustom: true,
+              isCourtesy: false,
+              modifiers: [],
+            },
+          ]
 
   const staffName = payment.processedBy
     ? `${payment.processedBy.firstName ?? ''} ${payment.processedBy.lastName ?? ''}`.trim()
@@ -494,7 +496,10 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
           </div>
 
           <div className="space-y-1.5 text-sm text-muted-foreground">
-            <InfoLine label={t('detail.fields.chargedAt', { defaultValue: 'Cobrado en' })} value={venue?.name ?? '-'} />
+            <InfoLine
+              label={pagoFallido ? t('detail.failed.venue') : t('detail.fields.chargedAt', { defaultValue: 'Cobrado en' })}
+              value={venue?.name ?? '-'}
+            />
             <InfoLine
               label={t('detail.fields.merchantAccount', { defaultValue: 'Cuenta comercial' })}
               value={merchantAccountBank ? `${merchantAccountLabel} · ${merchantAccountBank}` : merchantAccountLabel}
@@ -505,7 +510,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
             <InfoLine label={t('detail.fields.attributedTo', { defaultValue: 'Venta atribuida a' })} value={staffName} />
             {linkedCustomerName && (
               <p>
-                <span>{t('detail.fields.paidBy', { defaultValue: 'Pagado por' })}: </span>
+                <span>{pagoFallido ? t('detail.failed.customer') : t('detail.fields.paidBy', { defaultValue: 'Pagado por' })}: </span>
                 <button
                   type="button"
                   onClick={() => linkedCustomer && abrirFichaDelCliente(linkedCustomer)}
@@ -522,7 +527,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
         </div>
 
         {/* Line items card */}
-        <div className="rounded-xl bg-muted/30 p-2 space-y-1">
+        <div hidden={items.length === 0} className="rounded-xl bg-muted/30 p-2 space-y-1">
           {items.map((item, idx) => (
             <div key={idx} className="rounded-lg px-3 py-3 flex items-start justify-between gap-4">
               <div className="flex-1 min-w-0">
@@ -632,6 +637,21 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
                   { total: Currency(totalDeLaVenta) },
                 )
               : null
+          const ligaDeLaVenta =
+            textoDeLaVenta &&
+            (orderIdForCustomer && can('orders:read') ? (
+              <Link
+                to={`${fullBasePath}/orders/${orderIdForCustomer}`}
+                className="block underline underline-offset-2 text-foreground hover:text-primary"
+              >
+                {textoDeLaVenta}
+              </Link>
+            ) : (
+              <p className="text-muted-foreground">{textoDeLaVenta}</p>
+            ))
+          // Lo que falló no lleva desglose ni ticket, que dirían «Total» y «Total pagado»: su importe ya está arriba.
+          if (pagoFallido)
+            return ligaDeLaVenta && <div className="rounded-xl border border-border/60 bg-card p-6 text-sm">{ligaDeLaVenta}</div>
           const discountLabel = isAppOrder
             ? t('detail.appPromotion')
             : isFullyComped
@@ -641,9 +661,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
             <div className="rounded-xl border border-border/60 bg-card p-6 space-y-3 text-sm">
               {soloElImporte ? (
                 <div className="flex items-center justify-between text-muted-foreground">
-                  <span>
-                    {t(!esReembolso ? 'detail.thisPaymentAmount' : pagoFallido ? 'detail.failed.refundAmount' : 'detail.refundedAmount')}
-                  </span>
+                  <span>{t(payment.type === 'REFUND' ? 'detail.refundedAmount' : 'detail.thisPaymentAmount')}</span>
                   <span>{Currency(amount)}</span>
                 </div>
               ) : (
@@ -690,17 +708,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
                 <span className="uppercase tracking-wide">{t('detail.total', { defaultValue: 'Total' })}</span>
                 <span>{Currency(total)}</span>
               </div>
-              {textoDeLaVenta &&
-                (orderIdForCustomer && can('orders:read') ? (
-                  <Link
-                    to={`${fullBasePath}/orders/${orderIdForCustomer}`}
-                    className="block underline underline-offset-2 text-foreground hover:text-primary"
-                  >
-                    {textoDeLaVenta}
-                  </Link>
-                ) : (
-                  <p className="text-muted-foreground">{textoDeLaVenta}</p>
-                ))}
+              {ligaDeLaVenta}
               {redondeo !== 0 && (
                 <>
                   <div className="flex items-center justify-between text-muted-foreground">
@@ -951,7 +959,7 @@ function RefundCard({
 
       <div className="space-y-1.5 text-sm text-muted-foreground">
         <p>
-          <span>{t('detail.fields.issuedAt', { defaultValue: 'Emitido en' })}: </span>
+          <span>{fallido ? t('detail.failed.venue') : t('detail.fields.issuedAt', { defaultValue: 'Emitido en' })}: </span>
           <span className="text-foreground">{venueName}</span>
         </p>
         <p>

@@ -124,6 +124,12 @@ it('🔴 lo que falló dice «Fallido» y no suma en la barra; lo bueno queda co
   expect(renglon(2).getByText('types.refundFailed')).toBeInTheDocument()
   expect(renglon(2).queryByText('types.refund')).toBeNull()
   expect(renglon(3).getByText('types.refund')).toBeInTheDocument()
+  // Su subtotal y su propina también van tachados, y la propina sin el verde de una buena.
+  expect(renglon(1).getByText('$500.00')).toHaveClass('line-through')
+  expect(renglon(1).getByText('$50.00')).toHaveClass('line-through')
+  expect(renglon(1).queryByText('10.0%')).toBeNull()
+  expect(renglon(0).getByText('$100.00')).not.toHaveClass('line-through')
+  expect(renglon(0).getByText('10.0%')).toBeInTheDocument()
 
   for (const i of [0, 1, 2, 3]) marcar(i)
   await waitFor(() => expect(screen.getByText(/^4 /)).toBeInTheDocument())

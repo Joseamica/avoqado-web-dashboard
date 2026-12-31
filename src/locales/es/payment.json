@@ -690,7 +690,8 @@
       "payment": "Cobro fallido de {{amount}}",
       "refund": "Reembolso fallido de {{amount}}",
       "notCounted": "No se completó: no suma ni resta en tus ventas.",
-      "refundAmount": "Importe que no se reembolsó"
+      "venue": "Sucursal",
+      "customer": "Cliente"
     },
     "items": {
       "courtesy": "Cortesía",

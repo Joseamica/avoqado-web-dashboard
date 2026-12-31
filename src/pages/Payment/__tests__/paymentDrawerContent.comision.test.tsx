@@ -66,7 +66,7 @@ const importeDe = (etiqueta: string) => screen.getByText(etiqueta).nextElementSi
 const abrir = async (over: Record<string, unknown> = {}) => {
   m.payment = pago(over)
   pintar()
-  await screen.findByText('Total')
+  await screen.findAllByRole('heading', { level: 2 }) // lo que falló no trae «Total» (hz:2949dded:D4)
 }
 const nadaDeComision = () => {
   for (const llave of ['detail.cardFee', 'detail.cardFeeReturned', 'detail.toYourBank', 'detail.fromYourBank'])

@@ -814,9 +814,13 @@ export default function Payments() {
         accessorKey: 'amount',
         meta: { label: t('columns.subtotal') },
         header: t('columns.subtotal'),
-        cell: ({ cell }) => {
+        cell: ({ cell, row }) => {
           const value = cell.getValue()
-          return <span className="text-sm text-muted-foreground dark:text-foreground">{Currency(Math.abs(Number(value) || 0))}</span>
+          return (
+            <span className={cn('text-sm text-muted-foreground', fallo(row.original) ? 'line-through' : 'dark:text-foreground')}>
+              {Currency(Math.abs(Number(value) || 0))}
+            </span>
+          )
         },
       },
       {
@@ -838,6 +842,7 @@ export default function Payments() {
         ),
         cell: ({ cell, row }) => {
           const totalTip = (cell.getValue() as number) || 0
+          if (fallo(row.original)) return <span className="text-sm text-muted-foreground line-through">{Currency(Math.abs(totalTip))}</span>
           // CAMBIO: El subtotal ahora es el campo `amount` (numérico)
           const subtotal = Number(row.original.amount) || 0
           const tipPercentage = subtotal > 0 ? (totalTip / subtotal) * 100 : 0
