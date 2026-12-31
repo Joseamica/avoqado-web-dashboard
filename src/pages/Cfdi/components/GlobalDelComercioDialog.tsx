@@ -15,7 +15,7 @@ import {
 import { Checkbox } from '@/components/ui/checkbox'
 import { useGlobalPeriodos } from '@/hooks/use-cfdi'
 import type { Emisor, MerchantConfig } from '@/services/cfdi.service'
-import { rangoFiscal } from './facturaGlobalUi'
+import { AvisoSemanaDeDosMeses, rangoFiscal, selloVigente } from './facturaGlobalUi'
 import { useVenueDateTime } from '@/utils/datetime'
 
 /**
@@ -41,7 +41,10 @@ export function GlobalDelComercioDialog({
   conCasilla: boolean
   /** Nombres de los que nadie ha agregado. */
   sinLigar: string[]
-  /** Ningún otro comercio de este RFC está en la global: quien lo saca casi siempre quiere que Avoqado ya no la emita. */
+  /**
+   * Ningún otro comercio de este RFC está en la global: quien lo prende la está estrenando, y quien lo saca casi siempre quiere que Avoqado ya
+   * no la emita. Con otro ya dentro, dejar fuera a los demás fue decisión suya y la casilla no la cambia sola.
+   */
   esElUnicoEnLaGlobal: boolean
   guardando: boolean
   onGuardar: (cambio: { includeInGlobal: boolean; globalDelNegocio?: boolean }) => void
@@ -51,9 +54,9 @@ export function GlobalDelComercioDialog({
   const { venueTimezone } = useVenueDateTime()
   const prender = !config.includeInGlobal
   const textos = prender ? 'merchants.confirmGlobal' : 'merchants.leaveGlobal'
-  const [tambienLosDemas, setTambienLosDemas] = useState(prender || esElUnicoEnLaGlobal)
+  const [tambienLosDemas, setTambienLosDemas] = useState(esElUnicoEnLaGlobal)
 
-  const csdActivo = emisor?.csdStatus === 'ACTIVE'
+  const csdActivo = selloVigente(emisor)
   const { data } = useGlobalPeriodos(emisor?.id ?? null, { enabled: prender && csdActivo })
   const enCurso = data?.enCurso && rangoFiscal(data.enCurso.desde, data.enCurso.hasta, i18n.language, venueTimezone)
 
@@ -92,6 +95,7 @@ export function GlobalDelComercioDialog({
                   : t(`${textos}.startsWithCurrent`)}
             </p>
           )}
+          {prender && <AvisoSemanaDeDosMeses periodicidad={emisor?.globalPeriodicity} />}
           {!prender && emisor?.includeOffTerminalSalesInGlobal && <p>{t(`${textos}.offTerminalStays`)}</p>}
         </div>
 

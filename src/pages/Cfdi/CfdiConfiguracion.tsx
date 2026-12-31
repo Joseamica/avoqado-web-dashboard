@@ -199,20 +199,23 @@ export function GlobalInvoiceSection({ emisores, live }: { emisores: Emisor[]; l
                 : ''}
             </AlertDialogDescription>
           </AlertDialogHeader>
-          {ultimo?.cerroAntesDePrenderla && (
+          {/* Si no se pudo revisar, se avisa igual; y mientras se revisa no se puede confirmar (Codex código r1 #2). */}
+          {ultimo?.cerroAntesDePrenderla ? (
             <AvisoCerroAntes periodo={rangoFiscal(ultimo.desde, ultimo.hasta, i18n.language, venueTimezone)} />
+          ) : (
+            recientes.isError && <AvisoCerroAntes />
           )}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={triggerMutation.isPending}>{t('globalInvoice.confirm.cancel')}</AlertDialogCancel>
             <AlertDialogAction
-              disabled={triggerMutation.isPending}
+              disabled={triggerMutation.isPending || recientes.isFetching}
               onClick={e => {
                 // Keep the dialog open while the request is in flight; close on settle.
                 e.preventDefault()
                 if (confirmEmisor) runTrigger(confirmEmisor)
               }}
             >
-              {triggerMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {(triggerMutation.isPending || recientes.isFetching) && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {t('globalInvoice.confirm.confirm')}
             </AlertDialogAction>
           </AlertDialogFooter>

@@ -31,7 +31,7 @@ import type { Emisor, EstadoDelPeriodo, PeriodoDeLaGlobal } from '@/services/cfd
 import { GlobalComplementariaDialog } from './GlobalComplementariaDialog'
 import { GlobalExcluidasDialog } from './GlobalExcluidasDialog'
 import { GlobalOtrasPeriodicidades } from './GlobalOtrasPeriodicidades'
-import { AvisoCerroAntes, botonDeComplementaria, rangoFiscal, useAvisoDeLaGlobal } from './facturaGlobalUi'
+import { AvisoCerroAntes, botonDeComplementaria, rangoFiscal, selloVigente, useAvisoDeLaGlobal } from './facturaGlobalUi'
 import { useVenueDateTime } from '@/utils/datetime'
 
 const ETIQUETA: Record<EstadoDelPeriodo, string> = {
@@ -62,6 +62,8 @@ export function GlobalPeriodosPanel({ emisor }: { emisor: Pick<Emisor, 'id' | 'c
   const trigger = useTriggerGlobalCfdi()
 
   const [confirmar, setConfirmar] = useState<{ periodo: PeriodoDeLaGlobal; tarde: boolean } | null>(null)
+  // hz:9d7aece9:D3: el periodo como está AHORA: la lista pudo releerse (se agregaron ventas a la global) después de tocar «Emitir».
+  const porEmitir = confirmar && (periodos.data?.periodos.find(p => p.desde === confirmar.periodo.desde) ?? confirmar.periodo)
   const [emitiendo, setEmitiendo] = useState<string | null>(null)
   const [complementariaDe, setComplementariaDe] = useState<string | null>(null)
   const [excluidas, setExcluidas] = useState<Excluidas | null>(null)
@@ -123,7 +125,7 @@ export function GlobalPeriodosPanel({ emisor }: { emisor: Pick<Emisor, 'id' | 'c
           <p className="text-muted-foreground">{t('globalInvoice.off.howToTurnOn')}</p>
         </div>
       )}
-      {!apagada && periodos.data?.enCurso && (
+      {!apagada && periodos.data?.enCurso && selloVigente(emisor) && (
         <p className="text-xs text-muted-foreground">{t('globalInvoice.periods.current', { period: rango(periodos.data.enCurso) })}</p>
       )}
       {!apagada && periodos.data && periodos.data.periodos.length === 0 && (
@@ -219,18 +221,18 @@ export function GlobalPeriodosPanel({ emisor }: { emisor: Pick<Emisor, 'id' | 'c
               {confirmar?.tarde ? ` ${t('globalInvoice.periods.issueLate')}` : ''}
             </AlertDialogDescription>
           </AlertDialogHeader>
-          {confirmar?.periodo.cerroAntesDePrenderla && <AvisoCerroAntes periodo={rango(confirmar.periodo)} />}
+          {porEmitir?.cerroAntesDePrenderla && <AvisoCerroAntes periodo={rango(porEmitir)} />}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={trigger.isPending}>{t('globalInvoice.confirm.cancel')}</AlertDialogCancel>
             <AlertDialogAction
-              disabled={trigger.isPending}
+              disabled={trigger.isPending || periodos.isFetching}
               onClick={e => {
                 // El diálogo sigue abierto mientras corre; se cierra al terminar.
                 e.preventDefault()
                 if (confirmar) emitir(confirmar)
               }}
             >
-              {trigger.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {(trigger.isPending || periodos.isFetching) && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {t('globalInvoice.confirm.confirm')}
             </AlertDialogAction>
           </AlertDialogFooter>

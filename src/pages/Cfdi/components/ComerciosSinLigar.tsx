@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import type { ComercioSinLigar, Emisor } from '@/services/cfdi.service'
+import { selloVigente } from './facturaGlobalUi'
 
 /**
  * hz:0e700fcf:D1: los comercios que nadie ha agregado en Facturación (una terminal nueva). Antes no salían por ningún lado y sus ventas
@@ -36,7 +37,7 @@ export function ComerciosSinLigar({
     emisor?.globalDelNegocio === undefined // varios RFC, o un SERVIDOR anterior
       ? 'notInGlobal'
       : emisor.globalDelNegocio
-        ? emisor.csdStatus === 'ACTIVE'
+        ? selloVigente(emisor)
           ? 'inGlobal'
           : 'inGlobalWithoutCsd'
         : sePierden

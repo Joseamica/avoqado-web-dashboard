@@ -16,6 +16,7 @@ import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useUpsertEmisor } from '@/hooks/use-cfdi'
 import { textoDelServidor } from '@/utils/apiError'
 import type { Emisor, GlobalPeriodicity } from '@/services/cfdi.service'
+import { AvisoSemanaDeDosMeses } from './facturaGlobalUi'
 import { REGIMEN_FISCAL_OPTIONS, USO_CFDI_OPTIONS } from './receptor-catalog'
 
 const opcion = (o: { code: string; description: string }) => ({ value: o.code, label: `${o.code} — ${o.description}` })
@@ -430,6 +431,7 @@ export function EmisorFormModal({
                   {t('emisorForm.globalPrender')}
                 </p>
               )}
+              {prendeLaGlobal && <AvisoSemanaDeDosMeses periodicidad={form.watch('globalPeriodicity')} />}
 
               <FormField
                 control={form.control}

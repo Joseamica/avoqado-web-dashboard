@@ -390,7 +390,7 @@
       "alsoRestNamed": "Also include the terminals and channels you haven't added, and the ones you set up later. Not added today: {{nombres}}.",
       "startsWith": "It counts from the current period ({{period}}): that invoice is issued on its own when the period ends. Periods that already closed are not issued on their own.",
       "startsWithCurrent": "It counts from the current period: that invoice is issued on its own when the period ends. Periods that already closed are not issued on their own.",
-      "withoutCsd": "Your RFC doesn't have an active CSD yet: Avoqado won't issue the global invoice until you upload it. Periods that already closed are not issued on their own.",
+      "withoutCsd": "Your RFC doesn't have a valid CSD: Avoqado won't issue the global invoice until you upload it. Periods that already closed are not issued on their own.",
       "invoicingOff": "This merchant has \"Invoicing enabled\" turned off: while it stays that way, its sales don't go into the global invoice."
     },
     "includeInAccounting": "In accounting",
@@ -403,7 +403,7 @@
       "notInGlobal": "If you use Avoqado's global invoice, these sales don't go into it until you add the merchant and turn on \"Include in global\".",
       "addBelow": "To invoice them, add the merchant below and choose its RFC. Then turn on its \"Self-service invoicing\" if you want the receipt to offer the QR.",
       "inGlobal": "They also go into Avoqado's global invoice.",
-      "inGlobalWithoutCsd": "They will also go into Avoqado's global invoice once your RFC has an active CSD.",
+      "inGlobalWithoutCsd": "They will also go into Avoqado's global invoice once your RFC has a valid CSD.",
       "globalWithoutThem": "Avoqado's global invoice is on, but sales charged with these don't go in.",
       "includeButton": "Include them in the global invoice",
       "globalOff": "They don't go into Avoqado's global invoice. If your accountant issues it separately, leave it like this."
@@ -545,7 +545,9 @@
         "more": "There are more; ask support for them."
       },
       "current": "Current period: {{period}}. Its global invoice is issued on its own when it ends.",
-      "closedBefore": "The period {{period}} closed before you turned on your global invoice or changed which sales go in. If your accountant already invoiced those sales, don't issue it: they would be reported twice."
+      "closedBefore": "The period {{period}} closed before you turned on your global invoice or changed which sales go in. If your accountant already invoiced those sales, don't issue it: they would be reported twice.",
+      "closedBeforeUnknown": "We couldn't check whether this period closed before you turned on your global invoice. If your accountant already invoiced those sales, don't generate it: they would be reported twice.",
+      "weekOfTwoMonths": "Your global invoice is weekly and this week started in {{month}} ({{from}}). If your accountant already issued that month's global invoice, turn this on on {{next}} and ask them to invoice through the day before; otherwise those days would be reported twice."
     },
     "complementaryDialog": {
       "title": "Complementary global invoice",

@@ -390,7 +390,7 @@
       "alsoRestNamed": "Incluir también las terminales y canales que no has agregado, y los que pongas después. Hoy sin agregar: {{nombres}}.",
       "startsWith": "Cuenta desde el periodo en curso ({{period}}): esa factura sale sola cuando termine. Los periodos que ya cerraron no salen solos.",
       "startsWithCurrent": "Cuenta desde el periodo en curso: esa factura sale sola cuando termine. Los periodos que ya cerraron no salen solos.",
-      "withoutCsd": "Tu RFC todavía no tiene un CSD activo: Avoqado no emite la factura global hasta que lo subas. Los periodos que ya cerraron no salen solos.",
+      "withoutCsd": "Tu RFC no tiene un CSD vigente: Avoqado no emite la factura global hasta que lo subas. Los periodos que ya cerraron no salen solos.",
       "invoicingOff": "Este comercio tiene apagada «Facturación activa»: mientras siga así, sus ventas no entran a la factura global."
     },
     "includeInAccounting": "En contabilidad",
@@ -403,7 +403,7 @@
       "notInGlobal": "Si usas la factura global de Avoqado, no entran hasta que agregues el comercio y prendas «Incluir en global».",
       "addBelow": "Para facturarlas, agrega el comercio abajo y elige su RFC. Luego prende su «Autofactura» si quieres que el ticket ofrezca el QR.",
       "inGlobal": "También entran a tu factura global de Avoqado.",
-      "inGlobalWithoutCsd": "También entrarán a tu factura global de Avoqado, cuando tu RFC tenga un CSD activo.",
+      "inGlobalWithoutCsd": "También entrarán a tu factura global de Avoqado, cuando tu RFC tenga un CSD vigente.",
       "globalWithoutThem": "Tienes prendida la factura global de Avoqado, pero lo cobrado con éstos no entra.",
       "includeButton": "Incluirlos en la factura global",
       "globalOff": "No entran a la factura global de Avoqado. Si tu contador la hace por su cuenta, déjalo así."
@@ -545,7 +545,9 @@
         "more": "Hay más; pídelas a soporte."
       },
       "current": "Periodo en curso: {{period}}. Su factura global sale sola cuando termine.",
-      "closedBefore": "El periodo {{period}} cerró antes de que prendieras tu factura global o cambiaras qué ventas entran. Si tu contador ya facturó esas ventas, no la emitas: se declararían dos veces."
+      "closedBefore": "El periodo {{period}} cerró antes de que prendieras tu factura global o cambiaras qué ventas entran. Si tu contador ya facturó esas ventas, no la emitas: se declararían dos veces.",
+      "closedBeforeUnknown": "No pudimos revisar si este periodo cerró antes de que prendieras tu factura global. Si tu contador ya facturó esas ventas, no la generes: se declararían dos veces.",
+      "weekOfTwoMonths": "Tu factura global es semanal y esta semana empezó en {{month}} ({{from}}). Si tu contador ya hizo la factura global de ese mes, préndela el {{next}} y pídele que facture hasta el día anterior; si no, esos días se declararían dos veces."
     },
     "complementaryDialog": {
       "title": "Factura global complementaria",

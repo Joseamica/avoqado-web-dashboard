@@ -357,6 +357,15 @@ describe('La factura global y los comercios que nadie ha agregado (hz:9d7aece9:D
     expect(m.guardar).toHaveBeenCalledTimes(1)
   })
 
+  it('🔴 con otro que ya entra, la casilla viene SIN marcar: dejar fuera a los demás fue decisión del dueño', async () => {
+    const otro = ligado({ id: 'mc2', merchantAccountId: 'ma2', includeInGlobal: true })
+    const user = await tocar(conf({ emisores: [apagado], merchantConfigs: [ligado(), otro] }))
+    const d = await dialogo()
+    expect(casilla(d)).not.toBeChecked()
+    await user.click(d.getByRole('button', { name: prender.confirm }))
+    expect(cuerpo()).not.toHaveProperty('globalDelNegocio')
+  })
+
   it('🔴 sin la casilla entra sólo ese comercio: no se manda nada del negocio', async () => {
     const user = await tocar(conf({ emisores: [apagado], merchantConfigs: [ligado()] }))
     const d = await dialogo()
@@ -390,8 +399,13 @@ describe('La factura global y los comercios que nadie ha agregado (hz:9d7aece9:D
     expect(cuerpo()).not.toHaveProperty('globalDelNegocio')
   })
 
-  it('dice cuando todavía no va a pasar nada: sin CSD activo, o con «Facturación activa» apagada', async () => {
-    await tocar(conf({ emisores: [{ ...apagado, csdStatus: 'NONE' }], merchantConfigs: [ligado({ facturacionEnabled: false })] }))
+  // El SERVIDOR deja `ACTIVE` un sello vencido: la fecha es la que manda.
+  const vencido = { csdStatus: 'ACTIVE', csdExpiresAt: '2026-01-01T06:00:00.000Z' }
+  it.each([
+    ['sin CSD', { csdStatus: 'NONE' }],
+    ['🔴 con el CSD vencido', vencido],
+  ])('dice cuando todavía no va a pasar nada: %s, o con «Facturación activa» apagada', async (_n, sello) => {
+    await tocar(conf({ emisores: [{ ...apagado, ...sello }], merchantConfigs: [ligado({ facturacionEnabled: false })] }))
     const d = await dialogo()
     expect(d.getByText(prender.withoutCsd)).toBeInTheDocument()
     expect(d.getByText(prender.invoicingOff)).toBeInTheDocument()
@@ -414,6 +428,17 @@ describe('La factura global y los comercios que nadie ha agregado (hz:9d7aece9:D
     expect(cuerpo().globalDelNegocio).toBe(marcada ? false : undefined)
   })
 
+  it('🔴 semanal y la semana empezó el mes pasado: avisa, porque el contador pudo ya facturar ese mes', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-02T18:00:00Z') })
+    try {
+      await tocar(conf({ emisores: [{ ...apagado, globalPeriodicity: 'SEMANAL' }], merchantConfigs: [ligado()] }))
+      const d = await dialogo()
+      expect(d.getByText(/esta semana empezó en noviembre \(30 nov\.? 2026\).*préndela el 7 dic\.? 2026/)).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('control — sacar un comercio con la del negocio apagada sigue siendo inmediato', async () => {
     await tocar(conf({ emisores: [apagado], merchantConfigs: [ligado({ includeInGlobal: true })] }))
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
@@ -423,6 +448,7 @@ describe('La factura global y los comercios que nadie ha agregado (hz:9d7aece9:D
   it.each([
     ['prendida', prendido, u.inGlobal],
     ['prendida, sin CSD', { ...prendido, csdStatus: 'NONE' }, u.inGlobalWithoutCsd],
+    ['🔴 prendida, con el CSD vencido', { ...prendido, ...vencido }, u.inGlobalWithoutCsd],
   ])('la tarjeta de los que nadie ha agregado dice cómo están: %s', async (_n, emisor, texto) => {
     m.config.mockResolvedValue(conf({ emisores: [emisor] }))
     pintar()

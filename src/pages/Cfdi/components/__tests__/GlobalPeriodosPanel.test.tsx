@@ -456,6 +456,20 @@ describe('GlobalPeriodosPanel · el periodo cerró antes de prender la global', 
     fireEvent.click(f.getByRole('button', { name: g.periods.issue }))
     expect(within(screen.getByRole('alertdialog')).queryByRole('alert')).not.toBeInTheDocument()
   })
+  it('🔴 si la lista se relee con el diálogo abierto, no se confirma con lo viejo: espera y enseña el aviso', async () => {
+    m.getGlobalPeriodos.mockResolvedValueOnce(respuesta([periodo(4, { motivo: MOTIVO })]))
+    pintar()
+    const f = within(await screen.findByTestId(`periodo-${dia(4)}`))
+    fireEvent.click(f.getByRole('button', { name: g.periods.issue }))
+    let llega: (v: unknown) => void = () => {}
+    m.getGlobalPeriodos.mockReturnValueOnce(new Promise(r => (llega = r)))
+    fireEvent.click(screen.getByText(g.periods.refresh))
+    const d = within(screen.getByRole('alertdialog'))
+    await waitFor(() => expect(d.getByRole('button', { name: g.confirm.confirm })).toBeDisabled())
+    llega(respuesta([periodo(4, { motivo: NO_SALE_SOLA, cerroAntesDePrenderla: true })]))
+    expect(await d.findByRole('alert')).toHaveTextContent(/4 oct\.? 2026 cerró antes/)
+    expect(d.getByRole('button', { name: g.confirm.confirm })).toBeEnabled()
+  })
   it.each([
     [false, true],
     [true, false],

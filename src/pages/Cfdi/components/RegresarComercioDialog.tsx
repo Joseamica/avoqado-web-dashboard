@@ -13,12 +13,13 @@ import {
 } from '@/components/ui/alert-dialog'
 import { useQuitarMerchantConfig } from '@/hooks/use-cfdi'
 import type { Emisor, MerchantConfig } from '@/services/cfdi.service'
+import { selloVigente } from './facturaGlobalUi'
 
 /** Lo que cambia al regresar el comercio, sólo lo que de verdad cambia: sin su configuración propia usa la del RFC del negocio. */
 function loQueCambia(config: MerchantConfig, emisor: Emisor, esElUnico: boolean): string[] {
   const qrDelNegocio = !!emisor.autofacturaSinComercio
   // Sin ningún comercio agregado, el SERVIDOR no ofrece el QR con el sello sin activar o vencido, aunque el interruptor esté prendido.
-  const ofreceraQr = !esElUnico || (emisor.csdStatus === 'ACTIVE' && !(emisor.csdExpiresAt && new Date(emisor.csdExpiresAt) <= new Date()))
+  const ofreceraQr = !esElUnico || selloVigente(emisor)
   const teniaQr = config.facturacionEnabled && config.autofacturaEnabled
   const enLaGlobal = config.facturacionEnabled && config.includeInGlobal
   const laDelNegocio = !!emisor.globalDelNegocio

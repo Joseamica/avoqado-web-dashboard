@@ -14,6 +14,7 @@ const traducir = (key: string, opts?: Record<string, unknown>) => {
   if (typeof raw !== 'string') return key
   return raw.replace(/\{\{(\w+)\}\}/g, (_: string, k: string) => String(opts?.[k] ?? ''))
 }
+vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ venueTimezone: 'America/Mexico_City' }) }))
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: traducir, i18n: { language: 'es' } }),
 }))
@@ -151,6 +152,24 @@ describe('EmisorFormModal · las terminales que nadie ha agregado en la factura 
     render(<EmisorFormModal open emisor={emisor()} onClose={() => {}} />)
     fireEvent.click(interruptor())
     expect(screen.getByText(f.globalPrender)).toBeInTheDocument()
+  })
+
+  it.each([
+    ['🔴 semanal, la semana empezó el mes pasado', 'SEMANAL', '2026-12-02T18:00:00Z', true],
+    ['semanal, la semana entera es de este mes', 'SEMANAL', '2026-12-09T18:00:00Z', false],
+    ['mensual', 'MENSUAL', '2026-12-02T18:00:00Z', false],
+    // Domingo 6-dic a las 23:30 en México (ya es lunes 7 en UTC): sigue siendo la semana del 30 de noviembre.
+    ['🔴 el último rato de esa semana, en la hora del negocio', 'SEMANAL', '2026-12-07T05:30:00Z', true],
+  ])('al prenderla avisa si el periodo en curso trae días de un mes que ya terminó · %s', (_n, globalPeriodicity, ahora, avisa) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(ahora) })
+    try {
+      render(<EmisorFormModal open emisor={emisor({ globalDelNegocio: false, globalPeriodicity })} onClose={() => {}} />)
+      expect(screen.queryByText(/esta semana empezó en/)).not.toBeInTheDocument()
+      fireEvent.click(delNegocio())
+      expect(!!screen.queryByText(/esta semana empezó en noviembre \(30 nov\.? 2026\)/)).toBe(avisa)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('🔴 desde «Incluirlos en la factura global» abre con el foco en ese interruptor', async () => {

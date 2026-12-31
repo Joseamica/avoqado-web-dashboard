@@ -111,4 +111,24 @@ describe('«Generar factura global ahora» de un periodo que cerró antes de pre
     expect(!!aviso).toBe(avisa)
     if (avisa) expect(aviso).toHaveTextContent(/1 sept?.? 2026 – 30 sept?.? 2026/)
   })
+
+  // Codex código r1 #2: con la red lenta (o caída) el botón ya se ve, y sin esto se confirmaba sin el aviso.
+  const confirmar = () => screen.getByRole('button', { name: g.confirm.confirm })
+  it('🔴 mientras se revisa no se puede confirmar; al llegar, sale el aviso y ya se puede', async () => {
+    let llega: (v: unknown) => void = () => {}
+    m.getGlobalPeriodos.mockReturnValue(new Promise(r => (llega = r)))
+    pintar()
+    fireEvent.click(screen.getByRole('button', { name: g.trigger }))
+    expect(confirmar()).toBeDisabled()
+    llega({ ...respuesta({ globalApagada: false }), periodos: [{ ...SEPTIEMBRE, cerroAntesDePrenderla: true }] })
+    expect(await screen.findByText(/Si tu contador ya facturó esas ventas, no la emitas/)).toBeInTheDocument()
+    expect(confirmar()).toBeEnabled()
+  })
+  it('🔴 si no se pudo revisar, avisa igual del contador y deja seguir', async () => {
+    m.getGlobalPeriodos.mockRejectedValue({ response: { status: 400 } })
+    pintar()
+    fireEvent.click(screen.getByRole('button', { name: g.trigger }))
+    expect(await screen.findByText(g.periods.closedBeforeUnknown)).toBeInTheDocument()
+    expect(confirmar()).toBeEnabled()
+  })
 })
