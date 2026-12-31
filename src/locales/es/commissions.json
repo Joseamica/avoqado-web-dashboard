@@ -847,32 +847,5 @@
     "updateSuccess": "Configuración del negocio actualizada",
     "deleteSuccess": "Configuración del negocio eliminada",
     "error": "Error al guardar la configuración del negocio"
-  },
-  "orgPayout": {
-    "title": "Configuración de pagos del negocio",
-    "description": "Reglas de pago por defecto para todas las sucursales",
-    "aggregationPeriod": "Período de Agregación",
-    "requireApproval": "Requiere Aprobación",
-    "paymentMethods": "Métodos de Pago",
-    "periods": {
-      "WEEKLY": "Semanal",
-      "BIWEEKLY": "Quincenal",
-      "MONTHLY": "Mensual",
-      "QUARTERLY": "Trimestral"
-    },
-    "methods": {
-      "CASH": "Efectivo",
-      "BANK_TRANSFER": "Transferencia Bancaria"
-    },
-    "save": "Guardar Configuración",
-    "saveSuccess": "Configuración de pago guardada",
-    "deleteSuccess": "Configuración de pago eliminada",
-    "error": "Error al guardar configuración de pago",
-    "empty": "Sin configuración de pago",
-    "emptyDescription": "Configura las reglas de pago por defecto para el negocio",
-    "source": {
-      "venue": "Sucursal",
-      "organization": "Negocio"
-    }
   }
 }

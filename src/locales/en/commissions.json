@@ -344,7 +344,7 @@
   "tierPeriods": {
     "DAILY": "Daily",
     "WEEKLY": "Weekly",
-    "BIWEEKLY": "Biweekly",
+    "BIWEEKLY": "Twice a month",
     "MONTHLY": "Monthly",
     "QUARTERLY": "Quarterly",
     "YEARLY": "Yearly"
@@ -708,7 +708,7 @@
         "period": "Evaluation period",
         "periodOptions": {
           "WEEKLY": "Weekly",
-          "BIWEEKLY": "Biweekly",
+          "BIWEEKLY": "Twice a month",
           "MONTHLY": "Monthly"
         },
         "levels": "Levels",
@@ -850,32 +850,5 @@
     "updateSuccess": "Organization configuration updated",
     "deleteSuccess": "Organization configuration deleted",
     "error": "Error saving organization configuration"
-  },
-  "orgPayout": {
-    "title": "Organization Payout Configuration",
-    "description": "Default payout rules for all locations",
-    "aggregationPeriod": "Aggregation Period",
-    "requireApproval": "Require Approval",
-    "paymentMethods": "Payment Methods",
-    "periods": {
-      "WEEKLY": "Weekly",
-      "BIWEEKLY": "Biweekly",
-      "MONTHLY": "Monthly",
-      "QUARTERLY": "Quarterly"
-    },
-    "methods": {
-      "CASH": "Cash",
-      "BANK_TRANSFER": "Bank Transfer"
-    },
-    "save": "Save Configuration",
-    "saveSuccess": "Payout configuration saved",
-    "deleteSuccess": "Payout configuration deleted",
-    "error": "Error saving payout configuration",
-    "empty": "No payout configuration",
-    "emptyDescription": "Configure default payout rules for the organization",
-    "source": {
-      "venue": "Location",
-      "organization": "Organization"
-    }
   }
 }
