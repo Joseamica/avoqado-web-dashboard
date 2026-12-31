@@ -3860,6 +3860,8 @@
         "VENTA": "Sale",
         "ENTRADA": "Clock-in",
         "SALIDA": "Clock-out",
+        "COMIDA_INICIO": "Meal start",
+        "COMIDA_FIN": "Meal end",
         "CUSTODIA_ACEPTAR": "Accept SIMs",
         "CUSTODIA_RECHAZAR": "Reject SIMs",
         "EVIDENCIA": "Sale photos"

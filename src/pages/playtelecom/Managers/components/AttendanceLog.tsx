@@ -51,6 +51,14 @@ export interface AttendanceEntry {
   venueId?: string
   venueTimezone?: string
   notaSalidaOlvidada?: string | null
+  comida?: ComidaDelTurno | null
+}
+
+/** La comida que marcó en la app de campo (hz:c2377907). `fin` null = está comiendo. `undefined` con un servidor viejo. */
+export interface ComidaDelTurno {
+  inicio: string
+  fin: string | null
+  seCerroSola: boolean
 }
 
 interface AttendanceLogProps {
@@ -108,6 +116,13 @@ export function AttendanceLog({
       </div>
     )
   }
+  const comida = ({ comida: c }: AttendanceEntry) =>
+    c && (
+      <p className="mt-1 text-[11px] leading-tight text-muted-foreground">
+        {t('managers.attendance.meal')}: {c.inicio} → {c.fin ?? t('managers.attendance.mealNow')}
+        {c.seCerroSola && ` · ${t('managers.attendance.mealClosedItself')}`}
+      </p>
+    )
   const avisoPropia = (
     <span className="max-w-[160px] text-[10px] leading-tight text-muted-foreground">
       {t('managers.attendance.ownEntryHint', { defaultValue: 'Es tu propia checada: la valida otra persona' })}
@@ -484,6 +499,7 @@ export function AttendanceLog({
                           )}
                         </div>
                       )}
+                      {comida(entry)}
                       {salidaOlvidada(entry)}
                     </div>
                   </td>
@@ -560,6 +576,7 @@ export function AttendanceLog({
                   <span className="font-mono">{entry.clockOut || '--:--'}</span>
                 </div>
               </div>
+              {comida(entry)}
               {salidaOlvidada(entry)}
               <div className="flex flex-wrap gap-1.5">
                 {entry.clockInPhotoUrl && (

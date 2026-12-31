@@ -3860,6 +3860,8 @@
         "VENTA": "Venta",
         "ENTRADA": "Entrada",
         "SALIDA": "Salida",
+        "COMIDA_INICIO": "Inicio de comida",
+        "COMIDA_FIN": "Fin de comida",
         "CUSTODIA_ACEPTAR": "Aceptar SIMs",
         "CUSTODIA_RECHAZAR": "Rechazar SIMs",
         "EVIDENCIA": "Fotos de la venta"

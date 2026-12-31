@@ -114,3 +114,20 @@ describe('AttendanceLog · «Salida olvidada» (hz:0433f0cb:D3)', () => {
     expect(screen.queryByText('forgotten.fix')).toBeNull()
   })
 })
+
+describe('AttendanceLog · la comida del turno (hz:c2377907)', () => {
+  it.each([
+    ['terminada', { inicio: '02:05 P. M.', fin: '02:47 P. M.', seCerroSola: false }, '02:05 P. M. → 02:47 P. M.'],
+    ['cerrada sola', { inicio: '02:05 P. M.', fin: '02:50 P. M.', seCerroSola: true }, '02:05 P. M. → 02:50 P. M. · managers.attendance.mealClosedItself'],
+    ['comiendo', { inicio: '02:05 P. M.', fin: null, seCerroSola: false }, '02:05 P. M. → managers.attendance.mealNow'],
+  ])('%s: sale en la tabla y en el teléfono, sin marcarla para revisar', (_caso, comida, dicho) => {
+    pintar([checada({ salidaOlvidada: false, comida })], { canManage: true, currentStaffId: YO })
+    expect(screen.getAllByText(`managers.attendance.meal: ${dicho}`)).toHaveLength(2)
+    expect(screen.queryByText('forgotten.badge')).toBeNull()
+  })
+
+  it.each([undefined, null])('sin comida (%s) no dice nada', comida => {
+    pintar([checada({ comida })], { canManage: true, currentStaffId: YO })
+    expect(screen.queryByText(/managers\.attendance\.meal/)).toBeNull()
+  })
+})
