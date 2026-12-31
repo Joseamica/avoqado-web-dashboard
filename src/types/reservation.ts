@@ -291,8 +291,10 @@ export interface SpecialDate extends DaySchedule {
 
 /** Las reservas activas que quedan fuera del horario de esos días. Nadie las cancela: hay que avisarles. */
 export interface ReservationsOutside {
-  /** El exacto; `reservations` trae a lo más 50. */
+  /** El exacto; `reservations` trae a lo más 500. */
   total: number
+  /** Se manda al guardar: si ya cambió quién queda fuera, el SERVIDOR contesta 409 y no guarda. */
+  version: string
   reservations: Array<{
     id: string
     confirmationCode: string

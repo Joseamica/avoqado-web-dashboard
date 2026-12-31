@@ -1,10 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { AlertTriangle, Loader2 } from 'lucide-react'
 
-import { guardados } from '@/api'
 import { AvisoDeCarga, BotonReintentar } from '@/components/AvisoDeCarga'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -14,21 +13,17 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
 import { falloDeCarga, type EstadoDeCarga } from '@/lib/falloDeCarga'
-import { invalidarLecturas, useApertura } from '@/lib/lecturaVieja'
+import { useApertura } from '@/lib/lecturaVieja'
 import reservationService from '@/services/reservation.service'
-import type { DaySchedule, ReservationsOutside, SpecialDate, SpecialDatesResult } from '@/types/reservation'
+import type { DaySchedule, ReservationsOutside, SpecialDate } from '@/types/reservation'
 import { getIntlLocale } from '@/utils/i18n-locale'
-import { cierraAlDiaSiguiente, errorDelDia, estaCompleto, juntarSeguidas, yaQuedo, type CambioDeFecha } from './horarioDelDia'
+import { cierraAlDiaSiguiente, errorDelDia, estaCompleto, juntarSeguidas } from './horarioDelDia'
 import { RangosDelDia } from './RangosDelDia'
 
 interface Dias {
   from: string
   to?: string
 }
-
-/** Los cambios que mandó esta pestaña del navegador, el último primero: sólo fechas y horas. */
-const llave = (venueId: string) => `cambio-unico:${venueId}`
-const mandados = (venueId: string): CambioDeFecha[] => JSON.parse(sessionStorage.getItem(llave(venueId)) ?? '[]')
 
 /** El conteo sirve si es el último y salió bien: TanStack conserva el de antes mientras llega el nuevo, y también si el nuevo falla. */
 const alDia = (conteo: { isSuccess: boolean; fetchStatus: string }) => conteo.isSuccess && conteo.fetchStatus === 'idle'
@@ -47,7 +42,8 @@ export function UnSoloDia({ activa }: { activa: boolean }) {
   const [ranges, setRanges] = useState<DaySchedule['ranges']>([{ open: '09:00', close: '17:00' }])
   /** El renglón que se está por quitar, por su primer día. Se quita lo que ese renglón enseña ahora, no lo que enseñaba al tocarlo. */
   const [porQuitar, setPorQuitar] = useState<string | null>(null)
-  const [cambios, setCambios] = useState(() => mandados(venueId))
+  /** A quién dejó fuera el último guardado, para avisarles. Son los que se vieron antes de tocar el botón: si cambian, el SERVIDOR no guarda. */
+  const [hecho, setHecho] = useState<(Dias & { outside: ReservationsOutside }) | null>(null)
 
   const timezone = venue?.timezone ?? 'America/Mexico_City'
   const locale = getIntlLocale(i18n?.language)
@@ -64,14 +60,6 @@ export function UnSoloDia({ activa }: { activa: boolean }) {
     queryFn: () => reservationService.getSpecialDates(venueId),
     enabled: activa && !!venueId,
   })
-  // Se supo en qué quedó un guardado que se había cortado: la lista pudo leerse antes de que llegara.
-  useEffect(
-    () =>
-      guardados.alSaberse(
-        () => void invalidarLecturas(queryClient, { queryKey: clave, predicate: q => q.queryKey.length === clave.length }),
-      ),
-    [venueId], // eslint-disable-line react-hooks/exhaustive-deps -- `clave` sólo cambia con la sucursal
-  )
   const renglones = juntarSeguidas(guardadas.data?.specialDates ?? [])
   const aQuitar = renglones.find(dia => dia.from === porQuitar)
 
@@ -98,33 +86,13 @@ export function UnSoloDia({ activa }: { activa: boolean }) {
   })
 
   /**
-   * A quién dejó fuera el último cambio que sí quedó. Es el aviso que manda, porque una clienta pudo reservar después del conteo: se anota qué se
-   * mandó antes de mandarlo y se le pregunta al SERVIDOR, así no importa si la página se recargó o se cerró antes de su respuesta. Se va solo
-   * cuando ya nadie queda fuera.
-   */
-  const ultimo = cambios.find(c => c.from >= hoy && !!guardadas.data && yaQuedo(c, guardadas.data.specialDates))
-  const claveDe = (cambio?: CambioDeFecha) => [...clave, 'hecho', cambio, vez]
-  const hecho = useQuery({
-    queryKey: claveDe(ultimo),
-    queryFn: ({ signal }) => reservationService.previewSpecialDates(venueId, ultimo!, signal),
-    enabled: activa && !!ultimo,
-    retry: false,
-    gcTime: 0,
-  })
-  const anotar = (cambio: CambioDeFecha) => {
-    const ahora = [cambio, ...mandados(venueId)].slice(0, 10)
-    sessionStorage.setItem(llave(venueId), JSON.stringify(ahora))
-    setCambios(ahora)
-  }
-
-  /**
    * Tras guardar o quitar, haya salido bien o no: lo que venía en camino es de antes, se suelta. Los conteos se piden otra vez, porque cambian con
-   * los días vecinos (la noche de ayer); la lista, sólo si se perdió la respuesta: dice si sí quedó.
+   * los días vecinos (la noche de ayer). La lista también: dice si quedó cuando se perdió la respuesta, y corrige una respuesta que llegó tarde.
    */
   const releer = async (quedaron?: SpecialDate[]) => {
     await queryClient.cancelQueries({ queryKey: clave })
     if (quedaron) queryClient.setQueryData(clave, { specialDates: quedaron })
-    queryClient.invalidateQueries({ queryKey: clave, predicate: q => !quedaron || q.queryKey.length > clave.length })
+    void queryClient.invalidateQueries({ queryKey: clave })
   }
   const mensaje = (err: any): string | undefined => err?.response?.data?.message
   const alGuardar = {
@@ -133,34 +101,28 @@ export function UnSoloDia({ activa }: { activa: boolean }) {
       void releer()
     },
   }
-  const quedo = (cambio: CambioDeFecha, resultado: SpecialDatesResult) => {
+  const quedo = (de: Dias, { specialDates, outside }: Awaited<ReturnType<typeof reservationService.setSpecialDates>>) => {
     toast({ title: t('settings.saved') })
-    queryClient.setQueryData(claveDe(cambio), resultado)
-    void releer(resultado.specialDates)
+    void releer(specialDates)
     queryClient.invalidateQueries({ queryKey: ['reservation-settings', venueId] })
+    setHecho({ ...de, outside })
   }
   // El botón se apaga un instante después del clic: el segundo de un doble clic no sale.
   const unaVez = (mandar: () => void) => () => void (queryClient.isMutating({ mutationKey: clave }) || mandar())
   const guardar = useMutation({
     mutationKey: clave,
-    mutationFn: (cambio: typeof pedido) => {
-      anotar(cambio)
-      return reservationService.setSpecialDates(venueId, cambio)
-    },
-    onSuccess: (resultado, cambio) => {
-      quedo(cambio, resultado)
+    mutationFn: () => reservationService.setSpecialDates(venueId, { ...pedido, version: vista.data!.outside.version }),
+    onSuccess: resultado => {
+      quedo({ from: dias.from, to: dias.to || undefined }, resultado)
       setDias({ from: '', to: '' })
     },
     ...alGuardar,
   })
   const quitar = useMutation({
     mutationKey: clave,
-    mutationFn: (de: Dias) => {
-      anotar({ ...de, remove: true })
-      return reservationService.removeSpecialDates(venueId, de)
-    },
+    mutationFn: (de: Dias) => reservationService.removeSpecialDates(venueId, { ...de, version: alQuitar.data!.outside.version }),
     onSuccess: (resultado, de) => {
-      quedo({ ...de, remove: true }, resultado)
+      quedo(de, resultado)
       setPorQuitar(null)
     },
     ...alGuardar,
@@ -243,7 +205,7 @@ export function UnSoloDia({ activa }: { activa: boolean }) {
         {listo && fuera(falloDeCarga(vista) ? undefined : vista.data?.outside, dias)}
         {listo && revisando(vista)}
         <Button
-          onClick={unaVez(() => guardar.mutate(pedido))}
+          onClick={unaVez(() => guardar.mutate())}
           disabled={!listo || !alDia(vista) || guardar.isPending}
           className="w-full sm:w-auto"
         >
@@ -254,8 +216,7 @@ export function UnSoloDia({ activa }: { activa: boolean }) {
 
       <div className="space-y-2">
         <h3 className="text-sm font-medium">{t('availability.savedDays')}</h3>
-        {ultimo && fuera(hecho.data?.outside, ultimo, true)}
-        {ultimo && !hecho.data && revisando(hecho)}
+        {hecho && fuera(hecho.outside, hecho, true)}
         <AvisoDeCarga query={guardadas} hayDatos={!!guardadas.data} />
         {guardadas.data?.specialDates.length === 0 && <p className="text-sm text-muted-foreground">{t('availability.noSavedDays')}</p>}
         <ul className="divide-y divide-border">

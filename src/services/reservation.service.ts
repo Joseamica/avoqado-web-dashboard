@@ -378,12 +378,12 @@ export const reservationService = {
     return response.data
   },
 
-  async setSpecialDates(venueId: string, data: DateRangeOfHours): Promise<SpecialDatesResult> {
+  async setSpecialDates(venueId: string, data: DateRangeOfHours & { version: string }): Promise<SpecialDatesResult> {
     const response = await api.put(`/api/v1/dashboard/venues/${venueId}/reservations/special-dates`, data)
     return response.data
   },
 
-  async removeSpecialDates(venueId: string, params: { from: string; to?: string }): Promise<SpecialDatesResult> {
+  async removeSpecialDates(venueId: string, params: { from: string; to?: string; version: string }): Promise<SpecialDatesResult> {
     const response = await api.delete(`/api/v1/dashboard/venues/${venueId}/reservations/special-dates`, { params })
     return response.data
   },
