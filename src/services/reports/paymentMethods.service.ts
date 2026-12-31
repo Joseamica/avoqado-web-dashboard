@@ -128,20 +128,21 @@ export async function fetchPaymentMethods(filters: PaymentMethodsFilters): Promi
   const raw = response.data.data
   const detailed = raw.byPaymentMethodDetailed ?? []
 
+  // Al centavo aquí, una sola vez: la comisión llega con 4 decimales y la pantalla, el CSV y el Total deben partir del mismo número.
   const methods: PaymentMethodRow[] = detailed.map(b => ({
     bucket: b.bucket,
-    amount: b.amount,
+    amount: redondeoDe(b.amount),
     count: b.count,
     percentage: b.percentage,
-    tips: b.tips,
-    refunds: b.refunds,
-    platformFees: b.platformFees,
+    tips: redondeoDe(b.tips),
+    refunds: redondeoDe(b.refunds),
+    platformFees: redondeoDe(b.platformFees),
     subRows: (b.subBuckets ?? []).map(s => ({
       type: s.type,
-      amount: s.amount,
+      amount: redondeoDe(s.amount),
       count: s.count,
       percentage: s.percentage,
-      platformFees: s.platformFees,
+      platformFees: redondeoDe(s.platformFees),
     })),
   }))
 
