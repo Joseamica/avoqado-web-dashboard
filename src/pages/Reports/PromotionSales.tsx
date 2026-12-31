@@ -29,6 +29,7 @@ import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
 import { FeatureGate } from '@/components/billing/FeatureGate'
 import { cn } from '@/lib/utils'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
 import { useAuth } from '@/context/AuthContext'
 import { Currency } from '@/utils/currency'
 import { getLast7Days } from '@/utils/datetime'
@@ -73,6 +74,8 @@ export default function PromotionSales() {
     to: defaultDateRange.to,
   })
   const [reportType, setReportType] = useState<PromotionReportType>('summary')
+  // Con el candado puesto no se pide nada (hz:4830814c:D1). `!isLoading`: recién cargada, el candado deja pasar sin saber todavía.
+  const plan = useTierFeatureAccess('PROMOTIONS')
 
   const apiFilters = useMemo(
     () => ({
@@ -88,6 +91,7 @@ export default function PromotionSales() {
     queryKey: promotionSalesKeys.report(apiFilters),
     queryFn: () => fetchPromotionSales(apiFilters),
     staleTime: 1000 * 60 * 5,
+    enabled: plan.hasAccess && !plan.isLoading,
   })
   const { data: apiResponse } = reportQuery
   const isLoading = apiResponse === undefined && !falloDeCarga(reportQuery)
