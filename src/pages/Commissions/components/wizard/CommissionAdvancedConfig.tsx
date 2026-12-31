@@ -212,7 +212,7 @@ export default function AdvancedConfig({ data, updateData, isOpen, onOpenChange,
 							<span className="font-medium text-sm">{t('wizard.advanced.tiers.title')}</span>
 							<p className="text-xs text-muted-foreground mt-0.5 flex items-start gap-1.5">
 								<Info className="w-3.5 h-3.5 mt-0.5 shrink-0" />
-								<span>{t('config.tiersManagedSeparately')}</span>
+								<span>{t(deLaOrganizacion ? 'orgConfig.ficha.niveles' : 'config.tiersManagedSeparately')}</span>
 							</p>
 						</div>
 					</div>
@@ -644,7 +644,7 @@ export default function AdvancedConfig({ data, updateData, isOpen, onOpenChange,
 				</div>
 
 				{/* Overrides Section — edit mode: managed on detail page, not saved here */}
-				{isEditMode ? (
+				{deLaOrganizacion ? null : isEditMode ? (
 					<div className="p-4 rounded-xl border border-border/50 bg-muted/30 flex items-start gap-3">
 						<div className="p-2 rounded-lg bg-muted shrink-0">
 							<UserX className="w-4 h-4 text-muted-foreground" />
@@ -657,7 +657,7 @@ export default function AdvancedConfig({ data, updateData, isOpen, onOpenChange,
 							</p>
 						</div>
 					</div>
-				) : !deLaOrganizacion && (
+				) : (
 				<div className="p-4 rounded-xl border border-border/50 space-y-4">
 					<div className="flex items-center justify-between">
 						<div className="flex items-center">

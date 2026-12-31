@@ -1,9 +1,9 @@
 // hz:db4e970e:D2 · una comisión de todo el negocio (`venueId` null) decía «No encontrado» al tocarla. Ahora abre: dice que es de todo
 // el negocio, y sólo quien la administra (`commissions:org-manage`) la edita o desactiva, por la ruta del negocio.
 import type { ReactNode } from 'react'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import CommissionConfigDetailPage from '../CommissionConfigDetailPage'
 
@@ -53,6 +53,8 @@ const NIVEL = {
 }
 const DE_LA_SEDE = ['commissions:create', 'commissions:update', 'commissions:delete']
 
+const Ajustes = () => <p>AJUSTES DE LA ORGANIZACIÓN · {(useLocation().state as { pestana?: string } | null)?.pestana}</p>
+
 const pintar = async (state?: unknown) => {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -60,7 +62,7 @@ const pintar = async (state?: unknown) => {
         <Routes>
           <Route path="/venues/x/commissions/config/:configId" element={<CommissionConfigDetailPage />} />
           <Route path="/venues/x/commissions" element={<p>LISTA DE LA SUCURSAL</p>} />
-          <Route path="/organizations/o1/settings" element={<p>AJUSTES DE LA ORGANIZACIÓN</p>} />
+          <Route path="/organizations/o1/settings" element={<Ajustes />} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -134,6 +136,18 @@ describe('ficha de una comisión de todo el negocio', () => {
     expect(await screen.findByText('config.locked.title')).toBeInTheDocument()
     expect(screen.queryByText('config.duplicateWithChanges')).toBeNull()
   })
+  it.each([
+    ['del negocio: dice dónde se cambian los niveles y no nombra las excepciones', null, ['orgConfig.ficha.niveles'], ['config.tiersManagedSeparately', 'config.overridesManagedSeparately']],
+    ['de la sucursal: manda a sus secciones', 'v1', ['config.tiersManagedSeparately', 'config.overridesManagedSeparately'], ['orgConfig.ficha.niveles']],
+  ])('🔴 el editor no manda a secciones que esa ficha no tiene · %s', async (_caso, venueId, salen, noSalen) => {
+    m.config = { ...DEL_NEGOCIO, venueId, calcType: 'TIERED' }
+    m.tiers = [NIVEL]
+    await pintar()
+    fireEvent.click(screen.getByText('config.edit'))
+    const editor = within(await screen.findByRole('dialog'))
+    for (const texto of salen) expect(await editor.findByText(texto)).toBeInTheDocument()
+    for (const texto of noSalen) expect(editor.queryByText(texto)).toBeNull()
+  })
   it('🔴 al reactivarla avisa si choca con otra del negocio', async () => {
     m.config = { ...DEL_NEGOCIO, active: false }
     m.delNegocio = [m.config, { ...DEL_NEGOCIO, id: 'c2', name: 'Otra de todas' }]
@@ -142,7 +156,7 @@ describe('ficha de una comisión de todo el negocio', () => {
     expect(await screen.findByText('config.overlap.generalTie')).toBeInTheDocument()
   })
   it.each([
-    ['desde los ajustes de la organización', { volverA: '/organizations/o1/settings' }, 'AJUSTES DE LA ORGANIZACIÓN'],
+    ['desde los ajustes de la organización', { volverA: '/organizations/o1/settings' }, 'AJUSTES DE LA ORGANIZACIÓN · commissions'],
     ['desde la sucursal', undefined, 'LISTA DE LA SUCURSAL'],
   ])('🔴 la flecha regresa a donde se tocó: %s', async (_caso, state, destino) => {
     await pintar(state)

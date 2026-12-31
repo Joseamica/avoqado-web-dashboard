@@ -183,7 +183,9 @@ export default function CommissionConfigDetailPage() {
 
 	// Desde los ajustes de la organización se regresa ahí, no a la lista de una sucursal.
 	const handleBack = () => {
-		navigate((state as { volverA?: string } | null)?.volverA ?? `${fullBasePath}/commissions`)
+		const volverA = (state as { volverA?: string } | null)?.volverA
+		if (volverA) navigate(volverA, { state: { pestana: 'commissions' } })
+		else navigate(`${fullBasePath}/commissions`)
 	}
 
 	if (isLoadingConfig) {

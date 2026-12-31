@@ -559,7 +559,14 @@ export default function EditConfigDialog({ open, onOpenChange, config }: EditCon
         )}
 
         {/* Advanced Config */}
-        <CommissionAdvancedConfig data={data} updateData={updateData} isOpen={advancedOpen} onOpenChange={setAdvancedOpen} mode="edit" />
+        <CommissionAdvancedConfig
+          data={data}
+          updateData={updateData}
+          isOpen={advancedOpen}
+          onOpenChange={setAdvancedOpen}
+          mode="edit"
+          deLaOrganizacion={config.venueId === null}
+        />
 
         {/* Validity Dates */}
         <div className="p-4 rounded-xl border border-border/50 space-y-4">

@@ -27,7 +27,7 @@ import { Building2, Info, Loader2, Mail, Monitor, Phone, Receipt, Save, Settings
 import React, { useEffect, useMemo, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import { z } from 'zod'
 import OrgCommissionConfigSection from '@/pages/Commissions/components/OrgCommissionConfigSection'
 import OrgPayoutConfigSection from '@/pages/Commissions/components/OrgPayoutConfigSection'
@@ -45,7 +45,9 @@ type OrganizationFormData = z.infer<ReturnType<typeof createOrganizationSchema>>
 
 const OrganizationSettings: React.FC = () => {
   const { t } = useTranslation('organization')
-  const [activeOrgTab, setActiveOrgTab] = useState<'general' | 'tpv' | 'commissions'>('general')
+  // Al regresar de una comisión del negocio se vuelve a su pestaña, no a «General».
+  const vuelveA = (useLocation().state as { pestana?: string } | null)?.pestana
+  const [activeOrgTab, setActiveOrgTab] = useState<'general' | 'tpv' | 'commissions'>(vuelveA === 'commissions' ? 'commissions' : 'general')
   const { orgId } = useParams<{ orgId: string }>()
   const queryClient = useQueryClient()
   const { toast } = useToast()
