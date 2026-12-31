@@ -197,7 +197,8 @@
     "fieldLocked": "Campo bloqueado",
     "locked": {
       "title": "Ya tiene comisiones calculadas",
-      "desc": "Para cambiar la tasa, el tipo o quién recibe, desactiva este esquema y crea uno nuevo: las {{count}} comisiones que ya calculó no cambian. Lo demás sí se puede editar aquí."
+      "desc_one": "Para cambiar la tasa, el tipo o quién recibe, desactiva este esquema y crea uno nuevo: la comisión que ya calculó no cambia. Lo demás sí se puede editar aquí.",
+      "desc_other": "Para cambiar la tasa, el tipo o quién recibe, desactiva este esquema y crea uno nuevo: las {{count}} comisiones que ya calculó no cambian. Lo demás sí se puede editar aquí."
     },
     "lockedChange": "Este esquema ya tiene comisiones calculadas y no se puede cambiar {{campo}}. Desactívalo y crea uno nuevo con el cambio.",
     "lockedFields": {
@@ -824,8 +825,10 @@
   },
   "orgConfig": {
     "ficha": {
-      "aviso": "Es de todo el negocio: la usan las sucursales que no tienen una comisión propia. Lo que cambies aquí cambia en todas ellas.",
-      "niveles": "Los niveles de una comisión de todo el negocio no se cambian aquí. Para usar otros, crea una nueva en los ajustes de tu organización y desactiva ésta."
+      "aviso": "Es de todo el negocio: la usan las sucursales que no tienen una comisión propia.",
+      "cambia": "Lo que cambies aquí cambia en todas ellas.",
+      "soloVer": "Tú sólo puedes verla: la cambia el dueño o quien administra la organización.",
+      "niveles": "Los niveles de una comisión de todo el negocio no se cambian aquí. Para usar otros, crea una nueva en los ajustes de tu organización, en «Comisiones», y desactiva ésta."
     },
     "title": "Configuración de negocio",
     "description": "Configuraciones por defecto que heredan todas las sucursales sin configuración propia. En las comisiones por niveles, cada sucursal cuenta sólo lo que se vende ahí.",

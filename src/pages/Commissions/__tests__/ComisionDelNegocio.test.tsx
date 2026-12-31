@@ -35,7 +35,9 @@ vi.mock('@/services/team.service', () => ({
   teamService: { getTeamMembers: vi.fn(async () => ({ data: [{ staffId: 's-aqui', firstName: 'Ana', lastName: 'Ruiz' }] })) },
 }))
 vi.mock('@/components/PermissionGate', () => ({
-  PermissionGate: ({ permission, children }: { permission: string; children: ReactNode }) => (m.permisos.has(permission) ? <>{children}</> : null),
+  PermissionGate: ({ permission, children, fallback = null }: { permission: string; children: ReactNode; fallback?: ReactNode }) => (
+    <>{m.permisos.has(permission) ? children : fallback}</>
+  ),
 }))
 vi.mock('@/components/billing/FeatureGate', () => ({ FeatureGate: ({ children }: { children: ReactNode }) => <>{children}</> }))
 
@@ -75,12 +77,12 @@ beforeEach(() => {
 describe('ficha de una comisión de todo el negocio', () => {
   it('🔴 dice que es de todo el negocio, y una de la sucursal no lo dice', async () => {
     await pintar()
-    expect(screen.getByText('orgConfig.ficha.aviso')).toBeInTheDocument()
+    expect(screen.getByText('orgConfig.ficha.aviso orgConfig.ficha.cambia')).toBeInTheDocument()
   })
   it('una de la sucursal se ve como siempre: sin aviso, con borrar y con sus excepciones', async () => {
     m.config = { ...DEL_NEGOCIO, venueId: 'v1' }
     await pintar()
-    expect(screen.queryByText('orgConfig.ficha.aviso')).toBeNull()
+    expect(screen.queryByText(/orgConfig.ficha.aviso/)).toBeNull()
     expect(screen.getByText('overrides.create')).toBeInTheDocument()
   })
   it('🔴 quien sólo administra la sucursal la ve sin botones para cambiarla', async () => {
@@ -89,6 +91,7 @@ describe('ficha de una comisión de todo el negocio', () => {
     m.tiers = [NIVEL]
     await pintar()
     expect(await screen.findByText('Bronce')).toBeInTheDocument()
+    expect(screen.getByText('orgConfig.ficha.aviso orgConfig.ficha.soloVer')).toBeInTheDocument()
     for (const boton of ['config.edit', 'config.deactivate', 'tiers.create', 'overrides.create']) expect(screen.queryByText(boton)).toBeNull()
   })
   it('🔴 los niveles se leen y no se tocan ahí, tampoco con el permiso del negocio: su ruta es la de la sucursal', async () => {

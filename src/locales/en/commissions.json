@@ -196,7 +196,8 @@
     "fieldLocked": "Field locked",
     "locked": {
       "title": "It already has calculated commissions",
-      "desc": "To change the rate, the type or who gets paid, deactivate this scheme and create a new one: the {{count}} commissions it already calculated don't change. Everything else can be edited here."
+      "desc_one": "To change the rate, the type or who gets paid, deactivate this scheme and create a new one: the commission it already calculated doesn't change. Everything else can be edited here.",
+      "desc_other": "To change the rate, the type or who gets paid, deactivate this scheme and create a new one: the {{count}} commissions it already calculated don't change. Everything else can be edited here."
     },
     "lockedChange": "This scheme already has calculated commissions and {{campo}} can't be changed. Deactivate it and create a new one with the change.",
     "lockedFields": {
@@ -827,8 +828,10 @@
   },
   "orgConfig": {
     "ficha": {
-      "aviso": "It belongs to the whole business: locations without their own commission use it. What you change here changes in all of them.",
-      "niveles": "The tiers of a business-wide commission can't be changed here. To use others, create a new one in your organization settings and deactivate this one."
+      "aviso": "It belongs to the whole business: locations without their own commission use it.",
+      "cambia": "What you change here changes in all of them.",
+      "soloVer": "You can only view it: the owner or whoever manages the organization changes it.",
+      "niveles": "The tiers of a business-wide commission can't be changed here. To use others, create a new one in your organization settings, under “Commissions”, and deactivate this one."
     },
     "title": "Organization Configuration",
     "description": "Default configurations inherited by all locations without custom configuration. In tiered commissions, each location only counts what is sold there.",
