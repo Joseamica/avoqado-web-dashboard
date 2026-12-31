@@ -12,7 +12,7 @@
  * promoción no reescribe un período ya cerrado.
  */
 
-import { useState, useMemo } from 'react'
+import { useLayoutEffect, useState, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 
@@ -29,7 +29,8 @@ import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
 import { FeatureGate } from '@/components/billing/FeatureGate'
 import { cn } from '@/lib/utils'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
-import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
+import { useReportesAvanzados } from '@/hooks/use-reportes-avanzados'
+import { reintentarSalvoSinPermiso } from '@/lib/reintentoSinPermiso'
 import { useAuth } from '@/context/AuthContext'
 import { Currency } from '@/utils/currency'
 import { getLast7Days } from '@/utils/datetime'
@@ -45,7 +46,13 @@ import { AlertTriangle, Download, Tags } from 'lucide-react'
 // GlassCard (mismo patrón que Reembolsos / Ventas por artículo)
 // ============================================
 const GlassCard: React.FC<{ children: React.ReactNode; className?: string }> = ({ children, className }) => (
-  <div className={cn('relative rounded-2xl border border-border/50 bg-card/80 backdrop-blur-sm', 'shadow-sm transition-all duration-300', className)}>
+  <div
+    className={cn(
+      'relative rounded-2xl border border-border/50 bg-card/80 backdrop-blur-sm',
+      'shadow-sm transition-all duration-300',
+      className,
+    )}
+  >
     {children}
   </div>
 )
@@ -74,9 +81,9 @@ export default function PromotionSales() {
     to: defaultDateRange.to,
   })
   const [reportType, setReportType] = useState<PromotionReportType>('summary')
-  // Con el candado puesto no se pide nada (hz:4830814c:D1). Recién cargada, el candado deja pasar sin saber todavía: se espera la
-  // primera lectura del plan, salvo que ya esté resuelto (superadmin y demo, aunque otra pieza lo esté leyendo).
-  const plan = useTierFeatureAccess('PROMOTIONS')
+  // Con el candado puesto no se pide nada (hz:4830814c:D1). `listo`: se espera la primera lectura del plan, salvo que ya esté resuelto
+  // (superadmin y demo, aunque otra pieza lo esté leyendo).
+  const { abierto, alFallar, listo } = useReportesAvanzados('PROMOTIONS')
 
   const apiFilters = useMemo(
     () => ({
@@ -92,8 +99,10 @@ export default function PromotionSales() {
     queryKey: promotionSalesKeys.report(apiFilters),
     queryFn: () => fetchPromotionSales(apiFilters),
     staleTime: 1000 * 60 * 5,
-    enabled: plan.hasAccess && (plan.isResolved || !plan.isLoading),
+    enabled: abierto && listo,
+    retry: reintentarSalvoSinPermiso,
   })
+  useLayoutEffect(() => alFallar(reportQuery.error), [reportQuery.error, alFallar])
   const { data: apiResponse } = reportQuery
   const isLoading = apiResponse === undefined && !falloDeCarga(reportQuery)
 
@@ -181,7 +190,7 @@ export default function PromotionSales() {
   )
 
   return (
-    <FeatureGate feature="PROMOTIONS">
+    <FeatureGate feature="PROMOTIONS" cerrado={!abierto}>
       <div className="p-4 md:p-6 space-y-6">
         {header}
 
@@ -213,7 +222,7 @@ export default function PromotionSales() {
         </div>
 
         {/* Debajo de los filtros: sin red son la salida a un periodo ya leído. */}
-        <AvisoDeCarga query={reportQuery} hayDatos={apiResponse !== undefined} />
+        {abierto && <AvisoDeCarga query={reportQuery} hayDatos={apiResponse !== undefined} />}
         {isLoading && <PromotionSalesSkeleton />}
 
         {/* Resumen */}
@@ -311,7 +320,10 @@ export default function PromotionSales() {
                 </thead>
                 <tbody>
                   {apiResponse.promotions.map((p, index) => (
-                    <tr key={`${p.promotionId}-${p.name}-${index}`} className="border-b border-border/30 hover:bg-muted/20 transition-colors">
+                    <tr
+                      key={`${p.promotionId}-${p.name}-${index}`}
+                      className="border-b border-border/30 hover:bg-muted/20 transition-colors"
+                    >
                       <td className="px-4 py-3">
                         <div className="flex flex-col">
                           <span className="text-sm font-medium">{p.name}</span>
