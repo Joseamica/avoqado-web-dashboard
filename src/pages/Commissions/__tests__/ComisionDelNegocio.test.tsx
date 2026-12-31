@@ -114,6 +114,14 @@ describe('ficha de una comisión de todo el negocio', () => {
     await waitFor(() => expect(m.updateOrgConfig).toHaveBeenCalledWith('v1', 'c1', { name: 'Todas, nuevo nombre' }))
     expect(m.updateConfig).not.toHaveBeenCalled()
   })
+  it('🔴 cambiar el nombre de una con prioridad 0 no le sube la prioridad: decide cuál regla paga', async () => {
+    m.config = { ...DEL_NEGOCIO, priority: 0 }
+    await pintar()
+    fireEvent.click(screen.getByText('config.edit'))
+    fireEvent.change(await screen.findByLabelText('config.name'), { target: { value: 'Otro nombre' } })
+    fireEvent.click(screen.getByText('actions.save'))
+    await waitFor(() => expect(m.updateOrgConfig).toHaveBeenCalledWith('v1', 'c1', { name: 'Otro nombre' }))
+  })
   it('🔴 con comisiones calculadas no ofrece «Duplicar con cambios»: la copia nacería en la sucursal y dejaría de heredar', async () => {
     m.config = { ...DEL_NEGOCIO, _count: { tiers: 0, overrides: 0, calculations: 3 } }
     await pintar()

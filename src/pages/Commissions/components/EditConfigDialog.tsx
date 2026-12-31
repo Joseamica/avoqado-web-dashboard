@@ -92,7 +92,7 @@ export default function EditConfigDialog({ open, onOpenChange, config }: EditCon
       effectiveFrom: diaEnLaSede(cfg.effectiveFrom, zona) || hoyEnLaSede(zona),
       effectiveTo: diaEnLaSede(cfg.effectiveTo, zona),
       aggregationPeriod: (cfg.aggregationPeriod as TierPeriod) || 'MONTHLY',
-      priority: cfg.priority || 1,
+      priority: cfg.priority ?? 1,
     }
   }
 
