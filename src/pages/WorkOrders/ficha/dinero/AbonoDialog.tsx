@@ -7,15 +7,15 @@ import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { RadioGroup } from '@/components/ui/radio-group'
 import { Textarea } from '@/components/ui/textarea'
 import { toast } from '@/hooks/use-toast'
-import { yaSeSupo } from '@/lib/avisosDeGuardado'
 import { etiquetaDeMetodo } from '@/pages/Payment/etiquetaDeMetodo'
 import { Ventana } from '@/pages/Reservations/components/Ventana'
 import { addWorkOrderPayment } from '@/services/workOrder.service'
-import type { AbonoInput, DineroVista, FichaVista, MovimientoVista } from '@/types/workOrder'
+import type { AbonoInput, DineroVista, FichaVista } from '@/types/workOrder'
 import { Currency } from '@/utils/currency'
-import { useVenueDateTime } from '@/utils/datetime'
 import { importeIlegible, leerImporte } from '@/utils/leerNumero'
 import { CampoDeImporte } from './CampoDeImporte'
+import { enfocar } from './campos'
+import { EnQueQuedo, type EnDuda } from './EnQueQuedo'
 import { Opcion } from './Opcion'
 import { ID_DE_LA_CAJA, SelectorDeCaja, type Caja } from './SelectorDeCaja'
 import { useEnvioDeDinero } from './useEnvioDeDinero'
@@ -26,16 +26,6 @@ const FORMA = 'work-order-payment-method'
 /** El del SERVIDOR. */
 const TOPE_DE_LA_NOTA = 200
 
-/** Un abono del que no se supo si quedó: cuál, cuándo se intentó y qué movimientos había entonces. Lo que haya de más es de después. */
-export interface AbonoEnDuda {
-  desde: Date
-  /** Para `yaSeSupo`. */
-  que?: string
-  importe: number
-  forma: AbonoInput['method']
-  vistos: string[]
-}
-
 interface Props {
   venueId: string
   ficha: FichaVista
@@ -44,8 +34,8 @@ interface Props {
   vieja: boolean
   lectura: ReactNode
   /** Vive fuera de la ventana: cerrarla no lo borra; que quede un abono, sí. */
-  enDuda: AbonoEnDuda | null
-  onEnDuda: (duda: AbonoEnDuda | null) => void
+  enDuda: EnDuda | null
+  onEnDuda: (duda: EnDuda | null) => void
   onCerrar: () => void
   onTerminal: () => void
   onQuitarDeLaTerminal: () => void
@@ -57,7 +47,6 @@ export function AbonoDialog(props: Props) {
   const { t } = useTranslation('workOrders')
   const { t: tComun } = useTranslation()
   const { t: tPago } = useTranslation('payment')
-  const { formatTime } = useVenueDateTime()
   const { folio, customer } = ficha
 
   const [importe, setImporte] = useState('')
@@ -146,14 +135,6 @@ export function AbonoDialog(props: Props) {
   }
 
   const quedanEnLaNota = TOPE_DE_LA_NOTA - (nota?.length ?? 0)
-  const nuevos = enDuda ? money.movements.filter(m => m.kind === 'PAYMENT' && !m.correction && !enDuda.vistos.includes(m.id)) : []
-  const esElMio = (m: MovimientoVista) => m.amount === enDuda?.importe && m.method === enDuda.forma
-  const yaLoDice = !vieja && !!enDuda
-  useEffect(() => {
-    if (yaLoDice) yaSeSupo(enDuda?.que)
-  }, [yaLoDice, enDuda])
-  // «5:12 p.m.» ya trae su punto.
-  const sinDosPuntos = (texto: string) => texto.replace(/\.\.$/, '.')
   const mal = (texto: string, boton?: ReactNode) => (
     <Alert variant="destructive">
       <AlertDescription>
@@ -172,24 +153,13 @@ export function AbonoDialog(props: Props) {
   ) : (
     <>
       {lectura}
-      {yaLoDice && (
-        <div role="status" className="rounded-lg border border-border bg-muted px-4 py-3 text-sm">
-          {nuevos.length === 0 && <p>{t('detail.money.payment.notFound', { time: formatTime(enDuda.desde) })}</p>}
-          {nuevos.map(({ id, amount, at, by }) => (
-            <p key={id}>
-              {sinDosPuntos(
-                t(by ? 'detail.money.payment.found' : 'detail.money.payment.foundNobody', {
-                  amount: Currency(amount),
-                  time: formatTime(at),
-                  by,
-                }),
-              )}
-            </p>
-          ))}
-          {nuevos.length > 0 && !nuevos.some(esElMio) && (
-            <p>{t('detail.money.payment.yoursNotFound', { amount: Currency(enDuda.importe), time: formatTime(enDuda.desde) })}</p>
-          )}
-        </div>
+      {!vieja && enDuda && (
+        <EnQueQuedo
+          de="payment"
+          duda={enDuda}
+          nuevos={money.movements.filter(m => m.kind === 'PAYMENT' && !m.correction && !enDuda.vistos.includes(m.id))}
+          esElMio={m => m.amount === enDuda.importe && m.method === enDuda.forma}
+        />
       )}
       {enTerminal
         ? mal(
@@ -206,7 +176,7 @@ export function AbonoDialog(props: Props) {
               {t('detail.money.payment.remove')}
             </Button>,
           )
-        : tipo === 'otro' || tipo === 'fecha'
+        : tipo === 'otro' || tipo === 'fecha' || tipo === 'forma'
           ? mal(error!.texto)
           : yaNo
             ? mal(t('detail.money.notNow'))
@@ -352,5 +322,3 @@ export function AbonoDialog(props: Props) {
     </Ventana>
   )
 }
-
-const enfocar = (id: string) => document.getElementById(id)?.focus()
