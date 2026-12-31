@@ -943,6 +943,7 @@
       "ACCIDENTAL_CHARGE": "Accidental charge",
       "CANCELLED_ORDER": "Canceled order",
       "FRAUDULENT_CHARGE": "Fraudulent charge",
+      "DELIVERY_ITEM_REMOVED": "Item removed by the delivery app",
       "OTHER": "Other"
     },
     "title": "Issue refund",

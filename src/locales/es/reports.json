@@ -1316,6 +1316,7 @@
       "ACCIDENTAL_CHARGE": "Cargo accidental",
       "CANCELLED_ORDER": "Orden cancelada",
       "FRAUDULENT_CHARGE": "Cargo fraudulento",
+      "DELIVERY_ITEM_REMOVED": "Producto retirado por la app de reparto",
       "OTHER": "Otro",
       "UNKNOWN": "Sin especificar"
     },
