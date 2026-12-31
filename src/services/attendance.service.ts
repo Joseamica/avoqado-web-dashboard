@@ -24,6 +24,10 @@ export interface TimeEntryBreak {
   corregidoAt?: string | null
   /** Lo inició y nunca marcó su regreso: está en cero minutos y no se descontó. `undefined` con un servidor viejo. */
   sinRegreso?: boolean
+  /** La comida del turno (hz:c2377907): trae su fin desde el inicio, a los 45 minutos. `undefined` con un servidor viejo. */
+  comida?: boolean
+  /** Llegó a esos 45 minutos sin que marcara el fin. */
+  seCerroSola?: boolean
 }
 
 export interface TimeEntry {

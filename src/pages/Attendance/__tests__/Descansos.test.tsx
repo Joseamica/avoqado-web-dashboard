@@ -94,6 +94,28 @@ describe('la lista', () => {
   })
 })
 
+describe('la comida del turno (hz:c2377907)', () => {
+  const comida = (a: string, mas: Partial<TimeEntryBreak> = {}) => checada({ breaks: [descanso('14:05', a, { comida: true, seCerroSola: false, ...mas })] })
+
+  it.each([
+    ['la terminó', comida('14:47'), 'break.meal: 14:05 → 14:47'],
+    ['no marcó el fin', comida('14:50', { seCerroSola: true }), 'break.meal: 14:05 → 14:50 · break.closedItself'],
+  ])('%s', (_caso, entry, dicho) => {
+    montar(entry)
+    expect(screen.getByText(dicho)).toBeInTheDocument()
+  })
+
+  it('sigue comiendo: no enseña una hora que no ha llegado, y al corregirla el fin abre vacío', () => {
+    const entry = checada({ clockOutTime: null, totalHours: null, breaks: [descanso('19:40', '20:25', { comida: true, seCerroSola: false })] })
+    montar(entry)
+    expect(screen.getByText('break.meal: 19:40 → break.eating')).toBeInTheDocument()
+    fireEvent.click(screen.getByText('break.fix'))
+    expect(screen.getByLabelText('break.start')).toHaveValue('19:40')
+    expect(screen.getByLabelText('break.end')).toHaveValue('')
+    expect(screen.queryByText(/20:25/)).toBeNull()
+  })
+})
+
 describe('el que inició y nunca marcó su regreso (hz:47a60776:D7)', () => {
   const sinRegreso = () => checada({ totalHours: 9, breaks: [descanso('14:00:20', '14:00:20', { sinRegreso: true })] })
 
