@@ -57,6 +57,23 @@ describe('StatementFlow', () => {
     expect(screen.getByText('salesSummary.controls.filterBy.cardType.options.credit')).toBeInTheDocument()
   })
 
+  it('hz:1764cda1:D2: si una devolución regresó más comisión de la que se cobró, el tipo de tarjeta lo dice con «+» en vez de callarlo', () => {
+    const m = model({
+      buckets: [
+        bucket({
+          bucket: 'CARD', amount: -90, count: 2, refunds: 100, platformFees: -2.7, chargedAmount: 10, chargedCount: 1,
+          subBuckets: [{ type: 'CREDIT', amount: -90, count: 2, percentage: 100, platformFees: -2.7, chargedAmount: 10, chargedCount: 1 }],
+        }),
+      ],
+      merchants: [],
+      calendar: [],
+      todayKey: '2026-07-04',
+    })
+    render(<StatementFlow model={m} formatCurrency={fmt} />)
+    fireEvent.click(screen.getByTestId('statement-card-detail-toggle'))
+    expect(screen.getByText(/^salesSummary\.rows\.platformFees: \+\$2\.70$/)).toBeInTheDocument()
+  })
+
   it('D10: la devolución es su propio renglón, ningún % negativo, y la comisión revertida no pinta «−−»', () => {
     const m = model({
       buckets: [

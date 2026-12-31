@@ -278,9 +278,9 @@ export function StatementFlow({ model, formatCurrency }: Props) {
                 <li key={sub.type} className="flex items-center justify-between gap-3 text-xs">
                   <span className="flex min-w-0 flex-col">
                     <span className="text-foreground">{t(CARD_TYPE_LABEL_KEYS[sub.type] ?? sub.type)}</span>
-                    {sub.platformFees > 0 && (
+                    {hay(sub.platformFees) && (
                       <span className="text-[11px] text-muted-foreground">
-                        {t('salesSummary.rows.platformFees')}: {formatCurrency(sub.platformFees)}
+                        {t('salesSummary.rows.platformFees')}: {sub.platformFees < 0 ? deduccion(sub.platformFees, formatCurrency) : formatCurrency(sub.platformFees)}
                       </span>
                     )}
                   </span>
