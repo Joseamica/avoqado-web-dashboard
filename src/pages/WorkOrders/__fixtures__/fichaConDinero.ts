@@ -105,10 +105,21 @@ const encargo = (
   ...mas,
 })
 
-const TARJETA = { method: 'CREDIT_CARD', register: null, refundWays: ['SAME', 'CASH', 'BANK_TRANSFER'] } satisfies Partial<MovimientoVista>
+const TARJETA = { method: 'CREDIT_CARD', register: null, refundWays: ['SAME'] } satisfies Partial<MovimientoVista>
+/** La única que trae propina. Cobra todo lo que falta. */
+const DE_LA_TERMINAL = { ...TARJETA, manual: false, correctable: false } satisfies Partial<MovimientoVista>
 const SIN_NADA_QUE_HACER = { refundWays: [], correctable: false } satisfies Partial<MovimientoVista>
+const LISTAS: FichaVista['items'] = [{ id: 'i-mesa', title: 'Mesa', stageId: null, ready: true }]
 
 export const fichaConDinero = {
+  /** Todavía sin aprobar, con $200 de antes de usar Avoqado. */
+  porAprobar: encargo({ agreed: 1000, receivedBefore: 200, received: 0, remaining: 800 }, ['CANCEL', 'RECEIVED_BEFORE'], {
+    status: 'QUOTED',
+    agreed: null,
+    pending: { ...aprobada(1000), state: 'SENT', acceptedAt: null, acceptedVia: null, acceptedByName: null },
+    items: [],
+    money: undefined,
+  }),
   sinCuenta: encargo({ agreed: 1000, received: 0, remaining: 1000, depositMissing: 300 }, [
     'COLLECT',
     'TERMINAL',
@@ -117,16 +128,60 @@ export const fichaConDinero = {
     'CANCEL',
     'RECEIVED_BEFORE',
   ]),
-  /** El de tarjeta trae $20 de propina. */
   conDosAbonos: encargo(
     {
       agreed: 1000,
       received: 500,
       remaining: 500,
       accounts: [cuenta(1000, 500)],
-      movements: [movimiento('p1', 300), movimiento('p2', 200, { ...TARJETA, tip: 20 })],
+      movements: [movimiento('p1', 300), movimiento('p2', 200, TARJETA)],
     },
     ['COLLECT', 'TERMINAL', 'DELIVER_OWING', 'FORGIVE', 'CANCEL_WITH_MONEY'],
+  ),
+  /** El resto lo cobró la terminal, con $70 de propina. */
+  listoYPagado: encargo(
+    {
+      agreed: 1000,
+      received: 1000,
+      remaining: 0,
+      accounts: [cuenta(1000, 0)],
+      movements: [movimiento('p1', 300), movimiento('p2', 700, { ...DE_LA_TERMINAL, tip: 70 })],
+    },
+    ['DELIVER', 'CANCEL_WITH_MONEY'],
+    { items: LISTAS },
+  ),
+  /** Sin pagarse completo, los $300 que se regresaron vuelven a deberse. */
+  devueltoQueVuelveADeber: encargo(
+    {
+      agreed: 1000,
+      received: 200,
+      remaining: 800,
+      depositMissing: 100,
+      accounts: [cuenta(1000, 800)],
+      movements: [movimiento('p1', 500, { refundable: 200 }), regreso('r1', 300, { reopened: true })],
+    },
+    ['COLLECT', 'TERMINAL', 'DELIVER_OWING', 'FORGIVE', 'CANCEL_WITH_MONEY'],
+  ),
+  /** Se anotaron $300 que eran $500, y $400 por transferencia que eran $100. */
+  corregido: encargo(
+    {
+      agreed: 1000,
+      received: 600,
+      remaining: 400,
+      accounts: [cuenta(1000, 400)],
+      movements: [
+        movimiento('p1', 300, { enteredAmount: 500 }),
+        movimiento('p2', 400, { method: 'BANK_TRANSFER', register: null, enteredAmount: 100, refundable: 100 }),
+        movimiento('p3', 200, { correction: true, corrects: 'p1', correctable: false, at: '2027-01-10T16:00:00.000Z' }),
+        regreso('r1', 300, { method: 'BANK_TRANSFER', register: null, correction: true, corrects: 'p2', reopened: true }),
+      ],
+    },
+    ['COLLECT', 'TERMINAL', 'DELIVER_OWING', 'FORGIVE', 'CANCEL_WITH_MONEY'],
+  ),
+  /** Pagó $700 y se le perdonaron $300: su cuenta cerró en $700. */
+  perdonado: encargo(
+    { agreed: 1000, received: 700, forgiven: 300, remaining: 0, accounts: [cuenta(700, 0)], movements: [movimiento('p1', 700)] },
+    ['DELIVER', 'CANCEL_WITH_MONEY'],
   ),
   pagadoConDevolucion: encargo(
     {
@@ -152,7 +207,7 @@ export const fichaConDinero = {
       movements: [movimiento('p1', 300, { method: 'BANK_TRANSFER', register: null })],
     },
     ['COLLECT', 'UNDO_DELIVERY', 'FORGIVE'],
-    { status: 'DELIVERED' },
+    { status: 'DELIVERED', items: LISTAS },
   ),
   enLaTerminal: encargo(
     {
@@ -165,7 +220,7 @@ export const fichaConDinero = {
     },
     ['TERMINAL_REMOVE'],
   ),
-  /** De $300 se regresaron $100. */
+  /** De $300 se regresaron $100 antes de cancelar: volvieron a deberse, y al cancelar ya nadie los debe. */
   canceladoConAlgo: encargo(
     {
       agreed: 1000,
@@ -173,7 +228,7 @@ export const fichaConDinero = {
       returned: 100,
       remaining: 0,
       accounts: [cuenta(200, 0, { saleOn: '2027-01-10' })],
-      movements: [movimiento('p1', 300, { refundable: 200, correctable: false }), regreso('r1', 100)],
+      movements: [movimiento('p1', 300, { refundable: 200, correctable: false }), regreso('r1', 100, { reopened: true })],
     },
     [],
     { status: 'CANCELLED', cancelledAt: '2027-01-10T18:00:00.000Z', cancelReason: 'Ya no lo quiso' },
