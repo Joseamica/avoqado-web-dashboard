@@ -640,7 +640,7 @@ describe('Le regreso dinero', () => {
       cerrada()
     })
     it.each<[string, boolean, Partial<MovimientoVista>, string | null]>([
-      ['otra forma de la terminal', true, { method: 'DIGITAL_WALLET' }, null],
+      ['otra forma de la terminal', false, { method: 'DIGITAL_WALLET' }, null],
       ['tarjeta de otra terminal', false, { manual: true }, null],
       ['transferencia', false, { refundWays: ['BANK_TRANSFER', 'SAME'] }, 'Transferencia Bancaria'],
       ['efectivo', false, { refundWays: ['CASH', 'SAME'] }, 'Efectivo'],
@@ -907,6 +907,29 @@ describe('Le regreso dinero', () => {
       expect(formas).toBeValid()
       await mandar()
       cerrada()
+    })
+    it.each<[string, ComoSeRegresa[], ComoSeRegresa[][]]>([
+      ['la única, que venía puesta, se cambia por otra', ['CASH'], [['BANK_TRANSFER']]],
+      ['de dos sin escoger queda una', ['CASH', 'SAME'], [['BANK_TRANSFER']]],
+      ['ya no había ninguna y aparece una', ['CASH', 'SAME'], [[], ['BANK_TRANSFER']]],
+    ])('🔴 al releer %s: la escoge la persona', async (_, alAbrir, relecturas) => {
+      const { money } = listoYDebe
+      await entrar({ ...listoYDebe, money: { ...money, movements: money.movements.map(m => ({ ...m, refundWays: alAbrir })) } })
+      ficha.money!.movements[0].refundWays = relecturas[0]
+      tocar('Le regreso dinero', EFECTIVO_300)
+      if (alAbrir.length === 1) expect(como('Efectivo')).toBeChecked()
+      await pasan(50)
+      for (const refundWays of relecturas.slice(1)) {
+        expect(ventana().queryByRole('radio')).toBeNull()
+        ficha.money!.movements[0].refundWays = refundWays
+        void qc.invalidateQueries()
+        await pasan(50)
+      }
+      expect(como('Transferencia Bancaria')).not.toBeChecked()
+      escribir('100')
+      await mandar()
+      expect(escrituras).toEqual([])
+      expect(como('Transferencia Bancaria')).toHaveFocus()
     })
     it.each<[string, ComoSeRegresa[]]>([
       ['quedan dos', ['BANK_TRANSFER', 'SAME']],

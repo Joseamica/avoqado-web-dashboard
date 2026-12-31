@@ -52,13 +52,14 @@ export function RegresarDialog({
   const devoluciones = money.movements.filter(m => m.kind === 'REFUND' && !m.correction && m.of === original)
 
   const [importe, setImporte] = useState('')
-  const [escogida, setEscogida] = useState<ComoSeRegresa>()
-  // Si la escogida ya no se ofrece no se pone otra, aunque quede una: por ahí no la pidió nadie.
-  const como = refundWays.find(cual => cual === escogida) ?? (!escogida && refundWays.length === 1 ? refundWays[0] : undefined)
+  // Sólo al abrir viene puesta la única que hay. Si al releer cambian, no se pone otra, aunque quede una: por ahí no la pidió nadie.
+  const [escogida, setEscogida] = useState(() => (refundWays.length === 1 ? refundWays[0] : undefined))
+  const como = refundWays.find(cual => cual === escogida)
   // La terminal de Avoqado anota sola lo que devuelve: anotarlo aquí es la excepción y se confirma. Vale para lo que se veía al marcarla: si después
   // se regresó algo, quizá era ésta.
   const [marcadaCon, setMarcadaCon] = useState<number>()
-  const pideMarcar = como === 'SAME' && !movimiento.manual
+  const conTarjeta = movimiento.method.endsWith('CARD')
+  const pideMarcar = como === 'SAME' && conTarjeta && !movimiento.manual
   const faltaMarcar = pideMarcar && marcadaCon !== refundable
   const [caja, setCaja] = useState<Caja | null>()
   const [revisado, setRevisado] = useState(false)
@@ -145,7 +146,6 @@ export function RegresarDialog({
       if (como === 'CASH' && caja === undefined) return enfocar(ID_DE_LA_CAJA)
       if (pideDia && pago.falta) return enfocar(ID_DEL_DIA)
       pago.mandar()
-      setEscogida(como)
       setMandado({
         importe,
         cuanto,
@@ -174,7 +174,6 @@ export function RegresarDialog({
   }
 
   const bien = !!cuanto && !errorDelImporte
-  const conTarjeta = movimiento.method.endsWith('CARD')
   const conLoMismo = !conTarjeta ? 'same' : movimiento.manual ? 'sameCard' : 'sameTerminal'
   const nota = como === 'BANK_TRANSFER' ? 'transfer' : como === 'SAME' && conLoMismo
 
