@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { OperatingHours } from '@/types/reservation'
-import { diaCerrado, errorDelDia, juntarSeguidas } from '../horarioDelDia'
+import { diaCerrado, errorDelDia, estanGuardadas, juntarSeguidas } from '../horarioDelDia'
 
 const r = (open: string, close: string) => ({ open, close })
 
@@ -70,4 +70,14 @@ it('🔴 juntarSeguidas: nunca un renglón de más de 92 días, que es lo que el
     ['2027-01-01', '2027-04-02'],
     ['2027-04-03', '2027-04-10'],
   ])
+})
+
+it('estanGuardadas: sólo si la lista trae todos sus días, con ese horario', () => {
+  const lista = ['2099-12-31', '2100-01-01', '2100-01-02'].map(date => ({ date, enabled: false, ranges: [] }))
+  const vacaciones = { from: '2099-12-31', to: '2100-01-02', enabled: false, ranges: [] }
+  expect(estanGuardadas(vacaciones, lista)).toBe(true)
+  expect(estanGuardadas({ ...vacaciones, to: undefined }, lista)).toBe(true)
+  expect(estanGuardadas({ ...vacaciones, to: '2100-01-03' }, lista)).toBe(false)
+  expect(estanGuardadas({ ...vacaciones, enabled: true, ranges: [r('09:00', '17:00')] }, lista)).toBe(false)
+  expect(estanGuardadas(vacaciones, [])).toBe(false)
 })
