@@ -17,6 +17,8 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: traducir, i18n: { language: 'es' } }),
 }))
 
+vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatDate: (d: string) => d }) }))
+
 const m = vi.hoisted(() => ({ mutate: vi.fn(), toast: vi.fn() }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: m.toast }) }))
 vi.mock('@/hooks/use-cfdi', () => ({

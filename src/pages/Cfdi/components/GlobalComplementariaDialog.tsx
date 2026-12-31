@@ -16,7 +16,15 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { useEmitGlobalComplementaria, useGlobalComplementariaPreview } from '@/hooks/use-cfdi'
 import type { CorregidasPendientes } from '@/services/cfdi.service'
 import { GlobalExcluidasDialog } from './GlobalExcluidasDialog'
-import { avisoDeError, rangoFiscal, textoDelServidor, useAvisoDeLaGlobal, type Traducir } from './facturaGlobalUi'
+import {
+  AvisoCerroAntes,
+  avisoDeError,
+  rangoFiscal,
+  sinRevisar,
+  textoDelServidor,
+  useAvisoDeLaGlobal,
+  type Traducir,
+} from './facturaGlobalUi'
 import { useVenueDateTime } from '@/utils/datetime'
 
 export interface GlobalComplementariaDialogProps {
@@ -90,7 +98,10 @@ export function GlobalComplementariaDialog({ emisorId, principalId, onOpenChange
           )}
 
           {falloDeCarga(preview) && (
-            <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
+            <div
+              role="alert"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
+            >
               <span>{textoDelServidor(preview.error) ?? t('globalInvoice.complementaryDialog.loadError')}</span>
               <BotonReintentar query={preview} />
             </div>
@@ -119,6 +130,13 @@ export function GlobalComplementariaDialog({ emisorId, principalId, onOpenChange
             </p>
           )}
 
+          {puedeEmitir &&
+            (vista.cerroAntesDePrenderla ? (
+              <AvisoCerroAntes periodo={rangoFiscal(vista.periodo.desde, vista.periodo.hasta, i18n.language, venueTimezone)} />
+            ) : (
+              sinRevisar(preview) && <AvisoCerroAntes />
+            ))}
+
           {puedeEmitir && <p className="text-xs text-muted-foreground">{t('globalInvoice.complementaryDialog.irreversible')}</p>}
 
           {error && (
@@ -146,8 +164,8 @@ export function GlobalComplementariaDialog({ emisorId, principalId, onOpenChange
                 {puedeEmitir ? t('globalInvoice.complementaryDialog.cancel') : t('globalInvoice.complementaryDialog.close')}
               </Button>
               {puedeEmitir && (
-                <Button disabled={emitir.isPending} onClick={onEmitir}>
-                  {emitir.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                <Button disabled={emitir.isPending || preview.isFetching} onClick={onEmitir}>
+                  {(emitir.isPending || preview.isFetching) && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                   {emitir.isPending ? t('globalInvoice.complementaryDialog.issuing') : t('globalInvoice.complementaryDialog.issue')}
                 </Button>
               )}

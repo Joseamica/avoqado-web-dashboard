@@ -332,7 +332,12 @@
     "autofacturaDelNegocioNuevos": "Not added today: {{nombres}}.",
     "autofacturaVariosRfcNuevos": "Sales charged with {{nombres}} can't be invoiced either until you choose their RFC in \"Merchants\".",
     "autofacturaVariosRfc": "Your business has several RFCs: sales charged without a terminal can't be invoiced with the receipt QR, because it is not known which RFC they belong to.",
-    "saveError": "The issuer could not be saved. Check the data and try again."
+    "saveError": "The issuer could not be saved. Check the data and try again.",
+    "globalDelNegocio": "Include in the global invoice the terminals and channels you haven't added",
+    "globalDelNegocioHint": "Off by default. When on, whatever you charge with a terminal or channel you haven't added in \"Merchants\", including the ones you set up later, goes into your global invoice on its own. The ones you added have their own \"Include in global\".",
+    "globalAgregadosFuera": "Added ones that don't go in today: {{nombres}}.",
+    "globalVariosRfc": "Your business has several RFCs: each terminal or channel goes into its own RFC's global invoice once you add it in \"Merchants\".",
+    "globalPrender": "If your accountant already issues your global invoice, don't turn this on: those sales would be reported twice to the SAT. It counts from the current period; periods that already closed are not issued on their own."
   },
   "periodicity": {
     "DIARIO": "Daily",
@@ -380,7 +385,13 @@
       "title": "Let Avoqado issue your global invoice?",
       "description": "With this on, Avoqado will automatically issue a global invoice, on the issuer's schedule, to the General Public for this merchant's sales that no customer invoiced. If your accountant already issues that global invoice, do NOT enable this — you'd be reporting the same income twice to the SAT. Enable only if you want Avoqado to handle the global.",
       "confirm": "Yes, let Avoqado issue it",
-      "cancel": "Cancel"
+      "cancel": "Cancel",
+      "alsoRest": "Also include the terminals and channels you set up later.",
+      "alsoRestNamed": "Also include the terminals and channels you haven't added, and the ones you set up later. Not added today: {{nombres}}.",
+      "startsWith": "It counts from the current period ({{period}}): that invoice is issued on its own when the period ends. Periods that already closed are not issued on their own.",
+      "startsWithCurrent": "It counts from the current period: that invoice is issued on its own when the period ends. Periods that already closed are not issued on their own.",
+      "withoutCsd": "Your RFC doesn't have a valid CSD: Avoqado won't issue the global invoice until you upload it. Periods that already closed are not issued on their own.",
+      "invoicingOff": "This merchant has \"Invoicing enabled\" turned off: while it stays that way, its sales don't go into the global invoice."
     },
     "includeInAccounting": "In accounting",
     "unlinked": {
@@ -390,7 +401,12 @@
       "sameAsBusiness": "These sales use your business settings: the ones on your RFC, same as sales charged without a terminal.",
       "severalRfc": "Your business has several RFCs and we don't know which one to invoice these sales with, so they can't be invoiced yet.",
       "notInGlobal": "If you use Avoqado's global invoice, these sales don't go into it until you add the merchant and turn on \"Include in global\".",
-      "addBelow": "To invoice them, add the merchant below and choose its RFC. Then turn on its \"Self-service invoicing\" if you want the receipt to offer the QR."
+      "addBelow": "To invoice them, add the merchant below and choose its RFC. Then turn on its \"Self-service invoicing\" if you want the receipt to offer the QR.",
+      "inGlobal": "They also go into Avoqado's global invoice.",
+      "inGlobalWithoutCsd": "They will also go into Avoqado's global invoice once your RFC has a valid CSD.",
+      "globalWithoutThem": "Avoqado's global invoice is on, but sales charged with these don't go in.",
+      "includeButton": "Include them in the global invoice",
+      "globalOff": "They don't go into Avoqado's global invoice. If your accountant issues it separately, leave it like this."
     },
     "own": {
       "badge": "Own settings",
@@ -403,6 +419,16 @@
       "global": "Its sales stop going into Avoqado's global invoice, including the ones you already charged and nobody has invoiced.",
       "accounting": "Its sales count in your accounting again.",
       "confirm": "Yes, same as my business",
+      "cancel": "Cancel",
+      "globalOn": "Its sales start going into Avoqado's global invoice, because your RFC has it on."
+    },
+    "leaveGlobal": {
+      "title": "Take \"{{nombre}}\" out of your global invoice?",
+      "description": "Its sales stop going into Avoqado's global invoice, including the ones you already charged and nobody has invoiced.",
+      "alsoRest": "Also take out the terminals and channels you set up later. Check this if Avoqado will no longer make your global invoice.",
+      "alsoRestNamed": "Also take out the terminals and channels you haven't added, and the ones you set up later. Not added today: {{nombres}}. Check this if Avoqado will no longer make your global invoice.",
+      "offTerminalStays": "Sales charged outside the terminal (cash, transfer, vouchers) keep going in: turn that off by editing your RFC.",
+      "confirm": "Yes, take out",
       "cancel": "Cancel"
     }
   },
@@ -439,8 +465,8 @@
     },
     "off": {
       "title": "Avoqado's global invoice is off for this RFC",
-      "description": "No merchant of this RFC is included in the global invoice, and neither are the sales charged outside the terminal. If your accountant issues the global invoice separately, leave it like this.",
-      "howToTurnOn": "For Avoqado to issue it, in \"Merchants\" turn on \"Include in global\" (with \"Invoicing enabled\") on the merchant you want; or, if your business has a single RFC, edit this RFC and turn on \"Include in the global invoice the sales charged outside the terminal\"."
+      "description": "No sales of this RFC are included in the global invoice. If your accountant issues the global invoice separately, leave it like this.",
+      "howToTurnOn": "For Avoqado to issue it, in \"Merchants\" turn on \"Include in global\" (with \"Invoicing enabled\") on the merchant you want; or, if your business has a single RFC, edit this RFC and turn on \"Include in the global invoice the terminals and channels you haven't added\" or \"Include in the global invoice the sales charged outside the terminal\"."
     },
     "excluded": {
       "summary": "{{count}} sales from the period were left out of the global invoice.",
@@ -517,7 +543,12 @@
         },
         "complementaria": "It is a complementary global invoice: it is issued from the invoice list.",
         "more": "There are more; ask support for them."
-      }
+      },
+      "current": "Current period: {{period}}. Its global invoice is issued on its own when it ends.",
+      "closedBefore": "The period {{period}} closed before you turned on your global invoice, changed which sales go in, or renewed your CSD. If your accountant already invoiced those sales, don't issue it: they would be reported twice.",
+      "closedBeforeUnknown": "We couldn't check whether this period closed before you turned on your global invoice. If your accountant already invoiced those sales, don't generate it: they would be reported twice.",
+      "weekOfTwoMonths": "Your global invoice is weekly and this week started in {{month}} ({{from}}). If your accountant already issued that month's global invoice, turn this on on {{next}} and ask them to invoice through the day before; otherwise those days would be reported twice.",
+      "weekOfTwoMonthsOn": "This week started in {{month}} ({{from}}). If your accountant already issued that month's global invoice, those days would be reported twice: turn your global invoice off, turn it back on on {{next}}, and ask them to invoice through the day before."
     },
     "complementaryDialog": {
       "title": "Complementary global invoice",
