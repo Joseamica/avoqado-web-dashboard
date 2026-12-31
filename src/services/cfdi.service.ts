@@ -212,6 +212,11 @@ export interface Emisor {
    */
   includeOffTerminalSalesInGlobal?: boolean
   /**
+   * hz:9d7aece9:D3: lo cobrado con los comercios que nadie ha agregado (una terminal nueva) entra a la factura global: el interruptor del
+   * NEGOCIO. Sólo cuenta si es el ÚNICO RFC. Default false. Opcional: un servidor anterior no lo manda.
+   */
+  globalDelNegocio?: boolean
+  /**
    * Que el cliente se facture solo con el QR del ticket: el interruptor del NEGOCIO (hz:b0c28cec:D3 y hz:9d7aece9:D2). Vale para lo cobrado
    * sin terminal y para los comercios que nadie ha agregado; sólo cuenta si es el ÚNICO RFC. Default false. Opcional: un servidor anterior no
    * lo manda (se lee como apagado).
@@ -239,6 +244,8 @@ export interface UpsertEmisorRequest {
   invoiceCashSales?: boolean
   /** C1 (T10): incluir en la global las ventas cobradas fuera de la terminal. */
   includeOffTerminalSalesInGlobal?: boolean
+  /** hz:9d7aece9:D3: el interruptor del negocio para la factura global. Se manda SÓLO si la persona lo movió, como el del QR. */
+  globalDelNegocio?: boolean
   /** El interruptor del negocio para el QR del ticket. Se manda SÓLO si la persona lo movió: así una pestaña vieja no pisa el de otra. */
   autofacturaDelNegocio?: boolean
   /** Opt-in: que el efectivo cuente en los libros fiscales (IVA/ISR/pólizas). */
@@ -279,7 +286,10 @@ export interface UpsertMerchantConfigRequest {
   facturacionEnabled: boolean
   /** hz:0e700fcf:D1: sin él, un alta nace como la tenían las ventas de ese comercio y un cambio no la mueve (lo decide el SERVIDOR). */
   autofacturaEnabled?: boolean
-  includeInGlobal: boolean
+  /** hz:9d7aece9:D3: sin él, un alta nace con lo del negocio (lo decide el SERVIDOR). */
+  includeInGlobal?: boolean
+  /** hz:9d7aece9:D3: la casilla «también las terminales y canales que no has agregado»: mueve la del negocio en el mismo guardado. */
+  globalDelNegocio?: boolean
   /** Opt-out: excluir este merchant de los libros fiscales. */
   includeInAccounting?: boolean
 }
@@ -633,6 +643,8 @@ export interface PeriodoDeLaGlobal {
   }>
   /** Ronda QA (hermanos, opcional): la principal SIN_TIMBRAR quedó EN DUDA (el PAC no contestó claro); no es un rechazo. */
   timbreEnDuda?: true
+  /** hz:9d7aece9:D3 (opcional): cerró antes de prender la global o de agregarle ventas: no sale sola, y el contador pudo ya facturarlas. */
+  cerroAntesDePrenderla?: true
 }
 
 /**
@@ -661,10 +673,15 @@ export interface GlobalPeriodosResponse {
   otrasPeriodicidades: { globales: GlobalDeOtraPeriodicidad[]; completo: boolean }
   /**
    * Ola final de C1 («apagado se VE y se EXPLICA»): `true` = Avoqado no emite la global de este RFC (ningún comercio suyo con «Facturación
-   * activa» e «Incluir en global», y el interruptor de ventas fuera de la terminal apagado). Opcional: un servidor anterior no lo manda, y
-   * entonces la pantalla se comporta como siempre.
+   * activa» e «Incluir en global», y apagados el de las ventas fuera de la terminal y el de los comercios que nadie ha agregado). Opcional: un
+   * servidor anterior no lo manda, y entonces la pantalla se comporta como siempre.
    */
   globalApagada?: boolean
+  /**
+   * hz:9d7aece9:D3 (opcional): el periodo que está corriendo, para decir con fechas cuál es la primera global que sale sola.
+   * `empezoEnMesCerrado`: trae días de un mes que ya había terminado al prenderla, y el contador pudo ya declararlos.
+   */
+  enCurso?: (Pick<PeriodoDeLaGlobal, 'desde' | 'hasta'> & { empezoEnMesCerrado?: boolean }) | null
 }
 
 /** Una venta que no entró a la factura global, con su motivo (C1, Tarea 12). */
@@ -708,6 +725,8 @@ export interface GlobalComplementariaPreview {
   corregidasPendientes: CorregidasPendientes
   siguienteLlave: string | null
   motivo: string | null
+  /** hz:9d7aece9:D3 (opcional): como en `PeriodoDeLaGlobal`. */
+  cerroAntesDePrenderla?: true
 }
 
 export type CancelMotivo = '01' | '02' | '03' | '04'
@@ -900,6 +919,7 @@ export const cfdiService = {
       },
       // Ola final: sólo si el servidor lo manda como booleano; sin él (servidor anterior), la pantalla se comporta como siempre.
       ...(typeof data?.globalApagada === 'boolean' && { globalApagada: data.globalApagada }),
+      ...(data?.enCurso && { enCurso: data.enCurso }),
     }
   },
 
