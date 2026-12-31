@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { releerVentasYPagos } from '@/hooks/use-socket-events'
-import { releerFicha, useWorkOrderAction } from '@/hooks/use-work-orders'
+import { toast } from '@/hooks/use-toast'
+import { releerFicha, useWorkOrderAction, workOrderKeys } from '@/hooks/use-work-orders'
 import { marcarViejas } from '@/lib/lecturaVieja'
 import { RATO_DEL_DOBLE_CLIC_MS, useCandado, useLlaveDeLaVentana } from '@/lib/llaveDeEnvio'
 import { motivoDelError } from '@/lib/motivoDelError'
@@ -17,12 +18,20 @@ interface PorVersion {
   quedo: (f: FichaVista) => boolean
   cancela?: true
 }
+/** Lo que se tocó: en una duda se manda otra vez tal cual. */
+interface Envio {
+  peticion: Peticion
+  porVersion?: PorVersion
+  desde: Date
+}
 /** Dónde va lo que salió mal. Se decide por código; `texto` es el del SERVIDOR, salvo en una duda. */
 export interface ErrorDeEnvio {
   tipo: 'duda' | 'cambio' | 'terminal' | 'otraOperacion' | 'importe' | 'caja' | 'fecha' | 'otro'
   texto: string
   /** Sólo con `importe`: el que sí cabe. */
   sugerido?: number
+  /** Sólo con `duda`: cuándo se tocó por PRIMERA vez, según el reloj de este aparato. Se borra al cerrar la ventana. */
+  desde?: Date
 }
 const TIPOS: Partial<Record<string, ErrorDeEnvio['tipo']>> = {
   IDEMPOTENCY_KEY_REUSED: 'otraOperacion',
@@ -52,6 +61,9 @@ function releerElDinero(qc: QueryClient, venueId: string) {
  * SERVIDOR contesta la ficha sin anotar otra vez. Con `porVersion` se vuelve a leer la ficha y se reconoce lo propio; repetirlo tampoco lo hace dos veces,
  * porque la versión ya es otra.
  *
+ * `alQuedar` corre aunque la persona ya se haya ido de la ficha: ahí la ventana y la página pueden ya no existir. Un «no» que llega entonces sale como
+ * aviso; lo que el guardado seguro no pudo averiguar, y que entró otra persona, ya lo dice él.
+ *
  * `congelado` sin `tipo: 'duda'`: entró otra persona en este navegador. No se ofrece repetir, que saldría a su nombre, y `enviar` ya no manda nada.
  */
 export function useEnvioDeDinero({
@@ -76,11 +88,18 @@ export function useEnvioDeDinero({
     llave: string
     error: ErrorDeEnvio
     congelado: boolean
-    enDuda?: { peticion: Peticion; porVersion?: PorVersion }
+    enDuda?: Envio
   } | null>(null)
   const fallo = ultimo?.llave === llave ? ultimo : null
+  const sigueAqui = useRef(true)
+  useEffect(() => {
+    sigueAqui.current = true
+    return () => void (sigueAqui.current = false)
+  }, [])
 
-  const mandar = async (peticion: Peticion, porVersion: PorVersion | undefined, yaEnDuda: boolean) => {
+  const mandar = async (envio: Envio, yaEnDuda: boolean) => {
+    const { peticion, porVersion, desde } = envio
+    const folio = qc.getQueryData<FichaVista>(workOrderKeys.detail(venueId, id))?.folio
     try {
       return await accion.mutateAsync(() => peticion(llave))
     } catch (e) {
@@ -90,22 +109,27 @@ export function useEnvioDeDinero({
       // Con una duda abierta sólo la cierra una respuesta del encargo (400 o 409), que ya buscó la llave o la versión. «No llegó» o «no tienes permiso»
       // hablan de este intento, y el primero pudo entrar.
       let duda = !otraPersona && (sinRespuestaClara(e) || (yaEnDuda && status !== 400 && status !== 409))
-      if (porVersion && (duda || (yaEnDuda && data?.code === 'WORK_ORDER_CHANGED'))) {
+      // Entonces cualquiera de esas respuestas puede ser por lo que ya entró: «cambió», o «ya está en la terminal».
+      if (porVersion && !otraPersona && (duda || yaEnDuda)) {
         const hoy = await releerFicha(qc, venueId, id)
         if (hoy && fueLaNuestra(hoy, porVersion)) return hoy
         duda ||= !hoy
       }
       const tipo = duda ? 'duda' : (TIPOS[data?.code ?? ''] ?? 'otro')
       if (duda || tipo === 'otraOperacion') releerElDinero(qc, venueId) // pudo moverse, o sí se movió
+      const texto = duda ? t(porVersion ? 'detail.money.unknown.done' : 'detail.money.unknown.recorded') : motivoDelError(e)
+      if (!sigueAqui.current && !duda && !otraPersona)
+        toast({ title: t('detail.money.failed', { folio }), description: texto, variant: 'destructive', duration: 10_000 })
       setUltimo({
         llave,
         error: {
           tipo,
-          texto: duda ? t(porVersion ? 'detail.money.unknown.done' : 'detail.money.unknown.recorded') : motivoDelError(e),
+          texto,
           sugerido: tipo === 'importe' ? data?.details?.suggested : undefined,
+          desde: duda ? desde : undefined,
         },
         congelado: duda || otraPersona,
-        enDuda: duda ? { peticion, porVersion } : undefined,
+        enDuda: duda ? envio : undefined,
       })
       throw e // el candado sólo se queda cerrado si quedó
     }
@@ -115,11 +139,12 @@ export function useEnvioDeDinero({
   const enviar = async (peticion: Peticion, porVersion?: PorVersion) => {
     const enDuda = fallo?.enDuda
     if (fallo?.congelado && !enDuda) return
+    const envio = enDuda ?? { peticion, porVersion, desde: new Date() }
     const ficha = await conCandado(async () => {
       setEnviando(true)
       if (!enDuda) setUltimo(null)
       try {
-        return await (enDuda ? mandar(enDuda.peticion, enDuda.porVersion, true) : mandar(peticion, porVersion, false))
+        return await mandar(envio, !!enDuda)
       } finally {
         setEnviando(false)
       }

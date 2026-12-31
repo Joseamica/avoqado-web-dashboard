@@ -60,7 +60,8 @@ export function accionesDe(ficha: FichaVista, puede: (permiso: string) => boolea
 
 /**
  * Se perdió la respuesta de una acción y se volvió a leer la ficha: ¿lo que se ve fue lo nuestro? Que se vea hecha (`quedo`) no basta: pudo hacerla otra
- * persona, y con otro importe. Sólo fue la nuestra si desde la versión que se mandó, `desde`, no pasó nada más. `null`: mover una pieza no la cambia.
+ * persona, y con otro importe. Sólo fue la nuestra si la versión que se mandó, `desde`, subió una vez y nada más. `null`: mover una pieza no la sube.
+ * Abonar, regresar y corregir tampoco: `quedo` mira lo que se pidió (cuánto se perdonó), no algo a lo que también lleva un abono (que falte $0).
  * `cancela`: lo que se pidió fue cancelarlo; en lo demás, un cancelado es que alguien lo canceló.
  */
 export const fueLaNuestra = (f: FichaVista, { desde, quedo, cancela }: Pedido) =>

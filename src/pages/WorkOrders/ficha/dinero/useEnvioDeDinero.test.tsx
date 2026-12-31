@@ -16,10 +16,12 @@ vi.mock('axios', async original => {
   const real = await original<typeof import('axios')>()
   return { ...real, default: Object.assign(real.default, { getAdapter: () => (c: InternalAxiosRequestConfig) => red.atiende(c) }) }
 })
+const toast = vi.hoisted(() => vi.fn())
+vi.mock('@/hooks/use-toast', () => ({ toast, useToast: () => ({ toast }) }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true, isLoading: false }) }))
 
 import { useWorkOrderDetail, workOrderKeys } from '@/hooks/use-work-orders'
-import { addWorkOrderPayment, cancelWorkOrder, deliverWorkOrder, forgiveWorkOrder } from '@/services/workOrder.service'
+import { addWorkOrderPayment, cancelWorkOrder, deliverWorkOrder, forgiveWorkOrder, sendToTerminal } from '@/services/workOrder.service'
 import { fichaConDinero } from '../../__fixtures__/fichaConDinero'
 import { useEnvioDeDinero } from './useEnvioDeDinero'
 
@@ -56,6 +58,7 @@ function hacer(ruta: string, cuerpo: Record<string, unknown>): { status: number;
   }
   if (cuerpo.expectedVersion !== ficha.version) return no(CAMBIO)
   if (ruta.endsWith('/deliver')) sube({ status: 'DELIVERED', money: dinero({ dueOn: cuerpo.dueOn as string }) })
+  if (ruta.endsWith('/terminal')) sube({ money: dinero({ atTerminal: { since: '2027-01-10T17:12:00.000Z' } }) })
   if (ruta.endsWith('/forgive')) sube({ money: dinero({ forgiven: cuerpo.amount as number, remaining: 0 }) })
   if (ruta.endsWith('/cancel')) sube({ status: 'CANCELLED', money: dinero({ remaining: 0 }) })
   return bien()
@@ -366,7 +369,7 @@ describe('entregar, deshacer, perdonar, cancelar y la terminal: con versión', (
           () => forgiveWorkOrder('v1', ficha.id, { expectedVersion: desde, amount: 1000, reason: 'Cliente de siempre' }),
           {
             desde,
-            quedo: f => f.money?.remaining === 0,
+            quedo: f => f.money?.forgiven === 1000,
           },
         ),
     )
@@ -470,15 +473,116 @@ describe('entregar, deshacer, perdonar, cancelar y la terminal: con versión', (
     expect(alQuedar).not.toHaveBeenCalled()
   })
 
-  it('🔴 al perdonar con la respuesta perdida, si alguien más canceló no se da por perdonado: «falta $0» también es de un cancelado', async () => {
+  it('🔴 al perdonar con la respuesta perdida, un abono de otra persona también deja «falta $0»: no se da por perdonado', async () => {
     guion = ['no-llega']
     averigua = false
     const v = await abrir()
     await perdonar(v)
-    sube({ status: 'CANCELLED', money: dinero({ remaining: 0 }) })
+    ficha = { ...ficha, money: dinero({ received: 1000, remaining: 0 }) } // un abono no sube la versión
+    sube({ promisedOn: '2027-02-20' })
     await pasan(YA_AVERIGUO)
     expect(alQuedar).not.toHaveBeenCalled()
     expect(v.ventana().error?.tipo).toBe('duda')
+  })
+
+  const aLaTerminal = ({ ventana }: Ventana) => {
+    const desde = ventanaLeyo
+    return act(
+      () =>
+        void ventana().enviar(() => sendToTerminal('v1', ficha.id, { expectedVersion: desde }), {
+          desde,
+          quedo: f => !!f.money?.atTerminal,
+        }),
+    )
+  }
+  it('🔴 en duda, y el segundo intento contesta «ya está en la terminal»: fue el primero, y queda', async () => {
+    guion = ['pierde', { status: 409, code: 'WORK_ORDER_AT_TERMINAL', message: 'Está esperando en la terminal.' }]
+    averigua = false
+    const v = await abrir()
+    hayLecturas = false
+    await aLaTerminal(v)
+    await pasan(15_000)
+    expect(v.ventana().error?.tipo).toBe('duda')
+    hayLecturas = true
+    await aLaTerminal(v)
+    await pasan(100)
+    expect(alQuedar.mock.calls).toEqual([[ficha]])
+    expect(v.ventana()).toMatchObject({ congelado: false, error: null })
+  })
+
+  it('en duda, y en el segundo intento ya entró otra persona: no se averigua a su nombre, aunque la ficha se vea hecha', async () => {
+    guion = ['pierde', 'pierde']
+    averigua = false
+    const v = await abrir()
+    hayLecturas = false
+    await aLaTerminal(v)
+    await pasan(15_000)
+    hayLecturas = true
+    await aLaTerminal(v)
+    sesion = 'sesion-b'
+    await pasan(YA_AVERIGUO)
+    expect(v.ventana()).toMatchObject({ congelado: true, error: { tipo: 'otro' } })
+    expect(alQuedar).not.toHaveBeenCalled()
+  })
+})
+
+it('una duda dice a qué hora fue el PRIMER intento, aunque se repita', async () => {
+  guion = [
+    { status: 500, message: 'Error interno' },
+    { status: 500, message: 'Error interno' },
+  ]
+  const { ventana, abonar } = await abrir()
+  const toco = new Date()
+  await abonar()
+  await pasan(60_000)
+  expect(ventana().error).toMatchObject({ tipo: 'duda', desde: toco })
+  await abonar()
+  await pasan(100)
+  expect(ventana().error).toMatchObject({ tipo: 'duda', desde: toco })
+})
+
+describe('la persona se fue de la ficha a medio envío', () => {
+  const irse = async (paso: Paso) => {
+    guion = [paso]
+    const { abonar, unmount } = await abrir()
+    await abonar()
+    unmount()
+    return pasan(YA_AVERIGUO)
+  }
+
+  it('🔴 un «no» se le dice donde esté, con el folio: si no, creería que quedó', async () => {
+    await irse({ status: 409, code: 'WORK_ORDER_AT_TERMINAL', message: 'Está esperando en la terminal.' })
+    expect(toast.mock.calls).toEqual([
+      [
+        {
+          title: 'No se guardó lo último que hiciste en E-0142',
+          description: 'Está esperando en la terminal.',
+          variant: 'destructive',
+          duration: 10_000,
+        },
+      ],
+    ])
+  })
+
+  it('si quedó, `alQuedar` corre igual', async () => {
+    await irse('bien')
+    expect(alQuedar.mock.calls).toEqual([[ficha]])
+    expect(toast).not.toHaveBeenCalled()
+  })
+
+  it('si no se pudo averiguar, eso ya lo dice el guardado seguro: no sale otro aviso', async () => {
+    averigua = false
+    await irse('pierde')
+    expect(toast).not.toHaveBeenCalled()
+  })
+
+  it('con la ficha a la vista lo dice la ventana, sin otro aviso', async () => {
+    guion = [{ status: 409, code: 'WORK_ORDER_AT_TERMINAL', message: 'Está esperando en la terminal.' }]
+    const { abonar, dice } = await abrir()
+    await abonar()
+    await pasan(100)
+    expect(dice()).toBe('Está esperando en la terminal.')
+    expect(toast).not.toHaveBeenCalled()
   })
 })
 
