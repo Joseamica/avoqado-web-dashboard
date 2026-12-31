@@ -21,9 +21,25 @@ export interface TierFeatureAccess {
    * como hoy, con `requiredTier`); `null` = ningún plan la trae. Manda sobre `requiredTier` para el nombre del cartel.
    */
   requiredPlan?: PlanQueAbreLaFuncion | null
-  /** `hasAccess` lo contestó la marca blanca (sus funciones prendidas), no el plan. */
+  /** El negocio es de marca blanca: `hasAccess` sale de sus interruptores y sólo pasa por el plan con el suyo prendido (`INTERRUPTOR_DE`). */
   porMarcaBlanca?: boolean
 }
+
+/**
+ * La marca blanca prende pantallas enteras con sus propios códigos y no conoce los del plan: sin esta tabla, Descuentos o Reservaciones
+ * salían siempre con candado aunque el SERVIDOR las permitiera (hz:9b2c2411:D2). Con uno de éstos prendido para el puesto, decide el plan.
+ */
+const INTERRUPTOR_DE: Record<string, string[]> = {
+  PROMOTIONS: ['AVOQADO_PROMOTIONS'],
+  RESERVATIONS: ['AVOQADO_RESERVATIONS'],
+  LOYALTY_PROGRAM: ['AVOQADO_LOYALTY'],
+  COMMISSIONS: ['AVOQADO_COMMISSIONS'],
+  INVENTORY_TRACKING: ['AVOQADO_INVENTORY'],
+  AUTO_REORDER: ['AVOQADO_INVENTORY'],
+  // «Saldo disponible» usa el mismo candado que los Reportes avanzados y tiene su propio interruptor.
+  ADVANCED_REPORTS: ['AVOQADO_REPORTS', 'AVOQADO_BALANCE'],
+}
+const INTERRUPTORES = Object.values(INTERRUPTOR_DE).flat()
 
 /** Un peldaño de la escalera de planes del SERVIDOR (planes libres). */
 export type PlanQueAbreLaFuncion = { id: string; nombre: string; rango: number }
@@ -33,7 +49,8 @@ export type PlanQueAbreLaFuncion = { id: string; nombre: string; rango: number }
  * active features once, and returns a `hasFeatureAccess(code)` checker. Mirrors the backend
  * `venueHasFeatureAccess`. Path order (first match wins):
  *   1. superadmin → always true
- *   2. white-label → delegate to the feature toggle (canFeature)
+ *   2. white-label → delegate to the feature toggle (canFeature), unless the feature's own `AVOQADO_*` toggle is on
+ *      (`INTERRUPTOR_DE`): then the plan decides below, like the backend
  *   3. fail-open: plan-tier signal not yet/ever determinable (loading OR request failed) → true
  *      (a UX-only gate must never hard-block on unknowable entitlement; backend is source of truth)
  *   4. exempt venue (grandfathered legacy OR demo) → true for EVERY feature — exempt from ALL tier
@@ -80,7 +97,7 @@ export function useVenueTier(): {
   // `venueIsExemptFromPlanGating` bypass (same signal the KYC bypass uses).
   // A paywall inside the live demo kills the "pruébalo todo" promise.
   const isDemoVenue = isDemoVenueStatus(venue?.status)
-  const gateEnabled = !!venueId && !isSuperadmin && !isWhiteLabelEnabled && !isDemoVenue
+  const gateEnabled = !!venueId && !isSuperadmin && !isDemoVenue && (!isWhiteLabelEnabled || INTERRUPTORES.some(canFeature))
 
   // Plan-tier gating signal (tier + grandfathered/exempt), readable by EVERY venue role via
   // `features:read`. This is the gate's source of truth: GET /plan is ADMIN/OWNER-only
@@ -147,7 +164,7 @@ export function useVenueTier(): {
     (feature: string): boolean => {
       if (isSuperadmin) return true
       if (isDemoVenue) return true // demo venue: todo abierto (espejo del backend)
-      if (isWhiteLabelEnabled) return canFeature(feature)
+      if (isWhiteLabelEnabled && !INTERRUPTOR_DE[feature]?.some(canFeature)) return canFeature(feature)
       // Fail-open when the plan-tier signal can't be POSITIVELY determined — it is undefined while
       // the first load is in flight AND if the request ever failed. A UX-only gate must NEVER
       // hard-block on unknowable entitlement (the backend is the source of truth and enforces the
