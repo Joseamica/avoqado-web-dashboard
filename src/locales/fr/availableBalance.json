@@ -11,7 +11,9 @@
     "inTransitCount": "en {{count}} dépôt",
     "inTransitCount_other": "en {{count}} dépôts",
     "noUpcoming": "Aucun dépôt programmé",
-    "noUpcomingHint": "Encaissez par carte et vous verrez ici quand votre argent arrive."
+    "noUpcomingHint": "Encaissez par carte et vous verrez ici quand votre argent arrive.",
+    "alreadyDeducted": "{{amount}} de remboursements ou commissions antérieurs sont déjà déduits.",
+    "willDeduct": "Il reste {{amount}} de remboursements ou commissions à déduire. Ils seront retirés de votre prochain dépôt."
   },
 
   "calendar": {

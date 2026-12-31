@@ -4,7 +4,10 @@ import { DateTime } from 'luxon'
 import { NextDepositHero } from '@/pages/AvailableBalance/NextDepositHero'
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'es' } }),
+  useTranslation: () => ({
+    t: (key: string, o?: { amount?: string }) => (o?.amount ? `${key} ${o.amount}` : key),
+    i18n: { language: 'es' },
+  }),
 }))
 
 const TZ = 'America/Mexico_City'
@@ -66,5 +69,35 @@ describe('NextDepositHero', () => {
     expect(screen.getByText('hero.noUpcoming')).toBeInTheDocument()
     expect(screen.getByText(/hero\.inTransit/)).toBeInTheDocument()
     expect(screen.queryByText('hero.noUpcomingHint')).not.toBeInTheDocument()
+  })
+
+  // hz:8095744c:D16
+  it('devolvió una venta ya depositada y no ha vuelto a cobrar: dice cuánto se restará, no «cuando cobres…»', () => {
+    renderHero({ nextDate: null, nextAmount: 0, pendingAmount: -94.5, pendingCount: 0, pendingDeduction: 94.5 })
+    expect(screen.getByText('hero.noUpcoming')).toBeInTheDocument()
+    expect(screen.getByText('hero.willDeduct $94.50')).toBeInTheDocument()
+    expect(screen.queryByText('hero.noUpcomingHint')).not.toBeInTheDocument()
+    expect(screen.queryByText(/hero\.inTransit/)).not.toBeInTheDocument()
+  })
+
+  it('sin fecha pero con dinero en camino: ese importe ya lo trae descontado, y así lo dice', () => {
+    renderHero({ nextDate: null, nextAmount: 0, pendingAmount: 405.5, pendingCount: 0, pendingDeduction: 94.5 })
+    expect(screen.getByText('hero.inTransit $405.50')).toBeInTheDocument()
+    expect(screen.getByText('hero.alreadyDeducted $94.50')).toBeInTheDocument()
+    expect(screen.queryByText(/hero\.willDeduct/)).not.toBeInTheDocument()
+  })
+
+  it('el próximo depósito dice cuánto trae ya descontado', () => {
+    renderHero({ nextAmount: 193, pendingAmount: 193, pendingCount: 1, pendingDeduction: 94.5 })
+    expect(screen.getByText('hero.alreadyDeducted $94.50')).toBeInTheDocument()
+    expect(screen.queryByText(/hero\.willDeduct/)).not.toBeInTheDocument()
+  })
+
+  it('sin nada por descontar, o con un SERVIDOR que aún no lo manda, no dice nada', () => {
+    for (const pendingDeduction of [0, undefined]) {
+      const { unmount } = renderHero({ pendingDeduction })
+      expect(screen.queryByText(/hero\.(willDeduct|alreadyDeducted)/)).not.toBeInTheDocument()
+      unmount()
+    }
   })
 })
