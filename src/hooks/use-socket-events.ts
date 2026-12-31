@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { focusManager, useQueryClient, type Query, type QueryClient, type QueryState } from '@tanstack/react-query'
 import { useSocket } from '@/context/SocketContext'
+import { salesSummaryKeys } from '@/services/reports/salesSummary.service'
 
 /** Lo que el SERVIDOR avisa a la sucursal cuando cambia una venta: se abre, se cobra, se le agrega o quita algo, se reembolsa, se
  *  cancela o se borra. (`updateDashboard`, el aviso que esperaban Historial de ventas y Transacciones, nunca lo mandó: hz:15ec4b14:D3). */
@@ -57,11 +58,12 @@ function releerFamilias(queryClient: QueryClient, venueId: string | undefined, f
 /** «Actualizar», o tras un cambio hecho en este mismo panel: que lo relean Historial de ventas y Transacciones, sin esperar al respaldo.
  *  Las listas vuelven a empezar por su primera página, estén o no en pausa: si sólo se releyeran, quien siguiera bajando a media lectura la
  *  cancelaba, y la venta que acababa de borrar se quedaba a la vista (Codex D2 r9 · H2). Sus números vienen con ellas; los demás se piden otra
- *  vez aunque ya vinieran en camino (`releerUna`). */
+ *  vez aunque ya vinieran en camino (`releerUna`). El Resumen de ventas guarda lo suyo 5 minutos: al abrirlo se pide otra vez (hz:a84b003c:D1). */
 export function releerVentasYPagos(queryClient: QueryClient, venueId: string) {
   void queryClient.resetQueries({ queryKey: ['orders-infinite', venueId] })
   void queryClient.resetQueries({ queryKey: ['payments-infinite', venueId] })
   releerFamilias(queryClient, venueId, ['orders-summary', 'pay-later-summary', 'payments-summary'])
+  void queryClient.invalidateQueries({ queryKey: salesSummaryKeys.all })
 }
 
 /**
