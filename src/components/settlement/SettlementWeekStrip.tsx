@@ -77,7 +77,7 @@ export function SettlementWeekStrip({ venueId, venueTimezone, className }: Props
       <div className="flex items-center justify-between gap-4">
         <div>
           <h3 className="text-sm font-semibold tracking-tight">{t('salesSummary.settlementWeek.title')}</h3>
-          <p className="text-xs text-muted-foreground">{data ? rangeLabel(data.weekStart, data.weekEnd, locale) : rangeLabel(weekStart, addWeeks(weekStart, 0), locale)}</p>
+          <p className="text-xs text-muted-foreground">{data ? rangeLabel(data.weekStart, data.weekEnd, locale) : rangeLabel(weekStart, cells[6], locale)}</p>
         </div>
         <div className="flex items-center gap-1">
           <button

@@ -14,7 +14,6 @@ import { notificationCategories } from '@/lib/notifications/categories'
 import { DEFAULT_PAYMENT_LINK_BRANDING, DEFAULT_PAYMENT_LINK_SETTINGS } from '@/services/paymentLink.service'
 import { DEFAULT_RESERVATION_BRANDING } from '@/services/reservationBranding.service'
 import { StaffRole } from '@/types'
-import OrgPayoutConfigSection from '../Commissions/components/OrgPayoutConfigSection'
 import { BirthdayAutomationCard } from '../Customers/components/BirthdayAutomationCard'
 import AutoReorderSettings from '../Inventory/AutoReorderSettings'
 import { RawMaterialPresentationsSection } from '../Inventory/components/RawMaterialPresentationsSection'
@@ -168,7 +167,6 @@ const LECTURAS: [RegExp, unknown][] = [
   [/inventory\/products\/p1\/recipe/, { data: RECETA }],
   [/reservations\/settings/, RESERVACIONES],
   [/reservations\/branding/, { ...DEFAULT_RESERVATION_BRANDING, accentColor: '#123456', showLogo: false }],
-  [/org-payout-config/, { data: { aggregationPeriod: 'WEEKLY', requireApproval: false, paymentMethods: ['CASH'] } }],
   [/loyalty\/card-design/, { backgroundColor: '#112233', foregroundColor: '#ffffff', labelColor: '#ffffff', stampShape: 'CIRCLE' }],
   [
     /loyalty\/config/,
@@ -301,16 +299,6 @@ const CASOS: Caso[] = [
       expect(cuerpo.deposits).toMatchObject({ mode: 'deposit', fixedAmount: 150 })
       expect(cuerpo.cancellation).toMatchObject({ noShowFeePercent: 50, forfeitDeposit: true })
     },
-  },
-  {
-    nombre: 'Pago de comisiones de la organización',
-    ui: () => <OrgPayoutConfigSection />,
-    lectura: /org-payout-config/,
-    guardar: () => {
-      prendeOApaga()
-      toca(boton('orgPayout.save'))
-    },
-    conservaLoReal: cuerpo => expect(cuerpo).toMatchObject({ aggregationPeriod: 'WEEKLY', paymentMethods: ['CASH'] }),
   },
   {
     nombre: 'Programa de sellos',
@@ -536,19 +524,6 @@ describe('los casos que no son un fallo', () => {
     await asentar()
     expect(boton(/^save$/)).toBeEnabled()
     expect(screen.queryByText('loadFailure.empty')).toBeNull()
-  })
-
-  it('Pago de comisiones: `null` significa que no hay registro y ahí sí se puede crear', async () => {
-    m.get.mockImplementation((url: string) =>
-      /org-payout-config/.test(url) ? Promise.resolve({ data: { data: null } }) : lecturaSana(url),
-    )
-    montar(<OrgPayoutConfigSection />)
-    await asentar()
-    expect(screen.queryByText('loadFailure.empty')).toBeNull()
-    prendeOApaga()
-    toca(boton('orgPayout.save'))
-    await waitFor(() => expect(m.put).toHaveBeenCalledTimes(1))
-    expect(m.put.mock.calls[0][1]).toMatchObject({ aggregationPeriod: 'MONTHLY' })
   })
 
   it('Felicitación: `automation: null` sigue siendo «sin configurar» y se puede crear', async () => {

@@ -118,15 +118,6 @@ export async function setupCommissionMocks(page: Page, options: CommissionMockOp
     }),
   )
 
-  // Effective payout config
-  await page.route('**/api/v1/dashboard/commissions/venues/*/effective-payout-config', (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ data: null }),
-    }),
-  )
-
   // Team members (for StaffCard)
   await page.route('**/api/v1/dashboard/venues/*/team?*', (route) =>
     route.fulfill({

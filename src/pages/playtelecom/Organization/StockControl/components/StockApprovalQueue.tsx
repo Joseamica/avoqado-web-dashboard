@@ -5,7 +5,6 @@ import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useAccess } from '@/hooks/use-access'
 import { IccidBadge } from './IccidBadge'
 import { useStockApprovals, useApproveStock, type StockApprovalItem } from '../hooks/useStockApprovals'
 
@@ -50,10 +49,8 @@ function custodyPill(state: CustodyState) {
   }
 }
 
+// Sin candado de permiso: el SERVIDOR ya lo pidió para dar la lista (ver `OrgSolicitudesTab`, hz:f8cb3d68:D4).
 export function StockApprovalQueue({ orgId }: Props) {
-  const { can } = useAccess()
-  const canApprove = can('sim-custody:approve-registration')
-
   const [search, setSearch] = useState('')
   const [selected, setSelected] = useState<Set<string>>(new Set())
 
@@ -113,7 +110,7 @@ export function StockApprovalQueue({ orgId }: Props) {
       <Input placeholder="Buscar por ICCID…" value={search} onChange={e => setSearch(e.target.value)} className="max-w-sm" />
 
       {/* Bulk toolbar */}
-      {canApprove && items.length > 0 && (
+      {items.length > 0 && (
         <div className="flex items-center gap-3">
           <label className="flex items-center gap-2 cursor-pointer text-sm text-muted-foreground select-none">
             <Checkbox checked={allSelected} onCheckedChange={toggleAll} aria-label="Seleccionar todos" />
@@ -140,28 +137,24 @@ export function StockApprovalQueue({ orgId }: Props) {
               key={item.id}
               className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 rounded-lg border border-border/50 px-4 py-3 text-sm"
             >
-              {canApprove && (
-                <Checkbox
-                  checked={selected.has(item.id)}
-                  onCheckedChange={() => toggleItem(item.id)}
-                  aria-label={`Seleccionar ${item.serialNumber}`}
-                />
-              )}
+              <Checkbox
+                checked={selected.has(item.id)}
+                onCheckedChange={() => toggleItem(item.id)}
+                aria-label={`Seleccionar ${item.serialNumber}`}
+              />
               <IccidBadge value={item.serialNumber} className="shrink-0" />
               <span className="text-muted-foreground">{item.category?.name ?? '—'}</span>
               <span className="text-muted-foreground">{item.registeredFromVenue?.name ?? '—'}</span>
               <span>{custodyPill(item.custodyState)}</span>
-              {canApprove && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="ml-auto shrink-0"
-                  onClick={() => handleApproveOne(item.id)}
-                  disabled={approve.isPending}
-                >
-                  Aprobar
-                </Button>
-              )}
+              <Button
+                size="sm"
+                variant="outline"
+                className="ml-auto shrink-0"
+                onClick={() => handleApproveOne(item.id)}
+                disabled={approve.isPending}
+              >
+                Aprobar
+              </Button>
             </div>
           ))}
         </div>

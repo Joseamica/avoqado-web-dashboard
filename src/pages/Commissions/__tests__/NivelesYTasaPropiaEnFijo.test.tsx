@@ -88,7 +88,7 @@ const DATOS = {
   tiers: [{ tierLevel: 1, name: 'Bronce', minThreshold: 0, maxThreshold: null, rate: 0.02 }],
   roleRatesEnabled: false, roleRates: {}, limitsEnabled: false, minAmount: null, maxAmount: null, overridesEnabled: true,
   overrides: [{ staffId: 's-ana', staffName: 'Ana Ruiz', customRate: 0.05, excludeFromCommissions: false }], name: 'Fijo',
-  customValidityEnabled: false, effectiveFrom: '2026-10-01', effectiveTo: null, aggregationPeriod: 'MONTHLY', priority: 1,
+  customValidityEnabled: false, effectiveFrom: '2026-10-01', effectiveTo: null, priority: 1,
 } as WizardData
 
 const bloque = (titulo: string) => screen.getByText(titulo).closest('.rounded-xl') as HTMLElement
@@ -291,6 +291,12 @@ describe('Niveles y tasa propia en un esquema de monto fijo (final-fijo-niveles)
       const config = { ...base, calcType: 'TIERED', useGoalAsTier: true, goalBonusRate: 0.06, tiers: NIVELES } as unknown as CommissionConfig
       render(<EditConfigDialog open onOpenChange={() => {}} config={config} />, { wrapper: envolver })
       expect(await guardarTrasLaMeta(1)).toEqual({ name: 'Otro', useGoalAsTier: false, goalBonusRate: null })
+    })
+
+    it('🔴 quitar la meta de una que nunca tuvo niveles la regresa a porcentaje (hz:523de63d:D2, auditoría r2)', async () => {
+      const config = { ...base, calcType: 'TIERED', useGoalAsTier: true, goalBonusRate: 0.06, tiers: [] } as unknown as CommissionConfig
+      render(<EditConfigDialog open onOpenChange={() => {}} config={config} />, { wrapper: envolver })
+      expect(await guardarTrasLaMeta(1)).toEqual({ name: 'Otro', calcType: 'PERCENTAGE', useGoalAsTier: false, goalBonusRate: null })
     })
 
     it('control: un esquema por niveles que se queda en porcentaje sigue TIERED (no se manda ningún cambio de tipo)', async () => {

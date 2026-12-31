@@ -75,9 +75,6 @@ export interface WizardData {
   effectiveFrom: string // ISO date string
   effectiveTo: string | null // ISO date string or null for no end date
 
-  // Aggregation period for payroll alignment
-  aggregationPeriod: TierPeriod // WEEKLY, BIWEEKLY, MONTHLY - how often to group commissions for payout
-
   // Priority for config selection (higher = takes precedence)
   priority: number
 }
@@ -118,7 +115,6 @@ const initialData: WizardData = {
   customValidityEnabled: false,
   effectiveFrom: '', // «hoy» en la zona del negocio, al montar (ft-graves, D-D2)
   effectiveTo: null,
-  aggregationPeriod: 'MONTHLY', // Default to monthly (most common payroll alignment)
   priority: 1, // Default priority (higher = takes precedence when multiple configs exist)
 }
 
@@ -239,7 +235,6 @@ const CreateCommissionWizard = forwardRef<WizardHandle, CreateCommissionWizardPr
         // El día del negocio, no el del navegador: «desde» su inicio, «hasta» incluido entero (ft-graves, D-D2).
         effectiveFrom: data.effectiveFrom ? inicioDelDiaEnLaSede(data.effectiveFrom, zona) : undefined,
         effectiveTo: data.effectiveTo ? finDelDiaEnLaSede(data.effectiveTo, zona) : null,
-        aggregationPeriod: data.aggregationPeriod,
         ...(niveles ? { tiers: niveles } : {}),
         ...(excepciones.length > 0 ? { overrides: excepciones } : {}),
       }

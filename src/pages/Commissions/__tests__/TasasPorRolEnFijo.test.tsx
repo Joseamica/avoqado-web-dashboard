@@ -36,7 +36,7 @@ const DATOS = {
   attendanceLinked: false, attendanceLatePenaltyRate: 0.25, tiersEnabled: false, tierPeriod: 'MONTHLY', tiers: [],
   roleRatesEnabled: true, roleRates: { WAITER: 0.05 }, limitsEnabled: false, minAmount: null, maxAmount: null, overridesEnabled: false,
   overrides: [], name: 'Fijo', customValidityEnabled: false, effectiveFrom: '2026-10-01', effectiveTo: null,
-  aggregationPeriod: 'MONTHLY', priority: 1,
+  priority: 1,
 } as WizardData
 
 const seccionDeRoles = () => screen.getByText('wizard.advanced.roleRates.title').closest('.rounded-xl') as HTMLElement

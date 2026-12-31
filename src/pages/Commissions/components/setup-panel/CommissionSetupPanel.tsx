@@ -16,7 +16,6 @@ import NameCard from './cards/NameCard'
 import StaffCard from './cards/StaffCard'
 import CalculationBaseCard from './cards/CalculationBaseCard'
 import CategoriesCard from './cards/CategoriesCard'
-import PeriodCard from './cards/PeriodCard'
 import TiersCard from './cards/TiersCard'
 import RoleRatesCard from './cards/RoleRatesCard'
 import { calcTypeAGuardar, ofreceNiveles, tasasPorRolAGuardar } from '../../tasaDelEsquema'
@@ -93,7 +92,6 @@ export default function CommissionSetupPanel({ open, onOpenChange }: CommissionS
         categoryIds: state.categories.filterEnabled ? state.categories.categoryIds : [],
         filterByStaff: aQuien.filterByStaff,
         staffIds: aQuien.staffIds,
-        aggregationPeriod: state.period.aggregationPeriod,
         // El día del negocio, no el del navegador: «desde» su inicio, «hasta» incluido entero (ft-graves, D-D2).
         effectiveFrom: state.name.effectiveFrom ? inicioDelDiaEnLaSede(state.name.effectiveFrom, zona) : undefined,
         effectiveTo: state.name.effectiveTo ? finDelDiaEnLaSede(state.name.effectiveTo, zona) : undefined,
@@ -178,7 +176,6 @@ export default function CommissionSetupPanel({ open, onOpenChange }: CommissionS
         {/* Row 2: Smart defaults */}
         <CalculationBaseCard state={state} dispatch={dispatch} />
         <CategoriesCard state={state} dispatch={dispatch} />
-        <PeriodCard state={state} dispatch={dispatch} />
 
         {/* Row 3: Advanced optional */}
         <TiersCard state={state} dispatch={dispatch} />

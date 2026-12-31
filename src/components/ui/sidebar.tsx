@@ -198,6 +198,9 @@ const Sidebar = React.forwardRef<
           ref={ref}
           data-sidebar="sidebar"
           data-mobile="true"
+          // Cerrado sólo se corre fuera de la pantalla: sin `inert`, Tab entraba a sus botones invisibles (hz:4830814c:D2).
+          // React 18 no conoce la propiedad y va como texto vacío.
+          {...(openMobile ? {} : { inert: '' })}
           className={cn(
             'fixed inset-y-0 z-50 flex h-full flex-col bg-sidebar text-sidebar-foreground transition-transform duration-300 ease-in-out',
             side === 'left' ? 'left-0' : 'right-0',
