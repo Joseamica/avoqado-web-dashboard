@@ -458,6 +458,7 @@
         "found": "A payment of {{amount}} was recorded at {{time}} · {{by}}.",
         "foundNobody": "A payment of {{amount}} was recorded at {{time}}.",
         "notFound": "The payment you tried at {{time}} isn't there.",
+        "yoursNotFound": "Yours of {{amount}} at {{time}} isn't there.",
         "atTerminal": "It's waiting on the terminal. Tap “Remove” to record a payment.",
         "noteLeft_one": "{{count}} character left",
         "noteLeft_other": "{{count}} characters left"

@@ -7,10 +7,11 @@ import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { RadioGroup } from '@/components/ui/radio-group'
 import { Textarea } from '@/components/ui/textarea'
 import { toast } from '@/hooks/use-toast'
+import { yaSeSupo } from '@/lib/avisosDeGuardado'
 import { etiquetaDeMetodo } from '@/pages/Payment/etiquetaDeMetodo'
 import { Ventana } from '@/pages/Reservations/components/Ventana'
 import { addWorkOrderPayment } from '@/services/workOrder.service'
-import type { AbonoInput, DineroVista, FichaVista } from '@/types/workOrder'
+import type { AbonoInput, DineroVista, FichaVista, MovimientoVista } from '@/types/workOrder'
 import { Currency } from '@/utils/currency'
 import { useVenueDateTime } from '@/utils/datetime'
 import { importeIlegible, leerImporte } from '@/utils/leerNumero'
@@ -25,9 +26,13 @@ const FORMA = 'work-order-payment-method'
 /** El del SERVIDOR. */
 const TOPE_DE_LA_NOTA = 200
 
-/** Un abono del que no se supo si quedó: cuándo se intentó y qué movimientos había entonces. Lo que haya de más es de después. */
+/** Un abono del que no se supo si quedó: cuál, cuándo se intentó y qué movimientos había entonces. Lo que haya de más es de después. */
 export interface AbonoEnDuda {
   desde: Date
+  /** Para `yaSeSupo`. */
+  que?: string
+  importe: number
+  forma: AbonoInput['method']
   vistos: string[]
 }
 
@@ -60,7 +65,7 @@ export function AbonoDialog(props: Props) {
   const [caja, setCaja] = useState<Caja | null>()
   const [nota, setNota] = useState<string>()
   const [revisado, setRevisado] = useState(false)
-  const [mandado, setMandado] = useState<{ importe: string; vistos: string[] }>()
+  const [mandado, setMandado] = useState<{ importe: string; caja?: string; vistos: string[] }>()
 
   const cuanto = leerImporte(importe)
   const { enviar, enviando, congelado, error } = useEnvioDeDinero({
@@ -105,13 +110,22 @@ export function AbonoDialog(props: Props) {
           ? t('detail.money.payment.amountMissing')
           : undefined)
 
+  const sinForma = revisado && !forma
+  // Si ya escogió otra, de ésa no se ha quejado nadie.
+  const errorDeLaCaja =
+    tipo === 'caja' && (!caja || caja.register === mandado?.caja)
+      ? error!.texto
+      : revisado && !caja
+        ? t('detail.money.register.missing')
+        : undefined
+
   const anotar = () => {
     if (!congelado) {
       setRevisado(true)
       if (!cuanto || (errorDelImporte && !delServidor)) return enfocar(IMPORTE)
       if (!forma) return enfocar(`${FORMA}-CASH`)
       if (deLaCaja && caja === undefined) return enfocar(ID_DE_LA_CAJA)
-      setMandado({ importe, vistos: money.movements.map(m => m.id) })
+      setMandado({ importe, caja: caja?.register, vistos: money.movements.map(m => m.id) })
     }
     // En duda, `enviar` repite lo que ya se mandó y no mira esto.
     void enviar(moneyKey =>
@@ -126,12 +140,18 @@ export function AbonoDialog(props: Props) {
     )
   }
   const cerrar = () => {
-    if (error?.desde) onEnDuda({ desde: error.desde, vistos: mandado?.vistos ?? [] })
+    // En duda no se puede cambiar nada: lo escrito es lo que se mandó.
+    if (error?.desde) onEnDuda({ desde: error.desde, que: error.que, importe: cuanto!, forma: forma!, vistos: mandado?.vistos ?? [] })
     onCerrar()
   }
 
   const quedanEnLaNota = TOPE_DE_LA_NOTA - (nota?.length ?? 0)
   const nuevos = enDuda ? money.movements.filter(m => m.kind === 'PAYMENT' && !m.correction && !enDuda.vistos.includes(m.id)) : []
+  const esElMio = (m: MovimientoVista) => m.amount === enDuda?.importe && m.method === enDuda.forma
+  const yaLoDice = !vieja && !!enDuda
+  useEffect(() => {
+    if (yaLoDice) yaSeSupo(enDuda?.que)
+  }, [yaLoDice, enDuda])
   // «5:12 p.m.» ya trae su punto.
   const sinDosPuntos = (texto: string) => texto.replace(/\.\.$/, '.')
   const mal = (texto: string, boton?: ReactNode) => (
@@ -152,7 +172,7 @@ export function AbonoDialog(props: Props) {
   ) : (
     <>
       {lectura}
-      {!vieja && enDuda && (
+      {yaLoDice && (
         <div role="status" className="rounded-lg border border-border bg-muted px-4 py-3 text-sm">
           {nuevos.length === 0 && <p>{t('detail.money.payment.notFound', { time: formatTime(enDuda.desde) })}</p>}
           {nuevos.map(({ id, amount, at, by }) => (
@@ -166,6 +186,9 @@ export function AbonoDialog(props: Props) {
               )}
             </p>
           ))}
+          {nuevos.length > 0 && !nuevos.some(esElMio) && (
+            <p>{t('detail.money.payment.yoursNotFound', { amount: Currency(enDuda.importe), time: formatTime(enDuda.desde) })}</p>
+          )}
         </div>
       )}
       {enTerminal
@@ -240,6 +263,8 @@ export function AbonoDialog(props: Props) {
             <Label id={FORMA}>{t('detail.money.payment.method')}</Label>
             <RadioGroup
               aria-labelledby={FORMA}
+              aria-invalid={sinForma || undefined}
+              aria-describedby={sinForma ? `${FORMA}-error` : undefined}
               className="grid-cols-2"
               value={forma ?? ''}
               onValueChange={cual => setForma(cual as AbonoInput['method'])}
@@ -251,8 +276,8 @@ export function AbonoDialog(props: Props) {
                 </Opcion>
               ))}
             </RadioGroup>
-            {revisado && !forma && (
-              <p role="alert" className="text-sm text-destructive">
+            {sinForma && (
+              <p id={`${FORMA}-error`} role="alert" className="text-sm text-destructive">
                 {t('detail.money.payment.methodMissing')}
               </p>
             )}
@@ -260,12 +285,7 @@ export function AbonoDialog(props: Props) {
 
           {/* Montada desde que se abre: al escoger «Efectivo» ya se sabe qué cajas hay. */}
           <div hidden={!deLaCaja}>
-            <SelectorDeCaja
-              venueId={venueId}
-              valor={caja}
-              onCambio={setCaja}
-              error={tipo === 'caja' ? error!.texto : revisado && !caja ? t('detail.money.register.missing') : undefined}
-            />
+            <SelectorDeCaja venueId={venueId} valor={caja} onCambio={setCaja} error={errorDeLaCaja} />
           </div>
 
           {conTarjeta && (
@@ -286,6 +306,7 @@ export function AbonoDialog(props: Props) {
                   variant="outline"
                   size="sm"
                   className="mt-2"
+                  disabled={vieja}
                   onClick={onTerminal}
                   data-tour="work-order-payment-terminal"
                 >

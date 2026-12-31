@@ -458,6 +458,7 @@
         "found": "Se anotó un abono de {{amount}} a las {{time}} · {{by}}.",
         "foundNobody": "Se anotó un abono de {{amount}} a las {{time}}.",
         "notFound": "El abono que intentaste a las {{time}} no aparece.",
+        "yoursNotFound": "El tuyo de {{amount}} a las {{time}} no aparece.",
         "atTerminal": "Está esperando en la terminal. Toca «Quitar» para anotar un abono.",
         "noteLeft_one": "Te queda {{count}} carácter",
         "noteLeft_other": "Te quedan {{count}} caracteres"

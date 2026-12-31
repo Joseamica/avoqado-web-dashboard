@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { releerVentasYPagos } from '@/hooks/use-socket-events'
 import { toast } from '@/hooks/use-toast'
 import { releerFicha, useWorkOrderAction, workOrderKeys } from '@/hooks/use-work-orders'
+import { queSeMando, yaSeSupo } from '@/lib/avisosDeGuardado'
 import { marcarViejas } from '@/lib/lecturaVieja'
 import { RATO_DEL_DOBLE_CLIC_MS, useCandado, useLlaveDeLaVentana } from '@/lib/llaveDeEnvio'
 import { motivoDelError } from '@/lib/motivoDelError'
@@ -32,6 +33,8 @@ export interface ErrorDeEnvio {
   sugerido?: number
   /** Sólo con `duda`: cuándo se tocó por PRIMERA vez, según el reloj de este aparato. Se borra al cerrar la ventana. */
   desde?: Date
+  /** Sólo con `duda`: cuál fue, para quitar su aviso general (`yaSeSupo`) cuando la ventana diga en qué quedó después de cerrarla. */
+  que?: string
 }
 const TIPOS: Partial<Record<string, ErrorDeEnvio['tipo']>> = {
   IDEMPOTENCY_KEY_REUSED: 'otraOperacion',
@@ -105,6 +108,7 @@ export function useEnvioDeDinero({
     } catch (e) {
       const { status, data } =
         (e as { response?: { status?: number; data?: { code?: string; details?: { suggested?: number } } } }).response ?? {}
+      const que = queSeMando(e)
       const otraPersona = cambioLaCuenta(e)
       // Con una duda abierta sólo la cierra una respuesta del encargo (400 o 409), que ya buscó la llave o la versión. «No llegó» o «no tienes permiso»
       // hablan de este intento, y el primero pudo entrar.
@@ -112,9 +116,13 @@ export function useEnvioDeDinero({
       // Entonces cualquiera de esas respuestas puede ser por lo que ya entró: «cambió», o «ya está en la terminal».
       if (porVersion && !otraPersona && (duda || yaEnDuda)) {
         const hoy = await releerFicha(qc, venueId, id)
-        if (hoy && fueLaNuestra(hoy, porVersion)) return hoy
+        if (hoy && fueLaNuestra(hoy, porVersion)) {
+          yaSeSupo(que)
+          return hoy
+        }
         duda ||= !hoy
       }
+      if (yaEnDuda && !duda) yaSeSupo(que)
       const tipo = duda ? 'duda' : (TIPOS[data?.code ?? ''] ?? 'otro')
       if (duda || tipo === 'otraOperacion') releerElDinero(qc, venueId) // pudo moverse, o sí se movió
       const texto = duda ? t(porVersion ? 'detail.money.unknown.done' : 'detail.money.unknown.recorded') : motivoDelError(e)
@@ -133,6 +141,7 @@ export function useEnvioDeDinero({
           texto,
           sugerido: tipo === 'importe' ? data?.details?.suggested : undefined,
           desde: duda ? desde : undefined,
+          que: duda ? que : undefined,
         },
         congelado: duda || otraPersona,
         enDuda: duda ? envio : undefined,

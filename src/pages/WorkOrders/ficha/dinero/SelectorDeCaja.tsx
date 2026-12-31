@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BotonReintentar } from '@/components/AvisoDeCarga'
 import { Button } from '@/components/ui/button'
@@ -22,29 +22,34 @@ interface Props {
 
 /** Para llevar a la persona ahí. */
 export const ID_DE_LA_CAJA = 'work-order-register'
+const ID_DEL_ERROR = `${ID_DE_LA_CAJA}-error`
 
-/** A qué caja entra el efectivo: con una abierta viene puesta y sólo se dice cuál; entre varias, se escoge. */
+/**
+ * A qué caja entra el efectivo: con una abierta viene puesta y sólo se dice cuál; entre varias, se escoge. Si la que estaba puesta se cerró, los
+ * billetes pueden estar en ese cajón: la siguiente la escoge la persona, aunque quede una.
+ */
 export function SelectorDeCaja({ venueId, valor, onCambio, error }: Props) {
   const { t } = useTranslation('workOrders')
   const { formatDateTime } = useVenueDateTime()
   const cajas = useCashRegisters(venueId, true)
   const lista = cajas.data
   const nuncaUsa = lista && !lista.usesCash && lista.open.length === 0
-  // Una que ya no viene en la lista se cerró: se suelta. Sin lista todavía no se sabe, y la que había se queda.
-  const puesta = !lista
-    ? valor
-    : nuncaUsa
-      ? null
-      : lista.open.length === 1
-        ? lista.open[0]
-        : lista.open.find(c => c.register === valor?.register)
+  // Sin lista todavía no se sabe, y la que había se queda.
+  const laMisma = lista?.open.find(c => c.register === valor?.register)
+  const seCerro = !!lista && !!valor && !laMisma
+  const [seEscoge, setSeEscoge] = useState(false)
+  const unica = lista?.open.length === 1 && !seCerro && !seEscoge ? lista.open[0] : undefined
+  const puesta = !lista ? valor : nuncaUsa ? null : (unica ?? laMisma)
   useEffect(() => {
+    if (seCerro) setSeEscoge(true)
     if (puesta !== valor) onCambio(puesta)
-  }, [puesta, valor, onCambio])
+  }, [seCerro, puesta, valor, onCambio])
 
   if (nuncaUsa) return null
-  const aviso = error && lista && lista.open.length > 0 && (
-    <p role="alert" className="text-destructive">
+  const fallo = falloDeCarga(cajas)
+  const mal = !fallo && !!error && !!lista && lista.open.length > 0
+  const aviso = mal && (
+    <p id={ID_DEL_ERROR} role="alert" className="text-destructive">
       {error}
     </p>
   )
@@ -54,11 +59,12 @@ export function SelectorDeCaja({ venueId, valor, onCambio, error }: Props) {
       tabIndex={-1}
       role="group"
       aria-label={t('detail.money.register.question')}
+      aria-describedby={mal || fallo || lista?.open.length === 0 ? ID_DEL_ERROR : undefined}
       className="flex flex-col gap-2 text-sm outline-none"
     >
-      {falloDeCarga(cajas) ? (
+      {fallo ? (
         <>
-          <p role="alert" className="text-destructive">
+          <p id={ID_DEL_ERROR} role="alert" className="text-destructive">
             {t('detail.money.register.failed')}
           </p>
           <BotonReintentar query={cajas} className="self-start" />
@@ -67,7 +73,9 @@ export function SelectorDeCaja({ venueId, valor, onCambio, error }: Props) {
         <p className="text-muted-foreground">{t('detail.money.register.loading')}</p>
       ) : lista.open.length === 0 ? (
         <>
-          <p className="text-destructive">{t('detail.money.register.none')}</p>
+          <p id={ID_DEL_ERROR} className="text-destructive">
+            {t('detail.money.register.none')}
+          </p>
           <Button
             type="button"
             variant="outline"
@@ -80,10 +88,10 @@ export function SelectorDeCaja({ venueId, valor, onCambio, error }: Props) {
             {t('detail.money.register.checkAgain')}
           </Button>
         </>
-      ) : lista.open.length === 1 ? (
+      ) : unica ? (
         <>
           {aviso}
-          <p>{t('detail.money.register.single', { name: lista.open[0].name })}</p>
+          <p>{t('detail.money.register.single', { name: unica.name })}</p>
         </>
       ) : (
         <>
@@ -92,6 +100,8 @@ export function SelectorDeCaja({ venueId, valor, onCambio, error }: Props) {
             value={valor?.register ?? ''}
             onValueChange={register => onCambio(lista.open.find(c => c.register === register))}
             aria-label={t('detail.money.register.question')}
+            aria-invalid={mal || undefined}
+            aria-describedby={mal ? ID_DEL_ERROR : undefined}
             data-tour="work-order-register"
           >
             {lista.open.map(({ register, name, openedAt, openedBy }) => (

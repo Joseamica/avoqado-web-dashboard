@@ -27,7 +27,9 @@ export function RecibidoAntesDialog({ venueId, ficha, vieja, lectura, onCerrar }
   const { t: tComun } = useTranslation()
   const { folio } = ficha
   const hoy = ficha.receivedBefore ?? 0
-  const [importe, setImporte] = useState(hoy ? String(hoy) : '')
+  // Mientras no lo toque, sigue la cifra recién leída: con la de antes, «Guardar» se prendería sin haber cambiado nada.
+  const [escrito, setEscrito] = useState<string>()
+  const importe = escrito ?? (hoy ? String(hoy) : '')
   const [revisado, setRevisado] = useState(false)
   const [mandado, setMandado] = useState<string>()
   const cuanto = leerImporte(importe)
@@ -107,7 +109,7 @@ export function RecibidoAntesDialog({ venueId, ficha, vieja, lectura, onCerrar }
           campo={IMPORTE}
           etiqueta={t('detail.money.before.amount')}
           valor={importe}
-          onCambio={setImporte}
+          onCambio={setEscrito}
           error={errorDelImporte}
           toque={
             delServidor?.sugerido

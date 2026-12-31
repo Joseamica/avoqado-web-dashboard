@@ -6,7 +6,7 @@ import { AxiosError, AxiosHeaders, type InternalAxiosRequestConfig } from 'axios
 import i18next from 'i18next'
 import { initReactI18next } from 'react-i18next'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import common from '@/locales/es/common.json'
 import payment from '@/locales/es/payment.json'
 import workOrders from '@/locales/es/workOrders.json'
@@ -18,13 +18,18 @@ vi.mock('axios', async original => {
   const real = await original<typeof import('axios')>()
   return { ...real, default: Object.assign(real.default, { getAdapter: () => (c: InternalAxiosRequestConfig) => red.atiende(c) }) }
 })
-const toast = vi.hoisted(() => vi.fn((_: { title: string; description?: string }) => ({ dismiss: () => undefined })))
+type Aviso = { title: string; description?: string; variant?: string; onOpenChange?: (abierto: boolean) => void }
+const { toast, aLaVista } = vi.hoisted(() => {
+  const aLaVista = new Set<Aviso>()
+  return { aLaVista, toast: vi.fn((a: Aviso) => (aLaVista.add(a), { dismiss: () => void aLaVista.delete(a) })) }
+})
 vi.mock('@/hooks/use-toast', () => ({ toast, useToast: () => ({ toast }) }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true, isLoading: false }) }))
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ activeVenue: { timezone: 'America/Mexico_City' } }) }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', fullBasePath: '/venues/demo' }) }))
 vi.mock('../../cotizador/CotizadorModal', () => ({ CotizadorModal: () => null }))
 
+import { avisarDeGuardados } from '@/lib/avisosDeGuardado'
 import { fichaConDinero } from '../../__fixtures__/fichaConDinero'
 import WorkOrderDetailPage from '../../WorkOrderDetailPage'
 
@@ -399,6 +404,24 @@ describe('Anotar abono · la caja', () => {
     await mandar()
     expect(escrituras[0].cuerpo.cashRegister).toBe('caja-2')
   })
+  it('🔴 la forma de pago y la caja que faltan también las dice el lector de pantalla, y dejan de estar mal al escogerlas', async () => {
+    cajas = { open: [CAJA, BARRA], usesCash: true }
+    await abrir()
+    const formas = () => ventana().getByRole('radiogroup', { name: '¿Cómo te pagó?' })
+    const laCaja = () => ventana().getByRole('radiogroup', { name: '¿A qué caja entra el efectivo?' })
+    escribir('300')
+    expect(formas()).toBeValid()
+    await mandar()
+    expect(formas()).toBeInvalid()
+    expect(formas()).toHaveAccessibleDescription('Escoge cómo te pagó.')
+    forma('Efectivo')
+    expect(formas()).toBeValid()
+    expect(formas()).not.toHaveAttribute('aria-describedby')
+    expect(laCaja()).toBeInvalid()
+    expect(laCaja()).toHaveAccessibleDescription('Escoge a qué caja entra.')
+    fireEvent.click(ventana().getByRole('radio', { name: /Barra/ }))
+    expect(laCaja()).toBeValid()
+  })
   it('ninguna abierta: dice qué hacer y en efectivo no se puede; por transferencia sí', async () => {
     cajas = { open: [], usesCash: true }
     await abrir()
@@ -442,6 +465,18 @@ describe('Anotar abono · con tarjeta', () => {
     await pasan(50)
     expect(screen.queryByRole('textbox', { name: '¿Cuánto recibiste?' })).toBeNull()
     expect(escrituras).toEqual([])
+  })
+  it('🔴 con la ficha de antes no se puede tocar: quizá ya está cobrado o esperando en otra terminal', async () => {
+    await entrar(listoYDebe)
+    hayLecturas = false
+    tocarAbono()
+    forma('Tarjeta de Crédito')
+    await pasan(10_000)
+    expect(boton('Cobrar con la terminal')).toBeDisabled()
+    hayLecturas = true
+    fireEvent.click(boton('Reintentar'))
+    await pasan(50)
+    expect(boton('Cobrar con la terminal')).toBeEnabled()
   })
   it('si el SERVIDOR no la ofrece, no se manda a un botón que no está', async () => {
     await abrir({ ...listoYDebe, actions: ['COLLECT'] })
@@ -566,7 +601,7 @@ describe('Anotar abono · cuando dice que no', () => {
     expect(ficha.money!.remaining).toBe(0)
   })
 
-  it('la caja se cerró: junto a la caja, se releen y queda a la vista la que sí está abierta', async () => {
+  it('🔴 la caja se cerró: junto a la caja, se releen y la que queda abierta la tiene que escoger la persona', async () => {
     cajas = { open: [CAJA, BARRA], usesCash: true }
     await abrir()
     escribir('300')
@@ -576,11 +611,26 @@ describe('Anotar abono · cuando dice que no', () => {
     await mandar()
     const caja = within(document.getElementById('work-order-register')!)
     expect(caja.getByRole('alert')).toHaveTextContent('Esa caja ya se cerró. Escoge otra.')
-    expect(caja.getByText('El efectivo entra a «Caja principal».')).toBeInTheDocument()
+    expect(caja.getByRole('radio', { name: /Caja principal/ })).not.toBeChecked()
     expect(importe()).toHaveValue('300')
+    await mandar()
+    expect(escrituras).toHaveLength(1)
+    fireEvent.click(caja.getByRole('radio', { name: /Caja principal/ }))
+    expect(caja.queryByRole('alert')).toBeNull() // de ésta no se ha quejado nadie
     await mandar()
     expect(escrituras.map(e => e.cuerpo.cashRegister)).toEqual(['caja-2', 'PRINCIPAL'])
     cerrada()
+  })
+
+  it('🔴 dice que esa caja no, aunque al releer todavía venga abierta: el motivo no se calla', async () => {
+    await abrir()
+    guion = [{ status: 400, code: 'WORK_ORDER_REGISTER', message: 'Esa caja ya se cerró. Escoge otra.' }]
+    escribir('300')
+    forma('Efectivo')
+    await mandar()
+    expect(ventana().getByRole('group', { name: '¿A qué caja entra el efectivo?' })).toHaveAccessibleDescription(
+      'Esa caja ya se cerró. Escoge otra.',
+    )
   })
 
   it('espera en la terminal: arriba, con «Quitar»; no se puede anotar hasta quitarlo', async () => {
@@ -779,6 +829,18 @@ describe('Anotar abono · se cerró en duda y se vuelve a abrir', () => {
     expect(ventana().getByText('Se anotó un abono de $50.00 a las 5:12 p.m.')).toBeInTheDocument()
   })
 
+  it.each<[string, number, Partial<MovimientoVista>]>([
+    ['por otro importe', 500, { method: 'CASH' }],
+    ['del mismo importe, por transferencia', 300, { method: 'BANK_TRANSFER' }],
+  ])('🔴 el mío no entró y otra persona anotó uno %s: lo enseña, y dice que el mío no aparece', async (_, cuanto, mas) => {
+    await abrir()
+    await dejarEnDuda('no-llega')
+    recibir(cuanto, { by: 'Luis', ...mas })
+    await reabrir()
+    expect(ventana().getByText(`Se anotó un abono de $${cuanto}.00 a las 5:12 p.m. · Luis.`)).toBeInTheDocument()
+    expect(ventana().getByText('El tuyo de $300.00 a las 5:12 p.m. no aparece.')).toBeInTheDocument()
+  })
+
   it('el recuerdo sigue al cerrar y se borra cuando queda uno', async () => {
     await abrir()
     await dejarEnDuda('no-llega')
@@ -856,6 +918,23 @@ describe('Recibido antes de usar Avoqado', () => {
     await pasan(2_100)
     cerrada()
     expect(escrituras).toHaveLength(1)
+  })
+
+  it('🔴 mientras no toque el campo, sigue lo recién leído; lo que ella escribió ya no se mueve', async () => {
+    await entrar(porAprobar)
+    ficha = { ...ficha, version: 8, receivedBefore: 250 } // alguien más, mientras la ficha estaba abierta
+    fireEvent.click(screen.getByRole('button', { name: 'Corregir lo recibido antes de usar Avoqado' }))
+    expect(campo()).toHaveValue('200')
+    await pasan(50)
+    expect(campo()).toHaveValue('250')
+    expect(boton('Guardar')).toBeDisabled() // no quiso cambiar nada
+    fireEvent.click(boton('Cancelar'))
+    ficha = { ...ficha, version: 9, receivedBefore: 400 }
+    fireEvent.click(screen.getByRole('button', { name: 'Corregir lo recibido antes de usar Avoqado' }))
+    poner('')
+    await pasan(50)
+    expect(campo()).toHaveValue('')
+    expect(ventana().getByText('Ahora dice $400.00.')).toBeInTheDocument()
   })
 
   it('$0 lo quita, y lo dice antes', async () => {
@@ -956,5 +1035,120 @@ describe('Recibido antes de usar Avoqado', () => {
     poner('300')
     expect(arriba()).toEqual(['Este encargo cambió y esto ya no se puede hacer. Cierra y revisa cómo quedó.'])
     expect(boton('Guardar')).toBeDisabled()
+  })
+})
+
+// Con los avisos generales del panel puestos, como en la página: en un teléfono tapan lo que dice la ventana. Va al final porque ya no se quitan.
+describe('el aviso general y la ventana no dicen dos cosas', () => {
+  beforeAll(() => avisarDeGuardados())
+  beforeEach(() => aLaVista.clear())
+  afterEach(() => [...aLaVista].forEach(a => a.onOpenChange?.(false))) // si no, el siguiente diría «2 cambios»
+  const rojos = () => [...aLaVista].filter(a => a.variant === 'destructive').map(a => a.title)
+  const NO_SABEMOS = expect.stringMatching(/^No sabemos si tu cambio se guardó/)
+  const cerrar = async () => {
+    fireEvent.click(boton('Cerrar'))
+    await pasan(50)
+  }
+  const abrirAbono = async () => {
+    tocarAbono()
+    await pasan(50)
+  }
+  const tocarAntes = () => fireEvent.click(screen.getByRole('button', { name: 'Corregir lo recibido antes de usar Avoqado' }))
+  /** Lo recibido antes, con la respuesta perdida también en la repetición que hace el panel. */
+  const corregirEnDuda = async (...pasos: Paso[]) => {
+    tocarAntes()
+    await pasan(50)
+    averigua = false
+    guion = pasos
+    fireEvent.change(ventana().getByRole('textbox', { name: '¿Cuánto habías recibido?' }), { target: { value: '300' } })
+    await mandar('Guardar', YA_AVERIGUO)
+  }
+
+  it.each([
+    ['pierde', /^Se anotó un abono de \$300\.00/],
+    ['no-llega', /no aparece\.$/],
+  ] as const)('🔴 (%s) cerrada sigue en rojo; al volver a abrir, cuando la ventana ya lo dice, se quita', async (paso, dice) => {
+    await abrir()
+    await dejarEnDuda(paso)
+    expect(rojos()).toEqual([NO_SABEMOS])
+    await cerrar()
+    expect(rojos()).toEqual([NO_SABEMOS])
+    hayLecturas = false
+    await abrirAbono()
+    await pasan(10_000)
+    expect(ventana().queryByText(dice)).toBeNull()
+    expect(rojos()).toEqual([NO_SABEMOS]) // todavía nadie se lo ha dicho
+    hayLecturas = true
+    fireEvent.click(boton('Reintentar'))
+    await pasan(50)
+    expect(ventana().getByText(dice)).toBeInTheDocument()
+    expect(rojos()).toEqual([])
+  })
+
+  it('🔴 el segundo intento dice que cambió: eso ya contesta la duda', async () => {
+    await abrir()
+    await dejarEnDuda('no-llega')
+    recibir(200)
+    await mandar('Intentar otra vez')
+    expect(arriba()).toEqual([expect.stringMatching(/^Este encargo cambió/)])
+    expect(rojos()).toEqual([])
+  })
+
+  it('el segundo intento contesta 403: del primero sigue sin saberse, y el aviso se queda', async () => {
+    await abrir()
+    await dejarEnDuda('no-llega')
+    guion = [{ status: 403, code: 'FORBIDDEN', message: 'No tienes permiso para anotar abonos.' }]
+    await mandar('Intentar otra vez')
+    expect(arriba()).toEqual([DUDA])
+    expect(rojos()).toEqual([NO_SABEMOS])
+  })
+
+  it('🔴 otro guardado en duda del mismo encargo se queda', async () => {
+    const money = { ...listoYDebe.money, receivedBefore: 200, remaining: 500 }
+    await entrar({ ...listoYDebe, receivedBefore: 200, money, actions: [...listoYDebe.actions!, 'RECEIVED_BEFORE'] })
+    await corregirEnDuda('no-llega', 'no-llega')
+    await cerrar()
+    await abrirAbono()
+    await dejarEnDuda('no-llega')
+    expect(rojos()).toEqual([expect.stringMatching(/^No sabemos si 2 cambios se guardaron/)])
+    await cerrar()
+    await abrirAbono()
+    expect(ventana().getByText(/no aparece\.$/)).toBeInTheDocument()
+    expect(rojos()).toEqual([NO_SABEMOS])
+  })
+
+  it('🔴 por versión: la ventana reconoce lo suyo al releer, se cierra y no queda nada en rojo', async () => {
+    await entrar(porAprobar)
+    await corregirEnDuda('pierde', 'no-llega')
+    cerrada()
+    expect(ficha.receivedBefore).toBe(300)
+    expect(rojos()).toEqual([])
+  })
+
+  it('🔴 por versión, y lo reconoce hasta el segundo intento: tampoco', async () => {
+    await entrar(porAprobar)
+    tocarAntes()
+    await pasan(50)
+    averigua = false
+    guion = ['pierde', 'no-llega']
+    fireEvent.change(ventana().getByRole('textbox', { name: '¿Cuánto habías recibido?' }), { target: { value: '300' } })
+    fireEvent.click(boton('Guardar'))
+    hayLecturas = false
+    await pasan(15_000)
+    expect(rojos()).toEqual([NO_SABEMOS])
+    hayLecturas = true
+    await mandar('Intentar otra vez')
+    cerrada()
+    expect(rojos()).toEqual([])
+  })
+
+  it('🔴 por versión, y otra persona lo cambió: la ventana dice que cambió', async () => {
+    await entrar(porAprobar)
+    await corregirEnDuda('no-llega', 'no-llega')
+    expect(rojos()).toEqual([NO_SABEMOS])
+    ficha = { ...ficha, version: 8, receivedBefore: 250 }
+    await mandar('Intentar otra vez')
+    expect(arriba()).toEqual(['Este encargo cambió mientras lo tenías abierto.'])
+    expect(rojos()).toEqual([])
   })
 })
