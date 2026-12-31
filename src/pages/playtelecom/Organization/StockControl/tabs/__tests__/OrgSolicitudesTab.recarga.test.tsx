@@ -66,8 +66,7 @@ describe('OrgSolicitudesTab al recargar (sin sucursal abierta)', () => {
     vi.mocked(api.get).mockRejectedValue({ response: { status: 403 } })
     pintar()
     // Las altas reintentan una vez (~1 s): sin esperarlas, la prueba acababa antes de su respuesta.
-    await screen.findByText('No hay SIMs pendientes de aprobación')
-    await screen.findByText('No hay solicitudes pendientes', {}, { timeout: 4000 })
+    await waitFor(() => expect(screen.getAllByRole('alert')).toHaveLength(2), { timeout: 4000 })
     expect(screen.queryByRole('button', { name: /Aprobar|Rechazar/ })).toBeNull()
     expect(screen.queryByRole('checkbox')).toBeNull()
   })
