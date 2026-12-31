@@ -129,11 +129,12 @@ export default function NotificationPreferences5() {
   }
 
   // Lo que se le ofrece a este puesto: de aquí salen la lista, la búsqueda y los interruptores generales.
+  // Esconder es comodidad, no permiso: sin puesto conocido se ofrece, para que «apagar Correo» no se lo salte.
   const categories = useMemo(
     () =>
       notificationCategories.map(category => ({
         ...category,
-        types: category.types.filter(td => !td.roles || (role !== null && td.roles.includes(role))),
+        types: category.types.filter(td => !td.roles || role === null || td.roles.includes(role)),
       })),
     [role],
   )

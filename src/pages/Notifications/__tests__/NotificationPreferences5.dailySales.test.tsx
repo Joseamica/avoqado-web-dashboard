@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const svc = vi.hoisted(() => ({ getPreferences: vi.fn(), updatePreferences: vi.fn(), updateManyPreferences: vi.fn() }))
-const acceso = vi.hoisted(() => ({ role: 'OWNER' }))
+const acceso = vi.hoisted(() => ({ role: 'OWNER' as string | null }))
 vi.mock('@/services/notification.service', async importOriginal => {
   const actual = await importOriginal<typeof import('@/services/notification.service')>()
   return {
@@ -14,7 +14,7 @@ vi.mock('@/services/notification.service', async importOriginal => {
   }
 })
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (k: string, o?: { defaultValue?: string }) => o?.defaultValue ?? k, i18n: { language: 'es' } }),
+  useTranslation: () => ({ t: (k: string, o?: { defaultValue?: string }) => o?.defaultValue || k, i18n: { language: 'es' } }),
 }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ role: acceso.role }) }))
@@ -32,6 +32,7 @@ const pintar = () =>
       <NotificationPreferences5 />
     </QueryClientProvider>,
   )
+const buscar = (texto: string) => fireEvent.change(screen.getByRole('searchbox'), { target: { value: texto } })
 const abrir = async () => fireEvent.click(await screen.findByRole('button', { name: /categories\.reports/ }))
 const fila = () => screen.getByText(`types.${TIPO}`).closest('div[class*="px-4"]') as HTMLElement
 /** El interruptor general de «Correo»: el segundo de los dos de arriba (el primero del documento es el de anuncios). */
@@ -97,8 +98,25 @@ describe('preferencias — resumen diario de ventas (llega en la mañana, sólo 
     expect(screen.getByText('types.EXPORT_READY')).toBeInTheDocument()
     expect((await cambiarGeneral('disable', 1)) ?? null).toBeNull()
 
-    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'reports' } })
+    buscar('reports')
+    expect(screen.getByText('types.EXPORT_READY')).toBeInTheDocument()
     expect(screen.queryByText(`types.${TIPO}`)).toBeNull()
+  })
+
+  it('el dueño sí lo encuentra al buscar', async () => {
+    pintar()
+    await screen.findByRole('searchbox')
+    buscar('reports')
+
+    expect(screen.getByText(`types.${TIPO}`)).toBeInTheDocument()
+  })
+
+  it('sin saber el puesto (cargando o falló el acceso), apagar «Correo» para todo también lo apaga', async () => {
+    acceso.role = null
+    pintar()
+    await abrir()
+
+    expect(await cambiarGeneral('disable', 1)).toEqual({ type: TIPO, channels: [] })
   })
 
   it('sin fila (SERVIDOR anterior) sale apagado', async () => {
