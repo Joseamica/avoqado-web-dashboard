@@ -603,9 +603,7 @@ export function useCreateOrgCommissionConfig() {
 		mutationFn: ({ clave, ...data }: CreateCommissionConfigInput & { clave?: string }) =>
 			commissionService.createOrgConfig(venueId!, data, clave),
 		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: commissionKeys.orgConfigs(venueId) })
-			queryClient.invalidateQueries({ queryKey: commissionKeys.effectiveConfigs(venueId) })
-			queryClient.invalidateQueries({ queryKey: commissionKeys.configs(venueId) })
+			queryClient.invalidateQueries({ queryKey: commissionKeys.all }) // es de TODA la organización: también lo que guardaron sus otras sucursales
 		},
 	})
 }
@@ -621,9 +619,7 @@ export function useUpdateOrgCommissionConfig() {
 		mutationFn: ({ configId, data }: { configId: string; data: UpdateCommissionConfigInput }) =>
 			commissionService.updateOrgConfig(venueId!, configId, data),
 		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: commissionKeys.orgConfigs(venueId) })
-			queryClient.invalidateQueries({ queryKey: commissionKeys.effectiveConfigs(venueId) })
-			queryClient.invalidateQueries({ queryKey: commissionKeys.configs(venueId) })
+			queryClient.invalidateQueries({ queryKey: commissionKeys.all }) // es de TODA la organización: también lo que guardaron sus otras sucursales
 		},
 	})
 }
@@ -638,9 +634,7 @@ export function useDeleteOrgCommissionConfig() {
 	return useMutation({
 		mutationFn: (configId: string) => commissionService.deleteOrgConfig(venueId!, configId),
 		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: commissionKeys.orgConfigs(venueId) })
-			queryClient.invalidateQueries({ queryKey: commissionKeys.effectiveConfigs(venueId) })
-			queryClient.invalidateQueries({ queryKey: commissionKeys.configs(venueId) })
+			queryClient.invalidateQueries({ queryKey: commissionKeys.all }) // es de TODA la organización: también lo que guardaron sus otras sucursales
 		},
 	})
 }
@@ -689,8 +683,7 @@ export function useUpsertOrgPayoutConfig() {
 	return useMutation({
 		mutationFn: (data: OrgPayoutConfigInput) => commissionService.upsertOrgPayoutConfig(venueId!, data),
 		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: commissionKeys.orgPayoutConfig(venueId) })
-			queryClient.invalidateQueries({ queryKey: commissionKeys.effectivePayoutConfig(venueId) })
+			queryClient.invalidateQueries({ queryKey: commissionKeys.all }) // es de TODA la organización: también lo que guardaron sus otras sucursales
 		},
 	})
 }
@@ -705,8 +698,7 @@ export function useDeleteOrgPayoutConfig() {
 	return useMutation({
 		mutationFn: () => commissionService.deleteOrgPayoutConfig(venueId!),
 		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: commissionKeys.orgPayoutConfig(venueId) })
-			queryClient.invalidateQueries({ queryKey: commissionKeys.effectivePayoutConfig(venueId) })
+			queryClient.invalidateQueries({ queryKey: commissionKeys.all }) // es de TODA la organización: también lo que guardaron sus otras sucursales
 		},
 	})
 }

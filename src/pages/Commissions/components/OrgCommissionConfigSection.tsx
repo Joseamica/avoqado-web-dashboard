@@ -85,7 +85,7 @@ export default function OrgCommissionConfigSection() {
 	return (
 		<>
 			<div className="rounded-2xl border border-purple-500/30 bg-purple-500/5 p-6 space-y-4">
-				<div className="flex items-center justify-between">
+				<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
 					<div className="flex items-center gap-3">
 						<div className="p-2 rounded-xl bg-purple-500/10">
 							<Building2 className="h-5 w-5 text-purple-600 dark:text-purple-400" />

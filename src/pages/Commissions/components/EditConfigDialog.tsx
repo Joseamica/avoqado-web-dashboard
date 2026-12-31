@@ -504,8 +504,10 @@ export default function EditConfigDialog({ open, onOpenChange, config }: EditCon
                       description: t('wizard.advanced.mutualExclusive.tiersDisabled'),
                     })
                   }
-                  // Al apagarla regresan los niveles que ya tenía: aquí no hay otro botón para prenderlos y se guardaba sin ellos.
-                  updateData({ useGoalAsTier: checked, tiersEnabled: !checked && configToWizardData(config).tiersEnabled })
+                  // Al apagarla regresan los niveles que la regla conserva (aquí no hay otro botón para prenderlos y se guardaba sin
+                  // ellos), salvo que ya eligió tasas por rol.
+                  const conservaNiveles = config.calcType === 'TIERED' && !!config.tiers?.length
+                  updateData({ useGoalAsTier: checked, tiersEnabled: !checked && conservaNiveles && !data.roleRatesEnabled })
                 }}
               />
             </div>

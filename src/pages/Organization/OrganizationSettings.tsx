@@ -324,7 +324,8 @@ const OrganizationSettings: React.FC = () => {
 
         {/* ── Commissions Tab ────────────────────────────────────────── */}
         <TabsContent value="commissions" className="mt-6 space-y-6">
-          <ComisionesDeLaOrg orgId={orgId!} />
+          {/* Con `key`: al pasar directo a otra organización, el formulario empieza de cero y no guarda lo de la anterior. */}
+          <ComisionesDeLaOrg key={orgId} orgId={orgId!} />
         </TabsContent>
       </Tabs>
     </div>

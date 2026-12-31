@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 /**
@@ -13,9 +13,11 @@ vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
 vi.mock('@/services/organization.service', () => ({ getOrganization: vi.fn(async () => ({ id: 'org-1', name: 'Org Uno' })), updateOrganization: vi.fn() }))
 vi.mock('@/pages/Commissions/components/wizard', () => ({ CreateCommissionWizard: () => null }))
 
-const m = vi.hoisted(() => ({ acceso: vi.fn(), reglas: vi.fn(), pagos: vi.fn() }))
+const m = vi.hoisted(() => ({ acceso: vi.fn(), reglas: vi.fn(), pagos: vi.fn(), guardarPagos: vi.fn() }))
 vi.mock('@/services/access.service', () => ({ default: { getAccess: m.acceso } }))
-vi.mock('@/services/commission.service', () => ({ commissionService: { getOrgConfigs: m.reglas, getOrgPayoutConfig: m.pagos } }))
+vi.mock('@/services/commission.service', () => ({
+  commissionService: { getOrgConfigs: m.reglas, getOrgPayoutConfig: m.pagos, upsertOrgPayoutConfig: m.guardarPagos },
+}))
 
 import { AuthContext } from '@/context/AuthContext'
 import OrganizationSettings from '@/pages/Organization/OrganizationSettings'
@@ -32,6 +34,8 @@ const abrirComisiones = async (activeVenue: unknown, venues: unknown[] = [AJENA,
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <AuthContext.Provider value={auth as never}>
         <MemoryRouter initialEntries={['/organizations/org-1/settings']}>
+          <Link to="/organizations/org-1/settings">Ir a org-1</Link>
+          <Link to="/organizations/org-2/settings">Ir a org-2</Link>
           <Routes>
             <Route path="/organizations/:orgId/settings" element={<OrganizationSettings />} />
           </Routes>
@@ -73,6 +77,28 @@ describe('pestaña Comisiones de la organización', () => {
     await abrirComisiones(null)
     expect(await screen.findByText('loadFailure.empty')).toBeInTheDocument()
     expect(screen.queryByText('orgConfig.empty')).toBeNull()
+  })
+
+  it('🔴 al pasar directo a otra organización ya visitada, el formulario no guarda lo de la anterior (Codex r1-8)', async () => {
+    const pagos = {
+      'sede-norte': { aggregationPeriod: 'MONTHLY', requireApproval: true, paymentMethods: ['CASH', 'BANK_TRANSFER'] },
+      'sede-ajena': { aggregationPeriod: 'WEEKLY', requireApproval: false, paymentMethods: ['CASH', 'BANK_TRANSFER'] },
+    }
+    m.pagos.mockImplementation(async (sede: keyof typeof pagos) => pagos[sede])
+    m.guardarPagos.mockResolvedValue({})
+    await abrirComisiones(null)
+    await screen.findByText('orgPayout.title')
+    for (const org of ['org-2', 'org-1', 'org-2']) {
+      fireEvent.click(screen.getByText(`Ir a ${org}`))
+      await waitFor(() => expect(screen.getByText('orgPayout.title')).toBeInTheDocument())
+    }
+    fireEvent.click(screen.getByText('orgPayout.methods.CASH'))
+    fireEvent.click(screen.getByRole('button', { name: 'orgPayout.save' }))
+    await waitFor(() => expect(m.guardarPagos).toHaveBeenCalled())
+    expect(m.guardarPagos.mock.calls[0]).toEqual([
+      'sede-ajena',
+      { aggregationPeriod: 'WEEKLY', requireApproval: false, paymentMethods: ['BANK_TRANSFER'] },
+    ])
   })
 
   it('sin permiso, lo explica', async () => {
