@@ -28,6 +28,13 @@ interface Props {
   puedeCorregir: boolean
 }
 
+/** El que no cayó en ningún turno sale en el más cercano a su hora, que puede ser de otro día. */
+const fueraDeSuTurno = (e: TimeEntry, { startTime }: TimeEntryBreak) =>
+  startTime < e.clockInTime || (!!e.clockOutTime && startTime > e.clockOutTime)
+/** Ahí la hora sola engaña: su día va antes. */
+const suDia = (e: TimeEntry, b: TimeEntryBreak, formatDate: (iso: string) => string) =>
+  fueraDeSuTurno(e, b) && formatDate(b.startTime) !== formatDate(e.clockInTime) ? `${formatDate(b.startTime)}, ` : ''
+
 export function Descansos({ entry, venueId, venueTimezone, staffName, puedeCorregir }: Props) {
   const { t } = useTranslation('attendance')
   const { formatTime, formatDate } = useVenueDateTime()
@@ -38,18 +45,13 @@ export function Descansos({ entry, venueId, venueTimezone, staffName, puedeCorre
   // El que se quitó sigue guardado, en cero minutos: aquí ya sólo se lee su nota.
   const descansos = (entry.breaks ?? []).filter(b => !(b.corregidoAt && b.startTime === b.endTime))
   if (!descansos.length && !correcciones.length && !visto && !puedeCorregir) return null
-  // El que no cayó en ningún turno sale en el más cercano a su hora, que puede ser de otro día: ahí la hora sola engaña.
-  const suDia = ({ startTime }: TimeEntryBreak) => {
-    const fuera = startTime < entry.clockInTime || (!!entry.clockOutTime && startTime > entry.clockOutTime)
-    return fuera && formatDate(startTime) !== formatDate(entry.clockInTime) ? `${formatDate(startTime)}, ` : ''
-  }
 
   return (
     <div className="space-y-1 text-xs text-muted-foreground">
       {descansos.map(b => (
         <p key={b.id} className="flex flex-wrap items-center gap-x-2">
           <span>
-            {t('break.label')}: {suDia(b)}
+            {t('break.label')}: {suDia(entry, b, formatDate)}
             {formatTime(b.startTime)}
             {b.sinRegreso ? `, ${t('break.noReturn')}` : ` → ${b.endTime ? formatTime(b.endTime) : t('break.unfinished')}`}
           </span>
@@ -133,7 +135,7 @@ function CorregirDescanso({
     const caben = horas.filter(d => d <= salida)
     return (caben.length ? caben : horas).reduce((x, y) => (a && Math.abs(+y - +a) < Math.abs(+x - +a) ? y : x))
   }
-  const cerca = antesDe ?? entrada
+  const cerca = descanso && antesDe && !fueraDeSuTurno(entry, descanso) ? antesDe : entrada
   const lejos = (d: DateTime) => (d < entrada.minus({ minutes: 1 }) || d > salida ? 1e12 : 0) + Math.abs(+d - +cerca)
   const inicios =
     antesDe && inicio === hhmm(antesDe)
@@ -214,8 +216,9 @@ function CorregirDescanso({
   }
 
   const comoEstaba =
+    descanso &&
     antesDe &&
-    ` · ${hhmm(antesDe)}${descanso?.sinRegreso ? `, ${t('break.noReturn')}` : ` → ${antesA ? hhmm(antesA) : t('break.unfinished')}`}`
+    ` · ${suDia(entry, descanso, formatDate)}${hhmm(antesDe)}${descanso.sinRegreso ? `, ${t('break.noReturn')}` : ` → ${antesA ? hhmm(antesA) : t('break.unfinished')}`}`
   return (
     <Dialog open onOpenChange={v => !v && !guardar.isPending && alCerrar()}>
       <DialogContent>
