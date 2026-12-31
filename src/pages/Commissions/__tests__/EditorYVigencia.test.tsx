@@ -9,27 +9,28 @@ import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CommissionConfig } from '@/types/commission'
 import CommissionConfigList from '../components/CommissionConfigList'
+import { AvisoDeSolapes } from '../components/AvisoDeSolapes'
 import DesactivarEsquema from '../components/DesactivarEsquema'
 import EditConfigDialog from '../components/EditConfigDialog'
 import CommissionSetupPanel from '../components/setup-panel/CommissionSetupPanel'
 import * as fechas from '../fechasDeVigencia'
 import { solape } from '../quienPaga'
 
-const m = vi.hoisted(() => ({ editar: vi.fn(async (_input: unknown) => ({})) }))
+const m = vi.hoisted(() => ({ editar: vi.fn(async (_input: unknown) => ({})), toast: vi.fn() }))
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (k: string, o?: Record<string, unknown>) => (o && 'fecha' in o ? `${k}:${String(o.fecha)}` : k),
     i18n: { language: 'es' },
   }),
 }))
-vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: m.toast }) }))
 vi.mock('@/hooks/use-current-venue', () => ({
   useCurrentVenue: () => ({ venueId: 'v1', fullBasePath: '/venues/x', venue: { id: 'v1', timezone: 'America/Mexico_City' } }),
 }))
 vi.mock('@/hooks/use-role-config', () => ({
   useRoleConfig: () => ({
-    activeRoles: [{ role: 'WAITER', displayName: 'Mesero' }],
-    roles: [{ role: 'WAITER', displayName: 'Mesero' }],
+    activeRoles: [{ role: 'WAITER', displayName: 'Mesero' }, { role: 'HOST', displayName: 'Recepción' }],
+    roles: [{ role: 'WAITER', displayName: 'Mesero' }, { role: 'HOST', displayName: 'Recepción' }],
     getDisplayName: (r: string) => r,
   }),
 }))
@@ -126,24 +127,42 @@ describe('una comisión fuera de sus fechas no se presenta como la que paga', ()
     expect(solape(vigente, regla({ id: 'otra' }))).not.toBeNull()
   })
 
-  it('🔴 reactivar una vencida no promete que vuelve a calcular', async () => {
-    render(<DesactivarEsquema config={{ ...VENCIDA, active: false }} />, { wrapper: envolver })
+  it('🔴 un choque que todavía no empieza dice desde cuándo', () => {
+    const vigente = regla({ id: 'hoy' })
+    const { rerender } = render(<AvisoDeSolapes solapes={[solape(vigente, PROGRAMADA)!]} />, { wrapper: envolver })
+    expect(screen.getByText(/config\.overlap\.from:.+config\.overlap\.generalTie/)).toBeInTheDocument()
+    rerender(<AvisoDeSolapes solapes={[solape(vigente, regla({ id: 'otra' }))!]} />)
+    expect(screen.queryByText(/config\.overlap\.from/)).toBeNull()
+  })
+
+  it.each([
+    ['vencida', VENCIDA, 'config.reactivateExpired', 'config.reactivatedExpired'],
+    ['que empieza después', PROGRAMADA, /^config\.reactivateScheduled:.+/, /^config\.reactivatedScheduled:.+/],
+    ['vigente', regla(), 'config.reactivateDesc', 'config.reactivated'],
+  ])('🔴 reactivar una %s: ni la ventana ni el aviso prometen de más', async (_n, config, ventana, aviso) => {
+    render(<DesactivarEsquema config={{ ...config, active: false }} />, { wrapper: envolver })
     fireEvent.click(screen.getByRole('button', { name: 'config.reactivate' }))
     const dialogo = await screen.findByRole('alertdialog')
-    expect(within(dialogo).getByText('config.reactivateExpired')).toBeInTheDocument()
-    expect(within(dialogo).queryByText('config.reactivateDesc')).toBeNull()
+    expect(within(dialogo).getByText(ventana)).toBeInTheDocument()
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'config.reactivateConfirm' }))
+    await waitFor(() => expect(m.toast).toHaveBeenCalled())
+    expect(m.toast.mock.calls[0][0].title).toEqual(typeof aviso === 'string' ? aviso : expect.stringMatching(aviso))
   })
 })
 
-describe('prender y apagar «Tasas por rol» en una por niveles', () => {
+describe('prender y apagar «Tasas por rol»', () => {
   const interruptor = () =>
     within(screen.getByText('wizard.advanced.roleRates.title').closest('div.rounded-xl') as HTMLElement).getAllByRole('switch')[0]
   const guardar = () => fireEvent.click(screen.getByRole('button', { name: 'actions.save' }))
   const mandado = () => (m.editar.mock.calls[0]?.[0] as { data: Record<string, unknown> } | undefined)?.data
 
-  it('🔴 la deja como estaba: no manda ningún cambio', async () => {
+  it.each([
+    ['con sus niveles', regla({ calcType: 'TIERED', tiers: NIVELES })],
+    ['a la que le borraron los niveles', regla({ calcType: 'TIERED', tiers: [] })],
+    ['de porcentaje con tasas por rol', regla({ roleRates: { HOST: 0.02 } })],
+  ])('🔴 la deja como estaba, sin mandar ningún cambio: %s', async (_n, config) => {
     const cerrar = vi.fn()
-    render(<EditConfigDialog open onOpenChange={cerrar} config={regla({ calcType: 'TIERED', tiers: NIVELES })} />, { wrapper: envolver })
+    render(<EditConfigDialog open onOpenChange={cerrar} config={config} />, { wrapper: envolver })
     fireEvent.click(interruptor())
     fireEvent.click(interruptor())
     guardar()

@@ -200,11 +200,15 @@
     "reactivateTitle": "Reactivate “{{name}}”?",
     "reactivateDesc": "It calculates commissions again from now on.",
     "reactivateExpired": "Its dates have passed: even if you reactivate it, it won't pay until you change its end date in “Edit Configuration”.",
+    "reactivateScheduled": "It hasn't started yet: it calculates commissions starting {{fecha}}.",
     "reactivateConfirm": "Reactivate",
     "reactivated": "“{{name}}” calculates commissions again",
+    "reactivatedExpired": "“{{name}}” was reactivated but is still expired: change its end date so it pays",
+    "reactivatedScheduled": "“{{name}}” was reactivated: it calculates commissions starting {{fecha}}",
     "reactivateReplacedBy": "This scheme was replaced by “{{otro}}”.",
     "reactivateNoOverlap": "It doesn't share categories with any active scheme.",
     "overlap": {
+      "from": "Starting {{fecha}}:",
       "categories": "“{{a}}” and “{{b}}” share {{categorias}}: only “{{paga}}” pays, the one with the higher priority.",
       "categoriesTie": "“{{a}}” and “{{b}}” share {{categorias}} and have the same priority ({{prioridad}}): raise the priority of the one that should pay.",
       "general": "“{{a}}” and “{{b}}” are general (all categories): only “{{paga}}” pays, the one with the higher priority.",
@@ -810,7 +814,7 @@
   },
   "orgConfig": {
     "ficha": {
-      "aviso": "It belongs to the whole business: locations without their own commission use it.",
+      "aviso": "It belongs to the whole business: locations without their own commission in effect use it.",
       "cambia": "What you change here changes in all of them.",
       "soloVer": "You can only view it: the owner or whoever manages the organization changes it.",
       "niveles": "The tiers of a business-wide commission can't be changed here. To use others, create a new one in your organization settings, under “Commissions”, and deactivate this one."

@@ -200,12 +200,16 @@
     "reactivate": "Reactivar",
     "reactivateTitle": "¿Reactivar «{{name}}»?",
     "reactivateDesc": "Vuelve a calcular comisiones desde ahora.",
-    "reactivateExpired": "Sus fechas ya vencieron: aunque la reactives, no paga hasta que le cambies la fecha de fin en «Editar Configuración».",
+    "reactivateExpired": "Sus fechas ya vencieron: aunque lo reactives, no paga hasta que le cambies la fecha de fin en «Editar Configuración».",
+    "reactivateScheduled": "Todavía no empieza: calcula comisiones a partir del {{fecha}}.",
     "reactivateConfirm": "Reactivar",
     "reactivated": "«{{name}}» volvió a calcular comisiones",
+    "reactivatedExpired": "«{{name}}» quedó reactivado, pero sigue vencido: cámbiale la fecha de fin para que pague",
+    "reactivatedScheduled": "«{{name}}» quedó reactivado: calcula comisiones a partir del {{fecha}}",
     "reactivateReplacedBy": "Este esquema fue reemplazado por «{{otro}}».",
     "reactivateNoOverlap": "No comparte categorías con ningún esquema activo.",
     "overlap": {
+      "from": "A partir del {{fecha}}:",
       "categories": "«{{a}}» y «{{b}}» comparten {{categorias}}: paga sólo «{{paga}}», el de mayor prioridad.",
       "categoriesTie": "«{{a}}» y «{{b}}» comparten {{categorias}} y tienen la misma prioridad ({{prioridad}}): sube la prioridad del que deba pagar.",
       "general": "«{{a}}» y «{{b}}» son generales (todas las categorías): paga sólo «{{paga}}», el de mayor prioridad.",
@@ -807,7 +811,7 @@
   },
   "orgConfig": {
     "ficha": {
-      "aviso": "Es de todo el negocio: la usan las sucursales que no tienen una comisión propia.",
+      "aviso": "Es de todo el negocio: la usan las sucursales que no tienen una comisión propia vigente.",
       "cambia": "Lo que cambies aquí cambia en todas ellas.",
       "soloVer": "Tú sólo puedes verla: la cambia el dueño o quien administra la organización.",
       "niveles": "Los niveles de una comisión de todo el negocio no se cambian aquí. Para usar otros, crea una nueva en los ajustes de tu organización, en «Comisiones», y desactiva ésta."

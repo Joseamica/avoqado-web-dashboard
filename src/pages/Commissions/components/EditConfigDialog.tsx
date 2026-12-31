@@ -97,7 +97,7 @@ export default function EditConfigDialog({ open, onOpenChange, config }: EditCon
   const [data, setData] = useState<WizardData>(() => configToWizardData(config))
   const [advancedOpen, setAdvancedOpen] = useState(false)
   // Guardada por niveles: prender y apagar «Tasas por rol» o «Meta como escalón» la deja como estaba.
-  const conservaNiveles = config.calcType === 'TIERED' && !!config.tiers?.length
+  const conservaNiveles = config.calcType === 'TIERED'
   const [rateInput, setRateInput] = useState(() => (data.defaultRate * 100).toFixed(2))
   const [fixedAmountInput, setFixedAmountInput] = useState(() => String(data.fixedAmount))
   const [goalBonusRateInput, setGoalBonusRateInput] = useState(() => (data.goalBonusRate * 100).toFixed(2))

@@ -444,7 +444,9 @@ export default function AdvancedConfig({ data, updateData, isOpen, onOpenChange,
 										// Initialize with 3 default roles (user can add more)
 										const DEFAULT_ROLES = ['WAITER', 'CASHIER', 'MANAGER']
 										const initialRates: Record<string, number> = {}
-										for (const key of DEFAULT_ROLES) {
+										// Las que ya tenía regresan tal cual, sin perder ni agregar roles (hz:523de63d:D2).
+										const conTasa = Object.keys(data.roleRates)
+										for (const key of conTasa.length ? conTasa : DEFAULT_ROLES) {
 											if (roleOptions.some(r => r.key === key)) {
 												initialRates[key] = data.roleRates[key] ?? data.defaultRate
 											}
