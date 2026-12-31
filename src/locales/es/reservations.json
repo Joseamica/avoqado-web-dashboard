@@ -459,6 +459,7 @@
     "outsideDay_other": "{{count}} reservas quedan fuera del horario del {{when}} y su madrugada. Siguen en pie: avísales tú.",
     "outsideDays_one": "{{count}} reserva queda fuera del horario {{when}} y su madrugada. Sigue en pie: avísale tú.",
     "outsideDays_other": "{{count}} reservas quedan fuera del horario {{when}} y su madrugada. Siguen en pie: avísales tú.",
+    "alreadySaved": "Ya está guardado.",
     "seeReservations": "Ver reservas",
     "andMore_one": "y {{count}} más, en tu calendario",
     "andMore_other": "y {{count}} más, en tu calendario",

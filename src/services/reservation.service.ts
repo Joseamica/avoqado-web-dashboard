@@ -366,8 +366,15 @@ export const reservationService = {
   },
 
   /** Lo que contestaría al guardar (o al quitar, con `remove`), sin guardar nada. */
-  async previewSpecialDates(venueId: string, data: DateRangeOfHours & { remove?: boolean }): Promise<SpecialDatesResult> {
-    const response = await api.post(`/api/v1/dashboard/venues/${venueId}/reservations/special-dates/preview`, data, { timeout: 15_000 })
+  async previewSpecialDates(
+    venueId: string,
+    data: DateRangeOfHours & { remove?: boolean },
+    signal?: AbortSignal,
+  ): Promise<SpecialDatesResult> {
+    const response = await api.post(`/api/v1/dashboard/venues/${venueId}/reservations/special-dates/preview`, data, {
+      timeout: 15_000,
+      signal,
+    })
     return response.data
   },
 

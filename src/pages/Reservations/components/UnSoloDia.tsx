@@ -42,7 +42,7 @@ export function UnSoloDia({ activa }: { activa: boolean }) {
   const [ranges, setRanges] = useState<DaySchedule['ranges']>([{ open: '09:00', close: '17:00' }])
   /** El renglón que se está por quitar, por su primer día. Se quita lo que ese renglón enseña ahora, no lo que enseñaba al tocarlo. */
   const [porQuitar, setPorQuitar] = useState<string | null>(null)
-  /** Lo que contestó el último guardado: si dejó reservas fuera, sigue a la vista mientras no haya otro día por guardar, que trae su propio conteo. */
+  /** Lo que contestó el último guardado. Es lo que manda: una clienta pudo reservar después del conteo. Por eso no se esconde hasta el siguiente. */
   const [hecho, setHecho] = useState<(Dias & { outside: ReservationsOutside }) | null>(null)
 
   const timezone = venue?.timezone ?? 'America/Mexico_City'
@@ -67,18 +67,19 @@ export function UnSoloDia({ activa }: { activa: boolean }) {
   const alReves = !!dias.to && dias.to < dias.from
   const listo = !!dias.from && dias.from >= hoy && !alReves && !error && (!abre || estaCompleto(ranges))
   const pedido = { from: dias.from, ...(dias.to && { to: dias.to }), enabled: abre, ranges: abre ? ranges : [] }
-  /** Cada vez que se vuelve a la pestaña se cuenta de nuevo: el conteo que venía en camino es de antes. */
+  // Un conteo que venía en camino es de antes: al volver a la pestaña se pide otro (`vez`), y el que se deja de mirar se cancela (`signal`).
   const vez = useApertura(activa)
   const vista = useQuery({
     queryKey: [...clave, 'guardar', pedido, vez],
-    queryFn: () => reservationService.previewSpecialDates(venueId, pedido),
+    queryFn: ({ signal }) => reservationService.previewSpecialDates(venueId, pedido, signal),
     enabled: activa && listo,
     retry: false,
     gcTime: 0,
   })
   const alQuitar = useQuery({
     queryKey: [...clave, 'quitar', aQuitar?.from, aQuitar?.to, vez],
-    queryFn: () => reservationService.previewSpecialDates(venueId, { from: aQuitar!.from, to: aQuitar!.to, remove: true }),
+    queryFn: ({ signal }) =>
+      reservationService.previewSpecialDates(venueId, { from: aQuitar!.from, to: aQuitar!.to, remove: true }, signal),
     enabled: activa && !!aQuitar,
     retry: false,
     gcTime: 0,
@@ -127,8 +128,16 @@ export function UnSoloDia({ activa }: { activa: boolean }) {
     ...alGuardar,
   })
 
-  const fuera = (outside: ReservationsOutside | undefined, de: Dias) =>
-    !!outside?.total && <ReservasFuera outside={outside} cuando={cuando(de)} unDia={!de.to || de.to === de.from} timezone={timezone} />
+  const fuera = (outside: ReservationsOutside | undefined, de: Dias, yaGuardado = false) =>
+    !!outside?.total && (
+      <ReservasFuera
+        yaGuardado={yaGuardado}
+        outside={outside}
+        cuando={cuando(de)}
+        unDia={!de.to || de.to === de.from}
+        timezone={timezone}
+      />
+    )
   // Primero se sabe cuántas quedan fuera; después se guarda. El rechazo de las reglas (dos noches encimadas) también se lee aquí.
   const revisando = (de: EstadoDeCarga & Parameters<typeof alDia>[0]) => {
     if (alDia(de)) return null
@@ -156,10 +165,7 @@ export function UnSoloDia({ activa }: { activa: boolean }) {
               type="date"
               min={hoy}
               value={dias.from}
-              onChange={e => {
-                setDias(d => ({ ...d, from: e.target.value }))
-                setHecho(null)
-              }}
+              onChange={e => setDias(d => ({ ...d, from: e.target.value }))}
             />
           </div>
           <div className="space-y-1.5">
@@ -198,7 +204,6 @@ export function UnSoloDia({ activa }: { activa: boolean }) {
 
         {listo && fuera(falloDeCarga(vista) ? undefined : vista.data?.outside, dias)}
         {listo && revisando(vista)}
-        {!listo && hecho && fuera(hecho.outside, hecho)}
         <Button
           onClick={unaVez(() => guardar.mutate())}
           disabled={!listo || !alDia(vista) || guardar.isPending}
@@ -211,6 +216,7 @@ export function UnSoloDia({ activa }: { activa: boolean }) {
 
       <div className="space-y-2">
         <h3 className="text-sm font-medium">{t('availability.savedDays')}</h3>
+        {hecho && fuera(hecho.outside, hecho, true)}
         <AvisoDeCarga query={guardadas} hayDatos={!!guardadas.data} />
         {guardadas.data?.specialDates.length === 0 && <p className="text-sm text-muted-foreground">{t('availability.noSavedDays')}</p>}
         <ul className="divide-y divide-border">
@@ -257,8 +263,8 @@ export function UnSoloDia({ activa }: { activa: boolean }) {
   )
 }
 
-function ReservasFuera(props: { outside: ReservationsOutside; cuando: string; unDia: boolean; timezone: string }) {
-  const { outside, cuando, unDia, timezone } = props
+function ReservasFuera(props: { outside: ReservationsOutside; cuando: string; unDia: boolean; timezone: string; yaGuardado: boolean }) {
+  const { outside, cuando, unDia, timezone, yaGuardado } = props
   const { t, i18n } = useTranslation('reservations')
   const { fullBasePath } = useCurrentVenue()
   const hora = (iso: string) =>
@@ -280,6 +286,7 @@ function ReservasFuera(props: { outside: ReservationsOutside; cuando: string; un
       <div className="flex gap-2">
         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
         <div className="min-w-0 flex-1 space-y-1">
+          {yaGuardado && <p className="font-medium">{t('availability.alreadySaved')}</p>}
           <p>{t(unDia ? 'availability.outsideDay' : 'availability.outsideDays', { count: outside.total, when: cuando })}</p>
           <details>
             <summary className="cursor-pointer font-medium">{t('availability.seeReservations')}</summary>

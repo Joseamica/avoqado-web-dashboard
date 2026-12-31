@@ -458,6 +458,7 @@
     "outsideDay_other": "{{count}} bookings fall outside the hours of {{when}} and that night. They still stand: please contact them.",
     "outsideDays_one": "{{count}} booking falls outside the hours, {{when}} and that night. It still stands: please contact them.",
     "outsideDays_other": "{{count}} bookings fall outside the hours, {{when}} and that night. They still stand: please contact them.",
+    "alreadySaved": "Already saved.",
     "seeReservations": "See bookings",
     "andMore_one": "and {{count}} more, in your calendar",
     "andMore_other": "and {{count}} more, in your calendar",
