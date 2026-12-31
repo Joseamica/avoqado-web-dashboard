@@ -3,6 +3,7 @@ import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { useVerCostos } from '@/hooks/use-ver-costos'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -105,6 +106,7 @@ const getCategoryEmoji = (category: string | null | undefined): string => {
 }
 
 export function AddIngredientDialog({ open, onOpenChange, product, mode, onAddTempIngredient }: AddIngredientDialogProps) {
+  const veCostos = useVerCostos()
   const { t } = useTranslation('inventory')
   const { t: tCommon } = useTranslation('common')
   const { venueId } = useCurrentVenue()
@@ -429,18 +431,22 @@ export function AddIngredientDialog({ open, onOpenChange, product, mode, onAddTe
                             <span>{t('common:sortZA', 'Nombre Z → A')}</span>
                           </div>
                         </SelectItem>
-                        <SelectItem value="price-asc">
-                          <div className="flex items-center gap-2">
-                            <ArrowUp className="h-3.5 w-3.5" />
-                            <span>{t('common:sortPriceAsc', 'Precio menor a mayor')}</span>
-                          </div>
-                        </SelectItem>
-                        <SelectItem value="price-desc">
-                          <div className="flex items-center gap-2">
-                            <ArrowDown className="h-3.5 w-3.5" />
-                            <span>{t('common:sortPriceDesc', 'Precio mayor a menor')}</span>
-                          </div>
-                        </SelectItem>
+                        {veCostos && (
+                          <SelectItem value="price-asc">
+                            <div className="flex items-center gap-2">
+                              <ArrowUp className="h-3.5 w-3.5" />
+                              <span>{t('common:sortPriceAsc', 'Precio menor a mayor')}</span>
+                            </div>
+                          </SelectItem>
+                        )}
+                        {veCostos && (
+                          <SelectItem value="price-desc">
+                            <div className="flex items-center gap-2">
+                              <ArrowDown className="h-3.5 w-3.5" />
+                              <span>{t('common:sortPriceDesc', 'Precio mayor a menor')}</span>
+                            </div>
+                          </SelectItem>
+                        )}
                       </SelectContent>
                     </Select>
                   </div>
@@ -490,7 +496,7 @@ export function AddIngredientDialog({ open, onOpenChange, product, mode, onAddTe
                                   </div>
                                 </div>
                                 <div className="text-right shrink-0">
-                                  <p className="text-sm font-semibold">{Currency(Number(material.costPerUnit))}</p>
+                                  {veCostos && <p className="text-sm font-semibold">{Currency(Number(material.costPerUnit))}</p>}
                                   <p className="text-xs text-muted-foreground">
                                     {Number(material.currentStock).toFixed(2)} {formatUnit(material.unit)}
                                   </p>
@@ -505,7 +511,7 @@ export function AddIngredientDialog({ open, onOpenChange, product, mode, onAddTe
                             <Package className="h-6 w-6 text-muted-foreground" />
                           </div>
                           <p className="text-sm text-muted-foreground">{t('rawMaterials.notFound')}</p>
-                          {debouncedSearchTerm.trim().length > 0 && (
+                          {veCostos && debouncedSearchTerm.trim().length > 0 && (
                             <Button type="button" variant="outline" size="sm" onClick={() => setQuickCreateOpen(true)} className="gap-1.5">
                               <Plus className="h-4 w-4" />
                               {t('rawMaterials.quickCreate', { name: debouncedSearchTerm })}
@@ -526,7 +532,8 @@ export function AddIngredientDialog({ open, onOpenChange, product, mode, onAddTe
                       <p className="font-semibold truncate">{selectedRawMaterial.name}</p>
                       <div className="flex items-center gap-2 text-xs text-muted-foreground mt-0.5">
                         <span>
-                          {Currency(Number(selectedRawMaterial.costPerUnit))} / {formatUnit(selectedRawMaterial.unit)}
+                          {veCostos && `${Currency(Number(selectedRawMaterial.costPerUnit))} / `}
+                          {formatUnit(selectedRawMaterial.unit)}
                         </span>
                         {selectedRawMaterial.category && (
                           <>
@@ -577,7 +584,7 @@ export function AddIngredientDialog({ open, onOpenChange, product, mode, onAddTe
                           </span>
                         )}
                       </span>
-                      {estimatedCost > 0 && (
+                      {veCostos && estimatedCost > 0 && (
                         <span>
                           {t('recipes.ingredients.cost')}: <span className="font-semibold text-foreground">{Currency(estimatedCost)}</span>
                         </span>

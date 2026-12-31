@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Loader2, Plus, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
-import { AvisoDeCarga, BotonReintentar } from '@/components/AvisoDeCarga'
+import { Actualizando, AvisoDeCarga, BotonReintentar } from '@/components/AvisoDeCarga'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -15,10 +15,13 @@ import { TimePicker } from '@/components/ui/time-picker'
 import { useAccess } from '@/hooks/use-access'
 import { useToast } from '@/hooks/use-toast'
 import { falloDeCarga } from '@/lib/falloDeCarga'
+import { invalidarLecturas, useConVieja } from '@/lib/lecturaVieja'
+import { leerConPlazoTotal } from '@/lib/reintentoSinPermiso'
 import { diasSinHora } from '@/pages/OnlineOrdering/lib/hours'
 import { getProducts } from '@/services/menu.service'
+import { equipoCompleto } from '@/pages/Attendance/equipo'
 import reservationService from '@/services/reservation.service'
-import teamService, { type TeamMember } from '@/services/team.service'
+import type { TeamMember } from '@/services/team.service'
 import type { OperatingHours, StaffScheduleException } from '@/types/reservation'
 import {
   createDefaultWeeklySchedule,
@@ -58,38 +61,57 @@ function ProductStaffEditor({
   const { toast } = useToast()
   const queryClient = useQueryClient()
   const [productId, setProductId] = useState('')
-  const [restrictToSelected, setRestrictToSelected] = useState(false)
-  const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const [restriccion, setRestriccion] = useState<boolean>() // sin tocar, la que sale de lo guardado
+  // Lo que se tocó y sigue sin guardar, encima de lo guardado: con una copia de la lista, releerla (una venta, un alta, una baja) lo borraba (hz:15ec4b14:D14).
+  const [tocados, setTocados] = useState<Record<string, boolean>>({})
+  const descartar = () => {
+    setRestriccion(undefined)
+    setTocados({})
+  }
 
-  const mappingQuery = useQuery({
-    queryKey: ['reservation-product-staff', venueId, productId],
-    queryFn: () => reservationService.getProductStaff(venueId, productId),
-    enabled: canRead && !!productId,
-  })
+  const deTodos = ['reservation-product-staff', venueId]
+  const mappingQuery = useConVieja(
+    useQuery({
+      queryKey: [...deTodos, productId],
+      queryFn: leerConPlazoTotal(c => reservationService.getProductStaff(venueId, productId, c)),
+      retry: false, // los reintentos y el tope de 30 s son de `leerConPlazoTotal`
+      enabled: canRead && !!productId,
+    }),
+    [...deTodos, productId],
+  )
+  // De la página, no de esta pantalla: quien se va mientras guarda y vuelve encontraba las casillas prendidas con la lista de antes.
+  const guardando = useIsMutating({ mutationKey: deTodos }) > 0
+  const apagado = guardando || mappingQuery.vieja
 
-  useEffect(() => {
-    if (!mappingQuery.data) return
-    const activeIds = members.map(member => member.id)
-    const mappedIds = mappingQuery.data.staffVenueIds
-    const mapsEveryActiveMember = activeIds.length > 0 && activeIds.every(id => mappedIds.includes(id))
-    setRestrictToSelected(mappingQuery.data.explicit && !mapsEveryActiveMember)
-    setSelectedIds(mappingQuery.data.explicit ? mappedIds : activeIds)
-  }, [mappingQuery.data, members])
+  // Sin nadie guardado se abre con la lista a la vista y nadie marcado: decía «Todo el equipo es elegible», y no lo atendía nadie (hz:15ec4b14:D14).
+  const guardados = mappingQuery.data?.staffVenueIds ?? []
+  const loHacenTodos = members.length > 0 && members.every(member => guardados.includes(member.id))
+  const restrictToSelected = restriccion ?? !loHacenTodos
+  const marcados = [
+    ...guardados.filter(id => tocados[id] !== false),
+    ...members.map(member => member.id).filter(id => tocados[id] && !guardados.includes(id)),
+  ]
 
   const saveMutation = useMutation({
-    mutationFn: () => {
+    mutationKey: deTodos,
+    mutationFn: (productId: string) => {
       const staffVenueIds = prepareProductStaffIds(
         restrictToSelected,
-        selectedIds,
-        members.map(member => member.id),
+        marcados,
+        [...guardados, ...members.map(member => member.id)], // el equipo de esta pantalla puede no traer a quien acaba de entrar
       )
       if (staffVenueIds === null) throw new Error('EMPTY_EXPLICIT_MAPPING')
-      return reservationService.replaceProductStaff(venueId, productId, staffVenueIds)
+      return reservationService.replaceProductStaff(venueId, productId, staffVenueIds, guardados)
     },
-    onSuccess: result => {
-      queryClient.setQueryData(['reservation-product-staff', venueId, productId], result)
+    // Del servicio que se guardó: mientras contestaba pudo elegirse otro, y su lista salía con la gente de éste.
+    onSuccess: (result, guardado) => {
+      queryClient.setQueryData([...deTodos, guardado], result)
+      descartar()
+      queryClient.invalidateQueries({ queryKey: ['reservation-settings', venueId] }) // trae cuáles siguen sin nadie
       toast({ title: t('settings.staffing.mappingSaved') })
     },
+    // Haya contestado o no, hasta volver a leerla no se edita: encima de una lista de antes, el siguiente guardado quitaba a quien se acababa de poner.
+    onSettled: (_result, _error, guardado) => void invalidarLecturas(queryClient, { queryKey: [...deTodos, guardado] }),
     onError: (error: any) => {
       toast({
         title: tCommon('error'),
@@ -103,7 +125,8 @@ function ProductStaffEditor({
   })
 
   const toggleSelected = (staffVenueId: string, selected: boolean) => {
-    setSelectedIds(current => (selected ? [...new Set([...current, staffVenueId])] : current.filter(id => id !== staffVenueId)))
+    setRestriccion(true)
+    setTocados(antes => ({ ...antes, [staffVenueId]: selected }))
   }
 
   return (
@@ -123,8 +146,7 @@ function ProductStaffEditor({
               value={productId}
               onValueChange={value => {
                 setProductId(value)
-                setRestrictToSelected(false)
-                setSelectedIds([])
+                descartar()
               }}
             >
               <SelectTrigger id="staff-service" data-tour="reservation-service-staff-mapping">
@@ -155,6 +177,7 @@ function ProductStaffEditor({
 
           {productId && mappingQuery.data ? (
             <>
+              <Actualizando query={mappingQuery} />
               <div className="flex items-center justify-between gap-4 rounded-lg border border-input p-3">
                 <div>
                   <Label htmlFor="restrict-staff">{t('settings.staffing.restrictStaff')}</Label>
@@ -163,9 +186,10 @@ function ProductStaffEditor({
                 <Switch
                   id="restrict-staff"
                   checked={restrictToSelected}
+                  disabled={apagado}
                   onCheckedChange={checked => {
-                    setRestrictToSelected(checked)
-                    if (selectedIds.length === 0) setSelectedIds(members.map(member => member.id))
+                    setRestriccion(checked)
+                    if (marcados.length === 0) setTocados(Object.fromEntries(members.map(member => [member.id, true])))
                   }}
                 />
               </div>
@@ -175,7 +199,8 @@ function ProductStaffEditor({
                   {members.map(member => (
                     <label key={member.id} className="flex cursor-pointer items-center gap-3 rounded-md px-3 py-2 hover:bg-muted/60">
                       <Checkbox
-                        checked={selectedIds.includes(member.id)}
+                        checked={marcados.includes(member.id)}
+                        disabled={apagado}
                         onCheckedChange={checked => toggleSelected(member.id, checked === true)}
                       />
                       <span className="min-w-0 flex-1 truncate text-sm">{memberName(member)}</span>
@@ -192,10 +217,10 @@ function ProductStaffEditor({
               <div className="flex justify-end">
                 <Button
                   type="button"
-                  onClick={() => saveMutation.mutate()}
-                  disabled={!canUpdate || saveMutation.isPending || members.length === 0 || (restrictToSelected && selectedIds.length === 0)}
+                  onClick={() => saveMutation.mutate(productId)}
+                  disabled={!canUpdate || apagado || members.length === 0 || (restrictToSelected && marcados.length === 0)}
                 >
-                  {saveMutation.isPending ? tCommon('loading') : t('settings.staffing.saveMapping')}
+                  {guardando ? tCommon('loading') : t('settings.staffing.saveMapping')}
                 </Button>
               </div>
               {!canUpdate ? (
@@ -228,7 +253,8 @@ function StaffScheduleEditor({
   const queryClient = useQueryClient()
   const [staffVenueId, setStaffVenueId] = useState('')
   const [useCustomWeekly, setUseCustomWeekly] = useState(false)
-  const [weekly, setWeekly] = useState(() => createDefaultWeeklySchedule(venueHours))
+  const [semana, setSemana] = useState<OperatingHours | null>(null) // sin tocar ni guardada, la del negocio
+  const weekly = semana ?? createDefaultWeeklySchedule(venueHours)
   const [exceptions, setExceptions] = useState<StaffScheduleException[]>([])
 
   const scheduleQuery = useQuery({
@@ -240,12 +266,12 @@ function StaffScheduleEditor({
   useEffect(() => {
     if (!scheduleQuery.data) return
     setUseCustomWeekly(scheduleQuery.data.weekly !== null)
-    setWeekly(createDefaultWeeklySchedule(scheduleQuery.data.weekly ?? venueHours))
+    setSemana(scheduleQuery.data.weekly)
     setExceptions(structuredClone(scheduleQuery.data.exceptions))
-  }, [scheduleQuery.data, venueHours])
+  }, [scheduleQuery.data])
 
   const saveMutation = useMutation({
-    mutationFn: () => {
+    mutationFn: (staffVenueId: string) => {
       const error = getScheduleExceptionError(exceptions)
       if (error) throw new Error(error)
       return reservationService.replaceStaffSchedule(
@@ -254,8 +280,9 @@ function StaffScheduleEditor({
         prepareStaffSchedulePayload({ useCustomWeekly, weekly, exceptions }),
       )
     },
-    onSuccess: result => {
-      queryClient.setQueryData(['reservation-staff-schedule', venueId, staffVenueId], result)
+    // De la persona que se guardó: mientras contestaba pudo elegirse otra, y salía con el horario de ésta (hz:99f43982:D4).
+    onSuccess: (result, guardada) => {
+      queryClient.setQueryData(['reservation-staff-schedule', venueId, guardada], result)
       toast({ title: t('settings.staffing.scheduleSaved') })
     },
     onError: (error: any) => {
@@ -303,7 +330,7 @@ function StaffScheduleEditor({
               onValueChange={value => {
                 setStaffVenueId(value)
                 setUseCustomWeekly(false)
-                setWeekly(createDefaultWeeklySchedule(venueHours))
+                setSemana(null)
                 setExceptions([])
               }}
             >
@@ -334,7 +361,8 @@ function StaffScheduleEditor({
           ) : null}
 
           {staffVenueId && scheduleQuery.data ? (
-            <>
+            // Lo que se le cambiara mientras se guarda lo borraría la respuesta.
+            <fieldset disabled={saveMutation.isPending && saveMutation.variables === staffVenueId} className="min-w-0 space-y-5">
               <div className="flex items-center justify-between gap-4 rounded-lg border border-input p-3">
                 <div>
                   <Label htmlFor="custom-weekly">{t('settings.staffing.customWeekly')}</Label>
@@ -345,7 +373,7 @@ function StaffScheduleEditor({
 
               {useCustomWeekly ? (
                 <>
-                  <OperatingHoursEditor value={weekly} onChange={setWeekly} />
+                  <OperatingHoursEditor value={weekly} onChange={setSemana} />
                   <NotasDeMadrugada hours={weekly} />
                   <TurnosSinHora hours={weekly} />
                 </>
@@ -455,14 +483,18 @@ function StaffScheduleEditor({
               </div>
 
               <div className="flex justify-end">
-                <Button type="button" onClick={() => saveMutation.mutate()} disabled={!canUpdate || saveMutation.isPending || (useCustomWeekly && diasSinHora(weekly).length > 0)}>
+                <Button
+                  type="button"
+                  onClick={() => saveMutation.mutate(staffVenueId)}
+                  disabled={!canUpdate || saveMutation.isPending || (useCustomWeekly && diasSinHora(weekly).length > 0)}
+                >
                   {saveMutation.isPending ? tCommon('loading') : t('settings.staffing.saveSchedule')}
                 </Button>
               </div>
               {!canUpdate ? (
                 <p className="text-right text-xs text-muted-foreground">{t('settings.staffing.scheduleUpdatePermission')}</p>
               ) : null}
-            </>
+            </fieldset>
           ) : null}
         </div>
       )}
@@ -477,8 +509,7 @@ export function ReservationStaffConfiguration({ venueId, venueHours }: Reservati
   const canReadMenu = can('menu:read')
 
   const teamQuery = useQuery({
-    queryKey: ['team', venueId, 'reservation-staff-configuration'],
-    queryFn: () => teamService.getTeamMembers(venueId, 1, 100),
+    ...equipoCompleto(venueId),
     enabled: !accessLoading && canReadTeam,
     staleTime: 60_000,
   })

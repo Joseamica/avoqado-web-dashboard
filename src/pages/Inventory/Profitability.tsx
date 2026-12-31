@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
+import { useVerCostos } from '@/hooks/use-ver-costos'
+import { NoVeCostos } from '@/pages/Inventory/components/NoVeCostos'
 import { Input } from '@/components/ui/input'
 import { Settings2, Search, RefreshCcw, Sparkles } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -31,6 +33,7 @@ const TABS: Array<{ id: TabId; labelKey: string; matcher: (r: DerivedRow) => boo
 export default function Profitability() {
   const { t } = useTranslation('inventory')
   const { venueId } = useCurrentVenue()
+  const veCostos = useVerCostos()
 
   const listQuery = useQuery({
     queryKey: ['inventory-profitability', venueId],
@@ -38,7 +41,7 @@ export default function Profitability() {
       const res = await pricingApi.getProfitability(venueId!)
       return res.data.data as ProfitabilityApiRow[]
     },
-    enabled: !!venueId,
+    enabled: !!venueId && veCostos,
   })
   const { data, isLoading, isError, isFetching, refetch } = listQuery
 
@@ -103,6 +106,8 @@ export default function Profitability() {
     setTab('review')
     setStatusFilter(null)
   }
+
+  if (!veCostos) return <NoVeCostos />
 
   return (
     <FeatureGate feature="INVENTORY_TRACKING">

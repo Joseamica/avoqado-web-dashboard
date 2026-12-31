@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { useVerCostos } from '@/hooks/use-ver-costos'
 import { hoyParaArchivo } from '@/lib/diasDeNegocio'
 import { useAccess } from '@/hooks/use-access'
 import {
@@ -73,6 +74,9 @@ export function POActions({
   // D56: no se ofrece lo que el SERVIDOR va a rechazar por permiso.
   const { can } = useAccess()
   const puedeEditar = can('inventory:update')
+  // Editar, autorizar o mandar la orden es ponerle o aceptarle un precio de compra: el SERVIDOR lo niega sin «Ver costos» (hz:e255fb63:D1).
+  const veCostos = useVerCostos()
+  const puedePonerPrecio = puedeEditar && veCostos
   // Un borrador se elimina; quien no tiene ese permiso, lo cancela.
   const puedeEliminar = purchaseOrder.status === PurchaseOrderStatus.DRAFT && can('inventory:delete')
 
@@ -327,7 +331,7 @@ export function POActions({
 
   // Save as CSV - generate and download
   const handleSaveAsCSV = () => {
-    const csvContent = csvDeLaOrden(purchaseOrder, purchaseOrder.items, t('closeRemaining.closedColumn'))
+    const csvContent = csvDeLaOrden(purchaseOrder, purchaseOrder.items, t('closeRemaining.closedColumn'), veCostos)
 
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
     const url = URL.createObjectURL(blob)
@@ -395,14 +399,18 @@ export function POActions({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <DropdownMenuItem onClick={handleDuplicate} disabled={isLoading}>
-          <Copy className="mr-2 h-4 w-4" />
-          {t('actions.duplicate')}
-        </DropdownMenuItem>
-        <DropdownMenuItem onClick={handleSaveAsPDF} disabled={isLoading}>
-          <FileText className="mr-2 h-4 w-4" />
-          {t('actions.saveAsPDF')}
-        </DropdownMenuItem>
+        {veCostos && (
+          <DropdownMenuItem onClick={handleDuplicate} disabled={isLoading}>
+            <Copy className="mr-2 h-4 w-4" />
+            {t('actions.duplicate')}
+          </DropdownMenuItem>
+        )}
+        {veCostos && (
+          <DropdownMenuItem onClick={handleSaveAsPDF} disabled={isLoading}>
+            <FileText className="mr-2 h-4 w-4" />
+            {t('actions.saveAsPDF')}
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem onClick={handleSaveAsCSV} disabled={isLoading}>
           <FileSpreadsheet className="mr-2 h-4 w-4" />
           {t('actions.saveAsCSV')}
@@ -461,12 +469,12 @@ export function POActions({
     case PurchaseOrderStatus.DRAFT:
       actionButtons = (
         <div className="flex flex-wrap items-center gap-2">
-          {puedeEditar && (
+          {puedePonerPrecio && (
             <Button variant="outline" onClick={handleEdit} disabled={isLoading || recargando}>
               {t('actions.edit')}
             </Button>
           )}
-          {puedeEditar && (
+          {puedePonerPrecio && (
             // También con una recepción capturada sin guardar: el correo lleva lo pedido, y guardarla primero saca la orden de Borrador.
             <Button onClick={() => confirmar('messages.createSuccess')} disabled={isLoading || recargando}>
               {confirmMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
@@ -483,7 +491,7 @@ export function POActions({
       actionButtons = (
         <>
           <div className="flex flex-wrap items-center gap-2">
-            {puedeEditar && (
+            {puedePonerPrecio && (
               <Button onClick={() => approveMutation.mutate()} disabled={isLoading}>
                 {approveMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 {t('actions.approve')}
@@ -533,7 +541,7 @@ export function POActions({
       actionButtons = (
         <div className="flex flex-wrap items-center gap-2">
           {/* En «Enviada» ya no se podía recibir desde su factura. */}
-          {puedeEditar && !vieneDeUnaFactura(purchaseOrder) && (
+          {puedePonerPrecio && !vieneDeUnaFactura(purchaseOrder) && (
             <Button onClick={enviar} disabled={isLoading}>
               {sendMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {t('actions.sendToSupplier')}
@@ -599,12 +607,12 @@ export function POActions({
     case PurchaseOrderStatus.REJECTED:
       actionButtons = (
         <div className="flex flex-wrap items-center gap-2">
-          {puedeEditar && (
+          {puedePonerPrecio && (
             <Button variant="outline" onClick={handleEdit} disabled={isLoading || recargando}>
               {t('actions.edit')}
             </Button>
           )}
-          {puedeEditar && (
+          {puedePonerPrecio && (
             <Button onClick={() => submitApprovalMutation.mutate()} disabled={isLoading}>
               {submitApprovalMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {t('actions.resubmit')}

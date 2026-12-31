@@ -8,6 +8,7 @@ import {
   type BloqueoIva,
 } from '@/services/menu.service'
 import { Actualizando, AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { useVerCostos } from '@/hooks/use-ver-costos'
 import { PermissionGate } from '@/components/PermissionGate'
 import { existencia } from '@/lib/existencia'
 import { falloDeCarga } from '@/lib/falloDeCarga'
@@ -105,6 +106,7 @@ type Envio = ReturnType<typeof cambiosDeLaFicha> & {
 function Ficha() {
   const { t, i18n } = useTranslation('menu')
   const { t: tCommon } = useTranslation('common')
+  const veCostos = useVerCostos()
   const { productId } = useParams()
   const { venue, venueId, venueSlug, fullBasePath } = useCurrentVenue()
   const handleMasterCatalogError = useMasterCatalogError(venue?.organizationId)
@@ -1157,37 +1159,39 @@ function Ficha() {
                         )}
                       />
 
-                      <FormField
-                        control={form.control}
-                        name="costPerUnit"
-                        render={({ field }) => (
-                          <FormItem className="max-w-96">
-                            <FormLabel>
-                              {t(
-                                form.watch('soldByWeight')
-                                  ? 'products.detail.inventory.costPerKg'
-                                  : 'products.detail.inventory.costPerUnit',
-                              )}
-                            </FormLabel>
-                            <FormControl>
-                              <Input
-                                type="number"
-                                step="0.01"
-                                placeholder={t('products.detail.inventory.costPerUnitPlaceholder')}
-                                {...field}
-                              />
-                            </FormControl>
-                            <FormDescription className="text-xs">
-                              {t(
-                                form.watch('soldByWeight')
-                                  ? 'products.detail.inventory.costPerKgHelp'
-                                  : 'products.detail.inventory.costPerUnitHelp',
-                              )}
-                            </FormDescription>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
+                      {veCostos && (
+                        <FormField
+                          control={form.control}
+                          name="costPerUnit"
+                          render={({ field }) => (
+                            <FormItem className="max-w-96">
+                              <FormLabel>
+                                {t(
+                                  form.watch('soldByWeight')
+                                    ? 'products.detail.inventory.costPerKg'
+                                    : 'products.detail.inventory.costPerUnit',
+                                )}
+                              </FormLabel>
+                              <FormControl>
+                                <Input
+                                  type="number"
+                                  step="0.01"
+                                  placeholder={t('products.detail.inventory.costPerUnitPlaceholder')}
+                                  {...field}
+                                />
+                              </FormControl>
+                              <FormDescription className="text-xs">
+                                {t(
+                                  form.watch('soldByWeight')
+                                    ? 'products.detail.inventory.costPerKgHelp'
+                                    : 'products.detail.inventory.costPerUnitHelp',
+                                )}
+                              </FormDescription>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                      )}
 
                       {/* Datos, no cajas: «Guardar» no los manda (hz:e8fc64b1:D2). Las existencias cambian con su movimiento, como en la lista. */}
                       {porCantidad(fichaDe(data)) ? (

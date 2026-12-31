@@ -18,13 +18,14 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CategorySalesMetrics, SalesByCategoryResponse } from '@/services/reports/salesByCategory.service'
 import { agruparPorArea, ajusteDeRedondeo, csvDeVentasPorCategoria, margen, ordenarCategorias } from '../salesByCategoryAreas'
 
-const m = vi.hoisted(() => ({ respuesta: null as unknown }))
+const m = vi.hoisted(() => ({ respuesta: null as unknown, veCostos: true }))
 
 vi.mock('@/services/reports/salesByCategory.service', () => ({
   fetchSalesByCategory: () => Promise.resolve(m.respuesta),
   salesByCategoryKeys: { all: ['salesByCategory'], report: (f: unknown) => ['salesByCategory', 'report', f] },
 }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
+vi.mock('@/hooks/use-ver-costos', () => ({ useVerCostos: () => m.veCostos }))
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ activeVenue: { timezone: 'America/Mexico_City' } }) }))
 vi.mock('@/components/date-range-picker', () => ({ DateRangePicker: () => null }))
 vi.mock('../components/SalesByCategoryChart', () => ({ SalesByCategoryChart: () => null }))
@@ -146,6 +147,15 @@ describe('Ventas por categoría — costo, ganancia y margen', { timeout: 20_000
     expect(document.querySelector('[data-resumen-ganancia]')).toBeNull()
   })
 
+  it('🔴 un reporte guardado con costos no los enseña si a la persona ya le quitaron la casilla (hz:e255fb63:D1)', async () => {
+    m.veCostos = false
+    m.respuesta = respuesta([conCosto('BIZCOCHERO', 600, 210)], true)
+    montar()
+    expect(await renglon('BIZCOCHERO')).toHaveLength(6)
+    expect(document.querySelector('[data-resumen-ganancia]')).toBeNull()
+    m.veCostos = true
+  })
+
   it('con costo: costo, ganancia y margen por categoría, y «Sin costo» con «—» donde no hay', async () => {
     m.respuesta = respuesta([conCosto('BIZCOCHERO', 600, 210), conCosto('FRANCESERO', 240, 96), conCosto('PASTELERÍA', 300, null)], true)
     montar()
@@ -223,6 +233,11 @@ describe('Ventas por categoría — costo, ganancia y margen', { timeout: 20_000
     expect(lineas[1]).toBe('"BIZCOCHERO","10","10","600.00","0.00","66.7%","210.00","390.00","65.0%","0.00","0"')
     expect(lineas[2]).toBe('"PASTELERÍA","10","10","300.00","0.00","33.3%","Sin costo","","","","10"')
     expect(lineas[3]).toBe('"Total","20","20","900.00","0.00","100%","210.00","390.00","65.0%","0.00","10"')
+
+    // Le quitaron «Ver costos» con el reporte abierto (hz:e255fb63:D1, Codex panel r2 #1): el archivo sale sin ellos.
+    const quitado = csvDeVentasPorCategoria(categorias, respuesta(categorias, true).totals, POR_VENTAS, ENCABEZADOS, false)
+    expect(quitado).not.toMatch(/Costo|210|390|65\.0/)
+    expect(quitado.split('\n')[1]).toBe('"BIZCOCHERO","10","10","600.00","0.00","66.7%"')
 
     const sinCosto = [cat('BIZCOCHERO', 600)]
     const deSiempre = csvDeVentasPorCategoria(sinCosto, respuesta(sinCosto, false).totals, POR_VENTAS, ENCABEZADOS).split('\n')

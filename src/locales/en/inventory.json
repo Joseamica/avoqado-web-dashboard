@@ -1400,7 +1400,8 @@
     },
     "step1": {
       "title": "The table",
-      "description": "Each row is a movement. Key columns:<br/><br/>• <b>Date</b> · when it happened<br/>• <b>Name</b> · which item or ingredient<br/>• <b>Supplier</b> · if involved<br/>• <b>Total cost</b> · economic impact<br/>• <b>Adjustment</b> · how many units added or subtracted<br/><br/>Click any row for full detail."
+      "description": "Each row is a movement. Key columns:<br/><br/>• <b>Date</b> · when it happened<br/>• <b>Name</b> · which item or ingredient<br/>• <b>Supplier</b> · if involved{{costo}}<br/>• <b>Adjustment</b> · how many units added or subtracted<br/><br/>Click any row for full detail.",
+      "cost": "<br/>• <b>Total cost</b> · economic impact"
     },
     "step2": {
       "title": "Filters to investigate",
@@ -2029,6 +2030,8 @@
     "navTitle": "Waste",
     "title": "Waste",
     "subtitle": "Everything your team logged as waste: what, how much, why and what it cost.",
+    "subtitleSinCostos": "Everything your team logged as waste: what, how much and why.",
+    "infoSinCostos": "\"Logged\" is what was declared. \"Not in stock\" is the part that couldn't be deducted because there was none.",
     "info": "\"Logged\" is what was declared. \"Not in stock\" is the part that couldn't be deducted because there was none. The cost comes from the batch that was deducted; anything without a known cost shows \"Not valued\".",
     "searchPlaceholder": "Search by item or SKU",
     "dateFilter": "Date",
@@ -2346,5 +2349,12 @@
   },
   "filters": {
     "reset": "Clear filters"
+  },
+  "costosOcultos": {
+    "proveedores": "Adding a supplier needs its purchase price. Ask someone who can see costs.",
+    "piezas": "Tracking stock needs what each piece costs you. Ask someone who can see costs.",
+    "pantalla": "Your role can't see costs",
+    "pantallaAyuda": "This screen shows what products cost you and their margin. Ask the owner or an admin to turn on “See costs and margins” for your role.",
+    "recibir": "Receiving or returning without a purchase order needs the cost. If the goods come from an order, receive them in Purchase orders."
   }
 }
