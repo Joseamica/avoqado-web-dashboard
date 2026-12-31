@@ -1,13 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Alert, AlertDescription } from '@/components/ui/alert'
-import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { toast } from '@/hooks/use-toast'
 import { Ventana } from '@/pages/Reservations/components/Ventana'
 import { setReceivedBefore } from '@/services/workOrder.service'
 import type { FichaVista } from '@/types/workOrder'
 import { Currency } from '@/utils/currency'
 import { importeIlegible, leerImporte } from '@/utils/leerNumero'
+import { AvisosDeDinero } from './AvisosDeDinero'
 import { CampoDeImporte } from './CampoDeImporte'
 import { useEnvioDeDinero } from './useEnvioDeDinero'
 
@@ -33,7 +32,7 @@ export function RecibidoAntesDialog({ venueId, ficha, vieja, lectura, onCerrar }
   const [revisado, setRevisado] = useState(false)
   const [mandado, setMandado] = useState<string>()
   const cuanto = leerImporte(importe)
-  const { enviar, enviando, congelado, error } = useEnvioDeDinero({
+  const envio = useEnvioDeDinero({
     venueId,
     id: ficha.id,
     abierta: true,
@@ -42,6 +41,7 @@ export function RecibidoAntesDialog({ venueId, ficha, vieja, lectura, onCerrar }
       onCerrar()
     },
   })
+  const { enviar, enviando, congelado, error } = envio
   const tipo = error?.tipo
   useEffect(() => {
     if (tipo === 'importe') document.getElementById(IMPORTE)?.focus()
@@ -72,12 +72,6 @@ export function RecibidoAntesDialog({ venueId, ficha, vieja, lectura, onCerrar }
       quedo: f => (f.receivedBefore ?? 0) === cuanto,
     })
   }
-  const arriba =
-    tipo && tipo !== 'importe' && tipo !== 'cambio'
-      ? error!.texto
-      : yaNo
-        ? t('detail.money.notNow')
-        : tipo === 'cambio' && t('detail.changed')
   return (
     <Ventana
       tour="work-order-before"
@@ -92,17 +86,7 @@ export function RecibidoAntesDialog({ venueId, ficha, vieja, lectura, onCerrar }
       onAceptar={guardar}
       salir={congelado ? tComun('close') : undefined}
       conCampos
-      aviso={
-        <>
-          <NoCerrarMientras guarda={enviando} />
-          {!congelado && lectura}
-          {arriba && (
-            <Alert variant="destructive">
-              <AlertDescription>{arriba}</AlertDescription>
-            </Alert>
-          )}
-        </>
-      }
+      aviso={<AvisosDeDinero envio={envio} vieja={vieja} lectura={lectura} enSuCampo={tipo === 'importe'} yaNo={yaNo} />}
     >
       <fieldset disabled={congelado} className="contents">
         <CampoDeImporte

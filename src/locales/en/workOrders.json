@@ -529,6 +529,7 @@
         "howMissing": "Choose how you're giving it back.",
         "transfer": "You make the transfer; it's only recorded here.",
         "sameCard": "With the same card: you refund it on that terminal; it's only recorded here.",
+        "sameTerminal": "Refund it on your terminal: it's recorded there by itself, so don't record it here too. If the terminal won't let you, ask support and, once it's refunded, record it here.",
         "same": "With the same payment method: it's only recorded here.",
         "save": "Give back {{amount}}",
         "done": "Recorded that you gave back {{amount}} on {{folio}}",
@@ -541,6 +542,7 @@
       "stillOwed": {
         "title": "Do they still owe it?",
         "description": "{{amount}} was given back. Do they still owe it? With this it's owed again; no money moves.",
+        "withTip": "{{given}} was given back. Do they still owe it? With this {{amount}} is owed again, without the tip; no money moves.",
         "done": "{{amount}} is owed again on {{folio}}"
       }
     },

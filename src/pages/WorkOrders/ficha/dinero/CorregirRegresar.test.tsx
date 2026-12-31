@@ -11,7 +11,7 @@ import common from '@/locales/es/common.json'
 import payment from '@/locales/es/payment.json'
 import workOrders from '@/locales/es/workOrders.json'
 import { BreadcrumbProvider } from '@/context/BreadcrumbContext'
-import type { CajasAbiertas, CorreccionInput, FichaVista, MovimientoVista, RegresoInput } from '@/types/workOrder'
+import type { CajasAbiertas, ComoSeRegresa, CorreccionInput, FichaVista, MovimientoVista, RegresoInput } from '@/types/workOrder'
 
 const red = vi.hoisted(() => ({ atiende: null as unknown as (config: InternalAxiosRequestConfig) => Promise<unknown> }))
 vi.mock('axios', async original => {
@@ -38,6 +38,7 @@ const {
   listoYPagado,
   listoYDebe,
   corregido,
+  corregidoDosVeces,
   devueltoQueVuelveADeber,
   pagadoConDevolucion,
   entregadoQueDebe,
@@ -82,7 +83,7 @@ function mover(m: Partial<MovimientoVista> & Pick<MovimientoVista, 'kind' | 'amo
     tip: 0,
     by: 'Ana',
     correction: false,
-    of: original.id,
+    of: original.of ?? original.id,
     enteredAmount: m.amount,
     refundable: m.kind === 'PAYMENT' ? m.amount : 0,
     refundWays: [],
@@ -161,7 +162,9 @@ function hacer(ruta: string, cuerpo: Record<string, unknown>): { status: number;
     if (how === 'CASH' && cajas.usesCash && !cajas.open.some(c => c.register === cashRegister))
       return no({ status: 400, ...{ code: 'WORK_ORDER_REGISTER', message: 'Esa caja ya se cerró. Escoge otra.' } })
     const suCuenta = ficha.money!.accounts.find(a => a.orderId === de.orderId)
-    if (entregado && suCuenta?.state === 'OPEN' && !dueOn) return no(SIN_DIA)
+    const { movements } = ficha.money!
+    const quedaDePropina = de.tip - movements.filter(m => m.kind === 'REFUND' && m.of === id).reduce((s, m) => s + m.tip, 0)
+    if (entregado && suCuenta?.state === 'OPEN' && de.refundable > quedaDePropina && !dueOn) return no(SIN_DIA)
     regresar(id, amount, { method: how === 'SAME' ? de.method : how }, dueOn)
   }
   anotados.set(cuerpo.moneyKey, JSON.stringify(cuerpo))
@@ -501,6 +504,16 @@ describe('Lo anoté mal', () => {
       expect(escrituras.map(e => e.cuerpo.seenAmount)).toEqual([300, 500])
       cerrada()
     })
+    it('🔴 cambió al mandar y no se pudo releer: no dice una cifra que puede ser de antes', async () => {
+      await abrir('Lo anoté mal', listoYDebe, EFECTIVO_300)
+      escribir('100')
+      corregir('p1', 500)
+      hayLecturas = false
+      await mandar(10_000)
+      expect(arriba()).toContain(CAMBIÓ)
+      expect(ventana().queryByText(/Ahora dice/)).toBeNull()
+    })
+
     it('🔴 cambió a lo mismo que escribí: ya no hay qué corregir', async () => {
       await abrir('Lo anoté mal', listoYDebe, EFECTIVO_300)
       escribir('500')
@@ -587,10 +600,20 @@ describe('Le regreso dinero', () => {
     await abrir('Le regreso dinero', conDosAbonos, /Tarjeta de Crédito, \$200\.00/)
     expect(como('Tarjeta de Crédito')).toBeChecked()
     expect(ventana().getByText('Con la misma tarjeta: tú la devuelves en esa terminal; aquí sólo queda anotada.')).toBeInTheDocument()
-    expect(ventana().queryByText(/caja|efectivo/i)).toBeNull()
+    expect(ventana().queryByText(/caja|efectivo|se anota sola/i)).toBeNull()
     escribir('200')
     await mandar()
     expect(escrituras[0].cuerpo).toEqual({ moneyKey: expect.any(String), seenRefundable: 200, amount: 200, how: 'SAME' })
+  })
+
+  it('🔴 si la cobró la terminal de Avoqado, ahí se anota sola: dice que no se anote también aquí', async () => {
+    await abrir('Le regreso dinero', listoYPagado, /Tarjeta de Crédito, \$700\.00/)
+    expect(
+      ventana().getByText(
+        'Devuélvela en tu terminal: ahí se anota sola, no la anotes también aquí. Si la terminal no te deja, pídelo a soporte y, cuando la devuelvan, anótala aquí.',
+      ),
+    ).toBeInTheDocument()
+    expect(ventana().queryByText(/Con la misma/)).toBeNull()
   })
 
   it('por donde entró, sin ser tarjeta: no habla de una tarjeta', async () => {
@@ -698,6 +721,29 @@ describe('Le regreso dinero', () => {
       escribir('150')
       expect(parte()).toBe('$100.00 de la venta y $50.00 de propina.')
     })
+    it('🔴 la terminal repartió en proporción lo que ya regresó: queda lo que de verdad falta de cada una', async () => {
+      await entrar(listoYPagado)
+      mover({ kind: 'REFUND', amount: 350, tip: 35 }, elDe('p2'))
+      tocar('Le regreso dinero', DE_LA_TERMINAL)
+      await pasan(50)
+      fireEvent.click(boton('Todo: $385.00'))
+      expect(parte()).toBe('$350.00 de la venta y $35.00 de propina.')
+    })
+    it('🔴 ya sólo queda propina: nada vuelve a deberse ni pide día, aunque su cuenta siga abierta', async () => {
+      const [cuenta] = listoYPagado.money.accounts
+      const money = { ...listoYPagado.money, accounts: [{ ...cuenta, state: 'OPEN' as const }] }
+      await entrar(entregado({ ...listoYPagado, money }))
+      regresar('p2', 700)
+      tocar('Le regreso dinero', DE_LA_TERMINAL)
+      await pasan(50)
+      fireEvent.click(boton('Todo: $70.00'))
+      expect(parte()).toBe('$0.00 de la venta y $70.00 de propina.')
+      expect(ventana().queryByText(/deberse/)).toBeNull()
+      sinDia()
+      await mandar()
+      expect(escrituras[0].cuerpo).toEqual({ moneyKey: expect.any(String), seenRefundable: 70, amount: 70, how: 'SAME' })
+      cerrada()
+    })
     it('🔴 si su cuenta sigue abierta, la propina no vuelve a deberse', async () => {
       const [p2, p1] = listoYPagado.money.movements
       const [cuenta] = listoYPagado.money.accounts
@@ -790,16 +836,61 @@ describe('Le regreso dinero', () => {
       await mandar()
       cerrada()
     })
-    it('🔴 la forma escogida ya no se ofrece: hay que escoger otra', async () => {
+    it.each<[string, ComoSeRegresa[]]>([
+      ['quedan dos', ['BANK_TRANSFER', 'SAME']],
+      ['queda una', ['BANK_TRANSFER']],
+    ])('🔴 la forma escogida mientras releía ya no se ofrece y %s: la escoge la persona', async (_, refundWays) => {
       await entrar(listoYDebe)
-      ficha.money!.movements[0].refundWays = ['BANK_TRANSFER', 'SAME']
+      ficha.money!.movements[0].refundWays = refundWays
       tocar('Le regreso dinero', EFECTIVO_300)
       fireEvent.click(como('Efectivo'))
       await pasan(50)
+      expect(como('Transferencia Bancaria')).not.toBeChecked()
       escribir('100')
       await mandar()
-      expect(ventana().getByRole('radiogroup', { name: '¿Cómo se lo regresas?' })).toBeInvalid()
+      expect(ventana().getByRole('radiogroup', { name: '¿Cómo se lo regresas?' })).toHaveAccessibleDescription(
+        'Escoge cómo se lo regresas.',
+      )
       expect(escrituras).toEqual([])
+    })
+    it.each<[string, ComoSeRegresa[]]>([
+      ['escogida', ['CASH', 'BANK_TRANSFER']],
+      ['que venía puesta', ['CASH']],
+    ])('🔴 sin permiso para la forma %s, y al releer queda otra: no se pone sola, y sigue a la vista por qué', async (_, refundWays) => {
+      const { money } = listoYDebe
+      const movements = money.movements.map(m => ({ ...m, refundWays }))
+      await abrir('Le regreso dinero', { ...listoYDebe, money: { ...money, movements } }, EFECTIVO_300)
+      escribir('100')
+      if (refundWays.length > 1) fireEvent.click(como('Efectivo'))
+      expect(como('Efectivo')).toBeChecked()
+      const message = 'Necesita el permiso de devolver en efectivo.'
+      guion = [{ status: 403, code: 'REFUND_NEEDS_REFUND_TO_CASH', message }]
+      ficha.money!.movements[0].refundWays = ['BANK_TRANSFER']
+      await mandar()
+      const formas = ventana().getByRole('radiogroup', { name: '¿Cómo se lo regresas?' })
+      expect(ventana().queryByRole('radio', { name: 'Efectivo' })).toBeNull()
+      expect(como('Transferencia Bancaria')).not.toBeChecked()
+      expect(formas).toHaveAccessibleDescription(message)
+      expect(como('Transferencia Bancaria')).toHaveFocus()
+      await mandar()
+      expect(escrituras).toHaveLength(1)
+      expect(formas).toHaveAccessibleDescription(message)
+      fireEvent.click(como('Transferencia Bancaria'))
+      expect(formas).toBeValid()
+      await mandar()
+      expect(escrituras[1].cuerpo).toMatchObject({ amount: 100, how: 'BANK_TRANSFER' })
+      cerrada()
+    })
+    it('🔴 y si ya no queda ninguna forma, el motivo va arriba', async () => {
+      await abrir('Le regreso dinero', listoYDebe, EFECTIVO_300)
+      escribir('100')
+      fireEvent.click(como('Efectivo'))
+      const message = 'Necesita el permiso de devolver en efectivo.'
+      guion = [{ status: 403, code: 'REFUND_NEEDS_REFUND_TO_CASH', message }]
+      ficha.money!.movements[0].refundWays = []
+      await mandar()
+      expect(arriba()).toEqual([message])
+      expect(confirmar()).toBeDisabled()
     })
     it('🔴 la caja se cerró: junto a la caja, y la que queda la escoge la persona', async () => {
       await abrir('Le regreso dinero', listoYDebe, EFECTIVO_300)
@@ -830,6 +921,11 @@ describe('Le regreso dinero', () => {
       await mandar()
       expect(junto(dia())).toBe('Ese día es de más de un año.')
       expect(arriba()).toEqual([])
+      ponerDia('2027-01-16')
+      escribir('')
+      await mandar()
+      expect(escrituras).toHaveLength(2)
+      expect(dia()).toBeValid() // no salió: de ese día no se ha quejado nadie
     })
     it('al releer ya no se puede regresar nada: lo dice y no deja', async () => {
       await entrar(listoYDebe)
@@ -1002,6 +1098,17 @@ describe.each([
       await pasan(50)
       expect(ventana().queryByText(/no aparece|a las 5:12/)).toBeNull()
     })
+    it('🔴 y si otra vez queda en duda, sólo se habla de la de ahora', async () => {
+      await abrirla()
+      await dejarEnDuda('no-llega')
+      await reabrir()
+      llenar()
+      averigua = false
+      guion = ['no-llega', 'no-llega']
+      await mandar(YA_AVERIGUO)
+      expect(arriba()).toEqual([DUDA])
+      expect(ventana().queryByText(noAparece)).toBeNull()
+    })
     it('🔴 mientras relee, o si no pudo, no afirma nada', async () => {
       await abrirla()
       await dejarEnDuda('pierde')
@@ -1052,6 +1159,51 @@ it('🔴 corregido de $300 a $500 y otra persona a $400: la mía sí aparece, au
   expect(ventana().getByText('Este abono se corrigió a las 5:12 p.m. · Luis.')).toBeInTheDocument()
   expect(ventana().queryByText(/no aparece/)).toBeNull()
   expect(importe()).toHaveValue('400')
+})
+
+it('🔴 de $300 a $500 y luego a $400: las dos correcciones son del original', async () => {
+  await abrir('Lo anoté mal', listoYDebe, EFECTIVO_300)
+  escribir('500')
+  await mandar()
+  tocar('Lo anoté mal', EFECTIVO_300)
+  await pasan(50)
+  expect(importe()).toHaveValue('500')
+  escribir('400')
+  expect(ventana().getByText('Vuelven a deberse $100.00.')).toBeInTheDocument()
+  averigua = false
+  guion = ['pierde']
+  await mandar(YA_AVERIGUO)
+  expect(escrituras.map(e => [e.ruta, e.cuerpo.seenAmount, e.cuerpo.actualAmount])).toEqual([
+    ['w1/payments/p1/correct', 300, 500],
+    ['w1/payments/p1/correct', 500, 400],
+  ])
+  fireEvent.click(boton('Cerrar'))
+  await pasan(50)
+  tocar('Lo anoté mal', EFECTIVO_300)
+  await pasan(50)
+  expect(ventana().getByText('Este abono se corrigió a las 5:12 p.m. · Ana.')).toBeInTheDocument()
+  expect(ventana().queryByText(/no aparece/)).toBeNull()
+  expect(importe()).toHaveValue('400')
+})
+
+it('🔴 regresar lo que se anotó al corregir: la devolución nombra al original, y es la mía', async () => {
+  const LA_CORRECCION = /Corrección · Efectivo, \$200\.00/
+  await entrar(corregidoDosVeces)
+  fireEvent.keyDown(within(dinero()).getByRole('button', { name: LA_CORRECCION }), { key: 'Enter' })
+  expect(screen.queryByRole('menuitem', { name: 'Lo anoté mal' })).toBeNull() // a una corrección no se le corrige
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Le regreso dinero' }))
+  await pasan(50)
+  escribir('150')
+  fireEvent.click(como('Efectivo'))
+  averigua = false
+  guion = ['pierde']
+  await mandar(YA_AVERIGUO)
+  fireEvent.click(boton('Cerrar'))
+  await pasan(50)
+  tocar('Le regreso dinero', LA_CORRECCION)
+  await pasan(50)
+  expect(ventana().getByText('Se regresaron $150.00 a las 5:12 p.m. · Ana.')).toBeInTheDocument()
+  expect(ventana().queryByText(/no aparece/)).toBeNull()
 })
 
 it('🔴 otro abono corregido mientras tanto no contesta por el mío', async () => {
@@ -1242,6 +1394,17 @@ describe('Todavía lo debe', () => {
     cerrada()
     expect(toast).toHaveBeenCalledExactlyOnceWith({ title: 'Vuelven a deberse $100.00 en E-0142' })
     expect(dinero()).toHaveTextContent('Falta$100.00')
+  })
+
+  it('🔴 si hubo propina: dice lo que se regresó y lo que vuelve a deberse, que no es lo mismo', async () => {
+    const { money } = pagadoConDevolucion
+    const movements = money.movements.map(m => (m.id === 'r1' ? { ...m, tip: 35.5 } : m))
+    await abrir('Todavía lo debe', { ...pagadoConDevolucion, money: { ...money, movements } }, REGRESADO)
+    expect(screen.getByRole('alertdialog')).toHaveAccessibleDescription(
+      'Se le regresaron $135.50. ¿Todavía los debe? Con esto vuelven a deberse $100.00, sin la propina; no se mueve dinero.',
+    )
+    await mandar()
+    expect(toast).toHaveBeenCalledExactlyOnceWith({ title: 'Vuelven a deberse $100.00 en E-0142' })
   })
 
   it('ya entregado pide qué día paga', async () => {

@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Label } from '@/components/ui/label'
-import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { RadioGroup } from '@/components/ui/radio-group'
 import { toast } from '@/hooks/use-toast'
 import { etiquetaDeMetodo } from '@/pages/Payment/etiquetaDeMetodo'
@@ -13,13 +11,14 @@ import { aCentavos, Currency } from '@/utils/currency'
 import { useVenueDateTime } from '@/utils/datetime'
 import { importeIlegible, leerImporte } from '@/utils/leerNumero'
 import { useDias } from '../../useDias'
+import { AvisosDeDinero } from './AvisosDeDinero'
 import { CampoDeImporte } from './CampoDeImporte'
 import { enfocar } from './campos'
 import { DiaDePago, ID_DEL_DIA } from './DiaDePago'
-import { EnLaTerminal } from './EnLaTerminal'
 import { EnQueQuedo } from './EnQueQuedo'
 import { Opcion } from './Opcion'
 import { ID_DE_LA_CAJA, SelectorDeCaja, type Caja } from './SelectorDeCaja'
+import { useDiaDePago } from './useDiaDePago'
 import { useEnvioDeDinero } from './useEnvioDeDinero'
 import type { PropsDeMovimiento } from './VentanasDeDinero'
 
@@ -43,17 +42,18 @@ export function RegresarDialog({
   const { t: tComun } = useTranslation()
   const { t: tPago } = useTranslation('payment')
   const { formatDateTime } = useVenueDateTime()
-  const { hoy, dia: leerDia } = useDias()
+  const { dia: leerDia } = useDias()
   const { folio, customer } = ficha
   const { refundable, refundWays, tip } = movimiento
+  // Una devolución nombra al abono original, también si sale de una corrección.
+  const original = movimiento.of ?? movimiento.id
+  const devoluciones = money.movements.filter(m => m.kind === 'REFUND' && !m.correction && m.of === original)
 
   const [importe, setImporte] = useState('')
   const [escogida, setEscogida] = useState<ComoSeRegresa>()
-  const como = refundWays.length === 1 ? refundWays[0] : refundWays.find(cual => cual === escogida)
+  // Si la escogida ya no se ofrece no se pone otra, aunque quede una: por ahí no la pidió nadie.
+  const como = refundWays.find(cual => cual === escogida) ?? (!escogida && refundWays.length === 1 ? refundWays[0] : undefined)
   const [caja, setCaja] = useState<Caja | null>()
-  // Mientras no lo toque, sigue el recién leído.
-  const [diaEscrito, setDia] = useState<string>()
-  const dia = diaEscrito ?? (money.dueOn && money.dueOn >= hoy ? money.dueOn : '')
   const [revisado, setRevisado] = useState(false)
   const [mandado, setMandado] = useState<{
     importe: string
@@ -65,7 +65,7 @@ export function RegresarDialog({
   }>()
 
   const cuanto = leerImporte(importe)
-  const { enviar, enviando, congelado, error } = useEnvioDeDinero({
+  const envio = useEnvioDeDinero({
     venueId,
     id: ficha.id,
     abierta: true,
@@ -75,26 +75,33 @@ export function RegresarDialog({
       onCerrar()
     },
   })
+  const { enviar, enviando, congelado, error } = envio
   const tipo = error?.tipo
+  const pago = useDiaDePago(money, error)
   useEffect(() => {
     if (tipo === 'importe') enfocar(IMPORTE)
-    if (tipo === 'forma') enfocar(`${FORMA}-${como}`)
     if (tipo === 'caja') enfocar(ID_DE_LA_CAJA)
-    if (tipo === 'fecha') enfocar(ID_DEL_DIA)
     if (tipo !== 'otraOperacion') return
     toast({ title: t('detail.money.refund.previousDone'), description: `${folio} · ${customer.name}` })
     onCerrar()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- una vez por cada «no»
   }, [error])
+  // El motivo llega antes que la ficha releída: si con ella se va la escogida, el foco no se queda en un botón que ya no está.
+  const laForma = `${FORMA}-${como ?? refundWays[0]}`
+  useEffect(() => {
+    if (tipo === 'forma') enfocar(laForma)
+  }, [tipo, error, laForma])
 
   // Mientras se manda, la ficha ya puede traer lo recién regresado: contra eso no se queja.
   const alDia = !vieja && !enviando
   const yaNo = alDia && refundWays.length === 0
+  // Primero sale la venta, pero la terminal pudo repartir en proporción lo que ya regresó: se quita la propina que de verdad queda.
+  // Sólo se adelanta: lo que vale lo contesta el SERVIDOR.
+  const quedaDeVenta = aCentavos(refundable - (tip - devoluciones.reduce((suma, m) => suma + m.tip, 0)))
+  const deVenta = Math.min(cuanto ?? 0, quedaDeVenta)
   const cuenta = money.accounts.find(a => a.orderId === movimiento.orderId)
-  const vuelveADeberse = cuenta?.state === 'OPEN'
+  const vuelveADeberse = cuenta?.state === 'OPEN' && quedaDeVenta > 0
   const pideDia = vuelveADeberse && ficha.status === 'DELIVERED'
-  // Primero sale la venta. Sólo se adelanta: lo que vale lo contesta el SERVIDOR.
-  const deVenta = Math.min(cuanto ?? 0, aCentavos(refundable - Math.min(tip, refundable)))
   const metodoDe = (cual: ComoSeRegresa) => (cual === 'SAME' ? movimiento.method : cual)
 
   const delServidor = tipo === 'importe' && importe === mandado?.importe ? error : null
@@ -108,7 +115,11 @@ export function RegresarDialog({
           ? t('detail.money.refund.amountMissing')
           : undefined)
   const errorDeLaForma =
-    tipo === 'forma' && como === mandado?.como ? error!.texto : revisado && !como ? t('detail.money.refund.howMissing') : undefined
+    tipo === 'forma' && (!como || como === mandado?.como)
+      ? error!.texto
+      : revisado && !como
+        ? t('detail.money.refund.howMissing')
+        : undefined
   // Si ya escogió otra, de ésa no se ha quejado nadie.
   const errorDeLaCaja =
     tipo === 'caja' && (!caja || caja.register === mandado?.caja?.register)
@@ -116,22 +127,23 @@ export function RegresarDialog({
       : revisado && !caja
         ? t('detail.money.register.out.missing')
         : undefined
-  const errorDelDia =
-    tipo === 'fecha' && dia === (mandado?.dia ?? '') ? error!.texto : revisado && !dia ? t('detail.money.dueOn.missing') : undefined
 
   const regresar = () => {
     if (!congelado) {
       setRevisado(true)
+      pago.revisar()
       if (!cuanto || (errorDelImporte && !delServidor)) return enfocar(IMPORTE)
-      if (!como) return enfocar(`${FORMA}-${refundWays[0]}`)
+      if (!como) return enfocar(laForma)
       if (como === 'CASH' && caja === undefined) return enfocar(ID_DE_LA_CAJA)
-      if (pideDia && dia < hoy) return enfocar(ID_DEL_DIA)
+      if (pideDia && pago.falta) return enfocar(ID_DEL_DIA)
+      pago.mandar()
+      setEscogida(como)
       setMandado({
         importe,
         cuanto,
         como,
         caja: como === 'CASH' ? caja : undefined,
-        dia: pideDia ? dia : undefined,
+        dia: pideDia ? pago.dia : undefined,
         vistos: money.movements.map(m => m.id),
       })
     }
@@ -143,7 +155,7 @@ export function RegresarDialog({
         amount: cuanto!,
         how: como!,
         ...(como === 'CASH' && caja && { cashRegister: caja.register }),
-        ...(pideDia && { dueOn: dia }),
+        ...(pideDia && { dueOn: pago.dia }),
       }),
     )
   }
@@ -153,23 +165,11 @@ export function RegresarDialog({
     onCerrar()
   }
 
-  const enTerminal = !congelado && (vieja ? tipo === 'terminal' : !!money.atTerminal)
-  const conLugar =
-    tipo === 'importe' ||
-    tipo === 'cambio' ||
-    tipo === 'terminal' ||
-    tipo === 'forma' ||
-    (tipo === 'caja' && mandado?.como === 'CASH') ||
-    (tipo === 'fecha' && pideDia)
-  const arriba =
-    tipo && !conLugar
-      ? error!.texto
-      : yaNo
-        ? t('detail.money.notNow')
-        : tipo === 'cambio' &&
-          [t('detail.changed'), !vieja && t('detail.money.refund.nowLeft', { amount: Currency(refundable) })].filter(Boolean).join(' ')
   const bien = !!cuanto && !errorDelImporte
-  const nota = como === 'BANK_TRANSFER' ? 'transfer' : como === 'SAME' && (movimiento.method.endsWith('CARD') ? 'sameCard' : 'same')
+  const conTarjeta = movimiento.method.endsWith('CARD')
+  // La terminal de Avoqado anota sola lo que devuelve: anotarlo también aquí lo contaría dos veces.
+  const conLoMismo = !conTarjeta ? 'same' : movimiento.manual ? 'sameCard' : 'sameTerminal'
+  const nota = como === 'BANK_TRANSFER' ? 'transfer' : como === 'SAME' && conLoMismo
 
   return (
     <Ventana
@@ -192,45 +192,38 @@ export function RegresarDialog({
       salir={congelado ? tComun('close') : undefined}
       conCampos
       aviso={
-        <>
-          <NoCerrarMientras guarda={enviando} />
-          {!congelado && lectura}
-          {!congelado && !vieja && enDuda && (
-            <EnQueQuedo
-              de="refund"
-              duda={enDuda}
-              nuevos={money.movements.filter(
-                m => m.kind === 'REFUND' && !m.correction && m.of === movimiento.id && !enDuda.vistos.includes(m.id),
-              )}
-              esElMio={m => aCentavos(m.amount + m.tip) === enDuda.importe && m.method === enDuda.forma}
-            />
-          )}
-          {enTerminal ? (
-            <EnLaTerminal
-              texto={tipo === 'terminal' ? error!.texto : t('detail.money.atTerminal')}
-              apagado={vieja}
-              onQuitar={onQuitarDeLaTerminal}
-            />
-          ) : (
-            arriba && (
-              <Alert variant="destructive">
-                <AlertDescription>{arriba}</AlertDescription>
-              </Alert>
+        <AvisosDeDinero
+          envio={envio}
+          vieja={vieja}
+          lectura={lectura}
+          enSuCampo={
+            tipo === 'importe' ||
+            (tipo === 'forma' && refundWays.length > 0) ||
+            (tipo === 'caja' && mandado?.como === 'CASH') ||
+            (tipo === 'fecha' && pideDia)
+          }
+          yaNo={yaNo}
+          ahora={t('detail.money.refund.nowLeft', { amount: Currency(refundable) })}
+          terminal={{ espera: !!money.atTerminal, onQuitar: onQuitarDeLaTerminal }}
+          recuerdo={
+            enDuda && (
+              <EnQueQuedo
+                de="refund"
+                duda={enDuda}
+                nuevos={devoluciones.filter(m => !enDuda.vistos.includes(m.id))}
+                esElMio={m => aCentavos(m.amount + m.tip) === enDuda.importe && m.method === enDuda.forma}
+              />
             )
-          )}
-          {congelado && mandado && (
-            <p className="break-words text-sm font-medium">
-              {[
-                Currency(mandado.cuanto),
-                etiquetaDeMetodo(metodoDe(mandado.como), tPago),
-                mandado.caja?.name,
-                mandado.dia && t('detail.money.dueOn.summary', { date: leerDia(mandado.dia) }),
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            </p>
-          )}
-        </>
+          }
+          mandado={
+            mandado && [
+              Currency(mandado.cuanto),
+              etiquetaDeMetodo(metodoDe(mandado.como), tPago),
+              mandado.caja?.name,
+              mandado.dia && t('detail.money.dueOn.summary', { date: leerDia(mandado.dia) }),
+            ]
+          }
+        />
       }
     >
       {!congelado && (
@@ -302,7 +295,7 @@ export function RegresarDialog({
               <SelectorDeCaja venueId={venueId} valor={caja} onCambio={setCaja} error={errorDeLaCaja} sale />
             </div>
           )}
-          {pideDia && <DiaDePago valor={dia} onCambio={setDia} error={errorDelDia} minimo={hoy} />}
+          {pideDia && <DiaDePago {...pago.campo} />}
         </>
       )}
     </Ventana>

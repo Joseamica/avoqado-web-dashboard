@@ -593,6 +593,7 @@ describe('Anotar abono · cuando dice que no', () => {
     forma('Transferencia Bancaria')
     await mandar()
     expect(enElImporte()).toHaveTextContent('Con eso faltaría $0.01. Anota $700.00.')
+    expect(arriba()).toHaveLength(1) // sólo junto al campo
     expect(importe()).toHaveFocus()
     fireEvent.click(boton('Poner $700.00'))
     expect(importe()).toHaveValue('700')
@@ -611,6 +612,7 @@ describe('Anotar abono · cuando dice que no', () => {
     await mandar()
     const caja = within(document.getElementById('work-order-register')!)
     expect(caja.getByRole('alert')).toHaveTextContent('Esa caja ya se cerró. Escoge otra.')
+    expect(arriba()).toHaveLength(1)
     expect(caja.getByRole('radio', { name: /Caja principal/ })).not.toBeChecked()
     expect(importe()).toHaveValue('300')
     await mandar()
@@ -651,6 +653,20 @@ describe('Anotar abono · cuando dice que no', () => {
     expect(screen.queryByRole('textbox', { name: '¿Cuánto recibiste?' })).toBeNull()
   })
 
+  it('ya esperaba en la terminal al abrirla: lo dice sin haber mandado nada', async () => {
+    await entrar(listoYDebe)
+    ficha = {
+      ...ficha,
+      version: 8,
+      actions: ['TERMINAL_REMOVE'],
+      money: { ...ficha.money!, atTerminal: { since: '2027-01-10T23:12:00.000Z' } },
+    }
+    tocarAbono()
+    await pasan(50)
+    expect(arriba()).toEqual([`${EN_TERMINAL.message}Quitar`])
+    expect(escrituras).toEqual([])
+  })
+
   it('cualquier otro «no»: arriba, con el texto del SERVIDOR y lo escrito intacto', async () => {
     await abrir()
     guion = [{ status: 403, code: 'FORBIDDEN', message: 'No tienes permiso para anotar abonos.' }]
@@ -658,6 +674,7 @@ describe('Anotar abono · cuando dice que no', () => {
     forma('Transferencia Bancaria')
     await mandar()
     expect(arriba()).toEqual(['No tienes permiso para anotar abonos.'])
+    expect(ventana().queryByText('$300.00 · Transferencia Bancaria')).toBeNull() // el resumen es para cuando no se puede cambiar
     expect(importe()).toHaveValue('300')
     expect(boton('Anotar abono')).toBeEnabled()
   })
@@ -969,6 +986,7 @@ describe('Recibido antes de usar Avoqado', () => {
     poner('950')
     await mandar('Guardar')
     expect(enElCampo()).toHaveTextContent('Lo acordado son $900.00.')
+    expect(arriba()).toHaveLength(1)
     fireEvent.click(boton('Poner $900.00'))
     expect(campo()).toHaveValue('900')
   })

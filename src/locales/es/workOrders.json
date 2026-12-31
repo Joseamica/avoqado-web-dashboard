@@ -529,6 +529,7 @@
         "howMissing": "Escoge cómo se lo regresas.",
         "transfer": "Tú haces la transferencia; aquí sólo queda anotada.",
         "sameCard": "Con la misma tarjeta: tú la devuelves en esa terminal; aquí sólo queda anotada.",
+        "sameTerminal": "Devuélvela en tu terminal: ahí se anota sola, no la anotes también aquí. Si la terminal no te deja, pídelo a soporte y, cuando la devuelvan, anótala aquí.",
         "same": "Con la misma forma de pago: aquí sólo queda anotada.",
         "save": "Le regreso {{amount}}",
         "done": "Se anotó que le regresaste {{amount}} en {{folio}}",
@@ -541,6 +542,7 @@
       "stillOwed": {
         "title": "¿Todavía lo debe?",
         "description": "Se le regresaron {{amount}}. ¿Todavía los debe? Con esto vuelven a deberse; no se mueve dinero.",
+        "withTip": "Se le regresaron {{given}}. ¿Todavía los debe? Con esto vuelven a deberse {{amount}}, sin la propina; no se mueve dinero.",
         "done": "Vuelven a deberse {{amount}} en {{folio}}"
       }
     },

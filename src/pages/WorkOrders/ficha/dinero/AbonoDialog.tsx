@@ -1,9 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
-import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { RadioGroup } from '@/components/ui/radio-group'
 import { Textarea } from '@/components/ui/textarea'
 import { toast } from '@/hooks/use-toast'
@@ -13,9 +11,9 @@ import { addWorkOrderPayment } from '@/services/workOrder.service'
 import type { AbonoInput, DineroVista, FichaVista } from '@/types/workOrder'
 import { Currency } from '@/utils/currency'
 import { importeIlegible, leerImporte } from '@/utils/leerNumero'
+import { AvisosDeDinero } from './AvisosDeDinero'
 import { CampoDeImporte } from './CampoDeImporte'
 import { enfocar } from './campos'
-import { EnLaTerminal } from './EnLaTerminal'
 import { EnQueQuedo, type EnDuda } from './EnQueQuedo'
 import { Opcion } from './Opcion'
 import { ID_DE_LA_CAJA, SelectorDeCaja, type Caja } from './SelectorDeCaja'
@@ -58,7 +56,7 @@ export function AbonoDialog(props: Props) {
   const [mandado, setMandado] = useState<{ importe: string; caja?: string; vistos: string[] }>()
 
   const cuanto = leerImporte(importe)
-  const { enviar, enviando, congelado, error } = useEnvioDeDinero({
+  const envio = useEnvioDeDinero({
     venueId,
     id: ficha.id,
     abierta: true,
@@ -68,6 +66,7 @@ export function AbonoDialog(props: Props) {
       onCerrar()
     },
   })
+  const { enviar, enviando, congelado, error } = envio
   const tipo = error?.tipo
 
   useEffect(() => {
@@ -86,7 +85,6 @@ export function AbonoDialog(props: Props) {
   const total = money.accounts.find(a => a.state === 'OPEN')?.total ?? falta
   const deLaCaja = forma === 'CASH'
   const conTarjeta = forma === 'CREDIT_CARD' || forma === 'DEBIT_CARD'
-  const enTerminal = vieja ? tipo === 'terminal' : !!money.atTerminal
   const yaNo = alDia && !ficha.actions?.includes('COLLECT')
 
   const delServidor = tipo === 'importe' && importe === mandado?.importe ? error : null
@@ -136,45 +134,6 @@ export function AbonoDialog(props: Props) {
   }
 
   const quedanEnLaNota = TOPE_DE_LA_NOTA - (nota?.length ?? 0)
-  const mal = (texto: string) => (
-    <Alert variant="destructive">
-      <AlertDescription>{texto}</AlertDescription>
-    </Alert>
-  )
-  const aviso = congelado ? (
-    <>
-      {mal(error!.texto)}
-      <p className="break-words text-sm font-medium">
-        {[Currency(cuanto), etiquetaDeMetodo(forma, tPago), deLaCaja && caja?.name, nota?.trim()].filter(Boolean).join(' · ')}
-      </p>
-    </>
-  ) : (
-    <>
-      {lectura}
-      {!vieja && enDuda && (
-        <EnQueQuedo
-          de="payment"
-          duda={enDuda}
-          nuevos={money.movements.filter(m => m.kind === 'PAYMENT' && !m.correction && !enDuda.vistos.includes(m.id))}
-          esElMio={m => m.amount === enDuda.importe && m.method === enDuda.forma}
-        />
-      )}
-      {enTerminal ? (
-        <EnLaTerminal
-          texto={tipo === 'terminal' ? error!.texto : t('detail.money.payment.atTerminal')}
-          apagado={vieja}
-          onQuitar={onQuitarDeLaTerminal}
-        />
-      ) : tipo === 'otro' || tipo === 'fecha' || tipo === 'forma' ? (
-        mal(error!.texto)
-      ) : yaNo ? (
-        mal(t('detail.money.notNow'))
-      ) : (
-        tipo === 'cambio' &&
-        mal([t('detail.changed'), !vieja && t('detail.money.payment.nowLeft', { amount: Currency(falta) })].filter(Boolean).join(' '))
-      )}
-    </>
-  )
 
   return (
     <Ventana
@@ -191,10 +150,26 @@ export function AbonoDialog(props: Props) {
       salir={congelado ? tComun('close') : undefined}
       conCampos
       aviso={
-        <>
-          <NoCerrarMientras guarda={enviando} />
-          {aviso}
-        </>
+        <AvisosDeDinero
+          envio={envio}
+          vieja={vieja}
+          lectura={lectura}
+          enSuCampo={tipo === 'importe' || tipo === 'caja'}
+          yaNo={yaNo}
+          ahora={t('detail.money.payment.nowLeft', { amount: Currency(falta) })}
+          terminal={{ espera: !!money.atTerminal, texto: t('detail.money.payment.atTerminal'), onQuitar: onQuitarDeLaTerminal }}
+          recuerdo={
+            enDuda && (
+              <EnQueQuedo
+                de="payment"
+                duda={enDuda}
+                nuevos={money.movements.filter(m => m.kind === 'PAYMENT' && !m.correction && !enDuda.vistos.includes(m.id))}
+                esElMio={m => m.amount === enDuda.importe && m.method === enDuda.forma}
+              />
+            )
+          }
+          mandado={[Currency(cuanto), etiquetaDeMetodo(forma, tPago), deLaCaja && caja?.name, nota?.trim()]}
+        />
       }
     >
       {!congelado && (

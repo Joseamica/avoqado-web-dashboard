@@ -1,7 +1,5 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Alert, AlertDescription } from '@/components/ui/alert'
-import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { toast } from '@/hooks/use-toast'
 import { etiquetaDeMetodo } from '@/pages/Payment/etiquetaDeMetodo'
 import { Ventana } from '@/pages/Reservations/components/Ventana'
@@ -10,11 +8,12 @@ import { aCentavos, Currency } from '@/utils/currency'
 import { useVenueDateTime } from '@/utils/datetime'
 import { importeIlegible, leerImporte } from '@/utils/leerNumero'
 import { useDias } from '../../useDias'
+import { AvisosDeDinero } from './AvisosDeDinero'
 import { CampoDeImporte } from './CampoDeImporte'
 import { comoSeEscribe, enfocar } from './campos'
 import { DiaDePago, ID_DEL_DIA } from './DiaDePago'
-import { EnLaTerminal } from './EnLaTerminal'
 import { EnQueQuedo } from './EnQueQuedo'
+import { useDiaDePago } from './useDiaDePago'
 import { useEnvioDeDinero } from './useEnvioDeDinero'
 import type { PropsDeMovimiento } from './VentanasDeDinero'
 
@@ -37,21 +36,19 @@ export function CorregirDialog({
   const { t: tComun } = useTranslation()
   const { t: tPago } = useTranslation('payment')
   const { formatDateTime } = useVenueDateTime()
-  const { hoy, dia: leerDia } = useDias()
+  const { dia: leerDia } = useDias()
   const { folio, customer } = ficha
   const { id, enteredAmount: dice } = movimiento
   const forma = etiquetaDeMetodo(movimiento.method, tPago)
 
-  // Mientras no los toque, siguen lo recién leído.
+  // Mientras no lo toque, sigue lo recién leído.
   const [importeEscrito, setImporte] = useState<string>()
-  const [diaEscrito, setDia] = useState<string>()
   const importe = importeEscrito ?? comoSeEscribe(dice)
-  const dia = diaEscrito ?? (money.dueOn && money.dueOn >= hoy ? money.dueOn : '')
   const [revisado, setRevisado] = useState(false)
   const [mandado, setMandado] = useState<{ importe: string; de: number; a: number; dia?: string; vistos: string[] }>()
 
   const cuanto = leerImporte(importe)
-  const { enviar, enviando, congelado, error } = useEnvioDeDinero({
+  const envio = useEnvioDeDinero({
     venueId,
     id: ficha.id,
     abierta: true,
@@ -61,10 +58,11 @@ export function CorregirDialog({
       onCerrar()
     },
   })
+  const { enviar, enviando, congelado, error } = envio
   const tipo = error?.tipo
+  const pago = useDiaDePago(money, error)
   useEffect(() => {
     if (tipo === 'importe') enfocar(IMPORTE)
-    if (tipo === 'fecha') enfocar(ID_DEL_DIA)
     if (tipo !== 'otraOperacion') return
     toast({ title: t('detail.money.correct.previousDone'), description: `${folio} · ${customer.name}` })
     onCerrar()
@@ -89,19 +87,24 @@ export function CorregirDialog({
         : revisado && cuanto === null
           ? t('detail.money.correct.amountMissing')
           : undefined)
-  const errorDelDia =
-    tipo === 'fecha' && dia === (mandado?.dia ?? '') ? error!.texto : revisado && !dia ? t('detail.money.dueOn.missing') : undefined
 
   const corregir = () => {
     if (!congelado) {
       setRevisado(true)
+      pago.revisar()
       if (cuanto === null || (errorDelImporte && !delServidor)) return enfocar(IMPORTE)
-      if (pideDia && dia < hoy) return enfocar(ID_DEL_DIA)
-      setMandado({ importe, de: dice, a: cuanto, dia: pideDia ? dia : undefined, vistos: money.movements.map(m => m.id) })
+      if (pideDia && pago.falta) return enfocar(ID_DEL_DIA)
+      pago.mandar()
+      setMandado({ importe, de: dice, a: cuanto, dia: pideDia ? pago.dia : undefined, vistos: money.movements.map(m => m.id) })
     }
     // En duda, `enviar` repite lo que ya se mandó y no mira esto.
     void enviar(moneyKey =>
-      correctWorkOrderPayment(venueId, ficha.id, id, { moneyKey, seenAmount: dice, actualAmount: cuanto!, ...(pideDia && { dueOn: dia }) }),
+      correctWorkOrderPayment(venueId, ficha.id, id, {
+        moneyKey,
+        seenAmount: dice,
+        actualAmount: cuanto!,
+        ...(pideDia && { dueOn: pago.dia }),
+      }),
     )
   }
   const cerrar = () => {
@@ -109,16 +112,6 @@ export function CorregirDialog({
       onEnDuda({ desde: error.desde, que: error.que, importe: aCentavos(mandado.a - mandado.de), vistos: mandado.vistos })
     onCerrar()
   }
-
-  const enTerminal = !congelado && (vieja ? tipo === 'terminal' : !!money.atTerminal)
-  const conLugar = tipo === 'importe' || tipo === 'cambio' || tipo === 'terminal' || (tipo === 'fecha' && (pideDia || !esElMandado))
-  const arriba =
-    tipo && !conLugar
-      ? error!.texto
-      : yaNo
-        ? t('detail.money.notNow')
-        : tipo === 'cambio' &&
-          [t('detail.changed'), !vieja && t('detail.money.before.now', { amount: Currency(dice) })].filter(Boolean).join(' ')
 
   return (
     <Ventana
@@ -135,42 +128,32 @@ export function CorregirDialog({
       salir={congelado ? tComun('close') : undefined}
       conCampos
       aviso={
-        <>
-          <NoCerrarMientras guarda={enviando} />
-          {!congelado && lectura}
-          {!congelado && !vieja && enDuda && (
-            <EnQueQuedo
-              de="correct"
-              duda={enDuda}
-              nuevos={money.movements.filter(m => m.correction && m.of === id && !enDuda.vistos.includes(m.id))}
-              esElMio={m => (m.kind === 'REFUND' ? -m.amount : m.amount) === enDuda.importe}
-            />
-          )}
-          {enTerminal ? (
-            <EnLaTerminal
-              texto={tipo === 'terminal' ? error!.texto : t('detail.money.atTerminal')}
-              apagado={vieja}
-              onQuitar={onQuitarDeLaTerminal}
-            />
-          ) : (
-            arriba && (
-              <Alert variant="destructive">
-                <AlertDescription>{arriba}</AlertDescription>
-              </Alert>
+        <AvisosDeDinero
+          envio={envio}
+          vieja={vieja}
+          lectura={lectura}
+          enSuCampo={tipo === 'importe' || (tipo === 'fecha' && (pideDia || !esElMandado))}
+          yaNo={yaNo}
+          ahora={t('detail.money.before.now', { amount: Currency(dice) })}
+          terminal={{ espera: !!money.atTerminal, onQuitar: onQuitarDeLaTerminal }}
+          recuerdo={
+            enDuda && (
+              <EnQueQuedo
+                de="correct"
+                duda={enDuda}
+                nuevos={money.movements.filter(m => m.correction && m.of === id && !enDuda.vistos.includes(m.id))}
+                esElMio={m => (m.kind === 'REFUND' ? -m.amount : m.amount) === enDuda.importe}
+              />
             )
-          )}
-          {congelado && mandado && (
-            <p className="break-words text-sm font-medium">
-              {[
-                t('detail.money.correct.summary', { from: Currency(mandado.de), to: Currency(mandado.a) }),
-                forma,
-                mandado.dia && t('detail.money.dueOn.summary', { date: leerDia(mandado.dia) }),
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            </p>
-          )}
-        </>
+          }
+          mandado={
+            mandado && [
+              t('detail.money.correct.summary', { from: Currency(mandado.de), to: Currency(mandado.a) }),
+              forma,
+              mandado.dia && t('detail.money.dueOn.summary', { date: leerDia(mandado.dia) }),
+            ]
+          }
+        />
       }
     >
       {!congelado && (
@@ -195,7 +178,7 @@ export function CorregirDialog({
             )}
             {movimiento.register && <p className="text-sm text-muted-foreground">{t('detail.money.correct.register')}</p>}
           </CampoDeImporte>
-          {pideDia && <DiaDePago valor={dia} onCambio={setDia} error={errorDelDia} minimo={hoy} />}
+          {pideDia && <DiaDePago {...pago.campo} />}
         </>
       )}
     </Ventana>
