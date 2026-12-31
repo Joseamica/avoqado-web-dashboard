@@ -143,7 +143,8 @@ describe('EditAvailabilityDialog — «Cambio único» no reescribe el horario d
     fireEvent.click(guardar())
     expect(await screen.findByText('availability.alreadySaved')).toBeInTheDocument()
     expect(screen.getAllByText('availability.outsideDay:1')).toHaveLength(1)
-    expect(guardar()).toBeDisabled()
+    // La lista puede estar vieja (otra persona lo reabrió): repetir el guardado siempre se puede.
+    await waitFor(() => expect(guardar()).toBeEnabled())
     // Con otro horario ya no es lo que está guardado.
     fireEvent.click(screen.getByRole('radio', { name: 'availability.otherHours' }))
     expect(screen.queryByText('availability.alreadySaved')).toBeNull()
@@ -328,6 +329,21 @@ describe('EditAvailabilityDialog — «Cambio único» no reescribe el horario d
       expect(svc.removeSpecialDates).toHaveBeenCalledWith('v1', { from: '2099-12-31', to: '2100-01-02', version: 'nadie' }),
     )
     expect(await screen.findByText('availability.noSavedDays')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['el mismo: el formulario se vacía, no parece que siga cerrado', '2099-01-01', ''],
+    ['otro: lo que se estaba poniendo se queda', '2099-02-01', '2099-02-01'],
+  ])('quitar un día con %s', async (_nombre, puesto, queda) => {
+    guardadas([cerrado('2099-01-01')])
+    svc.removeSpecialDates.mockImplementation(async () => (guardadas([]), { specialDates: [], outside: NADIE }))
+    await abrirUnSoloDia()
+    elegir('availability.day', puesto)
+    fireEvent.click(await screen.findByRole('button', { name: 'availability.remove' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'availability.remove' })).toBeEnabled())
+    fireEvent.click(screen.getByRole('button', { name: 'availability.remove' }))
+    await screen.findByText('availability.noSavedDays')
+    expect(screen.getByLabelText('availability.day')).toHaveValue(queda)
   })
 
   it('🔴 con «Quitar» abierto, si el renglón se parte quita sólo los días que enseña', async () => {

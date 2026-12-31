@@ -65,7 +65,7 @@ export function UnSoloDia({ activa }: { activa: boolean }) {
   const alReves = !!dias.to && dias.to < dias.from
   const listo = !!dias.from && dias.from >= hoy && !alReves && !error && (!abre || estaCompleto(ranges))
   const pedido = { from: dias.from, ...(dias.to && { to: dias.to }), enabled: abre, ranges: abre ? ranges : [] }
-  /** Lo que dice la lista, no lo que contestó el guardado: si otra persona lo reabre, se puede guardar otra vez. */
+  /** Lo que dice la lista, no lo que contestó el guardado. No apaga «Guardar»: la lista puede estar vieja y repetirlo deja lo mismo. */
   const yaEsta = listo && estanGuardadas(pedido, guardadas.data?.specialDates ?? [])
   // Un conteo que venía en camino es de antes: al volver a la pestaña se pide otro (`vez`), y el que se deja de mirar se cancela (`signal`).
   const vez = useApertura(activa)
@@ -117,9 +117,11 @@ export function UnSoloDia({ activa }: { activa: boolean }) {
   const quitar = useMutation({
     mutationKey: clave,
     mutationFn: (de: Dias) => reservationService.removeSpecialDates(venueId, { ...de, version: alQuitar.data!.outside.version }),
-    onSuccess: resultado => {
+    onSuccess: (resultado, de) => {
       quedo(resultado)
       setPorQuitar(null)
+      // Si era el que está puesto, su aviso se leería como si siguiera cerrado.
+      if (yaEsta && dias.from >= de.from && dias.from <= (de.to ?? de.from)) setDias({ from: '', to: '' })
     },
     ...alGuardar,
   })
@@ -199,7 +201,7 @@ export function UnSoloDia({ activa }: { activa: boolean }) {
         )}
         <Button
           onClick={unaVez(() => guardar.mutate())}
-          disabled={!listo || !alDia(vista) || yaEsta || guardar.isPending}
+          disabled={!listo || !alDia(vista) || guardar.isPending}
           className="w-full sm:w-auto"
         >
           {guardar.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
