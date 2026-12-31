@@ -11,7 +11,9 @@
     "inTransitCount": "en {{count}} depósito",
     "inTransitCount_other": "en {{count}} depósitos",
     "noUpcoming": "Sin depósitos programados",
-    "noUpcomingHint": "Cuando cobres con tarjeta, aquí verás cuándo te llega tu dinero."
+    "noUpcomingHint": "Cuando cobres con tarjeta, aquí verás cuándo te llega tu dinero.",
+    "alreadyDeducted": "Ya trae descontados {{amount}} de devoluciones anteriores.",
+    "willDeduct": "Faltan por descontar {{amount}} de devoluciones. Se restarán de tu próximo depósito."
   },
 
   "calendar": {

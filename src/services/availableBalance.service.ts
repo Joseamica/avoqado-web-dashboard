@@ -24,6 +24,8 @@ export interface AvailableBalanceSummary {
     date: string | null
     amount: number
   }
+  /** Pesos de devoluciones que rebasaron el depósito de su día: ya van restados del próximo depósito o, si no hay, se restarán. */
+  pendingDeduction?: number
   /** Cobros que cuentan en el saldo pero aún no tienen su costo (en línea, o de terminal con la tarifa pendiente): el desglose no los trae. */
   uncostedCount?: number
   uncostedAmount?: number // lo que suman al saldo

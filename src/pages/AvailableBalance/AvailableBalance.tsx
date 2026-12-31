@@ -540,6 +540,7 @@ function AvailableBalanceContent() {
           nextAmount={summary.estimatedNextSettlement?.amount ?? 0}
           pendingAmount={summary.pendingSettlement}
           pendingCount={pendingDepositCount}
+          pendingDeduction={summary.pendingDeduction}
           timezone={venueTimezone}
           formatCurrency={Currency}
         />
