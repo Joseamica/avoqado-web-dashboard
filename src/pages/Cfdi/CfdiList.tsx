@@ -38,6 +38,7 @@ import { ExtraccionesPendientesAviso } from './components/ExtraccionesPendientes
 import { ProductosSinClaveAviso } from './components/ProductosSinClaveAviso'
 import { FaltaParaFacturarDialog } from './components/FaltaParaFacturarDialog'
 import { useFaltaParaFacturar } from './components/faltaParaFacturar'
+import { nombreDeLaForma } from './components/facturaGlobalUi'
 import { GlobalComplementariaDialog } from './components/GlobalComplementariaDialog'
 import { IssueCfdiDialog } from './components/IssueCfdiDialog'
 import { PickOrderToInvoiceDialog } from './components/PickOrderToInvoiceDialog'
@@ -312,7 +313,15 @@ export default function CfdiList() {
       {
         id: 'flow',
         header: t('columns.flow'),
-        cell: ({ row }) => <Badge variant="outline">{t(`flow.${row.original.flow}`, { defaultValue: row.original.flow })}</Badge>,
+        cell: ({ row }) => (
+          <div className="flex flex-col items-start gap-1">
+            <Badge variant="outline">{t(`flow.${row.original.flow}`, { defaultValue: row.original.flow })}</Badge>
+            {/* hz:eebc2dd4:D2: varias globales del mismo periodo se distinguen por su forma de pago. */}
+            {row.original.globalDeLaForma && (
+              <span className="text-xs text-muted-foreground">{nombreDeLaForma(t, row.original.globalDeLaForma)}</span>
+            )}
+          </div>
+        ),
       },
       {
         id: 'status',

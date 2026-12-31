@@ -7,7 +7,7 @@ import { act, render, screen, fireEvent, waitFor, within } from '@testing-librar
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import es from '@/locales/es/cfdi.json'
 import en from '@/locales/en/cfdi.json'
-import type { GlobalDeOtraPeriodicidad, PeriodoDeLaGlobal } from '@/services/cfdi.service'
+import type { FormaDeLaGlobal, GlobalDeOtraPeriodicidad, PeriodoDeLaGlobal } from '@/services/cfdi.service'
 
 const traducir = (key: string, opts?: Record<string, unknown>) => {
   const raw = key.split('.').reduce<any>((o, k) => o?.[k], es as any)
@@ -45,6 +45,7 @@ vi.mock('../GlobalExcluidasDialog', () => ({
     open ? <div data-testid="excluidas">{principalId ?? desde}</div> : null,
 }))
 
+import { nombreDeLaForma } from '../facturaGlobalUi'
 import { GlobalPeriodosPanel } from '../GlobalPeriodosPanel'
 
 const g = es.globalInvoice
@@ -526,5 +527,133 @@ describe('GlobalPeriodosPanel · el periodo cerró antes de prender la global', 
     pintar()
     await waitFor(() => expect(m.getGlobalPeriodos).toHaveBeenCalled())
     await waitFor(() => expect(!!screen.queryByText(/Periodo en curso: 5 oct\.? 2026/)).toBe(seVe))
+  })
+})
+
+describe('GlobalPeriodosPanel · una factura por forma de pago (hz:eebc2dd4:D2)', () => {
+  const forma = (f: string, over: Partial<FormaDeLaGlobal> = {}): FormaDeLaGlobal => ({
+    forma: f,
+    totalCents: 10000,
+    estado: 'TIMBRADA',
+    cfdiId: `g-${f}`,
+    folio: `G-${f}`,
+    motivo: null,
+    corregidasPendientes: { n: 0, completo: true },
+    complementarias: [],
+    ...over,
+  })
+  const porForma = (formas: FormaDeLaGlobal[], over: Partial<PeriodoDeLaGlobal> = {}) =>
+    periodo(5, { estado: 'TIMBRADA', modo: 'POR_FORMA', porForma: formas, ...over })
+  const suForma = (f: string) => screen.getByTestId(`forma-${dia(5)}-${f}`)
+  const abrir = async (p: PeriodoDeLaGlobal) => {
+    m.getGlobalPeriodos.mockResolvedValue(respuesta([p]))
+    pintar()
+    return within(await screen.findByTestId(`periodo-${p.desde}`))
+  }
+
+  it('🔴 cada forma con su nombre, importe, estado, folio y motivo; con una sin timbrar el periodo dice cuántas van, nunca «Timbrada»', async () => {
+    const f = await abrir(
+      porForma(
+        [
+          forma('01', { totalCents: 123456 }),
+          forma('04'),
+          forma('28', { estado: 'SIN_TIMBRAR', folio: null, motivo: MOTIVO, corregidasPendientes: null }),
+        ],
+        { estado: 'SIN_TIMBRAR', motivo: MOTIVO },
+      ),
+    )
+    expect(suForma('01')).toHaveTextContent(g.forms['01'])
+    expect(suForma('01')).toHaveTextContent('1,234.56')
+    expect(suForma('01')).toHaveTextContent('G-01')
+    expect(suForma('28')).toHaveTextContent(g.forms['28'])
+    expect(suForma('28')).toHaveTextContent(g.periods.pending)
+    expect(suForma('28')).toHaveTextContent(MOTIVO)
+    expect(f.getAllByText(MOTIVO)).toHaveLength(1)
+    expect(f.getByText('2 de 3 timbradas')).toBeInTheDocument()
+    expect(f.getByText(g.porForma)).toBeInTheDocument()
+    expect(f.getByRole('button', { name: g.periods.issue })).toBeEnabled()
+  })
+
+  it('🔴 «Emitir complementaria» de cada forma va por SU factura; la que no tiene ventas pendientes no lo ofrece', async () => {
+    const f = await abrir(porForma([forma('01'), forma('04', { corregidasPendientes: { n: 2, completo: true } })]))
+    expect(f.getAllByText(g.periods.stamped)).toHaveLength(3)
+    expect(f.queryByRole('button', { name: g.periods.issue })).not.toBeInTheDocument()
+    expect(within(suForma('01')).queryByRole('button')).not.toBeInTheDocument()
+    fireEvent.click(within(suForma('04')).getByRole('button', { name: 'Emitir complementaria (2)' }))
+    expect(screen.getByTestId('complementaria')).toHaveTextContent('e1:g-04')
+  })
+
+  it('🔴 «Ver cuáles» de un periodo por forma pide las del periodo entero', async () => {
+    const f = await abrir(porForma([forma('01'), forma('04')]))
+    fireEvent.click(f.getByRole('button', { name: g.excluded.see }))
+    expect(screen.getByTestId('excluidas')).toHaveTextContent(dia(5))
+  })
+
+  it.each([
+    ['exactas', { n: 3, completo: true }, /^Vales de despensa \(papel\), Cheque nominativo: 3 ventas/],
+    ['hay más por revisar', { n: 200, completo: false }, /al menos 200 ventas/],
+  ])('🔴 ventas de una forma que no tenía factura: se dicen y el periodo no queda «Timbrada» (%s)', async (_n, cuantas, texto) => {
+    const f = await abrir(
+      porForma([forma('01'), forma('04')], { estado: 'SIN_TIMBRAR', formasNuevas: { ...cuantas, formas: ['08', '02'] } }),
+    )
+    expect(f.getByText('2 de 4 timbradas')).toBeInTheDocument()
+    expect(f.getByText(texto)).toBeInTheDocument()
+    expect(f.getByRole('button', { name: g.periods.issue })).toBeEnabled()
+  })
+
+  it.each([
+    ['🔴 una por forma: el aviso antes de emitir dice que salen varias', 'POR_FORMA' as const, g.periods.confirmDescriptionPorForma],
+    ['control — una sola', 'UNA' as const, g.periods.confirmDescription],
+    ['control — servidor anterior', undefined, g.periods.confirmDescription],
+  ])('%s', async (_n, modo, texto) => {
+    const f = await abrir(periodo(4, { modo }))
+    fireEvent.click(f.getByRole('button', { name: g.periods.issue }))
+    expect(screen.getByRole('alertdialog')).toHaveTextContent(texto)
+  })
+
+  it('🔴 tras emitir varias, el «Ver cuáles» del aviso abre las del periodo, no las de la primera', async () => {
+    const f = await abrir(periodo(4, { modo: 'POR_FORMA' }))
+    m.triggerGlobalCfdi.mockResolvedValue({
+      cfdi: { id: 'g-01', uuid: 'U', serie: 'G', folio: '1', globalPeriod: null, pdfUrl: null },
+      excluidas: { EFECTIVO: 2 },
+      porForma: [{ forma: '01', status: 'STAMPED', cfdiId: 'g-01', folio: 'G-1', motivo: null }],
+    })
+    fireEvent.click(f.getByRole('button', { name: g.periods.issue }))
+    await confirmar()
+    const titulo = traducir('globalInvoice.excluded.summary', { count: 2 })
+    await waitFor(() => expect(m.toast.mock.calls.some(c => c[0].title === titulo)).toBe(true))
+    act(() =>
+      m.toast.mock.calls
+        .map(c => c[0])
+        .find(a => a.title === titulo)!
+        .action.props.onClick(),
+    )
+    expect(screen.getByTestId('excluidas')).toHaveTextContent(dia(4))
+  })
+
+  it('una global pendiente de otra periodicidad dice de qué forma es', async () => {
+    m.getGlobalPeriodos.mockResolvedValue(
+      respuesta([periodo(4, {})], [
+        {
+          cfdiId: 'gv',
+          periodicidad: 'MENSUAL',
+          desde: dia(3),
+          hasta: dia(4),
+          estado: 'RECHAZADA',
+          folio: null,
+          motivo: MOTIVO,
+          complementariaDe: null,
+          forma: '28',
+        },
+      ] as unknown as GlobalDeOtraPeriodicidad[]),
+    )
+    pintar()
+    expect(await screen.findByTestId('otra-gv')).toHaveTextContent(g.forms['28'])
+  })
+
+  it('los textos nuevos existen en inglés, y una clave que la pantalla no conoce sale con su clave', () => {
+    expect(Object.keys(en.globalInvoice.forms)).toEqual(Object.keys(g.forms))
+    for (const k of Object.keys(g.periods)) expect(en.globalInvoice.periods).toHaveProperty(k)
+    expect(nombreDeLaForma(traducir, '17')).toBe('Forma de pago 17 del SAT')
   })
 })

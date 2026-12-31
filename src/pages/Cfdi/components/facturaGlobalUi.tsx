@@ -56,6 +56,13 @@ export function rangoFiscal(desde: string, hasta: string, idioma?: string, zona?
 export const selloVigente = (emisor?: Pick<Emisor, 'csdStatus'> & Partial<Pick<Emisor, 'csdExpiresAt'>>): boolean =>
   emisor?.csdStatus === 'ACTIVE' && !(emisor.csdExpiresAt && new Date(emisor.csdExpiresAt) <= new Date())
 
+/** «Tarjeta de crédito» a partir de la clave SAT; una que la pantalla no conoce sale con su clave. */
+export function nombreDeLaForma(t: Traducir, forma: string): string {
+  const clave = `globalInvoice.forms.${forma}`
+  const nombre = t(clave)
+  return nombre === clave ? t('globalInvoice.forms.otra', { forma }) : nombre
+}
+
 const AMBAR = 'rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-foreground'
 
 /** La consulta que decide el aviso de abajo falló, o espera en pausa a que vuelva el internet: lo que hay en pantalla puede ser viejo. */
@@ -236,6 +243,25 @@ export function useAvisoDeLaGlobal() {
           {t('globalInvoice.toast.openPdf')}
         </ToastAction>
       ) : undefined
+    // hz:eebc2dd4:D2: una factura por forma de pago: cuántas salieron ahora, cuáles, y si falta alguna, por qué.
+    if ('porForma' in result && result.porForma?.length) {
+      const { porForma, reasons } = result
+      const nuevas = porForma.filter(f => f.status === 'STAMPED' && !f.yaTimbrada)
+      const timbradas = porForma.filter(f => f.status === 'STAMPED').length
+      const cuales = nuevas.map(f => [nombreDeLaForma(t, f.forma), f.folio].filter(Boolean).join(' ')).join(' · ')
+      const periodo = opts.periodo ? t('globalInvoice.toast.stampedDescription', { period: opts.periodo }) : null
+      toast({
+        title: reasons?.length
+          ? t('globalInvoice.toast.porFormaFaltan', { timbradas, total: porForma.length })
+          : nuevas.length
+            ? t('globalInvoice.toast.porFormaTitle', { count: nuevas.length })
+            : t('globalInvoice.toast.porFormaYaEstaban'),
+        description: juntar(cuales && `${cuales}.`, reasons?.join(' '), periodo, opts.nota),
+        ...(reasons?.length && { variant: 'warning' as const, duration: DURACION_AVISO_LARGO_MS }),
+      })
+      avisarExcluidas(result, opts.onVerExcluidas)
+      return
+    }
     // Ronda 2 (T11 m4): una llave YA timbrada (otro clic o el job llegaron antes) trae `cfdi` como la recién timbrada, así que se mira
     // PRIMERO: no se emitió nada ahora, y el aviso lo dice con el texto del servidor.
     if (yaEstabaTimbrada(result)) {

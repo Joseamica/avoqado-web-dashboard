@@ -216,6 +216,8 @@ export interface Emisor {
    * NEGOCIO. Sólo cuenta si es el ÚNICO RFC. Default false. Opcional: un servidor anterior no lo manda.
    */
   globalDelNegocio?: boolean
+  /** hz:eebc2dd4:D2: una factura global por cada forma de pago, en vez de una sola. Default false. Opcional: un servidor anterior no lo manda. */
+  globalPorFormaDePago?: boolean
   /**
    * Que el cliente se facture solo con el QR del ticket: el interruptor del NEGOCIO (hz:b0c28cec:D3 y hz:9d7aece9:D2). Vale para lo cobrado
    * sin terminal y para los comercios que nadie ha agregado; sólo cuenta si es el ÚNICO RFC. Default false. Opcional: un servidor anterior no
@@ -246,6 +248,8 @@ export interface UpsertEmisorRequest {
   includeOffTerminalSalesInGlobal?: boolean
   /** hz:9d7aece9:D3: el interruptor del negocio para la factura global. Se manda SÓLO si la persona lo movió, como el del QR. */
   globalDelNegocio?: boolean
+  /** hz:eebc2dd4:D2: una factura global por cada forma de pago. Se manda SÓLO si la persona lo movió. */
+  globalPorFormaDePago?: boolean
   /** El interruptor del negocio para el QR del ticket. Se manda SÓLO si la persona lo movió: así una pestaña vieja no pisa el de otra. */
   autofacturaDelNegocio?: boolean
   /** Opt-in: que el efectivo cuente en los libros fiscales (IVA/ISR/pólizas). */
@@ -373,6 +377,8 @@ export interface Cfdi {
    * (servidor anterior) ⇒ no se sabe y la fila no ofrece «Emitir complementaria».
    */
   complementariaDe?: string | null
+  /** hz:eebc2dd4:D2 (opcional): la clave SAT de la forma de pago, si es la factura global de UNA forma; `null` en la de todas. */
+  globalDeLaForma?: string | null
   /**
    * C3 (opcional: un servidor anterior no lo manda): la nota de crédito que SACÓ un ticket de la factura global para facturarlo aparte
    * («extracción de la global»).
@@ -566,6 +572,22 @@ interface GlobalCfdiCounts {
   excluidas?: ExcluidasPorMotivo
   /** C1 (Tarea 11): el id de la global principal cuando ESTA es una complementaria. */
   complementariaDe?: string
+  /** hz:eebc2dd4:D2 (opcional): el periodo sale en una factura por forma de pago: cómo quedó cada una. `cfdi` es entonces la primera. */
+  porForma?: ResultadoDeLaForma[]
+  /** Con `porForma`: por qué no salieron las que faltan («Tarjeta de débito: …»). */
+  reasons?: string[]
+}
+
+export interface ResultadoDeLaForma {
+  /** Clave SAT de la forma de pago («04»). */
+  forma: string
+  status: string
+  /** Ya estaba timbrada de antes: no se emitió ahora. */
+  yaTimbrada?: true
+  cfdiId: string | null
+  folio: string | null
+  motivo: string | null
+  timbreEnDuda?: true
 }
 
 /** 201 body — the period's global CFDI was stamped. */
@@ -641,6 +663,22 @@ export interface PeriodoDeLaGlobal {
   timbreEnDuda?: true
   /** hz:9d7aece9:D3 (opcional): cerró antes de prender la global o de agregarle ventas: no sale sola, y el contador pudo ya facturarlas. */
   cerroAntesDePrenderla?: true
+  /** hz:eebc2dd4:D2 (opcionales): cómo sale ESTE periodo (si ya empezó, como empezó; si no, como lo elige hoy el RFC). */
+  modo?: 'UNA' | 'POR_FORMA'
+  /** Una por cada factura del periodo; entonces `cfdiId` y `folio` van en `null`. */
+  porForma?: FormaDeLaGlobal[]
+  /** Ventas que llegaron después y cuya forma de pago no tiene factura en este periodo (claves SAT). */
+  formasNuevas?: CorregidasPendientes & { formas: string[] }
+}
+
+/** hz:eebc2dd4:D2: la factura global de UNA forma de pago de un periodo. */
+export interface FormaDeLaGlobal extends Pick<
+  PeriodoDeLaGlobal,
+  'estado' | 'cfdiId' | 'folio' | 'motivo' | 'corregidasPendientes' | 'complementarias' | 'timbreEnDuda'
+> {
+  forma: string
+  /** INTEGER CENTS. */
+  totalCents: number
 }
 
 /**
@@ -661,6 +699,8 @@ export interface GlobalDeOtraPeriodicidad {
   /** Ronda QA (hermanos, opcional): quedó EN DUDA (el PAC no contestó claro); no es un rechazo. */
   timbreEnDuda?: true
   complementariaDe: string | null
+  /** hz:eebc2dd4:D2 (opcional): de qué forma de pago es, si es la de una sola. */
+  forma?: string | null
 }
 
 /** C1 (T8 + T10): la respuesta de `GET …/global/periodos`. `otrasPeriodicidades.completo: false` ⇒ hay más (a lo más 10 por llamada). */
@@ -723,6 +763,9 @@ export interface GlobalComplementariaPreview {
   motivo: string | null
   /** hz:9d7aece9:D3 (opcional): como en `PeriodoDeLaGlobal`. */
   cerroAntesDePrenderla?: true
+  /** hz:eebc2dd4:D2 (opcionales): la forma de pago de la principal, y las del periodo que no tienen factura: salen con el mismo «Emitir». */
+  forma?: string
+  formasSinFactura?: Array<{ forma: string; ventas: number; totalCents: number; motivo: string | null }>
 }
 
 export type CancelMotivo = '01' | '02' | '03' | '04'

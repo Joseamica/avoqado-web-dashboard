@@ -9,6 +9,8 @@
  * - Ola final («apagado se VE y se EXPLICA»): con `globalApagada` (el servidor dice que Avoqado no emite la global de este RFC) el panel
  *   dice eso, cuándo dejarla así y cómo prenderla, en lugar de periodos, «Emitir» y «Ver cuáles» (que enseñaría miles de ventas «fuera»).
  *   Sin el campo (servidor anterior), como siempre.
+ * - hz:eebc2dd4:D2: un periodo que sale en una factura por forma de pago enseña cada una con su importe, su estado y su complementaria;
+ *   «Emitir» saca sólo las que faltan.
  */
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -27,7 +29,8 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useGlobalPeriodos, useTriggerGlobalCfdi } from '@/hooks/use-cfdi'
-import type { Emisor, EstadoDelPeriodo, PeriodoDeLaGlobal } from '@/services/cfdi.service'
+import type { Emisor, EstadoDelPeriodo, FormaDeLaGlobal, PeriodoDeLaGlobal } from '@/services/cfdi.service'
+import { Currency } from '@/utils/currency'
 import { GlobalComplementariaDialog } from './GlobalComplementariaDialog'
 import { GlobalExcluidasDialog } from './GlobalExcluidasDialog'
 import { GlobalOtrasPeriodicidades } from './GlobalOtrasPeriodicidades'
@@ -35,10 +38,12 @@ import {
   AvisoCerroAntes,
   AvisoSemanaDeDosMeses,
   botonDeComplementaria,
+  nombreDeLaForma,
   rangoFiscal,
   sinRevisar,
   selloVigente,
   useAvisoDeLaGlobal,
+  type Traducir,
 } from './facturaGlobalUi'
 import { useVenueDateTime } from '@/utils/datetime'
 
@@ -55,6 +60,51 @@ const VARIANTE: Record<EstadoDelPeriodo, 'default' | 'secondary' | 'destructive'
   CANCELADA: 'secondary',
 }
 const ESTADO_DE_COMPLEMENTARIA: Record<string, string> = { TIMBRADA: 'stamped', CANCELADA: 'cancelled', SIN_TIMBRAR: 'pending' }
+
+type Global = PeriodoDeLaGlobal | FormaDeLaGlobal
+
+/** «Emitir complementaria» de una global ya timbrada o cancelada (la del periodo, o la de una forma de pago); `null` = no hay botón. */
+const suComplementaria = (t: Traducir, g: Global) =>
+  (g.estado === 'TIMBRADA' || g.estado === 'CANCELADA') && g.cfdiId ? botonDeComplementaria(t, g.corregidasPendientes) : null
+
+/** Por qué no salió una global y sus complementarias. */
+function DetalleDeLaGlobal({ t, global: g, cerroAntes }: { t: Traducir; global: Global; cerroAntes?: boolean }) {
+  const ayuda = suComplementaria(t, g)?.ayuda
+  return (
+    <>
+      {/* I2 (ronda 1): el servidor manda `motivo` también en un SIN_GLOBAL que el job detuvo; un estado se VE y se EXPLICA. */}
+      {(g.estado === 'SIN_TIMBRAR' || g.estado === 'SIN_GLOBAL') && g.motivo && (
+        <div className="rounded-md bg-muted/40 p-2 text-xs">
+          <p>{g.motivo}</p>
+          {/* Ronda QA (hermanos): EN DUDA no se escala a soporte: el motivo del servidor ya dice que se confirma solo. Tampoco uno que
+              cerró antes de prender la global: su motivo ya dice qué hacer (hz:9d7aece9:D3). */}
+          {!g.timbreEnDuda && !(cerroAntes && g.estado === 'SIN_GLOBAL') && (
+            <p className="mt-1 text-muted-foreground">{t('globalInvoice.periods.supportHint')}</p>
+          )}
+        </div>
+      )}
+      {ayuda && <p className="text-xs text-muted-foreground">{ayuda}</p>}
+
+      {g.complementarias.length > 0 && (
+        <div className="text-xs text-muted-foreground">
+          <p>{t('globalInvoice.periods.complementaries')}:</p>
+          <ul className="ml-3 list-disc">
+            {g.complementarias.map(c => {
+              const estado = ESTADO_DE_COMPLEMENTARIA[c.estado]
+              return (
+                <li key={c.cfdiId}>
+                  {`${c.folio ?? '—'} (${estado ? t(`globalInvoice.periods.${estado}`) : c.estado})`}
+                  {/* T11 ronda 1 (m2): una complementaria sin timbrar dice por qué (p. ej. el rechazo del PAC). */}
+                  {c.motivo && <span className="block text-foreground">{c.motivo}</span>}
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      )}
+    </>
+  )
+}
 
 /** Qué listado abrir: el de una global que ya existe por su id (C1-32), o el de un periodo reciente por su inicio. */
 type Excluidas = { principalId?: string; desde?: string }
@@ -94,7 +144,9 @@ export function GlobalPeriodosPanel({
             nota: tarde ? t('globalInvoice.periods.issueLate') : undefined,
             onVerExcluidas: () =>
               setExcluidas(
-                'cfdi' in result && result.cfdi ? { principalId: result.complementariaDe ?? result.cfdi.id } : { desde: periodo.desde },
+                'cfdi' in result && result.cfdi && !result.porForma
+                  ? { principalId: result.complementariaDe ?? result.cfdi.id }
+                  : { desde: periodo.desde },
               ),
           }),
         // M8: un 422 trae los conteos: «Ver cuáles» con el periodo que se pidió.
@@ -150,15 +202,25 @@ export function GlobalPeriodosPanel({
       <ul className="space-y-2">
         {(apagada ? [] : (periodos.data?.periodos ?? [])).map((p, i) => {
           const sinTimbre = p.estado === 'SIN_TIMBRAR' || p.estado === 'SIN_GLOBAL'
-          const conPrincipal = (p.estado === 'TIMBRADA' || p.estado === 'CANCELADA') && !!p.cfdiId
-          const complementaria = conPrincipal ? botonDeComplementaria(t, p.corregidasPendientes) : null
+          const complementaria = suComplementaria(t, p)
           const ocupado = emitiendo === p.desde
+          // hz:eebc2dd4:D2: el periodo sólo dice «Timbrada» si TODAS sus facturas lo están; si no, cuántas van.
+          const total = (p.porForma?.length ?? 0) + (p.formasNuevas?.formas.length ?? 0)
+          const mezclado = !!p.porForma && (!!p.formasNuevas || p.porForma.some(f => f.estado !== p.porForma![0].estado))
           return (
             <li key={p.desde} data-testid={`periodo-${p.desde}`} className="space-y-2 rounded-lg border border-input p-3 text-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-medium">{rango(p)}</span>
-                  <Badge variant={VARIANTE[p.estado]}>{t(`globalInvoice.periods.${ETIQUETA[p.estado]}`)}</Badge>
+                  <Badge variant={VARIANTE[p.estado]}>
+                    {mezclado
+                      ? t('globalInvoice.periods.porFormaTimbradas', {
+                          timbradas: p.porForma!.filter(f => f.estado === 'TIMBRADA').length,
+                          total,
+                        })
+                      : t(`globalInvoice.periods.${ETIQUETA[p.estado]}`)}
+                  </Badge>
+                  {p.modo === 'POR_FORMA' && <span className="text-xs text-muted-foreground">{t('globalInvoice.porForma')}</span>}
                   {p.folio && <span className="text-xs text-muted-foreground">{t('globalInvoice.periods.folio', { folio: p.folio })}</span>}
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -189,35 +251,42 @@ export function GlobalPeriodosPanel({
                 </div>
               </div>
 
-              {/* I2 (ronda 1): el servidor manda `motivo` también en un SIN_GLOBAL que el job detuvo; un estado se VE y se EXPLICA. */}
-              {(p.estado === 'SIN_TIMBRAR' || p.estado === 'SIN_GLOBAL') && p.motivo && (
-                <div className="rounded-md bg-muted/40 p-2 text-xs">
-                  <p>{p.motivo}</p>
-                  {/* Ronda QA (hermanos): EN DUDA no se escala a soporte: el motivo del servidor ya dice que se confirma solo. Tampoco uno que
-                      cerró antes de prender la global: su motivo ya dice qué hacer (hz:9d7aece9:D3). */}
-                  {!p.timbreEnDuda && !(p.cerroAntesDePrenderla && p.estado === 'SIN_GLOBAL') && (
-                    <p className="mt-1 text-muted-foreground">{t('globalInvoice.periods.supportHint')}</p>
+              {p.porForma ? (
+                <ul className="divide-y divide-border border-t border-border">
+                  {p.porForma.map(f => {
+                    const suya = suComplementaria(t, f)
+                    return (
+                      <li key={f.forma} data-testid={`forma-${p.desde}-${f.forma}`} className="space-y-2 py-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span>{nombreDeLaForma(t, f.forma)}</span>
+                            <span className="tabular-nums text-muted-foreground">{Currency(f.totalCents, true)}</span>
+                            <Badge variant={VARIANTE[f.estado]}>{t(`globalInvoice.periods.${ETIQUETA[f.estado]}`)}</Badge>
+                            {f.folio && (
+                              <span className="text-xs text-muted-foreground">{t('globalInvoice.periods.folio', { folio: f.folio })}</span>
+                            )}
+                          </div>
+                          {suya && (
+                            <Button variant="outline" size="sm" onClick={() => setComplementariaDe(f.cfdiId)}>
+                              {suya.label}
+                            </Button>
+                          )}
+                        </div>
+                        <DetalleDeLaGlobal t={t} global={f} cerroAntes={p.cerroAntesDePrenderla} />
+                      </li>
+                    )
+                  })}
+                  {p.formasNuevas && (
+                    <li className="py-2 text-xs">
+                      {t(`globalInvoice.periods.${p.formasNuevas.completo ? 'formasNuevas' : 'formasNuevasAlMenos'}`, {
+                        count: p.formasNuevas.n,
+                        formas: p.formasNuevas.formas.map(f => nombreDeLaForma(t, f)).join(', '),
+                      })}
+                    </li>
                   )}
-                </div>
-              )}
-              {complementaria?.ayuda && <p className="text-xs text-muted-foreground">{complementaria.ayuda}</p>}
-
-              {p.complementarias.length > 0 && (
-                <div className="text-xs text-muted-foreground">
-                  <p>{t('globalInvoice.periods.complementaries')}:</p>
-                  <ul className="ml-3 list-disc">
-                    {p.complementarias.map(c => {
-                      const estado = ESTADO_DE_COMPLEMENTARIA[c.estado]
-                      return (
-                        <li key={c.cfdiId}>
-                          {`${c.folio ?? '—'} (${estado ? t(`globalInvoice.periods.${estado}`) : c.estado})`}
-                          {/* T11 ronda 1 (m2): una complementaria sin timbrar dice por qué (p. ej. el rechazo del PAC). */}
-                          {c.motivo && <span className="block text-foreground">{c.motivo}</span>}
-                        </li>
-                      )
-                    })}
-                  </ul>
-                </div>
+                </ul>
+              ) : (
+                <DetalleDeLaGlobal t={t} global={p} cerroAntes={p.cerroAntesDePrenderla} />
               )}
             </li>
           )
@@ -239,7 +308,7 @@ export function GlobalPeriodosPanel({
           <AlertDialogHeader>
             <AlertDialogTitle>{porEmitir ? t('globalInvoice.periods.confirmTitle', { period: rango(porEmitir) }) : ''}</AlertDialogTitle>
             <AlertDialogDescription>
-              {t('globalInvoice.periods.confirmDescription')}
+              {t(`globalInvoice.periods.${porEmitir?.modo === 'POR_FORMA' ? 'confirmDescriptionPorForma' : 'confirmDescription'}`)}
               {confirmar?.tarde ? ` ${t('globalInvoice.periods.issueLate')}` : ''}
             </AlertDialogDescription>
           </AlertDialogHeader>

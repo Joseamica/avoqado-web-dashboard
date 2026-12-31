@@ -314,6 +314,12 @@
     "defaultUsoCfdi": "Uso de CFDI por defecto",
     "defaultUsoCfdiPlaceholder": "G03",
     "globalPeriodicity": "Periodicidad de factura global",
+    "globalPorFormaDePago": "¿Cómo sale tu factura global?",
+    "globalUna": "Una sola factura",
+    "globalPorForma": "Una por forma de pago",
+    "globalUnaHint": "Todas las ventas del periodo van en una factura, con la forma de pago con la que más cobraste.",
+    "globalPorFormaHint": "Sale una factura de crédito, una de débito, una de efectivo… sólo de las que tuvieron ventas. Una venta pagada con dos formas va en la que cubrió más.",
+    "globalPorFormaCambio": "Vale desde la próxima factura global, también la del periodo en curso; las que ya empezaron a salir no cambian. Confírmalo antes con tu contador.",
     "save": "Guardar emisor",
     "cancel": "Cancelar",
     "invoiceCashSales": "Facturar ventas en efectivo",
@@ -444,7 +450,8 @@
       "title": "Generar factura global",
       "description": "Se timbrará UNA sola factura global a \"Público en General\" por el periodo cerrado según la periodicidad ({{periodicity}}) de {{emisor}}. Esta acción no se puede deshacer.",
       "confirm": "Sí, generar",
-      "cancel": "Cancelar"
+      "cancel": "Cancelar",
+      "descriptionPorForma": "Se timbrará una factura global a \"Público en General\" por cada forma de pago (crédito, débito, efectivo…) del periodo cerrado según la periodicidad ({{periodicity}}) de {{emisor}}. Las que ya salieron no se vuelven a emitir. Esta acción no se puede deshacer."
     },
     "toast": {
       "stampedTitle": "Factura global timbrada · {{folio}}",
@@ -461,7 +468,11 @@
       "genericTitle": "No se pudo generar la factura global",
       "uncertainTitle": "No sabemos si se emitió la factura global",
       "uncertainDescription": "No recibimos la respuesta del servidor; pudo emitirse o no. Espera un minuto y vuelve a abrir esta pantalla para ver cómo quedó antes de intentarlo otra vez.",
-      "alreadyStampedTitle": "Esta factura global ya estaba timbrada · {{folio}}"
+      "alreadyStampedTitle": "Esta factura global ya estaba timbrada · {{folio}}",
+      "porFormaTitle": "{{count}} facturas globales timbradas",
+      "porFormaTitle_one": "1 factura global timbrada",
+      "porFormaFaltan": "Se timbraron {{timbradas}} de {{total}} facturas globales",
+      "porFormaYaEstaban": "Estas facturas globales ya estaban timbradas"
     },
     "off": {
       "title": "La factura global de Avoqado está apagada para este RFC",
@@ -548,7 +559,12 @@
       "closedBefore": "El periodo {{period}} cerró antes de que prendieras tu factura global, cambiaras qué ventas entran o renovaras tu sello. Si tu contador ya facturó esas ventas, no la emitas: se declararían dos veces.",
       "closedBeforeUnknown": "No pudimos revisar si este periodo cerró antes de que prendieras tu factura global. Si tu contador ya facturó esas ventas, no la generes: se declararían dos veces.",
       "weekOfTwoMonths": "Tu factura global es semanal y esta semana empezó en {{month}} ({{from}}). Si tu contador ya hizo la factura global de ese mes, préndela el {{next}} y pídele que facture hasta el día anterior; si no, esos días se declararían dos veces.",
-      "weekOfTwoMonthsOn": "Esta semana empezó en {{month}} ({{from}}). Si tu contador ya hizo la factura global de ese mes, esos días se declararían dos veces: apaga tu factura global, préndela otra vez el {{next}} y pídele que facture hasta el día anterior."
+      "weekOfTwoMonthsOn": "Esta semana empezó en {{month}} ({{from}}). Si tu contador ya hizo la factura global de ese mes, esos días se declararían dos veces: apaga tu factura global, préndela otra vez el {{next}} y pídele que facture hasta el día anterior.",
+      "porFormaTimbradas": "{{timbradas}} de {{total}} timbradas",
+      "confirmDescriptionPorForma": "Se timbrará una factura global a «Público en General» por cada forma de pago (crédito, débito, efectivo…) con las ventas que todavía no están en ninguna factura. Las que ya salieron no se vuelven a emitir. Esta acción no se puede deshacer.",
+      "formasNuevas": "{{formas}}: {{count}} ventas llegaron después y todavía no tienen factura. Salen al tocar «Emitir».",
+      "formasNuevas_one": "{{formas}}: 1 venta llegó después y todavía no tiene factura. Sale al tocar «Emitir».",
+      "formasNuevasAlMenos": "{{formas}}: al menos {{count}} ventas llegaron después y todavía no tienen factura. Salen al tocar «Emitir»."
     },
     "complementaryDialog": {
       "title": "Factura global complementaria",
@@ -568,7 +584,27 @@
       "loading": "Revisando el periodo…",
       "close": "Cerrar",
       "loadError": "No se pudo revisar el periodo. Intenta de nuevo en un momento.",
-      "limitReached": "Este periodo ya tiene 20 facturas globales complementarias; pide ayuda a soporte."
+      "limitReached": "Este periodo ya tiene 20 facturas globales complementarias; pide ayuda a soporte.",
+      "forma": "Forma de pago",
+      "otrasFormas": "También salen",
+      "otraForma": "{{forma}}: {{count}} ventas por {{total}}",
+      "otraForma_one": "{{forma}}: 1 venta por {{total}}",
+      "otraFormaNo": "{{forma}}: {{motivo}}",
+      "otrasFormasHint": "Son ventas de una forma de pago que no tenía factura en este periodo: cada una sale en la suya."
+    },
+    "porForma": "Una por forma de pago",
+    "forms": {
+      "01": "Efectivo",
+      "02": "Cheque nominativo",
+      "03": "Transferencia electrónica",
+      "04": "Tarjeta de crédito",
+      "05": "Monedero electrónico (vale en tarjeta)",
+      "06": "Dinero electrónico",
+      "08": "Vales de despensa (papel)",
+      "28": "Tarjeta de débito",
+      "29": "Tarjeta de servicios",
+      "31": "Intermediario de pagos",
+      "otra": "Forma de pago {{forma}} del SAT"
     }
   },
   "satKeys": {

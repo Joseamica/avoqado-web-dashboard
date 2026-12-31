@@ -809,3 +809,16 @@ describe('CfdiList · «Nueva factura»', () => {
     }
   })
 })
+
+it('🔴 hz:eebc2dd4:D2 · varias globales del mismo periodo se distinguen por su forma de pago; la de todas y la de un cliente, no dicen nada', () => {
+  m.conFacturacion = true
+  m.filas = [
+    factura({ id: 'credito', isGlobal: true, flow: 'GLOBAL_C', globalDeLaForma: '04' }),
+    factura({ id: 'unica', isGlobal: true, flow: 'GLOBAL_C', globalDeLaForma: null }),
+    factura({ id: 'vieja', isGlobal: true, flow: 'GLOBAL_C' }),
+  ]
+  render(<CfdiList />)
+  expect(fila('credito')).toHaveTextContent(es.globalInvoice.forms['04'])
+  expect(fila('unica')).not.toHaveTextContent(/Tarjeta|Forma de pago/)
+  expect(fila('vieja')).not.toHaveTextContent(/Tarjeta|Forma de pago/)
+})

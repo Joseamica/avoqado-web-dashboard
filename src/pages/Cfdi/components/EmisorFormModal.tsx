@@ -45,6 +45,8 @@ const emisorObject = z.object({
   includeOffTerminalSalesInGlobal: z.boolean(),
   // hz:9d7aece9:D3: el interruptor del negocio para la factura global. Apagado de fábrica.
   globalDelNegocio: z.boolean(),
+  // hz:eebc2dd4:D2: una sola factura global, o una por forma de pago. Una sola de fábrica.
+  globalPorFormaDePago: z.boolean(),
   // El interruptor del negocio para el QR del ticket (hz:b0c28cec:D3 y hz:9d7aece9:D2). Apagado de fábrica.
   autofacturaDelNegocio: z.boolean(),
   includeCashInAccounting: z.boolean(),
@@ -107,6 +109,7 @@ export function EmisorFormModal({
       invoiceCashSales: false,
       includeOffTerminalSalesInGlobal: false,
       globalDelNegocio: false,
+      globalPorFormaDePago: false,
       autofacturaDelNegocio: false,
       includeCashInAccounting: false,
       isnRatePct: 0,
@@ -115,6 +118,7 @@ export function EmisorFormModal({
 
   const qrGuardado = emisor?.autofacturaSinComercio ?? false
   const globalGuardada = emisor?.globalDelNegocio ?? false
+  const porFormaGuardada = emisor?.globalPorFormaDePago ?? false
   const interruptorDeLaGlobal = useRef<HTMLButtonElement>(null)
 
   // Hydrate the form when the modal opens for create or edit.
@@ -132,6 +136,7 @@ export function EmisorFormModal({
       // Un servidor anterior a la T10 no manda el campo: apagado.
       includeOffTerminalSalesInGlobal: emisor?.includeOffTerminalSalesInGlobal ?? false,
       globalDelNegocio: globalGuardada,
+      globalPorFormaDePago: porFormaGuardada,
       autofacturaDelNegocio: qrGuardado,
       includeCashInAccounting: emisor?.includeCashInAccounting ?? false,
       isnRatePct: Math.round(Number(emisor?.isnRate ?? 0) * 100 * 100) / 100, // fracción → % (2 decimales)
@@ -167,6 +172,7 @@ export function EmisorFormModal({
           includeOffTerminalSalesInGlobal: values.includeOffTerminalSalesInGlobal,
           // Sólo si lo movió: guardar otra cosa con la pantalla vieja no puede apagar lo que alguien más acaba de prender.
           ...(!variosRfc && values.globalDelNegocio !== globalGuardada && { globalDelNegocio: values.globalDelNegocio }),
+          ...(values.globalPorFormaDePago !== porFormaGuardada && { globalPorFormaDePago: values.globalPorFormaDePago }),
           ...(!variosRfc && values.autofacturaDelNegocio !== qrGuardado && { autofacturaDelNegocio: values.autofacturaDelNegocio }),
           includeCashInAccounting: values.includeCashInAccounting,
           isnRate: values.isnRatePct / 100, // % → fracción
@@ -361,6 +367,37 @@ export function EmisorFormModal({
                     {/* Por qué la bimestral sale deshabilitada; si ya hay error en el campo, lo dice el mensaje (no dos veces). */}
                     {bimestralBloqueado && !fieldState.error && <FormDescription>{bimestralOnly621}</FormDescription>}
                     <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="globalPorFormaDePago"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('emisorForm.globalPorFormaDePago')}</FormLabel>
+                    <Select
+                      name={field.name}
+                      value={field.value ? 'POR_FORMA' : 'UNA'}
+                      onValueChange={v => field.onChange(v === 'POR_FORMA')}
+                    >
+                      <FormControl>
+                        <SelectTrigger className="h-12 text-base">
+                          <SelectValue />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="UNA">{t('emisorForm.globalUna')}</SelectItem>
+                        <SelectItem value="POR_FORMA">{t('emisorForm.globalPorForma')}</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <FormDescription>{t(`emisorForm.${field.value ? 'globalPorFormaHint' : 'globalUnaHint'}`)}</FormDescription>
+                    {field.value !== porFormaGuardada && (
+                      <p role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm">
+                        {t('emisorForm.globalPorFormaCambio')}
+                      </p>
+                    )}
                   </FormItem>
                 )}
               />
