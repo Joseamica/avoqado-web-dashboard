@@ -298,7 +298,9 @@
     "noSabemos_one": "No sabemos si tu cambio se guardó ({{hora}})",
     "noSabemos_other": "No sabemos si {{count}} cambios se guardaron ({{hora}})",
     "noSabemosDescripcion_one": "Revísalo antes de repetirlo. Si no lo ves, termina lo que estés escribiendo y recarga.",
-    "noSabemosDescripcion_other": "Revísalos antes de repetirlos. Si no los ves, termina lo que estés escribiendo y recarga."
+    "noSabemosDescripcion_other": "Revísalos antes de repetirlos. Si no los ves, termina lo que estés escribiendo y recarga.",
+    "noSabemosSeRepite_one": "Si su ventana sigue abierta, intenta otra vez ahí: no se hace dos veces. Si ya la cerraste, revisa primero si quedó.",
+    "noSabemosSeRepite_other": "Si sus ventanas siguen abiertas, intenta otra vez ahí: no se hacen dos veces. Si ya las cerraste, revisa primero si quedaron."
   },
   "errors": {
     "languageNotChanged": "No pudimos cambiar el idioma",

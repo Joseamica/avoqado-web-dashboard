@@ -353,3 +353,96 @@ describe('una pantalla lo estaba esperando', () => {
     expect(avisos()).toEqual([expect.stringMatching(/^Tu cambio no llegó/)])
   })
 })
+
+// Encargos 1a-3b, tarea 3: la ventana de un abono decía «Intenta otra vez: no se anota dos veces», y este aviso, encima, «Revísalo antes de repetirlo».
+// Y seguía en rojo después de repetirlo y quedar.
+describe('no sabemos, y repetirlo no lo hace dos veces', () => {
+  const ABONO = 'post /abonos {"moneyKey":"llave-1","amount":300}'
+  const duda = (que?: string, numero = 'a') => ({ tipo: 'sin-saber', enPantalla: true, numero, que })
+  const SE_REPITE =
+    /^No sabemos si tu cambio se guardó \(0?3:42.*\)Si su ventana sigue abierta, intenta otra vez ahí: no se hace dos veces\. Si ya la cerraste, revisa primero si quedó\.$/
+  const DE_SIEMPRE =
+    /^No sabemos si tu cambio se guardó \(.*\)Revísalo antes de repetirlo\. Si no lo ves, termina lo que estés escribiendo y recarga\.$/
+  const repetirlo = (que = ABONO) => act(() => m.guarda(que, Date.now()))
+
+  it.each([
+    ['con su llave', ABONO],
+    ['con su versión', 'put /antes {"expectedVersion":7,"amount":300}'],
+  ])('🔴 %s: dice que se intente otra vez ahí; al llegar lo mismo ya no queda nada en rojo', async (_, que) => {
+    await saberse(duda(que))
+    await pasan(10 * 60_000)
+    expect(avisos()).toEqual([expect.stringMatching(SE_REPITE)])
+    repetirlo(que)
+    await pasan(1000)
+    expect(avisos()).toEqual([expect.stringMatching(/^Tu cambio sí llegó/)])
+    await pasan(12_000)
+    expect(avisos()).toEqual([])
+  })
+
+  it.each([
+    ['sin llave', 'post /puntos {"points":10}'],
+    ['sólo lo escribió en una nota', String.raw`post /puntos {"points":10,"note":"\"moneyKey\":1"}`],
+  ])('🔴 %s: el texto de siempre, y aunque llegue otro igual se queda, que pueden ser dos cosas', async (_, que) => {
+    await saberse(duda(que))
+    repetirlo(que)
+    await pasan(12_000)
+    expect(avisos()).toEqual([expect.stringMatching(DE_SIEMPRE)])
+  })
+
+  it('de antes de recargar no se sabe qué era: el texto de siempre', async () => {
+    await saberse(duda())
+    repetirlo()
+    await pasan(12_000)
+    expect(avisos()).toEqual([expect.stringMatching(DE_SIEMPRE)])
+  })
+
+  it('dos que se pueden repetir: lo dice de los dos', async () => {
+    await saberse(duda(ABONO), duda('post /abonos {"moneyKey":"llave-2","amount":300}', 'b'))
+    expect(avisos()).toEqual([
+      expect.stringMatching(
+        /^No sabemos si 2 cambios se guardaron \(.*\)Si sus ventanas siguen abiertas, intenta otra vez ahí: no se hacen dos veces\. Si ya las cerraste, revisa primero si quedaron\.$/,
+      ),
+    ])
+  })
+
+  it('🔴 uno se puede repetir y otro no: el texto de siempre; al llegar el primero, queda el otro', async () => {
+    await saberse(duda(ABONO), duda('post /puntos {"points":10}', 'b'))
+    expect(avisos()).toEqual([
+      expect.stringMatching(
+        /^No sabemos si 2 cambios se guardaron \(.*\)Revísalos antes de repetirlos\. Si no los ves, termina lo que estés escribiendo y recarga\.$/,
+      ),
+    ])
+    repetirlo()
+    await pasan(12_000)
+    expect(avisos()).toEqual([expect.stringMatching(DE_SIEMPRE)])
+  })
+
+  it('🔴 lo repitió y tampoco se supo: es un cambio, no dos; a la tercera llegó y no queda nada', async () => {
+    await saberse(duda(ABONO))
+    await pasan(5000)
+    await saberse({ ...duda(ABONO, 'b'), desde: Date.now() })
+    await pasan(1000)
+    expect(avisos()).toEqual([expect.stringMatching(/^No sabemos si tu cambio se guardó/)])
+    repetirlo()
+    await pasan(12_000)
+    expect(avisos()).toEqual([])
+  })
+
+  it('🔴 lo repitió y ése no llegó: del primero sigue sin saberse; al llegar se van los dos', async () => {
+    await saberse(duda(ABONO))
+    await pasan(5000)
+    await saberse({ tipo: 'cerrado', enPantalla: true, numero: 'b', que: ABONO, desde: Date.now() })
+    expect(avisos()).toContainEqual(expect.stringMatching(SE_REPITE))
+    repetirlo()
+    await pasan(12_000)
+    expect(avisos()).toEqual([])
+  })
+
+  it('lo repitió, tardó y sí llegó: se va', async () => {
+    await saberse(duda(ABONO))
+    await pasan(5000)
+    await saberse({ tipo: 'hecho', bien: true, enPantalla: true, numero: 'b', que: ABONO, desde: Date.now() })
+    await pasan(12_000)
+    expect(avisos()).toEqual([])
+  })
+})
