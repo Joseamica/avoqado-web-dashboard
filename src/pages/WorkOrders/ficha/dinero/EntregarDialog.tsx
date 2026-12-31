@@ -54,8 +54,8 @@ export function EntregarDialog({ venueId, vieja, lectura, onCerrar, onQuitarDeLa
         }),
       {
         desde: ficha.version,
-        // Sin día y sin deber nada: ya lo habían pagado cuando llegó.
-        quedo: f => f.status === 'DELIVERED' && (!debe || f.money?.dueOn === pago.dia || (!f.money?.dueOn && !f.money?.remaining)),
+        // Sin día: ya lo habían pagado cuando llegó, y el SERVIDOR lo entregó pagado.
+        quedo: f => f.status === 'DELIVERED' && (!debe || !f.money?.dueOn || f.money.dueOn === pago.dia),
       },
     )
   }

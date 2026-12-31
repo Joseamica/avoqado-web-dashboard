@@ -48,7 +48,7 @@ export function AvisosDeDinero({ envio, vieja, lectura, enSuCampo, yaNo, ahora, 
       <NoCerrarMientras guarda={enviando} />
       {!congelado && lectura}
       {!congelado && !vieja && recuerdo}
-      {!congelado && !vieja && !yaNo && tipo !== 'cambio' && cifra !== vista && (
+      {!congelado && !yaNo && tipo !== 'cambio' && cifra !== vista && (
         <p role="status" className="text-sm font-medium">
           {ahora}
         </p>

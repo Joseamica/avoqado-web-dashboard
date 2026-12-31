@@ -83,6 +83,8 @@ function abonar(amount: number) {
     movements: [abono, ...movements],
   })
 }
+/** Otra persona le cambió algo que no es dinero. */
+const otroCambio = () => (ficha = { ...ficha, version: ficha.version + 1 })
 /** Regresar todo o una parte de ese abono: si su cuenta sigue abierta, vuelve a deberse. */
 function regresar(id: string, amount: number) {
   const { received, remaining, returned, movements, accounts } = ficha.money!
@@ -119,7 +121,7 @@ function hacer(ruta: string, cuerpo: Record<string, unknown>): { status: number;
   if (que === 'undo-delivery') poner({ dueOn: null, deliveredAt: null }, { ...sube, status: 'ACCEPTED' })
   if (que === 'forgive') {
     if (cuerpo.amount !== money!.remaining) return no(CAMBIO)
-    poner({ remaining: 0, forgiven: money!.forgiven + money!.remaining }, sube)
+    poner({ remaining: 0, forgiven: Math.round((money!.forgiven + money!.remaining) * 100) / 100 }, sube)
   }
   if (que === 'cancel') {
     if (cuerpo.keep !== money!.received) return no(CAMBIO)
@@ -431,6 +433,24 @@ describe('Entregar', () => {
       expect(arriba()).toEqual([YA_NO])
       expect(confirmar()).toBeDisabled()
     })
+    it('🔴 no llegó y alguien cambió otra cosa: no se da por entregado', async () => {
+      await abrir('Entregar', listoYPagado)
+      guion = ['no-llega']
+      otroCambio()
+      await mandar(YA_AVERIGUO)
+      expect(arriba()).toEqual([DUDA])
+    })
+    it('🔴 ya había cambiado «Falta» al abrirla: en duda sólo se ve lo que se mandó', async () => {
+      await entrar(listoYDebe)
+      abonar(100)
+      tocar('Entregar')
+      await pasan(YA_ABRIO)
+      ponerDia('2027-01-15')
+      guion = ['no-llega']
+      await mandar(YA_AVERIGUO)
+      expect(nota().join()).not.toContain('Ahora falta')
+      expect(ventana().getByText('Debe $600.00 · Paga el 15 ene')).toBeInTheDocument()
+    })
     it('🔴 no llegó y alguien abonó: sigue diciendo lo que se mandó, y repetir no fía otra cifra', async () => {
       await abrir('Entregar', listoYDebe)
       ponerDia('2027-01-15')
@@ -445,6 +465,19 @@ describe('Entregar', () => {
       expect(ficha.status).toBe('ACCEPTED')
     })
   })
+})
+
+// La ficha se relee sola, y al quedar llega antes de que la ventana se cierre.
+it('🔴 mientras se manda, la ventana sigue diciendo lo que se tocó', async () => {
+  await abrir('Entregar', listoYDebe)
+  ponerDia('2027-01-15')
+  demora = 3_000
+  fireEvent.click(confirmar())
+  await pasan(1_000)
+  abonar(200)
+  act(() => void qc.setQueryData(['work-orders', 'v1', 'detail', 'w1'], ficha))
+  await pasan(20)
+  expect(dice()).toHaveAccessibleDescription('Debe $700.00. Se lo lleva y te lo paga después.')
 })
 
 describe('Deshacer entrega', () => {
@@ -473,7 +506,7 @@ describe('Deshacer entrega', () => {
     averigua = false
     guion = [paso]
     // Otro cambio también sube la versión: no basta con eso.
-    if (paso === 'no-llega') ficha = { ...ficha, version: 8 }
+    if (paso === 'no-llega') otroCambio()
     await mandar(YA_AVERIGUO)
     if (paso === 'pierde') return cerrada()
     expect(arriba()).toEqual([DUDA])
@@ -491,6 +524,7 @@ describe('Perdonar lo que falta', () => {
       'Se le perdonan $300.00. Queda pagado y cuenta como venta de hoy.',
     )
     expect(confirmar()).toHaveTextContent(/^Perdonar \$300\.00$/)
+    expect(junto(motivo())).toBeUndefined()
     escribirMotivo('   ')
     await mandar()
     expect(junto(motivo())).toBe('Escribe por qué se lo perdonas.')
@@ -512,6 +546,11 @@ describe('Perdonar lo que falta', () => {
       conAdicional,
       'Se le perdonan $300.00. Ya no debe nada. Lo que todavía no era venta cuenta como venta de hoy.',
     ],
+    [
+      'con lo recibido ya devuelto, tampoco',
+      conDinero(listoYDebe, { received: 0, remaining: 1000, accounts: [{ ...listoYDebe.money.accounts[0], remaining: 1000 }] }),
+      'Se le perdonan $1,000.00. Ya no debe nada.',
+    ],
   ])('🔴 %s', async (_, de, texto) => {
     await abrir('Perdonar lo que falta', de)
     expect(dice()).toHaveAccessibleDescription(texto)
@@ -527,6 +566,13 @@ describe('Perdonar lo que falta', () => {
     await mandar()
     expect(escrituras.map(e => e.cuerpo.amount)).toEqual([700, 500])
     cerrada()
+  })
+  it('🔴 ya faltaba otra cifra al abrirla: se nota sin tener que tocar', async () => {
+    await entrar(listoYDebe)
+    abonar(200)
+    tocar('Perdonar lo que falta')
+    await pasan(YA_ABRIO)
+    expect(nota()).toEqual(['Ahora falta $500.00.'])
   })
   it('🔴 lo pagó mientras tanto: ya no hay qué perdonar', async () => {
     await entrar(listoYDebe)
@@ -544,14 +590,14 @@ describe('Perdonar lo que falta', () => {
     averigua = false
     guion = ['no-llega']
     abonar(700)
-    ficha = { ...ficha, version: 8 } // y alguien más le movió la fecha
+    otroCambio()
     await mandar(YA_AVERIGUO)
     expect(arriba()).toEqual([DUDA])
     expect(ventana().getByText('$700.00 · Salió con un detalle')).toBeInTheDocument()
     expect(dice()).toHaveAccessibleDescription(/^Se le perdonan \$700\.00\./)
   })
   it('🔴 sin respuesta, pero sí se perdonó: también si ya se le había perdonado algo, con centavos', async () => {
-    await abrir('Perdonar lo que falta', conDinero(listoYDebe, { forgiven: 0.1, remaining: 700.2 }))
+    await abrir('Perdonar lo que falta', conDinero(listoYDebe, { forgiven: 100.1, remaining: 110.23 }))
     escribirMotivo('Salió con un detalle')
     averigua = false
     guion = ['pierde']
@@ -704,6 +750,16 @@ describe('Cancelar con dinero', () => {
       'Se queda el negocio: $1,200.00',
       'Lo que todavía no era venta cuenta como venta de hoy.',
     ],
+    [
+      'pagado, y un adicional sin abonos',
+      conDinero(conAdicional, {
+        received: 1000,
+        remaining: 500,
+        accounts: conAdicional.money.accounts.map(a => (a.additional ? { ...a, remaining: a.total } : a)),
+      }),
+      'Se queda el negocio: $1,000.00',
+      'Esa venta ya se contó: no cambia.',
+    ],
   ])('🔴 %s: no dice que todo es venta de hoy', async (_, de, queda, texto) => {
     await abrir('Cancelar encargo', de)
     expect(seQueda()).toBe(queda)
@@ -714,6 +770,9 @@ describe('Cancelar con dinero', () => {
     await abrir('Cancelar encargo', conDinero(conDosAbonos, { receivedBefore: 200 }))
     expect(ventana().getByText('Antes de usar Avoqado recibiste $200.00: eso lo arreglas aparte.')).toBeInTheDocument()
     expect(seQueda()).toBe('Se queda el negocio: $500.00')
+    escribirMotivo('Ya no lo quiso')
+    await mandar()
+    expect(escrituras[0].cuerpo).toMatchObject({ keep: 500 })
   })
   it('sin nada de antes, no se menciona', async () => {
     await abrir('Cancelar encargo', conDosAbonos)
@@ -783,6 +842,28 @@ describe('Cancelar con dinero', () => {
     expect(escrituras).toHaveLength(1)
     expect(toast).toHaveBeenCalledExactlyOnceWith({ title: 'Se canceló E-0142' })
   })
+  it('🔴 no llegó y alguien cambió otra cosa: no se da por cancelado', async () => {
+    await abrir('Cancelar encargo', conDosAbonos)
+    escribirMotivo('Ya no lo quiso')
+    averigua = false
+    guion = ['no-llega']
+    otroCambio()
+    await mandar(YA_AVERIGUO)
+    expect(arriba()).toEqual([DUDA])
+  })
+  it('🔴 no llegó y alguien abonó: repetir no se queda con otra cifra', async () => {
+    await abrir('Cancelar encargo', conDosAbonos)
+    escribirMotivo('Ya no lo quiso')
+    averigua = false
+    guion = ['no-llega']
+    abonar(100)
+    await mandar(YA_AVERIGUO)
+    expect(ventana().getByText('Se queda el negocio: $500.00 · Ya no lo quiso')).toBeInTheDocument()
+    await mandar()
+    expect(arriba()).toEqual([`${CAMBIÓ} Ahora el negocio se queda con $600.00.`])
+    expect(motivo()).toHaveValue('Ya no lo quiso')
+    expect(ficha.status).toBe('ACCEPTED')
+  })
   it('🔴 no se sabe: dice qué se mandó, y otra vez manda lo mismo', async () => {
     await abrir('Cancelar encargo', conDosAbonos)
     escribirMotivo('Ya no lo quiso')
@@ -827,6 +908,21 @@ describe.each<[Que, FichaVista]>([
     expect(arriba()).toEqual([expect.stringMatching(/^Está esperando en la terminal\..*Quitar$/)])
     expect(confirmar()).toBeDisabled()
     expect(boton('Quitar')).toBeEnabled()
+  })
+})
+
+describe.each<[Que, FichaVista]>([
+  ['Entregar', listoYPagado],
+  ['Perdonar lo que falta', listoYDebe],
+  ['Deshacer entrega', entregadoQueDebe],
+])('%s', (que, de) => {
+  it('🔴 hasta releer no se manda; si no se pudo, lo dice', async () => {
+    await entrar(de)
+    hayLecturas = false
+    tocar(que)
+    await pasan(10_000)
+    expect(ventana().getByText('No pudimos actualizar este encargo: lo que ves puede ser de antes.')).toBeInTheDocument()
+    expect(confirmar()).toBeDisabled()
   })
 })
 
