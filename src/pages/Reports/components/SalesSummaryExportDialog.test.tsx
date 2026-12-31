@@ -328,3 +328,13 @@ describe('hz:15ec4b14:D4 · «≈ N transacciones» es lo que contó la pantalla
     abrir({ initialPaymentMethod: 'CARD', initialCardType: 'DEBIT', initialMerchantAccountId: 'ma-b' })
   })
 })
+
+// hz:8b989ab1:D3: «Estado del periodo» y «Desglose por comercio» traen el neto que llega al banco; sin «Saldo disponible» no se ofrecen.
+it('🔴 sin permiso de ver depósitos, el archivo no ofrece «Estado del periodo» ni «Desglose por comercio»; lo demás sigue', () => {
+  const { rerender } = pintar(base({ open: true, conDepositos: false }))
+  expect(screen.queryByText('salesSummary.export.sections.statement')).toBeNull()
+  expect(screen.queryByText('salesSummary.export.sections.merchantAccounts')).toBeNull()
+  expect(screen.getByText('salesSummary.export.sections.totals')).toBeInTheDocument()
+  rerender(base({ open: true }))
+  expect(screen.getByText('salesSummary.export.sections.statement')).toBeInTheDocument()
+})
