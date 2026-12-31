@@ -202,6 +202,7 @@
     "fast": "Fast",
     "test": "Test",
     "refund": "Refund",
+    "refundFailed": "Failed refund",
     "adjustment": "Adjustment"
   },
   "methods": {
@@ -224,7 +225,8 @@
     "partial": "Partial",
     "paid": "Paid",
     "completed": "Completed",
-    "refunded": "Refunded"
+    "refunded": "Refunded",
+    "failed": "Failed"
   },
   "statusTabs": {
     "all": "All",
@@ -684,6 +686,13 @@
     "partOfSale": "Part of a {{total}} sale",
     "refundOfSale": "Refund from a {{total}} sale",
     "theSale": "Sale total: {{total}}",
+    "failed": {
+      "payment": "Failed payment of {{amount}}",
+      "refund": "Failed refund of {{amount}}",
+      "notCounted": "It didn’t go through, so it isn’t counted in your sales.",
+      "venue": "Location",
+      "customer": "Customer"
+    },
     "items": {
       "courtesy": "Courtesy",
       "each": "each"

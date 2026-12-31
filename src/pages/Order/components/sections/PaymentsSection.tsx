@@ -17,6 +17,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { fechaEnSuIdioma } from '@/utils/i18n-locale'
 import { Link } from 'react-router-dom'
+import { fallo } from '@/pages/Payment/paymentSummary'
 
 /**
  * D661, de una cuenta en línea con reembolso (sin el dato, como siempre). Ruling 89, `seLeDebe`: el banco regresó la devolución; el
@@ -93,6 +94,7 @@ const PaymentRow = ({ p, venueTimezone }: { p: Payment; venueTimezone: string })
   const { t: tPayment } = useTranslation('payment')
   const [open, setOpen] = useState(false)
   const isRefund = (p as any).type === 'REFUND'
+  const fallido = fallo(p)
   const total = Number((p as any).amount ?? 0) + Number((p as any).tipAmount ?? 0)
   // Redondeo de efectivo (27-nov): el importe de arriba es la venta exacta; lo redondeado va en su renglón.
   const redondeo = isRefund ? 0 : redondeoDe(p.cashRoundingAmount)
@@ -105,7 +107,8 @@ const PaymentRow = ({ p, venueTimezone }: { p: Payment; venueTimezone: string })
     : (p as any).cardBrand
       ? `${nombreDeMarca((p as any).cardBrand, t)}${last4 ? ` ····${last4}` : ''}`
       : etiquetaDeMetodo((p as any).method, tPayment, p.tenderSystemKind)
-  const receipt = (p as any).receipts?.[0]
+  const color = fallido ? 'text-muted-foreground' : isRefund ? 'text-red-700 dark:text-red-400' : 'text-foreground'
+  const receipt = fallido ? undefined : (p as any).receipts?.[0] // su ticket diría «Total pagado»
   const processedByName = (p as any).processedBy
     ? `${(p as any).processedBy.firstName ?? ''} ${(p as any).processedBy.lastName ?? ''}`.trim()
     : null
@@ -116,9 +119,9 @@ const PaymentRow = ({ p, venueTimezone }: { p: Payment; venueTimezone: string })
         <PaymentIcon p={p} />
         <div className="flex-1 min-w-0">
           <div className="flex justify-between gap-2">
-            <span className={`text-sm font-medium ${isRefund ? 'text-red-700 dark:text-red-400' : 'text-foreground'}`}>{label}</span>
-            <span className={`text-sm font-medium ${isRefund ? 'text-red-700 dark:text-red-400' : 'text-foreground'}`}>
-              {isRefund && '-'}
+            <span className={`text-sm font-medium ${color}`}>{label}</span>
+            <span className={`text-sm font-medium ${color} ${fallido ? 'line-through' : ''}`}>
+              {isRefund && !fallido && '-'}
               {Currency(Math.abs(total))}
             </span>
           </div>
