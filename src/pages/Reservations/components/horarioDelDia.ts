@@ -6,12 +6,12 @@ type Rango = DaySchedule['ranges'][number]
 export const cierraAlDiaSiguiente = ({ open, close }: Rango) => !!open && !!close && close < open
 
 /** Qué está mal en los horarios de un día. Un horario a medio escribir todavía no es un error (`estaCompleto`). */
-export function errorDelDia(ranges: Rango[]): 'invalidTime' | 'overlapping' | null {
+export function errorDelDia(ranges: Rango[]): 'invalidTime' | 'hoursOverlap' | null {
   const escritos = ranges.filter(r => r.open && r.close)
   if (escritos.some(r => r.open === r.close)) return 'invalidTime'
   const seEnciman = (a: Rango, b: Rango) => a.open < b.open && (cierraAlDiaSiguiente(a) || b.open < a.close)
   return escritos.some((a, i) => escritos.some((b, j) => i !== j && (seEnciman(a, b) || (i < j && a.open === b.open))))
-    ? 'overlapping'
+    ? 'hoursOverlap'
     : null
 }
 

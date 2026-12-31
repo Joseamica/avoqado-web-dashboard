@@ -4,7 +4,6 @@ import { Plus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { TimePicker } from '@/components/ui/time-picker'
 import type { DaySchedule } from '@/types/reservation'
-import { cierraAlDiaSiguiente } from './horarioDelDia'
 
 const MAX_RANGES = 3
 
@@ -52,11 +51,6 @@ export function RangosDelDia({ ranges, onChange, error }: RangosDelDiaProps) {
             >
               <X className="h-4 w-4" />
             </Button>
-          )}
-          {cierraAlDiaSiguiente(range) && (
-            <span className="basis-full text-xs text-muted-foreground">
-              {t('settings.operatingHours.closesNextDay', { time: range.close })}
-            </span>
           )}
         </div>
       ))}

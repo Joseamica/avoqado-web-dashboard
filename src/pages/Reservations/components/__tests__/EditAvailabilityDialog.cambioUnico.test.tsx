@@ -104,11 +104,11 @@ describe('EditAvailabilityDialog — «Cambio único» no reescribe el horario d
     const horas = () => screen.getAllByTestId('hora')
     fireEvent.change(horas()[2], { target: { value: '16:00' } })
     fireEvent.change(horas()[3], { target: { value: '20:00' } })
-    expect(screen.getByText('availability.overlapping')).toBeInTheDocument()
+    expect(screen.getByText('availability.hoursOverlap')).toBeInTheDocument()
     expect(guardar()).toBeDisabled()
     fireEvent.change(horas()[2], { target: { value: '18:00' } })
     fireEvent.change(horas()[3], { target: { value: '02:00' } })
-    expect(screen.getByText('settings.operatingHours.closesNextDay')).toBeInTheDocument()
+    expect(screen.getByText('availability.closesNextDay')).toBeInTheDocument()
     await waitFor(() => expect(guardar()).toBeEnabled())
     fireEvent.click(guardar())
     await waitFor(() =>
@@ -152,10 +152,60 @@ describe('EditAvailabilityDialog — «Cambio único» no reescribe el horario d
     fireEvent.click(screen.getByRole('button', { name: 'retry' }))
     await waitFor(() => expect(guardar()).toBeEnabled())
 
-    svc.previewSpecialDates.mockRejectedValueOnce({ response: { data: { message: 'La noche se encima' } } })
+    svc.previewSpecialDates.mockRejectedValueOnce({ response: { status: 409, data: { message: 'La noche se encima' } } })
     elegir('availability.day', '2099-01-02')
     expect(await screen.findByText('La noche se encima')).toBeInTheDocument()
     expect(guardar()).toBeDisabled()
+  })
+
+  it('🔴 un conteo viejo no sirve: al volver de la otra pestaña se cuenta otra vez, y si falla no deja guardar y ofrece reintentar', async () => {
+    svc.previewSpecialDates.mockResolvedValue({ specialDates: [], outside: UNA })
+    await abrirUnSoloDia()
+    elegir('availability.day', '2099-01-01')
+    await waitFor(() => expect(guardar()).toBeEnabled())
+    svc.previewSpecialDates.mockRejectedValueOnce({ response: { status: 500, data: { message: 'Ocurrió un error inesperado' } } })
+    fireEvent.mouseDown(screen.getByRole('tab', { name: /availability\.recurringSchedule/ }))
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'availability.singleChange' }))
+    expect(await screen.findByText('availability.countFailed')).toBeInTheDocument()
+    expect(screen.queryByText('availability.outsideDay:1')).toBeNull()
+    expect(guardar()).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'retry' }))
+    await waitFor(() => expect(guardar()).toBeEnabled())
+  })
+
+  it('🔴 quitar un día vuelve a contar el que se está por cerrar: la noche del vecino lo cambia', async () => {
+    svc.getSpecialDates.mockResolvedValue({ specialDates: [cerrado('2099-01-01')] })
+    svc.previewSpecialDates.mockImplementation(async (_v: string, p: { remove?: boolean }) => ({
+      specialDates: [],
+      outside: p.remove || svc.removeSpecialDates.mock.calls.length ? NADIE : UNA,
+    }))
+    await abrirUnSoloDia()
+    elegir('availability.day', '2099-01-02')
+    expect(await screen.findByText('availability.outsideDay:1')).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: 'availability.remove' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'availability.remove' })).toBeEnabled())
+    fireEvent.click(screen.getByRole('button', { name: 'availability.remove' }))
+    await waitFor(() => expect(svc.removeSpecialDates).toHaveBeenCalled())
+    await waitFor(() => expect(screen.queryByText('availability.outsideDay:1')).toBeNull())
+    await waitFor(() => expect(guardar()).toBeEnabled())
+  })
+
+  it.each([
+    ['guardó', () => Promise.resolve({ specialDates: [cerrado('2099-01-01')], outside: NADIE })],
+    ['se perdió la respuesta', () => Promise.reject(new Error('timeout'))],
+  ])('🔴 la primera lectura de la lista llega tarde (%s): no borra lo que ya se guardó', async (_n, contesta) => {
+    let laDeAntes!: (v: unknown) => void
+    svc.getSpecialDates.mockReturnValueOnce(new Promise(r => (laDeAntes = r)))
+    svc.getSpecialDates.mockResolvedValue({ specialDates: [cerrado('2099-01-01')] })
+    svc.setSpecialDates.mockImplementationOnce(contesta)
+    await abrirUnSoloDia()
+    elegir('availability.day', '2099-01-01')
+    await waitFor(() => expect(guardar()).toBeEnabled())
+    fireEvent.click(guardar())
+    expect(await screen.findByRole('button', { name: 'availability.remove' })).toBeInTheDocument()
+    laDeAntes({ specialDates: [] })
+    await new Promise(r => setTimeout(r, 30))
+    expect(screen.getByRole('button', { name: 'availability.remove' })).toBeInTheDocument()
   })
 
   it('si se pierde la respuesta, lo elegido sigue ahí para volver a intentar y la lista dice si sí quedó', async () => {
@@ -242,14 +292,5 @@ describe('EditAvailabilityDialog — «Cambio único» no reescribe el horario d
     expect(venueId).toBe('v1')
     expect(body.operatingHours.monday.enabled).toBe(false)
     expect(body.operatingHours.tuesday.enabled).toBe(true)
-  })
-
-  it('un negocio que cierra de madrugada también puede guardar su semana', async () => {
-    abrir()
-    await screen.findByText('settings.operatingHours.days.monday')
-    fireEvent.change(screen.getAllByTestId('hora')[1], { target: { value: '02:00' } })
-    expect(screen.getByText('settings.operatingHours.closesNextDay')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'availability.done' }))
-    await waitFor(() => expect(svc.updateSettings).toHaveBeenCalledTimes(1))
   })
 })

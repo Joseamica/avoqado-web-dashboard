@@ -434,7 +434,8 @@
     "resetWeek": "Reset week to default values",
     "invalidTime": "Enter a valid time",
     "done": "Done",
-    "overlapping": "These hours overlap",
+    "hoursOverlap": "These hours overlap",
+    "closesNextDay": "Closes at {{time}} the next day",
     "oneDayNote": "Close a day or give it different hours without changing the rest. It only affects online bookings: you can still book anyone yourself.",
     "day": "Day",
     "until": "Until (optional)",
@@ -799,7 +800,6 @@
       "closed": "Closed",
       "addRange": "Add range",
       "removeRange": "Remove range",
-      "closesNextDay": "Closes at {{time}} the next day",
       "open": "Open",
       "close": "Close",
       "days": {

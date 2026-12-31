@@ -10,9 +10,9 @@ describe('errorDelDia', () => {
     ['uno tras otro, tocándose', [r('09:00', '14:00'), r('14:00', '20:00')], null],
     ['a medio escribir', [r('09:00', '14:00'), r('', '')], null],
     ['abre y cierra a la misma hora', [r('09:00', '09:00')], 'invalidTime'],
-    ['encimados, en cualquier orden', [r('12:00', '20:00'), r('09:00', '14:00')], 'overlapping'],
-    ['el mismo dos veces', [r('09:00', '14:00'), r('09:00', '14:00')], 'overlapping'],
-    ['la noche no ha cerrado cuando abre el otro', [r('18:00', '02:00'), r('20:00', '23:00')], 'overlapping'],
+    ['encimados, en cualquier orden', [r('12:00', '20:00'), r('09:00', '14:00')], 'hoursOverlap'],
+    ['el mismo dos veces', [r('09:00', '14:00'), r('09:00', '14:00')], 'hoursOverlap'],
+    ['la noche no ha cerrado cuando abre el otro', [r('18:00', '02:00'), r('20:00', '23:00')], 'hoursOverlap'],
   ])('%s', (_nombre, ranges, error) => expect(errorDelDia(ranges)).toBe(error))
 })
 

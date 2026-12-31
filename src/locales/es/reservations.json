@@ -435,7 +435,8 @@
     "resetWeek": "Restablecer semana a los valores predeterminados",
     "invalidTime": "Introduce una hora válida",
     "done": "Listo",
-    "overlapping": "Estos horarios se enciman",
+    "hoursOverlap": "Estos horarios se enciman",
+    "closesNextDay": "Cierra a las {{time}} del día siguiente",
     "oneDayNote": "Cierra un día o ponle otro horario, sin cambiar los demás. Cambia sólo las reservas en línea: tú puedes apuntar a quien quieras.",
     "day": "Día",
     "until": "Hasta (opcional)",
@@ -800,7 +801,6 @@
       "closed": "Cerrado",
       "addRange": "Agregar rango",
       "removeRange": "Eliminar rango",
-      "closesNextDay": "Cierra a las {{time}} del día siguiente",
       "open": "Apertura",
       "close": "Cierre",
       "days": {

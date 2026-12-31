@@ -14,15 +14,18 @@ import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
 import { falloDeCarga, type EstadoDeCarga } from '@/lib/falloDeCarga'
 import reservationService from '@/services/reservation.service'
-import type { DaySchedule, ReservationsOutside } from '@/types/reservation'
+import type { DaySchedule, ReservationsOutside, SpecialDate } from '@/types/reservation'
 import { getIntlLocale } from '@/utils/i18n-locale'
-import { errorDelDia, estaCompleto, juntarSeguidas } from './horarioDelDia'
+import { cierraAlDiaSiguiente, errorDelDia, estaCompleto, juntarSeguidas } from './horarioDelDia'
 import { RangosDelDia } from './RangosDelDia'
 
 interface Dias {
   from: string
   to?: string
 }
+
+/** El conteo sirve si es el último y salió bien: TanStack conserva el de antes mientras llega el nuevo, y también si el nuevo falla. */
+const alDia = (conteo: { isSuccess: boolean; fetchStatus: string }) => conteo.isSuccess && conteo.fetchStatus === 'idle'
 
 /**
  * «Cambio único» (hz:nube0000:na2e9b25): cerrar un día, o unas vacaciones, o ponerle otro horario sin tocar las demás semanas. Lo que se ve
@@ -49,8 +52,10 @@ export function UnSoloDia({ activa }: { activa: boolean }) {
   const cuando = ({ from, to }: Dias) =>
     to && to !== from ? t('availability.fromTo', { from: enLetra(from), to: enLetra(to) }) : enLetra(from)
 
+  /** La lista; los dos conteos cuelgan de ella. */
+  const clave = ['reservation-special-dates', venueId]
   const guardadas = useQuery({
-    queryKey: ['reservation-special-dates', venueId],
+    queryKey: clave,
     queryFn: () => reservationService.getSpecialDates(venueId),
     enabled: activa && !!venueId,
   })
@@ -62,38 +67,46 @@ export function UnSoloDia({ activa }: { activa: boolean }) {
   const listo = !!dias.from && dias.from >= hoy && !alReves && !error && (!abre || estaCompleto(ranges))
   const pedido = { from: dias.from, ...(dias.to && { to: dias.to }), enabled: abre, ranges: abre ? ranges : [] }
   const vista = useQuery({
-    queryKey: ['reservation-special-dates-preview', venueId, pedido],
+    queryKey: [...clave, 'guardar', pedido],
     queryFn: () => reservationService.previewSpecialDates(venueId, pedido),
     enabled: activa && listo,
     retry: false,
     gcTime: 0,
   })
   const alQuitar = useQuery({
-    queryKey: ['reservation-special-dates-preview', venueId, 'remove', aQuitar?.from, aQuitar?.to],
+    queryKey: [...clave, 'quitar', aQuitar?.from, aQuitar?.to],
     queryFn: () => reservationService.previewSpecialDates(venueId, { from: aQuitar!.from, to: aQuitar!.to, remove: true }),
     enabled: activa && !!aQuitar,
     retry: false,
     gcTime: 0,
   })
 
+  /**
+   * Tras guardar o quitar, haya salido bien o no: lo que venía en camino es de antes, se suelta. Los conteos se piden otra vez, porque cambian con
+   * los días vecinos (la noche de ayer); la lista, sólo si se perdió la respuesta: dice si sí quedó.
+   */
+  const releer = async (quedaron?: SpecialDate[]) => {
+    await queryClient.cancelQueries({ queryKey: clave })
+    if (quedaron) queryClient.setQueryData(clave, { specialDates: quedaron })
+    queryClient.invalidateQueries({ queryKey: clave, predicate: q => !quedaron || q.queryKey.length > clave.length })
+  }
   const mensaje = (err: any): string | undefined => err?.response?.data?.message
   const alGuardar = {
     onError: (err: unknown) => {
       toast({ title: mensaje(err) || t('toasts.error'), variant: 'destructive' as const })
-      guardadas.refetch() // Si se perdió la respuesta, la lista dice si sí quedó.
+      void releer()
     },
   }
   const quedo = (de: Dias, { specialDates, outside }: Awaited<ReturnType<typeof reservationService.setSpecialDates>>) => {
     toast({ title: t('settings.saved') })
-    queryClient.setQueryData(['reservation-special-dates', venueId], { specialDates })
+    void releer(specialDates)
     queryClient.invalidateQueries({ queryKey: ['reservation-settings', venueId] })
     setHecho({ ...de, outside })
   }
-  const mutationKey = ['reservation-special-dates', venueId]
   // El botón se apaga un instante después del clic: el segundo de un doble clic no sale.
-  const unaVez = (mandar: () => void) => () => void (queryClient.isMutating({ mutationKey }) || mandar())
+  const unaVez = (mandar: () => void) => () => void (queryClient.isMutating({ mutationKey: clave }) || mandar())
   const guardar = useMutation({
-    mutationKey,
+    mutationKey: clave,
     mutationFn: () => reservationService.setSpecialDates(venueId, pedido),
     onSuccess: resultado => {
       quedo({ from: dias.from, to: dias.to || undefined }, resultado)
@@ -102,7 +115,7 @@ export function UnSoloDia({ activa }: { activa: boolean }) {
     ...alGuardar,
   })
   const quitar = useMutation({
-    mutationKey,
+    mutationKey: clave,
     mutationFn: (de: Dias) => reservationService.removeSpecialDates(venueId, de),
     onSuccess: (resultado, de) => {
       quedo(de, resultado)
@@ -114,13 +127,15 @@ export function UnSoloDia({ activa }: { activa: boolean }) {
   const fuera = (outside: ReservationsOutside | undefined, de: Dias) =>
     !!outside?.total && <ReservasFuera outside={outside} cuando={cuando(de)} unDia={!de.to || de.to === de.from} timezone={timezone} />
   // Primero se sabe cuántas quedan fuera; después se guarda. El rechazo de las reglas (dos noches encimadas) también se lee aquí.
-  const revisando = (de: EstadoDeCarga & { data?: unknown }) => {
-    if (de.data) return null
+  const revisando = (de: EstadoDeCarga & Parameters<typeof alDia>[0]) => {
+    if (alDia(de)) return null
     const fallo = falloDeCarga(de)
+    const estado: number | undefined = (de.error as any)?.response?.status
+    const regla = estado === 400 || estado === 409
     return (
       <div role="status" className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-        {(fallo && mensaje(de.error)) || t(fallo ? 'availability.countFailed' : 'availability.counting')}
-        {fallo && !mensaje(de.error) && <BotonReintentar query={de} />}
+        {(fallo && regla && mensaje(de.error)) || t(fallo ? 'availability.countFailed' : 'availability.counting')}
+        {fallo && !regla && <BotonReintentar query={de} />}
       </div>
     )
   }
@@ -168,17 +183,22 @@ export function UnSoloDia({ activa }: { activa: boolean }) {
         {abre && (
           <div className="space-y-2">
             <RangosDelDia ranges={ranges} onChange={setRanges} error={!!error} />
+            {ranges.filter(cierraAlDiaSiguiente).map(({ close }, i) => (
+              <p key={i} className="text-xs text-muted-foreground">
+                {t('availability.closesNextDay', { time: close })}
+              </p>
+            ))}
             {error && <p className="text-sm text-destructive">{t(`availability.${error}`)}</p>}
             <p className="text-xs text-muted-foreground">{t('availability.staffNote')}</p>
           </div>
         )}
 
-        {listo && fuera(vista.data?.outside, dias)}
+        {listo && fuera(falloDeCarga(vista) ? undefined : vista.data?.outside, dias)}
         {listo && revisando(vista)}
         {hecho && fuera(hecho.outside, hecho)}
         <Button
           onClick={unaVez(() => guardar.mutate())}
-          disabled={!listo || !vista.data || guardar.isPending}
+          disabled={!listo || !alDia(vista) || guardar.isPending}
           className="w-full sm:w-auto"
         >
           {guardar.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
@@ -209,13 +229,13 @@ export function UnSoloDia({ activa }: { activa: boolean }) {
               {porQuitar === dia.from && (
                 <div className="space-y-2">
                   <p className="text-sm">{t('availability.removeNote')}</p>
-                  {fuera(alQuitar.data?.outside, dia)}
+                  {fuera(falloDeCarga(alQuitar) ? undefined : alQuitar.data?.outside, dia)}
                   {revisando(alQuitar)}
                   <div className="flex gap-2">
                     <Button
                       size="sm"
                       onClick={unaVez(() => quitar.mutate({ from: dia.from, to: dia.to }))}
-                      disabled={!alQuitar.data || quitar.isPending}
+                      disabled={!alDia(alQuitar) || quitar.isPending}
                     >
                       {quitar.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                       {t('availability.remove')}

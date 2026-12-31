@@ -21,13 +21,33 @@ import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import reservationService from '@/services/reservation.service'
 import type { OperatingHours } from '@/types/reservation'
-import { cierraAlDiaSiguiente, errorDelDia } from './horarioDelDia'
 import { UnSoloDia } from './UnSoloDia'
 
 const DAY_KEYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] as const
 type DayKey = (typeof DAY_KEYS)[number]
 
 const MAX_RANGES = 3
+
+/** Check if two time ranges overlap. Times are "HH:mm" strings. */
+function rangesOverlap(a: { open: string; close: string }, b: { open: string; close: string }): boolean {
+	// Empty values → skip validation
+	if (!a.open || !a.close || !b.open || !b.close) return false
+	return a.open < b.close && b.open < a.close
+}
+
+/** Validate all ranges for a day: no open >= close, no overlaps. Returns error key or null. */
+function validateDayRanges(ranges: { open: string; close: string }[]): string | null {
+	for (const range of ranges) {
+		if (!range.open || !range.close) continue
+		if (range.open >= range.close) return 'invalidTime'
+	}
+	for (let i = 0; i < ranges.length; i++) {
+		for (let j = i + 1; j < ranges.length; j++) {
+			if (rangesOverlap(ranges[i], ranges[j])) return 'overlapping'
+		}
+	}
+	return null
+}
 
 interface EditAvailabilityDialogProps {
 	open: boolean
@@ -66,7 +86,7 @@ export function EditAvailabilityDialog({ open, onOpenChange }: EditAvailabilityD
 			if (!hours || !hours[day].enabled) {
 				errors[day] = null
 			} else {
-				errors[day] = errorDelDia(hours[day].ranges)
+				errors[day] = validateDayRanges(hours[day].ranges)
 			}
 		}
 		return errors
@@ -165,7 +185,7 @@ export function EditAvailabilityDialog({ open, onOpenChange }: EditAvailabilityD
 					<div className="flex w-full flex-col gap-1.5 sm:w-auto sm:flex-1">
 						{schedule.enabled ? (
 							schedule.ranges.map((range, index) => (
-								<div key={index} className="flex flex-wrap items-center gap-1.5">
+								<div key={index} className="flex items-center gap-1.5">
 									<TimePicker
 										value={range.open}
 										onChange={time => updateRange(day, index, 'open', time)}
@@ -204,11 +224,6 @@ export function EditAvailabilityDialog({ open, onOpenChange }: EditAvailabilityD
 										>
 											<Plus className="h-3.5 w-3.5" />
 										</Button>
-									)}
-									{cierraAlDiaSiguiente(range) && (
-										<span className="basis-full text-xs text-muted-foreground">
-											{t('settings.operatingHours.closesNextDay', { time: range.close })}
-										</span>
 									)}
 								</div>
 							))
