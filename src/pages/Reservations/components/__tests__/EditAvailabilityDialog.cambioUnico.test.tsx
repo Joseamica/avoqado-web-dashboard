@@ -143,15 +143,18 @@ describe('EditAvailabilityDialog — «Cambio único» no reescribe el horario d
     expect(guardar()).toBeDisabled()
   })
 
-  it('si el guardado falla, lo elegido sigue ahí para volver a intentar', async () => {
+  it('si se pierde la respuesta, lo elegido sigue ahí para volver a intentar y la lista dice si sí quedó', async () => {
     svc.setSpecialDates.mockRejectedValueOnce(new Error('timeout'))
     await abrirUnSoloDia()
+    await screen.findByText('availability.noSavedDays')
+    svc.getSpecialDates.mockResolvedValue({ specialDates: [cerrado('2099-01-01')] })
     elegir('availability.day', '2099-01-01')
     await waitFor(() => expect(guardar()).toBeEnabled())
     fireEvent.click(guardar())
     await waitFor(() => expect(toastSpy).toHaveBeenCalledWith({ title: 'toasts.error', variant: 'destructive' }))
     expect(screen.getByLabelText('availability.day')).toHaveValue('2099-01-01')
     expect(guardar()).toBeEnabled()
+    expect(await screen.findByRole('button', { name: 'availability.remove' })).toBeInTheDocument()
   })
 
   it('unas vacaciones salen en un renglón y se quitan juntas, tras confirmarlo', async () => {

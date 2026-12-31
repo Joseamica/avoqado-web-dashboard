@@ -74,7 +74,10 @@ export function UnSoloDia({ activa }: { activa: boolean }) {
 
   const mensaje = (err: any): string | undefined => err?.response?.data?.message
   const alGuardar = {
-    onError: (err: unknown) => toast({ title: mensaje(err) || t('toasts.error'), variant: 'destructive' as const }),
+    onError: (err: unknown) => {
+      toast({ title: mensaje(err) || t('toasts.error'), variant: 'destructive' as const })
+      guardadas.refetch() // Si se perdió la respuesta, la lista dice si sí quedó.
+    },
   }
   const quedo = (de: Dias, { specialDates, outside }: Awaited<ReturnType<typeof reservationService.setSpecialDates>>) => {
     toast({ title: t('settings.saved') })
