@@ -59,12 +59,8 @@ const ligado = (o = {}) => ({
 })
 const web = { kind: 'ecommerceMerchant', id: 'web', nombre: 'Tienda Web', seAgrega: true }
 const ajena = { kind: 'merchantAccount', id: 'ma-ajena', nombre: 'Terminal prestada', seAgrega: false }
-const conf = (sinLigar: object | undefined, o = {}) => ({
-  emisores: [rfc],
-  merchantConfigs: [],
-  ...(sinLigar ? { comerciosSinLigar: { comercios: [nueva, web], autofactura: false, motivo: null, ...sinLigar } } : {}),
-  ...o,
-})
+const conf = (o = {}) => ({ emisores: [rfc], merchantConfigs: [], comerciosSinLigar: [nueva, web], ...o })
+const variosRfc = [rfc, { ...rfc, id: 'e2', rfc: 'XYZ123456T1A' }]
 
 function pintar() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
@@ -85,13 +81,10 @@ beforeEach(() => {
 
 describe('Comercios que nadie ha agregado', () => {
   it.each([
-    ['🔴 con el QR del negocio prendido', { autofactura: true }, u.withQr, u.badge],
-    ['con el QR del negocio apagado', { autofactura: false }, u.withoutQr, u.badge],
-    ['varios RFC', { motivo: 'VARIOS_RFC' }, u.severalRfc, u.badgeSeveralRfc],
-    ['la facturación apagada en todos', { motivo: 'FACTURACION_APAGADA' }, u.off, u.badgeOff],
-    ['🔴 el sello del RFC vencido', { motivo: 'SIN_CSD' }, u.noCsd, u.badgeOff],
-  ])('%s ⇒ sale en la lista y dice qué pasa con sus ventas', async (_n, sinLigar, texto, etiqueta) => {
-    m.config.mockResolvedValue(conf(sinLigar))
+    ['🔴 un solo RFC', {}, u.sameAsBusiness, u.badge],
+    ['🔴 varios RFC', { emisores: variosRfc }, u.severalRfc, u.badgeSeveralRfc],
+  ])('%s ⇒ salen en la lista y dice qué pasa con sus ventas', async (_n, o, texto, etiqueta) => {
+    m.config.mockResolvedValue(conf(o))
     pintar()
     const r = within(await tarjeta())
     expect(r.getAllByRole('listitem').map(li => li.textContent)).toEqual(['PAX barra', 'Tienda Web'])
@@ -100,21 +93,33 @@ describe('Comercios que nadie ha agregado', () => {
     expect(screen.queryByText(es.merchants.empty)).not.toBeInTheDocument()
   })
 
-  it('la global prendida en otro comercio ⇒ avisa que éste no entra; sin global, no lo menciona', async () => {
-    m.config.mockResolvedValue(conf({ autofactura: true }, { merchantConfigs: [ligado({ includeInGlobal: true })] }))
+  it.each([
+    ['con otros comercios ligados ⇒ dice de qué depende su QR', { merchantConfigs: [ligado()] }, true],
+    ['sin ninguno ligado ⇒ no: lo decide el interruptor del RFC', {}, false],
+    ['varios RFC ⇒ no: primero falta elegir el suyo', { emisores: variosRfc, merchantConfigs: [ligado()] }, false],
+  ])('%s', async (_n, o, sale) => {
+    m.config.mockResolvedValue(conf(o))
     pintar()
-    expect(within(await tarjeta()).getByText(u.notInGlobal)).toBeInTheDocument()
-  })
-
-  it('sin global en el negocio ⇒ no la menciona', async () => {
-    m.config.mockResolvedValue(conf({ autofactura: true }, { merchantConfigs: [ligado()] }))
-    pintar()
-    expect(within(await tarjeta()).queryByText(u.notInGlobal)).not.toBeInTheDocument()
+    expect(!!within(await tarjeta()).queryByText(u.qrRule)).toBe(sale)
   })
 
   it.each([
-    ['sin RFC todavía (lo dice «Emisores»)', conf({ motivo: 'SIN_RFC' }, { emisores: [] })],
-    ['SERVIDOR anterior, sin el dato', conf(undefined)],
+    [
+      '🔴 con la global prendida en otro comercio ⇒ avisa que éstos no entran',
+      { merchantConfigs: [ligado({ includeInGlobal: true })] },
+      true,
+    ],
+    ['🔴 también con varios RFC', { emisores: variosRfc, merchantConfigs: [ligado({ includeInGlobal: true })] }, true],
+    ['sin global en el negocio ⇒ no la menciona', { merchantConfigs: [ligado()] }, false],
+  ])('%s', async (_n, o, sale) => {
+    m.config.mockResolvedValue(conf(o))
+    pintar()
+    expect(!!within(await tarjeta()).queryByText(u.notInGlobal)).toBe(sale)
+  })
+
+  it.each([
+    ['sin RFC todavía (lo dice «Emisores»)', conf({ emisores: [] })],
+    ['SERVIDOR anterior, sin el dato', conf({ comerciosSinLigar: undefined })],
   ])('%s ⇒ la lista queda como antes', async (_n, respuesta) => {
     m.config.mockResolvedValue(respuesta)
     pintar()
@@ -125,7 +130,7 @@ describe('Comercios que nadie ha agregado', () => {
 
 it('🔴 «Agregar comercio» ofrece los mismos que la tarjeta: sin esperar otra consulta ni decir «ya están configurados»', async () => {
   m.cuentas.mockReturnValue(new Promise(() => {})) // red lenta, o sin permiso de ver las cuentas de cobro
-  m.config.mockResolvedValue(conf({ autofactura: true }))
+  m.config.mockResolvedValue(conf())
   const user = userEvent.setup()
   pintar()
   await tarjeta()
@@ -138,7 +143,7 @@ it('🔴 «Agregar comercio» ofrece los mismos que la tarjeta: sin esperar otra
 })
 
 it('🔴 el que no se puede agregar aquí no se ofrece: la tarjeta manda a soporte y no pide «agrégalo abajo»', async () => {
-  m.config.mockResolvedValue(conf({ motivo: 'VARIOS_RFC', comercios: [ajena] }))
+  m.config.mockResolvedValue(conf({ emisores: variosRfc, comerciosSinLigar: [ajena] }))
   pintar()
   const r = within(await tarjeta())
   expect(r.getByText(u.bySupport.replace('{{nombres}}', 'Terminal prestada'))).toBeInTheDocument()
@@ -148,12 +153,21 @@ it('🔴 el que no se puede agregar aquí no se ofrece: la tarjeta manda a sopor
 })
 
 it('con uno que sí y otro que no: ofrece sólo el que sí', async () => {
-  m.config.mockResolvedValue(conf({ motivo: 'VARIOS_RFC', comercios: [nueva, ajena] }))
+  m.config.mockResolvedValue(conf({ emisores: variosRfc, comerciosSinLigar: [nueva, ajena] }))
   const user = userEvent.setup()
   pintar()
   expect(within(await tarjeta()).getByText(u.addBelow)).toBeInTheDocument()
   await user.click(screen.getAllByRole('combobox')[0])
   expect((await screen.findAllByRole('option')).map(o => o.textContent)).toEqual([`PAX barra${es.merchants.add.tagInPerson}`])
+})
+
+it('🔴 el interruptor del RFC dice que también vale para los que no se han agregado', async () => {
+  m.config.mockResolvedValue(conf())
+  const user = userEvent.setup()
+  pintar()
+  await tarjeta()
+  await user.click(screen.getByRole('button', { name: es.emisores.edit }))
+  expect(await screen.findByText(new RegExp('También vale para las ventas de PAX barra, Tienda Web'))).toBeInTheDocument()
 })
 
 describe('«Agregar comercio» no cambia lo que sus ventas ya hacían', () => {
@@ -172,22 +186,25 @@ describe('«Agregar comercio» no cambia lo que sus ventas ya hacían', () => {
   }
 
   it('🔴 no manda la autofactura: nace como la tenían sus ventas y lo decide el SERVIDOR, no una pestaña vieja', async () => {
-    m.config.mockResolvedValue(conf({ autofactura: true }))
+    m.config.mockResolvedValue(conf())
     const enviado = await agregar()
     expect(enviado).toMatchObject({ merchantAccountId: 'ma-nueva', fiscalEmisorId: 'e1', facturacionEnabled: true, includeInGlobal: false })
     expect(enviado).not.toHaveProperty('autofacturaEnabled')
   })
 
-  it('🔴 otra persona ya lo agregó con otra configuración ⇒ se lee otra vez la lista, no se queda la vieja', async () => {
-    m.config.mockResolvedValue(conf({ autofactura: true }))
-    m.guardar.mockRejectedValue({ response: { status: 409, data: { error: 'Alguien ya agregó este comercio' } } })
-    const antes = m.config.mock.calls.length
+  it('🔴 otra persona ya lo agregó con otra configuración ⇒ la lista se lee otra vez y ya no lo ofrece', async () => {
+    m.config.mockResolvedValue(conf())
+    m.guardar.mockImplementation(async () => {
+      m.config.mockResolvedValue(conf({ comerciosSinLigar: [web], merchantConfigs: [ligado({ merchantAccountId: 'ma-nueva' })] }))
+      throw { response: { status: 409, data: { error: 'Alguien ya agregó este comercio' } } }
+    })
     await agregar()
-    await waitFor(() => expect(m.config.mock.calls.length).toBeGreaterThan(antes + 1))
+    await waitFor(() => expect(within(screen.getByTestId('comercios-sin-ligar')).queryByText('PAX barra')).not.toBeInTheDocument())
+    expect(screen.queryByRole('button', { name: es.merchants.add.button })).toBeDisabled()
   })
 
   it('SERVIDOR anterior (la exige) ⇒ apagada, como antes', async () => {
-    m.config.mockResolvedValue(conf(undefined))
+    m.config.mockResolvedValue(conf({ comerciosSinLigar: undefined }))
     expect(await agregar()).toMatchObject({ autofacturaEnabled: false })
   })
 })

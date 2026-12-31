@@ -71,9 +71,11 @@ interface EmisorFormModalProps {
   comerciosLigados?: number
   /** hz:b0c28cec:D3: el negocio tiene (o tendrá, si es un alta) más de un RFC: las ventas sin terminal no se facturan. */
   variosRfc?: boolean
+  /** hz:0e700fcf:D1: nombres de los comercios que nadie ha agregado: mientras no haya ninguno ligado, este interruptor también es el suyo. */
+  sinLigar?: string[]
 }
 
-export function EmisorFormModal({ open, onClose, emisor, comerciosLigados = 0, variosRfc = false }: EmisorFormModalProps) {
+export function EmisorFormModal({ open, onClose, emisor, comerciosLigados = 0, variosRfc = false, sinLigar = [] }: EmisorFormModalProps) {
   const { t } = useTranslation('cfdi')
   const upsertMutation = useUpsertEmisor()
   const bimestralOnly621 = t('emisorForm.bimestralOnly621')
@@ -377,6 +379,9 @@ export function EmisorFormModal({ open, onClose, emisor, comerciosLigados = 0, v
                           : comerciosLigados > 0
                             ? t('emisorForm.autofacturaSinComercioConComercios')
                             : t('emisorForm.autofacturaSinComercioHint')}
+                        {!autofacturaNoAplica &&
+                          sinLigar.length > 0 &&
+                          ` ${t('emisorForm.autofacturaSinComercioTambien', { nombres: sinLigar.join(', ') })}`}
                       </FormDescription>
                     </div>
                     <FormControl>

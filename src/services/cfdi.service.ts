@@ -282,21 +282,22 @@ export interface UpsertMerchantConfigRequest {
 }
 
 /**
- * hz:0e700fcf:D1: los comercios con que cobra el negocio y que nadie ha agregado (una terminal nueva), y qué usan HOY sus ventas. Lo decide el
- * SERVIDOR con la misma regla que al facturar. `motivo` nulo = se facturan con el RFC del negocio; `autofactura` = también con el QR del ticket.
+ * hz:0e700fcf:D1: un comercio con que cobra el negocio y que nadie ha agregado (una terminal nueva). Sus ventas usan la configuración del
+ * negocio, con su único RFC; con varios RFC no se facturan hasta elegirle uno.
  * `seAgrega: false` = el SERVIDOR no deja agregarlo aquí (lo configuró otra sucursal, o llega por la terminal o la organización).
  */
-export interface ComerciosSinLigar {
-  comercios: { kind: 'merchantAccount' | 'ecommerceMerchant'; id: string; nombre: string; seAgrega: boolean }[]
-  autofactura: boolean
-  motivo: 'SIN_RFC' | 'VARIOS_RFC' | 'FACTURACION_APAGADA' | 'SIN_CSD' | null
+export interface ComercioSinLigar {
+  kind: 'merchantAccount' | 'ecommerceMerchant'
+  id: string
+  nombre: string
+  seAgrega: boolean
 }
 
 export interface FiscalConfig {
   emisores: Emisor[]
   merchantConfigs: MerchantConfig[]
   /** Opcional: un servidor anterior no lo manda (la lista queda como antes). */
-  comerciosSinLigar?: ComerciosSinLigar
+  comerciosSinLigar?: ComercioSinLigar[]
 }
 
 // ─── CFDI (issued invoices) ─────────────────────────────────────────────────

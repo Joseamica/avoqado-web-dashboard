@@ -33,7 +33,7 @@ import {
 import { FeatureGate } from '@/components/billing/FeatureGate'
 import { paymentProviderAPI } from '@/services/paymentProvider.service'
 import { ecommerceMerchantAPI } from '@/services/ecommerceMerchant.service'
-import type { CsdStatus, Emisor, FiscalConfig, MerchantConfig } from '@/services/cfdi.service'
+import type { ComercioSinLigar, CsdStatus, Emisor, MerchantConfig } from '@/services/cfdi.service'
 import { ComerciosSinLigar } from './components/ComerciosSinLigar'
 import { EmisorFormModal } from './components/EmisorFormModal'
 import { contextoAutofacturaDelRfc } from './components/autofacturaSinComercio'
@@ -311,7 +311,7 @@ function AddMerchantConfig({
   venueId: string
   emisores: Emisor[]
   merchantConfigs: MerchantConfig[]
-  sinLigar?: NonNullable<FiscalConfig['comerciosSinLigar']>['comercios']
+  sinLigar?: ComercioSinLigar[]
   onAdd: (params: { merchant: UnconfiguredMerchant; fiscalEmisorId: string }) => void
   isAdding: boolean
 }) {
@@ -469,8 +469,7 @@ export default function CfdiConfiguracion() {
   const emisores = useMemo(() => (hasCfdi ? (data?.emisores ?? []) : SAMPLE_EMISORES), [data, hasCfdi])
   const merchantConfigs = useMemo(() => (hasCfdi ? (data?.merchantConfigs ?? []) : []), [data, hasCfdi])
   // hz:0e700fcf:D1: los que nadie ha agregado. Sin RFC todavía no hay nada que decir de ellos (lo dice «Emisores»).
-  const sinLigar =
-    hasCfdi && data?.comerciosSinLigar?.comercios.length && data.comerciosSinLigar.motivo !== 'SIN_RFC' ? data.comerciosSinLigar : null
+  const sinLigar = (hasCfdi && emisores.length > 0 && data?.comerciosSinLigar) || []
 
   const saveMerchant = (config: MerchantConfig, patch: Partial<MerchantConfig>) => {
     const next = { ...config, ...patch }
@@ -639,7 +638,7 @@ export default function CfdiConfiguracion() {
 
             {merchantConfigs.length === 0 ? (
               !sinLeer &&
-              !sinLigar && (
+              sinLigar.length === 0 && (
                 <div className="rounded-lg border border-input bg-card p-8 text-center text-sm text-muted-foreground">
                   {t('merchants.empty')}
                 </div>
@@ -710,8 +709,13 @@ export default function CfdiConfiguracion() {
               </div>
             )}
 
-            {sinLigar && (
-              <ComerciosSinLigar datos={sinLigar} hayGlobal={merchantConfigs.some(c => c.facturacionEnabled && c.includeInGlobal)} />
+            {sinLigar.length > 0 && (
+              <ComerciosSinLigar
+                comercios={sinLigar}
+                variosRfc={emisores.length > 1}
+                hayLigados={merchantConfigs.length > 0}
+                hayGlobal={merchantConfigs.some(c => c.facturacionEnabled && c.includeInGlobal)}
+              />
             )}
 
             {/* Add a config to a merchant that has none yet. Skipped behind the
@@ -721,7 +725,7 @@ export default function CfdiConfiguracion() {
                 venueId={venueId}
                 emisores={emisores}
                 merchantConfigs={merchantConfigs}
-                sinLigar={data?.comerciosSinLigar?.comercios}
+                sinLigar={data?.comerciosSinLigar}
                 onAdd={addMerchantConfig}
                 isAdding={upsertMerchant.isPending}
               />
@@ -740,6 +744,7 @@ export default function CfdiConfiguracion() {
               open={emisorModal.open}
               emisor={emisorModal.emisor}
               {...contextoAutofacturaDelRfc(emisorModal.emisor, emisores, merchantConfigs)}
+              sinLigar={sinLigar.map(c => c.nombre)}
               onClose={() => setEmisorModal({ open: false, emisor: null })}
             />
             <UploadCsdModal open={csdModal.open} emisor={csdModal.emisor} onClose={() => setCsdModal({ open: false, emisor: null })} />
