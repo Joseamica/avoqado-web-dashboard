@@ -24,7 +24,7 @@ export interface AvailableBalanceSummary {
     date: string | null
     amount: number
   }
-  /** Pesos de los días que salieron negativos (devoluciones, o comisiones mayores que el cobro): ya van restados del próximo depósito o, si no hay, se restarán. */
+  /** Pesos de los días que salieron negativos (devoluciones, o comisiones mayores que el cobro): ya van en `pendingSettlement` y restados del próximo depósito o, si no hay, se restarán. */
   pendingDeduction?: number
   /** Cobros que cuentan en el saldo pero aún no tienen su costo (en línea, o de terminal con la tarifa pendiente): el desglose no los trae. */
   uncostedCount?: number
