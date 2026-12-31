@@ -65,12 +65,13 @@ function isStamped(cfdi: AutofacturaCfdi | null | undefined): cfdi is Autofactur
  * `autofacturaAvailable` is false: DISABLED = the merchant doesn't offer it; FISCAL_BLOCK = the merchant
  * enabled it but THIS sale can't be invoiced to the cent. The reasons are written for the merchant and
  * never reach this public page. C2-pulido · G1: TIMBRE_EN_DUDA (nuevo y opcional) = la factura de la venta
- * quedó en duda en el PAC: se está procesando. Un `kind` que este recibo no conozca se trata como «no disponible».
+ * quedó en duda en el PAC: se está procesando. ENCARGO_SIN_PAGAR (nuevo y opcional) = es de un encargo que
+ * todavía no se paga completo; después sí se factura. Un `kind` que este recibo no conozca se trata como «no disponible».
  */
 interface AutofacturaStatus {
   cfdi: AutofacturaCfdi | null
   autofacturaAvailable?: boolean
-  autofacturaUnavailable?: { kind: 'DISABLED' | 'FISCAL_BLOCK' | 'TIMBRE_EN_DUDA' }
+  autofacturaUnavailable?: { kind: 'DISABLED' | 'FISCAL_BLOCK' | 'TIMBRE_EN_DUDA' | 'ENCARGO_SIN_PAGAR' }
   /** C2 · T10 (opcional; sólo viene cuando es verdad): se pidió cancelar la factura y el SAT todavía no lo resuelve. Sigue vigente. */
   cancelacionEnTramite?: boolean
   /** hz:9509ef76:D2 (opcional; sólo si la cobró una app): con qué forma de pago saldrá la factura. */
@@ -144,6 +145,7 @@ export function AutofacturaPanel({ accessKey }: { accessKey: string }) {
   const autofacturaAvailable = statusData?.autofacturaAvailable ?? false
   const fiscalBlock = statusData?.autofacturaUnavailable?.kind === 'FISCAL_BLOCK'
   const stampInDoubt = statusData?.autofacturaUnavailable?.kind === 'TIMBRE_EN_DUDA'
+  const orderNotPaid = statusData?.autofacturaUnavailable?.kind === 'ENCARGO_SIN_PAGAR'
 
   const form = useForm<AutofacturaReceptorFormValues>({
     resolver: zodResolver(autofacturaReceptorSchema),
@@ -172,15 +174,17 @@ export function AutofacturaPanel({ accessKey }: { accessKey: string }) {
       const data = (axios.isAxiosError(err) ? err.response?.data : undefined) as
         { error?: string; code?: string; reasons?: string[]; message?: string } | undefined
 
+      // Bloqueo fiscal: el server ya no manda motivos (son del comercio). Se cierra el formulario y el status
+      // (que ahora dice FISCAL_BLOCK) pinta la tarjeta «Esta cuenta no se puede facturar en línea». Igual con el encargo
+      // que dejó de estar pagado mientras llenaba el formulario (llega como 400).
+      if (data?.code === 'FISCAL_BLOCK' || data?.code === 'ENCARGO_SIN_PAGAR') {
+        setOpen(false)
+        queryClient.invalidateQueries({ queryKey: ['public-cfdi-status', accessKey] })
+        return
+      }
+
       switch (status) {
         case 422: {
-          // Bloqueo fiscal: el server ya no manda motivos (son del comercio). Se cierra el formulario y el status
-          // (que ahora dice FISCAL_BLOCK) pinta la tarjeta «Esta cuenta no se puede facturar en línea».
-          if (data?.code === 'FISCAL_BLOCK') {
-            setOpen(false)
-            queryClient.invalidateQueries({ queryKey: ['public-cfdi-status', accessKey] })
-            return
-          }
           const reasons =
             Array.isArray(data?.reasons) && data.reasons.length > 0 ? data.reasons : [data?.error || t('autofactura.errors.validation')]
           // Surface each field-specific reason ON its field (RFC, CP, régimen…).
@@ -446,6 +450,18 @@ export function AutofacturaPanel({ accessKey }: { accessKey: string }) {
             <h2 className="text-base font-semibold">{t('autofactura.stampInDoubt.title')}</h2>
             <p className="text-sm text-muted-foreground">{t('autofactura.stampInDoubt.subtitle')}</p>
           </div>
+        </CardContent>
+      </Card>
+    )
+  }
+
+  // ── Encargos: los abonos no se facturan; se podrá cuando el encargo quede pagado → también es una ESPERA ──
+  if (!autofacturaAvailable && orderNotPaid) {
+    return (
+      <Card className="border-input shadow-sm" data-tour="autofactura-order-not-paid">
+        <CardContent className="space-y-3 p-6 text-center">
+          <Clock className="mx-auto h-6 w-6 text-amber-500" />
+          <p className="text-sm text-muted-foreground">{t('autofactura.orderNotPaid')}</p>
         </CardContent>
       </Card>
     )

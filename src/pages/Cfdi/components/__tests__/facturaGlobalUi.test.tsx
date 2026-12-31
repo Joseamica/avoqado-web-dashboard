@@ -18,7 +18,7 @@ vi.mock('react-i18next', () => ({
 const m = vi.hoisted(() => ({ toast: vi.fn() }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: m.toast }) }))
 
-import { avisoDeError, rangoFiscal, totalExcluidas, useAvisoDeLaGlobal } from '../facturaGlobalUi'
+import { avisoDeError, listaDeMotivos, rangoFiscal, totalExcluidas, useAvisoDeLaGlobal } from '../facturaGlobalUi'
 import { DURACION_AVISO_LARGO_MS } from '../issueCfdiErrors'
 
 const g = es.globalInvoice
@@ -34,6 +34,10 @@ const timbrada = {
 }
 const conError = (status: number | undefined, data?: unknown) =>
   status ? { response: { status, data }, message: `Request failed with status code ${status}` } : { message: 'Network Error' }
+
+it('las ventas que ya facturó el contador salen con su motivo, no como «otro motivo»', () => {
+  expect(listaDeMotivos(traducir, { EFECTIVO: 2, FACTURADA_POR_FUERA: 1 })).toBe('cobro en efectivo (2), ya la facturó tu contador (1)')
+})
 
 describe('avisoDeError (I4, I5)', () => {
   it('control — I5: el 409 del sello digital sigue siendo «CSD inactivo» con el texto del servidor', () => {
