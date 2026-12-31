@@ -294,7 +294,9 @@ describe('la ficha de la cita', () => {
       await llegada()
       expect(screen.getByRole('dialog', { name: '¿Quién atendió a Laura?' })).toBeVisible()
       expect(
-        screen.getByText('La cuenta RES-77 también pasa a nombre de quien elijas: al cobrarla, la venta y la comisión son de esa persona.'),
+        screen.getByText(
+          'La cuenta RES-77 también pasa a nombre de quien elijas. Si pagas comisión a quien atiende, al cobrarla será de esa persona.',
+        ),
       ).toBeVisible()
       expect(screen.queryByText(/que ya pagó/)).toBeNull()
       elegir('bea')
@@ -308,9 +310,9 @@ describe('la ficha de la cita', () => {
       })
     })
 
-    it('🔴 con un anticipo o un abono, avisa que la comisión de lo ya pagado se queda con quien la tenía', async () => {
-      await llegada({ unpaidOrder: { ...cuenta, paidCents: 30000 } })
-      expect(screen.getByText('La comisión de los $300.00 que ya pagó se queda con Ana Ruiz.')).toBeVisible()
+    it('🔴 con un anticipo o un abono, avisa que la comisión de lo ya pagado no cambia, también si la cita no tenía a nadie', async () => {
+      await llegada({ unpaidOrder: { ...cuenta, paidCents: 30000 }, assignedStaffId: null, assignedStaff: null })
+      expect(screen.getByText('La comisión de los $300.00 que ya pagó no cambia.')).toBeVisible()
     })
 
     it('🔴 puede ser cualquiera del equipo, aunque no esté marcada para ese servicio: ya la atendió', async () => {

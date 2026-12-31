@@ -275,14 +275,7 @@ function ElegirPersona({
                 {cuenta && !fija && (
                   <div className="space-y-1 text-sm text-muted-foreground">
                     <p>{t('person.orderMoves', { folio: cuenta.orderNumber })}</p>
-                    {!!cuenta.paidCents && cita.data.assignedStaff && (
-                      <p>
-                        {t('person.paidStays', {
-                          amount: Currency(cuenta.paidCents, true),
-                          staff: nombreCompleto(cita.data.assignedStaff),
-                        })}
-                      </p>
-                    )}
+                    {!!cuenta.paidCents && <p>{t('person.paidStays', { amount: Currency(cuenta.paidCents, true) })}</p>}
                   </div>
                 )}
                 {nadie && (

@@ -2257,6 +2257,14 @@ describe('ReservationDetail — quién la atendió, ya llegada', () => {
     expect(cambiar()).not.toBeNull()
   })
 
+  it('quien no puede ver el menú también: ya llegada, no importa quién hace el servicio', async () => {
+    access.allowed = ['reservations:read', 'reservations:update', 'teams:read']
+    mockReservation = { ...createTestReservation('CHECKED_IN'), ...ana, staffLocked: null }
+    await renderDetail()
+    await screen.findByText('Ana Ruiz')
+    expect(cambiar()).not.toBeNull()
+  })
+
   it.each(['ORDER_CLOSED', 'ORDER_SHARED'] as const)('🔴 %s: sin botón, y dice por qué', async code => {
     mockReservation = { ...createTestReservation('CHECKED_IN'), ...ana, staffLocked: { code, orderNumber: 'RES-77' } }
     await renderDetail()
