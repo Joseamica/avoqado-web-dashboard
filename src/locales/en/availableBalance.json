@@ -112,7 +112,7 @@
     "daysSummary_other": "{{count}} days · {{net}} net",
     "txns_one": "{{count}} txn",
     "txns_other": "{{count}} txns",
-    "estimatedNote": "Settlement dates are estimates based on each merchant's rules (business days and holidays). Nothing here is a confirmed deposit."
+    "estimatedNote": "Settlement dates are estimates based on each merchant's rules. Nothing here is a confirmed deposit."
   },
 
   "status": {

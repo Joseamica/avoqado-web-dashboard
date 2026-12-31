@@ -97,7 +97,7 @@
     "daysSummary_other": "{{count}} jours · {{net}} net",
     "txns_one": "{{count}} txn",
     "txns_other": "{{count}} txns",
-    "estimatedNote": "Dates de règlement estimées selon les règles de chaque commerce (jours ouvrables et fériés). Rien ici n'est un dépôt confirmé."
+    "estimatedNote": "Dates de règlement estimées selon les règles de chaque commerce. Rien ici n'est un dépôt confirmé."
   },
 
   "status": {

@@ -945,7 +945,7 @@
           "projected": "projected"
         },
         "merchantLine": "fee {{fee}} · you receive {{net}}",
-        "note": "Estimated from each merchant's settlement rules (business days + holidays). Real confirmation will arrive once we connect your bank. Cash isn't shown here — it's already in your hand."
+        "note": "Estimated from each merchant's settlement rules. Real confirmation will arrive once we connect your bank. Cash isn't shown here — it's already in your hand."
       },
       "filteredNote": "The statement is shown without payment-method filters."
     },
@@ -956,7 +956,7 @@
       "weekTotal": "Lands this week",
       "merchantLine": "fee {{commission}} · you receive {{net}}",
       "empty": "Nothing lands this week.",
-      "note": "What lands in your bank each day of this week, by settlement date and from sales of any day: not the same as «Arriving to your bank», which is only the period above. Estimated from each merchant’s settlement rules (business days + holidays). Cash does not appear here: it is already in your hands."
+      "note": "What lands in your bank each day of this week, by settlement date and from sales of any day: not the same as «Arriving to your bank», which is only the period above. Estimated from each merchant’s settlement rules. Cash does not appear here: it is already in your hands."
     },
     "channels": {
       "title": "Sales by channel",
