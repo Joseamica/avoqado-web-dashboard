@@ -99,6 +99,8 @@ export function SelectorDeCliente({
     setCambiando(false)
     onChange(customer)
     setNewCustomer(false)
+    // Junto con el cliente: si se avisara hasta el efecto, un clic en ese instante se perdería como «alta a medias».
+    onPendienteChange?.(false)
     // La siguiente alta empieza en blanco, también su país.
     setName('')
     setEmail('')

@@ -1,12 +1,14 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { useLayoutEffect, useState } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import CreatePaymentLinkDialog from './CreatePaymentLinkDialog'
+import { PaymentLinkCustomerSection } from './PaymentLinkCustomerSection'
 import { SharePaymentLinkDialog } from './SharePaymentLinkDialog'
 import paymentLinkService from '@/services/paymentLink.service'
 import customerService from '@/services/customer.service'
-import type { PaymentLink } from '@/services/paymentLink.service'
+import type { PaymentLink, PaymentLinkCustomer } from '@/services/paymentLink.service'
 
 const state = vi.hoisted(() => ({ venueId: 'venue-a', actor: 'staff-a', read: true, create: true, linkHasCustomer: true }))
 const mocks = vi.hoisted(() => ({
@@ -358,6 +360,33 @@ describe('customer payment links', () => {
     expect(mocks.customerCreate).toHaveBeenCalledWith('venue-a', { phone: expected })
     fireEvent.click(screen.getByText('customer.createAndSend'))
     await waitFor(() => expect(mocks.share).toHaveBeenCalledWith('venue-a', 'link-a', expected))
+  })
+
+  it('once the new customer is on screen, the parent never still counts it as half-written', async () => {
+    // Si se avisa después de pintar, un clic en ese instante se pierde: «Crear y enviar» creía que faltaba guardar al cliente.
+    const pintado: Array<[boolean, boolean]> = []
+    function Padre() {
+      const [selected, setSelected] = useState<PaymentLinkCustomer | null>(null)
+      const [pendiente, setPendiente] = useState(false)
+      useLayoutEffect(() => void pintado.push([!!selected, pendiente]))
+      return (
+        <PaymentLinkCustomerSection
+          venueId="venue-a"
+          selected={selected}
+          onChange={setSelected}
+          reusable={false}
+          onBusyChange={vi.fn()}
+          onPendienteChange={setPendiente}
+        />
+      )
+    }
+    render(wrap(<Padre />))
+    fireEvent.click(screen.getByText('customer.new'))
+    fireEvent.change(screen.getByLabelText('customer.phone'), { target: { value: '5512345678' } })
+    fireEvent.click(screen.getByText('customer.save'))
+    await screen.findByTestId('selected-customer')
+    expect(pintado).toContainEqual([false, true])
+    expect(pintado).not.toContainEqual([true, true])
   })
 
   it('preserves backspace and re-editing an explicit prefix before quick creation', async () => {
