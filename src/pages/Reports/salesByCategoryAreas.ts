@@ -196,6 +196,8 @@ export function csvDeVentasPorCategoria(
   totales: SalesByCategoryResponse['totals'],
   orden: OrdenCategorias,
   encabezados: EncabezadosCsv,
+  /** Se lo acaban de quitar y el reporte abierto todavía los trae (hz:e255fb63:D1). */
+  veCostos = true,
 ): string {
   const conAreas = hayAreas(categorias)
   const totalGross = totales.grossSales || 0
@@ -209,7 +211,7 @@ export function csvDeVentasPorCategoria(
   // trae (las de siempre no se mueven), con los centavos de la pantalla. Sin costo el renglón lo dice con texto, no con $0. Lo
   // estimado y lo que no tiene costo van en su columna, como en la pantalla: el archivo no los presenta como cifras definitivas
   // (Codex D19 #10).
-  const conCosto = hayCosto(categorias)
+  const conCosto = veCostos && hayCosto(categorias)
   const columnasDelCosto = (c: CostoDeLoVendido & { netSales: number }): string[] => {
     if (!conCosto) return []
     const sinCosto = (c.itemsWithoutCost ?? 0).toString()

@@ -634,7 +634,8 @@
     "cancelHelp": "This order will be removed from reminders and the supplier will not receive this email.",
     "cancelReason": "Automatic draft cancelled before sending",
     "page_one": "Page {{page}} of {{pages}} · {{count}} order",
-    "page_other": "Page {{page}} of {{pages}} · {{count}} orders"
+    "page_other": "Page {{page}} of {{pages}} · {{count}} orders",
+    "needsCosts": "Sending it to the supplier needs to see costs. Ask a manager."
   },
   "closeRemaining": {
     "title": "Close what is missing",
@@ -656,6 +657,7 @@
     "done": "Done: the order now totals {{total}}.",
     "closedColumn": "Closed quantity",
     "discardedNote": "Anything marked Damaged or Won't be processed is closed too and stops counting in the total.",
-    "offline": "No connection: the closing wasn't sent. Try again."
+    "offline": "No connection: the closing wasn't sent. Try again.",
+    "doneNoAmount": "Done: the order now has only what arrived."
   }
 }

@@ -20,6 +20,8 @@ vi.mock('@/components/ui/select', () => import('@/test/nativeSelectShim'))
 vi.mock('@/hooks/use-tier-feature-access', () => ({ useTierFeatureAccess: () => ({ hasAccess: true, isLoading: false }) }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', fullBasePath: '/venues/cafe' }) }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true, canAny: () => true, canAll: () => true }) }))
+const casilla = vi.hoisted(() => ({ ve: true }))
+vi.mock('@/hooks/use-ver-costos', () => ({ useVerCostos: () => casilla.ve }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: (...a: unknown[]) => mocks.toast(...a) }) }))
 vi.mock('@/hooks/useDebounce', () => ({ useDebounce: (v: unknown) => v }))
 vi.mock('@/hooks/useStockAdjustmentTour', () => ({ useStockAdjustmentTour: () => estables.tour }))
@@ -88,21 +90,38 @@ const contestar = async (boton: string) => {
 }
 
 let qc: QueryClient
+let otraVez: () => void
 const abrir = async (productos = agua(10)) => {
   qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   mocks.products.mockResolvedValue(productos)
-  render(
+  casilla.ve = true
+  const pagina = () => (
     <QueryClientProvider client={qc}>
       <MemoryRouter>
         <InventorySummary />
       </MemoryRouter>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   )
+  const { rerender } = render(pagina())
+  otraVez = () => rerender(pagina())
   await screen.findByText('Agua')
 }
 
 describe('InventorySummary — ajustar la existencia de un producto una sola vez', () => {
   beforeEach(() => abrir())
+
+  it('🔴 con «Recibir» abierta le quitan «Ver costos»: se va el costo, no se guarda como recuento (hz:e255fb63:D1, Codex panel r1 #5)', async () => {
+    fireEvent.click(renglon())
+    await waitFor(() => expect(ventana()).not.toBeNull())
+    fireEvent.change(within(ventana()!).getAllByPlaceholderText('0')[0], { target: { value: '5' } })
+    expect(within(ventana()!).getByPlaceholderText('0.00')).toHaveValue(40)
+    casilla.ve = false
+    otraVez()
+    expect(within(ventana()!).queryByPlaceholderText('0.00')).toBeNull()
+    expect(within(ventana()!).getAllByPlaceholderText('0')[0]).toHaveValue(5) // lo tecleado sigue
+    expect(within(ventana()!).getByText('costosOcultos.recibir')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'stockOverview.adjust.save' })).toBeDisabled()
+  })
 
   it('se cierra al guardar; mientras contesta, su renglón dice que está guardando y no se abre otra vez', async () => {
     let contesta!: (r: unknown) => void

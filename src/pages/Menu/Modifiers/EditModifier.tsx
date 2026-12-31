@@ -3,6 +3,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useForm } from 'react-hook-form'
 
 import { Button } from '@/components/ui/button'
+import { useVerCostos } from '@/hooks/use-ver-costos'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
@@ -90,6 +91,7 @@ export default function EditModifier({
 }: EditModifierProps) {
   const { t } = useTranslation('menu')
   const { t: tInventory } = useTranslation('inventory')
+  const veCostos = useVerCostos()
   const { toast } = useToast()
   const queryClient = useQueryClient()
   const { formatUnit, getFullName } = useUnitTranslation()
@@ -552,7 +554,7 @@ export default function EditModifier({
                                   <p className="text-xs text-muted-foreground">
                                     {tInventory('rawMaterials.fields.currentStock')}: {Number(selectedRawMaterial.currentStock).toFixed(2)}{' '}
                                     {formatUnit(selectedRawMaterial.unit)}
-                                    {displayedUnitCost !== null && (
+                                    {veCostos && displayedUnitCost !== null && (
                                       <>
                                         {' '}
                                         · {Currency(displayedUnitCost)} / {formatUnit(selectedRawMaterial.unit)}
@@ -604,7 +606,11 @@ export default function EditModifier({
                                             </p>
                                           </div>
                                           <div className="text-right">
-                                            <p className="text-sm font-medium text-foreground">{Currency(Number(material.costPerUnit))}</p>
+                                            {veCostos && (
+                                              <p className="text-sm font-medium text-foreground">
+                                                {Currency(Number(material.costPerUnit))}
+                                              </p>
+                                            )}
                                             <p className="text-xs text-muted-foreground">
                                               {Number(material.currentStock).toFixed(2)} {formatUnit(material.unit)}
                                             </p>

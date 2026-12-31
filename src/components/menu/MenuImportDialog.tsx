@@ -3,6 +3,7 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { useVerCostos } from '@/hooks/use-ver-costos'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
@@ -153,6 +154,7 @@ function PreciosPorConfirmar({ precios, deNuevo }: { precios: PrecioPorConfirmar
 export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) {
   const { t } = useTranslation('menuImport')
   const { venue, venueId } = useCurrentVenue()
+  const veCostos = useVerCostos()
   const handleMasterCatalogError = useMasterCatalogError(venue?.organizationId)
   const { toast } = useToast()
   const queryClient = useQueryClient()
@@ -260,7 +262,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
 
       setIsExporting(true)
       try {
-        await exportCurrentMenu(venueId, categories, products, modifierGroups, type, venue?.timezone)
+        await exportCurrentMenu(venueId, categories, products, modifierGroups, type, venue?.timezone, veCostos)
         toast({
           title: t(`export.success`),
           description: t(`export.${type}Desc`),
@@ -274,7 +276,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
         setIsExporting(false)
       }
     },
-    [venueId, categories, products, modifierGroups, t, toast, venue?.timezone],
+    [venueId, categories, products, modifierGroups, t, toast, venue?.timezone, veCostos],
   )
 
   const traducir = useCallback((clave: string, datos?: Record<string, unknown>) => t(clave, datos), [t])
@@ -306,7 +308,10 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
       setPreviewRows(data)
 
       // Auto-guess mapping (only known names; the rest is up to the person)
-      setColumnMapping(adivinarMapeo(headers))
+      const mapeo = adivinarMapeo(headers)
+      // Sin «Ver costos» esa columna no entra: queda entre las que «no se importan», y la pantalla lo dice (hz:e255fb63:D1).
+      if (!veCostos) delete mapeo.cost
+      setColumnMapping(mapeo)
       setStep('mapping')
 
     } catch (error: any) {
@@ -320,7 +325,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
     } finally {
       terminoDeLeer(selectedFile)
     }
-  }, [t, toast, traducir])
+  }, [t, toast, traducir, veCostos])
 
   // Process Mapping
   const handleMappingComplete = useCallback(async () => {
@@ -665,7 +670,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
                    <div>{t('mapping.csvColumn', 'CSV Column')}</div>
                 </div>
                 <div className="max-h-[50vh] overflow-y-auto">
-                  {SYSTEM_FIELDS.map((field) => (
+                  {SYSTEM_FIELDS.filter(field => veCostos || field.key !== 'cost').map((field) => (
                     <div key={field.key} className="grid grid-cols-[1fr_1.5fr] gap-4 border-b p-4 last:border-0 items-start hover:bg-muted/5 transition-colors">
                       <div className="space-y-1 mt-1.5">
                         <div className="flex items-center gap-2">

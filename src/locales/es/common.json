@@ -819,5 +819,9 @@
     "title": "Cambió la zona horaria de esta sucursal",
     "description": "Recarga la página para que todo el panel la use. Si estás capturando algo, guárdalo antes.",
     "reload": "Recargar"
+  },
+  "costsGranted": {
+    "title": "Ya puedes ver los costos",
+    "description": "Recarga la página para verlos. Si estás capturando algo, guárdalo antes."
   }
 }

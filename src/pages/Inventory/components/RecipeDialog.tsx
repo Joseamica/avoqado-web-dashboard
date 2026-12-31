@@ -3,6 +3,7 @@ import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { useVerCostos } from '@/hooks/use-ver-costos'
 import { Actualizando, AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -46,6 +47,7 @@ interface RecipeDialogProps {
 const minutosOVacio = (v: unknown) => (v === '' || v == null ? null : Number(v))
 
 export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialogProps) {
+  const veCostos = useVerCostos()
   const { t } = useTranslation('inventory')
   const { t: tCommon } = useTranslation('common')
   const { getShortLabel } = useUnitTranslation()
@@ -370,7 +372,7 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
                 </div>
 
                 {/* Cost Summary */}
-                {mode === 'edit' && recipe && (
+                {veCostos && mode === 'edit' && recipe && (
                   <div className="p-4 rounded-lg bg-muted border border-border">
                     <div className="grid grid-cols-3 gap-4">
                       <div>
@@ -451,7 +453,7 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
                                     </div>
                                     <p className="text-xs text-muted-foreground">
                                       {existencia(Number(line.quantity))} {getShortLabel(line.unit)}
-                                      {rawMaterial && (
+                                      {veCostos && rawMaterial && (
                                         <>
                                           {' '}
                                           × {Currency(costPerUnit)} = {Currency(lineCost)}
@@ -536,9 +538,13 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
                                             {getShortLabel(line.rawMaterial.unit)})
                                           </span>
                                         )}
-                                        {' × '}
-                                        {Currency(Number(line.rawMaterial.costPerUnit))}/{getShortLabel(line.rawMaterial.unit)} ={' '}
-                                        {Currency(lineCost)}
+                                        {veCostos && (
+                                          <>
+                                            {' × '}
+                                            {Currency(Number(line.rawMaterial.costPerUnit))}/{getShortLabel(line.rawMaterial.unit)} ={' '}
+                                            {Currency(lineCost)}
+                                          </>
+                                        )}
                                       </p>
                                     )}
                                   </div>
