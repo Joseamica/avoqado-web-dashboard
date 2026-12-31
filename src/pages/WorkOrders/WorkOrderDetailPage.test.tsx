@@ -1850,6 +1850,18 @@ describe('Ficha · las fotos', () => {
     await waitFor(() => expect(img(1)).toHaveAttribute('src', 'https://fotos.example.test/f1?v=3'))
   })
 
+  it('la que ya se ve no cambia de liga con cada lectura; si después se vence, toma la que ya llegó sin pedir otra', async () => {
+    const { cliente } = await abrir(conFotos(foto('f1', 'https://fotos.example.test/f1?v=1'), foto('f2', '')))
+    await loCambiaron(cliente, conFotos(foto('f1', 'https://fotos.example.test/f1?v=2'), foto('f2', 'https://fotos.example.test/f2?v=2')))
+    await waitFor(() => expect(img(2)).toHaveAttribute('src', 'https://fotos.example.test/f2?v=2')) // la que no tenía, sí
+    expect(img(1)).toHaveAttribute('src', 'https://fotos.example.test/f1?v=1')
+    const van = srv.getWorkOrder.mock.calls.length
+    fireEvent.error(img(1))
+    expect(img(1)).toHaveAttribute('src', 'https://fotos.example.test/f1?v=2')
+    await reposo()
+    expect(srv.getWorkOrder).toHaveBeenCalledTimes(van)
+  })
+
   it('dos que vencen juntas se piden una sola vez', async () => {
     const dos = (v: number) =>
       conFotos(foto('f1', `https://fotos.example.test/f1?v=${v}`), foto('f2', `https://fotos.example.test/f2?v=${v}`))
