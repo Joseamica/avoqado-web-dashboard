@@ -26,6 +26,7 @@ vi.mock('@/hooks/use-current-venue', () => ({
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: { id: state.actor } }) }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => (p === 'customers:read' ? state.read : state.create) }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: mocks.toast }) }))
+vi.mock('@/hooks/use-role-config', () => ({ useRoleConfig: () => ({ getDisplayName: (r: string) => (r === 'WAITER' ? 'Vendedor' : r) }) }))
 vi.mock('@/services/paymentLink.service', () => ({
   default: {
     createPaymentLink: mocks.create,
@@ -36,7 +37,9 @@ vi.mock('@/services/paymentLink.service', () => ({
   },
 }))
 vi.mock('@/services/customer.service', () => ({ default: { getCustomers: mocks.customers, createCustomer: mocks.customerCreate } }))
-vi.mock('@/services/team.service', () => ({ default: { getTeamMembers: async () => ({ data: [] }) } }))
+vi.mock('@/services/team.service', () => ({
+  default: { getTeamMembers: async () => ({ data: [{ active: true, staffId: 's1', firstName: 'Ana', lastName: 'Pérez', role: 'WAITER' }] }) },
+}))
 vi.mock('@/services/ecommerceMerchant.service', () => ({ ecommerceMerchantAPI: { listByVenue: async () => [] } }))
 vi.mock('./components/PaymentLinkPreview', () => ({ PaymentLinkPreview: () => null }))
 vi.mock('./components/DonationPreview', () => ({ DonationPreview: () => null }))
@@ -128,6 +131,14 @@ describe('customer payment links', () => {
       ),
     )
     expect(mocks.share).not.toHaveBeenCalled()
+  })
+
+  it('«Atribuir comisión a» dice el puesto con el nombre del negocio, no «WAITER»', async () => {
+    render(wrap(<CreatePaymentLinkDialog open onClose={vi.fn()} />))
+    await details()
+    fireEvent.click(screen.getByText(/Sin atribución/))
+    expect(await screen.findByRole('option', { name: /Ana Pérez/ })).toHaveTextContent('Vendedor')
+    expect(screen.queryByText('WAITER')).toBeNull()
   })
 
   it('creates once, retains the created link after send failure, and retries only sending', async () => {
