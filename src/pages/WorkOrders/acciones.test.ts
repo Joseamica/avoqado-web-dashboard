@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import workOrders from '@/locales/es/workOrders.json'
 import type { CotizacionVista, FichaVista } from '@/types/workOrder'
-import { accionesDe, estadoDe, type Accion } from './acciones'
+import { accionesDe, estadoDe, fueLaNuestra, type Accion } from './acciones'
 
 const version = (number: number, mas: Partial<CotizacionVista> = {}) => ({ number, expired: false, ...mas }) as CotizacionVista
 const VENCIDA = { expired: true }
@@ -138,5 +138,21 @@ describe('estadoDe', () => {
     ['Entregado', encargo(1, 0, 0, { status: 'DELIVERED' })],
   ])('«%s»', (dicho, ficha) => {
     expect(workOrders.detail.status[estadoDe(ficha)]).toBe(dicho)
+  })
+})
+
+describe('fueLaNuestra: se perdió la respuesta y ya se ve hecho', () => {
+  const quedo = (f: FichaVista) => f.pending === null
+  const ficha = (version: number, mas: Partial<FichaVista> = {}) => ({ ...encargo(1, 0, 0), version, ...mas })
+  it.each<[string, boolean, FichaVista, Parameters<typeof fueLaNuestra>[1]]>([
+    ['se ve hecho y desde lo que se mandó no pasó nada más', true, ficha(6), { desde: 5, quedo }],
+    ['todavía no se ve hecho', false, ficha(6, { pending: version(2) }), { desde: 5, quedo }],
+    ['nada se movió', false, ficha(5), { desde: 5, quedo }],
+    ['pasó algo más: pudo hacerlo otra persona', false, ficha(7), { desde: 5, quedo }],
+    ['lo que se movió fue que alguien lo canceló', false, ficha(6, { status: 'CANCELLED' }), { desde: 5, quedo }],
+    ['se pidió cancelarlo', true, ficha(6, { status: 'CANCELLED' }), { desde: 5, quedo, cancela: true }],
+    ['no cambia la versión (mover una pieza): basta con que se vea hecho', true, ficha(5), { desde: null, quedo }],
+  ])('%s → %s', (_, fue, leida, pedido) => {
+    expect(fueLaNuestra(leida, pedido)).toBe(fue)
   })
 })

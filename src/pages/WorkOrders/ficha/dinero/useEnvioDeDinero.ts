@@ -1,0 +1,134 @@
+import { useState } from 'react'
+import { useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
+import { releerVentasYPagos } from '@/hooks/use-socket-events'
+import { releerFicha, useWorkOrderAction } from '@/hooks/use-work-orders'
+import { marcarViejas } from '@/lib/lecturaVieja'
+import { RATO_DEL_DOBLE_CLIC_MS, useCandado, useLlaveDeLaVentana } from '@/lib/llaveDeEnvio'
+import { motivoDelError } from '@/lib/motivoDelError'
+import { cambioLaCuenta, sinRespuestaClara } from '@/lib/sinRespuestaClara'
+import type { FichaVista } from '@/types/workOrder'
+import { fueLaNuestra } from '../../acciones'
+
+type Peticion = (moneyKey: string) => Promise<FichaVista>
+/** Para lo que lleva `expectedVersion` y no llave: ver `fueLaNuestra`. Al cancelar, `cancela: true`; sin él nunca se reconoce. */
+interface PorVersion {
+  desde: number
+  quedo: (f: FichaVista) => boolean
+  cancela?: true
+}
+/** Dónde va lo que salió mal. Se decide por código; `texto` es el del SERVIDOR, salvo en una duda. */
+export interface ErrorDeEnvio {
+  tipo: 'duda' | 'cambio' | 'terminal' | 'otraOperacion' | 'importe' | 'caja' | 'fecha' | 'otro'
+  texto: string
+  /** Sólo con `importe`: el que sí cabe. */
+  sugerido?: number
+}
+const TIPOS: Partial<Record<string, ErrorDeEnvio['tipo']>> = {
+  IDEMPOTENCY_KEY_REUSED: 'otraOperacion',
+  WORK_ORDER_CHANGED: 'cambio',
+  WORK_ORDER_AT_TERMINAL: 'terminal',
+  WORK_ORDER_AMOUNT: 'importe',
+  WORK_ORDER_REGISTER: 'caja',
+  WORK_ORDER_DUE_ON: 'fecha',
+}
+
+/** Lo que enseña este dinero fuera de Encargos: Pagos, ventas, la caja y sus turnos, y «Cuentas por cobrar». */
+function releerElDinero(qc: QueryClient, venueId: string) {
+  releerVentasYPagos(qc, venueId)
+  marcarViejas(
+    qc,
+    { queryKey: ['cash-drawer'], predicate: q => q.queryKey[2] === venueId },
+    { queryKey: ['shifts', venueId] },
+    { queryKey: ['pay-later-aging', venueId] },
+  )
+}
+
+/**
+ * El envío de una ventana de dinero. Uno por ventana: lleva su llave, el doble toque y la respuesta que se pierde, para que nada se anote dos veces.
+ *
+ * Lo que se corta lo averigua primero el guardado seguro (`lib/guardadoSeguro.ts`). Si él tampoco sabe, hay una duda (`tipo: 'duda'`) y `congelado`: lo
+ * escrito ya no se cambia, y `enviar` otra vez manda LO MISMO que quedó en duda, no lo que la ventana arme con la ficha recién leída. Con llave, el
+ * SERVIDOR contesta la ficha sin anotar otra vez. Con `porVersion` se vuelve a leer la ficha y se reconoce lo propio; repetirlo tampoco lo hace dos veces,
+ * porque la versión ya es otra.
+ *
+ * `congelado` sin `tipo: 'duda'`: entró otra persona en este navegador. No se ofrece repetir, que saldría a su nombre, y `enviar` ya no manda nada.
+ */
+export function useEnvioDeDinero({
+  venueId,
+  id,
+  abierta,
+  alQuedar,
+}: {
+  venueId: string
+  id: string
+  abierta: boolean
+  alQuedar: (ficha: FichaVista) => void
+}) {
+  const { t } = useTranslation('workOrders')
+  const qc = useQueryClient()
+  const accion = useWorkOrderAction(venueId)
+  const { llave, estrenar } = useLlaveDeLaVentana(abierta)
+  const conCandado = useCandado(RATO_DEL_DOBLE_CLIC_MS)
+  const [enviando, setEnviando] = useState(false)
+  // `llave`: la de su operación. Al quedar, o al volver a abrir la ventana, la llave es otra y esto ya no cuenta.
+  const [ultimo, setUltimo] = useState<{
+    llave: string
+    error: ErrorDeEnvio
+    congelado: boolean
+    enDuda?: { peticion: Peticion; porVersion?: PorVersion }
+  } | null>(null)
+  const fallo = ultimo?.llave === llave ? ultimo : null
+
+  const mandar = async (peticion: Peticion, porVersion: PorVersion | undefined, yaEnDuda: boolean) => {
+    try {
+      return await accion.mutateAsync(() => peticion(llave))
+    } catch (e) {
+      const { status, data } =
+        (e as { response?: { status?: number; data?: { code?: string; details?: { suggested?: number } } } }).response ?? {}
+      const otraPersona = cambioLaCuenta(e)
+      // Con una duda abierta sólo la cierra una respuesta del encargo (400 o 409), que ya buscó la llave o la versión. «No llegó» o «no tienes permiso»
+      // hablan de este intento, y el primero pudo entrar.
+      let duda = !otraPersona && (sinRespuestaClara(e) || (yaEnDuda && status !== 400 && status !== 409))
+      if (porVersion && (duda || (yaEnDuda && data?.code === 'WORK_ORDER_CHANGED'))) {
+        const hoy = await releerFicha(qc, venueId, id)
+        if (hoy && fueLaNuestra(hoy, porVersion)) return hoy
+        duda ||= !hoy
+      }
+      const tipo = duda ? 'duda' : (TIPOS[data?.code ?? ''] ?? 'otro')
+      if (duda || tipo === 'otraOperacion') releerElDinero(qc, venueId) // pudo moverse, o sí se movió
+      setUltimo({
+        llave,
+        error: {
+          tipo,
+          texto: duda ? t(porVersion ? 'detail.money.unknown.done' : 'detail.money.unknown.recorded') : motivoDelError(e),
+          sugerido: tipo === 'importe' ? data?.details?.suggested : undefined,
+        },
+        congelado: duda || otraPersona,
+        enDuda: duda ? { peticion, porVersion } : undefined,
+      })
+      throw e // el candado sólo se queda cerrado si quedó
+    }
+  }
+
+  /** `peticion` recibe la llave de la ventana; lo que va por versión la ignora. */
+  const enviar = async (peticion: Peticion, porVersion?: PorVersion) => {
+    const enDuda = fallo?.enDuda
+    if (fallo?.congelado && !enDuda) return
+    const ficha = await conCandado(async () => {
+      setEnviando(true)
+      if (!enDuda) setUltimo(null)
+      try {
+        return await (enDuda ? mandar(enDuda.peticion, enDuda.porVersion, true) : mandar(peticion, porVersion, false))
+      } finally {
+        setEnviando(false)
+      }
+    }).catch(() => undefined) // ya está en `error`
+    if (!ficha) return
+    estrenar()
+    releerElDinero(qc, venueId)
+    alQuedar(ficha)
+  }
+
+  return { enviar, enviando, congelado: !!fallo?.congelado, error: fallo?.error ?? null }
+}

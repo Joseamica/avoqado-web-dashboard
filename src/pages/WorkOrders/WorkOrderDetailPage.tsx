@@ -29,7 +29,7 @@ import {
 } from '@/services/workOrder.service'
 import type { AjustesVista, FichaVista } from '@/types/workOrder'
 import { useVenueDateTime } from '@/utils/datetime'
-import { accionesDe, estadoDe, mensajeDe, pasoDe, type Accion } from './acciones'
+import { accionesDe, estadoDe, fueLaNuestra, mensajeDe, pasoDe, type Accion } from './acciones'
 import { PaginaNoDisponible } from './components/PaginaNoDisponible'
 import { CotizadorModal } from './cotizador/CotizadorModal'
 import { CancelarDialog } from './ficha/CancelarDialog'
@@ -172,9 +172,8 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
   const cerrar = () => setAbierta(false)
 
   /**
-   * Una acción a la vez, y se dice cómo terminó aunque la persona ya se haya ido. `quedo`: cómo se ve la ficha si sí entró. Sin respuesta no se dice que
-   * falló: se vuelve a leer y, si ya se ve hecha, se sigue como si nada. Que se vea hecha no basta: pudo hacerla otra persona, y con otro importe. Sólo
-   * fue la nuestra si desde la versión que se mandó, `desde`, no pasó nada más. `null`: mover una pieza no la cambia. `pieza`: sólo al mover una.
+   * Una acción a la vez, y se dice cómo terminó aunque la persona ya se haya ido. Sin respuesta no se dice que falló: se vuelve a leer y, si ya se ve
+   * hecha y fue la nuestra (`desde` y `quedo`: ver `fueLaNuestra`), se sigue como si nada. `pieza`: sólo al mover una.
    */
   const hacer = async (
     que: Que,
@@ -190,8 +189,6 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
     setMoviendo(pieza?.id)
     const conFolio = { ...pieza, folio: ficha.folio }
     const seQueda = que === 'moveDate' || que === 'cancel'
-    const fueLaNuestra = (f: FichaVista) =>
-      quedo(f) && (desde === null || (f.version === desde + 1 && (que === 'cancel' || f.status !== 'CANCELLED')))
     const listo = (nueva: FichaVista) => {
       const daLiga = que === 'send' || que === 'newLink'
       if (sigueAqui.current && daLiga) return abrirMandar(nueva)
@@ -210,7 +207,7 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
       if (sinRespuestaClara(error) && !cambioLaCuenta(error)) {
         setRevisando(true)
         const leida = await conTope(query.refetch({ cancelRefetch: false }))
-        if (leida?.isSuccess && fueLaNuestra(leida.data)) listo(leida.data)
+        if (leida?.isSuccess && fueLaNuestra(leida.data, { desde, quedo, cancela: que === 'cancel' })) listo(leida.data)
         else noQuedo(t(`detail.unknown.${que}`, conFolio), t(sigueAqui.current ? 'detail.checkHere' : 'detail.checkThere'))
       } else {
         const cambio = (error as { response?: { data?: { code?: unknown } } }).response?.data?.code === 'WORK_ORDER_CHANGED'

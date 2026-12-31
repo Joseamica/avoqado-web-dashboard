@@ -391,6 +391,12 @@
     "stale": "No pudimos actualizar este encargo: lo que ves puede ser de antes.",
     "checkHere": "Revisa aquí cómo quedó antes de repetirlo.",
     "checkThere": "Ábrelo y revisa cómo quedó antes de repetirlo.",
+    "money": {
+      "unknown": {
+        "recorded": "No sabemos si se anotó. Intenta otra vez: no se anota dos veces.",
+        "done": "No sabemos si quedó. Intenta otra vez: no se hace dos veces."
+      }
+    },
     "share": {
       "title": "Mandar a {{name}}",
       "titleReady": "Avisar a {{name}}",

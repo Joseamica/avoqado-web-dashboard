@@ -58,6 +58,20 @@ export function accionesDe(ficha: FichaVista, puede: (permiso: string) => boolea
   return acciones
 }
 
+/**
+ * Se perdió la respuesta de una acción y se volvió a leer la ficha: ¿lo que se ve fue lo nuestro? Que se vea hecha (`quedo`) no basta: pudo hacerla otra
+ * persona, y con otro importe. Sólo fue la nuestra si desde la versión que se mandó, `desde`, no pasó nada más. `null`: mover una pieza no la cambia.
+ * `cancela`: lo que se pidió fue cancelarlo; en lo demás, un cancelado es que alguien lo canceló.
+ */
+export const fueLaNuestra = (f: FichaVista, { desde, quedo, cancela }: Pedido) =>
+  quedo(f) && (desde === null || (f.version === desde + 1 && (cancela || f.status !== 'CANCELLED')))
+interface Pedido {
+  desde: number | null
+  /** Cómo se ve la ficha si sí entró. */
+  quedo: (f: FichaVista) => boolean
+  cancela?: boolean
+}
+
 /** Lo que hace falta para saber en qué va: la lista lo arma con su renglón, sin tener la ficha. */
 type ParaSuEstado = Pick<FichaVista, 'status'> & {
   agreed: object | null

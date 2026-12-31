@@ -4,11 +4,12 @@
  * Sale escondida y lo decide sólo el SERVIDOR: sin `available === true` en `GET /settings` no hay menú, Configuración ni pantallas. Un error, `{}` o
  * cualquier otra cosa cuentan como que no se ofrece.
  */
-import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useAccess } from '@/hooks/use-access'
-import { marcarViejas, useConVieja } from '@/lib/lecturaVieja'
+import { conTope, marcarViejas, useApertura, useConVieja } from '@/lib/lecturaVieja'
 import { leerConPlazoTotal } from '@/lib/reintentoSinPermiso'
 import {
+  getCashRegisters,
   getWorkOrder,
   getWorkOrderBoard,
   getWorkOrderColumn,
@@ -137,22 +138,49 @@ export function useWorkOrderColumn(venueId: string | undefined, key: string, pag
   })
 }
 
+const lecturaDeLaFicha = (venueId: string, id: string) => ({
+  queryKey: workOrderKeys.detail(venueId, id),
+  queryFn: leerConPlazoTotal(config => getWorkOrder(venueId, id, config)),
+})
+
+/**
+ * Cómo está hoy, para averiguar en qué quedó algo que falló; `undefined` si no se pudo leer en 10 s. Es la misma lectura que `useWorkOrderAction` ya
+ * lanzó al fallar, si la ficha está a la vista: no se pide dos veces.
+ */
+export const releerFicha = (qc: QueryClient, venueId: string, id: string) =>
+  conTope(qc.fetchQuery(lecturaDeLaFicha(venueId, id))).catch(() => undefined)
+
 /** Con `vieja`: mientras se relee, la ficha no ofrece acciones. Una lectura que nunca contesta se rinde a los 30 s y deja reintentar. */
 export function useWorkOrderDetail(venueId: string | undefined, id: string | undefined) {
   const { enabled, cargando } = useLectura(venueId)
-  const queryKey = workOrderKeys.detail(venueId, id ?? '')
+  const lectura = lecturaDeLaFicha(venueId!, id ?? '')
   return useConVieja(
     cargando(
       useQuery({
-        queryKey,
-        queryFn: leerConPlazoTotal(config => getWorkOrder(venueId!, id!, config)),
+        ...lectura,
         enabled: enabled && !!id,
         retry: false,
         refetchOnWindowFocus: false,
       }),
     ),
-    queryKey,
+    lectura.queryKey,
   )
+}
+
+/**
+ * Las cajas donde puede entrar o salir efectivo ahora, para la ventana que lo pregunta. Se piden cada vez que se abre: una de hace rato ya pudo cerrarse,
+ * y si es la única viene puesta. Un guardado que falla las vuelve a pedir (`useWorkOrderAction`).
+ */
+export function useCashRegisters(venueId: string, abierta: boolean) {
+  const apertura = useApertura(abierta)
+  return useQuery({
+    queryKey: [...workOrderKeys.all(venueId), 'cash-registers', apertura],
+    queryFn: leerConPlazoTotal(config => getCashRegisters(venueId, config)),
+    enabled: abierta,
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+  })
 }
 
 export function useWorkOrderHistory(venueId: string | undefined, id: string | undefined) {

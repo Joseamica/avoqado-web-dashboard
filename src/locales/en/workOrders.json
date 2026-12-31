@@ -391,6 +391,12 @@
     "stale": "We couldn't update this order: what you see may be out of date.",
     "checkHere": "Check here how it ended up before doing it again.",
     "checkThere": "Open it and check how it ended up before doing it again.",
+    "money": {
+      "unknown": {
+        "recorded": "We don't know if it was recorded. Try again: it won't be recorded twice.",
+        "done": "We don't know if it went through. Try again: it won't be done twice."
+      }
+    },
     "share": {
       "title": "Send to {{name}}",
       "titleReady": "Let {{name}} know",
