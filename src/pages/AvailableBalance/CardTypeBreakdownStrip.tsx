@@ -22,6 +22,7 @@ interface Props {
   cashKey?: string // identifies which cardType is CASH (for "Inmediato" label)
   title?: string
   description?: string
+  note?: string // Lo que la tabla no incluye, para que quien la sume sepa qué falta
   className?: string
 }
 
@@ -43,6 +44,7 @@ export function CardTypeBreakdownStrip({
   cashKey = 'CASH',
   title = 'Desglose por tipo de tarjeta',
   description = 'Distribución del monto neto por método de pago',
+  note,
   className,
 }: Props) {
   const total = useMemo(() => items.reduce((s, c) => s + c.netAmount, 0), [items])
@@ -159,7 +161,7 @@ export function CardTypeBreakdownStrip({
                   {formatCurrency(card.baseSales)}
                 </td>
                 <td className="hidden py-2 px-2 text-right tabular-nums text-muted-foreground lg:table-cell">
-                  {card.tips > 0 ? `+${formatCurrency(card.tips)}` : '—'}
+                  {redondeoDe(card.tips) !== 0 ? conSigno(redondeoDe(card.tips)) : '—'}
                 </td>
                 {conRedondeo && (
                   <td className="hidden py-2 px-2 text-right tabular-nums text-muted-foreground lg:table-cell">
@@ -187,7 +189,7 @@ export function CardTypeBreakdownStrip({
             <td className="py-2 pr-2 text-left">Total</td>
             <td className="hidden py-2 px-2 text-right tabular-nums lg:table-cell">{formatCurrency(totals.base)}</td>
             <td className="hidden py-2 px-2 text-right tabular-nums lg:table-cell">
-              {totals.tips > 0 ? `+${formatCurrency(totals.tips)}` : '—'}
+              {redondeoDe(totals.tips) !== 0 ? conSigno(redondeoDe(totals.tips)) : '—'}
             </td>
             {conRedondeo && (
               <td className="hidden py-2 px-2 text-right tabular-nums lg:table-cell">
@@ -202,6 +204,7 @@ export function CardTypeBreakdownStrip({
           </tr>
         </tbody>
       </table>
+      {note && <p className="text-xs text-muted-foreground">{note}</p>}
     </GlassCard>
   )
 }

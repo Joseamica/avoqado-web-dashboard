@@ -53,6 +53,8 @@
   "breakdown": {
     "title": "Répartition par Type de Carte",
     "description": "Détails du règlement par mode de paiement",
+    "uncosted_one": "N'inclut pas {{count}} transaction sans type de carte, comme les paiements en ligne : {{amount}} nets.",
+    "uncosted_other": "N'inclut pas {{count}} transactions sans type de carte, comme les paiements en ligne : {{amount}} nets.",
     "table": {
       "cardType": "Type de Carte",
       "transactions": "Transactions",

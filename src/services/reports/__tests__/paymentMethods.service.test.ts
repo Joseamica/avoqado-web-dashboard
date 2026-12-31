@@ -34,6 +34,24 @@ describe('fetchPaymentMethods', () => {
     expect(reporte.totals.collected).toBe(110) // las cifras que sí llegaron siguen
   })
 
+  // hz:52f90cc6:D2: el Total venía de `summary`, que es otra cuenta (ya sin comisión, reembolsos sin propina y sin contar devoluciones).
+  it('el Total es la suma de los renglones, no el resumen del SERVIDOR', async () => {
+    getMock.mockResolvedValueOnce(
+      resumen({
+        summary: { refunds: 239.9, tips: -19.98, platformFees: 9.86, totalCollected: 120.14, transactionCount: 6 },
+        byPaymentMethodDetailed: [
+          { bucket: 'CARD', amount: 110, count: 8, percentage: 84.6, tips: -19.98, refunds: 259.88, platformFees: 9.86 },
+          { bucket: 'CASH', amount: 20.1, count: 1, percentage: 15.4, tips: 0.1, refunds: 0, platformFees: 0 },
+          { bucket: 'OTHER', amount: 0.2, count: 1, percentage: 0, tips: 0.2, refunds: 0, platformFees: 0 },
+        ],
+      }),
+    )
+
+    const { totals } = await fetchPaymentMethods(RANGO)
+
+    expect(totals).toEqual({ collected: 130.3, transactions: 10, tips: -19.68, refunds: 259.88, platformFees: 9.86 })
+  })
+
   it('sin la marca, la respuesta queda como siempre', async () => {
     getMock.mockResolvedValueOnce(resumen())
 

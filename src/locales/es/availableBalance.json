@@ -59,6 +59,8 @@
   "breakdown": {
     "title": "Desglose por Tipo de Tarjeta",
     "description": "Detalles de liquidación por forma de pago",
+    "uncosted_one": "No incluye {{count}} transacción sin tipo de tarjeta, como los pagos en línea: {{amount}} netos.",
+    "uncosted_other": "No incluye {{count}} transacciones sin tipo de tarjeta, como los pagos en línea: {{amount}} netos.",
     "table": {
       "cardType": "Tipo de Tarjeta",
       "transactions": "Transacciones",

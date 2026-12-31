@@ -16,6 +16,7 @@
 
 import api from '@/api'
 import { DIA_DE_NEGOCIO } from '@/lib/diasDeNegocio'
+import { redondeoDe } from '@/lib/redondeoDeEfectivo'
 
 // ============================================================
 // Types
@@ -90,13 +91,6 @@ interface RawDetailedBreakdown {
 
 interface RawSalesSummaryResponse {
   dateRange: { startDate: string; endDate: string }
-  summary: {
-    refunds: number
-    tips: number
-    platformFees: number
-    totalCollected: number
-    transactionCount: number
-  }
   byPaymentMethodDetailed?: RawDetailedBreakdown[]
   legacyUnavailable?: true
 }
@@ -151,15 +145,19 @@ export async function fetchPaymentMethods(filters: PaymentMethodsFilters): Promi
     })),
   }))
 
+  // hz:52f90cc6:D2: el Total es la suma de los renglones. `raw.summary` es otra cuenta: ya trae restada la comisión, sus reembolsos
+  // van sin propina y no cuenta las devoluciones como transacción.
+  const suma = (campo: 'amount' | 'count' | 'tips' | 'refunds' | 'platformFees') => redondeoDe(methods.reduce((s, m) => s + m[campo], 0))
+
   return {
     dateRange: raw.dateRange,
     methods,
     totals: {
-      collected: raw.summary.totalCollected ?? 0,
-      transactions: raw.summary.transactionCount ?? 0,
-      tips: raw.summary.tips ?? 0,
-      refunds: raw.summary.refunds ?? 0,
-      platformFees: raw.summary.platformFees ?? 0,
+      collected: suma('amount'),
+      transactions: suma('count'),
+      tips: suma('tips'),
+      refunds: suma('refunds'),
+      platformFees: suma('platformFees'),
     },
     // D15: este adaptador reconstruye la respuesta; sin esto la marca se perdía aquí y la pantalla nunca avisaba.
     ...(raw.legacyUnavailable ? { legacyUnavailable: true as const } : {}),

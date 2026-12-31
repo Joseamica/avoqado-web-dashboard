@@ -580,6 +580,11 @@ function AvailableBalanceContent() {
           cashKey={TransactionCardType.CASH}
           title={t('breakdown.title')}
           description={t('breakdown.description')}
+          note={
+            summary.uncostedCount
+              ? t('breakdown.uncosted', { count: summary.uncostedCount, amount: Currency(summary.uncostedAmount ?? 0) })
+              : undefined
+          }
         />
       )}
 

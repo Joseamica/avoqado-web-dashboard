@@ -24,6 +24,9 @@ export interface AvailableBalanceSummary {
     date: string | null
     amount: number
   }
+  /** Cobros sin efectivo que cuentan en el saldo pero no traen tipo de tarjeta (en línea, sobre todo): el desglose no los incluye. */
+  uncostedCount?: number
+  uncostedAmount?: number // neto
 }
 
 export interface CardTypeBreakdown {
