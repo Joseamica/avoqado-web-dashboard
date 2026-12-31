@@ -387,9 +387,8 @@
       "badge": "Igual que tu negocio",
       "badgeSeveralRfc": "Falta elegir su RFC",
       "sameAsBusiness": "Sus ventas usan la misma configuración de facturación que las demás de tu negocio.",
-      "qrRule": "Su ticket ofrece el QR para facturar sólo si todos tus comercios con «Facturación activa» tienen «Autofactura» prendida.",
       "severalRfc": "Tu negocio tiene varios RFC y no sabemos con cuál facturar sus ventas, así que todavía no se pueden facturar.",
-      "notInGlobal": "No entran a tu factura global hasta que agregues el comercio y prendas «Incluir en global».",
+      "notInGlobal": "Si usas la factura global de Avoqado, no entran hasta que agregues el comercio y prendas «Incluir en global».",
       "addBelow": "Para facturarlas, agrega el comercio abajo y elige su RFC.",
       "bySupport": "Para cambiar algo de {{nombres}}, escríbenos a soporte."
     }

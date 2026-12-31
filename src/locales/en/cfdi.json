@@ -387,9 +387,8 @@
       "badge": "Same as your business",
       "badgeSeveralRfc": "RFC not chosen",
       "sameAsBusiness": "These sales use the same invoicing settings as the rest of your business.",
-      "qrRule": "Their receipt offers the invoicing QR only if every merchant with \"Invoicing enabled\" has \"Self-service invoicing\" on.",
       "severalRfc": "Your business has several RFCs and we don't know which one to invoice these sales with, so they can't be invoiced yet.",
-      "notInGlobal": "These sales don't go into your global invoice until you add the merchant and turn on \"Include in global\".",
+      "notInGlobal": "If you use Avoqado's global invoice, these sales don't go into it until you add the merchant and turn on \"Include in global\".",
       "addBelow": "To invoice them, add the merchant below and choose its RFC.",
       "bySupport": "To change anything about {{nombres}}, contact support."
     }

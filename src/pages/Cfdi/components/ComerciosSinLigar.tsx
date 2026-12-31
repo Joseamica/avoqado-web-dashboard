@@ -11,24 +11,13 @@ import type { ComercioSinLigar } from '@/services/cfdi.service'
  * una segunda versión de esa regla aquí acababa contradiciéndolo (Codex código r2). Dice que van igual que el negocio, y pide lo único
  * que el dueño tiene que hacer: elegir el RFC cuando hay varios.
  */
-export function ComerciosSinLigar({
-  comercios,
-  variosRfc,
-  hayLigados,
-  hayGlobal,
-}: {
-  comercios: ComercioSinLigar[]
-  variosRfc: boolean
-  hayLigados: boolean
-  hayGlobal: boolean
-}) {
+export function ComerciosSinLigar({ comercios, variosRfc }: { comercios: ComercioSinLigar[]; variosRfc: boolean }) {
   const { t } = useTranslation('cfdi')
   const porSoporte = comercios.filter(c => !c.seAgrega).map(c => c.nombre)
   const lineas = [
     t(`merchants.unlinked.${variosRfc ? 'severalRfc' : 'sameAsBusiness'}`),
-    !variosRfc && hayLigados && t('merchants.unlinked.qrRule'),
     variosRfc && porSoporte.length < comercios.length && t('merchants.unlinked.addBelow'),
-    hayGlobal && t('merchants.unlinked.notInGlobal'),
+    t('merchants.unlinked.notInGlobal'),
     porSoporte.length > 0 && t('merchants.unlinked.bySupport', { nombres: porSoporte.join(', ') }),
   ].filter(Boolean)
   return (

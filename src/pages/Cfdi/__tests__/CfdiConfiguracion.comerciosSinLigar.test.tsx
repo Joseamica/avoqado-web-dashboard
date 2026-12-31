@@ -90,31 +90,8 @@ describe('Comercios que nadie ha agregado', () => {
     expect(r.getAllByRole('listitem').map(li => li.textContent)).toEqual(['PAX barra', 'Tienda Web'])
     expect(r.getByText(texto)).toBeInTheDocument()
     expect(r.getByText(etiqueta)).toBeInTheDocument()
+    expect(r.getByText(u.notInGlobal)).toBeInTheDocument()
     expect(screen.queryByText(es.merchants.empty)).not.toBeInTheDocument()
-  })
-
-  it.each([
-    ['con otros comercios ligados ⇒ dice de qué depende su QR', { merchantConfigs: [ligado()] }, true],
-    ['sin ninguno ligado ⇒ no: lo decide el interruptor del RFC', {}, false],
-    ['varios RFC ⇒ no: primero falta elegir el suyo', { emisores: variosRfc, merchantConfigs: [ligado()] }, false],
-  ])('%s', async (_n, o, sale) => {
-    m.config.mockResolvedValue(conf(o))
-    pintar()
-    expect(!!within(await tarjeta()).queryByText(u.qrRule)).toBe(sale)
-  })
-
-  it.each([
-    [
-      '🔴 con la global prendida en otro comercio ⇒ avisa que éstos no entran',
-      { merchantConfigs: [ligado({ includeInGlobal: true })] },
-      true,
-    ],
-    ['🔴 también con varios RFC', { emisores: variosRfc, merchantConfigs: [ligado({ includeInGlobal: true })] }, true],
-    ['sin global en el negocio ⇒ no la menciona', { merchantConfigs: [ligado()] }, false],
-  ])('%s', async (_n, o, sale) => {
-    m.config.mockResolvedValue(conf(o))
-    pintar()
-    expect(!!within(await tarjeta()).queryByText(u.notInGlobal)).toBe(sale)
   })
 
   it.each([

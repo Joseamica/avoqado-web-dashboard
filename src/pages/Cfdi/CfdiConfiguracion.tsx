@@ -709,14 +709,7 @@ export default function CfdiConfiguracion() {
               </div>
             )}
 
-            {sinLigar.length > 0 && (
-              <ComerciosSinLigar
-                comercios={sinLigar}
-                variosRfc={emisores.length > 1}
-                hayLigados={merchantConfigs.length > 0}
-                hayGlobal={merchantConfigs.some(c => c.facturacionEnabled && c.includeInGlobal)}
-              />
-            )}
+            {sinLigar.length > 0 && <ComerciosSinLigar comercios={sinLigar} variosRfc={emisores.length > 1} />}
 
             {/* Add a config to a merchant that has none yet. Skipped behind the
               teaser blur (no venueId / no feature) so we never hit the API. */}
