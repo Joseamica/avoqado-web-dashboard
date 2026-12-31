@@ -1102,6 +1102,13 @@ describe('Ficha · cancelar', () => {
     expect(ventana.getByLabelText('Día de entrega')).toHaveValue('2027-02-25')
   })
 
+  it('🔴 con algo recibido antes de usar Avoqado, dice que eso se arregla aparte; sin eso, ni lo menciona', async () => {
+    const ventana = await abrirCancelar(fichaConDinero.porAprobar)
+    expect(ventana.getByText('Antes de usar Avoqado recibiste $200.00: eso lo arreglas aparte.')).toBeInTheDocument()
+    cleanup()
+    expect((await abrirCancelar()).queryByText(/Antes de usar Avoqado/)).toBeNull()
+  })
+
   it('ya lo había cancelado alguien más: el motivo del SERVIDOR, y no se ofrece otra vez', async () => {
     const ventana = await abrirCancelar()
     fireEvent.change(motivo(ventana), { target: { value: 'Ya no lo quiso' } })
@@ -1652,14 +1659,14 @@ describe('Ficha · con dinero', () => {
       const debe = { ...conDosAbonos, money: { ...conDosAbonos.money, remaining: 3000 } }
       await abrir(sin(debe, 'DELIVER_OWING', 'FORGIVE'))
       await deLasDemas('Entregar')
-      await explica('Faltan $3,000.00. Para entregarlo así hace falta el permiso de entregar debiendo.')
+      await explica('Faltan $3,000.00. Para entregarlo así hace falta el permiso de entregar debiendo. Pídeselo a tu gerente.')
       expect(region('Dinero').getByText(/^Para perdonar lo que falta/)).toBeInTheDocument()
     })
     it('«Cancelar» con cuenta y sin `:refund`: se queda y dice qué permiso hace falta', async () => {
       h.sin = ['work-orders:refund']
       await abrir(sin(conDosAbonos, 'CANCEL_WITH_MONEY'))
       await deLasDemas('Cancelar encargo')
-      await explica('Ya tiene una cuenta de cobro. Para cancelarlo así hace falta el permiso de devolver.')
+      await explica('Ya tiene una cuenta de cobro. Para cancelarlo así hace falta el permiso de devolver. Pídeselo a tu gerente.')
       expect(srv.cancelWorkOrder).not.toHaveBeenCalled()
     })
     it.each([

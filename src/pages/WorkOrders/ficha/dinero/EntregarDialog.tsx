@@ -1,8 +1,10 @@
 import { useTranslation } from 'react-i18next'
+import { useAccess } from '@/hooks/use-access'
 import { toast } from '@/hooks/use-toast'
 import { Ventana } from '@/pages/Reservations/components/Ventana'
 import { deliverWorkOrder, undoDelivery } from '@/services/workOrder.service'
 import { Currency } from '@/utils/currency'
+import { faltaPermisoDeFiar } from '../../acciones'
 import { useDias } from '../../useDias'
 import { AvisosDeDinero } from './AvisosDeDinero'
 import { enfocar } from './campos'
@@ -16,6 +18,7 @@ export function EntregarDialog({ venueId, vieja, lectura, onCerrar, onQuitarDeLa
   const { t } = useTranslation('workOrders')
   const { t: tComun } = useTranslation()
   const { dia: leerDia } = useDias()
+  const { can } = useAccess()
   const envio = useEnvioDeDinero({
     venueId,
     id: leido.ficha.id,
@@ -36,6 +39,8 @@ export function EntregarDialog({ venueId, vieja, lectura, onCerrar, onQuitarDeLa
 
   const debe = !!ficha.actions?.includes('DELIVER_OWING')
   const yaNo = !vieja && !enviando && !debe && !ficha.actions?.includes('DELIVER')
+  // Estaba pagado, ya debe y esta persona no puede fiar: eso sí tiene quien lo resuelva.
+  const pidePermiso = yaNo && ficha.status === 'ACCEPTED' && faltaPermisoDeFiar(ficha, can)
   const amount = Currency(money.remaining)
   const porTerminar = ficha.items.filter(p => !p.ready).map(p => p.title)
 
@@ -66,11 +71,10 @@ export function EntregarDialog({ venueId, vieja, lectura, onCerrar, onQuitarDeLa
       onCerrar={onCerrar}
       titulo={t('detail.money.deliver.title', { folio: ficha.folio })}
       descripcion={
+        // Con el nombre: lo peor que puede pasar aquí es dárselo a quien no es.
         yaNo
           ? `${ficha.folio} · ${ficha.customer.name}`
-          : debe
-            ? t('detail.money.deliver.owing', { amount })
-            : t('detail.money.deliver.paid')
+          : `${ficha.customer.name} · ${debe ? t('detail.money.deliver.owing', { amount }) : t('detail.money.deliver.paid')}`
       }
       boton={
         tipo === 'duda' ? t('detail.money.tryAgain') : debe ? t('detail.money.deliver.saveOwing', { amount }) : t('detail.actions.deliver')
@@ -87,9 +91,9 @@ export function EntregarDialog({ venueId, vieja, lectura, onCerrar, onQuitarDeLa
           vieja={vieja}
           lectura={lectura}
           enSuCampo={tipo === 'fecha' && debe}
-          yaNo={yaNo}
+          yaNo={pidePermiso ? t('detail.money.needsPermission.deliver', { amount }) : yaNo}
           cifra={money.remaining}
-          ahora={debe ? t('detail.money.payment.nowLeft', { amount }) : t('detail.money.deliver.paid')}
+          ahora={debe ? t('detail.money.payment.nowLeft', { amount }) : t('detail.money.deliver.nowPaid')}
           terminal={{ espera: !!money.atTerminal, onQuitar: onQuitarDeLaTerminal }}
           mandado={debe ? [t('detail.money.owes', { amount }), t('detail.money.dueOn.summary', { date: leerDia(pago.dia) })] : undefined}
         />

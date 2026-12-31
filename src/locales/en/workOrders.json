@@ -422,8 +422,8 @@
       },
       "needsPermission": {
         "title": "A permission is needed",
-        "deliver": "{{amount}} left to pay. Delivering it like this needs the permission to deliver with money owed.",
-        "cancel": "It already has a bill. Cancelling it like this needs the permission to give money back.",
+        "deliver": "{{amount}} left to pay. Delivering it like this needs the permission to deliver with money owed. Ask your manager for it.",
+        "cancel": "It already has a bill. Cancelling it like this needs the permission to give money back. Ask your manager for it.",
         "refund": "Correcting a payment or giving it back needs the permission to give money back. Ask your manager for it.",
         "forgive": "Forgiving what's left needs the permission to deliver with money owed. Ask your manager for it."
       },
@@ -550,6 +550,7 @@
       "deliver": {
         "title": "Deliver {{folio}}?",
         "paid": "It's already paid in full.",
+        "nowPaid": "Nothing is owed anymore.",
         "owing": "Owes {{amount}}. They take it now and pay you later.",
         "notReady": "Still to be finished: {{pieces}}.",
         "saveOwing": "Deliver with {{amount}} owed",

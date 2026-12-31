@@ -12,6 +12,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import type { FichaVista } from '@/types/workOrder'
+import { Currency } from '@/utils/currency'
 import { CampoDeMotivo, ID_DEL_MOTIVO } from './CampoDeMotivo'
 import { useMotivo } from './useMotivo'
 import { enfocar } from './dinero/campos'
@@ -51,6 +52,9 @@ export function CancelarDialog(props: Props) {
           </AlertDialogDescription>
         </AlertDialogHeader>
         {aviso}
+        {!!ficha.receivedBefore && (
+          <p className="text-sm text-muted-foreground">{t('detail.money.cancel.before', { amount: Currency(ficha.receivedBefore) })}</p>
+        )}
         <CampoDeMotivo
           etiqueta={t('detail.cancel.reason')}
           value={motivo}

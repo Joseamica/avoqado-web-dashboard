@@ -39,7 +39,11 @@ export function RegresarDialog({
   onEnDuda,
   onCerrar,
   onQuitarDeLaTerminal,
-}: PropsDeMovimiento) {
+  sinAviso,
+}: PropsDeMovimiento & {
+  /** Vuelve a una ventana que ya enseña que quedó, y en el teléfono el aviso le taparía el título. */
+  sinAviso?: boolean
+}) {
   const { t } = useTranslation('workOrders')
   const { t: tComun } = useTranslation()
   const { t: tPago } = useTranslation('payment')
@@ -78,7 +82,7 @@ export function RegresarDialog({
     id: ficha.id,
     abierta: true,
     alQuedar: () => {
-      toast({ title: t('detail.money.refund.done', { amount: Currency(cuanto), folio }) })
+      if (!sinAviso) toast({ title: t('detail.money.refund.done', { amount: Currency(cuanto), folio }) })
       onEnDuda(null)
       onCerrar()
     },

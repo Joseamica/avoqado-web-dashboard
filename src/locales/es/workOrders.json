@@ -422,8 +422,8 @@
       },
       "needsPermission": {
         "title": "Hace falta un permiso",
-        "deliver": "Faltan {{amount}}. Para entregarlo así hace falta el permiso de entregar debiendo.",
-        "cancel": "Ya tiene una cuenta de cobro. Para cancelarlo así hace falta el permiso de devolver.",
+        "deliver": "Faltan {{amount}}. Para entregarlo así hace falta el permiso de entregar debiendo. Pídeselo a tu gerente.",
+        "cancel": "Ya tiene una cuenta de cobro. Para cancelarlo así hace falta el permiso de devolver. Pídeselo a tu gerente.",
         "refund": "Para corregir o regresar un abono hace falta el permiso de devolver. Pídeselo a tu gerente.",
         "forgive": "Para perdonar lo que falta hace falta el permiso de entregar debiendo. Pídeselo a tu gerente."
       },
@@ -550,6 +550,7 @@
       "deliver": {
         "title": "¿Entregar {{folio}}?",
         "paid": "Ya está pagado completo.",
+        "nowPaid": "Ya no debe nada.",
         "owing": "Debe {{amount}}. Se lo lleva y te lo paga después.",
         "notReady": "Falta terminar: {{pieces}}.",
         "saveOwing": "Entregar debiendo {{amount}}",

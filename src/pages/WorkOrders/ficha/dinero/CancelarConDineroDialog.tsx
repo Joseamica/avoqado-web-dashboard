@@ -61,7 +61,7 @@ export function CancelarConDineroDialog(props: Props) {
     if (!congelado && !vale()) return
     void enviar(() => cancelWorkOrder(venueId, ficha.id, { expectedVersion: version, reason: motivo, keep: received }), {
       desde: version,
-      quedo: f => f.status === 'CANCELLED',
+      quedo: f => f.status === 'CANCELLED' && f.cancelReason === motivo,
       cancela: true,
     })
   }

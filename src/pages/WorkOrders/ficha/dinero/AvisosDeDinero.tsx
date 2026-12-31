@@ -12,8 +12,8 @@ interface Props {
   lectura: ReactNode
   /** Lo que salió mal ya se dice junto a su campo. */
   enSuCampo?: boolean
-  /** Al releer, ya no se puede hacer. */
-  yaNo: boolean
+  /** Al releer, ya no se puede hacer. Con texto, es el porqué. */
+  yaNo: boolean | string
   /** Si cambió, cómo quedó. */
   ahora?: string
   /** De la que habla la ventana. Si al releer ya no es la que la persona vio al tocar, `ahora` sale sin que tenga que mandar nada. */
@@ -41,7 +41,9 @@ export function AvisosDeDinero({ envio, vieja, lectura, enSuCampo, yaNo, ahora, 
     : tipo && tipo !== 'cambio' && !deLaTerminal && !enSuCampo
       ? error!.texto
       : yaNo
-        ? t('detail.money.notNow')
+        ? yaNo === true
+          ? t('detail.money.notNow')
+          : yaNo
         : tipo === 'cambio' && [t('detail.changed'), !vieja && ahora].filter(Boolean).join(' ')
   return (
     <>
