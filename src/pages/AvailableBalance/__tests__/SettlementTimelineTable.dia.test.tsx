@@ -12,19 +12,19 @@ vi.mock('react-i18next', async original => ({
   useTranslation: () => ({ t: (k: string) => k, i18n: { language: 'es' } }),
 }))
 
+import { TransactionCardType, type TimelineEntry } from '@/services/availableBalance.service'
 import { SettlementTimelineTable } from '../SettlementTimelineTable'
 
-const venta = (dia: string) =>
-  ({
-    date: `${dia}T00:00:00.000Z`,
-    cardType: 'CREDIT',
-    transactionCount: 1,
-    grossAmount: 100,
-    fees: 3,
-    netAmount: 97,
-    status: 'PENDING',
-    estimatedSettlementDate: null,
-  }) as const
+const venta = (dia: string): TimelineEntry => ({
+  date: `${dia}T00:00:00.000Z`,
+  cardType: TransactionCardType.CREDIT,
+  transactionCount: 1,
+  grossAmount: 100,
+  fees: 3,
+  netAmount: 97,
+  status: 'PENDING',
+  estimatedSettlementDate: null,
+})
 
 beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }))
 afterEach(() => {
