@@ -71,9 +71,11 @@ interface EmisorFormModalProps {
   comerciosLigados?: number
   /** hz:b0c28cec:D3: el negocio tiene (o tendrá, si es un alta) más de un RFC: las ventas sin terminal no se facturan. */
   variosRfc?: boolean
+  /** hz:0e700fcf:D1: nombres de los comercios que nadie ha agregado: mientras no haya ninguno ligado, este interruptor también es el suyo. */
+  sinLigar?: string[]
 }
 
-export function EmisorFormModal({ open, onClose, emisor, comerciosLigados = 0, variosRfc = false }: EmisorFormModalProps) {
+export function EmisorFormModal({ open, onClose, emisor, comerciosLigados = 0, variosRfc = false, sinLigar = [] }: EmisorFormModalProps) {
   const { t } = useTranslation('cfdi')
   const upsertMutation = useUpsertEmisor()
   const bimestralOnly621 = t('emisorForm.bimestralOnly621')
@@ -120,6 +122,9 @@ export function EmisorFormModal({ open, onClose, emisor, comerciosLigados = 0, v
 
   // hz:b0c28cec:D3: con comercios ligados o varios RFC el interruptor no aplica: se ve apagado y se guarda apagado (lo que se ve).
   const autofacturaNoAplica = variosRfc || comerciosLigados > 0
+  // hz:0e700fcf:D1: con terminales que nadie ha agregado, este interruptor también es el de ellas: «ventas cobradas sin terminal» engañaría.
+  const nombres = sinLigar.join(', ')
+  const conNuevos = !autofacturaNoAplica && !!nombres
 
   const onSubmit = (values: EmisorFormValues) => {
     upsertMutation.mutate(
@@ -370,13 +375,14 @@ export function EmisorFormModal({ open, onClose, emisor, comerciosLigados = 0, v
                     className="flex items-center justify-between gap-3 rounded-lg border border-input p-4"
                   >
                     <div className="space-y-0.5 pr-2">
-                      <FormLabel>{t('emisorForm.autofacturaSinComercio')}</FormLabel>
+                      <FormLabel>{t(`emisorForm.${conNuevos ? 'autofacturaConNuevos' : 'autofacturaSinComercio'}`)}</FormLabel>
                       <FormDescription>
                         {variosRfc
                           ? t('emisorForm.autofacturaSinComercioVariosRfc')
                           : comerciosLigados > 0
                             ? t('emisorForm.autofacturaSinComercioConComercios')
-                            : t('emisorForm.autofacturaSinComercioHint')}
+                            : t(`emisorForm.${conNuevos ? 'autofacturaConNuevosHint' : 'autofacturaSinComercioHint'}`, { nombres })}
+                        {variosRfc && nombres && ` ${t('emisorForm.autofacturaVariosRfcNuevos', { nombres })}`}
                       </FormDescription>
                     </div>
                     <FormControl>

@@ -269,6 +269,8 @@ export function useUpsertMerchantConfig() {
       toast({ title: t('toast.merchantSaved') })
     },
     onError: (err: any) => {
+      // hz:0e700fcf:D1: el rechazo puede ser porque otra persona ya lo agregó; la lista que tiene enfrente es la vieja.
+      queryClient.invalidateQueries({ queryKey: fiscalConfigQueryKey(venueId) })
       toast({ title: t('toast.merchantSaveError'), description: apiErrorDescription(err), variant: 'destructive' })
     },
   })

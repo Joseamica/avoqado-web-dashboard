@@ -33,7 +33,8 @@ import {
 import { FeatureGate } from '@/components/billing/FeatureGate'
 import { paymentProviderAPI } from '@/services/paymentProvider.service'
 import { ecommerceMerchantAPI } from '@/services/ecommerceMerchant.service'
-import type { CsdStatus, Emisor, MerchantConfig } from '@/services/cfdi.service'
+import type { ComercioSinLigar, CsdStatus, Emisor, MerchantConfig } from '@/services/cfdi.service'
+import { ComerciosSinLigar } from './components/ComerciosSinLigar'
 import { EmisorFormModal } from './components/EmisorFormModal'
 import { contextoAutofacturaDelRfc } from './components/autofacturaSinComercio'
 import { GlobalComplementariaDialog } from './components/GlobalComplementariaDialog'
@@ -283,36 +284,34 @@ const SAMPLE_EMISORES: Emisor[] = [
 ]
 
 /**
- * A merchant of the venue that does NOT yet have a MerchantFiscalConfig. The
- * fiscal/config endpoint only returns merchants that already have a config, so
- * we list the venue's merchants from their own endpoints (in-person via
- * payment-config, online via ecommerce-merchants) and subtract the configured
- * ones to build the "add" dropdown.
+ * A merchant of the venue that does NOT yet have a MerchantFiscalConfig: an
+ * option of the "add" dropdown.
  */
 type UnconfiguredMerchant =
   { kind: 'merchantAccount'; id: string; label: string } | { kind: 'ecommerceMerchant'; id: string; label: string }
 
 /**
  * "Agregar comercio" — lets the user attach a fiscal config to a merchant that
- * has none yet. Lists the venue's in-person merchant accounts + e-commerce
- * channels, removes the ones already in `merchantConfigs`, and on add calls the
+ * has none yet, and on add calls the
  * SAME upsert hook the rows use (which CREATES the config for a new
  * merchant/emisor pair and invalidates the fiscal-config query).
  *
- * Listing merchants requires `settlements:read` (in-person) / e-commerce read
- * access; if the user lacks either we treat that list as empty and degrade
- * gracefully rather than crashing the whole Comercios section.
+ * The list comes with the fiscal config itself (`sinLigar`, hz:0e700fcf:D1): the same merchants the card above names, with no
+ * extra request, loading gap or permission. Only an older server needs the two queries below: they require `settlements:read`
+ * (in-person) / e-commerce read access, and without it that list is empty.
  */
 function AddMerchantConfig({
   venueId,
   emisores,
   merchantConfigs,
+  sinLigar,
   onAdd,
   isAdding,
 }: {
   venueId: string
   emisores: Emisor[]
   merchantConfigs: MerchantConfig[]
+  sinLigar?: ComercioSinLigar[]
   onAdd: (params: { merchant: UnconfiguredMerchant; fiscalEmisorId: string }) => void
   isAdding: boolean
 }) {
@@ -323,7 +322,7 @@ function AddMerchantConfig({
   const { data: merchantAccounts = [] } = useQuery({
     queryKey: ['fiscal-add-merchant-accounts', venueId],
     queryFn: async () => (await paymentProviderAPI.getVenueMerchantAccountsByVenueId(venueId)) ?? [],
-    enabled: !!venueId,
+    enabled: !!venueId && !sinLigar,
     staleTime: 60 * 1000,
     retry: false,
   })
@@ -332,7 +331,7 @@ function AddMerchantConfig({
   const { data: ecommerceMerchants = [] } = useQuery({
     queryKey: ['fiscal-add-ecommerce-merchants', venueId],
     queryFn: async () => (await ecommerceMerchantAPI.listByVenue(venueId)) ?? [],
-    enabled: !!venueId,
+    enabled: !!venueId && !sinLigar,
     staleTime: 60 * 1000,
     retry: false,
   })
@@ -341,6 +340,7 @@ function AddMerchantConfig({
   // Guard `?? []` because a 2xx with a `null` body slips past the `= []` query
   // default (which only applies when `data === undefined`) and would crash `.filter`.
   const unconfigured = useMemo<UnconfiguredMerchant[]>(() => {
+    if (sinLigar) return sinLigar.filter(c => c.seAgrega).map(c => ({ kind: c.kind, id: c.id, label: c.nombre }))
     const configuredAccountIds = new Set(merchantConfigs.map(c => c.merchantAccountId).filter(Boolean) as string[])
     const configuredEcommerceIds = new Set(merchantConfigs.map(c => c.ecommerceMerchantId).filter(Boolean) as string[])
 
@@ -357,7 +357,7 @@ function AddMerchantConfig({
       .map(m => ({ kind: 'ecommerceMerchant', id: m.id, label: m.channelName }))
 
     return [...accountOptions, ...ecommerceOptions]
-  }, [merchantAccounts, ecommerceMerchants, merchantConfigs])
+  }, [sinLigar, merchantAccounts, ecommerceMerchants, merchantConfigs])
 
   // Compound key `kind:id` keeps the two namespaces from colliding in the Select.
   const [selectedKey, setSelectedKey] = useState<string>('')
@@ -377,6 +377,7 @@ function AddMerchantConfig({
 
   // Nothing left to configure → subtle empty state (no add control).
   if (unconfigured.length === 0) {
+    if (sinLigar?.length) return null // los que quedan no se agregan aquí: la tarjeta de arriba lo dice
     return (
       <div className="rounded-xl border border-dashed border-input bg-card p-4 text-center text-sm text-muted-foreground">
         {t('merchants.add.allConfigured')}
@@ -467,6 +468,9 @@ export default function CfdiConfiguracion() {
   // When locked, feed sample cards so the teaser looks real behind the blur.
   const emisores = useMemo(() => (hasCfdi ? (data?.emisores ?? []) : SAMPLE_EMISORES), [data, hasCfdi])
   const merchantConfigs = useMemo(() => (hasCfdi ? (data?.merchantConfigs ?? []) : []), [data, hasCfdi])
+  // hz:0e700fcf:D1: los que nadie ha agregado. Sin RFC todavía no hay tarjeta (lo dice «Emisores»), pero el alta del primer RFC sí los nombra.
+  const porAgregar = (hasCfdi && data?.comerciosSinLigar) || []
+  const sinLigar = emisores.length > 0 ? porAgregar : []
 
   const saveMerchant = (config: MerchantConfig, patch: Partial<MerchantConfig>) => {
     const next = { ...config, ...patch }
@@ -486,7 +490,8 @@ export default function CfdiConfiguracion() {
    * Create the FIRST fiscal config for a merchant that had none. Sends EXACTLY
    * one of merchantAccountId / ecommerceMerchantId (the discriminated union
    * guarantees it) so the backend XOR guard never trips. Defaults: facturación on,
-   * autofactura off, and NOT in the global (opt-in — see includeInGlobal below).
+   * autofactura decided by the server, as its sales already had it (hz:0e700fcf:D1: starting it off also
+   * turned off the QR of the sales charged without a terminal), and NOT in the global (opt-in — see includeInGlobal below).
    */
   const addMerchantConfig = ({
     merchant,
@@ -499,7 +504,7 @@ export default function CfdiConfiguracion() {
       ...(merchant.kind === 'merchantAccount' ? { merchantAccountId: merchant.id } : { ecommerceMerchantId: merchant.id }),
       fiscalEmisorId,
       facturacionEnabled: true,
-      autofacturaEnabled: false,
+      ...(data?.comerciosSinLigar ? {} : { autofacturaEnabled: false }), // un SERVIDOR anterior la exige
       includeInGlobal: false,
       includeInAccounting: true, // opt-out: por default el merchant SÍ entra a la contabilidad
     })
@@ -633,7 +638,8 @@ export default function CfdiConfiguracion() {
             </div>
 
             {merchantConfigs.length === 0 ? (
-              !sinLeer && (
+              !sinLeer &&
+              sinLigar.length === 0 && (
                 <div className="rounded-lg border border-input bg-card p-8 text-center text-sm text-muted-foreground">
                   {t('merchants.empty')}
                 </div>
@@ -704,6 +710,8 @@ export default function CfdiConfiguracion() {
               </div>
             )}
 
+            {sinLigar.length > 0 && <ComerciosSinLigar comercios={sinLigar} variosRfc={emisores.length > 1} />}
+
             {/* Add a config to a merchant that has none yet. Skipped behind the
               teaser blur (no venueId / no feature) so we never hit the API. */}
             {hasCfdi && venueId && !sinLeer && (
@@ -711,6 +719,7 @@ export default function CfdiConfiguracion() {
                 venueId={venueId}
                 emisores={emisores}
                 merchantConfigs={merchantConfigs}
+                sinLigar={data?.comerciosSinLigar}
                 onAdd={addMerchantConfig}
                 isAdding={upsertMerchant.isPending}
               />
@@ -729,6 +738,7 @@ export default function CfdiConfiguracion() {
               open={emisorModal.open}
               emisor={emisorModal.emisor}
               {...contextoAutofacturaDelRfc(emisorModal.emisor, emisores, merchantConfigs)}
+              sinLigar={porAgregar.map(c => c.nombre)}
               onClose={() => setEmisorModal({ open: false, emisor: null })}
             />
             <UploadCsdModal open={csdModal.open} emisor={csdModal.emisor} onClose={() => setCsdModal({ open: false, emisor: null })} />
