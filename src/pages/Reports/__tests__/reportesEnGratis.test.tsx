@@ -249,7 +249,7 @@ describe('Formas de pago', () => {
     await waitFor(() => expect(h.pedidos).toHaveLength(1))
     expect(h.pedidos[0].params.startDate).toBe('2026-12-29T10:00:00.000Z')
     await vi.advanceTimersByTimeAsync(61_000)
-    await waitFor(() => expect(h.pedidos.at(-1)?.params.startDate).toBe('2026-12-30T10:00:00.000Z'))
+    await waitFor(() => expect(h.pedidos.slice(-1)[0].params.startDate).toBe('2026-12-30T10:00:00.000Z'))
   })
 
   it('con Pro: los últimos 7 días y su selector de fechas', async () => {
