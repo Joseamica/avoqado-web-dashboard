@@ -8,7 +8,13 @@ import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const red = vi.hoisted(() => ({ plan: 'cuelga' as 'cuelga' | 'falla', rol: 'OWNER', sucursal: 'v1', pedidos: [] as string[], t: (k: string) => k }))
+const red = vi.hoisted(() => ({
+  plan: 'cuelga' as 'cuelga' | 'falla',
+  rol: 'OWNER',
+  sucursal: 'v1',
+  pedidos: [] as string[],
+  t: (k: string) => k,
+}))
 vi.mock('@/api', () => {
   const pedir = async (url: string) => {
     red.pedidos.push(url)
@@ -27,7 +33,12 @@ vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ canFeature: () => fal
 vi.mock('@/hooks/usePlanOffer', () => ({ usePlanQueAbre: () => () => undefined }))
 vi.mock('@/components/billing/FeatureGate', () => ({ FeatureGate: ({ children }: { children: ReactNode }) => <>{children}</> }))
 vi.mock('@/hooks/use-current-venue', () => ({
-  useCurrentVenue: () => ({ venueId: red.sucursal, venueSlug: 'mi-negocio', fullBasePath: '/venues/mi-negocio', venue: { status: 'ACTIVE' } }),
+  useCurrentVenue: () => ({
+    venueId: red.sucursal,
+    venueSlug: 'mi-negocio',
+    fullBasePath: '/venues/mi-negocio',
+    venue: { status: 'ACTIVE' },
+  }),
 }))
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ activeVenue: { id: 'v1', timezone: 'America/Mexico_City' } }) }))
 vi.mock('react-i18next', async original => ({
