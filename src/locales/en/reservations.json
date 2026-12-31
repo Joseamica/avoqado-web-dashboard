@@ -451,12 +451,13 @@
     "fromTo": "{{from}} to {{to}}",
     "outsideDay_one": "{{count}} booking falls outside the hours of {{when}} and that night. It still stands: please contact them.",
     "outsideDay_other": "{{count}} bookings fall outside the hours of {{when}} and that night. They still stand: please contact them.",
-    "outsideDays_one": "{{count}} booking falls outside the hours, {{when}}. It still stands: please contact them.",
-    "outsideDays_other": "{{count}} bookings fall outside the hours, {{when}}. They still stand: please contact them.",
+    "outsideDays_one": "{{count}} booking falls outside the hours, {{when}} and that night. It still stands: please contact them.",
+    "outsideDays_other": "{{count}} bookings fall outside the hours, {{when}} and that night. They still stand: please contact them.",
     "seeReservations": "See bookings",
     "andMore_one": "and {{count}} more, in your calendar",
     "andMore_other": "and {{count}} more, in your calendar",
-    "countFailed": "We couldn't check whether any booking falls outside. You can save: we'll tell you when it's done.",
+    "counting": "Checking whether any booking falls outside…",
+    "countFailed": "We couldn't check whether any booking falls outside.",
     "recurringNote": "These hours repeat every week: closing a day closes it every week and no online bookings are received that day."
   },
   "calendarAttributes": {

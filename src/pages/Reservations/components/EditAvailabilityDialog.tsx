@@ -52,12 +52,12 @@ export function EditAvailabilityDialog({ open, onOpenChange }: EditAvailabilityD
 	})
 	const settings = settingsQuery.data
 
-	// Seed local state from fetched settings when dialog opens
+	// Seed local state from fetched settings when dialog opens. Sólo si cambió la semana: guardar un «Cambio único» también relee los ajustes,
+	// y lo que se estaba editando en la otra pestaña no se toca.
+	const semana = settings?.operatingHours
 	useEffect(() => {
-		if (open && settings?.operatingHours) {
-			setHours(structuredClone(settings.operatingHours))
-		}
-	}, [open, settings])
+		if (open && semana) setHours(structuredClone(semana))
+	}, [open, semana])
 
 	// Validate all days — compute errors map
 	const validationErrors = useMemo<Record<DayKey, string | null>>(() => {

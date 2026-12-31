@@ -19,23 +19,35 @@ export const estaCompleto = (ranges: Rango[]) => ranges.length > 0 && ranges.eve
 
 const DIAS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'] as const
 
-/** ¿Ese día no abre? El horario de su fecha le gana al de su día de la semana. `fecha` es la que toca en el calendario. */
+const otroDia = (fecha: string, dias: number) => new Date(Date.parse(`${fecha}T12:00:00Z`) + dias * 86_400_000).toISOString().slice(0, 10)
+
+/**
+ * ¿Ese día no tiene ninguna hora? El horario de su fecha le gana al de su día de la semana, y la noche de ayer cuenta: si cierra a las 2:00, su
+ * 1:00 se reserva en este día aunque no abra. `fecha` es la que toca en el calendario.
+ */
 export function diaCerrado(fecha: Date, semana?: OperatingHours, fechas: SpecialDate[] = []): boolean {
   const iso = [fecha.getFullYear(), fecha.getMonth() + 1, fecha.getDate()].map(n => String(n).padStart(2, '0')).join('-')
-  const suyo = fechas.find(f => f.date === iso)
-  if (suyo) return !suyo.enabled
-  return !!semana && !semana[DIAS[fecha.getDay()]]?.enabled
+  const horario = (dia: string) => fechas.find(f => f.date === dia) ?? semana?.[DIAS[new Date(`${dia}T12:00:00Z`).getUTCDay()]]
+  const suyo = horario(iso)
+  if (suyo ? suyo.enabled : !semana) return false
+  const ayer = horario(otroDia(iso, -1))
+  return !ayer?.enabled || !ayer.ranges?.some(r => cierraAlDiaSiguiente(r) && r.close !== '00:00')
 }
 
-const masUno = (fecha: string) => new Date(Date.parse(`${fecha}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
+/** Los días que el SERVIDOR deja guardar o quitar de una vez. */
+const DIAS_DE_UNA_VEZ = 92
 
-/** Unas vacaciones se guardan un renglón por día: aquí se enseñan como se pusieron, «del 24 al 31». */
+/** Unas vacaciones se guardan un renglón por día: aquí se enseñan como se pusieron, «del 24 al 31», y cada renglón se puede quitar completo. */
 export function juntarSeguidas(fechas: SpecialDate[]): Array<DaySchedule & { from: string; to: string }> {
   const juntas: Array<DaySchedule & { from: string; to: string }> = []
   for (const { date, enabled, ranges } of fechas) {
     const ultima = juntas[juntas.length - 1]
     const sigue =
-      ultima && masUno(ultima.to) === date && ultima.enabled === enabled && JSON.stringify(ultima.ranges) === JSON.stringify(ranges)
+      ultima &&
+      otroDia(ultima.to, 1) === date &&
+      date < otroDia(ultima.from, DIAS_DE_UNA_VEZ) &&
+      ultima.enabled === enabled &&
+      JSON.stringify(ultima.ranges) === JSON.stringify(ranges)
     if (sigue) ultima.to = date
     else juntas.push({ from: date, to: date, enabled, ranges })
   }

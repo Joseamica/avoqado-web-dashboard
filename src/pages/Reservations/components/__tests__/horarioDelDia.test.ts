@@ -35,6 +35,14 @@ describe('diaCerrado', () => {
     expect([diaCerrado(domingo, semana, fechas), diaCerrado(lunes, semana, fechas)]).toEqual([false, true])
   })
 
+  it('🔴 el día que sigue a una noche se puede tocar: ahí está su 1:00, aunque ese día no abra', () => {
+    const noche = { enabled: true, ranges: [r('18:00', '02:00')] }
+    const cierra = { date: '2027-01-04', enabled: false, ranges: [] }
+    expect(diaCerrado(lunes, semana, [{ date: '2027-01-03', ...noche }, cierra])).toBe(false)
+    expect(diaCerrado(domingo, { ...semana, saturday: noche })).toBe(false)
+    expect(diaCerrado(lunes, semana, [{ date: '2027-01-03', enabled: true, ranges: [r('18:00', '00:00')] }, cierra])).toBe(true)
+  })
+
   it('sin horario de la semana, sólo cierran las fechas', () => {
     expect(diaCerrado(domingo)).toBe(false)
     expect(diaCerrado(domingo, undefined, [{ date: '2027-01-03', enabled: false, ranges: [] }])).toBe(true)
@@ -52,5 +60,14 @@ it('juntarSeguidas: sólo días seguidos con el mismo horario, también al cambi
     ['2027-02-28', '2027-03-01'],
     ['2027-03-02', '2027-03-02'],
     ['2027-03-04', '2027-03-04'],
+  ])
+})
+
+it('🔴 juntarSeguidas: nunca un renglón de más de 92 días, que es lo que el SERVIDOR deja quitar de una vez', () => {
+  const dias = Array.from({ length: 100 }, (_, i) => new Date(Date.UTC(2027, 0, 1 + i)).toISOString().slice(0, 10))
+  const juntas = juntarSeguidas(dias.map(date => ({ date, enabled: false, ranges: [] })))
+  expect(juntas.map(({ from, to }) => [from, to])).toEqual([
+    ['2027-01-01', '2027-04-02'],
+    ['2027-04-03', '2027-04-10'],
   ])
 })

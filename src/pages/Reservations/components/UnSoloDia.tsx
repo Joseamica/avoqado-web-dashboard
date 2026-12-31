@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { AlertTriangle, Loader2 } from 'lucide-react'
 
-import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { AvisoDeCarga, BotonReintentar } from '@/components/AvisoDeCarga'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -12,6 +12,7 @@ import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
+import { falloDeCarga, type EstadoDeCarga } from '@/lib/falloDeCarga'
 import reservationService from '@/services/reservation.service'
 import type { DaySchedule, ReservationsOutside } from '@/types/reservation'
 import { getIntlLocale } from '@/utils/i18n-locale'
@@ -35,7 +36,8 @@ export function UnSoloDia({ activa }: { activa: boolean }) {
   const [dias, setDias] = useState({ from: '', to: '' })
   const [abre, setAbre] = useState(false)
   const [ranges, setRanges] = useState<DaySchedule['ranges']>([{ open: '09:00', close: '17:00' }])
-  const [porQuitar, setPorQuitar] = useState<Dias | null>(null)
+  /** El renglón que se está por quitar, por su primer día. Se quita lo que ese renglón enseña ahora, no lo que enseñaba al tocarlo. */
+  const [porQuitar, setPorQuitar] = useState<string | null>(null)
   /** Lo que contestó el último guardado: si dejó reservas fuera, sigue a la vista hasta que se elige otro día. */
   const [hecho, setHecho] = useState<(Dias & { outside: ReservationsOutside }) | null>(null)
 
@@ -52,6 +54,8 @@ export function UnSoloDia({ activa }: { activa: boolean }) {
     queryFn: () => reservationService.getSpecialDates(venueId),
     enabled: activa && !!venueId,
   })
+  const renglones = juntarSeguidas(guardadas.data?.specialDates ?? [])
+  const aQuitar = renglones.find(dia => dia.from === porQuitar)
 
   const error = abre ? errorDelDia(ranges) : null
   const alReves = !!dias.to && dias.to < dias.from
@@ -65,9 +69,9 @@ export function UnSoloDia({ activa }: { activa: boolean }) {
     gcTime: 0,
   })
   const alQuitar = useQuery({
-    queryKey: ['reservation-special-dates-preview', venueId, 'remove', porQuitar],
-    queryFn: () => reservationService.previewSpecialDates(venueId, { ...porQuitar!, remove: true }),
-    enabled: activa && !!porQuitar,
+    queryKey: ['reservation-special-dates-preview', venueId, 'remove', aQuitar?.from, aQuitar?.to],
+    queryFn: () => reservationService.previewSpecialDates(venueId, { from: aQuitar!.from, to: aQuitar!.to, remove: true }),
+    enabled: activa && !!aQuitar,
     retry: false,
     gcTime: 0,
   })
@@ -109,13 +113,17 @@ export function UnSoloDia({ activa }: { activa: boolean }) {
 
   const fuera = (outside: ReservationsOutside | undefined, de: Dias) =>
     !!outside?.total && <ReservasFuera outside={outside} cuando={cuando(de)} unDia={!de.to || de.to === de.from} timezone={timezone} />
-  // El rechazo de las reglas (dos noches encimadas) se lee antes de guardar; si sólo falló la red, se puede guardar igual.
-  const noSeCuenta = (de: { isError: boolean; error: unknown }) =>
-    de.isError && (
-      <p role="status" className="text-sm text-muted-foreground">
-        {mensaje(de.error) || t('availability.countFailed')}
-      </p>
+  // Primero se sabe cuántas quedan fuera; después se guarda. El rechazo de las reglas (dos noches encimadas) también se lee aquí.
+  const revisando = (de: EstadoDeCarga & { data?: unknown }) => {
+    if (de.data) return null
+    const fallo = falloDeCarga(de)
+    return (
+      <div role="status" className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+        {(fallo && mensaje(de.error)) || t(fallo ? 'availability.countFailed' : 'availability.counting')}
+        {fallo && !mensaje(de.error) && <BotonReintentar query={de} />}
+      </div>
     )
+  }
 
   return (
     <div className="space-y-6">
@@ -166,11 +174,11 @@ export function UnSoloDia({ activa }: { activa: boolean }) {
         )}
 
         {listo && fuera(vista.data?.outside, dias)}
-        {listo && noSeCuenta(vista)}
+        {listo && revisando(vista)}
         {hecho && fuera(hecho.outside, hecho)}
         <Button
           onClick={unaVez(() => guardar.mutate())}
-          disabled={!listo || guardar.isPending || !!mensaje(vista.error)}
+          disabled={!listo || !vista.data || guardar.isPending}
           className="w-full sm:w-auto"
         >
           {guardar.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
@@ -183,7 +191,7 @@ export function UnSoloDia({ activa }: { activa: boolean }) {
         <AvisoDeCarga query={guardadas} hayDatos={!!guardadas.data} />
         {guardadas.data?.specialDates.length === 0 && <p className="text-sm text-muted-foreground">{t('availability.noSavedDays')}</p>}
         <ul className="divide-y divide-border">
-          {juntarSeguidas(guardadas.data?.specialDates ?? []).map(dia => (
+          {renglones.map(dia => (
             <li key={dia.from} className="space-y-2 py-2.5">
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0 text-sm">
@@ -192,19 +200,23 @@ export function UnSoloDia({ activa }: { activa: boolean }) {
                     {dia.enabled ? dia.ranges.map(r => `${r.open} – ${r.close}`).join(' · ') : t('availability.closedDay')}
                   </p>
                 </div>
-                {porQuitar?.from !== dia.from && (
-                  <Button variant="ghost" size="sm" onClick={() => setPorQuitar({ from: dia.from, to: dia.to })}>
+                {porQuitar !== dia.from && (
+                  <Button variant="ghost" size="sm" onClick={() => setPorQuitar(dia.from)}>
                     {t('availability.remove')}
                   </Button>
                 )}
               </div>
-              {porQuitar?.from === dia.from && (
+              {porQuitar === dia.from && (
                 <div className="space-y-2">
                   <p className="text-sm">{t('availability.removeNote')}</p>
                   {fuera(alQuitar.data?.outside, dia)}
-                  {noSeCuenta(alQuitar)}
+                  {revisando(alQuitar)}
                   <div className="flex gap-2">
-                    <Button size="sm" onClick={unaVez(() => quitar.mutate(porQuitar))} disabled={quitar.isPending}>
+                    <Button
+                      size="sm"
+                      onClick={unaVez(() => quitar.mutate({ from: dia.from, to: dia.to }))}
+                      disabled={!alQuitar.data || quitar.isPending}
+                    >
                       {quitar.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                       {t('availability.remove')}
                     </Button>

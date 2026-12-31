@@ -452,12 +452,13 @@
     "fromTo": "del {{from}} al {{to}}",
     "outsideDay_one": "{{count}} reserva queda fuera del horario del {{when}} y su madrugada. Sigue en pie: avísale tú.",
     "outsideDay_other": "{{count}} reservas quedan fuera del horario del {{when}} y su madrugada. Siguen en pie: avísales tú.",
-    "outsideDays_one": "{{count}} reserva queda fuera del horario {{when}}. Sigue en pie: avísale tú.",
-    "outsideDays_other": "{{count}} reservas quedan fuera del horario {{when}}. Siguen en pie: avísales tú.",
+    "outsideDays_one": "{{count}} reserva queda fuera del horario {{when}} y su madrugada. Sigue en pie: avísale tú.",
+    "outsideDays_other": "{{count}} reservas quedan fuera del horario {{when}} y su madrugada. Siguen en pie: avísales tú.",
     "seeReservations": "Ver reservas",
     "andMore_one": "y {{count}} más, en tu calendario",
     "andMore_other": "y {{count}} más, en tu calendario",
-    "countFailed": "No pudimos revisar si alguna reserva queda fuera. Puedes guardar: te lo decimos al terminar.",
+    "counting": "Revisando si alguna reserva queda fuera…",
+    "countFailed": "No pudimos revisar si alguna reserva queda fuera.",
     "recurringNote": "Este horario se repite todas las semanas: si cierras un día, se cierra ese día cada semana y no se reciben reservas en línea."
   },
   "calendarAttributes": {
