@@ -338,20 +338,22 @@ test('cancelar con cuatro abonos, en 375 × 667: se devuelve uno, se vuelve con 
 
   const ventana = page.getByRole('alertdialog')
   const motivo = ventana.getByLabel('¿Por qué se cancela?')
-  // Con el teclado abierto, la página mide igual y lo que se ve baja a 376.
+  await motivo.click()
+  // Al tocarlo sube el teclado: la página mide igual y lo que se ve baja a 376.
   await page.evaluate(() => {
     Object.defineProperty(window.visualViewport!, 'height', { configurable: true, get: () => 376 })
     window.visualViewport!.dispatchEvent(new Event('resize'))
   })
-  await motivo.click()
-  await motivo.fill('Ya no lo quiso')
   const cancelar = ventana.getByRole('button', { name: /^Cancelar y quedarme/ })
   const abajo = async (que: typeof motivo) => {
     const caja = (await que.boundingBox())!
     return caja.y + caja.height
   }
   await expect.poll(() => abajo(cancelar)).toBeLessThanOrEqual(376)
-  expect(await abajo(motivo)).toBeLessThanOrEqual((await cancelar.boundingBox())!.y)
+  await expect.poll(async () => (await cancelar.boundingBox())!.y - (await abajo(motivo))).toBeGreaterThanOrEqual(0)
+  await cancelar.click()
+  await expect(ventana.getByText('Escribe por qué se cancela.')).toBeInViewport({ ratio: 1 })
+  await motivo.fill('Ya no lo quiso')
   expect((await ventana.boundingBox())!.y).toBeGreaterThanOrEqual(0)
   // Los abonos se alcanzan desplazando el cuerpo.
   const tercero = ventana.getByRole('button', { name: /^Devolver: Efectivo, \$300\.00/ })

@@ -46,7 +46,11 @@ function useLoQueSeVe(activo?: boolean) {
     const seVe = window.visualViewport
     if (!activo || !seVe) return
     const medir = () =>
-      setEstilo(seVe.scale > 1.01 ? undefined : { top: seVe.offsetTop + seVe.height / 2, maxHeight: Math.floor(seVe.height) - 16 })
+      setEstilo(
+        seVe.scale > 1.01
+          ? undefined
+          : { top: seVe.offsetTop + seVe.height / 2, maxHeight: Math.floor(seVe.height) - 16, transition: 'none' },
+      )
     medir()
     seVe.addEventListener('resize', medir)
     seVe.addEventListener('scroll', medir)
@@ -55,6 +59,11 @@ function useLoQueSeVe(activo?: boolean) {
       seVe.removeEventListener('scroll', medir)
     }
   }, [activo])
+  // El teclado sube después de tocar el campo: al encogerse la ventana, podía quedar debajo de lo que se ve. Sin `transition` ya mide lo final.
+  const alto = estilo?.maxHeight
+  useEffect(() => {
+    if (alto) document.activeElement?.scrollIntoView({ block: 'nearest' })
+  }, [alto])
   return estilo
 }
 
@@ -74,7 +83,7 @@ export function Ventana(props: VentanaProps) {
         {aviso}
         {conCampos && children ? (
           // El margen y su relleno: sin ellos, lo que se recorre corta el anillo del campo enfocado.
-          <div className="-mx-6 -my-1 flex min-h-24 flex-col gap-4 overflow-y-auto px-6 py-1">{children}</div>
+          <div className="-mx-6 -my-1 flex min-h-24 scroll-py-1 flex-col gap-4 overflow-y-auto px-6 py-1">{children}</div>
         ) : (
           children
         )}
