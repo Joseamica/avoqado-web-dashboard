@@ -106,7 +106,6 @@ describe('useTierFeatureAccess entitlement resolution', () => {
       ['INVENTORY_TRACKING', 'AVOQADO_INVENTORY', PREMIUM],
       ['AUTO_REORDER', 'AVOQADO_INVENTORY', PREMIUM],
       ['ADVANCED_REPORTS', 'AVOQADO_REPORTS', PRO],
-      ['ADVANCED_REPORTS', 'AVOQADO_BALANCE', PRO],
     ])('🔴 %s con %s prendido: abre si el plan la trae, y con Gratis sale el candado', (codigo, interruptor, plan) => {
       conPrendidas([interruptor], plan)
       expect(pregunta(codigo)).toBe(true)
@@ -125,6 +124,21 @@ describe('useTierFeatureAccess entitlement resolution', () => {
       conPrendidas(['AVOQADO_RESERVATIONS'], { ...PREMIUM, exempt: true })
       expect(pregunta('PROMOTIONS')).toBe(false)
       expect(pregunta('CFDI')).toBe(false)
+    })
+
+    // «Saldo disponible» va con el mismo código del plan que los Reportes, pero la marca lo prende aparte (de fábrica, sólo al dueño).
+    it('🔴 Reportes prendido no abre «Saldo disponible», y su propio interruptor sí', () => {
+      const saldo = () => renderHook(() => useTierFeatureAccess('ADVANCED_REPORTS', undefined, 'AVOQADO_BALANCE')).result.current.hasAccess
+      conPrendidas(['AVOQADO_REPORTS'], { ...PREMIUM, exempt: true })
+      expect(saldo()).toBe(false)
+      conPrendidas(['AVOQADO_BALANCE'], PRO)
+      expect(saldo()).toBe(true)
+      expect(pregunta('ADVANCED_REPORTS')).toBe(false)
+      conPrendidas(['AVOQADO_BALANCE'], GRATIS)
+      expect(saldo()).toBe(false)
+      mockUseAccess.mockReturnValue({ canFeature: () => true, role: 'OWNER', isWhiteLabelEnabled: false })
+      mockUseQuery.mockReturnValue({ data: PRO, isLoading: false, isSuccess: true })
+      expect(saldo()).toBe(true)
     })
 
     it('las que la marca blanca nombra igual que el plan (UPSELL) las sigue decidiendo ella', () => {

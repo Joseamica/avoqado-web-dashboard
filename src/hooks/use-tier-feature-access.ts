@@ -36,10 +36,10 @@ const INTERRUPTOR_DE: Record<string, string[]> = {
   COMMISSIONS: ['AVOQADO_COMMISSIONS'],
   INVENTORY_TRACKING: ['AVOQADO_INVENTORY'],
   AUTO_REORDER: ['AVOQADO_INVENTORY'],
-  // «Saldo disponible» usa el mismo candado que los Reportes avanzados y tiene su propio interruptor.
-  ADVANCED_REPORTS: ['AVOQADO_REPORTS', 'AVOQADO_BALANCE'],
+  // «Saldo disponible» también es `ADVANCED_REPORTS` en el plan, pero se prende aparte: sus pantallas dicen `AVOQADO_BALANCE`.
+  ADVANCED_REPORTS: ['AVOQADO_REPORTS'],
 }
-const INTERRUPTORES = Object.values(INTERRUPTOR_DE).flat()
+const INTERRUPTORES = [...Object.values(INTERRUPTOR_DE).flat(), 'AVOQADO_BALANCE']
 
 /** Un peldaño de la escalera de planes del SERVIDOR (planes libres). */
 export type PlanQueAbreLaFuncion = { id: string; nombre: string; rango: number }
@@ -75,7 +75,8 @@ export const planTierQueryKey = (venueId: string | undefined) => ['venueFeatures
 
 export function useVenueTier(): {
   venueTier: TierId
-  hasFeatureAccess: (feature: string) => boolean
+  /** `interruptor`: el de la marca blanca para ESTA pantalla, si no es el de su función (`INTERRUPTOR_DE`). */
+  hasFeatureAccess: (feature: string, interruptor?: string) => boolean
   /** Planes libres: el plan que abre la función (ver `TierFeatureAccess.requiredPlan`). */
   planDeLaFuncion: (feature: string) => PlanQueAbreLaFuncion | null | undefined
   /** Planes libres: la escalera del SERVIDOR (los planes a la venta y el del negocio), o `undefined` sin una v2. */
@@ -161,10 +162,11 @@ export function useVenueTier(): {
   const isResolved = Boolean(venueId) && (!gateEnabled || planResolved)
 
   const hasFeatureAccess = useCallback(
-    (feature: string): boolean => {
+    (feature: string, interruptor?: string): boolean => {
       if (isSuperadmin) return true
       if (isDemoVenue) return true // demo venue: todo abierto (espejo del backend)
-      if (isWhiteLabelEnabled && !INTERRUPTOR_DE[feature]?.some(canFeature)) return canFeature(feature)
+      const interruptores = interruptor ? [interruptor] : INTERRUPTOR_DE[feature]
+      if (isWhiteLabelEnabled && !interruptores?.some(canFeature)) return !interruptor && canFeature(feature)
       // Fail-open when the plan-tier signal can't be POSITIVELY determined — it is undefined while
       // the first load is in flight AND if the request ever failed. A UX-only gate must NEVER
       // hard-block on unknowable entitlement (the backend is the source of truth and enforces the
@@ -271,7 +273,7 @@ export function useVenuePlanTier(
 }
 
 /** Single-feature convenience wrapper around {@link useVenueTier}. */
-export function useTierFeatureAccess(feature: string, requiredTierOverride?: TierId): TierFeatureAccess {
+export function useTierFeatureAccess(feature: string, requiredTierOverride?: TierId, interruptor?: string): TierFeatureAccess {
   const { hasFeatureAccess, planDeLaFuncion, isLoading, isResolved, porMarcaBlanca } = useVenueTier()
   const planQueAbre = usePlanQueAbre()
   // Con un tier forzado por quien llama, el cartel es el de ese tier (como hoy).
@@ -280,5 +282,5 @@ export function useTierFeatureAccess(feature: string, requiredTierOverride?: Tie
     () => (requiredPlan === null ? null : (requiredTierOverride ?? planQueAbre(feature))),
     [requiredPlan, requiredTierOverride, feature, planQueAbre],
   )
-  return { hasAccess: hasFeatureAccess(feature), requiredTier, requiredPlan, isLoading, isResolved, porMarcaBlanca }
+  return { hasAccess: hasFeatureAccess(feature, interruptor), requiredTier, requiredPlan, isLoading, isResolved, porMarcaBlanca }
 }

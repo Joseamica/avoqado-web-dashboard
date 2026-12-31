@@ -101,7 +101,7 @@ export default function Home() {
   // Available Balance (incl. the "today settlement" widget) is a PRO feature (ADVANCED_REPORTS).
   // Gate the query + the widget so free venues don't fire a now-403 request or see a dead card.
   const { hasFeatureAccess } = useVenueTier()
-  const hasAvailableBalance = hasFeatureAccess('ADVANCED_REPORTS')
+  const hasAvailableBalance = hasFeatureAccess('ADVANCED_REPORTS', 'AVOQADO_BALANCE')
   // El financiamiento es decisión del dueño: la tarjeta de HayCash se muestra a ADMIN+,
   // el mismo umbral que protege la sección de Integraciones donde también vive.
   const isAdmin = role != null && getRoleHierarchyLevel(role) >= ROLE_HIERARCHY[StaffRole.ADMIN]

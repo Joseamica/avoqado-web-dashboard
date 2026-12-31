@@ -944,7 +944,7 @@ export function AppSidebar({
         icon: Wallet,
         permission: 'settlements:read',
         locked: !hasKYCAccess,
-        premiumLocked: !hasFeatureAccess('ADVANCED_REPORTS'),
+        premiumLocked: !hasFeatureAccess('ADVANCED_REPORTS', 'AVOQADO_BALANCE'),
         gatedFeature: 'ADVANCED_REPORTS',
         keywords: ['balance', 'liquidaciones', 'depositos', 'transferencias'],
       },
