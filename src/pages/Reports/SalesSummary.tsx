@@ -19,6 +19,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
+import { conSigno } from '@/lib/redondeoDeEfectivo'
 import { cn } from '@/lib/utils'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useAccess } from '@/hooks/use-access'
@@ -770,9 +771,9 @@ const DetailedBreakdownRow: React.FC<{
               {settlementLabel}
             </span>
           )}
-          {platformFees > 0 && (
+          {sinMedioCentavo(platformFees) !== 0 && (
             <span className="text-[11px] text-muted-foreground mt-0.5">
-              {feesLabel}: {pesos(platformFees)}
+              {feesLabel}: {platformFees < 0 ? conSigno(-platformFees) : pesos(platformFees)}
             </span>
           )}
         </div>
@@ -791,9 +792,9 @@ const DetailedBreakdownRow: React.FC<{
               <span className="w-4 shrink-0" />
               <div className="flex flex-col min-w-0">
                 <span className="text-sm">{subLabels?.[sub.type] ?? sub.type}</span>
-                {sub.platformFees > 0 && (
+                {sinMedioCentavo(sub.platformFees) !== 0 && (
                   <span className="text-[11px] text-muted-foreground mt-0.5">
-                    {feesLabel}: {pesos(sub.platformFees)}
+                    {feesLabel}: {sub.platformFees < 0 ? conSigno(-sub.platformFees) : pesos(sub.platformFees)}
                   </span>
                 )}
               </div>

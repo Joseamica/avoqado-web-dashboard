@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
 import { useToast } from '@/hooks/use-toast'
+import { useVerCostos } from '@/hooks/use-ver-costos'
+import { NoVeCostos } from '@/pages/Inventory/components/NoVeCostos'
 import { useNavigate } from 'react-router-dom'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useAccess } from '@/hooks/use-access'
@@ -41,13 +43,14 @@ export default function AutoReorderSettings() {
   const qc = useQueryClient()
   // D56: guardar y ejecutar piden `inventory:update` en el SERVIDOR; sin él la configuración sólo se ve.
   const { can } = useAccess()
+  const veCostos = useVerCostos()
   const puedeEditar = can('inventory:update')
   const settingsKey = ['autoReorderSettings', venueId]
 
   const settingsQuery = useQuery({
     queryKey: settingsKey,
     queryFn: () => getAutoReorderSettings(venueId!),
-    enabled: !!venueId,
+    enabled: !!venueId && veCostos,
   })
   const { data, isLoading } = settingsQuery
 
@@ -127,6 +130,8 @@ export default function AutoReorderSettings() {
       toast({ title, variant: 'destructive' })
     },
   })
+
+  if (!veCostos) return <NoVeCostos />
 
   if (data === undefined) {
     return (

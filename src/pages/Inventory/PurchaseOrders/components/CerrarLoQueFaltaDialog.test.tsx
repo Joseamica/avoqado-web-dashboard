@@ -15,6 +15,7 @@ import { CerrarLoQueFaltaDialog } from './CerrarLoQueFaltaDialog'
 // «Cerrar lo que falta» (hz:5e629f81:D1): la ventana enseña lo que diría el SERVIDOR (vista previa) y cierra con el mismo número
 // de operación y la versión de esa vista previa.
 const toast = vi.hoisted(() => vi.fn())
+vi.mock('@/hooks/use-ver-costos', () => ({ useVerCostos: () => true }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
 vi.mock('@/hooks/use-unit-translation', () => ({ useUnitTranslation: () => ({ formatUnitWithQuantity: () => 'kg' }) }))
 vi.mock('react-i18next', async () => {
@@ -407,4 +408,13 @@ it('sin red antes de enviar: «Sin conexión: no se envió el cierre», sin duda
   expect(boton()).toBeEnabled()
   fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
   expect(onClose).toHaveBeenCalledTimes(1)
+})
+
+it('🔴 le quitan «Ver costos» mientras la cierra: confirma sin importe, nunca «quedó en $0.00» (hz:e255fb63:D1, Codex panel r2 #2)', async () => {
+  const sinImportes = { ...cerrada, data: { ...cerrada.data, total: null } }
+  const { onClose } = montar(async c => (c.dryRun ? vista(c.itemIds) : sinImportes))
+  await waitFor(() => expect(boton()).toBeEnabled())
+  fireEvent.click(boton())
+  await waitFor(() => expect(onClose).toHaveBeenCalled())
+  expect(toast).toHaveBeenCalledWith({ description: 'Listo: la orden quedó con lo que sí llegó.' })
 })

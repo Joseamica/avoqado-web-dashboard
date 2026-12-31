@@ -27,6 +27,8 @@ vi.mock('@/components/billing/FeatureGate', () => ({ FeatureGate: ({ children }:
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venue: { id: 'v1' }, venueId: 'v1' }) }))
 vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatDateTime: (d: string) => `F:${d}`, formatDate: (d: string) => String(d).slice(0, 10), venueTimezone: 'America/Mexico_City' }) }))
 vi.mock('@/hooks/use-unit-translation', () => ({ useUnitTranslation: () => ({ formatUnitWithQuantity: (_q: number, u: string) => u.toLowerCase() }) }))
+const ve = vi.hoisted(() => ({ costos: true }))
+vi.mock('@/hooks/use-ver-costos', () => ({ useVerCostos: () => ve.costos }))
 vi.mock('@/hooks/useDebounce', () => ({ useDebounce: (v: unknown) => v }))
 const list = vi.fn()
 vi.mock('@/services/inventoryWaste.service', async importOriginal => {
@@ -74,6 +76,18 @@ function renderPage() {
 const fila = async (nombre: string) => within((await screen.findByText(nombre)).closest('tr') as HTMLElement)
 
 describe('InventoryWastePage', () => {
+  it('sin ver costos (hz:e255fb63:D1) no hay columna «Costo» ni «Sin valorar»; lo demás igual', async () => {
+    ve.costos = false
+    list.mockResolvedValue(pagina([reporte({ costImpact: null, costState: 'PARTIAL' })], 1, 1))
+    renderPage()
+    const r = await fila('Aguacate')
+    expect(r.getByText('3 descontados')).toBeInTheDocument()
+    expect(screen.queryByText(es.wasteReports.columns.cost)).toBeNull()
+    expect(screen.queryByText(es.wasteReports.cost.unvalued)).toBeNull()
+    expect(document.body.textContent).not.toContain('$')
+    ve.costos = true
+  })
+
   it('muestra registrado, «sin existencia», costo parcial, motivo por código, nota, quién y desde dónde', async () => {
     list.mockResolvedValue(pagina([reporte({})], 1, 1))
     renderPage()

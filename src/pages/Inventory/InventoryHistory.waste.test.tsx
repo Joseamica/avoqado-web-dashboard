@@ -23,6 +23,8 @@ const t = (key: string | string[], opts?: Record<string, unknown>) => {
   if (typeof raw !== 'string') return (opts?.defaultValue as string | undefined) ?? key
   return raw.replace(/\{\{(\w+)\}\}/g, (_, k) => String(opts?.[k] ?? ''))
 }
+const casilla = vi.hoisted(() => ({ ve: true }))
+vi.mock('@/hooks/use-ver-costos', () => ({ useVerCostos: () => casilla.ve }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t, i18n: { language: 'es' } }) }))
 vi.mock('@/components/ui/select', () => import('@/test/nativeSelectShim'))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', venue: { name: 'Café' } }) }))
@@ -61,15 +63,18 @@ const filas = [
 ] as unknown as GlobalInventoryMovement[]
 
 function renderPage(data: GlobalInventoryMovement[] = filas) {
+  casilla.ve = true
   getGlobalMovements.mockResolvedValue({ data: { data, meta: { total: data.length, page: 1, limit: 50 } } })
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  render(
+  const pagina = () => (
     <QueryClientProvider client={qc}>
       <MemoryRouter>
         <InventoryHistory />
       </MemoryRouter>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   )
+  const { rerender } = render(pagina())
+  return () => rerender(pagina())
 }
 const fila = async (nombre: string) => within((await screen.findByText(nombre)).closest('tr') as HTMLElement)
 
@@ -129,7 +134,7 @@ describe('InventoryHistory — regresos al inventario en inglés', () => {
 
   it('🔴 el filtro de costo encuentra lo que se lee: $7.503 dice «$7.50» (Codex hz:5b427945:D3 r2 #3)', async () => {
     const compra = { ...base, category: 'PRODUCT', type: 'PURCHASE', previousStock: 0, reason: '' }
-    renderPage([
+    const otraVez = renderPage([
       { ...compra, id: 'c1', itemName: 'Queso', quantity: 0.3, newStock: 0.3, cost: 25.01, unitCost: 25.01, totalCost: 7.503 },
       { ...compra, id: 'c2', itemName: 'Crema', quantity: 1, newStock: 1, cost: 9, unitCost: 9, totalCost: 9 },
     ] as unknown as GlobalInventoryMovement[])
@@ -142,6 +147,10 @@ describe('InventoryHistory — regresos al inventario en inglés', () => {
     fireEvent.click(screen.getByRole('button', { name: /Aplicar/ }))
     await waitFor(() => expect(screen.queryByText('Crema')).not.toBeInTheDocument())
     expect(screen.getByText('Queso')).toBeInTheDocument()
+    // Si le quitan «Ver costos», el filtro que ya no se ve deja de esconder movimientos (hz:e255fb63:D1, Codex panel r1 #4).
+    casilla.ve = false
+    otraVez()
+    expect(await screen.findByText('Crema')).toBeInTheDocument()
     // $5.005 dice «$5.01»: no es de las de $5.00 (Codex código r3 #2).
     expect([5.005, 7.503, -5.005].map(n => [aCentavos(n), Currency(n)])).toEqual([[5.01, '$5.01'], [7.5, '$7.50'], [-5.01, '-$5.01']])
   })

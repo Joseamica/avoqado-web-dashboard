@@ -55,6 +55,8 @@ vi.mock('@/api', () => {
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => m.venue }))
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => m.auth }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true, role: 'OWNER' }) }))
+const casilla = vi.hoisted(() => ({ ve: true }))
+vi.mock('@/hooks/use-ver-costos', () => ({ useVerCostos: () => casilla.ve }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => undefined }) }))
 vi.mock('@/hooks/use-tier-feature-access', () => ({ useTierFeatureAccess: () => ({ hasAccess: true }), useVenueTier: () => ({ hasFeatureAccess: () => true }) }))
 vi.mock('@/context/BreadcrumbContext', () => ({ useBreadcrumb: () => ({ setCustomSegment: () => undefined, clearCustomSegment: () => undefined }) }))
@@ -204,6 +206,7 @@ function pintar(elemento: ReactElement) {
 const seVeElCero = (cero: RegExp) => cero.test(document.body.textContent ?? '')
 
 beforeEach(() => {
+  casilla.ve = true
   onlineManager.setOnline(true)
   m.lecturas = []
   m.caida = null
@@ -405,6 +408,18 @@ describe('insumos: el stock confirmado', () => {
     m.lecturas = [lecturas[0], [/inventory\/purchase-orders/, { data: [{ id: 'po1', items: [item] }] }]]
     pintar(enRuta('/', '/', <RawMaterials />))
     await screen.findByText(/^1100\.00/)
+  })
+  it('🔴 si le quitan «Ver costos», el filtro de costo que ya no se ve no esconde insumos (hz:e255fb63:D1, Codex panel r1 #4)', async () => {
+    m.lecturas = [[lecturas[0][0], { data: [material, { ...material, id: 'rm2', name: 'Azúcar', sku: 'A1', costPerUnit: 2 }] }], lecturas[1]]
+    const { rerender } = pintar(enRuta('/', '/', <RawMaterials />))
+    await screen.findByText('Azúcar')
+    fireEvent.click(screen.getAllByRole('button', { name: /rawMaterials\.fields\.costPerUnit/ })[0])
+    fireEvent.change(await screen.findByLabelText('Mínimo'), { target: { value: '5' } })
+    fireEvent.click(screen.getByRole('button', { name: /^(Aplicar|apply|filters\.apply)$/i }))
+    await waitFor(() => expect(screen.queryByText('Azúcar')).toBeNull())
+    casilla.ve = false
+    rerender(<QueryClientProvider client={client}>{enRuta('/', '/', <RawMaterials />)}</QueryClientProvider>)
+    expect(await screen.findByText('Azúcar')).toBeInTheDocument()
   })
   it('leído y sin compras en camino: 0.00 de hoy, sin aviso', async () => {
     m.lecturas = lecturas

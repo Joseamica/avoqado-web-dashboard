@@ -23,7 +23,8 @@ vi.mock('@/components/billing/FeatureGate', () => ({ FeatureGate: ({ children }:
 const socket = new EventEmitter()
 vi.mock('@/context/SocketContext', () => ({ useSocket: () => ({ socket }) }))
 const canEdit = vi.hoisted(() => vi.fn(() => true))
-vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: canEdit }) }))
+const ve = vi.hoisted(() => ({ costos: true }))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: canEdit, access: { costosOcultos: !ve.costos } }) }))
 vi.mock('@/context/BreadcrumbContext', () => ({ useBreadcrumb: () => ({ setCustomSegment: vi.fn(), clearCustomSegment: vi.fn() }) }))
 const toast = vi.hoisted(() => vi.fn())
 // D54: el aviso «Ya pedido» hace su propia lectura y tiene su prueba (components/__tests__/YaPedido.test.tsx).
@@ -118,6 +119,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
   toast.mockReset()
   canEdit.mockReturnValue(true)
+  ve.costos = true
 })
 function mount(value: PurchaseOrder | Error = order) {
   vi.spyOn(purchaseOrderService, 'recalculateStatus').mockResolvedValue({})
@@ -136,6 +138,23 @@ function mount(value: PurchaseOrder | Error = order) {
   )
   return client
 }
+
+// hz:e255fb63:D1 · Sin «Ver costos» la ficha es una lista de lo pedido: ni columnas de precio ni totales, y nunca «$0.00».
+it('sin ver costos no pinta ningún importe y se sigue viendo lo pedido', async () => {
+  ve.costos = false
+  const nada = null as unknown as string
+  mount({
+    ...order,
+    subtotal: nada,
+    total: nada,
+    taxAmount: nada,
+    commission: nada,
+    items: [{ ...order.items[0], unitPrice: nada, total: nada }],
+  })
+  expect(await screen.findByText('Harina')).toBeInTheDocument()
+  expect(screen.queryByText('details.unitPrice')).toBeNull()
+  expect(document.body.textContent).not.toMatch(/\$|NaN/)
+})
 
 // hz:bac16d16:D1 · «Crear Orden» manda el correo por detrás: la ficha lo dice sola, sin recargar, y deja de preguntar.
 it.each([

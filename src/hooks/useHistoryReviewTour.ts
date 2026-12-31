@@ -2,6 +2,7 @@ import { driver, type Driver } from 'driver.js'
 import 'driver.js/dist/driver.css'
 import { useCallback, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useVerCostos } from '@/hooks/use-ver-costos'
 import { useAtomicTourListener, notifyAtomicTourCompleted } from '@/hooks/useAtomicTourListener'
 
 /**
@@ -19,6 +20,7 @@ import { useAtomicTourListener, notifyAtomicTourCompleted } from '@/hooks/useAto
  */
 export function useHistoryReviewTour() {
   const { t } = useTranslation('inventory')
+  const veCostos = useVerCostos()
   const driverRef = useRef<Driver | null>(null)
 
   const buildDriver = useCallback((): Driver => {
@@ -57,10 +59,7 @@ export function useHistoryReviewTour() {
             title: t('tourHistory.step1.title', {
               defaultValue: 'La tabla',
             }),
-            description: t('tourHistory.step1.description', {
-              defaultValue:
-                'Cada fila es un movimiento. Las columnas más importantes:<br/><br/>• <b>Fecha</b> · cuándo ocurrió<br/>• <b>Nombre</b> · qué producto o insumo<br/>• <b>Proveedor</b> · si hubo uno involucrado<br/>• <b>Costo total</b> · impacto económico del movimiento<br/>• <b>Ajuste</b> · cuántas unidades se sumaron o restaron<br/><br/>Haz clic en cualquier fila para ver el detalle completo.',
-            }),
+            description: t('tourHistory.step1.description', { costo: veCostos ? t('tourHistory.step1.cost') : '' }),
             side: 'top',
             align: 'start',
           },
@@ -118,7 +117,7 @@ export function useHistoryReviewTour() {
     })
 
     return d
-  }, [t])
+  }, [t, veCostos])
 
   const start = useCallback(() => {
     driverRef.current?.destroy()
