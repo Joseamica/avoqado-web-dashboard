@@ -55,6 +55,7 @@ async function abrir(
   })
   renderSettings([`${SETTINGS_PATH}#general`])
   await screen.findByText('Máximo por horario')
+  await act(async () => {}) // el texto sale un pintado antes que los valores del formulario
 }
 const fila = () => screen.queryByText('Reservas de mesa en línea')
 const liga = () => screen.queryByRole('link', { name: 'Mesas y plano' })
