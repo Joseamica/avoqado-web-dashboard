@@ -2440,8 +2440,8 @@ export default function SalesSummary() {
                 />
               )}
 
-              {/* Se vendió en el periodo pero se había pagado antes: si hubo, se ve siempre, para que la cuenta cuadre. */}
-              {hayYaRecibido && (
+              {/* Lleva de «Ventas netas» a «Neto cobrado»: sin ese renglón sobra, porque «Ganancia neta» no lo resta. */}
+              {hayYaRecibido && selectedMetrics.includes('totalCollected') && (
                 <SummaryRow
                   label={t('salesSummary.rows.alreadyReceived')}
                   value={comoResta(data.summary.yaRecibido)}
@@ -2660,6 +2660,7 @@ export default function SalesSummary() {
           reportType={effectiveReportType}
           venueTimezone={venueTimezone}
           horaDeCorte={HORA_DE_CORTE}
+          hayYaRecibido={hayYaRecibido}
         />
       )}
 
@@ -2670,6 +2671,7 @@ export default function SalesSummary() {
         // La vista que de verdad pidió la pantalla (Codex r3 #2): con el plan Gratis la petición no lleva el filtro guardado.
         conFiltro={apiResponse?.filtered === true}
         desfasado={apiResponse?.channelBreakdownOutOfSync === true}
+        hayYaRecibido={hayYaRecibido}
         formatCurrency={pesos}
       />
 

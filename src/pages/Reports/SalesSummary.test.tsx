@@ -60,7 +60,10 @@ vi.mock('@/services/paymentProvider.service', () => ({
   getVenueSettlementInfo: () => Promise.resolve(h.settlement),
 }))
 vi.mock('@/pages/Reports/components/SalesSummaryExportDialog', () => ({ SalesSummaryExportDialog: () => null }))
-vi.mock('./components/PeriodBreakdownTable', () => ({ PeriodBreakdownTable: () => null }))
+// La tabla tiene su propia prueba: aquí sólo se mira si se le avisa que hay algo ya recibido.
+vi.mock('./components/PeriodBreakdownTable', () => ({
+  PeriodBreakdownTable: ({ hayYaRecibido }: { hayYaRecibido?: boolean }) => <div data-testid="por-periodo">{String(hayYaRecibido)}</div>,
+}))
 vi.mock('./statement/StatementSection', () => ({
   StatementSection: (props: Record<string, unknown>) => {
     h.statementProps = props
@@ -810,6 +813,33 @@ describe('SalesSummary · lo que se recibe antes de la venta (hz:57ef22f9)', () 
     expect(container.textContent).not.toContain('WithReceived')
   })
 
+  it('🔴 sin «Neto cobrado» en Métricas, el renglón no sale: «Ganancia neta» no lo resta; sus textos se quedan', async () => {
+    vi.mocked(localStorage.getItem).mockReturnValue(JSON.stringify({ selectedMetrics: ['grossSales', 'netSales', 'netProfit'] }))
+    h.response = respuesta({ summary: { ...SUMMARY, workOrderPaymentsApplied: 300 } })
+    pintar()
+    expect(await screen.findByText('salesSummary.netProfitCaptionWithReceived')).toBeInTheDocument()
+    expect(screen.queryByText('salesSummary.rows.totalCollected')).not.toBeInTheDocument()
+    expect(screen.queryByText(YA)).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['🔴 con algo ya recibido, las dos lo saben', 300, true],
+    ['control · sin nada, ninguna', 0, false],
+  ])('«Por periodo» y «Ventas por canal» también restan lo ya recibido: %s', async (_, aplicado, avisan) => {
+    vi.mocked(localStorage.getItem).mockReturnValue(JSON.stringify({ reportType: 'days' }))
+    const metrics = { ...SUMMARY, workOrderPaymentsApplied: aplicado }
+    const canal = { ...SUMMARY, tenderCommissions: 0, orderCount: 1, refundCount: 0 }
+    h.response = respuesta({
+      summary: metrics,
+      byPeriod: [{ period: '2026-10-01', periodLabel: '1 oct', metrics }],
+      byChannel: [{ key: 'COUNTER', ...canal }],
+      byOrderType: [{ key: 'DINE_IN', ...canal }],
+    })
+    pintar()
+    expect(await screen.findByTestId('por-periodo')).toHaveTextContent(String(avisan))
+    expect(!!screen.queryByText('salesSummary.alreadyReceivedNote')).toBe(avisan)
+  })
+
   it('en la vista de movimientos (filtro de pago o comercio) «Ya lo habías recibido» no sale: ahí la cuenta parte de los cobros', async () => {
     h.response = respuesta({ summary: { ...SUMMARY, workOrderPaymentsApplied: 300 }, filtered: true })
     pintar()
@@ -867,6 +897,17 @@ describe('SalesSummary · carril F, pantalla (hz:fefa11b6:D7, D14, D15, D16)', (
     })
     pintar()
     expect(await screen.findByText('salesSummary.empty')).toBeInTheDocument()
+  })
+
+  it('una cortesía de toda la cuenta ($200 − $200, sin cobros) sí es una venta: no dice «No hubo ventas» (hz:57ef22f9)', async () => {
+    h.response = respuesta({
+      summary: { ...CEROS, grossSales: 200, items: 200, discounts: 200, netSales: 0, taxes: 0, tips: 0, totalCollected: 0, netProfit: 0, transactionCount: 0 },
+      byPaymentMethodDetailed: [],
+    })
+    pintar()
+    await tarjetaDelTotal()
+    expect(montoDe('salesSummary.rows.netSales')).toBe('$0.00')
+    expect(screen.queryByText('salesSummary.empty')).not.toBeInTheDocument()
   })
 
   it('control · con ventas no sale el aviso de periodo vacío', async () => {

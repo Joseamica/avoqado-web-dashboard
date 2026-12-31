@@ -121,6 +121,17 @@ describe('SalesByChannelSection (carril G · D4)', () => {
     expect(screen.getByTestId('ventas-por-canal-desfasado')).toHaveTextContent('salesSummary.channels.outOfSync')
   })
 
+  it('🔴 con algo ya recibido, una nota debajo de la tabla; sin eso, o sin tabla, ninguna (hz:57ef22f9)', () => {
+    const { unmount } = pintar({ hayYaRecibido: true })
+    const nota = screen.getByText('salesSummary.alreadyReceivedNote')
+    const lista = screen.getByTestId('ventas-por-canal-lista')
+    expect(lista.compareDocumentPosition(nota) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    unmount()
+    pintar({ hayYaRecibido: true, byChannel: [] })
+    pintar()
+    expect(screen.queryByText('salesSummary.alreadyReceivedNote')).not.toBeInTheDocument()
+  })
+
   it('la columna de comisiones de terceros sale sólo si algún renglón la tiene', () => {
     pintar()
     expect(

@@ -35,6 +35,8 @@ interface PeriodBreakdownTableProps {
   comparado?: { ventana: string; metrics: SalesSummaryMetrics; changes: Partial<Record<string, CambioDeCifra | null>> }
   /** hz:117e7d39:D6: la hora en que empieza el día (la del reporte). Con ella el subtítulo dice el día de negocio; 0 por omisión. */
   horaDeCorte?: number
+  /** Parte de las ventas ya se había recibido antes (hz:57ef22f9): «Neto cobrado» no la trae, y la tabla lo dice. */
+  hayYaRecibido?: boolean
 }
 
 const SENTIDO: Record<MetricRowConfig['type'], Sentido> = { positive: 'subeBien', bold: 'subeBien', negative: 'subeMal', neutral: 'neutro' }
@@ -157,6 +159,7 @@ export function PeriodBreakdownTable({
   total,
   comparado,
   horaDeCorte = 0,
+  hayYaRecibido = false,
 }: PeriodBreakdownTableProps) {
   const { t } = useTranslation('reports')
 
@@ -326,7 +329,9 @@ export function PeriodBreakdownTable({
                     </div>
                     {/* Debajo de «Neto cobrado − empleados» la cuenta no da sin decir que también salen las propinas (Codex r2 #4). */}
                     {row.key === 'netProfit' && (
-                      <p className="mt-0.5 text-xs font-normal text-muted-foreground">{t('salesSummary.netProfitCaption')}</p>
+                      <p className="mt-0.5 text-xs font-normal text-muted-foreground">
+                        {t(hayYaRecibido ? 'salesSummary.netProfitCaptionWithReceived' : 'salesSummary.netProfitCaption')}
+                      </p>
                     )}
                   </td>
 
@@ -393,6 +398,9 @@ export function PeriodBreakdownTable({
           </tbody>
         </table>
       </div>
+      {hayYaRecibido && aLaVista('totalCollected') && (
+        <p className="border-t border-border/30 px-4 py-3 text-xs italic text-muted-foreground">{t('salesSummary.alreadyReceivedNote')}</p>
+      )}
       {hayOcultasPorFiltro && (
         <p className="border-t border-border/30 px-4 py-3 text-xs italic text-muted-foreground">
           {t('salesSummary.controls.filterBy.hiddenMetricsMessage')}

@@ -156,6 +156,26 @@ describe('PeriodBreakdownTable · carril F (hz:fefa11b6:D14)', () => {
     expect(screen.getByText('salesSummary.netProfitCaption')).toBeInTheDocument()
   })
 
+  it('🔴 con algo ya recibido, la tabla lo avisa abajo y «Ganancia neta» dice que sale de las ventas netas (hz:57ef22f9)', () => {
+    render(<PeriodBreakdownTable periods={[periodo({})]} selectedMetrics={ELEGIDAS} reportType="days" hayYaRecibido />)
+    expect(screen.getByText('salesSummary.alreadyReceivedNote')).toBeInTheDocument()
+    expect(screen.getByText('salesSummary.netProfitCaptionWithReceived')).toBeInTheDocument()
+    expect(screen.queryByText('salesSummary.netProfitCaption')).not.toBeInTheDocument()
+  })
+
+  it('la nota habla de «Neto cobrado»: sin ese renglón en la tabla no sale', () => {
+    render(
+      <PeriodBreakdownTable periods={[periodo({})]} selectedMetrics={ELEGIDAS.filter(m => m !== 'totalCollected')} reportType="days" hayYaRecibido />,
+    )
+    expect(screen.queryByText('salesSummary.alreadyReceivedNote')).not.toBeInTheDocument()
+    expect(screen.getByText('salesSummary.netProfitCaptionWithReceived')).toBeInTheDocument()
+  })
+
+  it('control · sin nada ya recibido, ni nota ni texto nuevo', () => {
+    const { container } = render(<PeriodBreakdownTable periods={[periodo({})]} selectedMetrics={ELEGIDAS} reportType="days" />)
+    expect(container.textContent).not.toMatch(/alreadyReceived|WithReceived/)
+  })
+
   it('🔴 Codex r2 #7 · con un filtro de pago y sólo métricas de orden elegidas, la tabla dice por qué no hay renglones', () => {
     const nulas = { grossSales: null, items: null, serviceCosts: null, discounts: null, netSales: null, deferredSales: null, taxes: null }
     render(<PeriodBreakdownTable periods={[periodo(nulas)]} selectedMetrics={['grossSales']} reportType="days" />)
