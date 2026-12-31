@@ -82,7 +82,7 @@ import {
   type PaymentListFilters,
 } from '@/services/payment.service'
 import { conteoParaExportar } from '@/lib/conteoParaExportar'
-import { paymentCardsForTab, paymentTabCounts, type PaymentsSummaryData, type PaymentStatusTab } from './paymentSummary'
+import { fallo, paymentCardsForTab, paymentTabCounts, type PaymentsSummaryData, type PaymentStatusTab } from './paymentSummary'
 import { etiquetaDeMetodo } from './etiquetaDeMetodo'
 
 // processorData.isInternational may arrive as boolean or as the string "true"/"false"
@@ -983,6 +983,13 @@ export default function Payments() {
         cell: ({ cell, row }) => {
           const value = cell.getValue()
           const isRefund = row.original.type === PaymentRecordType.REFUND
+          if (fallo(row.original))
+            return (
+              <div className="flex flex-col text-muted-foreground">
+                <span className="text-sm font-medium line-through">{Currency(Math.abs(Number(value) || 0))}</span>
+                <span className="text-xs">{t(isRefund ? 'types.refundFailed' : 'statuses.failed')}</span>
+              </div>
+            )
           return (
             <div className="flex flex-col">
               <span className={cn('text-sm font-medium', isRefund && 'text-red-600 dark:text-red-400')}>
@@ -1066,7 +1073,8 @@ export default function Payments() {
       { id: 'amount', label: t('columns.subtotal'), defaultSelected: true },
       { id: 'tipAmount', label: t('columns.tip'), defaultSelected: true },
       { id: 'totalAmount', label: t('columns.total'), defaultSelected: true },
-      { id: 'status', label: t('columns.status', { defaultValue: 'Estatus' }), defaultSelected: false },
+      // De fábrica: sin él, un cobro que falló se lee como bueno (hz:2949dded:D4).
+      { id: 'status', label: t('columns.status', { defaultValue: 'Estatus' }), defaultSelected: true },
       { id: 'paymentId', label: 'ID', defaultSelected: false },
     ],
     [t, term],
@@ -1532,7 +1540,7 @@ export default function Payments() {
             />
           }
           getRowClassName={row =>
-            row.type === PaymentRecordType.REFUND
+            row.type === PaymentRecordType.REFUND && !fallo(row)
               ? '!bg-red-50/50 dark:!bg-red-950/20 hover:!bg-red-100/50 dark:hover:!bg-red-950/30'
               : undefined
           }
@@ -1546,10 +1554,10 @@ export default function Payments() {
         selectedRows={selectedPayments}
         fields={[
           // Refunds carry a negative `amount`; keep the sign so selecting a refund row
-          // subtracts from the total rather than inflating it.
-          { label: t('columns.subtotal'), getValue: row => Number(row.amount) || 0 },
-          { label: t('columns.tip'), getValue: row => Number(row.tipAmount) || 0 },
-          { label: t('columns.total'), getValue: row => (Number(row.amount) || 0) + (Number(row.tipAmount) || 0) },
+          // subtracts from the total rather than inflating it. Lo que falló no suma ni resta.
+          { label: t('columns.subtotal'), getValue: row => (fallo(row) ? 0 : Number(row.amount) || 0) },
+          { label: t('columns.tip'), getValue: row => (fallo(row) ? 0 : Number(row.tipAmount) || 0) },
+          { label: t('columns.total'), getValue: row => (fallo(row) ? 0 : (Number(row.amount) || 0) + (Number(row.tipAmount) || 0)) },
           { label: t('detail.summary.toBank'), getValue: aBancos },
         ]}
         onClear={() => {

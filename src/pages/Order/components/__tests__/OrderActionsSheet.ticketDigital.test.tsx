@@ -59,6 +59,21 @@ describe('OrderActionsSheet · Enviar ticket', () => {
       }),
     )
   })
+
+  it('🔴 un cobro que falló no tiene ticket: con otro bueno manda el bueno, y solo apaga el botón (hz:2949dded:D4)', async () => {
+    m.permisos = ['orders:read', 'payments:read']
+    const fallido = { id: 'p0', method: 'CASH', amount: 500, tipAmount: 0, status: 'FAILED' }
+    const { unmount } = abrir({ ...orden, payments: [fallido, ...orden.payments!] } as unknown as Order)
+    fireEvent.click(enviar()!)
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'cliente@example.test' } })
+    fireEvent.click(enviar()!)
+    await waitFor(() => expect(m.post).toHaveBeenCalledWith('/api/v1/dashboard/venues/v1/payments/p1/send-receipt', expect.anything()))
+    unmount()
+
+    abrir({ ...orden, payments: [fallido] } as unknown as Order)
+    expect(enviar()).toBeDisabled()
+    expect(verTransaccion()).toBeEnabled()
+  })
 })
 
 describe('OrderActionsSheet · correo que esta persona no puede ver (hz:e255fb63:D1)', () => {

@@ -202,6 +202,7 @@
     "fast": "Rápido",
     "test": "Prueba",
     "refund": "Reembolso",
+    "refundFailed": "Reembolso fallido",
     "adjustment": "Ajuste"
   },
   "methods": {
@@ -224,7 +225,8 @@
     "partial": "Parcial",
     "paid": "Pagado",
     "completed": "Completado",
-    "refunded": "Reembolsado"
+    "refunded": "Reembolsado",
+    "failed": "Fallido"
   },
   "statusTabs": {
     "all": "Todas",
@@ -684,6 +686,12 @@
     "partOfSale": "Parte de una venta de {{total}}",
     "refundOfSale": "Reembolso de una venta de {{total}}",
     "theSale": "Venta de {{total}}",
+    "failed": {
+      "payment": "Cobro fallido de {{amount}}",
+      "refund": "Reembolso fallido de {{amount}}",
+      "notCounted": "No se completó: no suma ni resta en tus ventas.",
+      "refundAmount": "Importe que no se reembolsó"
+    },
     "items": {
       "courtesy": "Cortesía",
       "each": "c/u"
