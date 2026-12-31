@@ -47,13 +47,13 @@ export default function OrgPayoutConfigSection() {
 	)
 	const [hasChanges, setHasChanges] = useState(false)
 
-	// Sync state when data loads
-	const initializedRef = useState(false)
-	if (!initializedRef[0] && orgPayoutConfig) {
+	// Sigue a lo guardado mientras no haya cambios sin guardar: primero llega la copia que ya se tenía, que otra sucursal pudo haber cambiado.
+	const [mostrada, setMostrada] = useState<typeof orgPayoutConfig>()
+	if (orgPayoutConfig && orgPayoutConfig !== mostrada && !hasChanges) {
 		setAggregationPeriod(orgPayoutConfig.aggregationPeriod)
 		setRequireApproval(orgPayoutConfig.requireApproval)
 		setPaymentMethods(orgPayoutConfig.paymentMethods)
-		initializedRef[1](true)
+		setMostrada(orgPayoutConfig)
 	}
 
 	if (!can('commissions:org-manage')) return null

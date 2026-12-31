@@ -20,6 +20,7 @@ vi.mock('@/services/commission.service', () => ({
 }))
 
 import { AuthContext } from '@/context/AuthContext'
+import { commissionKeys } from '@/hooks/useCommissions'
 import OrganizationSettings from '@/pages/Organization/OrganizationSettings'
 
 const AJENA = { id: 'sede-ajena', organizationId: 'org-2', slug: 'ajena', timezone: 'America/Cancun' }
@@ -27,11 +28,15 @@ const NORTE = { id: 'sede-norte', organizationId: 'org-1', slug: 'norte', timezo
 const SUR = { id: 'sede-sur', organizationId: 'org-1', slug: 'sur', timezone: 'America/Mexico_City' }
 const REGLA = { id: 'r1', name: 'Estilistas', active: true, calcType: 'TIERED', defaultRate: 0.01, effectiveFrom: '2026-12-01T06:00:00.000Z' }
 
-const abrirComisiones = async (activeVenue: unknown, venues: unknown[] = [AJENA, NORTE, SUR]) => {
+const abrirComisiones = async (
+  activeVenue: unknown,
+  venues: unknown[] = [AJENA, NORTE, SUR],
+  cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+) => {
   const user = { role: 'OWNER', venues, organizationMemberships: [{ organizationId: 'org-1', role: 'OWNER' }] }
   const auth = { user, activeVenue, allVenues: venues, getVenueBySlug: () => null, checkVenueAccess: () => true, isAuthenticated: true }
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={cliente}>
       <AuthContext.Provider value={auth as never}>
         <MemoryRouter initialEntries={['/organizations/org-1/settings']}>
           <Link to="/organizations/org-1/settings">Ir a org-1</Link>
@@ -99,6 +104,22 @@ describe('pestaña Comisiones de la organización', () => {
       'sede-ajena',
       { aggregationPeriod: 'WEEKLY', requireApproval: false, paymentMethods: ['BANK_TRANSFER'] },
     ])
+  })
+
+  it('🔴 lo que se cambió desde otra sucursal llega al formulario: guardar un método no regresa el periodo de antes (Codex r2-5)', async () => {
+    const antes = { aggregationPeriod: 'WEEKLY', requireApproval: false, paymentMethods: ['CASH', 'BANK_TRANSFER'] }
+    const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    cliente.setQueryData(commissionKeys.orgPayoutConfig('sede-norte'), antes)
+    void cliente.invalidateQueries({ queryKey: commissionKeys.all })
+    m.pagos.mockResolvedValue({ ...antes, aggregationPeriod: 'MONTHLY', requireApproval: true })
+    m.guardarPagos.mockResolvedValue({})
+    await abrirComisiones(null, undefined, cliente)
+    await waitFor(() => expect(m.pagos).toHaveBeenCalled())
+    expect(await screen.findByText('orgPayout.periods.MONTHLY')).toBeInTheDocument()
+    fireEvent.click(screen.getByText('orgPayout.methods.CASH'))
+    fireEvent.click(screen.getByRole('button', { name: 'orgPayout.save' }))
+    await waitFor(() => expect(m.guardarPagos).toHaveBeenCalled())
+    expect(m.guardarPagos.mock.calls[0][1]).toEqual({ aggregationPeriod: 'MONTHLY', requireApproval: true, paymentMethods: ['BANK_TRANSFER'] })
   })
 
   it('sin permiso, lo explica', async () => {
