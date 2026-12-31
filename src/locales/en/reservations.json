@@ -464,11 +464,11 @@
     "changeAttendedFor": "Change who served {{name}}",
     "titleAttended": "Who served {{name}}?",
     "descriptionAttended": "Pick who actually took the appointment. The time and price don’t change.",
-    "orderMoves": "Their order {{folio}} moves to this person too: once charged, the sale and its commission are theirs.",
+    "orderMoves": "Order {{folio}} moves to the person you pick too: once charged, the sale and its commission are theirs.",
     "paidStays": "The commission on the {{amount}} already paid stays with {{staff}}.",
     "locked": {
-      "ORDER_CLOSED": "Their order {{folio}} is already closed: this can’t be changed anymore.",
-      "ORDER_SHARED": "Their order was split or merged with {{folio}}: this can’t be changed anymore."
+      "ORDER_CLOSED": "Order {{folio}} is already closed: who served can’t be changed anymore.",
+      "ORDER_SHARED": "The order was split or merged with {{folio}}: who served can’t be changed anymore."
     },
     "successAttended": "Done: {{staff}} served {{name}}"
   },

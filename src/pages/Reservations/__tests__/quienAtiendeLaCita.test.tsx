@@ -294,7 +294,7 @@ describe('la ficha de la cita', () => {
       await llegada()
       expect(screen.getByRole('dialog', { name: '¿Quién atendió a Laura?' })).toBeVisible()
       expect(
-        screen.getByText('Su cuenta RES-77 también pasa a su nombre: al cobrarla, la venta y su comisión son de esa persona.'),
+        screen.getByText('La cuenta RES-77 también pasa a nombre de quien elijas: al cobrarla, la venta y la comisión son de esa persona.'),
       ).toBeVisible()
       expect(screen.queryByText(/que ya pagó/)).toBeNull()
       elegir('bea')
@@ -322,12 +322,12 @@ describe('la ficha de la cita', () => {
 
     it('sin cuenta (la cubre su paquete) no habla de ninguna', async () => {
       await llegada({ unpaidOrder: null })
-      expect(screen.queryByText(/Su cuenta/)).toBeNull()
+      expect(screen.queryByText(/La cuenta/)).toBeNull()
     })
 
     it('🔴 la cobraron mientras la ventana se abría: lo dice y no deja guardar', async () => {
       await llegada({ unpaidOrder: null, staffLocked: { code: 'ORDER_CLOSED', orderNumber: 'RES-77' } })
-      expect(screen.getByText('Su cuenta RES-77 ya se cerró: ya no se cambia.')).toBeVisible()
+      expect(screen.getByText('La cuenta RES-77 ya se cerró: quién atendió ya no se cambia.')).toBeVisible()
       elegir('bea')
       expect(screen.getByRole('button', { name: 'Guardar' })).toBeDisabled()
     })

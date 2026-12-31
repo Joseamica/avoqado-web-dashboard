@@ -465,11 +465,11 @@
     "changeAttendedFor": "Cambiar quién atendió a {{name}}",
     "titleAttended": "¿Quién atendió a {{name}}?",
     "descriptionAttended": "Elige a quien de verdad atendió la cita. La hora y el precio no cambian.",
-    "orderMoves": "Su cuenta {{folio}} también pasa a su nombre: al cobrarla, la venta y su comisión son de esa persona.",
+    "orderMoves": "La cuenta {{folio}} también pasa a nombre de quien elijas: al cobrarla, la venta y la comisión son de esa persona.",
     "paidStays": "La comisión de los {{amount}} que ya pagó se queda con {{staff}}.",
     "locked": {
-      "ORDER_CLOSED": "Su cuenta {{folio}} ya se cerró: ya no se cambia.",
-      "ORDER_SHARED": "Su cuenta se separó o se juntó con la {{folio}}: ya no se cambia."
+      "ORDER_CLOSED": "La cuenta {{folio}} ya se cerró: quién atendió ya no se cambia.",
+      "ORDER_SHARED": "La cuenta se separó o se juntó con la {{folio}}: quién atendió ya no se cambia."
     },
     "successAttended": "Listo: {{staff}} atendió a {{name}}"
   },
