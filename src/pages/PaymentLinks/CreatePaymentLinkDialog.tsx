@@ -19,6 +19,7 @@ import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useAuth } from '@/context/AuthContext'
 import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { useRoleConfig } from '@/hooks/use-role-config'
 import { useToast } from '@/hooks/use-toast'
 import type {
   CreatePaymentLinkRequest,
@@ -68,6 +69,7 @@ function PaymentLinkForm({ open, onClose, editingLinkId }: CreatePaymentLinkDial
   const { venueId, venue, fullBasePath } = useCurrentVenue()
   const navigate = useNavigate()
   const { toast } = useToast()
+  const { getDisplayName: nombreDelPuesto } = useRoleConfig()
   const queryClient = useQueryClient()
   const { t } = useTranslation('paymentLinks')
   const { t: tCommon } = useTranslation()
@@ -1142,8 +1144,9 @@ function PaymentLinkForm({ open, onClose, editingLinkId }: CreatePaymentLinkDial
                     <div className="space-y-0.5">
                       <span className="text-sm font-medium">Atribuir comisión a</span>
                       <p className="text-xs text-muted-foreground">
-                        Elige uno o varios miembros del equipo. Si seleccionas más de uno, la comisión se divide en partes iguales (ej. 2
-                        personas = 50/50, 3 = 33/33/33). Si dejas vacío, no se genera comisión.
+                        Elige uno o varios miembros del equipo. Si seleccionas más de uno, la venta se divide en partes iguales (ej. 2
+                        personas = 50/50, 3 = 33/33/33) y cada quien cobra comisión de su parte con su propia tasa. Si dejas vacío, no se
+                        genera comisión.
                       </p>
                     </div>
                     <Popover open={staffPopoverOpen} onOpenChange={setStaffPopoverOpen}>
@@ -1165,8 +1168,7 @@ function PaymentLinkForm({ open, onClose, editingLinkId }: CreatePaymentLinkDial
                               ))
                             ) : (
                               <span>
-                                {attributedStaffNames.length} personas · split {(100 / attributedStaffNames.length).toFixed(0)}/
-                                {(100 / attributedStaffNames.length).toFixed(0)}…
+                                {attributedStaffNames.length} personas · {(100 / attributedStaffNames.length).toFixed(1)}% c/u
                               </span>
                             )}
                           </span>
@@ -1184,7 +1186,7 @@ function PaymentLinkForm({ open, onClose, editingLinkId }: CreatePaymentLinkDial
                                 return (
                                   <CommandItem
                                     key={m.staffId}
-                                    value={`${m.firstName} ${m.lastName} ${m.role}`}
+                                    value={`${m.firstName} ${m.lastName} ${nombreDelPuesto(m.role)}`}
                                     onSelect={() => {
                                       setAttributedStaffIds(prev => (checked ? prev.filter(id => id !== m.staffId) : [...prev, m.staffId]))
                                     }}
@@ -1194,7 +1196,7 @@ function PaymentLinkForm({ open, onClose, editingLinkId }: CreatePaymentLinkDial
                                     <span className="font-medium">
                                       {m.firstName} {m.lastName}
                                     </span>
-                                    <span className="text-xs text-muted-foreground ml-auto">{m.role}</span>
+                                    <span className="text-xs text-muted-foreground ml-auto">{nombreDelPuesto(m.role)}</span>
                                   </CommandItem>
                                 )
                               })}
