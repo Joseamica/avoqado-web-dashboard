@@ -76,7 +76,7 @@
       "title": "Nombre y Vigencia",
       "pending": "Asigna un nombre",
       "label": "Nombre de la configuración",
-      "placeholder": "Ej: Comisión Meseros",
+      "placeholder": "Ej: Comisión de ventas",
       "validitySection": "Vigencia",
       "from": "Desde",
       "to": "Hasta",
@@ -597,14 +597,14 @@
     "step1": {
       "title": "¿Quién recibe esta comisión?",
       "subtitle": "Selecciona quién gana la comisión cuando se cierra una venta",
-      "optionServer": "Quien atendió la mesa",
-      "optionServerDesc": "El mesero o empleado que tomó la orden y atendió al cliente durante su visita.",
+      "optionServer": "Quien atendió",
+      "optionServerDesc": "El empleado que atendió al cliente durante su visita.",
       "optionServerRecommended": "Más común",
       "optionProcessor": "Quien cobró",
       "optionProcessorDesc": "El empleado que procesó el pago en la terminal. Útil si tienes un cajero dedicado.",
       "helpTitle": "¿Cuál es la diferencia?",
       "helpSame": "Si el mismo empleado atiende Y cobra → Da igual cuál elijas, ambos funcionan igual.",
-      "helpDifferent": "Si tienes cajero dedicado → \"Quien cobró\" le da la comisión al cajero, no al mesero."
+      "helpDifferent": "Si tienes cajero dedicado → \"Quien cobró\" le da la comisión al cajero, no a quien atendió."
     },
     "step2": {
       "title": "¿Cuánto es la comisión?",
@@ -655,7 +655,7 @@
     },
     "step3": {
       "title": "¡Casi listo! Nombra esta configuración",
-      "namePlaceholder": "Comisión Meseros",
+      "namePlaceholder": "Comisión de ventas",
       "nameHint": "Un nombre que te ayude a identificarla después",
       "summaryTitle": "Resumen de tu configuración",
       "recipient": "Receptor",
@@ -682,7 +682,7 @@
       "subtotal": "Subtotal venta:",
       "commissionAmount": "Comisión ({{rate}}%):",
       "commissionFixed": "Comisión fija:",
-      "resultText": "El mesero que atendió ganaría {{amount}} de comisión",
+      "resultText": "El empleado ganaría {{amount}} de comisión por esta venta",
       "aggregationPeriod": "Período de resumen",
       "aggregationPeriodHint": "Cada cuándo agrupar comisiones para nómina",
       "periodOptions": {
