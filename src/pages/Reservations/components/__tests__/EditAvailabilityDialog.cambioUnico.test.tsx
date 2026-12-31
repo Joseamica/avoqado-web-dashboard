@@ -86,9 +86,12 @@ describe('EditAvailabilityDialog — «Cambio único» no reescribe el horario d
     expect(guardar()).toBeDisabled()
     elegir('availability.day', '2099-01-01')
     await waitFor(() => expect(guardar()).toBeEnabled())
-    fireEvent.click(guardar())
+    const boton = guardar()
+    fireEvent.click(boton)
+    fireEvent.click(boton) // Doble clic: sale uno.
     await waitFor(() => expect(svc.setSpecialDates).toHaveBeenCalledWith('v1', { from: '2099-01-01', enabled: false, ranges: [] }))
     expect(await screen.findByRole('button', { name: 'availability.remove' })).toBeInTheDocument()
+    expect(svc.setSpecialDates).toHaveBeenCalledTimes(1)
     expect(svc.updateSettings).not.toHaveBeenCalled()
   })
 

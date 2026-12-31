@@ -85,7 +85,11 @@ export function UnSoloDia({ activa }: { activa: boolean }) {
     queryClient.invalidateQueries({ queryKey: ['reservation-settings', venueId] })
     setHecho({ ...de, outside })
   }
+  const mutationKey = ['reservation-special-dates', venueId]
+  // El botón se apaga un instante después del clic: el segundo de un doble clic no sale.
+  const unaVez = (mandar: () => void) => () => void (queryClient.isMutating({ mutationKey }) || mandar())
   const guardar = useMutation({
+    mutationKey,
     mutationFn: () => reservationService.setSpecialDates(venueId, pedido),
     onSuccess: resultado => {
       quedo({ from: dias.from, to: dias.to || undefined }, resultado)
@@ -94,6 +98,7 @@ export function UnSoloDia({ activa }: { activa: boolean }) {
     ...alGuardar,
   })
   const quitar = useMutation({
+    mutationKey,
     mutationFn: (de: Dias) => reservationService.removeSpecialDates(venueId, de),
     onSuccess: (resultado, de) => {
       quedo(de, resultado)
@@ -164,7 +169,7 @@ export function UnSoloDia({ activa }: { activa: boolean }) {
         {listo && noSeCuenta(vista)}
         {hecho && fuera(hecho.outside, hecho)}
         <Button
-          onClick={() => guardar.mutate()}
+          onClick={unaVez(() => guardar.mutate())}
           disabled={!listo || guardar.isPending || !!mensaje(vista.error)}
           className="w-full sm:w-auto"
         >
@@ -199,7 +204,7 @@ export function UnSoloDia({ activa }: { activa: boolean }) {
                   {fuera(alQuitar.data?.outside, dia)}
                   {noSeCuenta(alQuitar)}
                   <div className="flex gap-2">
-                    <Button size="sm" onClick={() => quitar.mutate(porQuitar)} disabled={quitar.isPending}>
+                    <Button size="sm" onClick={unaVez(() => quitar.mutate(porQuitar))} disabled={quitar.isPending}>
                       {quitar.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                       {t('availability.remove')}
                     </Button>
