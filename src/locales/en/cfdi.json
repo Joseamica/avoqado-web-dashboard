@@ -32,8 +32,9 @@
     },
     "ticket": "Receipt #{{ticket}}",
     "nadaEnEstosFiltros": "No invoices match “{{busqueda}}” in these dates and filters.",
-    "nadaEnTodo": "No invoice matches “{{busqueda}}”. If it is a sale’s receipt, it does not have a customer invoice yet.",
-    "buscarEnTodo": "Search all dates"
+    "nadaEnTodo": "No invoices match “{{busqueda}}”. If it is a sale’s receipt, also search by the customer’s name or RFC before treating it as not invoiced.",
+    "buscarEnTodo": "Search all dates",
+    "fechasDeLaFactura": "Dates are the invoice’s. To see which sales of a month are already invoiced, choose up to today and use “Sale date” in the Excel file."
   },
   "columns": {
     "folio": "Series-Folio",
@@ -807,6 +808,7 @@
       "tipo": "Type",
       "estatus": "Status",
       "factura": "Invoice",
+      "sustituidaPor": "Replaced by",
       "uuid": "Fiscal folio (UUID)",
       "fechaFactura": "Invoice date",
       "rfc": "RFC",

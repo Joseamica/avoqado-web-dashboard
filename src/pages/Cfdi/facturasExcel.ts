@@ -4,6 +4,8 @@ import { conDudaConocida, insigniaDeEstatus, ticketDeLaVenta } from './cfdiListF
 
 type T = (clave: string, opciones?: Record<string, unknown>) => string
 
+const serieFolio = (f: { serie: string | null; folio: string | null }) => [f.serie, f.folio].filter(Boolean).join('-')
+
 const tipoDe = (f: Cfdi) => {
   if (f.esExtraccion) return 'extraccion'
   if (f.type === 'EGRESO') return 'notaDeCredito'
@@ -23,7 +25,8 @@ export function renglonesDelExcel(facturas: Cfdi[], t: T, zona: string): Record<
     [col('fechaVenta')]: fecha(f.saleDate),
     [col('tipo')]: t(`excel.tipos.${tipoDe(f)}`),
     [col('estatus')]: t(`statusLabel.${insigniaDeEstatus(conDudaConocida(f)).clave}`, { defaultValue: f.status }),
-    [col('factura')]: [f.serie, f.folio].filter(Boolean).join('-'),
+    [col('factura')]: serieFolio(f),
+    [col('sustituidaPor')]: f.replacedBy?.[0] ? serieFolio(f.replacedBy[0]) || (f.replacedBy[0].uuid ?? '') : '',
     [col('uuid')]: f.uuid ?? '',
     [col('fechaFactura')]: fecha(f.stampedAt),
     [col('rfc')]: f.receptorRfc ?? '',

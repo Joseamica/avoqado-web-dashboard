@@ -32,8 +32,9 @@
     },
     "ticket": "Ticket #{{ticket}}",
     "nadaEnEstosFiltros": "No hay facturas con «{{busqueda}}» en estas fechas y filtros.",
-    "nadaEnTodo": "No hay ninguna factura con «{{busqueda}}». Si es el ticket de una venta, todavía no tiene factura del cliente.",
-    "buscarEnTodo": "Buscar en todas las fechas"
+    "nadaEnTodo": "No encontramos facturas con «{{busqueda}}». Si es el ticket de una venta, busca también por el nombre o el RFC del cliente antes de darla por no facturada.",
+    "buscarEnTodo": "Buscar en todas las fechas",
+    "fechasDeLaFactura": "Las fechas son las de la factura. Para saber qué ventas de un mes ya se facturaron, elige hasta hoy y guíate por «Fecha de la venta» en el Excel."
   },
   "columns": {
     "folio": "Serie-Folio",
@@ -807,6 +808,7 @@
       "tipo": "Tipo",
       "estatus": "Estatus",
       "factura": "Factura",
+      "sustituidaPor": "Sustituida por",
       "uuid": "Folio fiscal (UUID)",
       "fechaFactura": "Fecha de la factura",
       "rfc": "RFC",

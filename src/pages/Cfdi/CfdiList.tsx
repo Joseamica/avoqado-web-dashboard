@@ -535,17 +535,6 @@ export default function CfdiList() {
           />
         )}
 
-        {nadaEnEstosFiltros && (
-          <div role="status" className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-border p-3 text-sm">
-            <span>{t(yaBuscaEnTodo ? 'list.nadaEnTodo' : 'list.nadaEnEstosFiltros', { busqueda: filters.search })}</span>
-            {!yaBuscaEnTodo && (
-              <Button variant="link" size="sm" className="h-auto p-0" onClick={buscarEnTodo}>
-                {t('list.buscarEnTodo')}
-              </Button>
-            )}
-          </div>
-        )}
-
         <DataTable
           query={listQuery}
           data={cfdis}
@@ -661,6 +650,17 @@ export default function CfdiList() {
                   />
                 </FilterPill>
               </FilterPillBar>
+              <p className="basis-full text-xs text-muted-foreground">{t('list.fechasDeLaFactura')}</p>
+              {nadaEnEstosFiltros && (
+                <div role="status" className="flex basis-full flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                  <span>{t(yaBuscaEnTodo ? 'list.nadaEnTodo' : 'list.nadaEnEstosFiltros', { busqueda: filters.search })}</span>
+                  {!yaBuscaEnTodo && (
+                    <Button variant="link" size="sm" className="h-auto p-0 underline" onClick={buscarEnTodo}>
+                      {t('list.buscarEnTodo')}
+                    </Button>
+                  )}
+                </div>
+              )}
             </div>
           }
         />

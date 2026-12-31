@@ -857,7 +857,7 @@ describe('CfdiList · el ticket de cada factura', () => {
     m.conFacturacion = true
     m.permisos = ['cfdi:view', 'orders:read']
     m.filas = [deVenta()]
-    m.todas.mockReset().mockResolvedValue([deVenta()])
+    m.todas.mockReset().mockResolvedValue([deVenta({ replacedBy: [{ id: 's', uuid: null, serie: 'F', folio: '13', status: 'STAMPED' }] })])
     m.excel.mockReset()
     m.avisar.mockReset()
   })
@@ -878,14 +878,14 @@ describe('CfdiList · el ticket de cada factura', () => {
     expect(screen.queryByText(/Ticket #/)).not.toBeInTheDocument()
   })
 
-  it('🔴 un ticket que no sale en este mes no dice «sin factura»: ofrece buscar en todas las fechas, y sólo entonces lo afirma', async () => {
+  it('🔴 un ticket que no sale en este mes nunca se afirma sin factura: ofrece buscar en todas las fechas y luego por cliente', async () => {
     m.filas = []
     pintar()
     await buscar('001234')
-    expect(screen.queryByText(/todavía no tiene factura/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/No encontramos facturas/)).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: es.list.buscarEnTodo }))
     expect(m.ultimosFiltros).toMatchObject({ search: '001234', from: '2000-01-01' })
-    expect(screen.getByText(/todavía no tiene factura del cliente/)).toBeInTheDocument()
+    expect(screen.getByText(/busca también por el nombre o el RFC/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: es.list.buscarEnTodo })).not.toBeInTheDocument()
   })
 
@@ -904,6 +904,7 @@ describe('CfdiList · el ticket de cada factura', () => {
         Tipo: 'Factura',
         Estatus: 'Timbrada',
         Factura: 'F-12',
+        'Sustituida por': 'F-13',
         'Folio fiscal (UUID)': 'U',
         'Fecha de la factura': '2026-10-01 04:00',
         RFC: 'XAXX010101000',
