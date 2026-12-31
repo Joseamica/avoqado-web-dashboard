@@ -118,3 +118,16 @@ describe.each([
     expect(s.paymentSplit).not.toHaveProperty('giftCardNote')
   })
 })
+
+/** hz:57ef22f9: los mismos nombres que la descarga, que arma el SERVIDOR (`salesSummaryExportLabels.ts`). */
+describe('Resumen de ventas · lo que se recibe antes de la venta', () => {
+  it('se llama igual en la pantalla y en el archivo', () => {
+    expect(es.salesSummary.rows).toMatchObject({ workOrderPayments: 'Abonos de encargos', alreadyReceived: 'Ya lo habías recibido' })
+    expect(en.salesSummary.rows).toMatchObject({ workOrderPayments: 'Custom order payments', alreadyReceived: 'Already received' })
+  })
+
+  it('los dos traen su ayuda en los dos idiomas', () => {
+    for (const { tooltips } of [es.salesSummary, en.salesSummary])
+      expect(tooltips).toMatchObject({ workOrderPayments: expect.stringMatching(/.{40,}/), alreadyReceived: expect.stringMatching(/.{40,}/) })
+  })
+})

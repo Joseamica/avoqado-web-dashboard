@@ -706,6 +706,89 @@ describe('SalesSummary · canales y lo cobrado por adelantado (carril G: D4, D5)
   })
 })
 
+describe('SalesSummary · lo que se recibe antes de la venta (hz:57ef22f9)', () => {
+  const ABONOS = 'salesSummary.rows.workOrderPayments'
+  const YA = 'salesSummary.rows.alreadyReceived'
+
+  it('🔴 «Abonos de encargos» va en «Aparte», con su conteo y su ayuda', async () => {
+    h.puedeVerPedidos = false // sin «Cancelaciones», el título «Aparte» depende sólo de este renglón
+    h.response = respuesta({ summary: { ...SUMMARY, workOrderPayments: 320, workOrderPaymentsCount: 2, workOrderPaymentsRefunded: 0 } })
+    pintar()
+    const abonos = await screen.findByText(ABONOS)
+    expect(antes(screen.getByText('salesSummary.apart'), abonos)).toBe(true)
+    expect(montoDe(ABONOS)).toBe('$320.00')
+    expect(screen.getByText('2 salesSummary.depositsCountLabel(count=2)')).toBeInTheDocument()
+    expect(screen.getByText('salesSummary.tooltips.workOrderPayments')).toBeInTheDocument()
+    // Entró dinero, pero ninguna venta: no hay nada que restar.
+    expect(screen.queryByText(YA)).not.toBeInTheDocument()
+  })
+
+  it('🔴 un abono cobrado y reembolsado en el mismo periodo ($0 neto) no desaparece: dice cuántos y cuánto se reembolsó', async () => {
+    h.response = respuesta({ summary: { ...SUMMARY, workOrderPayments: 0, workOrderPaymentsCount: 1, workOrderPaymentsRefunded: 300 } })
+    pintar()
+    expect(await screen.findByText(ABONOS)).toBeInTheDocument()
+    expect(montoDe(ABONOS)).toBe('$0.00')
+    expect(screen.getByText('1 salesSummary.depositsCountLabelWithRefunds(count=1,refunded=$300.00)')).toBeInTheDocument()
+  })
+
+  it('🔴 «Ya lo habías recibido» suma abonos y lo pagado al reservar, y se resta entre las comisiones de terceros y «Neto cobrado»', async () => {
+    h.response = respuesta({
+      summary: { ...SUMMARY, tenderCommissions: 27, workOrderPaymentsApplied: 300, reservationPrepaymentsApplied: 150.5 },
+    })
+    pintar()
+    const ya = await screen.findByText(YA)
+    expect(montoDe(YA)).toBe('-$450.50')
+    expect(antes(screen.getByText('salesSummary.rows.tenderCommissions'), ya)).toBe(true)
+    expect(antes(ya, screen.getByText('salesSummary.rows.totalCollected'))).toBe(true)
+    expect(ya.closest('.justify-between')?.querySelector('.bg-red-500')).not.toBeNull()
+    expect(screen.getByText('salesSummary.tooltips.alreadyReceived')).toBeInTheDocument()
+    expect(screen.queryByText(ABONOS)).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['sólo el anticipo de una cita', { reservationPrepaymentsApplied: 150 }],
+    ['sólo el abono de un encargo', { workOrderPaymentsApplied: 150 }],
+  ])('🔴 con %s también sale (el otro campo puede no venir)', async (_, campos) => {
+    h.response = respuesta({ summary: { ...SUMMARY, ...campos } })
+    pintar()
+    await screen.findByText(YA)
+    expect(montoDe(YA)).toBe('-$150.00')
+  })
+
+  it('🔴 una venta sin ningún cobro en el periodo (perdonada con abono de otro mes) no dice «No hubo ventas»', async () => {
+    h.response = respuesta({
+      summary: { ...SUMMARY, grossSales: 300, items: 300, netSales: 300, taxes: 41.38, tips: 0, platformFees: 0, commissions: 0,
+        totalCollected: 0, netProfit: 300, transactionCount: 0, workOrderPaymentsApplied: 300 },
+      byPaymentMethodDetailed: [],
+    })
+    pintar()
+    await screen.findByText(YA)
+    expect(montoDe('salesSummary.rows.netSales')).toBe('$300.00')
+    expect(montoDe(YA)).toBe('-$300.00')
+    expect(montoDe('salesSummary.rows.totalCollected')).toBe('$0.00')
+    expect(screen.queryByText('salesSummary.empty')).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['un SERVIDOR anterior que no manda los campos', {}],
+    ['todo en cero', { workOrderPayments: 0, workOrderPaymentsCount: 0, workOrderPaymentsRefunded: 0, workOrderPaymentsApplied: 0, reservationPrepaymentsApplied: 0 }],
+  ])('control · con %s, la pantalla de hoy: ni renglones nuevos, ni «Aparte», ni NaN', async (_, campos) => {
+    h.puedeVerPedidos = false
+    h.response = respuesta({ summary: { ...SUMMARY, ...campos } })
+    const { container } = pintar()
+    await screen.findByText('salesSummary.rows.totalCollected')
+    for (const k of [ABONOS, YA, 'salesSummary.apart']) expect(screen.queryByText(k)).not.toBeInTheDocument()
+    expect(container.textContent).not.toContain('NaN')
+  })
+
+  it('en la vista de movimientos (filtro de pago o comercio) «Ya lo habías recibido» no sale: ahí la cuenta parte de los cobros', async () => {
+    h.response = respuesta({ summary: { ...SUMMARY, workOrderPaymentsApplied: 300 }, filtered: true })
+    pintar()
+    await screen.findByText('salesSummary.rows.totalCollected')
+    expect(screen.queryByText(YA)).not.toBeInTheDocument()
+  })
+})
+
 describe('SalesSummary · carril F, pantalla (hz:fefa11b6:D7, D14, D15, D16)', () => {
   const CEROS = { ...SUMMARY, discounts: 0, refunds: 0, platformFees: 0, staffCommissions: 0, commissions: 0, tenderCommissions: 0 }
 
@@ -1217,6 +1300,27 @@ describe('SalesSummary · comparar con otro periodo (carril F2, hz:fefa11b6:D7)'
     expect(screen.queryByText('salesSummary.rows.tenderCommissions')).not.toBeInTheDocument()
     await elegir('previous_period')
     expect(await screen.findByText('salesSummary.rows.tenderCommissions')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['con importe', { workOrderPayments: 500 }, '$500.00'],
+    ['cobrados y reembolsados ($0 neto)', { workOrderPayments: 0, workOrderPaymentsRefunded: 500 }, '$0.00'],
+  ])('🔴 abonos de encargos %s y «Ya lo habías recibido»: salen si el otro periodo los tuvo, con lo de antes debajo (hz:57ef22f9)', async (_, abonos, deAntes) => {
+    h.response = conComparacion(
+      ok({ ...abonos, workOrderPaymentsCount: 1, workOrderPaymentsApplied: 200, reservationPrepaymentsApplied: 80 }, {}),
+      { workOrderPayments: 0, workOrderPaymentsCount: 0, workOrderPaymentsRefunded: 0, workOrderPaymentsApplied: 0, reservationPrepaymentsApplied: 0 },
+    )
+    pintar()
+    await tarjetaDelTotal()
+    for (const k of ['workOrderPayments', 'alreadyReceived']) expect(screen.queryByText(`salesSummary.rows.${k}`)).not.toBeInTheDocument()
+    await elegir('previous_period')
+    const antesEn = (k: string) =>
+      within(screen.getByText(`salesSummary.rows.${k}`).closest('.justify-between') as HTMLElement).getByTestId('comparado').textContent
+    await screen.findByText('salesSummary.rows.workOrderPayments')
+    expect(antesEn('workOrderPayments')).toContain(deAntes)
+    // La suma de los dos campos, en negativo como su renglón.
+    expect(antesEn('alreadyReceived')).toContain('-$280.00')
+    expect(montoDe('salesSummary.rows.alreadyReceived')).toBe('$0.00')
   })
 
   it('🔴 plan Gratis: la píldora va con candado, sin menú, y la petición nunca lleva compareTo', async () => {

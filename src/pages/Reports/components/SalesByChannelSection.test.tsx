@@ -2,6 +2,8 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import type { SalesBreakdownRow } from '@/services/reports/salesSummary.service'
+import es from '@/locales/es/reports.json'
+import en from '@/locales/en/reports.json'
 import { SalesByChannelSection } from './SalesByChannelSection'
 
 vi.mock('react-i18next', () => ({
@@ -67,6 +69,13 @@ describe('SalesByChannelSection (carril G · D4)', () => {
     const total = within(tabla).getByTestId('canal-total')
     expect(within(total).getByText('$480.00')).toBeInTheDocument()
     expect(within(total).getByText('$436.62')).toBeInTheDocument()
+  })
+
+  it('🔴 el canal de los encargos tiene nombre en los dos idiomas: sin él la tabla enseña «WORK_ORDERS» (hz:57ef22f9)', () => {
+    pintar({ byChannel: [fila('WORK_ORDERS', { netSales: 1000, totalCollected: 700 })] })
+    expect(screen.getAllByText('salesSummary.channels.names.WORK_ORDERS').length).toBeGreaterThan(0)
+    expect(es.salesSummary.channels.names).toHaveProperty('WORK_ORDERS', 'Encargos')
+    expect(en.salesSummary.channels.names).toHaveProperty('WORK_ORDERS', 'Custom orders')
   })
 
   it('el % es de las ventas netas cuando todos los renglones son ≥ 0', () => {
