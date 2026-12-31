@@ -135,12 +135,12 @@ describe('el que inició y nunca marcó su regreso (hz:47a60776:D7)', () => {
   })
 
   // Buscaba el día alrededor del descanso y no del turno: «Guardar» se quedaba apagado con horas que sí cabían (hz:47a60776:D7).
-  it('el que es de dos días antes que su turno se corrige con las horas de ese turno', async () => {
+  it.each(['12:05', '12:00'])('el que es de dos días antes que su turno se corrige con las horas de ese turno (%s)', async inicio => {
     const hora = iso('12:00', '2026-12-13')
     montar(checada({ totalHours: 9, breaks: [descanso('14:00', null, { startTime: hora, endTime: hora, sinRegreso: true })] }))
     fireEvent.click(screen.getByText('break.fix'))
     expect(screen.getByText(/15\/12 · 13\/12, 12:00, break\.noReturn/, { selector: 'span.block' })).toBeInTheDocument()
-    escribe('break.start', '12:05')
+    escribe('break.start', inicio)
     escribe('break.end', '12:35')
     elige('forgot')
     fireEvent.click(guardar())
@@ -149,7 +149,7 @@ describe('el que inició y nunca marcó su regreso (hz:47a60776:D7)', () => {
         'v1',
         'te1',
         'b1',
-        expect.objectContaining({ despues: { startTime: iso('12:05'), endTime: iso('12:35') } }),
+        expect.objectContaining({ despues: { startTime: iso(inicio), endTime: iso('12:35') } }),
       ),
     )
   })

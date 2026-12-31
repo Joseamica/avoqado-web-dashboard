@@ -135,11 +135,13 @@ function CorregirDescanso({
     const caben = horas.filter(d => d <= salida)
     return (caben.length ? caben : horas).reduce((x, y) => (a && Math.abs(+y - +a) < Math.abs(+x - +a) ? y : x))
   }
-  const cerca = descanso && antesDe && !fueraDeSuTurno(entry, descanso) ? antesDe : entrada
+  // El que es de otro día se corrige con las horas de este turno, también si se deja la que traía.
+  const suya = descanso && !fueraDeSuTurno(entry, descanso) ? antesDe : null
+  const cerca = suya ?? entrada
   const lejos = (d: DateTime) => (d < entrada.minus({ minutes: 1 }) || d > salida ? 1e12 : 0) + Math.abs(+d - +cerca)
   const inicios =
-    antesDe && inicio === hhmm(antesDe)
-      ? [antesDe]
+    suya && inicio === hhmm(suya)
+      ? [suya]
       : !inicio
         ? []
         : [-1, 0, 1].flatMap(n => enElDia(cerca.plus({ days: n }), inicio)).sort((a, b) => lejos(a) - lejos(b))
