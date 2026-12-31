@@ -471,7 +471,13 @@
         "none": "Abre la caja en el punto de venta para recibir efectivo.",
         "checkAgain": "Ya la abrí",
         "loading": "Revisando qué cajas están abiertas…",
-        "failed": "No pudimos revisar qué cajas están abiertas."
+        "failed": "No pudimos revisar qué cajas están abiertas.",
+        "out": {
+          "question": "¿De qué caja sale el efectivo?",
+          "single": "El efectivo sale de «{{name}}».",
+          "missing": "Escoge de qué caja sale.",
+          "none": "Abre la caja en el punto de venta para regresar efectivo."
+        }
       },
       "before": {
         "correct": "Corregir",
@@ -485,6 +491,55 @@
         "save": "Guardar",
         "saving": "Guardando…",
         "done": "Se cambió lo recibido antes de usar Avoqado en {{folio}}"
+      },
+      "owedAgain": "Vuelven a deberse {{amount}}.",
+      "dueOn": {
+        "label": "¿Qué día te lo paga?",
+        "missing": "Escoge qué día te lo paga.",
+        "past": "Ese día ya pasó. Escoge hoy o uno después.",
+        "summary": "Paga el {{date}}"
+      },
+      "correct": {
+        "description": "Te equivocaste al anotarlo: se corrige la cifra y no se mueve dinero.",
+        "amount": "¿Cuánto entró de verdad?",
+        "amountMissing": "Escribe cuánto entró de verdad. Si no entró nada, pon 0.",
+        "amountTooMuch": "Con eso se pasa de lo que falta. Anota {{amount}} o menos.",
+        "more": "Se anotan {{amount}} más, con la misma forma de pago.",
+        "register": "Se corrige en la caja donde se anotó.",
+        "save": "Corregir",
+        "summary": "De {{from}} a {{to}}",
+        "done": "Se corrigió el abono en {{folio}}: entraron {{amount}}",
+        "previousDone": "La corrección anterior sí se anotó.",
+        "found": "Este abono se corrigió a las {{time}} · {{by}}.",
+        "foundNobody": "Este abono se corrigió a las {{time}}.",
+        "notFound": "La corrección que intentaste a las {{time}} no aparece.",
+        "yoursNotFound": "La tuya a las {{time}} no aparece."
+      },
+      "refund": {
+        "description": "Tu cliente recibe este dinero hoy. No es para corregir lo que anotaste mal.",
+        "amount": "¿Cuánto le regresas?",
+        "amountMissing": "Escribe cuánto le regresas.",
+        "amountTooMuch": "De este abono puedes regresar {{amount}} o menos.",
+        "all": "Todo: {{amount}}",
+        "nowLeft": "De este abono ahora puedes regresar {{amount}}.",
+        "split": "{{sale}} de la venta y {{tip}} de propina.",
+        "notOwed": "Su cuenta ya está pagada: esto no vuelve a deberse.",
+        "how": "¿Cómo se lo regresas?",
+        "howMissing": "Escoge cómo se lo regresas.",
+        "transfer": "Tú haces la transferencia; aquí sólo queda anotada.",
+        "same": "Con la misma tarjeta: tú la devuelves en esa terminal; aquí sólo queda anotada.",
+        "save": "Le regreso {{amount}}",
+        "done": "Se anotó que le regresaste {{amount}} en {{folio}}",
+        "previousDone": "La devolución anterior sí se anotó.",
+        "found": "Se regresaron {{amount}} a las {{time}} · {{by}}.",
+        "foundNobody": "Se regresaron {{amount}} a las {{time}}.",
+        "notFound": "La devolución que intentaste a las {{time}} no aparece.",
+        "yoursNotFound": "La tuya de {{amount}} a las {{time}} no aparece."
+      },
+      "stillOwed": {
+        "title": "¿Todavía lo debe?",
+        "description": "Se le regresaron {{amount}}. ¿Todavía los debe? Con esto vuelven a deberse; no se mueve dinero.",
+        "done": "Vuelven a deberse {{amount}} en {{folio}}"
       }
     },
     "share": {

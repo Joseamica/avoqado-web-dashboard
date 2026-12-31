@@ -471,7 +471,13 @@
         "none": "Open the register on the point of sale to take cash.",
         "checkAgain": "I opened it",
         "loading": "Checking which registers are open…",
-        "failed": "We couldn't check which registers are open."
+        "failed": "We couldn't check which registers are open.",
+        "out": {
+          "question": "Which register does the cash come out of?",
+          "single": "The cash comes out of “{{name}}”.",
+          "missing": "Choose which register it comes out of.",
+          "none": "Open the register on the point of sale to give cash back."
+        }
       },
       "before": {
         "correct": "Correct",
@@ -485,6 +491,55 @@
         "save": "Save",
         "saving": "Saving…",
         "done": "Changed what was received before using Avoqado on {{folio}}"
+      },
+      "owedAgain": "{{amount}} is owed again.",
+      "dueOn": {
+        "label": "What day will they pay it?",
+        "missing": "Choose what day they'll pay it.",
+        "past": "That day has already passed. Choose today or later.",
+        "summary": "Pays on {{date}}"
+      },
+      "correct": {
+        "description": "You recorded it wrong: the amount is corrected and no money moves.",
+        "amount": "How much really came in?",
+        "amountMissing": "Enter how much really came in. If nothing did, enter 0.",
+        "amountTooMuch": "That goes over what's left to pay. Record {{amount}} or less.",
+        "more": "{{amount}} more is recorded, with the same payment method.",
+        "register": "It's corrected in the register where it was recorded.",
+        "save": "Correct it",
+        "summary": "From {{from}} to {{to}}",
+        "done": "Payment corrected on {{folio}}: {{amount}} came in",
+        "previousDone": "The previous correction was recorded.",
+        "found": "This payment was corrected at {{time}} · {{by}}.",
+        "foundNobody": "This payment was corrected at {{time}}.",
+        "notFound": "The correction you tried at {{time}} isn't there.",
+        "yoursNotFound": "Yours at {{time}} isn't there."
+      },
+      "refund": {
+        "description": "Your customer gets this money today. It isn't for correcting what you recorded wrong.",
+        "amount": "How much are you giving back?",
+        "amountMissing": "Enter how much you're giving back.",
+        "amountTooMuch": "You can give back {{amount}} or less of this payment.",
+        "all": "All of it: {{amount}}",
+        "nowLeft": "You can now give back {{amount}} of this payment.",
+        "split": "{{sale}} from the sale and {{tip}} from the tip.",
+        "notOwed": "Its bill is already paid: this isn't owed again.",
+        "how": "How are you giving it back?",
+        "howMissing": "Choose how you're giving it back.",
+        "transfer": "You make the transfer; it's only recorded here.",
+        "same": "With the same card: you refund it on that terminal; it's only recorded here.",
+        "save": "Give back {{amount}}",
+        "done": "Recorded that you gave back {{amount}} on {{folio}}",
+        "previousDone": "The previous refund was recorded.",
+        "found": "{{amount}} was given back at {{time}} · {{by}}.",
+        "foundNobody": "{{amount}} was given back at {{time}}.",
+        "notFound": "The refund you tried at {{time}} isn't there.",
+        "yoursNotFound": "Yours of {{amount}} at {{time}} isn't there."
+      },
+      "stillOwed": {
+        "title": "Do they still owe it?",
+        "description": "{{amount}} was given back. Do they still owe it? With this it's owed again; no money moves.",
+        "done": "{{amount}} is owed again on {{folio}}"
       }
     },
     "share": {
