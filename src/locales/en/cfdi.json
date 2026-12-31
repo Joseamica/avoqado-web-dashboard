@@ -902,7 +902,7 @@
         "abiertas": "Orders that still owe money do not appear, even if they have partial payments.",
         "despues": "If a sale in this file is invoiced to a customer after this date, download it again before issuing the global invoice (or tell your accountant if it was already issued): otherwise it is declared twice.",
         "facturado": "“Already invoiced” is what was collected on those sales. If there was a refund, the invoice may be for less: check “Refunded” on the Sales sheet and the XML.",
-        "devoluciones": "Refunds appear in the month of their sale. Refunds made without choosing the sale are not subtracted."
+        "devoluciones": "Refunds appear in the month of their sale, not the month of the refund."
       },
       "formas": {
         "12": "Payment in kind",
