@@ -137,7 +137,7 @@ export async function libroDelContador(a: ArchivoDelContador, t: T, tFormas: T, 
   if (adelantado?.otrasMonedas) resumen.addRow([x('otrasMonedas')])
   if (a.variosRfc && (adelantado?.paquetesCents || adelantado?.depositosCents)) resumen.addRow([x('adelantadoVariosRfc')])
   resumen.addRow([])
-  for (const n of ['suma', 'mes', 'abiertas']) resumen.addRow([x(`notas.${n}`)])
+  for (const n of ['suma', 'despues', 'facturado', 'mes', 'abiertas', 'devoluciones']) resumen.addRow([x(`notas.${n}`)])
   anchos(resumen)
   resumen.getColumn(1).width = 40
 
@@ -157,12 +157,13 @@ export async function libroDelContador(a: ArchivoDelContador, t: T, tFormas: T, 
   const encabezadoComun = [x('ticket'), x('folio'), x('fecha'), x('forma'), x('pagoCon')]
   hoja(
     x('hojas.ventas'),
-    [...encabezadoComun, x('estado'), x('factura'), x('cobrado'), x('falta'), ...encabezadoDeTasas],
+    [...encabezadoComun, x('estado'), x('factura'), x('cobrado'), x('devuelto'), x('falta'), ...encabezadoDeTasas],
     a.ventas.map(v => [
       ...comunes(v),
       x(`estados.${v.estado}`),
       v.factura ?? '',
       pesos(v.cobradoCents),
+      v.devueltoCents ? pesos(v.devueltoCents) : '',
       ...(v.estado === 'FALTA'
         ? [pesos(v.cobradoCents), ...importesDeTasas(q => v.iva.find(i => i.tasa === q))]
         : ['', ...encabezadoDeTasas.map(() => '')]),
@@ -172,7 +173,12 @@ export async function libroDelContador(a: ArchivoDelContador, t: T, tFormas: T, 
   hoja(
     x('hojas.productos'),
     [x('producto'), x('tasa'), x('cantidad'), x('falta')],
-    a.productos.map(p => [p.nombre ?? x('sinDesglose'), x(`tasas.${p.tasa}`), p.cantidad || '', pesos(p.totalCents)]),
+    a.productos.map(p => [
+      p.nombre ?? x('sinDesglose'),
+      x(`tasas.${p.tasa}`),
+      Math.round(p.cantidad * 1000) / 1000 || '',
+      pesos(p.totalCents),
+    ]),
     i => i === 4,
   )
   const porRevisar = a.ventas.filter(v => v.estado === 'REVISAR')

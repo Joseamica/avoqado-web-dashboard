@@ -196,17 +196,21 @@ describe('libroDelContador', () => {
       'Falta facturar',
       '',
       116,
+      '',
       116,
       100,
       16,
       0,
     ])
-    expect(ventas[3].slice(3, 8)).toEqual([
+    // Lo devuelto se ve en cada venta: la factura de una con devolución puede ser por menos de lo cobrado.
+    expect(ventas[0].slice(7, 9)).toEqual(['Cobrado', 'Devuelto'])
+    expect(ventas[3].slice(3, 9)).toEqual([
       '04 Tarjeta de crédito',
       '04 Tarjeta de crédito $60.00 + 01 Efectivo $40.00',
       'Por revisar',
       '',
       100,
+      30,
     ])
     expect(filas(l.getWorksheet('Por revisar'))[1].slice(5)).toEqual([100, 30, 'Se devolvió una parte.'])
     expect(filas(l.getWorksheet('Productos')).slice(1)).toEqual([
@@ -229,6 +233,18 @@ describe('libroDelContador', () => {
     )
     const nombres = filas(l.getWorksheet('Resumen')).map(f => f[0])
     expect(nombres).toEqual(expect.arrayContaining(['17 Compensación', '99 Por definir']))
+  })
+
+  it('dice qué hacer si después se factura una de estas ventas, y qué es «Ya facturado»', async () => {
+    const r = filas((await libro(juntarPaginas([pagina()]))).getWorksheet('Resumen')).flat()
+    const { despues, facturado } = es.paraElContador.archivo.notas
+    expect(r).toEqual(expect.arrayContaining([despues, facturado]))
+  })
+
+  it('las cantidades por peso no arrastran basura decimal', async () => {
+    const p = { nombre: 'Queso', tasa: 'IVA_0' as const, totalCents: 100 }
+    const a = juntarPaginas([pagina({ productos: [{ ...p, cantidad: 0.1 }] }), pagina({ productos: [{ ...p, cantidad: 0.2 }] })])
+    expect(filas((await libro(a)).getWorksheet('Productos'))[1][2]).toBe(0.3)
   })
 
   it('un mes sin terminar lo dice arriba; sin nada por revisar no hay hoja', async () => {

@@ -830,7 +830,7 @@
     "titulo": "Download for my accountant",
     "descripcion": "An Excel with what is left to invoice for {{rfc}}, by payment method and with its VAT; every sale with its ticket, and the products sold.",
     "mes": "Month",
-    "mesEnCurso": "This month is not over yet: anything you sell after downloading it will be missing.",
+    "mesEnCurso": "This month is not over yet: download it again when it ends. Anything you sell later will be missing, and sales without an invoice today can still be invoiced.",
     "descargar": "Download Excel",
     "preparando": "Preparing…",
     "avance": "{{listas}} of {{total}} sales",
@@ -851,7 +851,7 @@
       "sucursal": "Location",
       "soloSucursal": "{{nombre}} (this location only)",
       "sacado": "Downloaded on",
-      "mesEnCurso": "The month is not over yet: anything sold after this date is missing.",
+      "mesEnCurso": "The month is not over yet: anything sold after this date is missing, and sales without an invoice today can still be invoiced. This is not the final file.",
       "forma": "Payment method",
       "ventas": "Sales",
       "cobrado": "Collected",
@@ -899,7 +899,10 @@
       "notas": {
         "suma": "Collected = already invoiced + left to invoice + to check. Amounts include VAT and exclude tips.",
         "mes": "Each sale belongs to the month of its last payment. A sale paid two ways counts whole in the method with the most money.",
-        "abiertas": "Orders that still owe money do not appear, even if they have partial payments."
+        "abiertas": "Orders that still owe money do not appear, even if they have partial payments.",
+        "despues": "If a sale in this file is invoiced to a customer after this date, download it again before issuing the global invoice: otherwise it is declared twice.",
+        "facturado": "“Already invoiced” is what was collected on those sales. If there was a refund, the invoice may be for less: check “Refunded” on the Sales sheet and the XML.",
+        "devoluciones": "Refunds made without choosing the sale are not subtracted."
       },
       "formas": {
         "12": "Payment in kind",
