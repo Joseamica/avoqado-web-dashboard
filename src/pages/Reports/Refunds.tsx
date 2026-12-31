@@ -12,6 +12,8 @@ import { LeyendaDelCorte } from '@/components/LeyendaDelCorte'
 import { HORA_DE_CORTE, rangoParaArchivo } from '@/lib/diasDeNegocio'
 import { cn } from '@/lib/utils'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
+import { FeatureGate } from '@/components/billing/FeatureGate'
 import { Currency } from '@/utils/currency'
 import { getLast7Days, useVenueDateTime } from '@/utils/datetime'
 import { useAuth } from '@/context/AuthContext'
@@ -52,6 +54,7 @@ export default function Refunds() {
   const { venueId } = useCurrentVenue()
   const { activeVenue } = useAuth()
   const { formatDateTime } = useVenueDateTime()
+  const { hasAccess } = useTierFeatureAccess('ADVANCED_REPORTS')
   const venueTimezone = activeVenue?.timezone || 'America/Mexico_City'
 
   // Date range state
@@ -73,6 +76,7 @@ export default function Refunds() {
   const reportQuery = useQuery({
     queryKey: refundsKeys.report(apiFilters),
     queryFn: () => fetchRefunds(apiFilters),
+    enabled: hasAccess,
     staleTime: 1000 * 60 * 5,
   })
   const { data: apiResponse } = reportQuery
@@ -320,6 +324,21 @@ export default function Refunds() {
       )}
     </>
   )
+
+  // Sin Pro, el reporte va con su candado (hz:0a8a6dbd:D4). «Cambios por revisar» no es de Pro: sigue a la vista.
+  if (!hasAccess) {
+    return (
+      <div className="p-4 md:p-6 space-y-6">
+        <ExchangesToReviewSection />
+        <FeatureGate feature="ADVANCED_REPORTS">
+          <div className="space-y-6">
+            {reportHeader}
+            <RefundsSkeleton />
+          </div>
+        </FeatureGate>
+      </div>
+    )
+  }
 
   return (
     <div className="p-4 md:p-6 space-y-6">

@@ -1,5 +1,4 @@
 import { useState, useMemo, useEffect, useId, useRef } from 'react'
-import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
@@ -25,10 +24,12 @@ import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useAccess } from '@/hooks/use-access'
 import { Currency } from '@/utils/currency'
 import { getIntlLocale } from '@/utils/i18n-locale'
-import { getLast7Days, getToday, zonaValida } from '@/utils/datetime'
+import { zonaValida } from '@/utils/datetime'
 import { useAuth } from '@/context/AuthContext'
 import { usePlanQueTrae } from '@/hooks/usePlanQueTrae'
-import { planTierQueryKey, useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
+import { planTierQueryKey } from '@/hooks/use-tier-feature-access'
+import { useRangoDeReporte } from '@/hooks/use-rango-de-reporte'
+import { SoloHoy } from './components/SoloHoy'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { AntesDelPeriodo, CambioDelPeriodo } from './components/CambioDelPeriodo'
 import { sonDiasCompletos, ventanaDelPeriodo, type Sentido } from './compararPeriodos'
@@ -832,58 +833,11 @@ export default function SalesSummary() {
   // que el SERVIDOR (`zonaDelCalculo`): la Ciudad de México.
   const venueTimezone = zonaValida(activeVenue?.timezone)
 
-  // Tier gate: Free venues get a BASIC report (today's summary only). Pro+ unlocks
-  // history (other date ranges / past periods) and the advanced breakdowns. The
-  // sales-summary API is NOT feature-gated server-side (only `reports:read`), so a
-  // Free venue's request still returns data — this is a pure FRONTEND gate.
-  const { hasAccess } = useTierFeatureAccess('ADVANCED_REPORTS')
+  // Plan Gratis: el resumen básico del día de hoy. El histórico y los desgloses son de Pro, y el SERVIDOR lo hace cumplir
+  // (`clampSalesSummaryRangeToToday`).
+  const { hasAccess, dateRange, setDateRange } = useRangoDeReporte(venueTimezone)
   // Codex D1 código r2 #1: el plan que trae los reportes completos, no «Pro» escrito a mano; `null` = ya ningún plan los trae.
   const reportesEn = usePlanQueTrae()('ADVANCED_REPORTS')
-
-  // «Hoy» sigue al reloj del negocio (D15.1): el plan Gratis con el panel abierto al pasar la medianoche seguía pidiendo el día
-  // anterior y el SERVIDOR lo rechazaba («El histórico requiere Pro») hasta recargar. Se revisa cada minuto y al volver a la pestaña.
-  // hz:117e7d39:D6: «Hoy» es el día de negocio (4:00 a. m. a 4:00 a. m.): a la 1:30 todavía es el de ayer.
-  const [todayRange, setTodayRange] = useState(() => getToday(venueTimezone, HORA_DE_CORTE))
-  useEffect(() => {
-    const revisar = () =>
-      setTodayRange(prev => {
-        const hoy = getToday(venueTimezone, HORA_DE_CORTE)
-        return hoy.from.getTime() === prev.from.getTime() && hoy.to.getTime() === prev.to.getTime() ? prev : hoy
-      })
-    revisar()
-    const id = window.setInterval(revisar, 60_000)
-    window.addEventListener('focus', revisar)
-    document.addEventListener('visibilitychange', revisar)
-    return () => {
-      window.clearInterval(id)
-      window.removeEventListener('focus', revisar)
-      document.removeEventListener('visibilitychange', revisar)
-    }
-  }, [venueTimezone])
-
-  // Date range state - Pro defaults to last 7 days; Free is locked to today.
-  const defaultDateRange = useMemo(
-    () => (hasAccess ? getLast7Days(venueTimezone, HORA_DE_CORTE) : todayRange),
-    [hasAccess, venueTimezone, todayRange],
-  )
-  const [dateRange, setDateRange] = useState<{ from: Date; to: Date }>({
-    from: defaultDateRange.from,
-    to: defaultDateRange.to,
-  })
-
-  // When tier access resolves (e.g. plan query lands after first render), keep a Free
-  // venue pinned to "today" — never leave it showing a stale multi-day range.
-  useEffect(() => {
-    if (!hasAccess) {
-      setDateRange(prev => {
-        if (prev.from.getTime() === todayRange.from.getTime() && prev.to.getTime() === todayRange.to.getTime()) {
-          return prev
-        }
-        return { from: todayRange.from, to: todayRange.to }
-      })
-    }
-  }, [hasAccess, todayRange])
-
 
   // State for collapsible sections
   const [summaryOpen, setSummaryOpen] = useState(true)
@@ -1134,8 +1088,8 @@ export default function SalesSummary() {
   // Free venues are hard-pinned to today's summary: ignore any saved range / report
   // type / filters so the query can only ever return today's basic numbers.
   const apiFilters = useMemo(() => {
-    const fromIso = hasAccess ? dateRange.from.toISOString() : todayRange.from.toISOString()
-    const toIso = hasAccess ? dateRange.to.toISOString() : todayRange.to.toISOString()
+    const fromIso = dateRange.from.toISOString()
+    const toIso = dateRange.to.toISOString()
     return {
       venueId,
       startDate: fromIso,
@@ -1155,7 +1109,7 @@ export default function SalesSummary() {
       // Carril F2: el otro periodo viene en la MISMA respuesta (una sola petición, un solo instante para los dos lados).
       ...(hasAccess && compararCon !== 'none' ? { compareTo: compararCon } : {}),
     }
-  }, [venueId, hasAccess, dateRange.from, dateRange.to, todayRange.from, todayRange.to, effectiveReportType, merchantAccountId, filtroDePago, cardTypeFilter, compararCon])
+  }, [venueId, hasAccess, dateRange.from, dateRange.to, effectiveReportType, merchantAccountId, filtroDePago, cardTypeFilter, compararCon])
 
   // Fetch sales summary data from API
   const salesQuery = useQuery({
@@ -2024,18 +1978,7 @@ export default function SalesSummary() {
           )}
         </div>
       ) : (
-        <div className="flex flex-wrap items-center gap-3">
-          {/* Disabled "Hoy" pill — looks like the picker but can't be opened. */}
-          <Button
-            type="button"
-            variant="outline"
-            disabled
-            aria-disabled
-            className="h-9 gap-2 rounded-lg opacity-100 disabled:opacity-100 cursor-not-allowed"
-          >
-            <Lock className="h-3.5 w-3.5 text-muted-foreground" />
-            <span className="font-medium">{t('salesSummary.basic.today')}</span>
-          </Button>
+        <SoloHoy>
           {/* Carril F2: comparar es de Pro (lee periodos pasados). */}
           <Button
             type="button"
@@ -2048,20 +1991,7 @@ export default function SalesSummary() {
             <Lock className="h-3.5 w-3.5 text-muted-foreground" />
             <span className="text-muted-foreground">{t('salesSummary.compare.label')}</span>
           </Button>
-          <LeyendaDelCorte />
-          <span className="text-xs text-muted-foreground">
-            {reportesEn ? t('salesSummary.basic.historyLocked', { plan: reportesEn.plan }) : t('salesSummary.basic.historyLockedFuera')}
-            {reportesEn && ' '}
-            {reportesEn && (
-            <Link
-              to={`${fullBasePath}/settings/billing/subscriptions`}
-              className="font-medium text-foreground underline underline-offset-2 hover:text-foreground/80"
-            >
-              {t('salesSummary.basic.historyCta')}
-            </Link>
-            )}
-          </span>
-        </div>
+        </SoloHoy>
       )}
 
       {/* Control Pills (click to open control panel) - Square order. Pro-only:

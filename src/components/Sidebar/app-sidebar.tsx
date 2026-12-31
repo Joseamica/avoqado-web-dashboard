@@ -970,6 +970,8 @@ export function AppSidebar({
         url: 'reports/sales-by-category',
         icon: Tag,
         permission: 'reports:read',
+        premiumLocked: !hasFeatureAccess('ADVANCED_REPORTS'),
+        gatedFeature: 'ADVANCED_REPORTS',
         keywords: ['categorias', 'familias de productos', 'ventas por categoria'],
       },
       {
@@ -984,6 +986,8 @@ export function AppSidebar({
         url: 'reports/refunds',
         icon: RefreshCw,
         permission: 'reports:read',
+        premiumLocked: !hasFeatureAccess('ADVANCED_REPORTS'),
+        gatedFeature: 'ADVANCED_REPORTS',
         keywords: ['reembolsos', 'devoluciones', 'refunds', 'dinero devuelto'],
       },
       {
@@ -1299,7 +1303,7 @@ export function AppSidebar({
 
     // Reportes — NO tier badge: Free can access the section (basic today-only Sales Summary).
     // The Pro parts are gated INSIDE: SalesSummary filters/history + the fully-Pro sub-pages
-    // (Ventas por Artículo) each show their own <FeatureGate feature="ADVANCED_REPORTS"> paywall.
+    // (Ventas por Artículo, Ventas por Categoría, Reembolsos) each show their own <FeatureGate feature="ADVANCED_REPORTS"> paywall.
     if (reportsSubItems.length > 0) {
       mainItems.push({
         title: t('sidebar:reportsMenu.title', { defaultValue: 'Reportes' }),

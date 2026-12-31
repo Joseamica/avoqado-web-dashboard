@@ -17,6 +17,8 @@ import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
 import { cn } from '@/lib/utils'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
+import { FeatureGate } from '@/components/billing/FeatureGate'
 import { Currency } from '@/utils/currency'
 import { getLast7Days } from '@/utils/datetime'
 import { useAuth } from '@/context/AuthContext'
@@ -205,6 +207,7 @@ export default function SalesByCategory() {
   const { t: tCommon } = useTranslation('common')
   const { venueId } = useCurrentVenue()
   const { activeVenue } = useAuth()
+  const { hasAccess } = useTierFeatureAccess('ADVANCED_REPORTS')
   const venueTimezone = activeVenue?.timezone || 'America/Mexico_City'
 
   // Date range state
@@ -303,6 +306,7 @@ export default function SalesByCategory() {
   const reportQuery = useQuery({
     queryKey: salesByCategoryKeys.report(apiFilters),
     queryFn: () => fetchSalesByCategory(apiFilters),
+    enabled: hasAccess,
     staleTime: 1000 * 60 * 5,
   })
   const { data: apiResponse } = reportQuery
@@ -460,6 +464,7 @@ export default function SalesByCategory() {
   }
 
   return (
+    <FeatureGate feature="ADVANCED_REPORTS">
     <div className="p-4 md:p-6 space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -967,5 +972,6 @@ export default function SalesByCategory() {
         </GlassCard>
       )}
     </div>
+    </FeatureGate>
   )
 }

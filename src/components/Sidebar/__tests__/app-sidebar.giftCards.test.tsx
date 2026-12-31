@@ -109,3 +109,20 @@ describe('Menú «Clientes» — Tarjetas de regalo', () => {
     expect(clientes().map(i => i.url)).not.toContain('gift-cards')
   })
 })
+
+// hz:0a8a6dbd:D4: el candado de la pantalla y la marca del menú dicen lo mismo.
+describe('Reportes que vienen en Pro', () => {
+  it('🔴 sin Pro, Reembolsos y Ventas por categoría llevan su marca; Formas de pago y Descuentos se abren sin ella', () => {
+    m.planCompleto = false
+    render(<AppSidebar user={usuario as never} />)
+    const marca = Object.fromEntries((m.captured?.subSidebarSections.reports ?? []).map(i => [i.url, !!i.premiumLocked]))
+    expect(marca).toMatchObject({
+      'reports/refunds': true,
+      'reports/sales-by-category': true,
+      'reports/sales-by-item': true,
+      'reports/payment-methods': false,
+      'reports/discounts': false,
+      'reports/sales-summary': false,
+    })
+  })
+})
