@@ -47,14 +47,8 @@ vi.mock('@/services/menu.service', () => ({
     server.updateCalls.push(args)
     if (server.rejectWith && !server.entraAunqueFalle) throw server.rejectWith
     const payload = args[3] as Record<string, unknown>
-    // El contrato del servidor ya entregado: `sku` ausente => no se toca, `null` => se borra, texto => se guarda.
-    server.modifier = {
-      ...server.modifier,
-      name: payload.name,
-      price: payload.price,
-      ...(payload.sku !== undefined ? { sku: payload.sku } : {}),
-    }
-    for (const key of ['durationMin', 'rawMaterialId', 'quantityPerUnit', 'unit', 'inventoryMode']) {
+    // El contrato del servidor ya entregado: ausente => no se toca, `null` => se borra, con valor => se guarda.
+    for (const key of ['name', 'price', 'sku', 'durationMin', 'rawMaterialId', 'quantityPerUnit', 'unit', 'inventoryMode']) {
       if (payload[key] !== undefined) server.modifier = { ...server.modifier, [key]: payload[key] }
     }
     if (server.rejectWith) throw server.rejectWith
@@ -157,7 +151,7 @@ describe('ModifiersManagerDialog — el SKU del extra, de la lista al formulario
     server.entraAunqueFalle = false
   })
 
-  it('guardar un extra cambiando sólo el nombre manda el SKU que ya tenía — no lo borra', async () => {
+  it('guardar un extra cambiando sólo el nombre no manda el SKU — no lo borra', async () => {
     server.modifier = extra('P000672')
     const user = userEvent.setup()
     renderDialog()
@@ -168,9 +162,8 @@ describe('ModifiersManagerDialog — el SKU del extra, de la lista al formulario
 
     await waitFor(() => expect(server.updateCalls).toHaveLength(1))
     expect(server.updateCalls[0].slice(0, 3)).toEqual([VENUE_ID, GROUP_ID, MODIFIER_ID])
-    expect(server.updateCalls[0][3]).toMatchObject({ name: 'Shot doble' })
-    // El SKU de siempre, no `null`: un `null` aquí lo borraría en el servidor sin que nadie lo pidiera.
-    expect(server.updateCalls[0][3]).toHaveProperty('sku', 'P000672')
+    // Ausente, no `null`: un `null` aquí lo borraría en el servidor sin que nadie lo pidiera.
+    expect(server.updateCalls[0][3]).toEqual({ name: 'Shot doble' })
     expect(server.modifier?.sku).toBe('P000672')
   })
 
@@ -294,9 +287,8 @@ describe('ModifiersManagerDialog — el SKU del extra, de la lista al formulario
     await user.click(screen.getByRole('radio', { name: 'Sustitución' }))
     await guardar(user)
     await waitFor(() => expect(server.updateCalls).toHaveLength(1))
-    expect(server.updateCalls[0][3]).toMatchObject({
-      price: 5,
-      durationMin: 5,
+    expect(server.updateCalls[0][3]).toEqual({
+      name: 'Shot doble',
       rawMaterialId: 'rm-1',
       quantityPerUnit: 0.25,
       unit: 'UNIT',

@@ -25,6 +25,8 @@ import { SatKeyPicker } from '@/components/SatKeyPicker'
 import { PrintStationField } from '@/components/PrintStationField'
 import { useBreadcrumb } from '@/context/BreadcrumbContext'
 import { textoDelServidor } from '@/utils/apiError'
+import { esRespuestaDudosa } from '@/lib/respuestaDudosa'
+import { loSuyo } from '@/lib/soloLoQueCambio'
 import { rechazoAlBorrarCategoria } from './rechazoAlBorrar'
 import { AreaDeReportesField } from './components/AreaDeReportesField'
 import { claveDeNombre } from './areaDeReportes'
@@ -42,6 +44,22 @@ const idsDe = (lista: Array<{ value?: string; id?: string }> | undefined) =>
  * nombre que `SIN_CATEGORIA` de avoqado-server, sin mayúsculas ni acentos). En su propia ficha la ✕ no aplica.
  */
 const esSinCategoria = (nombre: string | undefined) => claveDeNombre(nombre ?? '') === 'sin categoria'
+
+const nombreLimpio = (valor: unknown) => (typeof valor === 'string' ? valor.trim() : '')
+const DIAS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN']
+
+/** Nombre, días, horario, estación y claves del SAT como viajan; sirve igual con lo que contesta el SERVIDOR que con el formulario. */
+const cuerpoDe = (v: any) => ({
+  name: nombreLimpio(v.name),
+  availableDays: (v.availableDays ?? []).map((d: any) => d.value ?? d).sort((a: string, b: string) => DIAS.indexOf(a) - DIAS.indexOf(b)),
+  availableFrom: v.availableFrom?.trim() || null,
+  availableUntil: v.availableUntil?.trim() || null,
+  printStationId: v.printStationId ?? null,
+  defaultSatProductKey: v.defaultSatProductKey || null,
+  defaultSatUnitKey: v.defaultSatUnitKey || null,
+})
+/** Una hora con la otra de alguien más puede quedar al revés. */
+const JUNTOS = [['availableFrom', 'availableUntil']]
 
 // Cada categoría abre su propia ficha desde cero (`key`): al ir de una a otra sin guardar (Atrás, otra ficha) la ruta es la misma y
 // React conservaba el formulario, así que un área, unos menús o unos productos elegidos y sin guardar pasaban a la siguiente
@@ -108,6 +126,10 @@ function FichaDeCategoria() {
   // ya había movido. Se guardan los ids que tiene el servidor; viajan sólo si el dueño los cambió.
   const menusGuardados = useRef<string | null>(null)
   const productosGuardados = useRef<string | null>(null)
+  // Y con el nombre, los días, el horario, la estación y las claves del SAT (hz:8095744c:D15).
+  const guardado = useRef<Record<string, unknown> | null>(null)
+  // Lo que se mandó y no se supo si entró: sigue viajando aunque se regrese a como estaba.
+  const enDuda = useRef(new Set<string>())
 
   const saveCategory = useMutation({
     mutationFn: async (formValues: Record<string, any>) => {
@@ -115,6 +137,8 @@ function FichaDeCategoria() {
     },
     onSuccess: (guardada, enviado) => {
       // Lo que este guardado sí mandó ya es lo que tiene el servidor.
+      Object.keys(enviado).forEach(campo => enDuda.current.delete(campo))
+      guardado.current = { ...guardado.current, ...enviado }
       if ('avoqadoMenus' in enviado) menusGuardados.current = idsDe(enviado.avoqadoMenus)
       // De los productos sólo viajan los agregados y los quitados: el servidor tiene los de antes con ese cambio.
       if ('avoqadoProducts' in enviado || 'removedProductIds' in enviado) {
@@ -140,7 +164,11 @@ function FichaDeCategoria() {
         queryClient.invalidateQueries({ queryKey: [lista, venueId] })
       }
     },
-    onError: (error: any) => {
+    onError: (error: any, enviado) => {
+      if (esRespuestaDudosa(error)) {
+        Object.keys(enviado).forEach(campo => enDuda.current.add(campo))
+        queryClient.invalidateQueries({ queryKey: ['category', categoryId] }) // que la ficha diga si entró
+      }
       toast({
         title: t('forms.messages.saveError'),
         description: textoDelServidor(error) ?? t('forms.messages.saveErrorDesc'),
@@ -208,11 +236,23 @@ function FichaDeCategoria() {
   useEffect(() => {
     if (data) {
       form.setValue('active', data.active ?? true)
-      // SAT default fiscal codes (CFDI) — prefill so the pickers show saved keys.
-      form.setValue('defaultSatProductKey', (data as any).defaultSatProductKey ?? null)
-      form.setValue('defaultSatUnitKey', (data as any).defaultSatUnitKey ?? null)
-      // Print-station default — prefill so the selector shows the saved station.
-      form.setValue('printStationId', (data as any).printStationId ?? null)
+      // Lo que esta persona cambió se queda, salvo que el servidor ya diga eso mismo; lo demás enseña lo de hoy.
+      const hoy: Record<string, unknown> = cuerpoDe(data)
+      const antes = guardado.current
+      const nada = new Set<string>()
+      const suyo = antes ? loSuyo(hoy, loSuyo(antes, cuerpoDe(form.getValues()), enDuda.current, JUNTOS), nada, JUNTOS) : {}
+      const cambiaron = antes ? loSuyo(antes, hoy, nada, JUNTOS) : {}
+      for (const campo of Object.keys(hoy)) {
+        if (campo in suyo) continue
+        if (campo in cambiaron) enDuda.current.delete(campo) // la lectura ya trae lo que se mandó
+        form.setValue(
+          campo,
+          campo === 'availableDays'
+            ? (hoy.availableDays as string[]).map(day => ({ label: day, value: day, disabled: false })) // su texto se pone al pintar
+            : ((data as any)[campo] ?? (campo.startsWith('available') ? '' : null)),
+        )
+      }
+      guardado.current = hoy
       // Área de reportes (hz:5fad4f26:D1): la del servidor, que es contra la que se decide si el dueño la cambió. Si el dueño ya
       // eligió otra y aún no guarda, se conserva al volver a leer la ficha: basta que otro gerente cree un área en otra categoría
       // para que la ficha llegue distinta (`reportAreas`), y antes eso regresaba el campo a lo guardado (auditoría r4). Como con
@@ -220,6 +260,7 @@ function FichaDeCategoria() {
       const areaDeHoy = data.reportArea ?? null
       const areaEnLaFicha = form.getValues('reportArea') as string | null | undefined // sin valor: la primera lectura
       const areaPendiente = areaEnLaFicha !== undefined && areaEnLaFicha !== areaGuardada.current && areaEnLaFicha !== areaDeHoy
+      if (areaGuardada.current !== areaDeHoy) enDuda.current.delete('reportArea')
       areaGuardada.current = areaDeHoy
       if (!areaPendiente) form.setValue('reportArea', areaDeHoy)
       // Menús y productos: mientras el dueño no los toque, la ficha sigue al servidor (si otro gerente los cambió y la ficha se
@@ -240,13 +281,13 @@ function FichaDeCategoria() {
         const cambioPendiente =
           enLaFicha !== undefined && guardados.current !== null && idsDe(enLaFicha) !== guardados.current && idsDe(enLaFicha) !== idsDeHoy
         if (cambioPendiente) continue
+        if (guardados.current !== idsDeHoy) enDuda.current.delete(campo)
         guardados.current = idsDeHoy
         if (enLaFicha !== undefined) form.setValue(campo, deHoy[campo])
       }
     }
   }, [data, form])
 
-  const nombreLimpio = (valor: unknown) => (typeof valor === 'string' ? valor.trim() : '')
   // Las reglas del alta (3 a 30) valen para un nombre NUEVO. El que ya está guardado pasa como esté: una categoría importada
   // con nombre corto o largo no debe impedir guardar el resto de su ficha.
   const validarNombre = (valor: unknown) => {
@@ -257,13 +298,6 @@ function FichaDeCategoria() {
     if (nombre.length > 30) return t('forms.validation.nameMaxLength')
     return true
   }
-
-  // Tras guardar, el campo enseña el nombre tal como quedó en el servidor (sin los espacios de sobra). Va con `setValue` y no
-  // con `resetField`: ése recalcula «hay cambios» contra un formulario sin valores iniciales y prendía «Guardar» al abrir.
-  const nombreGuardado = data?.name ?? ''
-  useEffect(() => {
-    if (nombreGuardado) form.setValue('name', nombreGuardado)
-  }, [nombreGuardado, form])
 
   function onSubmit({
     reportArea: areaElegida = null,
@@ -283,42 +317,22 @@ function FichaDeCategoria() {
     const quedan = new Set(productos.map(p => p.value))
     const quitados = guardados.filter(id => !quedan.has(id))
     const agregados = productos.filter(p => !guardados.includes(p.value))
-    // Transform the data to match server expectations
-    const transformedData = {
-      ...formValues,
-      name: nombreLimpio(formValues.name),
-      // Transform availableDays from MultiSelector format to server format
-      availableDays: formValues.availableDays?.map((day: any) => day.value || day) || [],
-      // Menús y productos: SÓLO si el dueño los cambió respecto de lo que tiene el servidor. Sin tocarlos no viajan, y el
-      // servidor no los toca (guardar el nombre o el área no mueve la categoría de menú ni le regresa productos).
-      ...(idsDe(menus) !== menusGuardados.current ? { avoqadoMenus: menus } : {}),
+    const enPantalla = cuerpoDe(formValues)
+    // Todo viaja SÓLO si el dueño lo cambió respecto de lo que tiene el servidor: lo que no viaja, el servidor no lo toca. «Activa» no va aquí:
+    // su botón se guarda solo.
+    const cambios = {
+      ...loSuyo(guardado.current ?? {}, enPantalla, enDuda.current, JUNTOS),
+      ...(enDuda.current.has('avoqadoMenus') || idsDe(menus) !== menusGuardados.current ? { avoqadoMenus: menus } : {}),
       ...(agregados.length > 0 ? { avoqadoProducts: agregados } : {}),
       ...(quitados.length > 0 ? { removedProductIds: quitados } : {}),
-      // Default SAT codes — only sent for CFDI venues.
-      ...(hasCfdi
-        ? {
-            defaultSatProductKey: formValues.defaultSatProductKey || null,
-            defaultSatUnitKey: formValues.defaultSatUnitKey || null,
-          }
-        : {}),
-      printStationId: formValues.printStationId ?? null,
-      // Área de reportes: SÓLO si cambió respecto de la del servidor (null = quitarla). Sin tocarla no viaja, y el servidor no
-      // la toca. Con texto, el servidor reusa la equivalente que ya exista.
-      ...(areaElegida !== areaGuardada.current ? { reportArea: areaElegida } : {}),
-    }
-
-    // Handle time values: send null for empty values, keep valid times
-    if (!transformedData.availableFrom || transformedData.availableFrom.trim() === '') {
-      transformedData.availableFrom = null
-    }
-    if (!transformedData.availableUntil || transformedData.availableUntil.trim() === '') {
-      transformedData.availableUntil = null
+      // Área de reportes: null = quitarla. Con texto, el servidor reusa la equivalente que ya exista.
+      ...(enDuda.current.has('reportArea') || areaElegida !== areaGuardada.current ? { reportArea: areaElegida } : {}),
     }
 
     // Validate time range - availableFrom should be before availableUntil
-    if (transformedData.availableFrom && transformedData.availableUntil) {
-      const fromTime = transformedData.availableFrom.split(':').map(Number)
-      const untilTime = transformedData.availableUntil.split(':').map(Number)
+    if (enPantalla.availableFrom && enPantalla.availableUntil) {
+      const fromTime = enPantalla.availableFrom.split(':').map(Number)
+      const untilTime = enPantalla.availableUntil.split(':').map(Number)
 
       const fromMinutes = fromTime[0] * 60 + fromTime[1]
       const untilMinutes = untilTime[0] * 60 + untilTime[1]
@@ -333,7 +347,7 @@ function FichaDeCategoria() {
       }
     }
 
-    saveCategory.mutate(transformedData)
+    saveCategory.mutate(cambios)
   }
 
   if (isLoading || isMenusLoading || isProductsLoading) {
@@ -685,7 +699,7 @@ function FichaDeCategoria() {
                                 { label: t('forms.daysOfWeek.saturday'), value: 'SAT' },
                                 { label: t('forms.daysOfWeek.sunday'), value: 'SUN' },
                               ]}
-                              selected={(field.value || []).map((d: any) => ({ label: d.label, value: d.value }))}
+                              selected={(field.value || []).map((d: any) => ({ label: getDayLabel(d.value), value: d.value }))}
                               onChange={value => field.onChange(value)}
                               placeholder={t('categoryDetail.placeholders.selectDays')}
                               emptyText={t('categoryDetail.placeholders.noMoreDays')}
@@ -712,7 +726,7 @@ function FichaDeCategoria() {
                         <div className="flex flex-wrap gap-1 mt-2">
                           {form.watch('availableDays').map((day: any) => (
                             <span key={day.value} className="text-[10px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
-                              {day.label}
+                              {getDayLabel(day.value)}
                             </span>
                           ))}
                         </div>

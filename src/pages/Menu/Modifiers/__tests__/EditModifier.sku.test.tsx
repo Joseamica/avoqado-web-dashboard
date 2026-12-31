@@ -108,7 +108,6 @@ describe('EditModifier — SKU del extra (el código del OTRO POS, que sale impr
     await waitFor(() => expect(state.updateCalls).toHaveLength(1))
     const [venueId, groupId, modifierId, payload] = state.updateCalls[0]
     expect([venueId, groupId, modifierId]).toEqual([VENUE_ID, GROUP_ID, MODIFIER_ID])
-    expect(payload).toMatchObject({ name: 'Shot de espresso' })
     // `null` explícito, no ausente: un `sku` ausente le dice al servidor «déjalo como está».
     expect(payload).toHaveProperty('sku', null)
   })
@@ -149,7 +148,7 @@ describe('EditModifier — SKU del extra (el código del OTRO POS, que sale impr
     expect(aviso.description).toMatch(/^Hubo un problema al actualizar el modificador: /)
   })
 
-  it('guardar sin tocar el SKU manda el que ya tenía — cambiar otro campo no lo borra', async () => {
+  it('guardar sin tocar el SKU no lo manda — cambiar otro campo no lo borra ni regresa uno viejo (hz:8095744c:D15)', async () => {
     const user = userEvent.setup()
     renderEdit()
 
@@ -161,9 +160,8 @@ describe('EditModifier — SKU del extra (el código del OTRO POS, que sale impr
 
     await waitFor(() => expect(state.updateCalls).toHaveLength(1))
     const payload = state.updateCalls[0][3]
-    expect(payload).toMatchObject({ name: 'Shot de espresso', price: 20 })
-    // El valor de siempre, no `null`: un `null` aquí borraría en el servidor un SKU que nadie tocó.
-    expect(payload).toHaveProperty('sku', 'P000672')
+    // Ausente, no `null`: un `null` aquí borraría en el servidor un SKU que nadie tocó.
+    expect(payload).toEqual({ price: 20 })
   })
 
   it('muestra stock y unidad sin inventar costo en el DTO parcial', async () => {
