@@ -13,7 +13,7 @@ interface Props {
   pendingAmount: number
   /** Number of upcoming deposit days carrying that money (0 = unknown/outside window) */
   pendingCount: number
-  /** Devoluciones por descontar: ya restadas de `nextAmount` o, sin próximo depósito, por restar del que siga */
+  /** Devoluciones o comisiones por descontar: ya restadas de `nextAmount` o, sin próximo depósito, por restar del que siga */
   pendingDeduction?: number
   timezone: string
   formatCurrency: (n: number) => string

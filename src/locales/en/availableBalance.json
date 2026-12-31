@@ -12,8 +12,8 @@
     "inTransitCount_other": "in {{count}} deposits",
     "noUpcoming": "No deposits scheduled",
     "noUpcomingHint": "Take card payments and you'll see here when your money arrives.",
-    "alreadyDeducted": "{{amount}} from earlier refunds is already deducted.",
-    "willDeduct": "{{amount}} in refunds still has to be deducted. It will come out of your next deposit."
+    "alreadyDeducted": "{{amount}} from earlier refunds or fees is already deducted.",
+    "willDeduct": "{{amount}} in refunds or fees still has to be deducted. It will come out of your next deposit."
   },
 
   "calendar": {
