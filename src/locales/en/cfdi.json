@@ -389,6 +389,7 @@
       "sameAsBusiness": "These sales use the same invoicing settings as the rest of your business.",
       "severalRfc": "Your business has several RFCs and we don't know which one to invoice these sales with, so they can't be invoiced yet.",
       "notInGlobal": "If you use Avoqado's global invoice, these sales don't go into it until you add the merchant and turn on \"Include in global\".",
+      "notInGlobalBySupport": "If you use Avoqado's global invoice, these sales don't go into it yet.",
       "addBelow": "To invoice them, add the merchant below and choose its RFC.",
       "bySupport": "To change anything about {{nombres}}, contact support."
     }

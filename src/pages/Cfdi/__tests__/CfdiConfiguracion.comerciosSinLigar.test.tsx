@@ -125,6 +125,9 @@ it('🔴 el que no se puede agregar aquí no se ofrece: la tarjeta manda a sopor
   const r = within(await tarjeta())
   expect(r.getByText(u.bySupport.replace('{{nombres}}', 'Terminal prestada'))).toBeInTheDocument()
   expect(r.queryByText(u.addBelow)).not.toBeInTheDocument()
+  // Tampoco «no entran hasta que lo agregues»: aquí no se puede agregar.
+  expect(r.queryByText(u.notInGlobal)).not.toBeInTheDocument()
+  expect(r.getByText(u.notInGlobalBySupport)).toBeInTheDocument()
   expect(screen.queryByText(es.merchants.add.title)).not.toBeInTheDocument()
   expect(screen.queryByText(es.merchants.add.allConfigured)).not.toBeInTheDocument()
 })

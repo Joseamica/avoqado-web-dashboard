@@ -14,10 +14,11 @@ import type { ComercioSinLigar } from '@/services/cfdi.service'
 export function ComerciosSinLigar({ comercios, variosRfc }: { comercios: ComercioSinLigar[]; variosRfc: boolean }) {
   const { t } = useTranslation('cfdi')
   const porSoporte = comercios.filter(c => !c.seAgrega).map(c => c.nombre)
+  const algunoSeAgrega = porSoporte.length < comercios.length
   const lineas = [
     t(`merchants.unlinked.${variosRfc ? 'severalRfc' : 'sameAsBusiness'}`),
-    variosRfc && porSoporte.length < comercios.length && t('merchants.unlinked.addBelow'),
-    t('merchants.unlinked.notInGlobal'),
+    variosRfc && algunoSeAgrega && t('merchants.unlinked.addBelow'),
+    t(`merchants.unlinked.${algunoSeAgrega ? 'notInGlobal' : 'notInGlobalBySupport'}`),
     porSoporte.length > 0 && t('merchants.unlinked.bySupport', { nombres: porSoporte.join(', ') }),
   ].filter(Boolean)
   return (

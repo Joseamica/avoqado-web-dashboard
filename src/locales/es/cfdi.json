@@ -389,6 +389,7 @@
       "sameAsBusiness": "Sus ventas usan la misma configuración de facturación que las demás de tu negocio.",
       "severalRfc": "Tu negocio tiene varios RFC y no sabemos con cuál facturar sus ventas, así que todavía no se pueden facturar.",
       "notInGlobal": "Si usas la factura global de Avoqado, no entran hasta que agregues el comercio y prendas «Incluir en global».",
+      "notInGlobalBySupport": "Si usas la factura global de Avoqado, sus ventas todavía no entran en ella.",
       "addBelow": "Para facturarlas, agrega el comercio abajo y elige su RFC.",
       "bySupport": "Para cambiar algo de {{nombres}}, escríbenos a soporte."
     }
