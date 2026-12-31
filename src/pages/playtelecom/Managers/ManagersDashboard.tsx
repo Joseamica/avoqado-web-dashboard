@@ -28,6 +28,7 @@ import {
 import { ShieldCheck, Store } from 'lucide-react'
 import { DateRangePicker } from '@/components/date-range-picker'
 import { getIntlLocale } from '@/utils/i18n-locale'
+import { hoyFiscal } from '@/lib/diasDeNegocio'
 import { getToday } from '@/utils/datetime'
 import {
   useStoresOverview,
@@ -430,22 +431,20 @@ export function ManagersDashboard() {
     })
   }, [storePerformanceData])
 
+  // El SERVIDOR cuenta estos siete días en hora de Ciudad de México, sea cual sea la tienda: «hoy» y el nombre del día salen de esa misma
+  // fecha, no de la zona de la tienda ni de la computadora (hz:5c5a6715:D6).
+  const hoyDeLaGrafica = hoyFiscal()
   const dailySales = useMemo(() => {
     if (!revenueData?.days?.length) return []
-    const dayLabels = ['Dom', 'Lun', 'Mar', 'Mie', 'Jue', 'Vie', 'Sab']
-    const todayStr = new Date().toISOString().slice(0, 10)
-    const mapped = revenueData.days.map((d, i) => {
-      const dow = new Date(d.date).getDay()
-      return {
-        day: dayLabels[dow] || dayLabels[i % 7],
-        value: d.actual,
-        isHighlight: d.date?.slice(0, 10) === todayStr,
-        _sortKey: dow === 0 ? 6 : dow - 1, // Mon=0 … Sun=6
-      }
+    const dayLabels = ['Lun', 'Mar', 'Mie', 'Jue', 'Vie', 'Sab', 'Dom']
+    const mapped = revenueData.days.map(d => {
+      const fecha = d.date.slice(0, 10)
+      const desdeLunes = DateTime.fromISO(fecha).weekday - 1
+      return { day: dayLabels[desdeLunes], value: d.actual, isHighlight: fecha === hoyDeLaGrafica, _sortKey: desdeLunes }
     })
     mapped.sort((a, b) => a._sortKey - b._sortKey)
     return mapped
-  }, [revenueData])
+  }, [revenueData, hoyDeLaGrafica])
 
   // Stores for filter dropdown - derive from venues API
   const storeOptions = useMemo(() => {

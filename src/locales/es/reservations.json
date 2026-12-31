@@ -70,6 +70,7 @@
     "noShowRate": "% que no se presentó"
   },
   "actions": {
+    "create": "Crear",
     "newAppointment": "Cita",
     "newAppointment_mesa": "Reserva",
     "newReservation": "Nueva Reservación",
@@ -143,6 +144,7 @@
       "new": "Nuevo invitado"
     },
     "noServicesAvailable": "No hay servicios creados. Puedes crear uno en Creador de menú.",
+    "noServicesAskManager": "No hay servicios creados. Pídele a tu gerente que dé de alta el primero.",
     "noTablesAvailable": "Sin mesas disponibles para este horario",
     "selectService": "Seleccionar servicio",
     "addService": "Añadir servicio",
@@ -156,7 +158,7 @@
     "staffNotEligible": "No elegible",
     "staffUnavailable": "No disponible",
     "staffMappingLoadError": "No pudimos cargar la elegibilidad de profesionistas para este servicio. Intenta de nuevo antes de asignar a alguien.",
-    "staffMappingRequired": "Este servicio no tiene profesionistas configurados. Asigna al menos uno en Configuración de reservas.",
+    "staffMappingRequired": "Este servicio no tiene profesionistas configurados. Se asignan en Reservaciones › Ajustes › General, pestaña «Citas». Si no te aparece, pídeselo a tu gerente.",
     "overCapacityTitle": "¿Sobre-agendar este horario?",
     "overCapacityDescription": "El límite de ritmo del negocio ya está lleno. El servidor volverá a validar elegibilidad y disponibilidad del profesionista antes de crear la cita.",
     "overCapacityCancel": "Elegir otro horario",
@@ -250,6 +252,16 @@
       "paid": "Pagado el {{date}}",
       "paidUpcoming": "Pagado el {{date}} · Se descuenta de su cuenta al marcar la llegada",
       "settled": "Ya se descontó en la caja",
+      "how": {
+        "CASH": "en efectivo",
+        "TRANSFER": "por transferencia"
+      },
+      "leftAtRegister": "Lo dejó {{how}} en la caja",
+      "leftAtRegisterUpcoming": "Lo dejó {{how}} en la caja · Se descuenta de su cuenta al marcar la llegada",
+      "returnedAtRegister": "Devolución registrada en la caja, {{how}}",
+      "receivedBy": "Lo recibió {{who}} el {{date}}, {{time}}",
+      "returnedBy": "Lo devolvió {{who}} el {{date}}, {{time}}",
+      "payBackAtRegister": "Para devolverlo: en el punto de venta, desde su cita, con «Devolver {{amount}}».",
       "refund": "Devolver anticipo",
       "refundDescription": "Se le regresan {{amount}} a su tarjeta. No se puede deshacer.",
       "refundReadError": "No pudimos leer la reservación.",
@@ -281,12 +293,14 @@
       "alreadyRefunding": "Ya habían contestado: se le devuelven.",
       "alreadySettled": "Ya habían contestado: ya se los descontaron en la caja.",
       "save": "Guardar respuesta",
+      "atRegister": "Dejó {{amount}} {{how}} en la caja. Después eliges si se le devuelven.",
       "came": "Sí vino",
       "back": "Regresar"
     },
     "depositQuestion": {
       "title": "{{Word}} sin usar: {{amount}} · ¿Qué pasó en la caja?",
       "discountFirst": "Descuéntale los {{amount}} en la caja y contesta aquí",
+      "atRegister": "Los dejó {{how}} en la caja. Si hay que devolvérselos, se hace en el punto de venta, desde su cita.",
       "askManager": "Pide a un gerente que conteste",
       "askManagerIfAll": "Si ya le cobraron todo, pide a un gerente que conteste.",
       "registering": "Registrando…",
@@ -389,6 +403,7 @@
     }
   },
   "calendar": {
+    "create": "Crear",
     "title": "Calendario de Reservaciones",
     "views": {
       "day": "Día",
@@ -424,8 +439,31 @@
     "overlapping": "{{day}}: su madrugada se encima con lo que abre el {{nextDay}}",
     "overlappingSameDay": "{{day}}: dos horarios se enciman",
     "done": "Listo",
-    "singleChangeSoon": "Muy pronto podrás cambiar el horario de una sola fecha. Por ahora, los cambios aplican a todas las semanas.",
-    "comingSoon": "Muy pronto",
+    "hoursOverlap": "Estos horarios se enciman",
+    "closesNextDay": "Cierra a las {{time}} del día siguiente",
+    "oneDayNote": "Cierra un día o ponle otro horario, sin cambiar los demás. Cambia sólo las reservas en línea: tú puedes apuntar a quien quieras.",
+    "day": "Día",
+    "until": "Hasta (opcional)",
+    "datesReversed": "«Hasta» no puede ser antes del primer día.",
+    "closedDay": "Cerrado",
+    "otherHours": "Otro horario",
+    "staffNote": "Quien tiene su propio horario de trabajo sólo sale esos días si le toca trabajar. Agrégale un «Horario especial» en Ajustes › General, pestaña Citas.",
+    "saveDay": "Guardar",
+    "savedDays": "Días con su propio horario",
+    "noSavedDays": "Todavía no hay ninguno.",
+    "remove": "Quitar",
+    "keep": "Conservar",
+    "removeNote": "Vuelve a tu horario de la semana.",
+    "fromTo": "del {{from}} al {{to}}",
+    "outsideDay_one": "{{count}} reserva queda fuera del horario del {{when}} y su madrugada. Sigue en pie: avísale tú.",
+    "outsideDay_other": "{{count}} reservas quedan fuera del horario del {{when}} y su madrugada. Siguen en pie: avísales tú.",
+    "outsideDays_one": "{{count}} reserva queda fuera del horario {{when}} y su madrugada. Sigue en pie: avísale tú.",
+    "outsideDays_other": "{{count}} reservas quedan fuera del horario {{when}} y su madrugada. Siguen en pie: avísales tú.",
+    "seeReservations": "Ver reservas",
+    "andMore_one": "y {{count}} más, en tu calendario",
+    "andMore_other": "y {{count}} más, en tu calendario",
+    "counting": "Revisando si alguna reserva queda fuera…",
+    "countFailed": "No pudimos revisar si alguna reserva queda fuera.",
     "recurringNote": "Este horario se repite todas las semanas: si cierras un día, se cierra ese día cada semana y no se reciben reservas en línea."
   },
   "calendarAttributes": {
@@ -440,11 +478,29 @@
     "save": "Guardar",
     "comingSoon": "Muy pronto"
   },
+  "spot": {
+    "section": "Lugar en el mapa",
+    "name_one": "Lugar {{spots}}",
+    "name_other": "Lugares {{spots}}",
+    "none": "Sin lugar en el mapa",
+    "change": "Cambiar lugar",
+    "changeFor": "Cambiar el lugar de {{name}}",
+    "choose": "Elegir lugar",
+    "chooseFor": "Elegir el lugar de {{name}}",
+    "title": "Lugar de {{name}}",
+    "description": "Sigue en la misma clase, con su mismo pago. Avoqado no le avisa del cambio.",
+    "noFree": "No hay otro lugar libre en esta clase.",
+    "save": "Guardar lugar",
+    "success": "Listo: lugar cambiado",
+    "unknownOutcome": "No supimos si el cambio quedó; puede tardar unos segundos en verse. Revisa el lugar antes de repetirlo."
+  },
   "classSession": {
+    "autoEndTime": "Duración: {{duration}} min — Termina a las {{endTime}}",
     "createTitle": "Agendar clase",
     "newSession": "Nueva clase",
     "createSuccess": "Clase agendada exitosamente",
     "noClassProducts": "No hay clases creadas. Crea un producto tipo \"Clase\" primero.",
+    "noClassAskManager": "No hay clases creadas. Pídele a tu gerente que dé de alta la primera.",
     "fields": {
       "className": "Nombre de la clase",
       "classPlaceholder": "Selecciona una clase",
@@ -790,7 +846,30 @@
       "maxPerSlot": "Máximo por horario",
       "maxPerSlotHelp": "Reservaciones simultáneas permitidas por horario. Para servicios 1:1 (citas individuales), el mínimo efectivo es 1 incluso si seleccionas 'Sin límite' — elige el número exacto de recursos paralelos (cabinas, estaciones, sillas) si tu negocio recibe varias reservas a la vez.",
       "onlineCapacity": "Capacidad online",
-      "onlineCapacityHelp": "Qué parte del cupo de cada clase (o de un producto con cupo) se ofrece para reservar en línea. No cambia los horarios de las citas."
+      "onlineCapacityHelp": "Qué parte del cupo de cada clase (o de un producto con cupo) se ofrece para reservar en línea. No cambia los horarios de las citas.",
+      "onlineCapacityHelpTables": "Qué parte del cupo de cada clase (o de un producto con cupo) se ofrece para reservar en línea. No cambia los horarios de las citas ni cuántas mesas se pueden reservar."
+    },
+    "tables": {
+      "label": "Reservas de mesa en línea",
+      "limit_one": "El límite es tu única mesa ({{seats}} lugares).",
+      "limit_other": "El límite son tus {{count}} mesas ({{seats}} lugares).",
+      "withoutPeople_one": "1 mesa no dice para cuántas personas es: no cuenta.",
+      "withoutPeople_other": "{{count}} mesas no dicen para cuántas personas son: no cuentan.",
+      "andMax": "Y tu «Máximo por horario», que es {{max}}: cada hora se cierra con lo que se llene primero.",
+      "onlyMax": "El límite es «Máximo por horario»: todavía no das de alta tus mesas.",
+      "noLimit": "Apagadas: da de alta tus mesas o pon un «Máximo por horario».",
+      "withServices": "Apagadas: tu página ofrece tus servicios y clases, no mesas.",
+      "perStaff": "Apagadas: en la pestaña Citas elegiste reservar por profesionista.",
+      "manage": "Mesas y plano",
+      "hours": "Horario de tu negocio: {{hours}}.",
+      "changeHours": "Cambiar horario",
+      "closed": "cerrado",
+      "twoDays": "{{from}} y {{to}}",
+      "manyDays": "{{from}} a {{to}}",
+      "walkIns": "Abre la cuenta de quien llega sin reservar en cuanto se siente: así tu página sabe que esa mesa está ocupada. Si no lo haces, sube «Aviso mínimo» a 2 horas.",
+      "duration": "Duración de la mesa",
+      "durationHelp": "Cuánto tiempo queda ocupada una mesa. «Automática» son 2 horas hasta 4 personas, 2 horas y media hasta 6 y 3 horas de 7 en adelante. En tu página se puede llegar hasta una hora antes de que cierres, o más tarde si la mesa dura menos. Las mesas libres que ve tu equipo se cuentan igual.",
+      "durationAuto": "Automática, según el grupo"
     },
     "staffing": {
       "sectionHelp": "Elige quién puede realizar cada servicio con cita y define la disponibilidad de cada profesionista.",
@@ -842,6 +921,7 @@
         "INVALID_HOURS": "La hora final debe ser distinta a la hora inicial."
       }
     },
+    "soloVer": "Puedes ver estas reglas; cambiarlas pide «Configurar reservaciones», que da el dueño en Roles y permisos.",
     "settingsTour": {
       "start": "Ver tour",
       "welcome": {
@@ -998,7 +1078,8 @@
       "manage": "Administrar",
       "missingUpfront": "Para cobrar por adelantado en línea necesitas conectar Stripe en Integraciones. Mientras no lo conectes, la reservación se confirma y el cliente paga al llegar. Si no quieres pedir prepago, elige «Pagar en el local».",
       "missingDeposits": "Para pedir depósito necesitas conectar Stripe en Integraciones. Sin Stripe, deja «Sin depósito»: la reservación se confirma y el cliente paga al llegar.",
-      "connect": "Conectar Stripe"
+      "connect": "Conectar Stripe",
+      "askAdmin": "Pídele a un administrador o al dueño que lo conecte."
     }
   },
   "toasts": {
@@ -1025,6 +1106,7 @@
     "title": "¿Deshacer la llegada de {{name}}?",
     "markedAt": "Se marcó a las {{time}} del {{date}}.",
     "description": "La reserva regresa a como estaba antes de marcarla. Si al llegar se abrió su cuenta y sigue sin cobrar, también se cancela.",
+    "depositKeptAtRegister": "El {{word}} que dejó en la caja se conserva en la reserva.",
     "depositKept": "El {{word}} pagado en línea se conserva en la reserva.",
     "success": "Llegada deshecha",
     "alreadyUndone": "Esta llegada ya estaba deshecha",

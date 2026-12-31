@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { Label } from '@/components/ui/label'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import { useChangeAssignment, usePositions } from '@/hooks/useRh'
 import { AvisoSinConexion } from '@/pages/StaffPay/components/AvisoSinConexion'
@@ -86,6 +87,7 @@ export function CambiarAsignacionDialog({ open, asignacion: a, hoy, onClose, onC
         </Button>
       }
     >
+      <NoCerrarMientras guarda={guardando} sePuedeSalir={cambiar.isPaused} />
       <form
         className="mx-auto max-w-xl space-y-4 p-6"
         onSubmit={e => {
@@ -101,7 +103,7 @@ export function CambiarAsignacionDialog({ open, asignacion: a, hoy, onClose, onC
         )}
         <section className="space-y-5 rounded-2xl border border-border/50 bg-card p-6">
           {/* Sin catálogo (fallo, sin red o cargando) se dice, con «Reintentar»: la relación y la fecha se pueden cambiar igual. */}
-          {puestos.data ? <CampoPuesto value={positionId} onChange={setPositionId} puestos={lista} total={puestos.data.total} /> : <PuestosSinDatos q={puestos} />}
+          {puestos.data ? <CampoPuesto value={positionId} onChange={setPositionId} puestos={lista} total={puestos.data.total} lectura={puestos} /> : <PuestosSinDatos q={puestos} />}
           <CampoRelacion value={relacion} onChange={setRelacion} />
           <div className="flex min-h-11 items-center gap-3">
             <Checkbox

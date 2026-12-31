@@ -13,6 +13,7 @@ import { ExchangeLinksCard } from './components/ExchangeLinksCard'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { detalleNoCargo, falloDeCarga } from '@/lib/falloDeCarga'
 import { Badge } from '@/components/ui/badge'
+import { useContacto } from '@/components/ContactoOculto'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Label } from '@/components/ui/label'
@@ -22,13 +23,14 @@ import { accessQueryKey } from '@/hooks/access-query-key'
 import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
-import { Currency } from '@/utils/currency'
+import { aCentavos, Currency } from '@/utils/currency'
 import { useIsFetching, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { MoreHorizontal, Send } from 'lucide-react'
 import { DateTime } from 'luxon'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
+import { aBancos, diceSuComision } from './aBancos'
 import { AddCustomerSheet, Customer, CustomerFormSheet } from './CustomerSheets'
 import { casoDelReembolso } from './casoDelReembolso'
 import { IssueRefundSheet } from './IssueRefundSheet'
@@ -62,6 +64,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
   const queryClient = useQueryClient()
 
   const [email, setEmail] = useState('')
+  const { nombre } = useContacto()
   const [correoMalo, setCorreoMalo] = useState(false)
   const [sendOpen, setSendOpen] = useState(false)
 
@@ -112,15 +115,21 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
     enabled: !!paymentId && !!venueId,
   })
 
-  const refundsQuery = useQuery<any[]>({
+  const refundsQuery = useQuery<{ refunds: any[]; devolucionesDelFolio?: string[] }>({
     queryKey: ['refunds', paymentId],
     queryFn: async () => {
-      const res = await api.get(`/api/v1/dashboard/venues/${venueId}/payments/${paymentId}/refunds`)
-      return res.data?.data ?? []
+      const res = await api.get(`/api/v1/dashboard/venues/${venueId}/payments/${paymentId}/refunds`, {
+        // La primera vez, y al reintentar tras un fallo, se espera más: una lista lenta que sí llega no se tira dos veces.
+        timeout: queryClient.getQueryState(['refunds', paymentId])?.status === 'success' ? 30_000 : 60_000,
+      })
+      return { refunds: res.data?.data ?? [], devolucionesDelFolio: res.data?.devolucionesDelFolio }
     },
+    // hz:801a9cf9:D2: mientras se lee, «Emitir reembolso» espera; con la red muda no puede esperar para siempre. Al vencer no se repite
+    // sola: el botón se prende con lo ya leído y sale «Reintentar».
+    retry: (veces, error) => veces < 3 && (error as { code?: string }).code !== 'ECONNABORTED',
     enabled: !!paymentId && !!venueId,
   })
-  const { data: refunds = [] } = refundsQuery
+  const refunds = refundsQuery.data?.refunds ?? []
   // Sin leer los reembolsos, «lo que queda» saldría igual al total: no se ofrece reembolsar.
   const reembolsosSinLeer = refundsQuery.data === undefined
 
@@ -158,10 +167,8 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
   // Doble toque o doble Enter: `isPending` llega tarde y al cliente le llegaban dos correos iguales (hz:828283a6:D5).
   const enviarUnaVez = useCandado(RATO_DEL_DOBLE_CLIC_MS)
   const sendReceiptMutation = useMutation({
-    mutationFn: async ({ recipientEmail }: { recipientEmail: string }) => {
-      const res = await api.post(`/api/v1/dashboard/venues/${venueId}/payments/${paymentId}/send-receipt`, {
-        recipientEmail,
-      })
+    mutationFn: async (destino: { recipientEmail: string } | { recipientCustomerId: string }) => {
+      const res = await api.post(`/api/v1/dashboard/venues/${venueId}/payments/${paymentId}/send-receipt`, destino)
       return res.data
     },
     onSuccess: () => {
@@ -226,6 +233,12 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
   const total = amount + tip
   // Redondeo de efectivo (27-nov): fuera de la venta. Se enseña aparte con el efectivo que entró; el reembolso sigue sobre `total`.
   const redondeo = payment.type === 'REFUND' ? 0 : redondeoDe(payment.cashRoundingAmount)
+  const alBanco = aCentavos(aBancos(payment)) || 0 // «|| 0» quita el −0, que se pinta «-$0.00»
+  const esReembolso = payment.type === 'REFUND'
+  const comision = aCentavos(alBanco - total) || 0
+  // Los textos siguen al signo: si la comisión pasa del cobro ($4 con cuota fija de $4), el dinero va al revés. En $0 manda el tipo.
+  const llegaAlBanco = alBanco > 0 || (alBanco === 0 && !esReembolso)
+  const comisionDevuelta = comision > 0 || (comision === 0 && esReembolso)
   const methodLabel = formatMethod(payment.method, t, payment.tenderSystemKind)
   const createdAt = DateTime.fromISO(payment.createdAt, { zone: 'utc' }).setZone(venueTimezone)
   const dateShort = fechaEnSuIdioma(createdAt, i18n?.language, "d 'de' LLL. yyyy HH:mm", 'LLL d, yyyy HH:mm')
@@ -302,9 +315,9 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
   const isFullyRefunded = remainingRefundable <= 0 && total > 0
 
   const linkedCustomer: Customer | null = payment.order?.customer ?? null
-  const linkedCustomerName = linkedCustomer
-    ? `${linkedCustomer.firstName ?? ''} ${linkedCustomer.lastName ?? ''}`.trim() || linkedCustomer.email || linkedCustomer.phone || '—'
-    : null
+  const linkedCustomerName = linkedCustomer ? nombre(linkedCustomer) || '—' : null
+  // Sin ver su correo se manda la ficha y el SERVIDOR pone el correo; uno escrito a mano gana (hz:e255fb63:D1).
+  const deCorreoOculto = linkedCustomer?.contactoOculto?.correo ? linkedCustomer : null
   const canAttachCustomer = !!orderIdForCustomer
   // D34: «Eliminar de la transacción» sólo con el «sí» del SERVIDOR (`customerUnlink`, la misma regla que su PUT) y el permiso de
   // editar órdenes. Sin el «sí» (venta cobrada o cancelada, o un SERVIDOR que no manda el campo) no se ofrece; va la razón si la hay.
@@ -337,9 +350,11 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
               noValidate
               onSubmit={e => {
                 e.preventDefault()
-                if (!correoValido(email)) return setCorreoMalo(true)
+                const suFicha = email.trim() ? null : deCorreoOculto
+                if (!suFicha && !correoValido(email)) return setCorreoMalo(true)
+                const destino = suFicha ? { recipientCustomerId: suFicha.id } : { recipientEmail: email.trim() }
                 // El error ya lo avisa `onError`.
-                enviarUnaVez(() => sendReceiptMutation.mutateAsync({ recipientEmail: email.trim() })).catch(() => undefined)
+                enviarUnaVez(() => sendReceiptMutation.mutateAsync(destino)).catch(() => undefined)
               }}
             >
               <Label htmlFor="email">{t('detail.fields.email', { defaultValue: 'Correo electrónico' })}</Label>
@@ -352,10 +367,11 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
                   setCorreoMalo(false)
                 }}
                 malo={correoMalo}
+                aSuCorreo={deCorreoOculto && linkedCustomerName}
                 readOnly={sendReceiptMutation.isPending}
                 autoFocus
               />
-              <Button type="submit" className="w-full" disabled={!email || sendReceiptMutation.isPending}>
+              <Button type="submit" className="w-full" disabled={!(email || deCorreoOculto) || sendReceiptMutation.isPending}>
                 {sendReceiptMutation.isPending
                   ? tCommon('sending', { defaultValue: 'Enviando...' })
                   : tCommon('send', { defaultValue: 'Enviar' })}
@@ -381,7 +397,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
                   remainingRefundable <= 0 ||
                   reembolsoEnCamino ||
                   // La ventana se queda con los reembolsos que se ven al abrirla: nunca con los de antes de una relectura.
-                  (!!cardRefund && refundsQuery.isFetching)
+                  refundsQuery.isFetching
                 }
                 onClick={() => {
                   if (remainingRefundable <= 0) {
@@ -688,6 +704,18 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
                   </div>
                 </>
               )}
+              {diceSuComision(payment) && (
+                <>
+                  <div className="flex items-center justify-between text-muted-foreground">
+                    <span>{t(comisionDevuelta ? 'detail.cardFeeReturned' : 'detail.cardFee')}</span>
+                    <span>{conSigno(comision)}</span>
+                  </div>
+                  <div className="flex items-center justify-between font-medium text-foreground">
+                    <span>{t(llegaAlBanco ? 'detail.toYourBank' : 'detail.fromYourBank')}</span>
+                    <span>{llegaAlBanco ? Currency(alBanco) : conSigno(alBanco)}</span>
+                  </div>
+                </>
+              )}
               {primaryReceipt?.accessKey && receiptLabel && (
                 <a
                   href={`${RECEIPT_PATHS.PUBLIC}/${primaryReceipt.accessKey}`}
@@ -734,6 +762,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
         caso={casoDelReembolso(payment)}
         cardRefund={cardRefund}
         reembolsosVistos={refunds.map(r => r.id)}
+        devolucionesDelFolio={refundsQuery.data?.devolucionesDelFolio}
         paymentTipAmount={tip}
         remainingSaleAmount={saldos.venta}
         remainingTipAmount={saldos.propina}

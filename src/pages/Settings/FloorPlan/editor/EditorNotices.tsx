@@ -55,7 +55,7 @@ export function OpenOrdersNotice({ numbers, canRestore, onRestore, onDismiss }: 
   const count = numbers.length
   return (
     <EditorNotice
-      title={t('openOrders.title', { count, numbers: numbers.map(n => tableNumber(t, n)).join(', ') })}
+      title={t('openOrders.title', { count, numbers: numbers.map(n => tableNumber(n)).join(', ') })}
       body={t('openOrders.body', { count })}
       action={
         canRestore
@@ -79,7 +79,7 @@ export function DuplicateNumbersNotice({ numbers, newOneTaken, onShow }: { numbe
   return (
     <EditorNotice
       icon={<Hash className="h-5 w-5" />}
-      title={t('duplicates.title', { count, numbers: numbers.map(n => tableNumber(t, n)).join(', ') })}
+      title={t('duplicates.title', { count, numbers: numbers.map(n => tableNumber(n)).join(', ') })}
       body={t(newOneTaken ? 'duplicates.bodyNew' : 'duplicates.body', { count })}
       action={{ label: t(newOneTaken ? 'duplicates.showNew' : 'duplicates.show'), onClick: onShow, testId: 'floor-plan-duplicates-show', tour: 'floor-plan-duplicates-show' }}
       testId="floor-plan-duplicates"

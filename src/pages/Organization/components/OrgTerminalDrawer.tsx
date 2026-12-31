@@ -6,7 +6,7 @@ import { StatusPulse } from '@/components/ui/status-pulse'
 import { useVenueDateTime } from '@/utils/datetime'
 import { getDateFnsLocale } from '@/utils/i18n-locale'
 import { getTerminalStatusInfo } from '@/lib/terminal-status'
-import { canHardDeleteDevice, canOfferActivation, canSendCommand, getDeviceActionPolicy } from '@/pages/Tpv/deviceCapabilities'
+import { canHardDeleteDevice, canOfferActivation, canSendCommand, getDeviceActionPolicy, remoteActivationBlock } from '@/pages/Tpv/deviceCapabilities'
 import { useAuth } from '@/context/AuthContext'
 import { isOrganizationOwner } from '@/lib/permissions/organizationOwner'
 import {
@@ -63,6 +63,7 @@ interface OrgTerminalDrawerProps {
   /** Open the standalone "give a person access" dialog for this terminal's venue (OWNER only). */
   onGrantAccess?: (terminal: OrgTerminal) => void
   isLockUnlockBusy?: boolean
+  isRemoteActivateBusy?: boolean
 }
 
 export function OrgTerminalDrawer({
@@ -81,6 +82,7 @@ export function OrgTerminalDrawer({
   onMigrate,
   onGrantAccess,
   isLockUnlockBusy,
+  isRemoteActivateBusy,
 }: OrgTerminalDrawerProps) {
   const { t, i18n } = useTranslation('organization')
   const { formatDateTime } = useVenueDateTime()
@@ -97,6 +99,7 @@ export function OrgTerminalDrawer({
 
   const terminal: OrgTerminal | null = fromCache ?? fetched ?? null
   const actionPolicy = getDeviceActionPolicy(terminal)
+  const activationBlock = remoteActivationBlock(terminal?.serialNumber, terminal?.venue.id, terminal?.migration)
   const supportsCommand = (command: TpvCommandType) => canSendCommand(terminal, command)
   // Borrar de fábrica y cambiar el comercio son del DUEÑO DE LA ORGANIZACIÓN: el servidor los rechaza a
   // cualquier otro (requireOrgOwner). La página deja entrar también al OWNER de una sucursal, así que aquí se
@@ -239,7 +242,13 @@ export function OrgTerminalDrawer({
               </Button>
             ) : null}
             {canOfferActivation(terminal) && supportsCommand(TpvCommandType.REMOTE_ACTIVATE) && onRemoteActivate && (
-              <Button variant="outline" size="sm" className="h-8 gap-1.5" onClick={() => onRemoteActivate(terminal)}>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 gap-1.5"
+                disabled={isRemoteActivateBusy || !!activationBlock}
+                onClick={() => onRemoteActivate(terminal)}
+              >
                 <Zap className="h-3.5 w-3.5" />
                 {t('terminals.actions.remoteActivate', { defaultValue: 'Activar' })}
               </Button>
@@ -259,6 +268,12 @@ export function OrgTerminalDrawer({
                 <LogOut className="h-3.5 w-3.5" />
                 {t('terminals.actions.revokeSessions', { defaultValue: 'Cerrar sesiones' })}
               </Button>
+            )}
+            {/* Renglón y no globo: también se lee en una tablet (hz:4c6cc82a:D13). */}
+            {canOfferActivation(terminal) && supportsCommand(TpvCommandType.REMOTE_ACTIVATE) && onRemoteActivate && activationBlock && (
+              <p className="w-full text-xs text-muted-foreground">
+                {activationBlock === 'NoSerial' ? t('terminals.actions.remoteActivateNoSerial') : t('terminals.actions.remoteActivateMoving')}
+              </p>
             )}
           </div>
         )}

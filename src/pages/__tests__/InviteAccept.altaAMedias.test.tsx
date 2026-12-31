@@ -23,7 +23,8 @@ const avisos = vi.hoisted(() => [] as { title?: string; description?: string }[]
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: (a: object) => void avisos.push(a) }) }))
 const reconectar = vi.hoisted(() => vi.fn())
 vi.mock('@/context/SocketContext', () => ({ useSocket: () => ({ reconectar }) }))
-vi.mock('@/api', () => ({ __esModule: true, default: { get: vi.fn(), post: vi.fn() } }))
+const cerroSesion = vi.hoisted(() => vi.fn())
+vi.mock('@/api', () => ({ __esModule: true, default: { get: vi.fn(), post: vi.fn() }, guardados: { cerroSesion } }))
 vi.mock('react-i18next', () => {
   const t = (key: string) => key
   const translation = { t, i18n: { language: 'es' } }
@@ -591,6 +592,16 @@ describe('Con la red mala', () => {
       await waitFor(() => expect(errores()).toEqual(['errors.loadError']))
       expect(JSON.stringify(avisos)).not.toContain('emailMismatch.loggedOut')
       expect(screen.getByText('emailMismatch.title')).toBeInTheDocument()
+      expect(cerroSesion).not.toHaveBeenCalled()
+    })
+
+    // Codex código r22 #3 de hz:dffff673:D9
+    it('🔴 «Cerrar sesión y continuar»: lo que esa cuenta tenía por confirmar se olvida, como con cualquier «Cerrar sesión»', async () => {
+      abrir('/invite/tok-1', { sesion: { ...CON_SUCURSAL_ACTIVA, email: 'otra@test.mx' } })
+      const boton = await screen.findByRole('button', { name: /emailMismatch\.logoutAndContinue/ })
+      mockedApi.post.mockResolvedValue({ data: {} })
+      await userEvent.click(boton)
+      await waitFor(() => expect(cerroSesion).toHaveBeenCalledTimes(1))
     })
 
     // Todos los rechazos del SERVIDOR al aceptar, tras un envío sin respuesta: en la repetición sola y al tocar otra vez.

@@ -28,6 +28,7 @@ import {
   type SettlementConfiguration,
   type TransactionCardType,
 } from '@/services/settlementConfiguration.service'
+import { vigente } from '../wizardDatos'
 import { merchantRevenueShareAPI, type MerchantRevenueShare } from '@/services/merchantRevenueShare.service'
 import {
   listAngelPayUserAccountsForVenue,
@@ -62,13 +63,6 @@ export interface MerchantBundle {
 // from the reducer module. If freshSettlement defaults change in
 // useSetupReducer.ts these must be kept in sync.
 
-const DEFAULT_SETTLEMENT_DAYS: Record<TransactionCardType, number | undefined> = {
-  DEBIT: 1,
-  CREDIT: 1,
-  AMEX: 3,
-  INTERNATIONAL: 3,
-  OTHER: undefined,
-}
 const DEFAULT_DAY_TYPE: SettlementConfiguration['settlementDayType'] = 'BUSINESS_DAYS'
 const DEFAULT_CUTOFF_TIME = '23:00'
 const DEFAULT_CUTOFF_TZ = 'America/Mexico_City'
@@ -77,14 +71,9 @@ const DEFAULT_CUTOFF_TZ = 'America/Mexico_City'
 // Pure mapper
 // ───────────────────────────────────────────────────────────────
 
-/** Pick the most relevant row from a list of effective-dated rows. Prefer the
- *  active row(s), then take the one with the latest effectiveFrom. */
-function pickActive<T extends { active?: boolean; effectiveFrom?: string }>(rows: T[]): T | undefined {
-  if (!rows || rows.length === 0) return undefined
-  const actives = rows.filter(r => r.active !== false)
-  const candidates = actives.length > 0 ? actives : rows
-  return candidates.slice().sort((a, b) => (b.effectiveFrom ?? '').localeCompare(a.effectiveFrom ?? ''))[0]
-}
+/** La que rige hoy, no la más nueva: ésa puede estar programada para otro día (hz:a2645786:D4). */
+const pickActive = <T extends { active?: boolean; effectiveFrom: string; effectiveTo?: string | null }>(rows: T[]) =>
+  vigente(rows.filter(r => r.active !== false))
 
 /** Slice an ISO-ish date string to YYYY-MM-DD; safe on undefined/empty. */
 function dateOnly(value: string | null | undefined): string {
@@ -170,26 +159,17 @@ export function bundleToSetupState(bundle: MerchantBundle): SetupState {
         effectiveFrom: '',
       }
 
-  // Settlement — one row per card type. Use the rows we have; fall back to defaults per missing card type.
+  // Settlement — one row per card type. A type with no row in force stays empty: a default would read as the one in force.
   const byCard: Partial<Record<TransactionCardType, SettlementConfiguration>> = {}
-  for (const row of settlementConfigurations) {
-    // Prefer active row per card type; otherwise keep the most recent.
-    const prev = byCard[row.cardType]
-    if (!prev) {
-      byCard[row.cardType] = row
-    } else {
-      const prevScore = (prev.effectiveTo === null ? 1 : 0) * 10 + (prev.effectiveFrom ?? '').localeCompare(row.effectiveFrom ?? '')
-      if (prevScore < 0) byCard[row.cardType] = row
-    }
-  }
-  // Pull dayType / cutoffTime / cutoffTimezone / effectiveFrom from any row (they should match).
-  const anyRow = settlementConfigurations[0]
+  for (const { cardType } of settlementConfigurations) byCard[cardType] = vigente(settlementConfigurations.filter(c => c.cardType === cardType))
+  // Pull dayType / cutoffTime / cutoffTimezone / effectiveFrom from any row in force (they should match).
+  const anyRow = Object.values(byCard).find(Boolean)
   const settlement: SetupState['settlement'] = {
     skipped: false,
-    daysDebit: byCard.DEBIT?.settlementDays ?? DEFAULT_SETTLEMENT_DAYS.DEBIT,
-    daysCredit: byCard.CREDIT?.settlementDays ?? DEFAULT_SETTLEMENT_DAYS.CREDIT,
-    daysAmex: byCard.AMEX?.settlementDays ?? DEFAULT_SETTLEMENT_DAYS.AMEX,
-    daysInternational: byCard.INTERNATIONAL?.settlementDays ?? DEFAULT_SETTLEMENT_DAYS.INTERNATIONAL,
+    daysDebit: byCard.DEBIT?.settlementDays,
+    daysCredit: byCard.CREDIT?.settlementDays,
+    daysAmex: byCard.AMEX?.settlementDays,
+    daysInternational: byCard.INTERNATIONAL?.settlementDays,
     dayType: anyRow?.settlementDayType ?? DEFAULT_DAY_TYPE,
     cutoffTime: anyRow?.cutoffTime ?? DEFAULT_CUTOFF_TIME,
     cutoffTimezone: anyRow?.cutoffTimezone ?? DEFAULT_CUTOFF_TZ,

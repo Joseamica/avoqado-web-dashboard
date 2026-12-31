@@ -5,6 +5,7 @@ import { useState, useCallback, useEffect, useMemo, useRef, type ReactNode } fro
 import { useTranslation } from 'react-i18next'
 
 import DataTable from '@/components/data-table'
+import { DatoOculto, useContacto } from '@/components/ContactoOculto'
 import { FilterPill, CheckboxFilterContent } from '@/components/filters'
 import { PermissionGate } from '@/components/PermissionGate'
 import {
@@ -17,6 +18,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -81,6 +83,7 @@ export default function CreditPackPurchasesTab() {
   const { toast } = useToast()
   const queryClient = useQueryClient()
   const { t, i18n } = useTranslation('creditPacks')
+  const { nombre } = useContacto()
   const { t: tCommon } = useTranslation()
 
   const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 20 })
@@ -131,17 +134,23 @@ export default function CreditPackPurchasesTab() {
   }
 
   // Mutations
+  // Dos toques en el mismo instante llegan antes de que `isPending` apague el botón.
+  const reembolsando = useRef(false)
+  const cerrarReembolso = () => {
+    setRefundingPurchase(null)
+    setRefundReason('') // el motivo es de esa compra: no pasa a la siguiente
+  }
   const refundMutation = useMutation({
     mutationFn: () => creditPackService.refundPurchase(venueId, refundingPurchase!.id, { reason: refundReason }),
     onSuccess: () => {
       toast({ title: t('toasts.refundSuccess') })
       queryClient.invalidateQueries({ queryKey: ['credit-pack-purchases', venueId] })
-      setRefundingPurchase(null)
-      setRefundReason('')
+      cerrarReembolso()
     },
     onError: (error: any) => {
       toast({ title: tCommon('common.error'), description: error.response?.data?.message || t('toasts.error'), variant: 'destructive' })
     },
+    onSettled: () => void (reembolsando.current = false),
   })
 
   // hz:16b4e757:D3: cada ventana es UN movimiento, con su llave: tocar otra vez en ella lo repite, nunca hace otro. Al cerrarla no se recuerda
@@ -361,7 +370,9 @@ export default function CreditPackPurchasesTab() {
           return (
             <div>
               <div className="font-medium">{[c.firstName, c.lastName].filter(Boolean).join(' ') || '—'}</div>
-              <div className="text-sm text-muted-foreground">{c.email || c.phone || ''}</div>
+              <div className="text-sm text-muted-foreground">
+                {c.email || c.phone || <DatoOculto de={c} />}
+              </div>
             </div>
           )
         },
@@ -540,29 +551,41 @@ export default function CreditPackPurchasesTab() {
 
       {/* Refund Dialog */}
       {refundingPurchase && (
-        <AlertDialog open={!!refundingPurchase} onOpenChange={() => setRefundingPurchase(null)}>
+        <AlertDialog open={!!refundingPurchase} onOpenChange={cerrarReembolso}>
           <AlertDialogContent>
+            <NoCerrarMientras guarda={refundMutation.isPending} />
             <AlertDialogHeader>
               <AlertDialogTitle>{t('refund.title')}</AlertDialogTitle>
               <AlertDialogDescription>
                 {t('refund.description', {
                   pack: refundingPurchase.creditPack.name,
-                  customer:
-                    [refundingPurchase.customer.firstName, refundingPurchase.customer.lastName].filter(Boolean).join(' ') ||
-                    refundingPurchase.customer.email ||
-                    refundingPurchase.customer.phone ||
-                    '—',
+                  customer: nombre(refundingPurchase.customer) || '—',
                   amount: formatPrice(refundingPurchase.amountPaid),
                 })}
               </AlertDialogDescription>
             </AlertDialogHeader>
             <div className="py-2">
               <Label>{t('refund.reasonLabel')}</Label>
-              <Textarea value={refundReason} onChange={e => setRefundReason(e.target.value)} placeholder={t('refund.reasonPlaceholder')} className="mt-1" />
+              <Textarea
+                value={refundReason}
+                onChange={e => setRefundReason(e.target.value)}
+                disabled={refundMutation.isPending}
+                placeholder={t('refund.reasonPlaceholder')}
+                className="mt-1"
+              />
             </div>
             <AlertDialogFooter>
               <AlertDialogCancel>{t('refund.cancel')}</AlertDialogCancel>
-              <AlertDialogAction onClick={() => refundMutation.mutate()} disabled={refundMutation.isPending || !refundReason} className="bg-red-600 hover:bg-red-700">
+              <AlertDialogAction
+                onClick={e => {
+                  e.preventDefault() // se cierra al contestar
+                  if (reembolsando.current) return
+                  reembolsando.current = true
+                  refundMutation.mutate()
+                }}
+                disabled={refundMutation.isPending || !refundReason}
+                className="bg-red-600 hover:bg-red-700"
+              >
                 {t('refund.confirm')}
               </AlertDialogAction>
             </AlertDialogFooter>

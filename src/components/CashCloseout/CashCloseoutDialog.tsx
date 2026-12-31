@@ -20,6 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { AlertCircle, Loader2, Banknote, Building2, Vault, ArrowRight } from 'lucide-react'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { useToast } from '@/hooks/use-toast'
@@ -152,6 +153,7 @@ export function CashCloseoutDialog({ open, onOpenChange, venueId, onSuccess }: C
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[500px]">
+        <NoCerrarMientras guarda={createMutation.isPending} />
         <form onSubmit={handleSubmit}>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">

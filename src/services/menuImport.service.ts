@@ -4,6 +4,58 @@ import api from '@/api'
 import { hoyParaArchivo } from '@/lib/diasDeNegocio'
 import Papa from 'papaparse'
 import { quitarEscapeCsv, textoSeguroCsv } from '@/utils/textoSeguroCsv'
+import { LEGACY_PRODUCT_TYPES, PRODUCT_TYPES_CANONICAL } from '@/lib/product-types'
+import type { ProductType } from '@/services/inventory.service'
+import { normalizarNumero } from '@/utils/leerNumero'
+
+/** Los tipos que guarda el server: los de hoy y los viejos. */
+type TipoDeProducto = ProductType | (typeof LEGACY_PRODUCT_TYPES)[number]
+const TIPOS: readonly string[] = [...PRODUCT_TYPES_CANONICAL, ...LEGACY_PRODUCT_TYPES]
+/** Lo que entra a la agenda (hz:b195e782:D1). */
+const SE_AGENDAN = ['APPOINTMENTS_SERVICE', 'CLASS', 'EVENT'] as const
+/** `SERVICE` es el tipo viejo, que también se puede reservar. */
+const CON_DURACION: readonly string[] = [...SE_AGENDAN, 'SERVICE']
+/**
+ * El tipo de una fila; `null` = trae uno que no existe. Sin tipo es comida, como siempre. Los viejos se aceptan en minúsculas, como siempre;
+ * los demás sólo tal como los escribe el panel: el «Event» de un archivo de Shopify es texto libre y no un evento de la agenda.
+ */
+const tipoDeLaFila = (type?: string): TipoDeProducto | null => {
+  const tipo = type?.trim() || 'FOOD'
+  if (TIPOS.includes(tipo)) return tipo as TipoDeProducto
+  return (LEGACY_PRODUCT_TYPES as readonly string[]).includes(tipo.toUpperCase()) ? (tipo.toUpperCase() as TipoDeProducto) : null
+}
+/** Los minutos de una fila que se agenda; en cualquier otra, una «duración» (de garantía, de una vela) no cuenta. */
+const duracionDeLaFila = (row: { type?: string; duration?: string }): string =>
+  CON_DURACION.includes(tipoDeLaFila(row.type) ?? '') ? (row.duration?.trim() ?? '') : ''
+
+type Traductor = (clave: string, datos?: Record<string, unknown>) => string
+/**
+ * En qué fila del archivo está cada renglón con datos. Papa quita los vacíos antes de contar, y la fila que se señalaba era otra. Se lee
+ * con el separador que ya se usó, para que las dos lecturas partan igual.
+ */
+const filasConDatos = (file: File, delimiter: string): Promise<number[]> =>
+  new Promise((resolve, reject) => {
+    Papa.parse<string[]>(file, {
+      delimiter,
+      complete: ({ data }) => resolve(data.flatMap((celdas, i) => (celdas.length === 1 && !celdas[0] ? [] : [i + 1])).slice(1)),
+      error: reject,
+    })
+  })
+/** Por qué no se pudo leer el archivo, en el idioma del panel. */
+const errorDeLectura = (errores: Papa.ParseError[], t: Traductor, filas: number[]) =>
+  new Error(
+    errores
+      .slice(0, 5)
+      .map(e =>
+        e.row === undefined
+          ? t('validation.ilegible')
+          : // Papa cuenta el encabezado en los errores de comillas, y en los de columnas no.
+            e.type === 'FieldMismatch'
+            ? t('validation.fila.columnas', { fila: filas[e.row] ?? e.row + 2 })
+            : t('validation.fila.ilegible', { fila: e.row + 1 }),
+      )
+      .join(' '),
+  )
 
 export interface BasicCSVRow {
   name: string
@@ -12,6 +64,8 @@ export interface BasicCSVRow {
   category: string
   description?: string
   type?: string
+  /** Minutos de la cita, la clase o el evento. */
+  duration?: string
 }
 
 export interface AdvancedCSVRow extends BasicCSVRow {
@@ -50,13 +104,11 @@ export interface ParsedProduct {
   description?: string
   /** Marca (hz:5fad4f26:D18). Sin valor = la marca del producto no se toca. */
   brand?: string
-  type: 'FOOD' | 'BEVERAGE' | 'ALCOHOL' | 'RETAIL' | 'SERVICE'
+  type: TipoDeProducto
+  /** Minutos. Sin valor = la duración del producto no se toca. */
+  duration?: number
   tags?: string[]
   allergens?: string[]
-  trackInventory?: boolean
-  unit?: string
-  currentStock?: number
-  minStock?: number
   modifierGroups?: ParsedModifierGroup[]
   /** Con PRODUCT_VARIANTS la fila es una variante de esta familia; sin el plan, el server la ignora y la fila entra suelta. */
   family?: { name: string; options: Array<{ name: string; value: string }> }
@@ -68,18 +120,35 @@ export interface ParsedModifierGroup {
   allowMultiple: boolean
   minSelections: number
   maxSelections: number | null
+  /** La misma opción se puede repetir. Ausente = el archivo no lo dice y el SERVIDOR lo deja como está (hz:e8fc64b1:D9). */
+  allowRepeat?: true
   modifiers: ParsedModifier[]
 }
 
 export interface ParsedModifier {
   name: string
   price: number
+  /** Hasta cuántas veces se puede repetir esta opción; null = sin tope propio. Sólo va en un grupo que se puede repetir. */
+  maxQuantity?: number | null
+  /** Minutos que suma a la cita. Ausente = el archivo no lo dice y el SERVIDOR los deja como están (hz:15ec4b14:D16). */
+  durationMin?: number
 }
 
 /** El server manda hasta 50 ejemplos con el total (el «reemplazar» con una fila mala responde 400 con lo mismo en `details`). */
 export interface FilasDeFamiliaRechazadas {
   total: number
   ejemplos: Array<{ sku: string; name: string; motivo: string }>
+}
+
+/** Un modificador que ya existe y al que el archivo le cambia el precio, como lo pregunta el SERVIDOR antes de guardar (hz:2cf27d4c:D2). */
+export interface PrecioPorConfirmar {
+  id: string
+  grupo: string
+  extra: string
+  precio: number
+  precioDelArchivo: number
+  /** Cuántos productos lo cobran */
+  productos: number
 }
 
 export interface ImportResult {
@@ -149,7 +218,7 @@ export function parseCSV(file: File): Promise<{ data: AdvancedCSVRow[]; isAdvanc
 /**
  * Parse CSV strictly for preview/mapping purposes
  */
-export function previewCSV(file: File): Promise<{ headers: string[]; data: any[] }> {
+export function previewCSV(file: File, t: Traductor): Promise<{ headers: string[]; data: any[] }> {
   return new Promise((resolve, reject) => {
     Papa.parse(file, {
       header: true,
@@ -158,43 +227,52 @@ export function previewCSV(file: File): Promise<{ headers: string[]; data: any[]
       transformHeader: (header: string) => header.trim(),
       complete: results => {
         if (results.errors.length > 0) {
-          reject(new Error(`CSV parsing errors: ${results.errors.map(e => e.message).join(', ')}`))
+          filasConDatos(file, results.meta.delimiter).then(filas => reject(errorDeLectura(results.errors, t, filas)), reject)
           return
         }
         if (!results.meta.fields) {
-          reject(new Error('Could not parse CSV headers'))
+          reject(new Error(t('validation.ilegible')))
           return
         }
         resolve({ headers: results.meta.fields, data: results.data })
       },
-      error: error => {
-        reject(new Error(`Failed to parse CSV: ${error.message}`))
+      error: () => {
+        reject(new Error(t('validation.ilegible')))
       },
     })
   })
 }
 
 /**
- * Full parse of raw CSV data
+ * Full parse of raw CSV data. `filas[i]` es la fila del archivo donde está `data[i]`.
  */
-export function parseRawCSV(file: File): Promise<any[]> {
+export function parseRawCSV(file: File, t: Traductor): Promise<{ data: any[]; filas: number[] }> {
   return new Promise((resolve, reject) => {
     Papa.parse(file, {
       header: true,
       skipEmptyLines: true,
       transformHeader: (header: string) => header.trim(),
       complete: results => {
-        if (results.errors.length > 0) {
-          reject(new Error(`CSV parsing errors: ${results.errors.map(e => e.message).join(', ')}`))
-          return
-        }
-        resolve(results.data)
+        filasConDatos(file, results.meta.delimiter).then(filas => {
+          if (results.errors.length > 0) reject(errorDeLectura(results.errors, t, filas))
+          else resolve({ data: results.data, filas })
+        }, reject)
       },
-      error: error => {
-        reject(new Error(`Failed to parse CSV: ${error.message}`))
+      error: () => {
+        reject(new Error(t('validation.ilegible')))
       },
     })
   })
+}
+
+/**
+ * El dinero de una celda, o `null` si no se lee con seguridad; entonces el archivo se detiene y dice la fila. El archivo no adivina
+ * (founder, 29-dic, hz:274c81db:D1): «12,000» y «12.000» pueden ser 12 o doce mil. Tampoco lo que la base guardaría distinto: más de dos decimales o
+ * más de 99,999,999.99.
+ */
+const dineroDeLaCelda = (celda: string): number | null => {
+  const t = normalizarNumero(celda)
+  return t === null || /\.\d{3}/.test(t) || Number(t) > 99999999.99 ? null : Number(t)
 }
 
 export const SYSTEM_FIELDS = [
@@ -203,10 +281,12 @@ export const SYSTEM_FIELDS = [
   { key: 'price', label: 'Price', required: true, description: 'Selling price' },
   { key: 'category', label: 'Category', required: true, description: 'Menu category' },
   { key: 'description', label: 'Description', required: false, description: 'Item details' },
-  { key: 'type', label: 'Type', required: false, description: 'FOOD, BEVERAGE, etc.' },
+  { key: 'type', label: 'Type', required: false, description: 'FOOD, REGULAR, APPOINTMENTS_SERVICE, CLASS, etc.' },
+  { key: 'duration', label: 'Duration', required: false, description: 'Minutes, for appointments and classes' },
   { key: 'cost', label: 'Cost', required: false, description: 'Item cost' },
   { key: 'brand', label: 'Brand', required: false, description: 'Product brand, e.g. Sabritas (not the supplier)' },
   { key: 'tags', label: 'Tags', required: false, description: 'Pipe separated tags' },
+  { key: 'allergens', label: 'Allergens', required: false, description: 'Pipe separated allergens' },
   { key: 'modifier_groups', label: 'Modifier Groups', required: false, description: 'Complex modifier string' },
   { key: 'modifiers', label: 'Modifiers', required: false, description: 'Complex modifiers string' },
   { key: 'family', label: 'Family', required: false, description: 'Product with variants this row belongs to' },
@@ -218,9 +298,21 @@ export const SYSTEM_FIELDS = [
   { key: 'option3Value', label: 'Option 3 Value', required: false, description: 'Third option value' },
 ] as const
 
-/** Los encabezados de familia de la plantilla en español, de Shopify («Option1 Name») y de Square («Option Name 1»). */
+/** Otros nombres conocidos de cada columna: en español, de Shopify («Option1 Name») y de Square («Option Name 1»). */
 const ALIAS: Partial<Record<(typeof SYSTEM_FIELDS)[number]['key'], string[]>> = {
+  name: ['nombre', 'nombre del producto', 'item name'],
+  sku: ['variant sku'],
+  price: ['precio', 'variant price'],
+  category: ['categoria', 'product category'],
+  description: ['descripcion'],
+  type: ['tipo'],
+  modifier_groups: ['grupos de modificadores'],
+  modifiers: ['modificadores'],
   family: ['familia'],
+  cost: ['costo', 'cost per item', 'default unit cost'],
+  tags: ['etiquetas'],
+  allergens: ['alergenos'],
+  duration: ['duracion', 'duration (min)', 'duracion (min)', 'duration (minutes)', 'duracion (minutos)'],
   // La «Marca» de la plantilla en español y el «Vendor» de Shopify (ahí es la marca, no el proveedor).
   brand: ['marca', 'vendor'],
   ...Object.fromEntries(
@@ -230,18 +322,18 @@ const ALIAS: Partial<Record<(typeof SYSTEM_FIELDS)[number]['key'], string[]>> = 
     ]),
   ),
 }
-/** Campos que sólo se adivinan por nombre exacto, nunca por parecido. */
-const SOLO_NOMBRE_EXACTO = new Set<string>(['brand'])
 const normal = (s: string) =>
   s
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[_\s]+/g, ' ')
     .trim()
     .toLowerCase()
 
 /**
- * Adivina qué columna del CSV va a cada campo: primero por nombre exacto (clave, etiqueta o alias), luego por parecido. Una columna se
- * asigna a un solo campo: sin esto, «Option1 Name» de Shopify también se volvía el nombre del producto.
+ * Qué columna del CSV va a cada campo, sólo por un nombre que conocemos (clave, etiqueta o alias). Por parecido, nunca (founder, 29-dic,
+ * hz:274c81db:D1): «shipping_cost» se volvía el costo del producto. Lo demás lo elige la persona en «Asignar Columnas». Una columna se
+ * asigna a un solo campo.
  */
 export function adivinarMapeo(headers: string[]): Record<string, string> {
   const mapeo: Record<string, string> = {}
@@ -263,14 +355,19 @@ export function adivinarMapeo(headers: string[]): Record<string, string> {
       }
     }
   }
-  for (const f of SYSTEM_FIELDS)
-    // La marca sólo por nombre exacto: un encabezado parecido («brand_notes») se elige a mano (Codex D18 #7).
-    if (!mapeo[f.key] && !SOLO_NOMBRE_EXACTO.has(f.key))
-      tomar(
-        f.key,
-        headers.find(h => !usadas.has(h) && h.toLowerCase().includes(f.key.toLowerCase())),
-      )
   return mapeo
+}
+
+/**
+ * Las columnas del archivo que no van a entrar, para decirlas en «Asignar Columnas»: las que nadie asignó, las opciones si no hay «Familia»
+ * (`familiaDe`) y los grupos de modificadores sin sus modificadores, o al revés.
+ */
+export function columnasSinImportar(headers: string[], mapeo: Record<string, string>): string[] {
+  const conModificadores = !!mapeo.modifier_groups && !!mapeo.modifiers
+  const entran = Object.entries(mapeo)
+    .filter(([campo]) => (campo.startsWith('option') ? !!mapeo.family : campo.startsWith('modifier') ? conModificadores : true))
+    .map(([, h]) => h)
+  return headers.filter(h => h && !entran.includes(h))
 }
 
 /**
@@ -306,9 +403,9 @@ export function remapData(rawData: any[], mapping: Record<string, string>): Adva
 }
 
 /**
- * Validate CSV structure
+ * Validate CSV structure. `filas`: la fila del archivo de cada renglón (`parseRawCSV`).
  */
-export function validateCSV(data: AdvancedCSVRow[]): { valid: boolean; errors: string[] } {
+export function validateCSV(data: AdvancedCSVRow[], t: Traductor, filas: number[] = []): { valid: boolean; errors: string[] } {
   const errors: string[] = []
 
   // Required fields for all templates
@@ -317,13 +414,18 @@ export function validateCSV(data: AdvancedCSVRow[]): { valid: boolean; errors: s
   // Track SKUs to detect duplicates within the CSV
   const skuMap = new Map<string, number>()
 
+  // Con una sola de las dos columnas de modificadores, los productos entrarían sin ellos y «Reemplazar» apagaría los que tienen (hz:2cf27d4c:D2).
+  const trae = (columna: 'modifier_groups' | 'modifiers') => data.some(row => row[columna] !== undefined)
+  const lasDos = trae('modifier_groups') && trae('modifiers')
+  if (!lasDos && (trae('modifier_groups') || trae('modifiers'))) errors.push(t('validation.unaColumna'))
+
   data.forEach((row, index) => {
-    const rowNum = index + 2 // +2 because index starts at 0 and we skip header
+    const rowNum = filas[index] ?? index + 2 // +2 because index starts at 0 and we skip header
 
     // Check required fields
     requiredFields.forEach(field => {
       if (!row[field as keyof AdvancedCSVRow]) {
-        errors.push(`Row ${rowNum}: Missing required field '${field}'`)
+        errors.push(t('validation.fila.falta', { fila: rowNum, campo: t(`mapping.fields.${field}.label`) }))
       }
     })
 
@@ -331,29 +433,52 @@ export function validateCSV(data: AdvancedCSVRow[]): { valid: boolean; errors: s
     if (row.sku) {
       const sku = row.sku.trim()
       if (skuMap.has(sku)) {
-        errors.push(`Row ${rowNum}: Duplicate SKU '${sku}' (already found in row ${skuMap.get(sku)})`)
+        errors.push(t('validation.fila.skuRepetido', { fila: rowNum, sku, otra: skuMap.get(sku) }))
       } else {
         skuMap.set(sku, rowNum)
       }
     }
 
     // Validate price is a number
-    if (row.price && isNaN(parseFloat(row.price))) {
-      errors.push(`Row ${rowNum}: Invalid price '${row.price}'`)
+    if (row.price && dineroDeLaCelda(row.price) === null) {
+      errors.push(t('validation.fila.precio', { fila: rowNum, valor: row.price }))
     }
 
     // Validate cost if present
-    if (row.cost && isNaN(parseFloat(row.cost))) {
-      errors.push(`Row ${rowNum}: Invalid cost '${row.cost}'`)
+    if (row.cost?.trim() && dineroDeLaCelda(row.cost) === null) {
+      errors.push(t('validation.fila.costo', { fila: rowNum, valor: row.cost }))
+    }
+
+    if (lasDos) {
+      const { grupos, sinPareja, repetidos, vacios } = gruposDeLaFila(row)
+      for (const grupo of sinPareja) errors.push(t('validation.fila.grupoSinPareja', { fila: rowNum, grupo }))
+      for (const grupo of repetidos) errors.push(t('validation.fila.grupoRepetido', { fila: rowNum, grupo }))
+      for (const grupo of vacios) errors.push(t('validation.fila.grupoVacio', { fila: rowNum, grupo }))
+      // El precio de cada modificador, igual; sin precio vale 0
+      for (const { nombre, precio, minutos } of grupos.flatMap(g => g.modificadores)) {
+        if (precio && dineroDeLaCelda(precio) === null)
+          errors.push(t('validation.fila.modificador', { fila: rowNum, nombre, valor: precio }))
+        // Los que acepta el SERVIDOR; uno fuera rechazaría el archivo entero sin decir cuál
+        if (minutos !== null && (minutos < 1 || minutos > 480)) errors.push(t('validation.fila.minutos', { fila: rowNum, nombre, minutos }))
+      }
+      for (const g of grupos.filter(g => !g.seRepite))
+        for (const { nombre, tope } of g.modificadores)
+          if (tope) errors.push(t('validation.fila.topeSinRepetir', { fila: rowNum, grupo: g.nombre, nombre, tope: `x${tope}` }))
+    }
+
+    // Minutos enteros, como los pide el server (1 a 1440): una mala rechazaría el archivo entero sin decir cuál.
+    const duracion = duracionDeLaFila(row)
+    if (duracion && !(/^\d+$/.test(duracion) && Number(duracion) >= 1 && Number(duracion) <= 1440)) {
+      errors.push(t('validation.fila.duracion', { fila: rowNum, valor: duracion }))
     }
 
     // Validate stock if present
     if (row.current_stock && isNaN(parseInt(row.current_stock))) {
-      errors.push(`Row ${rowNum}: Invalid current_stock '${row.current_stock}'`)
+      errors.push(t('validation.fila.existencia', { fila: rowNum, valor: row.current_stock }))
     }
 
     if (row.min_stock && isNaN(parseInt(row.min_stock))) {
-      errors.push(`Row ${rowNum}: Invalid min_stock '${row.min_stock}'`)
+      errors.push(t('validation.fila.minimo', { fila: rowNum, valor: row.min_stock }))
     }
   })
 
@@ -364,46 +489,132 @@ export function validateCSV(data: AdvancedCSVRow[]): { valid: boolean; errors: s
 }
 
 /**
- * Parse modifier groups from Advanced CSV format
- * Format: "Size:required:false:1:1|Toppings:optional:true:0:5"
+ * Lo que la vista previa dice de los tipos del archivo (hz:b195e782:D1): qué entra a la agenda, qué citas no traen duración y qué tipos no
+ * existen. Uno que no existe NO detiene el archivo: el «Type» de Shopify es texto libre («Blusas») y ese archivo sí se importa.
  */
-function parseModifierGroups(modifierGroupsStr: string, modifiersStr: string): ParsedModifierGroup[] {
-  if (!modifierGroupsStr || !modifiersStr) return []
-
-  const groups = modifierGroupsStr.split('|').map(g => g.trim())
-  const modifiersByGroup = modifiersStr.split('|').map(m => m.trim())
-
-  return groups.map((groupStr, index) => {
-    const [name, requiredStr, allowMultipleStr, minStr, maxStr] = groupStr.split(':')
-
-    // Parse modifiers for this group
-    // Format: "Size>Small:0.00>Medium:2.00>Large:4.00"
-    const groupModifiersStr = modifiersByGroup[index] || ''
-    const [, ...modifierParts] = groupModifiersStr.split('>') // Skip group name, we already have it
-
-    const modifiers: ParsedModifier[] = modifierParts.map(modStr => {
-      const [modName, priceStr] = modStr.split(':')
-      return {
-        name: modName.trim(),
-        price: parseFloat(priceStr) || 0,
-      }
-    })
-
-    return {
-      name: name.trim(),
-      required: requiredStr === 'required',
-      allowMultiple: allowMultipleStr === 'true',
-      minSelections: parseInt(minStr) || 0,
-      maxSelections: maxStr ? parseInt(maxStr) : null,
-      modifiers,
-    }
-  })
+export function resumenDeTipos(data: AdvancedCSVRow[]) {
+  const seAgendan = { APPOINTMENTS_SERVICE: 0, CLASS: 0, EVENT: 0 }
+  const nombres = new Set<string>()
+  let citasSinDuracion = 0
+  let desconocidos = 0
+  for (const row of data) {
+    const tipo = tipoDeLaFila(row.type)
+    if (tipo === null) {
+      desconocidos++
+      nombres.add(row.type!.trim())
+    } else if (tipo in seAgendan) seAgendan[tipo as (typeof SE_AGENDAN)[number]]++
+    if (tipo === 'APPOINTMENTS_SERVICE' && !duracionDeLaFila(row)) citasSinDuracion++
+  }
+  return { seAgendan, citasSinDuracion, desconocidos: { total: desconocidos, nombres: [...nombres] } }
 }
 
 /**
- * Transform CSV data to structured categories and products
+ * ¿El archivo trae las existencias de nuestra plantilla? No se importan (`SYSTEM_FIELDS` no las lee) y la vista previa lo dice
+ * (hz:274c81db:D1). Las columnas de otro sistema salen en «Asignar Columnas», con las que no se importan.
  */
-export function transformCSVData(data: AdvancedCSVRow[], isAdvanced: boolean): ParsedCategory[] {
+export const traeExistencias = (rawData: Array<Record<string, string>>) =>
+  rawData.some(row => Object.entries(row).some(([h, celda]) => /^(current|min) stock$/.test(normal(h)) && !!celda?.trim()))
+
+/** «a| b|» → ['a', 'b']. Celda vacía = `undefined`: no se toca. Quitarlas todas se hace en la ficha del producto. */
+const lista = (celda = ''): string[] | undefined => {
+  const valores = celda
+    .split('|')
+    .map(v => v.trim())
+    .filter(Boolean)
+  return valores.length ? valores : undefined
+}
+
+/**
+ * «|» y «>» separan los modificadores en el archivo: dentro de un nombre viajan como en una página web («Porción &gt; 200 g»). El «&» sólo se
+ * escapa si el nombre ya dice una de esas claves; así regresa igual, y «Queso & jamón» se lee normal en Excel.
+ */
+const CLAVES: Record<string, string> = { vert: '|', gt: '>', amp: '&' }
+const enElArchivo = (nombre: string) =>
+  nombre
+    .replace(/&(?=(?:vert|gt|amp);)/g, '&amp;')
+    .replace(/\|/g, '&vert;')
+    .replace(/>/g, '&gt;')
+const delArchivo = (nombre: string) => nombre.replace(/&(vert|gt|amp);/g, (_, clave: string) => CLAVES[clave])
+
+/**
+ * Los modificadores de un grupo: «Size>Small:0.00>Medium:2.00» (el primero es el nombre del grupo). El precio va tras los ÚLTIMOS dos puntos:
+ * «Extra: 2:15.00». Después del precio puede ir su tope, si el grupo se puede repetir: «Papa:0.00:x2» (hz:e8fc64b1:D9), y al final los
+ * minutos que suma a la cita: «Largo extra:50.00:15min» (hz:15ec4b14:D16).
+ */
+const modificadoresDelGrupo = (grupo: string) =>
+  grupo
+    .split('>')
+    .slice(1)
+    .filter(mod => mod.trim() !== '')
+    .map(entero => {
+      const [, sinMinutos, min] = entero.match(/^(.*:[^:]*):\s*(\d+)\s*min\s*$/s) ?? []
+      const minutos = min === undefined ? null : Number(min)
+      const conTope = sinMinutos ?? entero
+      const [, conPrecio, veces] = conTope.match(/^(.*:[^:]*):\s*x([1-9]\d?)\s*$/s) ?? []
+      const mod = conPrecio ?? conTope
+      const tope = veces ? Number(veces) : null
+      const corte = mod.lastIndexOf(':')
+      return corte < 0
+        ? { nombre: delArchivo(mod.trim()), precio: '', tope, minutos }
+        : { nombre: delArchivo(mod.slice(0, corte).trim()), precio: mod.slice(corte + 1).trim(), tope, minutos }
+    })
+
+/**
+ * Los grupos de una fila («Size:required:false:1:1|Toppings:optional:true:0:5») con sus modificadores («Size>Small:0.00>Medium:2.00|…»): los
+ * de su mismo nombre EXACTO (el negocio puede tener «Tamaño» y «tamaño»), no los de su mismo lugar. `sinPareja`: los que sólo están en una
+ * de las dos columnas; `repetidos`: los que están dos veces en alguna; `vacios`: los que no traen ningún modificador. `seRepite`: el grupo
+ * termina en «:repeat», la misma opción se puede elegir varias veces (hz:e8fc64b1:D9).
+ */
+function gruposDeLaFila(row: AdvancedCSVRow) {
+  const grupos = (lista(row.modifier_groups) ?? []).map(grupo => {
+    // Los cuatro datos van al final: el nombre también puede traer dos puntos.
+    const reglas = grupo.split(':')
+    const seRepite = reglas.length > 1 && reglas[reglas.length - 1].trim() === 'repeat'
+    if (seRepite) reglas.pop()
+    const nombre = delArchivo(
+      reglas
+        .splice(0, Math.max(1, reglas.length - 4))
+        .join(':')
+        .trim(),
+    )
+    return { nombre, reglas, seRepite }
+  })
+  const bloques = (lista(row.modifiers) ?? []).map(bloque => ({
+    nombre: delArchivo(bloque.split('>')[0].trim()),
+    modificadores: modificadoresDelGrupo(bloque),
+  }))
+  const enGrupos = grupos.map(g => g.nombre)
+  const enBloques = bloques.map(b => b.nombre)
+  const repetido = (nombre: string, i: number, todos: string[]) => todos.indexOf(nombre) < i
+  return {
+    grupos: grupos.map(g => ({ ...g, modificadores: bloques.find(b => b.nombre === g.nombre)?.modificadores ?? [] })),
+    sinPareja: [...enGrupos.filter(n => !enBloques.includes(n)), ...enBloques.filter(n => !enGrupos.includes(n))],
+    repetidos: [...new Set([...enGrupos.filter(repetido), ...enBloques.filter(repetido)])],
+    vacios: bloques.filter(b => b.modificadores.length === 0 && enGrupos.includes(b.nombre)).map(b => b.nombre),
+  }
+}
+
+const gruposParaEnviar = (row: AdvancedCSVRow): ParsedModifierGroup[] =>
+  gruposDeLaFila(row).grupos.map(({ nombre, reglas: [required, allowMultiple, min, max], seRepite, modificadores }) => ({
+    name: nombre,
+    required: required === 'required',
+    allowMultiple: allowMultiple === 'true',
+    minSelections: parseInt(min) || 0,
+    maxSelections: max ? parseInt(max) : null,
+    ...(seRepite ? { allowRepeat: true as const } : {}),
+    modifiers: modificadores.map(m => ({
+      name: m.nombre,
+      price: dineroDeLaCelda(m.precio) ?? 0,
+      ...(seRepite ? { maxQuantity: m.tope } : {}),
+      ...(m.minutos === null ? {} : { durationMin: m.minutos }),
+    })),
+  }))
+
+/**
+ * Transform CSV data to structured categories and products. Lo que la fila no trae (sin columna o celda vacía) no se manda, y el server
+ * deja lo que el producto ya tenía: volver a importar precios no borra costo, etiquetas, alérgenos ni descripción (hz:274c81db:D1).
+ */
+export function transformCSVData(data: AdvancedCSVRow[]): ParsedCategory[] {
   const categoriesMap = new Map<string, ParsedCategory>()
 
   data.forEach(row => {
@@ -421,19 +632,18 @@ export function transformCSVData(data: AdvancedCSVRow[], isAdvanced: boolean): P
 
     const category = categoriesMap.get(categorySlug)!
 
-    // Validate and parse product type
-    const validTypes = ['FOOD', 'BEVERAGE', 'ALCOHOL', 'RETAIL', 'SERVICE'] as const
-    const rawType = row.type?.trim().toUpperCase() || 'FOOD'
-    const productType = validTypes.includes(rawType as any) ? (rawType as typeof validTypes[number]) : 'FOOD'
-
     // Parse product
     const product: ParsedProduct = {
       name: row.name.trim(),
       sku: row.sku.trim(),
-      price: parseFloat(row.price) || 0,
-      description: row.description?.trim() || '',
-      type: productType,
+      price: dineroDeLaCelda(row.price) ?? 0,
+      // Uno que no existe entra como comida y la vista previa lo dice (`resumenDeTipos`).
+      type: tipoDeLaFila(row.type) ?? 'FOOD',
     }
+    const description = row.description?.trim()
+    if (description) product.description = description
+    const duracion = duracionDeLaFila(row)
+    if (duracion) product.duration = Number(duracion)
 
     const family = familiaDe(row)
     if (family) product.family = family
@@ -442,21 +652,13 @@ export function transformCSVData(data: AdvancedCSVRow[], isAdvanced: boolean): P
     const brand = row.brand === undefined ? undefined : quitarEscapeCsv(row.brand.replace(/\s+/g, ' ').trim())
     if (brand) product.brand = brand
 
-    // Add advanced fields if present
-    if (isAdvanced) {
-      if (row.cost) product.cost = parseFloat(row.cost)
-      if (row.tags) product.tags = row.tags.split('|').map(t => t.trim())
-      if (row.allergens) product.allergens = row.allergens.split('|').map(a => a.trim())
-      if (row.track_inventory) product.trackInventory = row.track_inventory.toLowerCase() === 'true'
-      if (row.unit) product.unit = row.unit.trim()
-      if (row.current_stock) product.currentStock = parseInt(row.current_stock)
-      if (row.min_stock) product.minStock = parseInt(row.min_stock)
-
-      // Parse modifier groups
-      if (row.modifier_groups && row.modifiers) {
-        product.modifierGroups = parseModifierGroups(row.modifier_groups, row.modifiers)
-      }
-    }
+    const cost = dineroDeLaCelda(row.cost ?? '')
+    if (cost !== null) product.cost = cost
+    const tags = lista(row.tags)
+    if (tags) product.tags = tags
+    const allergens = lista(row.allergens)
+    if (allergens) product.allergens = allergens
+    if (row.modifier_groups?.trim() && row.modifiers?.trim()) product.modifierGroups = gruposParaEnviar(row)
 
     category.products.push(product)
   })
@@ -471,6 +673,8 @@ export async function importMenu(
   venueId: string,
   categories: ParsedCategory[],
   mode: 'merge' | 'replace' = 'merge',
+  /** La marca de la lista de precios que la persona ya vio y aceptó, como la mandó el SERVIDOR; '' = ninguna. Sin ella no pregunta. */
+  modifierPricesSeen?: string,
 ): Promise<ImportResult> {
   // Preserve the original Axios envelope. Callers need its stable code and
   // bounded per-row details to explain catalog governance failures; wrapping
@@ -478,6 +682,7 @@ export async function importMenu(
   const response = await api.post(`/api/v1/dashboard/venues/${venueId}/menu/import`, {
     mode,
     categories,
+    modifierPricesSeen,
   })
 
   return response.data
@@ -493,6 +698,9 @@ export function downloadTemplate(type: 'basic' | 'advanced') {
   link.download = filename
   link.click()
 }
+
+/** Las categorías y sus subcategorías, que el server manda dentro de `children`. */
+const conHijas = (categorias: any[]): any[] => categorias.flatMap(c => [c, ...conHijas(c.children ?? [])])
 
 /**
  * Export current menu to CSV
@@ -515,13 +723,17 @@ export async function exportCurrentMenu(
   })
 
   const rows: string[][] = []
+  // La duración va en su columna sólo si algo de la agenda la trae; sin eso el archivo es el de siempre. `duration ?? durationMinutes`
+  // es como la lee la agenda.
+  const duracionDe = (p: any): string => (CON_DURACION.includes(p.type) ? String((p.duration ?? p.durationMinutes) || '') : '')
+  const conDuracion = products.some(p => duracionDe(p) !== '')
 
   if (type === 'basic') {
     // Basic template header
-    rows.push(['name', 'sku', 'price', 'category', 'description', 'type'])
+    rows.push(['name', 'sku', 'price', 'category', 'description', 'type', ...(conDuracion ? ['duration'] : [])])
 
     // Add products grouped by category
-    categories.forEach(category => {
+    conHijas(categories).forEach(category => {
       const categoryProducts = productsByCategory.get(category.id) || []
       categoryProducts.forEach(product => {
         rows.push([
@@ -531,6 +743,7 @@ export async function exportCurrentMenu(
           category.name,
           product.description || '',
           product.type || 'FOOD',
+          ...(conDuracion ? [duracionDe(product)] : []),
         ])
       })
     })
@@ -555,41 +768,39 @@ export async function exportCurrentMenu(
       'modifier_groups',
       'modifiers',
       ...(conMarca ? ['brand'] : []),
+      ...(conDuracion ? ['duration'] : []),
     ])
 
     // Add products with full details
-    categories.forEach(category => {
+    conHijas(categories).forEach(category => {
       const categoryProducts = productsByCategory.get(category.id) || []
       categoryProducts.forEach(product => {
         // Get modifier groups for this product
-        const productModifierGroups = product.modifierGroups || []
-        let modifierGroupsStr = ''
-        let modifiersStr = ''
-
-        if (productModifierGroups.length > 0) {
-          // Format: "Size:required:false:1:1|Toppings:optional:true:0:5"
-          modifierGroupsStr = productModifierGroups
-            .map((pmg: any) => {
-              const group = modifierGroups.find(mg => mg.id === pmg.groupId)
-              if (!group) return ''
-              return `${group.name}:${group.required ? 'required' : 'optional'}:${group.allowMultiple}:${group.minSelections}:${group.maxSelections || ''}`
-            })
-            .filter(Boolean)
-            .join('|')
-
-          // Format: "Size>Small:0.00>Medium:2.00|Toppings>Cheese:1.50>Bacon:2.00"
-          modifiersStr = productModifierGroups
-            .map((pmg: any) => {
-              const group = modifierGroups.find(mg => mg.id === pmg.groupId)
-              if (!group) return ''
-              const modifiersForGroup = group.modifiers
-                .map((mod: any) => `${mod.name}:${Number(mod.price).toFixed(2)}`)
-                .join('>')
-              return `${group.name}>${modifiersForGroup}`
-            })
-            .filter(Boolean)
-            .join('|')
-        }
+        // Un modificador archivado no va: al volver a subir el archivo regresaba a la venta. Un grupo que se queda sin ninguno, tampoco.
+        const grupos = (product.modifierGroups || [])
+          .map((pmg: any) => modifierGroups.find(mg => mg.id === pmg.groupId))
+          .map((g: any) => g && { ...g, modifiers: g.modifiers.filter((mod: any) => mod.active !== false) })
+          .filter((g: any) => g?.modifiers.length)
+        // Format: "Size:required:false:1:1|Toppings:optional:true:0:5"; «:repeat» al final si la misma opción se puede repetir
+        const modifierGroupsStr = grupos
+          .map(
+            (g: any) =>
+              `${enElArchivo(g.name)}:${g.required ? 'required' : 'optional'}:${g.allowMultiple}:${g.minSelections}:${g.maxSelections ?? ''}${g.allowRepeat ? ':repeat' : ''}`,
+          )
+          .join('|')
+        // Format: "Size>Small:0.00>Medium:2.00|Toppings>Cheese:1.50>Bacon:2.00"; «:x2» tras el precio si se repite hasta 2 veces; «:15min» si alarga la cita
+        const topeDe = (g: any, mod: any) => (g.allowRepeat && mod.maxQuantity ? `:x${mod.maxQuantity}` : '')
+        const minutosDe = (mod: any) => (mod.durationMin ? `:${mod.durationMin}min` : '')
+        const modifiersStr = grupos
+          .map((g: any) =>
+            [
+              enElArchivo(g.name),
+              ...g.modifiers.map(
+                (mod: any) => `${enElArchivo(mod.name)}:${Number(mod.price).toFixed(2)}${topeDe(g, mod)}${minutosDe(mod)}`,
+              ),
+            ].join('>'),
+          )
+          .join('|')
 
         rows.push([
           product.name,
@@ -609,6 +820,7 @@ export async function exportCurrentMenu(
           modifiersStr,
           // Texto que escribió alguien: si parece fórmula, con apóstrofo delante (Codex D18 #8). Re-importar lo quita.
           ...(conMarca ? [textoSeguroCsv(product.brand || '')] : []),
+          ...(conDuracion ? [duracionDe(product)] : []),
         ])
       })
     })

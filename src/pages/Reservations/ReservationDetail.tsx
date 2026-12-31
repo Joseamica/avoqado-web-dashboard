@@ -42,6 +42,7 @@ import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Textarea } from '@/components/ui/textarea'
 import { ToastAction } from '@/components/ui/toast'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useBreadcrumb } from '@/context/BreadcrumbContext'
 import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
@@ -67,12 +68,14 @@ import {
 
 import { AnticipoCard } from './components/AnticipoCard'
 import { CambiarDeClase } from './components/CambiarDeClase'
+import { LugarEnElMapa } from './components/LugarEnElMapa'
 import { DepositoAlCancelar, DepositoAlNoVenir } from './components/DestinoDelDeposito'
 import { DevolverDeposito } from './components/DevolverDeposito'
 import { PreguntaDelAnticipo } from './components/PreguntaDelAnticipo'
 import { ReservationStatusBadge } from './components/ReservationStatusBadge'
 import { NoShowPendingBanner, UndoNoShowButton } from './components/UndoNoShow'
 import { claveDeCambio, claveDelAnticipo } from './useAccionDelAnticipo'
+import { motivoParaAviso } from '@/utils/apiError'
 
 /**
  * hz:ea4f509b:D2 (Codex r12 #4): la ruta `:reservationId` reusa el componente al pasar de una ficha a otra. Con `key` cada reserva es
@@ -443,7 +446,7 @@ function FichaDeReserva() {
       // same defensive shape detection as CreateReservation. See
       // avoqado-server `dashboard/reservation.dashboard.service.ts:886`.
       if (error?.mensajeLocal) {
-        toast({ title: tCommon('error'), description: error.message, variant: 'destructive' })
+        toast({ title: tCommon('error'), description: motivoParaAviso(error), variant: 'destructive' })
         return
       }
       if (esRespuestaDudosa(error)) return quedoEnDuda(reservationId!)
@@ -772,6 +775,24 @@ function FichaDeReserva() {
                   <div className="font-medium">{reservation.partySize}</div>
                 </div>
               </div>
+              {reservation.classSessionId && reservation.product?.layoutConfig?.spots.some(s => s.enabled) && (
+                <div className="flex items-center gap-3">
+                  <MapPin className="h-5 w-5 text-muted-foreground" />
+                  <div>
+                    <div className="text-sm text-muted-foreground">{t('spot.section')}</div>
+                    <div className="font-medium">
+                      <LugarEnElMapa
+                        venueId={venueId}
+                        classSessionId={reservation.classSessionId}
+                        reserva={reservation}
+                        nombre={guestName}
+                        layout={reservation.product.layoutConfig}
+                        puedeCambiar={puedeModificar && ['PENDING', 'CONFIRMED', 'CHECKED_IN'].includes(reservation.status)}
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
               {reservation.table && (
                 <div className="flex items-center gap-3">
                   <MapPin className="h-5 w-5 text-muted-foreground" />
@@ -1018,6 +1039,7 @@ function FichaDeReserva() {
       {/* QA r9 (red lenta): la confirmación no se cierra al tocar; se queda en gris con «Cancelando…» hasta que el SERVIDOR contesta. */}
       <AlertDialog open={showCancelDialog} onOpenChange={open => !cancelMutation.isPending && setShowCancelDialog(open)}>
         <AlertDialogContent>
+          <NoCerrarMientras guarda={cancelMutation.isPending} />
           <AlertDialogHeader>
             <AlertDialogTitle>{t('detail.cancel.title')}</AlertDialogTitle>
             <AlertDialogDescription>{t('detail.cancel.description')}</AlertDialogDescription>
@@ -1093,7 +1115,7 @@ function FichaDeReserva() {
               {t('undoCheckIn.description')}
               {(deshacerLlegadaDe ?? reservation).depositStatus === 'PAID' &&
                 !(deshacerLlegadaDe ?? reservation).refundStatus &&
-                ` ${t('undoCheckIn.depositKept', palabraDelDeposito(t, deshacerLlegadaDe ?? reservation))}`}
+                ` ${t((deshacerLlegadaDe ?? reservation).depositPaidWith ? 'undoCheckIn.depositKeptAtRegister' : 'undoCheckIn.depositKept', palabraDelDeposito(t, deshacerLlegadaDe ?? reservation))}`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -1137,6 +1159,7 @@ function FichaDeReserva() {
           </Button>
         }
       >
+        <NoCerrarMientras guarda={rescheduleMutation.isPending} />
         <div className="max-w-2xl mx-auto p-6 space-y-6">
           <div className="space-y-2">
             <Label>{t('detail.reschedule.newStartTime')}</Label>

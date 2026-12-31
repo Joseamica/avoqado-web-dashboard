@@ -15,6 +15,7 @@ import { isProviderCompatibleWithBrand } from '@/lib/providerDeviceCompatibility
 export interface DeviceListInput {
   type?: string | null
   status?: string | null
+  activatedAt?: string | null
   isLocked?: boolean | null
   lastHeartbeat?: string | null
   formFactor?: string | null
@@ -320,7 +321,8 @@ export function getDeviceIdentifier(device: DeviceListInput): DeviceIdentifier |
 
 // ── Estado ────────────────────────────────────────────────────────────────────
 
-export type DeviceListStatusKey = 'locked' | 'pendingActivation' | 'retired' | 'maintenance' | 'online' | 'offline' | 'neverConnected'
+export type DeviceListStatusKey =
+  'locked' | 'pendingActivation' | 'retired' | 'maintenance' | 'inactive' | 'online' | 'offline' | 'neverConnected'
 export type DeviceStatusTone = 'success' | 'neutral' | 'warning' | 'danger' | 'info'
 
 export interface LastSeen {
@@ -352,15 +354,42 @@ export function getLastSeen(lastHeartbeat: string | null | undefined, now: numbe
 }
 
 /**
- * Un solo pill que responde «¿está funcionando?».
+ * «Inactiva»: a una terminal de cobro ya activada, una persona la puso así.
  *
- * 🔴 `INACTIVE` NO cuenta como estado: lo pone el server solo cuando un aparato no manda su
- * heartbeat de salud en 2 min (`auth.tpv.service.ts`), y los POS de Android no lo mandan
- * aunque estén vendiendo. Antes ganaba sobre la conexión y salía «Inactivo» junto a
- * «Última conexión: Ahora». La conexión se decide por `lastHeartbeat`, que los POS sí
- * actualizan en cada request.
+ * 🔴 `INACTIVE` solo NO basta: así nace también una terminal sin activar, y un aparato del POS puede traerlo y vender
+ * igual. En ésos dice más su conexión (`lastHeartbeat`), como siempre (hz:4c6cc82a:D7).
  */
+export function isDeviceInactive(device: Pick<DeviceListInput, 'type' | 'status' | 'activatedAt'>): boolean {
+  return device.status === 'INACTIVE' && !!device.activatedAt && isPaymentTerminal(device)
+}
+
+/** Por qué está apagada una acción que la terminal contesta al momento (bloquear, mantenimiento). */
+export type LiveActionBlock = 'inactive' | 'pendingActivation' | 'offline'
+
+/** El mismo texto en «Acciones», en el «⋯» de la lista y en «Comandos Remotos». */
+export const LIVE_ACTION_BLOCK_TEXT = {
+  inactive: 'list.menu.inactive',
+  pendingActivation: 'list.status.pendingActivation',
+  offline: 'list.menu.needsOnline',
+} as const satisfies Record<LiveActionBlock, string>
+
+/**
+ * `null` = se puede. La ficha nunca ha mandado estas acciones a una terminal sin activar, aunque esté conectada: su razón es «Falta activar»,
+ * porque «Necesita estar en línea» sería falso. No dice qué acepta el SERVIDOR: eso lo mira quien pregunta (`DeviceRowMenu`).
+ */
+export function getLiveActionBlock(
+  device: Pick<DeviceListInput, 'type' | 'status' | 'activatedAt'>,
+  connected: boolean,
+): LiveActionBlock | null {
+  if (isDeviceInactive(device)) return 'inactive'
+  if (!connected) return 'offline'
+  return device.status === 'INACTIVE' || device.status === 'PENDING_ACTIVATION' ? 'pendingActivation' : null
+}
+
+/** Un solo pill que responde «¿está funcionando?». */
 export function getDeviceListStatus(device: DeviceListInput, now: number = Date.now()): DeviceListStatus {
+  // Gana a bloqueada: desbloquearla no alcanza para volver a usarla.
+  if (isDeviceInactive(device)) return { key: 'inactive', tone: 'neutral', lastSeen: null }
   // Retirada gana a bloqueada: ya no se puede desbloquear ni recibe comandos (hz:7d798c6d:D8).
   if (device.isLocked && device.status !== 'RETIRED') return { key: 'locked', tone: 'danger', lastSeen: null }
 

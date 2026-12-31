@@ -1,6 +1,9 @@
 import axios, { AxiosHeaders, type InternalAxiosRequestConfig } from 'axios'
+import { crearGuardadoSeguro } from './lib/guardadoSeguro'
+import { PAGINAS_PUBLICAS } from './lib/paginasPublicas'
 import { emitImpersonationError, extractImpersonationErrorCode, IMPERSONATION_ERROR_CODES } from './lib/impersonation-errors'
 import { faltaPermiso } from './utils/apiError'
+import { avisarSinPanel, PANEL_SIN_ACCESO } from './lib/sinPanel'
 
 // Connection status tracking
 let isOnline = navigator.onLine
@@ -87,6 +90,11 @@ declare module 'axios' {
      */
     repetible?: boolean
     /**
+     * Sólo se repite con número (`lib/guardadoSeguro.ts`); si no lo lleva, falla una vez. Para un PUT con cantidades absolutas: repetir «30
+     * piezas» regresaría la que se vendió en ese segundo (hz:2cf27d4c:D3).
+     */
+    soloConNumero?: boolean
+    /**
      * D54: `true` = lectura OPCIONAL (un aviso que acompaña a un formulario). Si falla, la pantalla sigue como si no
      * existiera: un 401 no manda a iniciar sesión (se perdería lo que la persona tiene capturado; su siguiente clic sí la
      * manda), un corte de red no prende «Servidor no disponible» y la petición no se repite sola. Quien la llama trata el
@@ -150,25 +158,57 @@ function cuerpoComoObjeto(data: unknown): Record<string, unknown> | null {
  * Rediseño tras Codex r2-r5 (13-nov): GET/PUT/PATCH/DELETE se repiten como antes de D6 (como `axios-retry`, que no repite el
  * POST). Quitarles el reenvío cambiaba 337 pantallas que contaban con él y decían «error» cuando sí se había guardado. Una
  * escritura que no aguante repetirse se marca `repetible: false`.
+ *
+ * Desde hz:dffff673:D9 lo que se guarda en `/dashboard` sin protección propia ya no llega aquí: `guardados` (abajo) pregunta si llegó en vez de
+ * repetirlo a ciegas. Esto queda para las lecturas, lo que trae su llave y un SERVIDOR anterior.
  */
 export function sePuedeRepetirSola(config: InternalAxiosRequestConfig | undefined): boolean {
   if (!config) return false
-  if (config.repetible === false) return false
+  if (config.repetible === false || config.soloConNumero) return false
   if ((config.method ?? 'get').toLowerCase() !== METODO_QUE_CREA) return true
   if (config.repetible === true) return true
+  return traeProteccion(config)
+}
+
+/** Trae con qué reconocer una repetición: su llave en el encabezado o en el cuerpo. */
+function traeProteccion(config: InternalAxiosRequestConfig): boolean {
   if (esTextoConAlgo(AxiosHeaders.from(config.headers).get('Idempotency-Key'))) return true
   const cuerpo = cuerpoComoObjeto(config.data)
   return !!cuerpo && CAMPOS_QUE_RECONOCEN_LA_REPETICION.some(campo => esTextoConAlgo(cuerpo[campo]))
 }
 
+function irAIniciarSesion() {
+  const loginRedirectUrl = getUnauthorizedLoginRedirectUrl(window.location)
+  if (loginRedirectUrl) window.location.href = loginRedirectUrl
+}
+
+const alcanzable = (si: boolean) => {
+  if (isServerReachable === si) return
+  isServerReachable = si
+  notifyListeners()
+}
+
+const deFabrica = api.defaults.adapter
+/** Lo que se guarda en `/dashboard` no se pierde ni se duplica si se corta la conexión (ver `lib/guardadoSeguro.ts`). */
+export const guardados = crearGuardadoSeguro({
+  mandar: config => axios.getAdapter(deFabrica)(config),
+  base: { baseURL: api.defaults.baseURL, withCredentials: true },
+  traeProteccion,
+  alcanzable,
+  // La sesión de «Ver como» la limpia su propia pantalla.
+  sinSesion: r => String(r.data).includes('IMPERSONATION') || PAGINAS_PUBLICAS.test(window.location.pathname) || irAIniciarSesion(),
+})
+api.defaults.adapter = guardados.adaptador
+guardados.subscribe(notifyListeners)
+guardados.alSaberse(d => {
+  if (d.tipo === 'hecho' && !d.enPantalla) alGuardar.forEach(fn => fn()) // con pantalla ya se avisó, abajo
+})
+
 // Track API call success/failure to detect server availability
 api.interceptors.response.use(
   response => {
     // Server responded - mark as reachable
-    if (!isServerReachable) {
-      isServerReachable = true
-      notifyListeners()
-    }
+    alcanzable(true)
     if (!['get', 'head', 'options'].includes((response.config?.method ?? 'get').toLowerCase())) alGuardar.forEach(fn => fn())
     return response
   },
@@ -188,10 +228,7 @@ api.interceptors.response.use(
 
     if (isNetworkError && !deFondo) {
       // Mark server as unreachable
-      if (isServerReachable) {
-        isServerReachable = false
-        notifyListeners()
-      }
+      alcanzable(false)
 
       // Retry once for network errors — sólo lo que se puede repetir sin duplicar (D6, ver `sePuedeRepetirSola`)
       if (config && !config._retry && sePuedeRepetirSola(config)) {
@@ -222,12 +259,10 @@ api.interceptors.response.use(
     }
 
     // Handle 401 - redirect to login preserving deep-link context
-    if (status === 401 && !deFondo && !config?.conCredencial) {
-      const loginRedirectUrl = getUnauthorizedLoginRedirectUrl(window.location)
-      if (loginRedirectUrl) {
-        window.location.href = loginRedirectUrl
-      }
-    }
+    if (status === 401 && !deFondo && !config?.conCredencial) irAIniciarSesion()
+
+    // Le quitaron el panel (o abrió una sucursal donde no lo tiene): la sesión sigue viva; se vuelve a leer y ella dice qué enseñar.
+    if (status === 403 && error.response.data?.code === PANEL_SIN_ACCESO) avisarSinPanel()
 
     // Cientos de pantallas enseñan `data.message` o `data.error` tal cual, y los de falta de permiso llegan en inglés («Permission
     // 'inventory:update' required», «Forbidden»). Sólo cambian esos textos: `required`, `code` y el status se quedan (hz:10fba840:D1).
@@ -239,7 +274,7 @@ api.interceptors.response.use(
     }
 
     return Promise.reject(error)
-  }
+  },
 )
 
 export default api
@@ -249,6 +284,7 @@ export const getConnectionStatus = () => ({
   isOnline,
   isServerReachable,
   isConnected: isOnline && isServerReachable,
+  ...guardados.estado(),
 })
 
 export const subscribeToConnection = (listener: () => void) => {

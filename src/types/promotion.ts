@@ -54,6 +54,8 @@ export interface UpsertPromotionRequest {
   timeFrom?: string | null
   timeUntil?: string | null
   displayOrder?: number
+  /** El `updatedAt` con que se abrió: si ya cambió, el SERVIDOR no guarda encima y lo dice (hz:15ec4b14:D17). */
+  seenUpdatedAt?: string
 }
 
 export interface PromotionsListResponse {

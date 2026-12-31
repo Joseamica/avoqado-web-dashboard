@@ -1,4 +1,5 @@
 import api from '@/api'
+import { PLAZO_CON_LLAVE } from '@/lib/respuestaDudosa'
 import type {
 	CommissionConfig,
 	CommissionTier,
@@ -30,7 +31,7 @@ const BASE_URL = '/api/v1/dashboard/commissions'
 
 // `Idempotency-Key` de lo que crea algo (ft-graves, D-D1): la misma clave + el mismo cuerpo devuelve lo ya creado, nunca un segundo.
 // Sin clave, la petición es la de siempre. El reintento de red de `api.ts` reenvía esta misma config, con la misma clave.
-const conClave = (clave?: string) => (clave ? { headers: { 'Idempotency-Key': clave } } : undefined)
+const conClave = (clave?: string) => (clave ? { headers: { 'Idempotency-Key': clave }, ...PLAZO_CON_LLAVE } : undefined)
 
 const normalizeArrayResponse = <T>(payload: unknown): T[] => {
 	if (Array.isArray(payload)) return (payload as T[]).filter(item => item != null)
@@ -127,8 +128,8 @@ export const commissionService = {
 	},
 
 	// Update a tier
-	async updateTier(venueId: string, tierId: string, data: UpdateCommissionTierInput): Promise<CommissionTier> {
-		const response = await api.patch(`${BASE_URL}/venues/${venueId}/tiers/${tierId}`, data)
+	async updateTier(venueId: string, tierId: string, data: UpdateCommissionTierInput, clave?: string): Promise<CommissionTier> {
+		const response = await api.put(`${BASE_URL}/venues/${venueId}/tiers/${tierId}`, data, conClave(clave))
 		return response.data
 	},
 
@@ -171,8 +172,8 @@ export const commissionService = {
 	},
 
 	// Update an override
-	async updateOverride(venueId: string, overrideId: string, data: UpdateCommissionOverrideInput): Promise<CommissionOverride> {
-		const response = await api.patch(`${BASE_URL}/venues/${venueId}/overrides/${overrideId}`, data)
+	async updateOverride(venueId: string, overrideId: string, data: UpdateCommissionOverrideInput, clave?: string): Promise<CommissionOverride> {
+		const response = await api.put(`${BASE_URL}/venues/${venueId}/overrides/${overrideId}`, data, conClave(clave))
 		return response.data
 	},
 

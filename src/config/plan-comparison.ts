@@ -52,9 +52,16 @@ export const FUNCIONES_PROXIMAMENTE: readonly string[] = ['CUSTOMER_DISPLAY_PROM
  * lo aplican ANDROID y WINDOWS desde la 2.25.26 e iOS desde la 1.15.12.
  * `BANKING_HUB` (hub «Bancos»: saldo en vivo, transferencias y SPEI) va aquí al revés: ya no se anuncia porque es legacy
  * (founder, 11-nov-2026; D35, 15-nov). Sigue en `includes` para quien entre por la liga directa.
+ * `CHATBOT` (el chatbot del panel), igual: legacy (founder, 29-sep-2026: docs/agentes/legacy.md); la IA es el MCP.
  * 🔴 Esta lista NO esconde filas: sólo exime al código de «cada función aparece en alguna fila». Lo sin lanzar va SIN fila.
  */
-export const FUNCIONES_SIN_LANZAR: readonly string[] = ['AGGREGATOR_PASSES', 'CUSTOMER_DISPLAY_PROMOS', 'GIFT_CARDS', 'BANKING_HUB']
+export const FUNCIONES_SIN_LANZAR: readonly string[] = [
+  'AGGREGATOR_PASSES',
+  'CUSTOMER_DISPLAY_PROMOS',
+  'GIFT_CARDS',
+  'BANKING_HUB',
+  'CHATBOT',
+]
 
 export const PLAN_COMPARISON: CategoriaDeComparacion[] = [
   {
@@ -121,7 +128,6 @@ export const PLAN_COMPARISON: CategoriaDeComparacion[] = [
   {
     key: 'ai',
     rows: [
-      { key: 'chatbot', codes: ['CHATBOT'] },
       { key: 'aiAssistant', codes: ['AI_ASSISTANT_BUBBLE'] },
       { key: 'offline', codes: ['OFFLINE_LAN_HUB'] },
     ],

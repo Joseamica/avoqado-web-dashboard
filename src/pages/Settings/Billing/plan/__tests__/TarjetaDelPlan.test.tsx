@@ -182,7 +182,7 @@ describe('TarjetaDelPlan (D3b)', () => {
     fireEvent.click(boton)
     await waitFor(() => expect(readTarjetaPendiente('venue')).toBeNull())
     expect(planesLibres.confirmarTarjeta).toHaveBeenCalledTimes(2)
-    expect(planesLibres.confirmarTarjeta).toHaveBeenNthCalledWith(2, 'venue', 'seti_999')
+    expect(planesLibres.confirmarTarjeta).toHaveBeenNthCalledWith(2, 'venue', 'seti_999', false)
     expect(screen.queryByText('No pudimos revisar si tu tarjeta quedó guardada.')).not.toBeInTheDocument()
   })
 
@@ -203,7 +203,7 @@ describe('TarjetaDelPlan (D3b)', () => {
     saveTarjetaPendiente('venue', { setupIntentId: 'seti_777' })
     await act(async () => r.buscar())
     expect(await screen.findByText('No pudimos revisar si tu tarjeta quedó guardada.')).toBeInTheDocument()
-    expect(planesLibres.confirmarTarjeta).toHaveBeenCalledWith('venue', 'seti_777')
+    expect(planesLibres.confirmarTarjeta).toHaveBeenCalledWith('venue', 'seti_777', true)
   })
 
   it('🔴 al volver con una tarjeta a medias le pregunta al SERVIDOR una vez y borra el intento', async () => {
@@ -225,6 +225,6 @@ describe('TarjetaDelPlan (D3b)', () => {
     )
     await waitFor(() => expect(readTarjetaPendiente('venue')).toBeNull())
     expect(planesLibres.confirmarTarjeta).toHaveBeenCalledTimes(1)
-    expect(planesLibres.confirmarTarjeta).toHaveBeenCalledWith('venue', 'seti_999')
+    expect(planesLibres.confirmarTarjeta).toHaveBeenCalledWith('venue', 'seti_999', true)
   })
 })

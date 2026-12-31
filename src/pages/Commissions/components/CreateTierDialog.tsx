@@ -4,17 +4,20 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Switch } from '@/components/ui/switch'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import { useCreateCommissionTier, useUpdateCommissionTier } from '@/hooks/useCommissions'
-import type { CommissionTier, TierPeriod, TierType, ThresholdType } from '@/types/commission'
+import type { CommissionTier, CreateCommissionTierInput, TierPeriod, TierType, ThresholdType } from '@/types/commission'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Target } from 'lucide-react'
 import { useEffect } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
-import { useEnvioUnico, type Paso } from '../envioUnico'
+import { noSeSupo, type Paso, useEnvioUnico, yaCambio } from '../envioUnico'
+import { enPorcentaje } from '../tasaDelEsquema'
+import CampoPorcentaje from './CampoPorcentaje'
+import PistaDeMeta from './PistaDeMeta'
 
 const tierTypes: TierType[] = ['BY_QUANTITY', 'BY_AMOUNT']
 const tierPeriods: TierPeriod[] = ['DAILY', 'WEEKLY', 'BIWEEKLY', 'MONTHLY', 'QUARTERLY', 'YEARLY']
@@ -29,7 +32,6 @@ const createTierSchema = z.object({
   maxThresholdType: z.enum(['FIXED', 'STAFF_GOAL']),
   rate: z.number().min(0, 'Rate must be >= 0').max(100, 'Rate must be <= 100'),
   tierPeriod: z.enum(['DAILY', 'WEEKLY', 'BIWEEKLY', 'MONTHLY', 'QUARTERLY', 'YEARLY']),
-  active: z.boolean(),
 })
 
 type TierFormData = z.infer<typeof createTierSchema>
@@ -39,15 +41,32 @@ interface CreateTierDialogProps {
   onOpenChange: (open: boolean) => void
   configId: string
   tier?: CommissionTier | null
+  /** Otro nivel de la misma regla, si hay: el tipo y el periodo son los suyos, porque el avance se mide con uno solo (hz:15ec4b14:D21). */
+  otro?: CommissionTier
   nextLevel: number
 }
 
-export default function CreateTierDialog({ open, onOpenChange, configId, tier, nextLevel }: CreateTierDialogProps) {
+export default function CreateTierDialog({ open, onOpenChange, configId, tier, otro, nextLevel }: CreateTierDialogProps) {
   const { t } = useTranslation('commissions')
   const { t: tCommon } = useTranslation()
   const { toast } = useToast()
 
   const isEditing = !!tier
+  const tierType = (tier ?? otro)?.tierType || 'BY_AMOUNT'
+  const tierPeriod = (tier ?? otro)?.tierPeriod || 'MONTHLY'
+
+  // Los importes llegan del SERVIDOR como texto («10000»): sin `Number`, el formulario no dejaba guardar un nivel ya creado.
+  const valores: TierFormData = {
+    tierLevel: tier?.tierLevel || nextLevel,
+    tierName: tier?.tierName || '',
+    tierType,
+    minThreshold: Number(tier?.minThreshold ?? 0),
+    maxThreshold: tier?.maxThreshold == null ? null : Number(tier.maxThreshold),
+    minThresholdType: (tier?.minThresholdType as ThresholdType) || 'FIXED',
+    maxThresholdType: (tier?.maxThresholdType as ThresholdType) || 'FIXED',
+    rate: tier ? Number(enPorcentaje(tier.rate)) : 0,
+    tierPeriod,
+  }
 
   const createTierMutation = useCreateCommissionTier(configId)
   const updateTierMutation = useUpdateCommissionTier(configId)
@@ -56,73 +75,66 @@ export default function CreateTierDialog({ open, onOpenChange, configId, tier, n
 
   const form = useForm<TierFormData>({
     resolver: zodResolver(createTierSchema),
-    defaultValues: {
-      tierLevel: tier?.tierLevel || nextLevel,
-      tierName: tier?.tierName || '',
-      tierType: tier?.tierType || 'BY_AMOUNT',
-      minThreshold: tier?.minThreshold || 0,
-      maxThreshold: tier?.maxThreshold || null,
-      minThresholdType: (tier?.minThresholdType as ThresholdType) || 'FIXED',
-      maxThresholdType: (tier?.maxThresholdType as ThresholdType) || 'FIXED',
-      rate: tier ? tier.rate * 100 : 0,
-      tierPeriod: tier?.tierPeriod || 'MONTHLY',
-      active: tier?.active ?? true,
-    },
+    defaultValues: valores,
   })
 
   // Reset form when tier changes
   useEffect(() => {
     if (open) {
-      form.reset({
-        tierLevel: tier?.tierLevel || nextLevel,
-        tierName: tier?.tierName || '',
-        tierType: tier?.tierType || 'BY_AMOUNT',
-        minThreshold: tier?.minThreshold || 0,
-        maxThreshold: tier?.maxThreshold || null,
-        minThresholdType: (tier?.minThresholdType as ThresholdType) || 'FIXED',
-        maxThresholdType: (tier?.maxThresholdType as ThresholdType) || 'FIXED',
-        rate: tier ? tier.rate * 100 : 0,
-        tierPeriod: tier?.tierPeriod || 'MONTHLY',
-        active: tier?.active ?? true,
-      })
+      form.reset(valores)
     }
-  }, [open, tier, nextLevel, form])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `valores` se arma en cada render; cambia sólo con lo de esta lista
+  }, [open, tier, tierType, tierPeriod, nextLevel, form])
 
   const onSubmit = async (data: TierFormData) => {
     try {
-      await envio.enviar(`nivel:${configId}:${tier?.id ?? ''}:${JSON.stringify(data)}`, paso => guardar(data, paso))
+      await envio.enviar(`nivel:${configId}:${tier?.id ?? ''}:${tier?.updatedAt ?? ''}:${JSON.stringify(data)}`, paso => guardar(data, paso))
     } catch (error: any) {
+      if (noSeSupo(error)) return void toast({ title: t('errors.uncertainTitle'), description: t('errors.uncertain'), variant: 'destructive' })
       toast({
         title: isEditing ? t('errors.updateError') : t('errors.createError'),
         description: error.response?.data?.message || tCommon('common.error'),
         variant: 'destructive',
       })
+      if (yaCambio(error)) onOpenChange(false) // la lista ya se volvió a leer: enseña cómo quedó
     }
   }
 
+  // Al editar viaja lo que se cambió aquí y la versión que se estaba viendo: encima de lo que otra persona acaba de cambiar no se guarda.
+  const { dirtyFields } = form.formState
+
   const guardar = async (data: TierFormData, paso: Paso) => {
-    const payload = {
-      tierLevel: data.tierLevel,
-      name: data.tierName,
-      tierType: data.tierType,
-      minThreshold: data.minThreshold,
-      maxThreshold: data.maxThreshold,
-      minThresholdType: data.minThresholdType,
-      maxThresholdType: data.maxThresholdType,
-      rate: data.rate / 100, // Convert percentage to decimal
-      period: data.tierPeriod,
-      active: data.active,
-    }
+    const rate = Number((data.rate / 100).toFixed(4)) // Convert percentage to decimal
 
     if (isEditing && tier) {
-      await updateTierMutation.mutateAsync({
-        tierId: tier.id,
-        data: payload,
-      })
+      const d = dirtyFields
+      const cambios = {
+        expectedUpdatedAt: tier.updatedAt,
+        ...(d.tierName && { name: data.tierName }),
+        ...(d.tierType && { tierType: data.tierType }),
+        ...(d.tierPeriod && { period: data.tierPeriod }),
+        ...(d.minThreshold && { minThreshold: data.minThreshold }),
+        ...(d.maxThreshold && { maxThreshold: data.maxThreshold }),
+        ...(d.minThresholdType && { minThresholdType: data.minThresholdType }),
+        ...(d.maxThresholdType && { maxThresholdType: data.maxThresholdType }),
+        ...(d.rate && { rate }),
+      }
+      await paso('nivel', clave => updateTierMutation.mutateAsync({ tierId: tier.id, data: cambios, clave }))
       toast({
         title: t('success.tierUpdated'),
       })
     } else {
+      const payload: CreateCommissionTierInput = {
+        tierLevel: data.tierLevel,
+        name: data.tierName,
+        minThreshold: data.minThreshold,
+        maxThreshold: data.maxThreshold,
+        minThresholdType: data.minThresholdType,
+        maxThresholdType: data.maxThresholdType,
+        rate,
+        tierType: data.tierType,
+        period: data.tierPeriod,
+      }
       await paso('nivel', clave => createTierMutation.mutateAsync({ ...payload, clave }))
       toast({
         title: t('success.tierCreated'),
@@ -137,6 +149,7 @@ export default function CreateTierDialog({ open, onOpenChange, configId, tier, n
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[500px]">
+        <NoCerrarMientras guarda={isPending} />
         <DialogHeader>
           <DialogTitle>{isEditing ? t('tiers.edit') : t('tiers.create')}</DialogTitle>
           <DialogDescription>{isEditing ? t('tiers.editDescription') : t('tiers.createDescription')}</DialogDescription>
@@ -157,6 +170,7 @@ export default function CreateTierDialog({ open, onOpenChange, configId, tier, n
                         type="number"
                         min={1}
                         {...field}
+                        disabled={isEditing}
                         value={field.value ?? ''}
                         onChange={e => {
                           const raw = e.target.value
@@ -191,8 +205,8 @@ export default function CreateTierDialog({ open, onOpenChange, configId, tier, n
                 name="tierType"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>{t('tiers.type')}</FormLabel>
-                    <Select onValueChange={field.onChange} value={field.value}>
+                    <FormLabel>{t('tiers.tierType')}</FormLabel>
+                    <Select onValueChange={field.onChange} value={field.value} disabled={!!otro}>
                       <FormControl>
                         <SelectTrigger>
                           <SelectValue />
@@ -217,7 +231,7 @@ export default function CreateTierDialog({ open, onOpenChange, configId, tier, n
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>{t('tiers.period')}</FormLabel>
-                    <Select onValueChange={field.onChange} value={field.value}>
+                    <Select onValueChange={field.onChange} value={field.value} disabled={!!otro}>
                       <FormControl>
                         <SelectTrigger>
                           <SelectValue />
@@ -237,6 +251,8 @@ export default function CreateTierDialog({ open, onOpenChange, configId, tier, n
               />
             </div>
 
+            {otro && <p className="text-xs text-muted-foreground">{t('tiers.sameForAll')}</p>}
+
             {/* Thresholds */}
             <div className="grid grid-cols-2 gap-4">
               <FormField
@@ -250,7 +266,7 @@ export default function CreateTierDialog({ open, onOpenChange, configId, tier, n
                         type="button"
                         onClick={() => {
                           const current = form.getValues('minThresholdType')
-                          form.setValue('minThresholdType', current === 'STAFF_GOAL' ? 'FIXED' : 'STAFF_GOAL')
+                          form.setValue('minThresholdType', current === 'STAFF_GOAL' ? 'FIXED' : 'STAFF_GOAL', { shouldDirty: true })
                         }}
                         aria-label={
                           form.watch('minThresholdType') === 'STAFF_GOAL'
@@ -301,7 +317,7 @@ export default function CreateTierDialog({ open, onOpenChange, configId, tier, n
                         type="button"
                         onClick={() => {
                           const current = form.getValues('maxThresholdType')
-                          form.setValue('maxThresholdType', current === 'STAFF_GOAL' ? 'FIXED' : 'STAFF_GOAL')
+                          form.setValue('maxThresholdType', current === 'STAFF_GOAL' ? 'FIXED' : 'STAFF_GOAL', { shouldDirty: true })
                         }}
                         aria-label={
                           form.watch('maxThresholdType') === 'STAFF_GOAL'
@@ -327,7 +343,7 @@ export default function CreateTierDialog({ open, onOpenChange, configId, tier, n
                           type="number"
                           min={0}
                           step="0.01"
-                          placeholder={t('tiers.unlimited')}
+                          placeholder={t('tiers.maxThresholdHint')}
                           value={maxField.value ?? ''}
                           onChange={e => {
                             const value = e.target.value
@@ -342,6 +358,10 @@ export default function CreateTierDialog({ open, onOpenChange, configId, tier, n
               />
             </div>
 
+            {(form.watch('minThresholdType') === 'STAFF_GOAL' || form.watch('maxThresholdType') === 'STAFF_GOAL') && (
+              <PistaDeMeta periodo={form.watch('tierPeriod')} tipo={form.watch('tierType')} />
+            )}
+
             {/* Rate */}
             <FormField
               control={form.control}
@@ -351,36 +371,11 @@ export default function CreateTierDialog({ open, onOpenChange, configId, tier, n
                   <FormLabel>{t('tiers.rate')}</FormLabel>
                   <FormControl>
                     <div className="relative">
-                      <Input
-                        type="number"
-                        step="0.01"
-                        min={0}
-                        max={100}
-                        className="pr-8"
-                        {...field}
-                        onChange={e => field.onChange(parseFloat(e.target.value) || 0)}
-                      />
+                      <CampoPorcentaje className="pr-8" valor={field.value / 100} onCambio={tasa => field.onChange((tasa ?? 0) * 100)} />
                       <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">%</span>
                     </div>
                   </FormControl>
                   <FormMessage />
-                </FormItem>
-              )}
-            />
-
-            {/* Active Toggle */}
-            <FormField
-              control={form.control}
-              name="active"
-              render={({ field }) => (
-                <FormItem className="flex items-center justify-between rounded-lg border p-3">
-                  <div className="space-y-0.5">
-                    <FormLabel className="text-base">{t('tiers.active')}</FormLabel>
-                    <p className="text-sm text-muted-foreground">{t('tiers.activeDescription')}</p>
-                  </div>
-                  <FormControl>
-                    <Switch checked={field.value} onCheckedChange={field.onChange} />
-                  </FormControl>
                 </FormItem>
               )}
             />

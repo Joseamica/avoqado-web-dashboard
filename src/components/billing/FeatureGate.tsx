@@ -44,6 +44,28 @@ const ACCENT: Record<string, string> = {
 }
 
 /**
+ * El contenido borroso y su cartel encima. 🔴 El cartel va EN el flujo, en la misma celda (E6a-fix F7, QA H2): el contenedor mide lo que el
+ * más alto de los dos. Con el cartel `absolute`, un contenido bajo (una tarjeta de 78 px) cortaba el precio y el botón. `minmax(0,1fr)`:
+ * una tabla ancha adentro no ensancha la columna (el cartel se saldría de la pantalla en el celular).
+ * Arriba y pegado al bajar, no centrado: con un contenido largo quedaba a media página, fuera de la vista (hz:15ec4b14:D23). Por eso
+ * `overflow-clip` y no `hidden`, que lo pegaría a este contenedor en vez de a la pantalla.
+ */
+function BorrosoConCartel({ cartel, children }: { cartel: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div className="relative grid grid-cols-[minmax(0,1fr)] overflow-clip rounded-2xl border border-input">
+      <div aria-hidden className="pointer-events-none col-start-1 row-start-1 select-none opacity-50 blur-[5px]">
+        {children}
+      </div>
+      {/* 🔴 `relative z-10` (E6a-fix2 C1): el borroso lleva `opacity-50`, que lo pinta en la capa de los posicionados; sin z propio, el texto
+          borroso tapaba el cartel y su botón. */}
+      <div className="relative z-10 col-start-1 row-start-1 grid items-start justify-items-center p-4">
+        <div className="sticky top-4 w-full max-w-sm rounded-2xl border border-input bg-popover p-7 text-center shadow-2xl">{cartel}</div>
+      </div>
+    </div>
+  )
+}
+
+/**
  * El SERVIDOR quitó la función de todos los planes: no se manda a contratar un plan que no la trae (Codex r7). Quien la pagó
  * suelta ya entró por la concesión; a los demás, escribirnos (o pedírsela al dueño).
  */
@@ -51,12 +73,9 @@ function FueraDeLosPlanes({ feature, texto, children }: { feature: string; texto
   const { t } = useTranslation('billing')
   const { canPurchase } = useFeaturePrice(feature, { enabled: false })
   return (
-    <div className="relative grid grid-cols-[minmax(0,1fr)] overflow-hidden rounded-2xl border border-input">
-      <div aria-hidden className="pointer-events-none col-start-1 row-start-1 select-none opacity-50 blur-[5px]">
-        {children}
-      </div>
-      <div className="relative z-10 col-start-1 row-start-1 grid place-items-center p-4">
-        <div className="w-full max-w-sm rounded-2xl border border-input bg-popover p-7 text-center shadow-2xl">
+    <BorrosoConCartel
+      cartel={
+        <>
           <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-full bg-muted text-muted-foreground">
             <Lock className="h-6 w-6" />
           </div>
@@ -71,9 +90,11 @@ function FueraDeLosPlanes({ feature, texto, children }: { feature: string; texto
           ) : (
             <p className="mb-1 text-xs text-muted-foreground">{t('featureGate.askOwner')}</p>
           )}
-        </div>
-      </div>
-    </div>
+        </>
+      }
+    >
+      {children}
+    </BorrosoConCartel>
   )
 }
 
@@ -139,19 +160,9 @@ export function FeatureGate({ feature, requiredTier, sinToque, children }: Featu
       : null
 
   return (
-    // 🔴 El cartel va EN el flujo, en la misma celda que el contenido borroso (E6a-fix F7, QA H2): el contenedor mide lo que
-    // el más alto de los dos. Con el cartel `absolute` encima, un contenido bajo (una tarjeta de 78 px) dejaba el contenedor de
-    // 78 px y `overflow-hidden` cortaba el precio y el botón: el dueño sin plan se quedaba sin salida. `minmax(0,1fr)`: una
-    // tabla ancha adentro no ensancha la columna (el cartel seguiría centrado fuera de la pantalla en el celular).
-    <div className="relative grid grid-cols-[minmax(0,1fr)] overflow-hidden rounded-2xl border border-input">
-      {/* blurred teaser */}
-      <div aria-hidden className="pointer-events-none col-start-1 row-start-1 select-none opacity-50 blur-[5px]">
-        {children}
-      </div>
-      {/* paywall card — 🔴 `relative z-10` (E6a-fix2 C1): el borroso lleva `opacity-50`, que lo pinta en la capa de los
-          posicionados; sin z propio, esta capa (en el flujo) quedaba DEBAJO y el texto borroso tapaba el cartel y su botón. */}
-      <div className="relative z-10 col-start-1 row-start-1 grid place-items-center p-4">
-        <div className="w-full max-w-sm rounded-2xl border border-input bg-popover p-7 text-center shadow-2xl">
+    <BorrosoConCartel
+      cartel={
+        <>
           <div className={cn('mx-auto mb-4 grid h-14 w-14 place-items-center rounded-full bg-amber-400/15', ACCENT[def.accent])}>
             <Icon className="h-6 w-6" />
           </div>
@@ -220,8 +231,10 @@ export function FeatureGate({ feature, requiredTier, sinToque, children }: Featu
           ) : (
             <p className="mb-1 mt-4 text-xs text-muted-foreground">{t('featureGate.askOwner')}</p>
           )}
-        </div>
-      </div>
-    </div>
+        </>
+      }
+    >
+      {children}
+    </BorrosoConCartel>
   )
 }

@@ -300,6 +300,8 @@
       "namePlaceholder": "Ej: Grande, Extra...",
       "nameDescription": "Nombre que identifica este modificador",
       "extraPrice": "Precio extra",
+      "durationMin": "Duración adicional (min)",
+      "durationMinDescription": "Si la eligen, la cita dura estos minutos más. Déjalo vacío si no cambia la duración.",
       "extraPriceDescription": "Costo adicional por este modificador (0 si no tiene costo extra)",
       "sku": "SKU",
       "skuPlaceholder": "P000672",
@@ -404,6 +406,8 @@
         "skuPlaceholder": "P000672",
         "skuHelp": "Código de este extra en tu otro sistema de caja. Opcional. Sale impreso en el vale de caja externa.",
         "active": "Activo",
+        "durationMin": "Duración adicional (min)",
+        "durationMinDescription": "Si la eligen, la cita dura estos minutos más.",
         "activeDesc": "Cuando está activo, este modificador estará disponible para selección"
       },
       "validation": {
@@ -493,8 +497,10 @@
       "upTo": "hasta {{count}}"
     }
   },
+  "soloVer": "Sólo puedes ver esta información. Para cambiarla, pídele el permiso a un administrador.",
   "products": {
     "title": "Productos",
+    "soloVer": "Sólo puedes ver este producto. Para cambiarlo, pídele el permiso a un administrador.",
     "new": "Nuevo producto",
     "imageAlt": "Producto",
     "tabs": {
@@ -644,8 +650,7 @@
         "trackByRecipe": "Rastrear por receta",
         "trackByRecipeDesc": "Calcular disponibilidad desde stock de ingredientes",
         "currentStock": "Stock Actual",
-        "currentStockPlaceholder": "0",
-        "currentStockHelp": "Cuántas unidades tienes ahora mismo",
+        "saveFirst": "Guarda el producto para poder registrar cuánto tienes.",
         "costPerUnit": "Costo Por Unidad",
         "costPerUnitPlaceholder": "0.00",
         "costPerUnitHelp": "Cuánto te cuesta cada unidad",
@@ -653,8 +658,7 @@
         "costPerKgHelp": "Cuánto te cuesta un kilo",
         "costChanged": "Cambiaste cómo se vende: el costo anterior ya no aplica. Escríbelo de nuevo.",
         "reorderPoint": "Punto de Reorden",
-        "reorderPointPlaceholder": "10",
-        "reorderPointHelp": "Recibe alertas cuando el stock caiga por debajo de este número",
+        "reorderPointHelp": "Al llegar a este número, el producto se marca con stock bajo en la lista de Productos. Se cambia en «Configurar Inventario».",
         "unit": "Unidad",
         "unitPlaceholder": "unidades, kg, L, etc.",
         "unitHelp": "Cómo mides este producto (unidades, kg, litros, etc.)",
@@ -690,7 +694,8 @@
       },
       "soldByWeight": "Se vende por peso",
       "soldByWeightDesc": "El precio es por kilogramo; el punto de venta captura el peso con la báscula al cobrar.",
-      "pricePerKgHint": "Precio por kilogramo (kg)"
+      "pricePerKgHint": "Precio por kilogramo (kg)",
+      "tipoFijo": "A un servicio, una clase o un evento ya no se le puede cambiar el tipo. Si no es el correcto, crea otro producto."
     },
     "brand": {
       "label": "Marca",
@@ -705,6 +710,19 @@
       "loading": "Cargando marcas…",
       "loadError": "No pudimos cargar las marcas de este negocio. Puedes escribir una: si ya existe, al guardar se usa la que ya tienes.",
       "tooLong": "La marca no puede tener más de {{max}} caracteres."
+    },
+    "allergens": {
+      "label": "Alérgenos",
+      "help": "Por ahora sólo se ven aquí y en el archivo del menú: no salen en la caja, en el ticket ni en tu tienda en línea.",
+      "placeholder": "Escribe uno y presiona Enter"
+    },
+    "tags": {
+      "label": "Etiquetas",
+      "help": "Para tu control interno. Tus clientes no las ven.",
+      "placeholder": "Escribe una y presiona Enter"
+    },
+    "listas": {
+      "quitar": "Quitar «{{valor}}»"
     }
   },
   "createMenu": {
@@ -855,6 +873,15 @@
     }
   },
   "services": {
+    "discard": {
+      "title": "¿Descartar cambios?",
+      "description": "Lo que capturaste se va a perder.",
+      "createDoubtDescription": "No supimos si se creó. Antes de capturarlo otra vez, búscalo en tu lista de servicios.",
+      "doubtDescription": "No supimos si se guardó lo que cambiaste. Vuelve a abrirlo para ver cómo quedó.",
+      "editDescription": "Lo que cambiaste no se ha guardado. Se queda como estaba.",
+      "confirm": "Descartar",
+      "keepEditing": "Seguir editando"
+    },
     "title": "Servicios",
     "new": "Crear servicio",
     "info": "Tus clases y servicios con cita: precio, duración o lugares, y si están disponibles.",
@@ -903,6 +930,7 @@
       "photoLabel": "Foto",
       "activeLabel": "Disponible",
       "categoryLabel": "Categoría",
+      "categoryNotChosen": "Elige la categoría de la lista o créala.",
       "categoryHelp": "Organiza tus servicios en categorías.",
       "activeHelp": "Los servicios inactivos no aparecen en reservas ni en el TPV.",
       "durationHelp": "Se usa para calcular la hora de fin al crear una cita.",
@@ -960,7 +988,7 @@
     "convert": {
       "title": "Convertir a servicio",
       "description": "Elige el tipo de servicio al que quieres convertir este producto.",
-      "warning": "Al convertir, el seguimiento de inventario se desactivará. Los datos de ventas se conservan.",
+      "warning": "Al convertir, el seguimiento de inventario se desactivará. Los datos de ventas se conservan. Después ya no se le puede cambiar el tipo.",
       "confirm": "Convertir",
       "converting": "Convirtiendo...",
       "success": "Producto convertido a servicio",
@@ -968,6 +996,20 @@
     }
   },
   "layout": {
+    "reservedSpots": {
+      "title_one": "{{count}} reserva usa lugares que quitaste",
+      "title_other": "{{count}} reservas usan lugares que quitaste",
+      "description": "Todavía no se guarda nada. Si guardas de todas formas, siguen en su clase pero pierden los lugares que quitaste, y Avoqado no les avisa.",
+      "changeFirst": "Para no dejarlas sin lugar, toca su nombre, dales otro con «Cambiar lugar» y luego guarda.",
+      "spot_one": "Lugar {{spots}}",
+      "spot_other": "Lugares {{spots}}",
+      "noName": "Sin nombre",
+      "noPermission": "Tu puesto no puede ver las reservas. Pregunta a quien las lleva antes de guardar.",
+      "more_one": "y {{count}} reserva más",
+      "more_other": "y {{count}} reservas más",
+      "back": "Volver al mapa",
+      "saveAnyway": "Guardar de todas formas"
+    },
     "title": "Mapa de lugares",
     "description": "Configura el acomodo visual de los lugares de tu clase",
     "iconType": "Tipo de icono",
@@ -977,7 +1019,7 @@
     "iconReformer": "Reformer",
     "iconBed": "Cama",
     "iconChair": "Silla",
-    "gridSize": "Tamaño del grid",
+    "gridSize": "Filas × columnas",
     "instructor": "Instructor",
     "showInstructor": "Mostrar al frente",
     "instructorLabel": "Instructor",
@@ -1108,7 +1150,7 @@
     },
     "step4": {
       "title": "Precio de venta",
-      "description": "Precio al público. Más adelante verás cuál es tu <b>Food Cost %</b> (qué porcentaje del precio son ingredientes)."
+      "description": "Precio al público. Más adelante verás cuál es tu <b>Costo %</b> (qué porcentaje del precio son ingredientes)."
     },
     "stepSku": {
       "title": "SKU (código interno)",
@@ -1144,7 +1186,7 @@
     },
     "step11": {
       "title": "Guarda la receta",
-      "description": "Cuando termines de agregar ingredientes, haz clic en <b>Finalizar</b>. El sistema calcula automáticamente el <b>Costo Total</b> y el <b>Food Cost %</b>."
+      "description": "Cuando termines de agregar ingredientes, haz clic en <b>Finalizar</b>. El sistema calcula automáticamente el <b>Costo Total</b> y el <b>Costo %</b>."
     },
     "complete": {
       "title": "🎉 ¡Listo!",
@@ -1175,7 +1217,7 @@
     },
     "confirmar": {
       "titulo": "¿Encender el IVA por producto?",
-      "cuerpo": "Es el primer producto de tu negocio con un IVA distinto de 16 %. Al guardar, Avoqado revisa tu negocio y enciende el IVA por producto. La contabilidad automática de toda tu negocio (pólizas y cierres de periodo) queda en pausa y hoy no se puede reanudar desde el dashboard. El precio de tus productos no cambia.",
+      "cuerpo": "Es el primer producto de tu negocio con un IVA distinto de 16 %. Al guardar, Avoqado revisa tu negocio y enciende el IVA por producto. La contabilidad automática de todo tu negocio (pólizas y cierres de periodo) queda en pausa y hoy no se puede reanudar desde el dashboard. El precio de tus productos no cambia.",
       "continuar": "Continuar",
       "cancelar": "Cancelar"
     }

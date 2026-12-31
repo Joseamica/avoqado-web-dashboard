@@ -6,8 +6,10 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
-import { useAdjustClass } from '@/hooks/useStaffPay'
+import { useAdjustClass, useMarcarPagoViejo } from '@/hooks/useStaffPay'
+import { esRespuestaDudosa } from '@/lib/respuestaDudosa'
 import { useVenueDateTime } from '@/utils/datetime'
 import type { AjusteClaseInput, PagoDeClaseDto } from '@/types/staffPay'
 import { useAccionDelModal } from '@/pages/StaffPay/accionDelModal'
@@ -32,11 +34,13 @@ interface Props {
 }
 
 /** Corregir conteo, ajustar monto o marcar «no se paga». Todo ajuste (y quitarlo) lleva motivo. */
-export function AjustePagoClaseModal({ sessionId, actual, modo, onClose }: Props) {
+export function AjustePagoClaseModal({ sessionId, actual: alAbrir, modo, onClose }: Props) {
   const { t } = useTranslation('staffPay')
   const { toast } = useToast()
   const { formatCalendarDate } = useVenueDateTime()
   const guardar = useAdjustClass(sessionId)
+  // Lo que la clase tenía AL ABRIR: una lectura de fondo no cambia lo que ya se está corrigiendo.
+  const [actual] = useState(alAbrir)
   const previo = actual.ajuste
   const [conteo, setConteo] = useState(previo?.payCountOverride != null ? String(previo.payCountOverride) : '')
   const [monto, setMonto] = useState(previo?.payAmountOverride != null ? String(Number(previo.payAmountOverride)) : '')
@@ -51,6 +55,10 @@ export function AjustePagoClaseModal({ sessionId, actual, modo, onClose }: Props
   const [claves, setClaves] = useState(() => ({ guardar: crypto.randomUUID(), quitar: crypto.randomUUID() }))
   // 409 CLAVE_REUTILIZADA (esa clave ya se aplicó con otros valores): se dice en línea y la clave rota, o el modal se atora.
   const [errorClave, setErrorClave] = useState<string | null>(null)
+  // Sin respuesta quizá sí se guardó (hz:fefe1a4f:D4): sólo se repite ESE mismo envío, con su llave, o se sale a ver qué quedó. Dejar guardar otra cosa
+  // sobre lo que había al abrir volvía a poner un ajuste recién quitado.
+  const [dudoso, setDudoso] = useState<{ cuerpo: AjusteClaseInput; cual: 'guardar' | 'quitar' } | null>(null)
+  const marcarLoViejo = useMarcarPagoViejo()
   // Clase ya contabilizada en un cierre: corregirla no toca lo congelado. Se dice ANTES de guardar, no después.
   const origen = actual.periodoOrigen?.estado === 'CLOSED' ? actual.periodoOrigen : null
   const yaPagada = !!actual.lineas?.some(l => l.concepto === 'SERVICE' && l.pagadoEn)
@@ -84,11 +92,13 @@ export function AjustePagoClaseModal({ sessionId, actual, modo, onClose }: Props
       toast({ title: t('adjust.saved') })
       onClose()
     } catch (err) {
+      const sinSaber = esRespuestaDudosa(err)
+      setDudoso(sinSaber ? { cuerpo, cual } : null)
       if ((err as { response?: { data?: { code?: string } } } | null)?.response?.data?.code === 'CLAVE_REUTILIZADA') {
         setClaves(c => ({ ...c, [cual]: crypto.randomUUID() }))
         // El dueño no maneja claves: texto propio (la clave ya rotó; el siguiente clic aplica).
         setErrorClave(t('adjust.keyReused'))
-      } else {
+      } else if (!sinSaber) {
         // El mensaje del server, sin «Error de validación: campo:» (full-testing A12).
         toast({ title: mensajeLegible(err) ?? t('errors.generic'), variant: 'destructive' })
       }
@@ -106,14 +116,22 @@ export function AjustePagoClaseModal({ sessionId, actual, modo, onClose }: Props
       enVuelo.current = false
       setEnviando(false)
     }
+    if (dudoso) marcarLoViejo()
     onClose()
   }
 
+  const aviso = errorClave ?? (dudoso ? t('manualAdjust.uncertain') : null)
   const foco = useFocoDeVuelta()
   const accion = useAccionDelModal(
-    <Button type="button" className="cursor-pointer" disabled={!puedeGuardar} onClick={() => void enviar(nuevo, 'guardar')} data-tour="class-pay-adjust-save">
+    <Button
+      type="button"
+      className="cursor-pointer"
+      disabled={dudoso ? enviando : !puedeGuardar}
+      onClick={() => void (dudoso ? enviar(dudoso.cuerpo, dudoso.cual) : enviar(nuevo, 'guardar'))}
+      data-tour="class-pay-adjust-save"
+    >
       {enviando && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-      {t('adjust.save')}
+      {t(dudoso ? 'period.retry' : 'adjust.save')}
     </Button>,
   )
 
@@ -127,9 +145,10 @@ export function AjustePagoClaseModal({ sessionId, actual, modo, onClose }: Props
       onOpenAutoFocus={foco.onOpenAutoFocusPantallaCompleta}
       onCloseAutoFocus={foco.onCloseAutoFocus}
     >
+      <NoCerrarMientras guarda={enviando} sePuedeSalir={guardar.isPaused} />
       <div className="max-w-xl mx-auto space-y-4 p-6">
         {guardar.isPaused && <AvisoSinConexion texto={t('offline.willSendAdjustment')} dataTour="class-pay-adjust-offline" />}
-        <section className="rounded-2xl border border-border/50 bg-card p-6 space-y-5">
+        <fieldset disabled={!!dudoso} className="min-w-0 rounded-2xl border border-border/50 bg-card p-6 space-y-5">
           {origen && (
             <p role="note" className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 text-sm">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
@@ -146,10 +165,10 @@ export function AjustePagoClaseModal({ sessionId, actual, modo, onClose }: Props
             <span className="text-base">{t('adjust.exclude')}</span>
           </label>
           {reincluye && <p className="text-sm text-muted-foreground">{t('adjust.reincludeNote')}</p>}
-          {errorClave && (
+          {aviso && (
             <p role="alert" className="flex items-start gap-2 rounded-lg border border-amber-500/40 p-3 text-sm">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-              <span>{errorClave}</span>
+              <span>{aviso}</span>
             </p>
           )}
 
@@ -227,7 +246,7 @@ export function AjustePagoClaseModal({ sessionId, actual, modo, onClose }: Props
               </Button>
             </div>
           )}
-        </section>
+        </fieldset>
       </div>
       {accion.abajo}
     </FullScreenModal>

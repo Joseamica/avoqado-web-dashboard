@@ -106,10 +106,10 @@ describe('ProductOptions — la biblioteca de opciones', () => {
     expect(screen.getByText('S, M')).toBeInTheDocument()
     expect(screen.getByText('Color')).toBeInTheDocument()
     expect(screen.getByText('biblioteca.total:3')).toBeInTheDocument()
-    expect(svc.listOptionLibrary).toHaveBeenCalledWith('v1', { page: 1, pageSize: 25 })
+    expect(svc.listOptionLibrary).toHaveBeenCalledWith('v1', { page: 1, pageSize: 25 }, expect.anything())
     fireEvent.click(screen.getByRole('button', { name: 'biblioteca.cargarMas:1' }))
     expect(await screen.findByText('Tamaño')).toBeInTheDocument()
-    expect(svc.listOptionLibrary).toHaveBeenCalledWith('v1', { page: 2, pageSize: 25 })
+    expect(svc.listOptionLibrary).toHaveBeenCalledWith('v1', { page: 2, pageSize: 25 }, expect.anything())
     expect(screen.queryByRole('button', { name: /biblioteca.cargarMas/ })).not.toBeInTheDocument()
   })
 
@@ -192,6 +192,46 @@ describe('ProductOptions — la biblioteca de opciones', () => {
     expect(await screen.findByText('biblioteca.vaciaSoloLectura')).toBeInTheDocument()
     expect(screen.queryByText('biblioteca.vacia')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'biblioteca.nueva' })).not.toBeInTheDocument()
+  })
+
+  // hz:fefe1a4f:D4 (Codex r7 #8): reabrirla con la lista de antes y guardar borraba la talla recién agregada (el PUT reemplaza todas).
+  it('🔴 al guardar la ventana se cierra, y la opción de antes no se puede abrir hasta que llega la nueva', async () => {
+    let soltar: (v: unknown) => void = () => undefined
+    pintar()
+    fireEvent.click(await screen.findByText('Talla'))
+    fireEvent.change(await screen.findByLabelText('biblioteca.nombre'), { target: { value: 'Tallas' } })
+    svc.listOptionLibrary.mockReturnValue(new Promise(r => (soltar = r)))
+    fireEvent.click(screen.getByText('biblioteca.guardar'))
+    await waitFor(() => expect(screen.queryByLabelText('biblioteca.nombre')).not.toBeInTheDocument())
+    expect(svc.listOptionLibrary).toHaveBeenCalledTimes(2)
+    expect(screen.getByText('Talla').closest('button')).toBeDisabled()
+    soltar(pagina([opcion('o1', 'Tallas', ['S', 'M'])]))
+    expect((await screen.findByText('Tallas')).closest('button')).toBeEnabled()
+  })
+
+  it('🔴 con la lista de antes tampoco se piden más páginas: la primera seguiría siendo la vieja y ya no se sabría', async () => {
+    svc.listOptionLibrary.mockResolvedValue(pagina([opcion('o1', 'Talla', ['S'])], 40))
+    pintar()
+    fireEvent.click(await screen.findByText('Talla'))
+    svc.listOptionLibrary.mockReturnValue(new Promise(() => undefined))
+    fireEvent.click(await screen.findByText('biblioteca.guardar'))
+    await waitFor(() => expect(screen.queryByLabelText('biblioteca.nombre')).not.toBeInTheDocument())
+    expect(screen.getByRole('button', { name: /^biblioteca\.cargarMas/ })).toBeDisabled()
+  })
+
+  // Codex código r10 #6.
+  it('🔴 acaba de crear la primera y la lista no llega: no dice que no hay opciones', async () => {
+    svc.listOptionLibrary.mockResolvedValueOnce(pagina([])).mockReturnValue(new Promise(() => undefined))
+    svc.createLibraryOption.mockResolvedValue(opcion('o9', 'Medida', ['S']))
+    pintar()
+    await screen.findByText('biblioteca.vacia')
+    fireEvent.click(screen.getAllByRole('button', { name: 'biblioteca.nueva' })[0])
+    fireEvent.change(await screen.findByLabelText('biblioteca.nombre'), { target: { value: 'Medida' } })
+    fireEvent.change(screen.getByLabelText('biblioteca.valores'), { target: { value: 'S,' } })
+    fireEvent.click(screen.getByText('biblioteca.guardar'))
+    await waitFor(() => expect(screen.queryByLabelText('biblioteca.nombre')).not.toBeInTheDocument())
+    expect(screen.queryByText('biblioteca.vacia')).not.toBeInTheDocument()
+    expect(await screen.findByText('updating')).toBeInTheDocument()
   })
 
   it('un error al guardar se avisa en español y la lista se vuelve a leer (el primer intento pudo aplicarse)', async () => {

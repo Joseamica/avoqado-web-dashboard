@@ -63,6 +63,12 @@
   /* Project-specific tokens */
   --color-links: green;
   --color-bg-input: #f3f3f3;
+
+  /* Match the invitation to the video artwork in both themes. */
+  --color-chat-cover: #072f29;
+  --color-chat-cover-foreground: var(--color-emerald-50);
+  --color-chat-accent: #ccfb9d;
+  --color-chat-chart: #63b798;
 }
 
 /*
@@ -945,6 +951,25 @@ button:focus-visible {
 .avoqado-welcome-tour-popover.driver-popover .avoqado-tour-primary-cta:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
+}
+
+/* Lo que `NoCerrarMientras` deja quieto se ve apagado, como un campo con `disabled`. Espera 300 ms: un guardado rápido no parpadea. */
+[data-quieto]:is(input, textarea, select, button, [role='button']),
+[data-quieto] :is(input, textarea, select, button, [contenteditable='true'], [role='button'], [role='slider']):not(:disabled) {
+  opacity: 0.5;
+  transition: opacity 150ms 300ms;
+}
+
+/* Un botón dentro de un renglón que ya se apagó entero no se apaga dos veces. */
+[role='button'][data-quieto] :is(input, button):not(:disabled),
+[data-quieto] [role='button'] :is(input, button):not(:disabled) {
+  opacity: 1;
+}
+
+/* Una etiqueta que se arrastra (dnd-kit) trae su opacidad en `style`. */
+[aria-roledescription='sortable'][data-quieto],
+[data-quieto] [aria-roledescription='sortable'] {
+  opacity: 0.5 !important;
 }
 
 /* ─────────────────────────────────────────────────────────

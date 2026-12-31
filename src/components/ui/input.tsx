@@ -16,16 +16,28 @@ const DECIMAL_CON_COMA = /^-?\d+,\d{1,2}$/
  *    sí entra como decimal y no hay aviso;
  *  · a un decimal con coma inequívoco, pegado de una pieza, se le cambia la coma por punto y lo inserta el propio navegador donde
  *    está el cursor, igual que si se hubiera copiado con punto. Cualquier otro texto entra como siempre.
+ *
+ * Y lo que deja de ser un número no entra (hz:f2a864fc:D8). El navegador ya rechaza las letras y el segundo punto, pero deja pasar la
+ * «e» y un «-» fuera de lugar: con «100e» el campo enseña 100e, la pantalla recibe vacío y se guardaba $0 sin avisar. La «e» se frena al
+ * entrar; lo demás, si dejó de ser un número, se quita y el evento no sigue: para la pantalla no pasó nada.
  */
-function useComaEnNumero(campo: React.RefObject<HTMLInputElement | null>, activo: boolean) {
-  const [aviso, setAviso] = React.useState(0) // cuántas comas se han perdido: cada una reinicia los 6 s
+function useAyudaEnNumero(campo: React.RefObject<HTMLInputElement | null>, activo: boolean) {
+  const [aviso, setAviso] = React.useState<{ texto: 'commaNotTyped' | 'notANumber' } | null>(null) // uno nuevo reinicia los 6 s
 
   React.useEffect(() => {
     const el = campo.current
     if (!activo || !el) return
     let sinEntrar = false
+    let anterior = ''
+    let resto = ''
     const antes = (ev: Event) => {
       const e = ev as InputEvent
+      anterior = el.value
+      resto = anterior.replace(String(document.getSelection()), '') // lo que queda del número: lo seleccionado se reemplaza
+      if (e.cancelable && /e/i.test(e.data ?? '')) {
+        e.preventDefault()
+        return setAviso({ texto: 'notANumber' })
+      }
       if (!e.data?.includes(',')) return
       const decimal = e.data.trim()
       // Sólo donde se puede hacer bien: se puede frenar (no es el teclado componiendo), no es algo soltado con el ratón y el cursor
@@ -42,11 +54,19 @@ function useComaEnNumero(campo: React.RefObject<HTMLInputElement | null>, activo
       }
       sinEntrar = true
       setTimeout(() => {
-        if (sinEntrar) setAviso(n => n + 1)
+        if (sinEntrar) setAviso({ texto: 'commaNotTyped' })
         sinEntrar = false
       })
     }
-    const entro = () => void (sinEntrar = false)
+    const entro = (ev: Event) => {
+      sinEntrar = false
+      const { data } = ev as InputEvent
+      // Sin `data` es un borrado, y «-», «.» o «-.» es un número que empieza: ésos siguen como siempre.
+      if (!data || !el.validity.badInput || /^(-|-?\.)$/.test(resto + data)) return
+      el.value = anterior
+      ev.stopImmediatePropagation()
+      setAviso({ texto: 'notANumber' })
+    }
     el.addEventListener('beforeinput', antes)
     el.addEventListener('input', entro)
     return () => {
@@ -58,11 +78,11 @@ function useComaEnNumero(campo: React.RefObject<HTMLInputElement | null>, activo
 
   React.useEffect(() => {
     if (!aviso) return
-    const reloj = setTimeout(() => setAviso(0), 6000)
+    const reloj = setTimeout(() => setAviso(null), 6000)
     return () => clearTimeout(reloj)
   }, [aviso])
 
-  return aviso > 0
+  return aviso?.texto
 }
 
 /**
@@ -70,7 +90,7 @@ function useComaEnNumero(campo: React.RefObject<HTMLInputElement | null>, activo
  * no es una capa de Radix (una capa pausaba el candado de foco de la ventana y se quedaba con el primer Escape). Sigue al campo en
  * cada cuadro mientras dura (6 s): la ventana puede crecer o desplazarse con él a la vista.
  */
-function AvisoDeNumero({ campo }: { campo: React.RefObject<HTMLInputElement | null> }) {
+function AvisoDeNumero({ campo, texto }: { campo: React.RefObject<HTMLInputElement | null>; texto: string }) {
   const { t } = useTranslation('common')
   const letrero = React.useRef<HTMLDivElement>(null)
   React.useLayoutEffect(() => {
@@ -111,7 +131,7 @@ function AvisoDeNumero({ campo }: { campo: React.RefObject<HTMLInputElement | nu
       role="alert"
       className="pointer-events-none fixed z-50 max-w-xs rounded-md border border-border bg-popover px-3 py-2 text-xs text-destructive shadow-md"
     >
-      {t('numberInput.commaNotTyped')}
+      {t(`numberInput.${texto}`)}
     </div>,
     document.body,
   )
@@ -127,7 +147,7 @@ const Input = React.forwardRef<HTMLInputElement, React.ComponentProps<'input'>>(
     },
     [ref],
   )
-  const aviso = useComaEnNumero(campo, type === 'number')
+  const aviso = useAyudaEnNumero(campo, type === 'number')
   return (
     <>
       <input
@@ -139,7 +159,7 @@ const Input = React.forwardRef<HTMLInputElement, React.ComponentProps<'input'>>(
         ref={asignar}
         {...props}
       />
-      {aviso && <AvisoDeNumero campo={campo} />}
+      {aviso && <AvisoDeNumero campo={campo} texto={aviso} />}
     </>
   )
 })

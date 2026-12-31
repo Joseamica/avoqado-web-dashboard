@@ -71,6 +71,7 @@ import { canAccessOperationalFeatures } from '@/lib/kyc-utils'
 import { useWhiteLabelConfig, getFeatureRoute } from '@/hooks/useWhiteLabelConfig'
 import { useTerminology } from '@/hooks/use-terminology'
 import { useHasOpenCashMachineDoubts } from '@/hooks/use-cash-machine-doubts'
+import { useEncargosEnElMenu } from '@/hooks/use-work-orders'
 import api from '@/api'
 import { cn } from '@/lib/utils'
 
@@ -201,7 +202,7 @@ export function AppSidebar({
 }) {
   const { allVenues, activeVenue, staffInfo, checkModuleAccess } = useAuth()
   const { t } = useTranslation(['translation', 'sidebar'])
-  const { can, canFeature } = useAccess()
+  const { can, canFeature, role } = useAccess()
   // Tier-aware feature access for BADGE (premiumLocked) decisions on normal (non-white-label)
   // venues. `checkFeatureAccess` / `canFeature` short-circuit to true for normal venues, so they
   // can't drive tier badges — `hasFeatureAccess` checks the venue's plan tier vs the feature's
@@ -221,6 +222,7 @@ export function AppSidebar({
 
   // Máquina de efectivo: la entrada sólo sale si el negocio tiene cobros de la máquina en duda abiertos (la ruta sigue por URL).
   const hasCashMachineDoubts = useHasOpenCashMachineDoubts(activeVenue?.id, can('cash-machine:resolve'))
+  const { enElMenu: encargosEnElMenu } = useEncargosEnElMenu(activeVenue?.id)
 
   // ========== Sidebar Visibility (Superadmin Toggle) ==========
   const isSuperadmin = effectiveRole === 'SUPERADMIN'
@@ -503,6 +505,27 @@ export function AppSidebar({
         gatedFeature: 'ONLINE_ORDERING',
         keywords: ['pedidos en linea', 'online', 'tienda en linea', 'para recoger', 'pickup', 'bandeja', 'pedir en linea'],
       },
+      // Encargos: sólo si el SERVIDOR la ofrece y está prendida o le quedan encargos vivos.
+      ...(encargosEnElMenu
+        ? [
+            {
+              title: t('sidebar:salesMenu.workOrders'),
+              url: 'work-orders',
+              permission: 'work-orders:read',
+              keywords: [
+                'encargos',
+                'cotización',
+                'cotizar',
+                'presupuesto',
+                'a la medida',
+                'pedido especial',
+                'anticipo',
+                'etapas',
+                'taller',
+              ],
+            },
+          ]
+        : []),
       // «Turnos» de caja: los cortes viven con Ventas; no es RH (fase 1a lo sacó del grupo de personal). Misma URL, permiso y
       // condición enableShifts de siempre.
       ...(activeVenue?.settings?.enableShifts
@@ -618,6 +641,7 @@ export function AppSidebar({
         if (item.url === 'payments' && !canWL('AVOQADO_PAYMENTS')) return false
         if (item.url === 'orders' && !canWL('AVOQADO_ORDERS')) return false
         if (item.url === 'online-ordering') return false
+        if (item.url === 'work-orders') return false
         if (item.url === 'shifts' && !canWL('AVOQADO_SHIFTS')) return false
         if (item.url === '#payment-links' && !canWL('AVOQADO_PAYMENT_LINKS')) return false
         if (item.url === 'ecommerce' && !canWL('AVOQADO_PAYMENT_LINKS')) return false
@@ -626,6 +650,10 @@ export function AppSidebar({
     }) as any[]
 
     // ── Reservaciones ──
+    // La misma regla que `AjustesDeReservasRoute`: quien los puede guardar y, sólo para ver, gerente, administrador y dueño (hz:0e9fdf20:D25).
+    const permisoDeAjustes = ['MANAGER', 'ADMIN', 'OWNER', 'SUPERADMIN'].includes(role ?? '')
+      ? 'reservations:read'
+      : 'reservations:configure'
     const reservationsSubItems = [
       { title: t('sidebar:reservationsMenu.overview'), url: 'reservations', permission: 'reservations:read' },
       { title: t('sidebar:reservationsMenu.calendar'), url: 'reservations/calendar', permission: 'reservations:read' },
@@ -647,24 +675,25 @@ export function AppSidebar({
       {
         title: t('sidebar:reservationsMenu.onlineBookingGroup', { defaultValue: 'Reservas en línea' }),
         url: '#reservations-online',
+        permission: permisoDeAjustes,
         items: [
           {
             title: t('sidebar:reservationsMenu.channels', { defaultValue: 'Canales' }),
             url: 'reservations/online-booking',
-            permission: 'reservations:read',
+            permission: permisoDeAjustes,
             keywords: ['link', 'reservar', 'booking', 'embed', 'widget', 'wordpress', 'sitio web', 'codigo', 'snippet'],
           },
           {
             title: t('sidebar:reservationsMenu.advancedWidget', { defaultValue: 'Widget avanzado' }),
             url: 'reservations/widget-advanced',
-            permission: 'reservations:read',
+            permission: permisoDeAjustes,
             comingSoon: true,
             keywords: ['widget avanzado', 'personalizar widget'],
           },
           {
             title: t('sidebar:reservationsMenu.inviteClients', { defaultValue: 'Invitar clientes' }),
             url: 'reservations/invite-clients',
-            permission: 'reservations:read',
+            permission: permisoDeAjustes,
             comingSoon: true,
             keywords: ['invitar clientes', 'whatsapp', 'campaña'],
           },
@@ -673,22 +702,23 @@ export function AppSidebar({
       {
         title: t('sidebar:reservationsMenu.settingsGroup', { defaultValue: 'Ajustes' }),
         url: '#reservations-settings',
+        permission: permisoDeAjustes,
         items: [
           {
             title: t('sidebar:reservationsMenu.general', { defaultValue: 'General' }),
             url: 'reservations/settings',
-            permission: 'reservations:read',
+            permission: permisoDeAjustes,
           },
           {
             title: t('sidebar:reservationsMenu.branding', { defaultValue: 'Identidad de marca' }),
             url: 'reservations/branding',
-            permission: 'reservations:read',
+            permission: permisoDeAjustes,
             keywords: ['marca', 'branding', 'color', 'logo', 'tipografía', 'apariencia', 'identidad'],
           },
           {
             title: t('sidebar:reservationsMenu.communications', { defaultValue: 'Comunicaciones' }),
             url: 'reservations/communications',
-            permission: 'reservations:read',
+            permission: permisoDeAjustes,
             comingSoon: true,
           },
         ],
@@ -1377,6 +1407,7 @@ export function AppSidebar({
   }, [
     t,
     term,
+    role,
     effectiveRole,
     checkModuleAccess,
     can,
@@ -1388,6 +1419,7 @@ export function AppSidebar({
     isFeatureEnabled,
     canFeature,
     hasCashMachineDoubts,
+    encargosEnElMenu,
   ])
 
   // Expose sidebar data to parent for command palette

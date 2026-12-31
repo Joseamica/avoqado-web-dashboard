@@ -26,5 +26,7 @@ it.each([
     friday: { enabled: true, ranges: [{ open: '18:00', close }] },
   }
   render(<DateSelector selectedDate={undefined} onSelect={() => {}} maxAdvanceDays={30} timezone="America/Mexico_City" operatingHours={operatingHours} />)
-  expect(visto.disabled.find(m => m.dayOfWeek).dayOfWeek).toEqual(cerrados)
+  const cerrado = visto.disabled.find(m => typeof m === 'function')
+  // Del domingo 3 (0) al sábado 9 de enero de 2027 (6).
+  expect([0, 1, 2, 3, 4, 5, 6].filter(d => cerrado(new Date(2027, 0, 3 + d)))).toEqual(cerrados)
 })

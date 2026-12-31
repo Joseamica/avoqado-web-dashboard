@@ -4,6 +4,8 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { format, type Locale } from 'date-fns'
 import { es, enUS, fr } from 'date-fns/locale'
+import { PermissionGate } from '@/components/PermissionGate'
+import { useAccess } from '@/hooks/use-access'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { esSinPermiso } from '@/lib/reintentoSinPermiso'
@@ -79,6 +81,7 @@ function sourceDate(source: DeadLetterSource): string | null {
 
 export function GoogleCalendarDeadLetterBanner({ venueId }: DeadLetterBannerProps) {
   const { t, i18n } = useTranslation('googleCalendar')
+  const { can } = useAccess()
   const [modalOpen, setModalOpen] = useState(false)
   const dateLocale = localeFor(i18n.language)
 
@@ -90,7 +93,7 @@ export function GoogleCalendarDeadLetterBanner({ venueId }: DeadLetterBannerProp
   const probeQuery = useQuery({
     queryKey: ['gcal-dead-letter-count', venueId],
     queryFn: () => googleCalendarService.listDeadLetter(venueId, { limit: 50 }),
-    enabled: !!venueId,
+    enabled: !!venueId && can('calendar:view_status'),
     refetchInterval: 5 * 60_000,
     // Stale time = poll interval so manual refocus doesn't trigger an extra fetch.
     staleTime: 5 * 60_000,
@@ -268,26 +271,31 @@ function DeadLetterModal({
                           </TooltipProvider>
                         </TableCell>
                         <TableCell className="text-right">
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            disabled={isRetrying || retryMutation.isPending}
-                            onClick={() => retryMutation.mutate(row.id)}
-                            className="h-8 gap-1"
+                          <PermissionGate
+                            permission="calendar:manage_venue"
+                            fallback={<span className="text-xs text-muted-foreground">{t('askAdmin.retry')}</span>}
                           >
-                            {isRetrying ? (
-                              <>
-                                <Loader2 className="h-3 w-3 animate-spin" />
-                                {t('deadLetter.actions.retrying')}
-                              </>
-                            ) : (
-                              <>
-                                <RefreshCw className="h-3 w-3" />
-                                {t('deadLetter.actions.retry')}
-                              </>
-                            )}
-                          </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={isRetrying || retryMutation.isPending}
+                              onClick={() => retryMutation.mutate(row.id)}
+                              className="h-8 gap-1"
+                            >
+                              {isRetrying ? (
+                                <>
+                                  <Loader2 className="h-3 w-3 animate-spin" />
+                                  {t('deadLetter.actions.retrying')}
+                                </>
+                              ) : (
+                                <>
+                                  <RefreshCw className="h-3 w-3" />
+                                  {t('deadLetter.actions.retry')}
+                                </>
+                              )}
+                            </Button>
+                          </PermissionGate>
                         </TableCell>
                       </TableRow>
                     )

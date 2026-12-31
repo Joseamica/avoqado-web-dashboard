@@ -309,7 +309,7 @@ describe('cambiar un ajuste que quedó en duda (C-n2)', () => {
     ).toBeInTheDocument()
     expect(guardados.size).toBe(1)
     expect(onOpenChange).not.toHaveBeenCalled()
-    expect(releer).toHaveBeenCalledWith({ queryKey: ['staff-pay', 'v1'] })
+    expect(releer).toHaveBeenCalledWith(expect.objectContaining({ queryKey: ['staff-pay', 'v1'] }))
     // Nada de «no sabemos» ni de «revisa antes de cambiarlo»: ya se sabe.
     expect(screen.queryByText('manualAdjust.uncertain')).toBeNull()
     expect(screen.queryByText(/manualAdjust\.uncertainEdited/)).toBeNull()
@@ -336,7 +336,7 @@ describe('cambiar un ajuste que quedó en duda (C-n2)', () => {
     releer.mockClear()
     fireEvent.click(guardar())
     expect(await screen.findByText('Ya se guardó un ajuste con esta solicitud: +$9.00 para Carlos QA (FULLTEST dup). Si querías otro distinto, ábrelo de nuevo.')).toBeInTheDocument()
-    expect(releer).toHaveBeenCalledWith({ queryKey: ['staff-pay', 'v1'] })
+    expect(releer).toHaveBeenCalledWith(expect.objectContaining({ queryKey: ['staff-pay', 'v1'] }))
     expect(guardar()).toBeDisabled()
     montoA('9')
     expect(screen.queryByText('manualAdjust.uncertain')).toBeNull()

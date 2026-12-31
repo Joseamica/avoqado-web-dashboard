@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { PermissionGate } from '@/components/PermissionGate'
 import { Switch } from '@/components/ui/switch'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import marketingService, { type CampaignBlock } from '@/services/marketing.service'
 
@@ -136,6 +137,7 @@ export function BirthdayAutomationCard({ venueId }: { venueId: string }) {
 					}
 					contentClassName="bg-muted/30"
 				>
+					<NoCerrarMientras guarda={guardar.isPending} />
 					<div className="mx-auto max-w-2xl space-y-6 p-6">
 						<Alert>
 							<Info className="h-4 w-4" aria-hidden="true" />

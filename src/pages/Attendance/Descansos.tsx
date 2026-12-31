@@ -11,12 +11,14 @@ import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { useAuth } from '@/context/AuthContext'
 import { attendanceService, type TimeEntry, type TimeEntryBreak } from '@/services/attendance.service'
+import { llaveNueva } from '@/lib/llaveDeEnvio'
 import { useVenueDateTime } from '@/utils/datetime'
 import { useGuardado } from './AgregarChecada'
 
 /**
  * Los descansos de una checada (hz:47a60776:D8). El gerente corrige el que la persona olvidó terminar, o lo quita si lo marcó por
  * error, también con la persona en turno. Las horas trabajadas se recalculan en el servidor y el original queda en la bitácora.
+ * En la misma ventana agrega el que la persona nunca marcó (hz:47a60776:D7).
  */
 interface Props {
   entry: TimeEntry
@@ -30,19 +32,20 @@ export function Descansos({ entry, venueId, venueTimezone, staffName, puedeCorre
   const { t } = useTranslation('attendance')
   const { formatTime } = useVenueDateTime()
   // El descanso como se veía al abrir: la lista se refresca sola debajo, y se corrige lo que se leyó.
-  const [visto, setVisto] = useState<TimeEntryBreak | null>(null)
+  const [visto, setVisto] = useState<TimeEntryBreak | 'nuevo' | null>(null)
   // Quién lo corrigió, cuándo y por qué, con las horas de antes.
-  const correcciones = (entry.notes ?? '').split('\n').filter(l => /^Descanso (corregido|quitado) por /.test(l))
+  const correcciones = (entry.notes ?? '').split('\n').filter(l => /^Descanso (corregido|quitado|agregado) por /.test(l))
   // El que se quitó sigue guardado, en cero minutos: aquí ya sólo se lee su nota.
   const descansos = (entry.breaks ?? []).filter(b => !(b.corregidoAt && b.startTime === b.endTime))
-  if (!descansos.length && !correcciones.length && !visto) return null
+  if (!descansos.length && !correcciones.length && !visto && !puedeCorregir) return null
 
   return (
     <div className="space-y-1 text-xs text-muted-foreground">
       {descansos.map(b => (
         <p key={b.id} className="flex flex-wrap items-center gap-x-2">
           <span>
-            {t('break.label')}: {formatTime(b.startTime)} → {b.endTime ? formatTime(b.endTime) : t('break.unfinished')}
+            {t('break.label')}: {formatTime(b.startTime)}
+            {b.sinRegreso ? `, ${t('break.noReturn')}` : ` → ${b.endTime ? formatTime(b.endTime) : t('break.unfinished')}`}
           </span>
           {puedeCorregir && (
             <button
@@ -57,10 +60,20 @@ export function Descansos({ entry, venueId, venueTimezone, staffName, puedeCorre
         </p>
       ))}
       {!entry.agregadaAMano && correcciones.map(l => <p key={l}>{l}</p>)}
+      {puedeCorregir && (
+        <button
+          type="button"
+          data-tour="attendance-add-break"
+          className="cursor-pointer underline underline-offset-4 hover:text-foreground"
+          onClick={() => setVisto('nuevo')}
+        >
+          {t('break.add')}
+        </button>
+      )}
       {visto && (
         <CorregirDescanso
           entry={entry}
-          descanso={visto}
+          descanso={visto === 'nuevo' ? null : visto}
           venueId={venueId}
           venueTimezone={venueTimezone}
           staffName={staffName}
@@ -71,8 +84,9 @@ export function Descansos({ entry, venueId, venueTimezone, staffName, puedeCorre
   )
 }
 
-const MOTIVOS = ['forgot', 'late', 'mistake', 'other'] as const
+const MOTIVOS = { corregir: ['forgot', 'late', 'mistake', 'other'], agregar: ['unmarked', 'couldNot', 'other'] } as const
 
+/** `descanso: null` = agregar uno que nadie marcó. */
 function CorregirDescanso({
   entry,
   descanso,
@@ -80,26 +94,28 @@ function CorregirDescanso({
   venueTimezone: zone,
   staffName,
   alCerrar,
-}: Omit<Props, 'puedeCorregir'> & { descanso: TimeEntryBreak; alCerrar: () => void }) {
+}: Omit<Props, 'puedeCorregir'> & { descanso: TimeEntryBreak | null; alCerrar: () => void }) {
   const { t } = useTranslation('attendance')
   const { formatDate } = useVenueDateTime()
   const { user } = useAuth()
   const { listo, fallo, releer } = useGuardado(alCerrar)
   const enviando = useRef(false)
+  // Una ventana = un descanso agregado: repetir el botón tras quedarse sin respuesta no agrega otro.
+  const [llave] = useState(llaveNueva)
 
   // Hora de pared del NEGOCIO, no la del navegador.
   const local = (iso: string) => DateTime.fromISO(iso, { zone })
   const hhmm = (d: DateTime) => d.toFormat('HH:mm')
-  const [antesDe, antesA] = [descanso.startTime, descanso.endTime].map(h => (h ? local(h).startOf('minute') : null)) as [
-    DateTime,
-    DateTime | null,
-  ]
+  // Sin regreso, el fin que trae es su propio inicio: la hora la pone el gerente.
+  const [antesDe, antesA] = [descanso?.startTime, descanso?.sinRegreso ? null : descanso?.endTime].map(h =>
+    h ? local(h).startOf('minute') : null,
+  )
   const entrada = local(entry.clockInTime)
   const salida = entry.clockOutTime ? local(entry.clockOutTime) : DateTime.now().setZone(zone)
 
-  const [inicio, setInicio] = useState(hhmm(antesDe))
+  const [inicio, setInicio] = useState(antesDe ? hhmm(antesDe) : '')
   const [fin, setFin] = useState(antesA ? hhmm(antesA) : '')
-  const [motivo, setMotivo] = useState<(typeof MOTIVOS)[number] | ''>('')
+  const [motivo, setMotivo] = useState('')
   const [otro, setOtro] = useState('')
   const [quitando, setQuitando] = useState(false)
 
@@ -111,14 +127,16 @@ function CorregirDescanso({
     const caben = horas.filter(d => d <= salida)
     return (caben.length ? caben : horas).reduce((x, y) => (a && Math.abs(+y - +a) < Math.abs(+x - +a) ? y : x))
   }
-  const lejos = (d: DateTime) => (d < entrada.minus({ minutes: 1 }) || d > salida ? 1e12 : 0) + Math.abs(+d - +antesDe)
-  const de = !inicio
-    ? null
-    : inicio === hhmm(antesDe)
-      ? antesDe
-      : [-1, 0, 1].flatMap(n => enElDia(antesDe.plus({ days: n }), inicio)).sort((a, b) => lejos(a) - lejos(b))[0]
-  const a =
-    !de || !fin
+  const cerca = antesDe ?? entrada
+  const lejos = (d: DateTime) => (d < entrada.minus({ minutes: 1 }) || d > salida ? 1e12 : 0) + Math.abs(+d - +cerca)
+  const inicios =
+    antesDe && inicio === hhmm(antesDe)
+      ? [antesDe]
+      : !inicio
+        ? []
+        : [-1, 0, 1].flatMap(n => enElDia(cerca.plus({ days: n }), inicio)).sort((a, b) => lejos(a) - lejos(b))
+  const finDe = (de: DateTime) =>
+    !fin
       ? null
       : antesA && fin === hhmm(antesA) && antesA > de
         ? antesA
@@ -126,40 +144,57 @@ function CorregirDescanso({
             [0, 1].map(n => enElDia(de.plus({ days: n }), fin).filter(d => d > de)).find(l => l.length)!,
             antesA,
           )
+  const minutos = (x: DateTime, y: DateTime) => Math.max(0, (Math.min(+y, +salida) - Math.max(+x, +entrada)) / 60_000)
+  const otros = (entry.breaks ?? [])
+    .filter(b => b.id !== descanso?.id)
+    .map(b => [local(b.startTime), b.endTime ? local(b.endTime) : salida] as const)
+  const comparten = (x: DateTime, y: DateTime) =>
+    otros.reduce((total, o) => total + minutos(DateTime.max(o[0], x), DateTime.min(o[1], y)), 0)
+  // Al agregar no hay una hora de antes que diga cuál de las dos veces fue: la que deja el más corto (de 1:30 a 2:00 son 30 minutos). Lo
+  // que dura se lee antes de guardar. No se busca la que no se encima: repetir uno que ya entró lo agregaría en la otra vuelta.
+  const dura = (x: DateTime) => +(finDe(x) ?? x) - +x
+  const de = inicios.length
+    ? inicios
+        .filter(d => !descanso && d <= salida && d.toISODate() === inicios[0].toISODate())
+        .reduce((x, y) => (dura(y) < dura(x) ? y : x), inicios[0])
+    : null
+  const a = de && finDe(de)
   // Y la noche en que se adelanta, una hora no existe: Luxon la cambia por otra. Se dice y no se manda.
   const noExiste = de && hhmm(de) !== inicio ? inicio : a && hhmm(a) !== fin ? fin : null
   const fuera = !!de && !!a && (de < entrada.minus({ minutes: 1 }) || a > salida)
 
-  const minutos = (x: DateTime, y: DateTime) => Math.max(0, (Math.min(+y, +salida) - Math.max(+x, +entrada)) / 60_000)
   const texto = (min: number) => t('hoursMinutes', { hours: Math.floor(Math.round(min) / 60), minutes: Math.round(min) % 60 })
   const nuevos = quitando || !de || !a ? 0 : minutos(de, a)
   // La misma cuenta que hace el servidor al guardar, con sus dos decimales: lo que aquí se promete es lo que queda.
-  const deOtros = (entry.breaks ?? [])
-    .filter(b => b.id !== descanso.id)
-    .reduce((total, b) => {
-      const [x, y] = [local(b.startTime), b.endTime ? local(b.endTime) : salida]
-      // Lo que comparten por los segundos que no se ven cuenta una vez: el servidor los deja pegados, no encimados.
-      return total + minutos(x, y) - (quitando || !de || !a ? 0 : minutos(DateTime.max(x, de), DateTime.min(y, a)))
-    }, 0)
+  // Lo que comparten por los segundos que no se ven cuenta una vez: el servidor los deja pegados, no encimados.
+  const deOtros = otros.reduce((total, [x, y]) => total + minutos(x, y), 0) - (quitando || !de || !a ? 0 : comparten(de, a))
   const trabajadas = entry.clockOutTime ? Number(((minutos(entrada, salida) - deOtros - nuevos) / 60).toFixed(2)) * 60 : null
 
   const esMia = entry.staffId === user?.id
   const porque = motivo === 'other' ? otro.trim() : motivo && t(`break.reasons.${motivo}`)
-  const cambio = !!de && !!a && (+de !== +antesDe || +a !== +(antesA ?? 0))
+  const cambio = !!de && !!a && (+de !== +(antesDe ?? 0) || +a !== +(antesA ?? 0))
   const completo = !esMia && porque.length >= 3 && (quitando || (cambio && !fuera && !noExiste))
 
   const guardar = useMutation({
-    mutationFn: () =>
-      attendanceService.corregirDescanso(venueId, entry.id, descanso.id, {
-        visto: descanso.updatedAt,
-        despues: quitando ? null : { startTime: de!.toUTC().toISO()!, endTime: a!.toUTC().toISO()! },
-        motivo: porque,
-      }),
-    onSuccess: () => listo(t(quitando ? 'break.removed' : 'break.saved', { name: staffName })),
+    mutationFn: () => {
+      const horas = () => ({ startTime: de!.toUTC().toISO()!, endTime: a!.toUTC().toISO()! })
+      return descanso
+        ? attendanceService.corregirDescanso(venueId, entry.id, descanso.id, {
+            visto: descanso.updatedAt,
+            despues: quitando ? null : horas(),
+            motivo: porque,
+          })
+        : attendanceService.agregarDescanso(venueId, entry.id, { llave, despues: horas(), motivo: porque })
+    },
+    onSuccess: ({ repetida, totalHours }) => {
+      const quedo = quitando ? 'break.removed' : descanso ? 'break.saved' : repetida ? 'break.already' : 'break.added'
+      // Siempre las horas que de verdad quedaron: si otra persona movió algo mientras tanto, no son las que prometía la ventana.
+      listo(t(quedo, { name: staffName }) + (totalHours === null ? '' : `. ${t('break.nowWorked', { value: texto(totalHours * 60) })}`))
+    },
     onError: (error: any) => {
       const code = error?.response?.data?.code
       fallo(error)
-      if (code === 'DESCANSO_CAMBIO') alCerrar() // hay que volver a leerlo
+      if (code === 'DESCANSO_CAMBIO' || code === 'DESCANSO_YA_GUARDADO') alCerrar() // hay que volver a leerlo
       releer()
     },
     onSettled: () => {
@@ -172,18 +207,21 @@ function CorregirDescanso({
     guardar.mutate()
   }
 
-  const comoEstaba = `${hhmm(antesDe)} → ${antesA ? hhmm(antesA) : t('break.unfinished')}`
+  const comoEstaba =
+    antesDe &&
+    ` · ${hhmm(antesDe)}${descanso?.sinRegreso ? `, ${t('break.noReturn')}` : ` → ${antesA ? hhmm(antesA) : t('break.unfinished')}`}`
   return (
     <Dialog open onOpenChange={v => !v && !guardar.isPending && alCerrar()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{t(quitando ? 'break.removeTitle' : 'break.title', { name: staffName })}</DialogTitle>
+          <DialogTitle>{t(quitando ? 'break.removeTitle' : descanso ? 'break.title' : 'break.addTitle', { name: staffName })}</DialogTitle>
           <DialogDescription>
             <span className="block font-medium text-foreground">
-              {formatDate(entry.clockInTime)} · {comoEstaba}
+              {formatDate(entry.clockInTime)}
+              {comoEstaba}
             </span>
             {!quitando && t(entry.clockOutTime ? 'break.shift' : 'break.shiftOpen', { in: hhmm(entrada), out: hhmm(salida) })}{' '}
-            {t(quitando ? 'break.removeDescription' : 'break.description')}
+            {t(quitando ? 'break.removeDescription' : descanso ? 'break.description' : 'break.addDescription')}
           </DialogDescription>
         </DialogHeader>
         <form
@@ -194,6 +232,11 @@ function CorregirDescanso({
         >
           {/* Mientras guarda no se edita nada: lo que se cambiara ahí no iba en el envío. */}
           <fieldset disabled={guardar.isPending} className="space-y-4">
+            {esMia && (
+              <p className="text-sm text-destructive" role="alert">
+                {t(descanso ? 'break.own' : 'break.addOwn')}
+              </p>
+            )}
             {!quitando && (
               <>
                 <div className="grid grid-cols-2 gap-4">
@@ -204,12 +247,20 @@ function CorregirDescanso({
                       type="time"
                       className="h-12 text-base"
                       value={inicio}
+                      disabled={esMia}
                       onChange={e => setInicio(e.target.value)}
                     />
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="descanso-fin">{t('break.end')}</Label>
-                    <Input id="descanso-fin" type="time" className="h-12 text-base" value={fin} onChange={e => setFin(e.target.value)} />
+                    <Input
+                      id="descanso-fin"
+                      type="time"
+                      className="h-12 text-base"
+                      value={fin}
+                      disabled={esMia}
+                      onChange={e => setFin(e.target.value)}
+                    />
                   </div>
                 </div>
                 {(noExiste || fuera) && (
@@ -223,8 +274,8 @@ function CorregirDescanso({
             )}
             <div className="space-y-2">
               <Label id="descanso-motivo">{t('add.reason')}</Label>
-              <RadioGroup aria-labelledby="descanso-motivo" value={motivo} onValueChange={v => setMotivo(v as typeof motivo)}>
-                {MOTIVOS.map(m => (
+              <RadioGroup aria-labelledby="descanso-motivo" value={motivo} onValueChange={setMotivo} disabled={esMia}>
+                {MOTIVOS[descanso ? 'corregir' : 'agregar'].map(m => (
                   <div key={m} className="flex items-center gap-2">
                     <RadioGroupItem id={`motivo-${m}`} value={m} />
                     <Label htmlFor={`motivo-${m}`} className="cursor-pointer font-normal">
@@ -244,11 +295,6 @@ function CorregirDescanso({
                 />
               )}
             </div>
-            {esMia && (
-              <p className="text-sm text-destructive" role="alert">
-                {t('break.own')}
-              </p>
-            )}
             {(quitando || (a && !fuera && !noExiste)) && (
               <p className="text-sm text-muted-foreground" aria-live="polite">
                 {!quitando && t('break.result', { value: texto(nuevos) })}{' '}
@@ -257,7 +303,7 @@ function CorregirDescanso({
               </p>
             )}
             <DialogFooter className="gap-2">
-              {!quitando && (
+              {descanso && !quitando && (
                 <Button
                   type="button"
                   variant="ghost"

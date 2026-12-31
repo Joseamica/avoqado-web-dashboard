@@ -136,3 +136,63 @@ describe('D15 · cliente con un dato de contacto vacío', () => {
 	})
 })
 
+it('mientras se guarda el cliente no se abre otra captura encima: su respuesta cerraba las dos (hz:fefe1a4f:D4)', async () => {
+	mockUpdate.mockReset().mockReturnValue(new Promise(() => {}))
+	pintar(clienteSoloTelefono) // al editar, el grupo está a la vista de quien puede editar clientes
+	const grupo = screen.getByRole('combobox')
+	expect(grupo).toBeEnabled()
+	escribir('firstName', 'Rosita')
+	enviar()
+	await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1))
+	await waitFor(() => expect(grupo).toBeDisabled())
+})
+
+describe('editar a un cliente con contacto oculto (hz:e255fb63:D1)', () => {
+	const oculto = {
+		...clienteSoloTelefono,
+		phone: null,
+		contactoOculto: { telefono: true, correo: false },
+	} as unknown as Customer
+	beforeEach(() => {
+		mockUpdate.mockReset().mockResolvedValue({ customer: { id: 'c1' } })
+		mockToast.mockReset()
+	})
+
+	it('🔴 guarda el apellido sin pedir ni mandar el teléfono oculto', async () => {
+		pintar(oculto)
+		expect(screen.getByLabelText('form.fields.phone')).toBeDisabled()
+		expect(screen.getByLabelText('form.fields.phone')).toHaveAccessibleDescription('contactoOculto.telefonoAyuda')
+		escribir('lastName', 'Lirio Pérez')
+		enviar()
+
+		await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1))
+		expect(mockUpdate.mock.calls[0][2]).toMatchObject({ lastName: 'Lirio Pérez', email: undefined, phone: undefined })
+	})
+
+	it('el correo que de verdad falta sí se puede escribir', async () => {
+		pintar(oculto)
+		expect(screen.getByLabelText('form.fields.email')).toBeEnabled()
+		escribir('email', 'rosa@ejemplo.mx')
+		enviar()
+
+		await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1))
+		expect(mockUpdate.mock.calls[0][2]).toMatchObject({ email: 'rosa@ejemplo.mx', phone: undefined })
+	})
+
+	it('si el SERVIDOR contesta CONTACTO_OCULTO, sale su mensaje', async () => {
+		const message = 'Este cliente ya tiene un correo guardado. Pídele a un gerente que lo cambie.'
+		mockUpdate.mockRejectedValue({ response: { status: 403, data: { code: 'CONTACTO_OCULTO', message } } })
+		pintar(oculto)
+		escribir('email', 'rosa@ejemplo.mx')
+		enviar()
+
+		await waitFor(() => expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ description: message })))
+	})
+
+	it('sin campos nuevos se ve igual que hoy: los dos campos editables y sin explicación', () => {
+		pintar(clienteSoloTelefono)
+		expect(screen.getByLabelText('form.fields.phone')).toBeEnabled()
+		expect(screen.getByLabelText('form.fields.email')).toBeEnabled()
+		expect(screen.queryByText(/contactoOculto/)).not.toBeInTheDocument()
+	})
+})

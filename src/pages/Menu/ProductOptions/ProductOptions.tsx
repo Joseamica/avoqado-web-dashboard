@@ -1,5 +1,5 @@
 import { falloDeCarga, reintentarSirve } from '@/lib/falloDeCarga'
-import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { Actualizando, AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { ChevronRight, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -64,18 +64,21 @@ export default function ProductOptions() {
           ) : items.length === 0 ? (
             <div className="flex flex-col items-start gap-4">
               <AvisoDeCarga query={q} hayDatos />
-              <p className="max-w-xl text-muted-foreground">{t(puedeEscribir ? 'biblioteca.vacia' : 'biblioteca.vaciaSoloLectura')}</p>
+              <Actualizando query={q} />
+              {(!q.vieja || falloDeCarga(q)) && <p className="max-w-xl text-muted-foreground">{t(puedeEscribir ? 'biblioteca.vacia' : 'biblioteca.vaciaSoloLectura')}</p>}
               {nueva('product-options-new-empty')}
             </div>
           ) : (
             <div className="space-y-4">
+              <Actualizando query={q} flotante />
               <p className="text-sm text-muted-foreground">{t('biblioteca.total', { count: total })}</p>
               <ul className="space-y-2">
                 {items.map(o => (
                   <li key={o.id}>
                     <button
                       type="button"
-                      className="flex w-full cursor-pointer items-center justify-between gap-4 rounded-xl border border-input px-4 py-3 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="flex w-full cursor-pointer items-center justify-between gap-4 rounded-xl border border-input px-4 py-3 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
+                      disabled={q.vieja}
                       onClick={() => setEditor({ option: o })}
                     >
                       <span className="min-w-0">
@@ -105,7 +108,7 @@ export default function ProductOptions() {
                 </div>
               )}
               {q.hasNextPage && !falloDeCarga(q) && (
-                <Button type="button" variant="outline" disabled={q.isFetchingNextPage} onClick={() => q.fetchNextPage()}>
+                <Button type="button" variant="outline" disabled={q.isFetchingNextPage || q.vieja} onClick={() => q.fetchNextPage()}>
                   {t('biblioteca.cargarMas', { count: total - items.length })}
                 </Button>
               )}

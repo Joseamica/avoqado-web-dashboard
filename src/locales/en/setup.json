@@ -11,38 +11,53 @@
     "saveError": "We could not save. Check your connection and try again."
   },
   "signupAds": {
+    "explain": {
+      "imageAlt": "Avoqado screens with sample data",
+      "equipment": "Runs on the compatible devices you already have: computer, tablet or phone.",
+      "sales": "Check today’s sales from your phone.",
+      "price": "After the 30 days, Pro costs {{net}} + VAT if you pay monthly ({{gross}} total). You can also pay yearly.",
+      "noCharge": "If you don’t continue, you won’t be charged."
+    },
     "trial": "30 days of Pro free · No card required",
     "start": "Start for free",
     "cafe": {
       "title": "Charge for every extra shot",
+      "what": "The point of sale for your café: orders, payments and cash closeout.",
       "body": "Add an extra at the register and see the updated total on your café’s payment terminal."
     },
     "restaurant": {
       "title": "One check per table",
+      "what": "The point of sale for your restaurant: tables, kitchen, payments and cash closeout.",
       "body": "Take orders and payments at the register or on the terminal. Both update the same restaurant check."
     },
     "cycling": {
       "title": "Let riders pick their bikes",
+      "what": "The system for your cycling studio: bookings, class packs and payments.",
       "body": "Riders reserve a bike from their phones. You see which spots are available in each class."
     },
     "pilates": {
       "title": "Bookings for your Pilates studio",
+      "what": "The system for your pilates studio: bookings, class packs and payments.",
       "body": "Clients can reserve a reformer from their phones while you teach."
     },
     "salon": {
       "title": "Online booking for your salon",
+      "what": "The system for your salon: online appointments, a calendar per stylist and payments.",
       "body": "Clients pick a service, stylist and time on their phones. Each booking appears in your calendar."
     },
     "boutique": {
       "title": "Which sizes need restocking?",
+      "what": "The point of sale for your boutique: sizes, stock and payments.",
       "body": "Connect Avoqado to ChatGPT or Claude to check your boutique’s stock in the chat."
     },
     "events": {
       "title": "How much did your event bring in?",
+      "what": "The point of sale for your event: products, payments and cash closeout.",
       "body": "Connect Avoqado to ChatGPT or Claude and check your sales by payment method."
     },
     "equipment": {
       "title": "Download your point of sale",
+      "what": "A point of sale for your products, payments and cash closeout.",
       "body": "Use your existing compatible devices. Buying certified hardware from Avoqado is optional."
     }
   },

@@ -11,6 +11,7 @@ import DashboardCommandPalette from './components/Sidebar/DashboardCommandPalett
 import type { SidebarMeta } from './components/Sidebar/app-sidebar'
 import { DemoBanner } from './components/DemoBanner'
 import { AvisoDeImpresoraQueNoImprime } from '@/components/AvisoDeImpresoraQueNoImprime'
+import { AvisoDeZonaHoraria } from '@/components/AvisoDeZonaHoraria'
 import { TrialStatusBanner } from './components/TrialStatusBanner'
 import { PaymentSetupAlert } from './components/PaymentSetupAlert'
 import { VenueSuspendedScreen } from './components/VenueSuspendedScreen'
@@ -119,6 +120,8 @@ const routeKeyMap: Record<string, string> = {
   counts: 'sidebar:routes.stockCounts',
   transfers: 'sidebar:routes.transfers',
   transferencias: 'sidebar:routes.transfers',
+  // Dinero (hz:42319dbd): la miga decía «Available balance» en el panel en español.
+  'available-balance': 'sidebar:availableBalance',
   // Operacion
   reservations: 'sidebar:routes.reservations',
   waitlist: 'sidebar:routes.waitlist',
@@ -145,8 +148,21 @@ const routeKeyMap: Record<string, string> = {
   bancos: 'sidebar:routes.banks',
   contabilidad: 'sidebar:routes.accounting',
   nomina: 'sidebar:routes.payroll',
+  // Contabilidad: el mismo nombre que en el menú lateral (salía «Buzon», «Conciliacion», «Isr»)
+  ingresos: 'sidebar:contabilidadMenu.income',
+  conciliacion: 'sidebar:contabilidadMenu.reconciliation',
+  resumen: 'sidebar:contabilidadMenu.summary',
+  buzon: 'sidebar:contabilidadMenu.cfdiInbox',
+  'cuentas-por-pagar': 'sidebar:contabilidadMenu.payable',
+  catalogo: 'sidebar:contabilidadMenu.chart',
+  'libro-diario': 'sidebar:contabilidadMenu.journal',
+  balanza: 'sidebar:contabilidadMenu.trialBalance',
+  impuestos: 'sidebar:contabilidadMenu.taxes',
+  isr: 'sidebar:contabilidadMenu.isr',
+  'activos-fijos': 'sidebar:contabilidadMenu.fixedAssets',
   'tender-types': 'sidebar:routes.tenderTypes',
   'service-charges': 'sidebar:routes.serviceCharges',
+  'work-orders': 'sidebar:salesMenu.workOrders',
   'payment-methods': 'sidebar:routes.paymentMethods',
   fiscal: 'sidebar:routes.fiscal',
   cfdi: 'sidebar:routes.cfdi',
@@ -534,6 +550,9 @@ function DashboardContent() {
 
         {/* Una impresora de cocina que no imprime se ve desde cualquier página (hz:ffa5d034:D3). */}
         <AvisoDeImpresoraQueNoImprime />
+
+        {/* Cambió la zona horaria de la sucursal con el panel abierto (hz:5c5a6715:D9). */}
+        <AvisoDeZonaHoraria />
 
         <div className="flex flex-col flex-1 gap-4 p-4">
           {/* Main Content */}

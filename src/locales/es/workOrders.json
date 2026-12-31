@@ -1,0 +1,619 @@
+{
+  "unavailable": {
+    "title": "Esta página no está disponible",
+    "description": "Puede que la dirección haya cambiado. Vuelve a Configuración para seguir.",
+    "loadError": "No pudimos abrirla. Revisa tu conexión y vuelve a intentarlo."
+  },
+  "settings": {
+    "title": "Encargos",
+    "description": "Para lo que haces a la medida: mandas la cotización, tu cliente la aprueba desde una liga y sigues cada pieza por etapas hasta que está lista.",
+    "loading": "Cargando…",
+    "enabled": {
+      "label": "Usar Encargos en esta sucursal",
+      "on": "Sale en el menú, dentro de Ventas.",
+      "off": "Apagada no sale en el menú ni se crean encargos.",
+      "offWithLive": "Te quedan encargos sin terminar: el menú los sigue mostrando, pero ya no se crean nuevos."
+    },
+    "template": {
+      "title": "Plantilla",
+      "description": "Un punto de partida para tus etapas y los datos que pides. Después cambias lo que quieras.",
+      "options": {
+        "general": "General",
+        "jewelry": "Joyería",
+        "bakery": "Pastelería",
+        "auto": "Taller de autos"
+      },
+      "confirmTitle": "¿Cambiar etapas y datos por los de «{{name}}»?",
+      "confirmDescription": "También cambia cómo le llamas a cada pieza. Nada se guarda hasta que toques «Guardar».",
+      "confirmPieces_one": "Hay {{count}} pieza en las etapas que se quitan. Seguirá ahí hasta que la muevas.",
+      "confirmPieces_other": "Hay {{count}} piezas en las etapas que se quitan. Seguirán ahí hasta que las muevas.",
+      "confirm": "Cambiar"
+    },
+    "itemNoun": {
+      "label": "¿Cómo le llamas a cada pieza?",
+      "hint": "Así sale en tus encargos y en la liga de tu cliente. Por ejemplo: pieza, pastel, vehículo o traje.",
+      "required": "Escribe cómo le llamas a cada pieza."
+    },
+    "stages": {
+      "title": "Etapas",
+      "description": "Los pasos por los que pasa cada pieza, en orden. Al final siempre está «Listo».",
+      "name": "Etapa {{n}}",
+      "add": "Agregar etapa",
+      "full": "Puedes tener hasta {{max}} etapas.",
+      "required": "Escribe el nombre de la etapa.",
+      "repeated": "Hay dos etapas con el mismo nombre.",
+      "none": "Deja al menos una etapa.",
+      "removeTitle": "¿Quitar la etapa «{{name}}»?",
+      "removePieces_one": "Hay {{count}} pieza en esta etapa. Seguirá ahí hasta que la muevas.",
+      "removePieces_other": "Hay {{count}} piezas en esta etapa. Seguirán ahí hasta que las muevas."
+    },
+    "fields": {
+      "title": "Datos que pides",
+      "description": "Lo que anotas de cada pieza al cotizar. Prende los que quieras que tu cliente vea en su liga.",
+      "name": "Dato {{n}}",
+      "visible": "Lo ve tu cliente",
+      "visibleLabel": "Tu cliente ve «{{name}}»",
+      "add": "Agregar dato",
+      "full": "Puedes pedir hasta {{max}} datos.",
+      "required": "Escribe el nombre del dato."
+    },
+    "quote": {
+      "title": "Cotización",
+      "description": "Con esto empieza cada cotización nueva. Ahí lo puedes cambiar.",
+      "deposit": "Anticipo (%)",
+      "depositHint": "Lo que le pides a tu cliente para empezar, sobre el total.",
+      "markup": "Ganancia (%)",
+      "markupHint": "Sobre lo que te cuesta: con 30, lo que te cuesta $100 se cotiza en $130 más IVA. Tu cliente no la ve.",
+      "validity": "Vigencia (días)",
+      "validityHint": "Pasados esos días tu cliente ya no la puede aprobar, hasta que la renueves.",
+      "tax": "IVA",
+      "taxOptions": {
+        "IVA_16": "16 %",
+        "IVA_8": "8 % (frontera)",
+        "IVA_0": "0 %",
+        "EXENTO": "Exento"
+      }
+    },
+    "customer": {
+      "title": "Lo que lee tu cliente",
+      "description": "Sale en la liga de cada encargo.",
+      "terms": "Condiciones",
+      "termsHint": "Las lee antes de aprobar. Por ejemplo: qué pasa si cancela o si no recoge.",
+      "howToPay": "Cómo pagar",
+      "howToPayHint": "Por ejemplo: a qué cuenta te transfiere y qué pone de concepto.",
+      "phone": "Teléfono de WhatsApp",
+      "phoneHint": "En la liga, «Pedir un cambio» le abre un chat contigo."
+    },
+    "invoice": {
+      "title": "Factura",
+      "description": "Las claves del SAT con las que se facturan tus encargos."
+    },
+    "errors": {
+      "tooLong": "Usa hasta {{max}} caracteres. Llevas {{n}}.",
+      "percent": "Escribe un número de 0 a {{max}}, con hasta 2 decimales.",
+      "days": "Escribe un número entero de 1 a {{max}}.",
+      "phone": "Escribe un teléfono de 10 dígitos."
+    },
+    "moveUp": "Subir «{{name}}»",
+    "moveDown": "Bajar «{{name}}»",
+    "remove": "Quitar «{{name}}»",
+    "confirmRemove": "Quitar",
+    "cancel": "Cancelar",
+    "unsaved": "Tienes cambios sin guardar.",
+    "save": "Guardar",
+    "saving": "Guardando…",
+    "saved": "Ajustes guardados",
+    "saveError": "No se guardó",
+    "unconfirmed": "No sabemos si se guardó",
+    "unconfirmedHint": "Revisa tu conexión y vuelve a abrir esta página antes de repetirlo.",
+    "left": {
+      "saved": "Se guardaron los ajustes de Encargos de «{{venue}}»",
+      "notSaved": "No se guardaron los ajustes de Encargos de «{{venue}}»",
+      "unconfirmed": "No sabemos si se guardaron los ajustes de Encargos de «{{venue}}»",
+      "conflictHint": "Alguien más los cambió mientras tanto. Ábrelos otra vez para ver lo último y repetir tu cambio.",
+      "checkHint": "Ábrelos y revisa cómo quedaron antes de repetir tu cambio."
+    },
+    "staleRead": "No pudimos traer los últimos ajustes. Hasta que carguen no se puede guardar.",
+    "conflict": "Alguien más cambió estos ajustes. Recarga para ver lo último.",
+    "conflictHint": "Lo que escribiste no se guardó y se quita al recargar.",
+    "reload": "Recargar"
+  },
+  "quote": {
+    "titleNew": "Nueva cotización",
+    "titleEdit": "Cotización {{folio}}",
+    "loading": "Cargando…",
+    "unavailable": "No se puede abrir en este momento. Cierra y vuelve a intentarlo.",
+    "needsApproval": "Tu cliente tiene que aprobar este cambio.",
+    "customer": {
+      "title": "Cliente",
+      "required": "Elige un cliente.",
+      "empty": "Todavía no hay clientes. Da de alta el primero.",
+      "noReadPermission": "Necesitas permiso para ver clientes: sin uno no se puede hacer el encargo.",
+      "change": "Cambiar cliente",
+      "locked": "Puede que ya se haya guardado a nombre de {{name}}. Toca otra vez el mismo botón antes de cambiarlo.",
+      "pending": "Falta guardar al cliente nuevo. Toca «{{save}}» o «{{cancel}}»."
+    },
+    "piece": {
+      "name": "¿Qué es?",
+      "nameRequired": "Escribe qué es.",
+      "visible": "Lo ve tu cliente",
+      "add": "Agregar {{noun}}",
+      "full": "Puedes poner hasta {{max}} en un encargo.",
+      "tooManyFields": "Puedes llenar hasta {{max}} datos. Llevas {{n}}.",
+      "fieldChangedVisible": "En Configuración este dato ahora es «{{label}}» y lo ve tu cliente.",
+      "fieldChangedPrivate": "En Configuración este dato ahora es «{{label}}» y tu cliente no lo ve.",
+      "fieldUpdate": "Usarlo así",
+      "removeTitle": "¿Quitar «{{name}}»?",
+      "removeDescription": "Sale de la cotización cuando la guardes.",
+      "removePhotos": "También se borran sus fotos."
+    },
+    "lines": {
+      "title": "Lo que cobras",
+      "hint": "Es lo que ve tu cliente. El precio ya lleva el IVA.",
+      "hintNoTax": "Es lo que ve tu cliente.",
+      "name": "Renglón {{n}}",
+      "concept": "Concepto",
+      "conceptRequired": "Escribe el concepto.",
+      "quantity": "Cantidad",
+      "price": "Precio",
+      "unitPrice": "Precio por unidad",
+      "amount": "{{quantity}} × {{price}} = {{amount}}",
+      "add": "Agregar renglón",
+      "full": "Puedes poner hasta {{max}} renglones."
+    },
+    "calculated": {
+      "price": "Precio calculado: {{price}}",
+      "filled": "Sale de lo que te cuesta. Puedes escribir otro.",
+      "reference": "Es por todos estos costos juntos. El precio lo escribes tú.",
+      "use": "Usar el calculado"
+    },
+    "costs": {
+      "title": "Lo que te cuesta",
+      "hint": "Sin IVA. Tu cliente no lo ve.",
+      "name": "Costo {{n}}",
+      "concept": "Concepto",
+      "quantity": "Cantidad",
+      "unit": "Unidad",
+      "unitDefault": "pieza",
+      "unitRequired": "Escribe la unidad.",
+      "unitCost": "Costo por unidad",
+      "extra": "Extra (%)",
+      "extraHint": "En «Extra» va lo que se pierde al trabajarlo.",
+      "markup": "Ganancia (%)",
+      "add": "Agregar costo",
+      "full": "Puedes poner hasta {{max}} costos.",
+      "profit": "Ganancia: {{amount}} ({{percent}} % sobre el costo)",
+      "profitOnly": "Ganancia: {{amount}}",
+      "loss": "Cobras {{amount}} menos de lo que te cuesta.",
+      "revoked": "Ya no tienes permiso para ver costos. Los que escribiste aquí no se guardan; los que ya estaban guardados se quedan igual.",
+      "reopen": "Ya puedes ver lo que te cuesta. Para verlo aquí, cierra y vuelve a abrir el encargo."
+    },
+    "photos": {
+      "title": "Fotos",
+      "hint": "JPG o PNG. Prende las que quieras que vea tu cliente.",
+      "add": "Agregar fotos",
+      "name": "Foto {{n}}",
+      "visible": "La ve tu cliente",
+      "visibleLabel": "Tu cliente ve la foto {{n}}",
+      "remove": "Quitar la foto {{n}}",
+      "preparing": "Preparando…",
+      "pending": "Se sube al guardar",
+      "uploading": "Subiendo…",
+      "ready": "Lista",
+      "failed": "No se subió",
+      "retry": "Reintentar",
+      "retryLabel": "Reintentar la foto {{n}}",
+      "full": "Puedes tener hasta {{max}} fotos.",
+      "tooMany_one": "Sólo cabía {{count}} más: puedes tener hasta {{max}} fotos.",
+      "tooMany_other": "Sólo cabían {{count}} más: puedes tener hasta {{max}} fotos.",
+      "unreadable": "No pudimos leer esta foto. Prueba con otra.",
+      "tooHeavy": "La foto pesa más de 8 MB.",
+      "locked": "Ya va en una cotización que mandaste",
+      "removeTitle": "¿Quitar esta foto?",
+      "removeDescription": "Se borra del encargo en este momento, aunque no guardes lo demás.",
+      "removeError": "No se quitó la foto",
+      "removeUnknown": "No sabemos si se subió. Revisa tu internet y quítala otra vez."
+    },
+    "delivery": {
+      "title": "Entrega y condiciones",
+      "promisedOn": "Día de entrega (opcional)",
+      "promisedTime": "Hora de entrega (opcional)",
+      "past": "Ese día ya pasó. Para mandarla, elige uno de hoy en adelante.",
+      "dayMissing": "Elige también el día de entrega.",
+      "dayIncomplete": "Escribe un día completo.",
+      "timeIncomplete": "Escribe una hora completa.",
+      "validUntil": "Vigente hasta",
+      "validUntilHint": "Después de ese día tu cliente ya no la puede aprobar.",
+      "validUntilRequired": "Elige hasta qué día vale.",
+      "validityPast": "La vigencia ya pasó. Para mandarla, pon una de hoy en adelante.",
+      "validityAfterDelivery": "La vigencia pasa del día de entrega. Para mandarla, pon ese día o uno antes.",
+      "tax": "IVA",
+      "terms": "Condiciones",
+      "termsHint": "Tu cliente las lee antes de aprobar."
+    },
+    "money": {
+      "title": "Total y anticipo",
+      "total": "Total",
+      "tooMuch": "El total no puede pasar de $99,999,999.99.",
+      "deposit": "Anticipo",
+      "depositAuto": "Es el {{percent}} % de tus ajustes, a peso cerrado. Puedes cambiarlo.",
+      "depositAutoTotal": "Es el {{percent}} % de tus ajustes. Puedes cambiarlo.",
+      "depositToday": "El {{percent}} % de este total son {{amount}}",
+      "depositUse": "Usarlo",
+      "depositTooMuch": "El anticipo no puede pasar del total."
+    },
+    "errors": {
+      "tooLong": "Usa hasta {{max}} caracteres. Llevas {{n}}.",
+      "quantity": "Escribe una cantidad mayor a 0, sin comas y con hasta 4 decimales.",
+      "amount": "Escribe un importe con hasta 2 decimales.",
+      "percent": "Escribe un número de 0 a {{max}}, con hasta 2 decimales."
+    },
+    "remove": "Quitar «{{name}}»",
+    "confirmRemove": "Quitar",
+    "cancel": "Cancelar",
+    "save": "Guardar borrador",
+    "saveAndSend": "Guardar y mandar",
+    "saveAndApprove": "Guardar y aprobar",
+    "approveHint": "«Guardar y aprobar» es para cuando tu cliente ya te dijo que sí.",
+    "saving": "Guardando…",
+    "uploadingPhoto": "Subiendo foto {{n}} de {{total}}…",
+    "sending": "Mandando…",
+    "approving": "Aprobando…",
+    "removingPhoto": "Quitando la foto…",
+    "preparingPhotos": "Preparando las fotos…",
+    "saved": "Cotización guardada",
+    "approved": "Encargo aprobado",
+    "problems": {
+      "review": "Revisa lo que está marcado en rojo.",
+      "notSaved": "No se guardó",
+      "unconfirmed": "No sabemos si se guardó. Toca otra vez el mismo botón: no se crea dos veces.",
+      "changed": "Este encargo cambió mientras lo editabas",
+      "changedHint": "Lo que escribiste sigue aquí, pero no se guardó. Cópialo antes de salir si lo vas a necesitar.",
+      "see": "Dejar esto y ver cómo quedó",
+      "photoFailed": "La cotización se guardó, pero faltó subir una foto.",
+      "photoFailedNotSent": "La cotización se guardó, pero faltó subir una foto. No se mandó.",
+      "photoFailedNotApproved": "La cotización se guardó, pero faltó subir una foto. No se aprobó.",
+      "settingsChanged": "Un dato de las piezas cambió en Configuración. Lo que escribiste sigue aquí: toca «Usarlo así» junto a ese dato y guarda otra vez.",
+      "savedNowSend": "Se guardó. Revisa y toca «Guardar y mandar».",
+      "savedNowApprove": "Se guardó. Revisa y toca «Guardar y aprobar».",
+      "savedNotSent": "Se guardó, pero no se mandó",
+      "savedNotApproved": "Se guardó, pero no se aprobó",
+      "savedMaybeSent": "Se guardó, pero no sabemos si se mandó",
+      "savedMaybeApproved": "Se guardó, pero no sabemos si se aprobó",
+      "checkHere": "Revisa aquí cómo quedó antes de repetirlo.",
+      "someoneElse": "Alguien más cambió este encargo en ese momento. Revísalo antes de seguir.",
+      "awayNotSaved": "No se guardó la cotización de {{name}}",
+      "awayUnknown": "No sabemos si se guardó la cotización de {{name}}",
+      "awayUnknownHint": "Búscala en Encargos antes de hacerla otra vez.",
+      "awayHalf": "La cotización de {{name}} se guardó, pero saliste antes de que terminara",
+      "awayHalfHint": "Ábrela en Encargos para ver qué le falta.",
+      "awaySent": "La cotización de {{name}} ya se mandó",
+      "awaySentHint": "Ábrela en Encargos para pasarle la liga a tu cliente.",
+      "awayPhoto": "No se quitó una foto de la cotización de {{name}}",
+      "awayPhotoUnknown": "No sabemos si se quitó una foto de la cotización de {{name}}",
+      "awayPhotoUnknownHint": "Ábrela en Encargos para ver si sigue ahí."
+    },
+    "leave": {
+      "title": "¿Salir sin guardar?",
+      "description": "Se pierde lo que cambiaste desde la última vez que guardaste.",
+      "unknown": "No sabemos si se guardó. Si sales, búscala en Encargos antes de hacerla otra vez.",
+      "stay": "Seguir aquí",
+      "go": "Salir sin guardar"
+    }
+  },
+  "detail": {
+    "loading": "Cargando…",
+    "back": "Encargos",
+    "unavailable": "Puede que la dirección haya cambiado.",
+    "notFound": {
+      "title": "Este encargo no existe",
+      "description": "Puede que la dirección esté mal escrita o que sea de otra sucursal."
+    },
+    "created": "Creado el {{date}}",
+    "seller": "Lo atiende {{name}}",
+    "status": {
+      "draft": "Sin mandar",
+      "sent": "Por aprobar",
+      "expired": "Cotización vencida",
+      "approved": "Aprobado",
+      "changePending": "Aprobado, con un cambio pendiente",
+      "ready": "Listo",
+      "delivered": "Entregado",
+      "cancelled": "Cancelado"
+    },
+    "cancelledOn": "Se canceló el {{date}}",
+    "cancelReason": "Motivo: {{reason}}",
+    "delivery": {
+      "title": "Entrega",
+      "dayTime": "{{day}}, {{time}}",
+      "none": "sin fecha",
+      "noDate": "Sin fecha de entrega",
+      "moved": "Acordada: {{agreed}} · Ahora: {{now}}"
+    },
+    "actions": {
+      "more": "Más acciones",
+      "sendQuote": "Mandar cotización",
+      "sendChange": "Mandar el cambio",
+      "sendNew": "Mandar la nueva",
+      "sendAgain": "Mandar otra vez",
+      "sendLink": "Mandar liga",
+      "notifyReady": "Avisar que está listo",
+      "renew": "Renovar",
+      "approve": "Aprobar por el cliente",
+      "moveDate": "Cambiar fecha",
+      "edit": "Editar",
+      "newLink": "Hacer otra liga",
+      "discardDraft": "Quitar borrador",
+      "discardChange": "Quitar el cambio",
+      "cancel": "Cancelar encargo"
+    },
+    "doing": {
+      "send": "Preparando la liga…",
+      "share": "Revisando…",
+      "approve": "Aprobando…",
+      "discard": "Quitando…",
+      "newLink": "Haciendo otra liga…",
+      "moveDate": "Guardando…",
+      "movePiece": "Moviendo…",
+      "cancel": "Cancelando…",
+      "checking": "Revisando cómo quedó…"
+    },
+    "done": {
+      "send": "{{folio}} ya se puede mandar",
+      "approve": "{{folio}} quedó aprobado",
+      "discard": "Se quitó lo que faltaba aprobar de {{folio}}",
+      "newLink": "{{folio}} ya tiene otra liga",
+      "moveDate": "Se cambió la entrega de {{folio}}",
+      "movePiece": "{{folio}}: «{{piece}}» pasó a «{{to}}»",
+      "cancel": "Se canceló {{folio}}",
+      "stillToShare": "Falta pasarle la liga a tu cliente. Ábrelo para mandársela."
+    },
+    "failed": {
+      "send": "No se mandó {{folio}}",
+      "approve": "No se aprobó {{folio}}",
+      "discard": "No se quitó nada de {{folio}}",
+      "newLink": "No se hizo otra liga para {{folio}}",
+      "moveDate": "No se cambió la entrega de {{folio}}",
+      "movePiece": "No se movió «{{piece}}» de {{folio}}",
+      "cancel": "No se canceló {{folio}}"
+    },
+    "unknown": {
+      "send": "No sabemos si se mandó {{folio}}",
+      "approve": "No sabemos si se aprobó {{folio}}",
+      "discard": "No sabemos si se quitó el cambio de {{folio}}",
+      "newLink": "No sabemos si se hizo otra liga para {{folio}}",
+      "moveDate": "No sabemos si se cambió la entrega de {{folio}}",
+      "movePiece": "No sabemos si se movió «{{piece}}» de {{folio}}",
+      "cancel": "No sabemos si se canceló {{folio}}"
+    },
+    "changed": "Este encargo cambió mientras lo tenías abierto.",
+    "changedStatus": "Pasó de «{{before}}» a «{{now}}».",
+    "stale": "No pudimos actualizar este encargo: lo que ves puede ser de antes.",
+    "checkHere": "Revisa aquí cómo quedó antes de repetirlo.",
+    "checkThere": "Ábrelo y revisa cómo quedó antes de repetirlo.",
+    "share": {
+      "title": "Mandar a {{name}}",
+      "titleReady": "Avisar a {{name}}",
+      "description": "Se abre WhatsApp con este mensaje escrito. Tú lo mandas.",
+      "to": "Va al {{phone}}.",
+      "noPhone": "No tiene teléfono guardado: en WhatsApp eliges a quién mandárselo.",
+      "hiddenPhone": "No puedes ver su teléfono: en WhatsApp eliges a quién mandárselo.",
+      "incompletePhone": "El teléfono guardado no está completo: en WhatsApp eliges a quién mandárselo.",
+      "whatsapp": "Abrir WhatsApp",
+      "copy": "Copiar liga",
+      "copied": "Liga copiada",
+      "copyFailed": "No se pudo copiar sola. Aquí está, ya seleccionada:",
+      "message": {
+        "quote": "Hola {{name}}, aquí está tu cotización {{folio}}: {{link}}",
+        "change": "Hola {{name}}, aquí está el cambio de tu encargo {{folio}} para que lo revises: {{link}}",
+        "order": "Hola {{name}}, aquí puedes ver tu encargo {{folio}}: {{link}}",
+        "ready": "Hola {{name}}, tu encargo {{folio}} ya está listo. Aquí lo puedes ver: {{link}}"
+      }
+    },
+    "approve": {
+      "title": "¿Aprobar la versión {{n}} por el cliente?",
+      "description": "Queda aprobada por {{total}}. Hazlo sólo si tu cliente ya te dijo que sí.",
+      "out_one": "Sale del encargo: {{pieces}}.",
+      "out_other": "Salen del encargo: {{pieces}}.",
+      "in_one": "Entra: {{pieces}}.",
+      "in_other": "Entran: {{pieces}}.",
+      "delivery": "La entrega cambia: {{now}} → {{next}}"
+    },
+    "discard": {
+      "titleDraft": "¿Quitar tu borrador?",
+      "titleChange": "¿Quitar el cambio?",
+      "sentAndDraft": "Se quitan la versión {{n}}, que ya mandaste, y tu borrador. Queda lo aprobado: {{total}}.",
+      "sent": "Se quita la versión {{n}}, que ya mandaste. Queda lo aprobado: {{total}}.",
+      "draft": "Se quita tu borrador. Queda lo aprobado: {{total}}.",
+      "draftKeepsSent": "Se quita tu borrador. Queda la versión {{n}}, que ya mandaste: {{total}}."
+    },
+    "newLink": {
+      "title": "¿Hacer otra liga?",
+      "description": "La liga anterior dejará de abrir."
+    },
+    "date": {
+      "title": "Cambiar fecha de entrega",
+      "description": "Tu cliente verá la fecha nueva en su liga.",
+      "day": "Día de entrega",
+      "time": "Hora de entrega (opcional)",
+      "clear": "Dejar sin fecha",
+      "past": "Ese día ya pasó. Puedes guardarlo así.",
+      "dayMissing": "Elige el día de entrega.",
+      "dayIncomplete": "Escribe un día completo.",
+      "timeIncomplete": "Escribe una hora completa.",
+      "nowOn": "Ahora la entrega es el {{date}}.",
+      "nowNone": "Ahora no tiene fecha de entrega.",
+      "save": "Guardar fecha"
+    },
+    "cancel": {
+      "title": "¿Cancelar {{folio}}?",
+      "description": "No se puede deshacer.",
+      "customerSees": "Tu cliente verá en su liga que se canceló. El motivo sólo lo ve tu equipo.",
+      "reason": "¿Por qué se cancela?",
+      "required": "Escribe por qué se cancela.",
+      "tooLong": "Usa hasta {{max}} caracteres. Llevas {{n}}.",
+      "back": "Volver"
+    },
+    "versions": {
+      "title": "Cotizaciones",
+      "agreed": "Lo aprobado",
+      "pending": "Mandada, falta que la apruebe",
+      "pendingExpired": "Mandada, ya venció",
+      "draft": "Tu borrador, sin mandar",
+      "number": "Versión {{n}}",
+      "sentOn": "Se mandó el {{date}}",
+      "approvedByLink": "La aprobó {{name}} desde su liga el {{date}}",
+      "approvedByStaff": "Se aprobó por el cliente el {{date}}",
+      "total": "Total",
+      "deposit": "Anticipo",
+      "validUntil": "Vigente hasta",
+      "expiredOn": "Venció el",
+      "tax": "IVA",
+      "terms": "Condiciones",
+      "private": "No lo ve tu cliente",
+      "costLine": "{{quantity}} {{unit}} a {{price}}",
+      "costExtra": "{{percent}} % extra"
+    },
+    "pieces": {
+      "title": "Avance",
+      "progress": "{{ready}} de {{total}} en «Listo»",
+      "ready": "Listo",
+      "archived": "Etapa archivada",
+      "noStage": "Sin etapa"
+    },
+    "photos": {
+      "title": "Fotos",
+      "alt": "Foto {{n}} de {{piece}}",
+      "missing": "No se pudo mostrar",
+      "visible": "La ve tu cliente",
+      "willSee": "La verá tu cliente"
+    },
+    "history": {
+      "title": "Historial",
+      "more": "Cargar más",
+      "someone": "Hubo un cambio en el encargo",
+      "created": {
+        "by": "{{by}} creó el encargo",
+        "nobody": "Se creó el encargo"
+      },
+      "draftSaved": {
+        "by": "{{by}} guardó el borrador de la versión {{n}}",
+        "nobody": "Se guardó el borrador de la versión {{n}}"
+      },
+      "sent": {
+        "by": "{{by}} mandó la versión {{n}}",
+        "nobody": "Se mandó la versión {{n}}"
+      },
+      "approvedByLink": "{{name}} aprobó la versión {{n}} desde la liga",
+      "approved": {
+        "by": "{{by}} aprobó la versión {{n}} por el cliente",
+        "nobody": "Se aprobó la versión {{n}} por el cliente"
+      },
+      "discarded": {
+        "by": "{{by}} quitó la versión {{n}}",
+        "nobody": "Se quitó la versión {{n}}"
+      },
+      "discardedBoth": {
+        "by": "{{by}} quitó la versión {{n}} y el borrador {{draft}}",
+        "nobody": "Se quitó la versión {{n}} y el borrador {{draft}}"
+      },
+      "dateMoved": {
+        "by": "{{by}} cambió la entrega: {{before}} → {{after}}",
+        "nobody": "Cambió la entrega: {{before}} → {{after}}"
+      },
+      "linkRenewed": {
+        "by": "{{by}} hizo otra liga; la anterior dejó de abrir",
+        "nobody": "Se hizo otra liga; la anterior dejó de abrir"
+      },
+      "cancelled": {
+        "by": "{{by}} canceló el encargo",
+        "nobody": "Se canceló el encargo"
+      },
+      "photoAdded": {
+        "by": "{{by}} agregó una foto",
+        "nobody": "Se agregó una foto"
+      },
+      "photoDeleted": {
+        "by": "{{by}} quitó una foto",
+        "nobody": "Se quitó una foto"
+      },
+      "pieceMoved": {
+        "by": "{{by}} la movió a «{{to}}»",
+        "nobody": "Se movió a «{{to}}»"
+      }
+    }
+  },
+  "list": {
+    "title": "Encargos",
+    "new": "Nuevo encargo",
+    "loading": "Cargando…",
+    "tabs": {
+      "list": "Lista",
+      "board": "Tablero"
+    },
+    "off": {
+      "title": "Los encargos están apagados en esta sucursal",
+      "description": "Los que ya tienes siguen aquí. Para crear nuevos, préndelos en Configuración › Encargos.",
+      "link": "Ir a Configuración"
+    },
+    "views": {
+      "label": "Ver",
+      "active": "Activos",
+      "today": "Hoy",
+      "tomorrow": "Mañana",
+      "overdue": "Atrasados",
+      "quoted": "Cotizados",
+      "cancelled": "Cancelados",
+      "all": "Todos"
+    },
+    "search": {
+      "open": "Buscar",
+      "label": "Cliente, {{noun}}, folio o teléfono",
+      "clear": "Quitar búsqueda"
+    },
+    "stage": "Etapa",
+    "columns": {
+      "folio": "Folio",
+      "customer": "Cliente",
+      "title": "Encargo",
+      "delivery": "Entrega",
+      "status": "Estado",
+      "total": "Total"
+    },
+    "andMore": "{{title}} y {{n}} más",
+    "changePending": "Con un cambio pendiente",
+    "when": {
+      "late": "Atrasado",
+      "today": "Hoy"
+    },
+    "showing": "Mostrando {{shown}} de {{total}}",
+    "more": "Cargar más",
+    "refresh": "Actualizar",
+    "error": "No se pudo cargar",
+    "empty": {
+      "none": "Aún no tienes encargos",
+      "hint": "Cotizas lo que te piden, tu cliente lo aprueba desde una liga y aquí ves en qué etapa va hasta que esté listo.",
+      "search": "No encontramos encargos con «{{q}}»",
+      "filter": "No hay encargos en «{{where}}»",
+      "seeAll": "Ver todos",
+      "searchAll": "Buscar en todos"
+    },
+    "board": {
+      "quoted": "Cotizado",
+      "archived": "Etapas archivadas",
+      "ready": "Listo",
+      "column": "Etapa",
+      "nothing": "Nada por aquí",
+      "none": "No tienes encargos en curso",
+      "rest": "Con {{n}} más en el encargo",
+      "move": "Mover a",
+      "moveName": "Mover a: {{piece}}",
+      "moving": "Moviendo…",
+      "moved": "«{{piece}}» pasó a «{{to}}»",
+      "notMoved": "No se movió «{{piece}}»",
+      "changed": "El tablero cambió mientras lo veías; te lo actualizamos.",
+      "unknown": "No sabemos si se movió «{{piece}}»",
+      "check": "Revisa en el tablero en qué etapa quedó antes de repetirlo."
+    }
+  }
+}

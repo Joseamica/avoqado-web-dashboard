@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next'
 import { AlertTriangle, Loader2, Plus, X } from 'lucide-react'
 
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
@@ -16,12 +15,14 @@ import {
 } from '@/components/ui/dialog'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { TimePicker } from '@/components/ui/time-picker'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { DAY_KEYS, diasSinHora, encimadoDelDia, turnosCompletos, type DayKey } from '@/pages/OnlineOrdering/lib/hours'
 import reservationService from '@/services/reservation.service'
 import type { OperatingHours } from '@/types/reservation'
+import { UnSoloDia } from './UnSoloDia'
 
 import { NotasDeMadrugada } from './NotasDeMadrugada'
 
@@ -39,11 +40,8 @@ export function EditAvailabilityDialog({ open, onOpenChange }: EditAvailabilityD
 	const queryClient = useQueryClient()
 	const { toast } = useToast()
 
-	// «Cambio único» (sólo una fecha) no se ofrece todavía: el SERVIDOR sólo guarda el horario semanal, y la pestaña de
-	// antes editaba ese mismo horario semanal con renglones por fecha. Cerrar «sólo este lunes» cerraba TODOS los lunes y
-	// el negocio dejaba de recibir reservas en línea ese día sin saberlo (encargo 44e957). Vuelve cuando exista una
-	// excepción con fecha en el SERVIDOR.
-	const tab = 'recurring' as const
+	// «Cambio único» guarda un horario con fecha (`UnSoloDia`), nunca el de la semana (encargo 44e957).
+	const [tab, setTab] = useState<'single' | 'recurring'>('recurring')
 	const [hours, setHours] = useState<OperatingHours | null>(null)
 
 	const settingsQuery = useQuery({
@@ -53,12 +51,12 @@ export function EditAvailabilityDialog({ open, onOpenChange }: EditAvailabilityD
 	})
 	const settings = settingsQuery.data
 
-	// Seed local state from fetched settings when dialog opens
+	// Seed local state from fetched settings when dialog opens. Sólo si cambió la semana: guardar un «Cambio único» también relee los ajustes,
+	// y lo que se estaba editando en la otra pestaña no se toca.
+	const semana = settings?.operatingHours
 	useEffect(() => {
-		if (open && settings?.operatingHours) {
-			setHours(structuredClone(settings.operatingHours))
-		}
-	}, [open, settings])
+		if (open && semana) setHours(structuredClone(semana))
+	}, [open, semana])
 
 	// Qué tiene mal cada día. Cerrar «antes» de abrir (18:00 a 02:00) es cerrar al día siguiente: se vale (hz:dfe25992:D33).
 	const validationErrors = useMemo(() => {
@@ -154,7 +152,7 @@ export function EditAvailabilityDialog({ open, onOpenChange }: EditAvailabilityD
 		},
 	})
 
-	// Render a single day row (shared between both tabs)
+	// Render a single day row
 	const renderDayRow = (day: DayKey, label: string) => {
 		if (!hours) return null
 		const schedule = hours[day]
@@ -237,12 +235,13 @@ export function EditAvailabilityDialog({ open, onOpenChange }: EditAvailabilityD
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent className="flex max-h-[90dvh] flex-col sm:max-w-lg">
+				<NoCerrarMientras guarda={saveMutation.isPending} />
 				<DialogHeader>
 					<DialogTitle>{t('availability.title', { defaultValue: 'Editar disponibilidad' })}</DialogTitle>
 				</DialogHeader>
 
 				{/* Validation error banner — like Square */}
-				{primerError && (
+				{tab === 'recurring' && primerError && (
 					<div className="flex items-center gap-2 px-4 py-2.5 rounded-md bg-destructive text-destructive-foreground text-sm">
 						<AlertTriangle className="h-4 w-4 shrink-0" />
 						{primerError}
@@ -259,18 +258,13 @@ export function EditAvailabilityDialog({ open, onOpenChange }: EditAvailabilityD
 					)
 				) : (
 					// Cuerpo desplazable: en el teléfono el diálogo crecía más que la pantalla y «Listo» no se alcanzaba.
-					<Tabs value={tab} className="-mx-6 -my-1 min-h-0 flex-1 overflow-y-auto px-6 py-1">
+					<Tabs value={tab} onValueChange={v => setTab(v as typeof tab)} className="-mx-6 -my-1 min-h-0 flex-1 overflow-y-auto px-6 py-1">
 						<TabsList className="w-full items-end justify-start bg-transparent border-b border-border rounded-none p-0 h-auto">
 							<TabsTrigger
 								value="single"
-								disabled
-								title={t('availability.singleChangeSoon')}
-								className="flex-col gap-0.5 rounded-none border-b-2 border-transparent bg-transparent data-[state=active]:bg-transparent data-[state=active]:border-foreground data-[state=active]:shadow-none px-2 pb-2 pt-1 text-sm sm:flex-row sm:gap-2 sm:px-4"
+								className="rounded-none border-b-2 border-transparent bg-transparent data-[state=active]:bg-transparent data-[state=active]:border-foreground data-[state=active]:shadow-none px-2 pb-2 pt-1 text-sm sm:px-4"
 							>
 								{t('availability.singleChange', { defaultValue: 'Cambio único' })}
-								<Badge variant="outline" className="text-[10px] h-4 px-1.5">
-									{t('availability.comingSoon')}
-								</Badge>
 							</TabsTrigger>
 							<TabsTrigger
 								value="recurring"
@@ -279,6 +273,11 @@ export function EditAvailabilityDialog({ open, onOpenChange }: EditAvailabilityD
 								{t('availability.recurringSchedule', { defaultValue: 'Calendario recurrente' })}
 							</TabsTrigger>
 						</TabsList>
+
+						{/* `forceMount`: el día que se estaba eligiendo sigue ahí al ir y volver de la otra pestaña. */}
+						<TabsContent value="single" forceMount className="mt-4 data-[state=inactive]:hidden">
+							<UnSoloDia activa={open && tab === 'single'} />
+						</TabsContent>
 
 						{/* Recurring schedule tab — weekday names */}
 						<TabsContent value="recurring" className="mt-4">
@@ -292,16 +291,18 @@ export function EditAvailabilityDialog({ open, onOpenChange }: EditAvailabilityD
 					</Tabs>
 				)}
 
-				<DialogFooter className="pt-2">
-					<Button
-						onClick={() => saveMutation.mutate()}
-						disabled={saveMutation.isPending || !hours || !!primerError}
-						className="ml-auto"
-					>
-						{saveMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-						{t('availability.done', { defaultValue: 'Listo' })}
-					</Button>
-				</DialogFooter>
+				{tab === 'recurring' && (
+					<DialogFooter className="pt-2">
+						<Button
+							onClick={() => saveMutation.mutate()}
+							disabled={saveMutation.isPending || !hours || !!primerError}
+							className="ml-auto"
+						>
+							{saveMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+							{t('availability.done', { defaultValue: 'Listo' })}
+						</Button>
+					</DialogFooter>
+				)}
 			</DialogContent>
 		</Dialog>
 	)

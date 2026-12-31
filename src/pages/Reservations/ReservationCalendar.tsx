@@ -35,6 +35,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 // Select and Tabs removed — view toggle now uses dropdown
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { FeatureGate } from '@/components/billing/FeatureGate'
 import { useToast } from '@/hooks/use-toast'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
@@ -157,6 +158,7 @@ export default function ReservationCalendar() {
   // D107: sólo quien puede editar reservas las mueve arrastrando; quien sólo las ve, las abre. hz:0e9fdf20:D10: las clases, igual.
   const puedeMover = can('reservations:update')
   const puedeCrear = can('reservations:create')
+  const puedeConfigurar = can('reservations:configure')
   const navigate = useNavigate()
   const { t: tCommon } = useTranslation()
   const { t: tGcal } = useTranslation('googleCalendar')
@@ -1434,7 +1436,7 @@ export default function ReservationCalendar() {
             </Button>
 
             {/* Edit availability — clock icon like Square */}
-            {puedeMover && (
+            {puedeConfigurar && (
               <Button
                 variant="outline"
                 size="icon"
@@ -1652,6 +1654,7 @@ export default function ReservationCalendar() {
         {/* D107: confirmar mover una cita arrastrada */}
         <AlertDialog open={!!moverCita} onOpenChange={open => !open && !moverCitaMutation.isPending && setMoverCita(null)}>
           <AlertDialogContent>
+            <NoCerrarMientras guarda={moverCitaMutation.isPending} />
             <AlertDialogHeader>
               <AlertDialogTitle>{t('calendar.moveCita.title')}</AlertDialogTitle>
               <AlertDialogDescription>

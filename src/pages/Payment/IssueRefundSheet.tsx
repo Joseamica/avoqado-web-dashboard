@@ -17,6 +17,7 @@ import { Input } from '@/components/ui/input'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ToastAction } from '@/components/ui/toast'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import { Currency } from '@/utils/currency'
 import { useVenueDateTime } from '@/utils/datetime'
@@ -60,7 +61,11 @@ interface ParteDelReembolso {
   /** El nombre propio de la forma de pago; sin él, el de siempre de `method`. */
   label: string | null
   refundToGiftCardBalance: boolean
+  /** Sale de la gaveta: el efectivo y un vale que el negocio cuenta como efectivo. Un SERVIDOR anterior no lo manda. */
+  fromDrawer?: boolean
 }
+
+const saleDeLaCaja = (p: ParteDelReembolso) => p.fromDrawer ?? p.method === 'CASH'
 
 interface TarjetaDevuelta {
   paymentId: string
@@ -152,6 +157,8 @@ interface IssueRefundSheetProps {
   cardRefund?: PaymentCardRefund
   /** Los reembolsos de este cobro que se ven ahora (ids). La ventana se queda con los de cuando se abrió. */
   reembolsosVistos?: string[]
+  /** hz:801a9cf9:D2 · Las devoluciones de TODA la cuenta que se ven ahora (ids). Igual: la ventana se queda con las de cuando se abrió. */
+  devolucionesDelFolio?: string[]
   open: boolean
   onOpenChange: (open: boolean) => void
   onRefunded: () => void
@@ -177,6 +184,7 @@ export function IssueRefundSheet({
   caso: comoSeCobro,
   cardRefund,
   reembolsosVistos,
+  devolucionesDelFolio,
   open,
   onOpenChange,
   onRefunded,
@@ -233,8 +241,9 @@ export function IssueRefundSheet({
    * Lo que se decidió AL ABRIR: el detalle se relee solo, y si el banco regresa otro mientras tanto, el botón no puede pasar de «Reembolsar»
    * a «Anotar» sin que nadie lo toque (el SERVIDOR lo rechaza y dice por qué).
    */
-  const [vistos, setVistos] = useState({ open, ids: reembolsosVistos ?? [], aLaTarjeta: !!cardRefund?.available })
-  if (open !== vistos.open) setVistos({ open, ids: reembolsosVistos ?? [], aLaTarjeta: !!cardRefund?.available })
+  const alAbrir = { open, ids: reembolsosVistos ?? [], delFolio: devolucionesDelFolio, aLaTarjeta: !!cardRefund?.available }
+  const [vistos, setVistos] = useState(alAbrir)
+  if (open !== vistos.open) setVistos(alAbrir)
   const seOfreceLaTarjeta = !!cardRefund && vistos.aLaTarjeta
   const aSuTarjeta = seOfreceLaTarjeta && destino === 'CARD'
   const caso = aSuTarjeta ? undefined : comoSeCobro
@@ -359,7 +368,7 @@ export function IssueRefundSheet({
   /** Repartido, cada parte dice quién la entrega: el aviso de «sólo se anota» habla del cobro abierto, que puede no poner nada. */
   const casoAqui = partes ? undefined : caso
   // Ni sale de la caja ni vuelve a una tarjeta de regalo: el dinero lo manda una persona y aquí sólo queda anotado.
-  const seAnota = partes ? partes.every(p => p.method !== 'CASH' && !p.refundToGiftCardBalance) : !!comoSeCobro
+  const seAnota = partes ? partes.every(p => !saleDeLaCaja(p) && !p.refundToGiftCardBalance) : !!comoSeCobro
   const yaDevueltas = vista?.terminalCards?.filter(c => c.state === 'RETURNED') ?? []
   const calculandoReparto = pideReparto && !reparto.data && !reparto.error
   const recalculandoReparto = pideReparto && reparto.isFetching && !!reparto.data
@@ -483,7 +492,13 @@ export function IssueRefundSheet({
         setNoSePuede({ texto: delServidor, faltaAnotar: faltaAnotar(err) })
         return
       }
-      const irAlPedido: string | undefined = codigo === 'ONLINE_ORDER_REFUND_VIA_ONLINE_ORDERS' || codigo === 'PACK_MONEY_RESERVED' ? orderHref : undefined
+      const irAlPedido: string | undefined =
+        codigo === 'ONLINE_ORDER_REFUND_VIA_ONLINE_ORDERS' ||
+        codigo === 'PACK_MONEY_RESERVED' ||
+        // hz:801a9cf9:D2: el otro reembolso pudo salir de otro cobro: se revisa en la cuenta.
+        (codigo === 'PACK_NEW_REFUND' && !cardRefund)
+          ? orderHref
+          : undefined
       const irAlPedidoTexto = t('refund.goToOrder', { defaultValue: 'Ver la cuenta' })
       toast({
         title: sinConfirmar
@@ -509,14 +524,17 @@ export function IssueRefundSheet({
         ) : undefined,
       })
       // Un «no» del SERVIDOR (lo que queda cambió, o ya se devolvió): se calcula otra vez. En duda, no: las mismas partes.
-      if (body.parts && rechazoDelServidor(err)) void reparto.refetch()
-      if (codigo === 'PACK_MONEY_RESERVED' || (body.items && rechazoDelServidor(err))) {
+      if (vista && rechazoDelServidor(err)) void reparto.refetch()
+      if (codigo === 'PACK_MONEY_RESERVED' || codigo === 'PACK_NEW_REFUND' || (body.items && rechazoDelServidor(err))) {
         // Los números de la pantalla (el tope del folio y los saldos del pago) ya no valen: se vuelven a leer y la hoja enseña «Leyendo…»
-        // hasta tener el máximo de ahora. Por productos, igual: otra caja pudo devolver este cobro y lo marcado sale de los demás.
+        // hasta tener el máximo de ahora. Por productos, igual: otra caja pudo devolver este cobro y lo marcado sale de los demás. Y si hay
+        // otra devolución en la cuenta, sin releerla el siguiente intento se rechazaría siempre (hz:801a9cf9:D2).
         void releerElCobro(queryClient, venueId, paymentId)
         if (orderId) queryClient.invalidateQueries({ queryKey: paqueteDelFolioKey(venueId, orderId) })
       }
-      if (cardRefund && HAY_OTRO.has(codigo ?? '')) onOpenChange(false)
+      if (HAY_OTRO.has(codigo ?? '')) onOpenChange(false)
+      // hz:801a9cf9:D2: el reparto es otro: regresa a los productos, para que un segundo clic impaciente no confirme lo que nadie ha leído.
+      if (codigo === 'REFUND_SPLIT_CHANGED') setItemStep('select')
     },
   })
 
@@ -529,6 +547,10 @@ export function IssueRefundSheet({
         const duda: EnDuda = { attempt: { key }, vistas: enDuda?.vistas ?? vistos.ids }
         ponerDuda(venueId, paymentId, duda) // ANTES de mandar
         Object.assign(body, { devolucionesVistas: duda.vistas })
+      } else if (vistos.delFolio) {
+        // hz:801a9cf9:D2: si otra caja o la terminal devolvió algo de la cuenta desde que se abrió, el SERVIDOR lo rechaza. Siempre las de
+        // entonces: recalcular el reparto traería lo nuevo sin que nadie lo haya visto.
+        Object.assign(body, { devolucionesDelFolioVistas: vistos.delFolio })
       }
       setNoSePuede(null)
       await refundMutation.mutateAsync({ body, aSuTarjeta, key, otraVez: !!enDuda }).catch(() => undefined)
@@ -629,7 +651,9 @@ export function IssueRefundSheet({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent hasTitle className="max-w-2xl p-0 gap-0 [&>button]:hidden overflow-hidden">
+      {/* `flex flex-col`: si no cabe se encoge el centro, no el botón de abajo (hz:fefe1a4f:D6). */}
+      <DialogContent hasTitle className="flex flex-col max-w-2xl p-0 gap-0 [&>button]:hidden overflow-x-hidden">
+        <NoCerrarMientras guarda={refundMutation.isPending} sePuedeSalir tambienAlAbrir />
         {/* Header */}
         <div className="flex items-center gap-3 px-6 py-4 border-b border-border/60">
           {tab === 'items' && itemStep !== 'select' ? (
@@ -642,7 +666,7 @@ export function IssueRefundSheet({
               <ArrowLeft className="h-4 w-4" />
             </Button>
           ) : (
-            <Button variant="secondary" size="icon" className="rounded-full h-9 w-9" onClick={() => onOpenChange(false)}>
+            <Button data-cierra-ventana="" variant="secondary" size="icon" className="rounded-full h-9 w-9" onClick={() => onOpenChange(false)}>
               <X className="h-4 w-4" />
             </Button>
           )}
@@ -841,7 +865,7 @@ export function IssueRefundSheet({
             </Button>
           )}
           <div className="flex-1" />
-          <Button variant="secondary" className="rounded-full" onClick={() => onOpenChange(false)}>
+          <Button data-cierra-ventana="" variant="secondary" className="rounded-full" onClick={() => onOpenChange(false)}>
             {tCommon('cancel', { defaultValue: 'Cancelar' })}
           </Button>
 
@@ -1145,7 +1169,7 @@ function PartesDelReembolso({
   const queHacer = (p: ParteDelReembolso) =>
     p.refundToGiftCardBalance
       ? t('refund.split.giftCard', { defaultValue: 'Regresa a su tarjeta de regalo.' })
-      : p.method === 'CASH'
+      : saleDeLaCaja(p)
         ? t('refund.split.cash', { defaultValue: 'Sale de la caja.' })
         : p.method === 'BANK_TRANSFER' || p.method === 'TRANSFER'
           ? t('refund.split.transfer', { defaultValue: 'Tú le haces la transferencia.' })

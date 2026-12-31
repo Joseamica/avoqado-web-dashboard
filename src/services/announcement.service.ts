@@ -68,7 +68,7 @@ export async function getAnnouncement(id: string): Promise<Announcement> {
 
 /** Registra que abrió el anuncio. No bloquea la UI si falla. */
 export async function recordAnnouncementOpen(id: string): Promise<void> {
-  await api.post(`/api/v1/dashboard/announcements/${id}/open`, {})
+  await api.post(`/api/v1/dashboard/announcements/${id}/open`, {}, { deFondo: true })
 }
 
 /**
@@ -162,5 +162,5 @@ export async function reintentarCierresPendientes(staffId: string): Promise<stri
 
 /** Registra que tocó el botón del anuncio. */
 export async function recordAnnouncementCta(id: string): Promise<void> {
-  await api.post(`/api/v1/dashboard/announcements/${id}/cta`, {})
+  await api.post(`/api/v1/dashboard/announcements/${id}/cta`, {}, { deFondo: true })
 }

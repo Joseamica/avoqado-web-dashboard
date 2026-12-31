@@ -24,10 +24,12 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useVenueDateTime } from '@/utils/datetime'
 import { getProducts } from '@/services/menu.service'
+import { useAccess } from '@/hooks/use-access'
 import { teamService } from '@/services/team.service'
 import classSessionService from '@/services/classSession.service'
 import { ServiceFormDialog } from '@/pages/Menu/Services/ServiceFormDialog'
@@ -83,7 +85,11 @@ function buildFormSchema(venueTimezone: string) {
           if (!data.endDate) {
             ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'La fecha de fin es requerida', path: ['endDate'] })
           } else if (data.date && data.endDate < data.date) {
-            ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'La fecha de fin debe ser posterior a la fecha inicial', path: ['endDate'] })
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              message: 'La fecha de fin debe ser posterior a la fecha inicial',
+              path: ['endDate'],
+            })
           }
         } else {
           if (!data.occurrences || data.occurrences < 1) {
@@ -114,6 +120,7 @@ export function CreateClassSessionDialog({ open, onOpenChange, defaultDate, defa
   const { toast } = useToast()
 
   const [createClassOpen, setCreateClassOpen] = useState(false)
+  const puedeCrearServicio = useAccess().can('menu:create') // como en `CreateReservation`
 
   const formSchema = useMemo(() => buildFormSchema(venueTimezone), [venueTimezone])
 
@@ -276,10 +283,11 @@ export function CreateClassSessionDialog({ open, onOpenChange, defaultDate, defa
         const { count, skipped } = result.result
         const skippedNote = skipped > 0 ? ` (${skipped} omitida${skipped === 1 ? '' : 's'} por conflicto)` : ''
         toast({
-          title: t('classSession.bulkCreateSuccess', {
-            defaultValue: '{{count}} clases agendadas',
-            count,
-          }) + skippedNote,
+          title:
+            t('classSession.bulkCreateSuccess', {
+              defaultValue: '{{count}} clases agendadas',
+              count,
+            }) + skippedNote,
         })
       } else {
         toast({ title: t('classSession.createSuccess', { defaultValue: 'Clase agendada exitosamente' }) })
@@ -303,6 +311,7 @@ export function CreateClassSessionDialog({ open, onOpenChange, defaultDate, defa
       {/* D26: si no cabe en la ventana, el cuerpo se desplaza y los botones quedan fijos (como EditClassSessionDialog).
           overflow-visible se queda: los Select con disablePortal son position:fixed y el scroll del cuerpo no los recorta. */}
       <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col overflow-visible sm:max-w-md">
+        <NoCerrarMientras guarda={isPending} />
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Users className="h-5 w-5" />
@@ -324,18 +333,26 @@ export function CreateClassSessionDialog({ open, onOpenChange, defaultDate, defa
                 /* Prominent empty state with CTA — hidden if a class was just created (pending refetch) */
                 <div className="rounded-lg border border-dashed border-input p-4 text-center space-y-2">
                   <p className="text-sm text-muted-foreground">
-                    {t('classSession.noClassProducts', {
-                      defaultValue: 'No hay clases creadas. Crea un producto tipo "Clase" primero.',
-                    })}
+                    {t(puedeCrearServicio ? 'classSession.noClassProducts' : 'classSession.noClassAskManager')}
                   </p>
-                  <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={() => setCreateClassOpen(true)}>
-                    <Plus className="h-3.5 w-3.5" />
-                    {t('classSession.createClass', { defaultValue: 'Crear clase' })}
-                  </Button>
+                  {puedeCrearServicio && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="gap-1.5"
+                      disabled={isPending}
+                      onClick={() => setCreateClassOpen(true)}
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      {t('classSession.createClass', { defaultValue: 'Crear clase' })}
+                    </Button>
+                  )}
                 </div>
               ) : (
                 <Select
                   value={watch('productId')}
+                  disabled={isPending}
                   onValueChange={v => {
                     if (v === '__create__') {
                       setCreateClassOpen(true)
@@ -349,13 +366,17 @@ export function CreateClassSessionDialog({ open, onOpenChange, defaultDate, defa
                   </SelectTrigger>
                   <SelectContent disablePortal>
                     {/* "+ Añadir nueva clase" at top like Square */}
-                    <SelectItem value="__create__" className="gap-2 text-primary font-medium">
-                      <span className="flex items-center gap-2">
-                        <Plus className="h-3.5 w-3.5" />
-                        {t('classSession.addClass', { defaultValue: 'Añadir nueva clase' })}
-                      </span>
-                    </SelectItem>
-                    <SelectSeparator />
+                    {puedeCrearServicio && (
+                      <>
+                        <SelectItem value="__create__" className="gap-2 text-primary font-medium">
+                          <span className="flex items-center gap-2">
+                            <Plus className="h-3.5 w-3.5" />
+                            {t('classSession.addClass', { defaultValue: 'Añadir nueva clase' })}
+                          </span>
+                        </SelectItem>
+                        <SelectSeparator />
+                      </>
+                    )}
                     <SelectGroup>
                       <SelectLabel>{t('classSession.allClasses', { defaultValue: 'Todas las clases' })}</SelectLabel>
                       {classProducts.map(p => (
@@ -476,7 +497,10 @@ export function CreateClassSessionDialog({ open, onOpenChange, defaultDate, defa
                     <Loader2 className="h-4 w-4 animate-spin" />
                   </div>
                 ) : (
-                  <Select value={watch('assignedStaffId') || 'none'} onValueChange={v => setValue('assignedStaffId', v === 'none' ? '' : v)}>
+                  <Select
+                    value={watch('assignedStaffId') || 'none'}
+                    onValueChange={v => setValue('assignedStaffId', v === 'none' ? '' : v)}
+                  >
                     <SelectTrigger id="assignedStaffId">
                       <SelectValue placeholder={t('noStaff')} />
                     </SelectTrigger>
@@ -500,11 +524,7 @@ export function CreateClassSessionDialog({ open, onOpenChange, defaultDate, defa
                   control={control}
                   name="isRecurring"
                   render={({ field }) => (
-                    <Checkbox
-                      id="isRecurring"
-                      checked={!!field.value}
-                      onCheckedChange={v => field.onChange(v === true)}
-                    />
+                    <Checkbox id="isRecurring" checked={!!field.value} onCheckedChange={v => field.onChange(v === true)} />
                   )}
                 />
                 <Label htmlFor="isRecurring" className="cursor-pointer text-sm font-medium">
@@ -570,21 +590,23 @@ export function CreateClassSessionDialog({ open, onOpenChange, defaultDate, defa
                           <SelectItem value="count">
                             {t('classSession.recurrence.afterN', { defaultValue: 'Después de N sesiones' })}
                           </SelectItem>
-                          <SelectItem value="date">
-                            {t('classSession.recurrence.onDate', { defaultValue: 'En una fecha' })}
-                          </SelectItem>
+                          <SelectItem value="date">{t('classSession.recurrence.onDate', { defaultValue: 'En una fecha' })}</SelectItem>
                         </SelectContent>
                       </Select>
                     </div>
                     {watch('endMode') === 'date' ? (
                       <div className="space-y-1.5">
-                        <Label htmlFor="endDate" className="text-xs">{t('classSession.recurrence.endDate', { defaultValue: 'Fecha fin' })}</Label>
+                        <Label htmlFor="endDate" className="text-xs">
+                          {t('classSession.recurrence.endDate', { defaultValue: 'Fecha fin' })}
+                        </Label>
                         <Input id="endDate" type="date" min={watch('date') || formatDateISO(new Date())} {...register('endDate')} />
                         {errors.endDate && <p className="text-xs text-destructive">{errors.endDate.message as string}</p>}
                       </div>
                     ) : (
                       <div className="space-y-1.5">
-                        <Label htmlFor="occurrences" className="text-xs">{t('classSession.recurrence.count', { defaultValue: '# de sesiones' })}</Label>
+                        <Label htmlFor="occurrences" className="text-xs">
+                          {t('classSession.recurrence.count', { defaultValue: '# de sesiones' })}
+                        </Label>
                         <Input id="occurrences" type="number" min={1} max={104} {...register('occurrences')} />
                         {errors.occurrences && <p className="text-xs text-destructive">{errors.occurrences.message as string}</p>}
                       </div>

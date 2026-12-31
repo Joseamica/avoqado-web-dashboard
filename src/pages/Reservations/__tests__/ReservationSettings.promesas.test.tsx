@@ -25,7 +25,10 @@ vi.mock('@/hooks/use-current-venue', () => ({
   useCurrentVenue: () => ({ venueId: 'venue-1', fullBasePath: venue.fullBasePath }),
 }))
 vi.mock('@/hooks/use-access', () => ({
-  useAccess: () => ({ can: (permission: string) => grants.list.includes(permission), isLoading: false }),
+  useAccess: () => ({
+    can: (permission: string) => permission === 'reservations:configure' || grants.list.includes(permission),
+    isLoading: false,
+  }),
 }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: avisar }) }))
 vi.mock('@/services/reservation.service', () => ({ default: { getSettings: vi.fn(), updateSettings: vi.fn() } }))
@@ -47,6 +50,8 @@ const abrir = async (ajustes = savedSettings(), pestana = '#general') => {
   updateSettings.mockResolvedValue(ajustes)
   renderSettings([`${SETTINGS_PATH}${pestana}`])
   await screen.findByText('settings.title')
+  // El título sale un instante antes de que el formulario se llene: 75 es lo guardado y 100 lo de fábrica (hz:8095744c:D11).
+  await waitFor(() => expect(select('settings.pacing.onlineCapacity')).toHaveValue('75'))
   return userEvent.setup()
 }
 

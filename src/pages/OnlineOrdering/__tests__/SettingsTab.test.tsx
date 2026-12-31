@@ -31,7 +31,11 @@ vi.mock('@/pages/Reservations/components/OperatingHoursEditor', () => ({
     </div>
   ),
 }))
-vi.mock('qrcode.react', () => ({ QRCodeCanvas: ({ value }: { value: string }) => <canvas data-testid="qr" data-value={value} /> }))
+vi.mock('qrcode.react', () => ({
+  QRCodeCanvas: ({ value, size, marginSize, style }: { value: string; size: number; marginSize: number; style: object }) => (
+    <canvas data-testid="qr" data-value={value} data-margen={marginSize} width={size} height={size} style={style} />
+  ),
+}))
 const access = { denied: [] as string[], role: 'ADMIN' }
 vi.mock('@/hooks/use-access', () => ({
   useAccess: () => ({ can: (p: string) => !access.denied.includes(p), canAny: () => true, canAll: () => true, role: access.role }),
@@ -1037,6 +1041,24 @@ describe('SettingsTab', () => {
     expect(snippet).toContain('<avoqado-order venue="taqueria"></avoqado-order>')
     expect(snippet).not.toContain('<iframe')
     expect(screen.getByTitle('settings.share.previewTitle')).toHaveAttribute('src', link)
+  })
+
+  it('🔴 hz:15ec4b14:D23 · el QR se baja grande y con su margen blanco, para imprimirlo; en pantalla se ve del mismo tamaño', async () => {
+    getSettings.mockResolvedValue(base())
+    renderTab()
+    await formularioCargado()
+    const qr = screen.getByTestId('qr') as HTMLCanvasElement
+    expect(qr).toHaveAttribute('data-margen', '4')
+    expect(qr.width).toBeGreaterThanOrEqual(1024)
+    expect(qr.style.width).toBe('184px')
+    let bajado: string | undefined
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      bajado = this.download
+    })
+    qr.toDataURL = () => 'data:image/png;base64,AA'
+    await userEvent.click(screen.getByRole('button', { name: 'settings.share.downloadQr' }))
+    expect(bajado).toBe('pedidos-taqueria.png')
+    click.mockRestore()
   })
 
   it('el QR codifica <url>?canal=qr; la liga copiada no lo lleva', async () => {

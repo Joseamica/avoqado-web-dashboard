@@ -114,6 +114,17 @@ export interface Reservation {
   depositPaidAt?: string | null
   depositLinkSentAt?: string | null
   depositSettledAt?: string | null
+  /** hz:0e9fdf20:D24: lo dejó en la caja del punto de venta, y así se le devuelve; null, en línea. Opcional: un server previo no lo manda. */
+  depositPaidWith?: 'CASH' | 'TRANSFER' | null
+  /** Sólo en la ficha: quién lo recibió, si todavía se puede devolver ahí y quién lo devolvió. */
+  depositAtRegister?: {
+    paidWith: 'CASH' | 'TRANSFER'
+    receivedBy: string | null
+    receivedAt: string | null
+    canPayBack: boolean
+    returnedBy: string | null
+    returnedAt: string | null
+  } | null
   /** La liga para pagarlo; null si ya no se puede pagar. */
   depositPayUrl?: string | null
   /** Si el pedido todavía se puede pagar y, si no, por qué (código del SERVIDOR). */
@@ -273,10 +284,36 @@ export interface OperatingHours {
   sunday: DaySchedule
 }
 
+/** Un día con su propio horario, que le gana al de su día de la semana (hz:nube0000:na2e9b25). `date`: «2027-01-01», del negocio. */
+export interface SpecialDate extends DaySchedule {
+  date: string
+}
+
+/** Las reservas activas que quedan fuera del horario de esos días. Nadie las cancela: hay que avisarles. */
+export interface ReservationsOutside {
+  /** El exacto; `reservations` trae a lo más 50. */
+  total: number
+  reservations: Array<{
+    id: string
+    confirmationCode: string
+    startsAt: string
+    partySize: number
+    name: string | null
+    service: string | null
+  }>
+}
+
+export interface SpecialDatesResult {
+  specialDates: SpecialDate[]
+  outside: ReservationsOutside
+}
+
 export interface ReservationSettings {
   scheduling: {
     slotIntervalMin: number
     defaultDurationMin: number
+    /** Cuánto dura una mesa reservada en línea; `null` = automática, según el grupo. Un SERVIDOR de antes no la manda. */
+    tableDurationMin?: number | null
     autoConfirm: boolean
     maxAdvanceDays: number
     minNoticeMin: number
@@ -354,6 +391,15 @@ export interface ReservationSettings {
     eventDetailLevel?: 'MINIMAL' | 'SERVICE' | 'FULL'
   }
   operatingHours: OperatingHours
+  /** Lo que topa las reservas de MESA en línea (hz:dfe25992:D22). Sólo en los giros que reciben mesas, y con un SERVIDOR que ya lo manda. */
+  mesasEnLinea?: {
+    mesas: number
+    lugares: number
+    /** Mesas activas que no dicen para cuántas personas son: no cuentan. */
+    sinPersonas: number
+    /** Tiene servicios, clases o eventos activos: su página ofrece eso y no mesas. */
+    ofreceServicios: boolean
+  }
   /**
    * Computed (read-only, backend-provided) capability flag: whether the venue can
    * actually collect money online (has a chargeable e-commerce merchant). Drives

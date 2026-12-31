@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import i18n from '@/i18n'
@@ -518,5 +518,31 @@ describe('Roles y permisos — ronda final (Codex f3 r1 #3 #4 #5 y revisión)', 
     await guardar()
     await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'Puesto inválido' })), ESPERA)
     expect(screen.queryByRole('button', { name: 'Recargar' })).not.toBeInTheDocument()
+  })
+})
+
+describe('Restablecer según lo que diga el SERVIDOR (hz:e255fb63:D1)', () => {
+  const boton = () => screen.queryByRole('button', { name: 'Revertir a Predeterminados' })
+  const abrir = async (extra: Record<string, unknown>) => {
+    h.getAll.mockResolvedValue(puesto(['orders:read'], extra))
+    renderEditor()
+    await buscar('Fusionar')
+    await casilla(/Fusionar cuentas/)
+  }
+
+  it('🔴 se ofrece con `puedeRestablecer` aunque el puesto no salga «Personalizado», y al revés', async () => {
+    await abrir({ isCustom: false, puedeRestablecer: true })
+    expect(boton()).toBeInTheDocument()
+    cleanup()
+    await abrir({ isCustom: true, puedeRestablecer: false })
+    expect(boton()).not.toBeInTheDocument()
+  })
+
+  it('un SERVIDOR que no manda el campo: como hoy, por `isCustom`', async () => {
+    await abrir({ isCustom: true })
+    expect(boton()).toBeInTheDocument()
+    cleanup()
+    await abrir({ isCustom: false })
+    expect(boton()).not.toBeInTheDocument()
   })
 })

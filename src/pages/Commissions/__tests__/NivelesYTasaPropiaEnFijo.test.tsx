@@ -29,7 +29,6 @@ const m = vi.hoisted(() => ({
   editar: vi.fn(async (_input: unknown) => ({})),
   crearAlta: vi.fn(async (_venueId: string, _input: unknown) => ({ id: 'c-panel' })),
   crearNiveles: vi.fn(async (_venueId: string, _configId: string, _niveles: unknown) => []),
-  crearExcepcion: vi.fn(async (_venueId: string, _configId: string, _input: unknown) => ({})),
   guardarExcepcion: vi.fn(async (_input: unknown) => ({})),
   estadoDelPanel: null as null | CommissionSetupState,
 }))
@@ -55,7 +54,7 @@ vi.mock('@/hooks/useCommissions', () => ({
 }))
 vi.mock('@/components/PermissionGate', () => ({ PermissionGate: ({ children }: { children: ReactNode }) => <>{children}</> }))
 vi.mock('@/services/commission.service', () => ({
-  commissionService: { createConfig: m.crearAlta, createTiersBatch: m.crearNiveles, createOverride: m.crearExcepcion },
+  commissionService: { createConfig: m.crearAlta, createTiersBatch: m.crearNiveles },
 }))
 vi.mock('@/services/team.service', () => ({
   teamService: {
@@ -122,9 +121,9 @@ describe('Niveles y tasa propia en un esquema de monto fijo (final-fijo-niveles)
   })
 
   describe('asistente (organización): lo que manda al guardar', () => {
-    const montar = () => {
+    const montar = (isOrgLevel = true) => {
       const ref = createRef<WizardHandle>()
-      render(<CreateCommissionWizard ref={ref} onSuccess={() => {}} isOrgLevel hideNavigation />, { wrapper: envolver })
+      render(<CreateCommissionWizard ref={ref} onSuccess={() => {}} isOrgLevel={isOrgLevel} hideNavigation />, { wrapper: envolver })
       return ref
     }
     const abrirAvanzado = () => fireEvent.click(screen.getByText('wizard.step2.advanced'))
@@ -174,8 +173,15 @@ describe('Niveles y tasa propia en un esquema de monto fijo (final-fijo-niveles)
       expect(m.crearNiveles).not.toHaveBeenCalled()
     })
 
-    it('🔴 excepciones en un fijo: la tasa propia no viaja y la excepción que no excluye no se manda', async () => {
-      const ref = montar()
+    it('🔴 no ofrece excepciones: el SERVIDOR sólo las guarda en un esquema de una sucursal, y ahí daban error con el esquema ya creado', () => {
+      montar()
+      abrirAvanzado()
+      expect(screen.getByText('wizard.advanced.tiers.title')).toBeInTheDocument()
+      expect(screen.queryByText('wizard.advanced.overrides.title')).toBeNull()
+    })
+
+    it('🔴 en una sucursal, excepciones en un fijo: la tasa propia no viaja y la que no excluye no se manda', async () => {
+      const ref = montar(false)
       abrirAvanzado()
       fireEvent.click(within(bloque('wizard.advanced.overrides.title')).getByRole('switch'))
       await agregarExcepcion('Ana Ruiz')
@@ -187,8 +193,9 @@ describe('Niveles y tasa propia en un esquema de monto fijo (final-fijo-niveles)
       await act(async () => {
         await ref.current!.submit()
       })
-      expect(m.crearExcepcion).toHaveBeenCalledTimes(1)
-      expect(m.crearExcepcion.mock.calls[0][2]).toEqual({ staffId: 's-beto', customRate: null, excludeFromCommissions: true })
+      expect((m.crear.mock.calls[0][0] as { overrides: unknown }).overrides).toEqual([
+        { staffId: 's-beto', customRate: null, excludeFromCommissions: true },
+      ])
     })
   })
 
@@ -248,15 +255,16 @@ describe('Niveles y tasa propia en un esquema de monto fijo (final-fijo-niveles)
       render(<CommissionSetupPanel open onOpenChange={() => {}} />, { wrapper: envolver })
       fireEvent.click(screen.getByRole('button', { name: 'setup.createButton' }))
       await waitFor(() => expect(m.crearAlta).toHaveBeenCalled())
-      await waitFor(() => expect(m.crearExcepcion).toHaveBeenCalled())
     }
 
     it('🔴 en un fijo no crea niveles ni manda la tasa propia; sólo la exclusión', async () => {
       await crear('FIXED')
-      expect(m.crearAlta.mock.calls[0][1]).toMatchObject({ calcType: 'FIXED', defaultRate: 50 })
+      expect(m.crearAlta.mock.calls[0][1]).toMatchObject({
+        calcType: 'FIXED',
+        defaultRate: 50,
+        overrides: [{ staffId: 's-beto', customRate: null, excludeFromCommissions: true }],
+      })
       expect(m.crearNiveles).not.toHaveBeenCalled()
-      expect(m.crearExcepcion).toHaveBeenCalledTimes(1)
-      expect(m.crearExcepcion.mock.calls[0][2]).toEqual({ staffId: 's-beto', customRate: null, excludeFromCommissions: true })
     })
 
     it('🔴 con porcentaje y niveles: un esquema TIERED con los niveles dentro (una llamada) y las dos excepciones', async () => {
@@ -265,8 +273,10 @@ describe('Niveles y tasa propia en un esquema de monto fijo (final-fijo-niveles)
       expect(m.crearAlta.mock.calls[0][1]).toMatchObject({ calcType: 'TIERED', defaultRate: 0.03 })
       expect((m.crearAlta.mock.calls[0][1] as { tiers: unknown[] }).tiers).toHaveLength(3)
       expect(m.crearNiveles).not.toHaveBeenCalled()
-      await waitFor(() => expect(m.crearExcepcion).toHaveBeenCalledTimes(2))
-      expect(m.crearExcepcion.mock.calls[0][2]).toEqual({ staffId: 's-ana', customRate: 0.05, excludeFromCommissions: false })
+      expect((m.crearAlta.mock.calls[0][1] as { overrides: unknown }).overrides).toEqual([
+        { staffId: 's-ana', customRate: 0.05, excludeFromCommissions: false },
+        { staffId: 's-beto', customRate: null, excludeFromCommissions: true },
+      ])
     })
   })
 
@@ -346,6 +356,32 @@ describe('Niveles y tasa propia en un esquema de monto fijo (final-fijo-niveles)
       expect(tarjeta(/setup\.tiers\.title/)).toBeEnabled()
     })
 
+    it('🔴 al quitar el nivel que llegaba hasta la meta, el que queda no empieza en una meta que ya no se ve', () => {
+      const s = initialState()
+      const nivel = { name: 'x', minThreshold: 0, maxThreshold: null, minThresholdType: 'FIXED' as const, maxThresholdType: 'FIXED' as const, rate: 0.02 }
+      s.tiers = {
+        ...s.tiers,
+        enabled: true,
+        items: [
+          { ...nivel, level: 1, maxThresholdType: 'STAFF_GOAL' },
+          { ...nivel, level: 2, minThresholdType: 'STAFF_GOAL' },
+        ],
+      }
+      const dispatch = vi.fn()
+      render(<TiersCard state={s} dispatch={dispatch} />)
+      fireEvent.click(tarjeta(/setup\.tiers\.title/))
+      const quitar = [...screen.getByRole('dialog').querySelectorAll('button')].filter(b => b.querySelector('.lucide-trash-2, .lucide-trash2'))
+      expect(quitar).toHaveLength(2)
+      fireEvent.click(quitar[0])
+      expect(dispatch).toHaveBeenCalledWith({
+        type: 'SET_TIERS',
+        data: { items: [expect.objectContaining({ level: 1, minThresholdType: 'FIXED' })] },
+      })
+      // Al quitar uno que no es el primero, lo demás queda igual.
+      fireEvent.click(quitar[1])
+      expect(dispatch).toHaveBeenLastCalledWith({ type: 'SET_TIERS', data: { items: [s.tiers.items[0]] } })
+    })
+
     it('🔴 la tarjeta «Empleados» del panel no ofrece tasa propia en un fijo, y dice por qué', () => {
       const s = initialState()
       s.staff.overrides = [{ staffId: 's-ana', staffName: 'Ana Ruiz', customRate: 0.05, excluded: false }]
@@ -364,20 +400,25 @@ describe('Niveles y tasa propia en un esquema de monto fijo (final-fijo-niveles)
     describe('excepción de la ficha del esquema (CreateOverrideDialog)', () => {
       const EXCEPCION = {
         id: 'o1', configId: 'c1', staffId: 's-ana', staff: { firstName: 'Ana', lastName: 'Ruiz' }, customRate: 0.05,
-        excludeFromCommissions: true, notes: null, effectiveFrom: null, effectiveTo: null, active: true,
+        excludeFromCommissions: true, notes: null, effectiveFrom: '2026-01-01T06:00:00.000Z', effectiveTo: null, active: true,
+        updatedAt: '2026-12-30T10:00:00.000Z',
       } as unknown as CommissionOverride
 
-      it('🔴 en un fijo no ofrece tasa propia y guarda la exclusión sin tasa', async () => {
+      it('🔴 en un fijo no ofrece tasa propia ni la manda, y no deja quitar «Excluir» (no habría qué ponerle)', async () => {
         render(<CreateOverrideDialog open onOpenChange={() => {}} configId="c1" override={EXCEPCION} calcType="FIXED" />, {
           wrapper: envolver,
         })
         expect(screen.queryByText('overrides.customRate')).toBeNull()
+        const excluir = screen.getByRole('switch', { name: 'overrides.excludeFromCommissions' })
+        fireEvent.click(excluir)
+        expect(screen.getByRole('button', { name: 'actions.save' })).toBeDisabled()
+        fireEvent.click(excluir)
         fireEvent.click(screen.getByRole('button', { name: 'actions.save' }))
         await waitFor(() => expect(m.guardarExcepcion).toHaveBeenCalled())
-        expect(m.guardarExcepcion.mock.calls[0][0]).toMatchObject({ overrideId: 'o1', data: { customRate: null, excludeFromCommissions: true } })
+        expect(m.guardarExcepcion.mock.calls[0][0]).toMatchObject({ overrideId: 'o1', data: { expectedUpdatedAt: EXCEPCION.updatedAt } })
       })
 
-      it('🔴 en un fijo, una excepción que no excluye no se puede guardar y dice por qué', () => {
+      it('🔴 en un fijo, una excepción de % heredada se puede editar sin tener que excluir a la persona, y dice qué cuenta', () => {
         render(
           <CreateOverrideDialog
             open
@@ -390,7 +431,7 @@ describe('Niveles y tasa propia en un esquema de monto fijo (final-fijo-niveles)
         )
         expect(screen.queryByText('overrides.customRate')).toBeNull()
         expect(screen.getByText('overrides.onlyExcludeInFixed')).toBeInTheDocument()
-        expect(screen.getByRole('button', { name: 'actions.save' })).toBeDisabled()
+        expect(screen.getByRole('button', { name: 'actions.save' })).toBeEnabled()
       })
 
       it('🔴 en un fijo, una excepción NUEVA arranca excluida (lo único que cuenta) y se puede crear; con porcentaje no', () => {
@@ -430,9 +471,13 @@ describe('Niveles y tasa propia en un esquema de monto fijo (final-fijo-niveles)
           { wrapper: envolver },
         )
         expect(screen.getByText('overrides.customRate')).toBeInTheDocument()
+        fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '7' } })
         fireEvent.click(screen.getByRole('button', { name: 'actions.save' }))
         await waitFor(() => expect(m.guardarExcepcion).toHaveBeenCalled())
-        expect(m.guardarExcepcion.mock.calls[0][0]).toMatchObject({ data: { customRate: 0.05, excludeFromCommissions: false } })
+        expect(m.guardarExcepcion.mock.calls[0][0]).toMatchObject({
+          overrideId: 'o1',
+          data: { customRate: 0.07, expectedUpdatedAt: EXCEPCION.updatedAt },
+        })
       })
     })
   })

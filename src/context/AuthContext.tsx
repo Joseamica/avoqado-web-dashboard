@@ -11,6 +11,9 @@ import { LoadingScreen } from '@/components/spinner'
 import { useToast } from '@/hooks/use-toast'
 import { User, Venue, SessionVenue, StaffRole } from '@/types'
 import { soloTieneSuAltaAMedias } from '@/lib/altaAMedias'
+import { guardados } from '@/api'
+import { PAGINAS_PUBLICAS } from '@/lib/paginasPublicas'
+import { alPerderElPanel, sucursalSinPanel } from '@/lib/sinPanel'
 import { identifyUser, resetUser } from '@/lib/posthog'
 import { aceptacionEnviada, prepareInviteTokenForGoogle, resolvePostLoginRedirect } from '@/lib/pendingInvitation'
 import { FEATURE_ROUTE_MAP } from '@/hooks/useWhiteLabelConfig'
@@ -42,6 +45,8 @@ interface AuthContextType {
   user: User | null
   activeVenue: Venue | null
   isLoading: boolean
+  /** Ya mandó su contraseña. `isLoading` también es «revisando si ya había sesión». */
+  isSigningIn: boolean
   login: (data: LoginData) => void
   finishSignIn: (data?: { pendingInvitations?: authService.PendingInvitation[]; businessCreated?: boolean }) => Promise<boolean>
   signup: (data: SignupData) => Promise<void>
@@ -138,6 +143,23 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       location.pathname.startsWith('/my-businesses') && query.state.data?.user?.businessPanel === null ? 30_000 : false,
   })
 
+  // hz:e255fb63:D1: un 403 «sin panel» no saca a nadie por sí solo (puede llegar tarde, de otra sucursal): se vuelve a leer la sesión. Si lo
+  // confirma, `ProtectedRoute` enseña «Tu cuenta está activa». Con descanso, para que muchas negadas a la vez no la pidan en bucle.
+  const leyendoPanel = useRef(0)
+  useEffect(
+    () =>
+      alPerderElPanel(async () => {
+        if (Date.now() - leyendoPanel.current < 3_000) return
+        leyendoPanel.current = Date.now()
+        try {
+          await queryClient.fetchQuery({ queryKey: ['status'], queryFn: () => authService.getAuthStatus(), staleTime: 0 })
+        } catch {
+          // Sin red: se queda como estaba; la siguiente petición negada vuelve a preguntar.
+        }
+      }),
+    [queryClient],
+  )
+
   const isAuthenticated = !!statusData?.authenticated
   const user = selectAuthenticatedUser(statusData)
 
@@ -147,13 +169,25 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   // (avoqado.io) survives until signup/login, where identify() aliases those landing
   // events to this user. An unconditional reset here would orphan that journey.
   const hadIdentifiedUserRef = useRef(false)
+  // ¿En esta página ya se abrió el panel con alguien adentro?
+  const abrioElPanel = useRef(false)
+  const enElPanel = !!user && !PAGINAS_PUBLICAS.test(location.pathname)
+  useEffect(() => {
+    if (enElPanel) abrioElPanel.current = true
+  }, [enElPanel])
   useEffect(() => {
     if (user?.id) {
       identifyUser(user)
       hadIdentifiedUserRef.current = true
+      isLoggingOutRef.current = false // ya entró alguien, aunque aquel cierre siga en camino
     } else if (hadIdentifiedUserRef.current) {
       resetUser()
       hadIdentifiedUserRef.current = false
+      // La sesión terminó por fuera (otra pestaña, o venció): se recarga, como con un 401. Cambiar sólo de pantalla dejaba viva la de antes: un
+      // lote mandaba el siguiente renglón y un «Guardando…» se quedaba pegado (hz:dffff673:D9). Una invitación o un registro que se abrieron
+      // directo no se recargan: ahí no hay nada de antes, y se borraría lo escrito.
+      if (abrioElPanel.current && statusData && !statusData.authenticated && !isLoggingOutRef.current) window.location.reload()
+      abrioElPanel.current = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- identify only when the user id changes, not on every refetch
   }, [user?.id])
@@ -340,6 +374,14 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         navigate(returnTo, { replace: true })
         return
       }
+    }
+
+    // «Tu cuenta está activa» la enseña `ProtectedRoute` en la dirección de la sucursal, y ahí se queda: ni al alta ni a otra sin que lo pida.
+    const cerrada = sucursalSinPanel(user, location.pathname)
+    if (cerrada) {
+      if (activeVenue) setActiveVenue(null) // si no, los avisos en vivo seguirían tocando la puerta de la que se cerró
+      if (location.pathname === '/login' || location.pathname === '/') navigate(`${getVenueBasePath(cerrada)}/home`, { replace: true })
+      return
     }
 
     // World-Class Pattern (Stripe/Shopify): OWNER who hasn't finished onboarding →
@@ -562,6 +604,13 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         return true
       }
 
+      const cerrada = sucursalSinPanel(freshUser, '/')
+      if (cerrada) {
+        navigate(`${getVenueBasePath(cerrada)}/home`, { replace: true })
+        setLoginError(null)
+        return true
+      }
+
       const userVenues = freshUser.venues || []
       const stillOnboarding = soloTieneSuAltaAMedias(freshUser as any)
 
@@ -749,6 +798,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           console.warn('[AUTH] 🚪 Revoke-all failed; el cierre local sigue:', error)
         }
       }
+
+      // Lo que se estaba guardando se olvida aquí y no al tocar: mientras se cierra en todos los aparatos, el panel sigue abierto.
+      guardados.cerroSesion()
 
       // FLASH FIX: Set flag to prevent LoadingScreen from showing during logout
       isLoggingOutRef.current = true
@@ -1149,6 +1201,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     activeVenue,
     isLoading:
       isStatusLoading || isLiveDemoInitializing || loginMutation.isPending || signupMutation.isPending || switchVenueMutation.isPending,
+    isSigningIn: loginMutation.isPending,
     login: loginMutation.mutate,
     finishSignIn,
     signup: async (data: SignupData) => {

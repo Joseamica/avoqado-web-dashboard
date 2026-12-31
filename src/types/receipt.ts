@@ -1,3 +1,5 @@
+import type { ConContactoOculto } from '@/components/ContactoOculto'
+
 /**
  * Unified receipt data types for frontend consistency
  * These match the backend ReceiptDataSnapshot schema
@@ -122,7 +124,7 @@ export interface ReceiptProcessedBy {
   name: string
 }
 
-export interface ReceiptCustomer {
+export interface ReceiptCustomer extends ConContactoOculto {
   name: string
   email?: string
 }

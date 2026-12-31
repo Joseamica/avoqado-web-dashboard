@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next'
 import { useCreateCommissionConfig, useCreateOrgCommissionConfig } from '@/hooks/useCommissions'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
-import { commissionService } from '@/services/commission.service'
 import type {
   CommissionRecipient,
   CommissionCalcType,
@@ -15,7 +14,8 @@ import StepAmount from './StepAmount'
 import StepConfirm from './StepConfirm'
 import { calcTypeAGuardar, excepcionesAGuardar, ofreceNiveles, tasasPorRolAGuardar } from '../../tasaDelEsquema'
 import { finDelDiaEnLaSede, hoyEnLaSede, inicioDelDiaEnLaSede, useZonaDeLaSede } from '../../fechasDeVigencia'
-import { quedoEnDuda, useEnvioUnico, type Paso } from '../../envioUnico'
+import { noSeSupo, type Paso, quedoEnDuda, useEnvioUnico } from '../../envioUnico'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 
 // Override type for wizard (simplified from CreateCommissionOverrideInput)
 export interface WizardOverride {
@@ -184,6 +184,7 @@ const CreateCommissionWizard = forwardRef<WizardHandle, CreateCommissionWizardPr
       try {
         await envio.enviar(huella, paso => guardar(paso))
       } catch (error: any) {
+        if (noSeSupo(error)) return void toast({ title: t('errors.uncertainTitle'), description: t('errors.uncertain'), variant: 'destructive' })
         toast({
           title: !esquemaCreado.current && !quedoEnDuda(error) ? t('errors.notCreated') : t('errors.saveError'),
           description: error.response?.data?.message || tCommon('common.error'),
@@ -206,6 +207,19 @@ const CreateCommissionWizard = forwardRef<WizardHandle, CreateCommissionWizardPr
       const finalCalcType = calcTypeAGuardar(data.calcType, !!niveles, data.useGoalAsTier)
       const metaComoNivel = conNiveles && data.useGoalAsTier
 
+      // Las excepciones nacen CON el esquema, en la misma llamada (hz:15ec4b14:D15); en un fijo sólo viajan las exclusiones.
+      const excepciones =
+        data.overridesEnabled && !isOrgLevel
+          ? excepcionesAGuardar(
+              data.calcType,
+              data.overrides.map(override => ({
+                staffId: override.staffId,
+                customRate: override.excludeFromCommissions ? null : override.customRate,
+                excluir: override.excludeFromCommissions,
+              })),
+            )
+          : []
+
       const input: CreateCommissionConfigInput = {
         name: data.name,
         recipient: data.recipient,
@@ -227,28 +241,12 @@ const CreateCommissionWizard = forwardRef<WizardHandle, CreateCommissionWizardPr
         effectiveTo: data.effectiveTo ? finDelDiaEnLaSede(data.effectiveTo, zona) : null,
         aggregationPeriod: data.aggregationPeriod,
         ...(niveles ? { tiers: niveles } : {}),
+        ...(excepciones.length > 0 ? { overrides: excepciones } : {}),
       }
 
       esquemaCreado.current = false
-      const createdConfig = await paso('esquema', clave => activeMutation.mutateAsync({ ...input, clave }))
+      await paso('esquema', clave => activeMutation.mutateAsync({ ...input, clave }))
       esquemaCreado.current = true
-
-      // Create overrides after config creation if enabled. En un fijo sólo viajan las exclusiones, sin tasa propia.
-      if (data.overridesEnabled && data.overrides.length > 0 && venueId && createdConfig?.id) {
-        const excepciones = excepcionesAGuardar(
-          data.calcType,
-          data.overrides.map(override => ({
-            staffId: override.staffId,
-            customRate: override.excludeFromCommissions ? null : override.customRate,
-            excluir: override.excludeFromCommissions,
-          })),
-        )
-        await Promise.all(
-          excepciones.map(excepcion =>
-            paso(`excepcion:${excepcion.staffId}`, clave => commissionService.createOverride(venueId, createdConfig.id, excepcion, clave)),
-          ),
-        )
-      }
 
       toast({
         title: t('success.configCreated'),
@@ -275,7 +273,8 @@ const CreateCommissionWizard = forwardRef<WizardHandle, CreateCommissionWizardPr
 
     return (
       <div className="space-y-6">
-        {currentStep === 1 && <StepAmount data={data} updateData={updateData} onNext={handleNext} hideNavigation={hideNavigation} />}
+        <NoCerrarMientras guarda={activeMutation.isPending || envio.enviando} />
+        {currentStep === 1 && <StepAmount data={data} updateData={updateData} onNext={handleNext} hideNavigation={hideNavigation} deLaOrganizacion={isOrgLevel} />}
 
         {currentStep === 2 && (
           <StepConfirm

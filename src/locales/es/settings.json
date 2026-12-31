@@ -25,6 +25,7 @@
       "merchantAccounts": "Cuentas merchant",
       "tenderTypes": "Formas de pago",
       "serviceCharges": "Cobros por servicio",
+      "workOrders": "Encargos",
       "receiptLayout": "Diseño del ticket",
       "serviceCourses": "Tiempos de servicio",
       "giftCards": "Tarjetas de regalo"
@@ -531,6 +532,7 @@
       "reservations_create": "Crear reservaciones",
       "reservations_update": "Editar reservaciones",
       "reservations_cancel": "Cancelar reservaciones",
+      "reservations_configure": "Configurar reservaciones (horario en línea, depósito, cancelación y marca)",
       "reservations_manage-passes": "Configurar pases (TotalPass · Wellhub)",
       "settings_read": "Ver configuración",
       "settings_manage": "Gestionar configuración general",
@@ -727,6 +729,7 @@
       "customers_approve": "Aprobar clientes nuevos",
       "cash-drawer_view-expected": "Ver el efectivo esperado del cajón (sin conteo ciego)",
       "cash-drawer_pay-out": "Retirar efectivo de la caja",
+      "cash-drawer_open-no-sale": "Abrir el cajón sin una venta",
       "cash-drawer_pos-section": "Usar «Caja» y «Cierre del día» en el punto de venta",
       "cash-registers_manage": "Administrar cajas",
       "cash-machine_configure": "Configurar la máquina en el aparato",
@@ -767,6 +770,7 @@
       "orders_merge": "Permite juntar dos cuentas abiertas en una sola y cerrar la de origen. No se puede deshacer.",
       "cash-drawer_view-expected": "Durante el día ve cuánto debería haber en el cajón físico. Sin este permiso el cajero cuenta a ciegas y ve el resultado al cerrar.",
       "cash-drawer_pay-out": "Sacar dinero del cajón a media jornada (bajadas, pagos). Sin este permiso, el cajero necesita el PIN de un gerente.",
+      "cash-drawer_open-no-sale": "Tocar «Abrir cajón» en el punto de venta sin cobrar nada, por ejemplo para dar cambio. Sin este permiso no se abre; si activaste «PIN de gerente», se puede con el PIN de alguien que sí lo tenga. Cobrar en efectivo abre el cajón igual. Cada vez queda en Ventas › Cortes de caja.",
       "cash-drawer_pos-section": "Muestra «Caja» y «Cierre del día» en «Más» de la tablet y el botón «Abrir caja» al cobrar con la caja cerrada. Se prende junto con «Ver pagos y transacciones» y «Procesar pagos», que abrir, cerrar y contar la caja necesitan; retirar efectivo pide su propia casilla. Sin esta casilla no se ven: con la caja cerrada, la tablet pide que la abra alguien que sí la tenga.",
       "cash-registers_manage": "Elegir en qué caja cobra cada aparato (o «Ninguna»). Abrir y cerrar la caja siguen con sus propios permisos."
     },

@@ -20,7 +20,8 @@ import { SelectionSummaryBar } from '@/components/selection-summary-bar'
 import { StatusFilterTabs, type StatusTab } from '@/components/StatusFilterTabs'
 import { SummaryCards, type SummaryCardItem } from '@/components/SummaryCards'
 import { SummaryQueryBoundary } from '@/components/SummaryQueryBoundary'
-import { falloDeCarga, reintentarCarga } from '@/lib/falloDeCarga'
+import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { detalleNoCargo, falloDeCarga, reintentarCarga } from '@/lib/falloDeCarga'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -64,6 +65,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { OrderDrawerContent } from './OrderDrawerContent'
 import {
   estadosQueSeOfrecen,
@@ -80,6 +82,8 @@ import { describeOrderMutationError } from './orderMutationError'
 import { conAnuladosAlBorrar, conAnuladosEnLaConsulta, parametrosDePedidos, pedidosDesdeLaDireccion } from './pedidosDesdeLaDireccion'
 import { resumenDeActivos, resumenDeCancelados, resumenDePedidos, type FiltrosDelResumen } from './resumenesDePedidos'
 import { clienteDeLaVenta, nombreDelClienteDeLaVenta } from './clienteDeLaVenta'
+import { suSaldoEsDeuda } from './porCobrar'
+import { useVenta } from './useVenta'
 import { cambiosDeLaVenta, fechaParaElCampo, type CambiosDeVenta, type ValoresDeEdicion } from './editarVenta'
 
 // Table interface for dropdowns
@@ -103,9 +107,10 @@ type PaginaDePedidos = {
   meta?: { total?: number; totalPages?: number; page?: number; nextCursor?: string | null }
   resumenes?: Resumenes
 }
-/** Lo que se relee solo con cada venta (`useSocketEvents`): la tabla con todos sus números y la franja «Por cobrar». Los resúmenes guardados
- *  (`orders-summary`) aquí no los pide nadie: sólo quedan viejos, para que el Resumen de ventas los vuelva a leer. */
-const LECTURAS_EN_VIVO = ['orders-infinite', 'orders-summary', 'pay-later-summary']
+/** Lo que se relee solo con cada venta (`useSocketEvents`): la tabla con todos sus números, la franja «Por cobrar» y la ficha abierta (`order`:
+ *  si cancelan la venta en otra caja, no sigue diciendo que se debe). Los resúmenes guardados (`orders-summary`) aquí no los pide nadie: sólo
+ *  quedan viejos, para que el Resumen de ventas los vuelva a leer. */
+const LECTURAS_EN_VIVO = ['orders-infinite', 'orders-summary', 'pay-later-summary', 'order']
 
 export default function Orders() {
   const { t } = useTranslation('orders')
@@ -211,11 +216,7 @@ export default function Orders() {
 
   // Products dialog — clicking the "N productos" cell opens this without triggering row navigation
   const [productsDialogOrder, setProductsDialogOrder] = useState<Order | null>(null)
-  const { data: productsDialogFullOrder, isLoading: productsDialogLoading } = useQuery({
-    queryKey: ['order', venueId, productsDialogOrder?.id],
-    queryFn: () => orderService.getOrder(venueId, productsDialogOrder!.id),
-    enabled: !!productsDialogOrder?.id,
-  })
+  const productsDialogQuery = useVenta(venueId, productsDialogOrder?.id)
 
   const [sortField, setSortField] = useState<string | null>(null)
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc')
@@ -772,10 +773,7 @@ export default function Orders() {
           const customerName = nombreDelClienteDeLaVenta(row.original) || t('customerWithoutName')
           // «Por cobrar» sigue siendo sólo de las ventas con lista de clientes, como en el reporte por cobrar del servidor: una mesa
           // abierta con su clienta puesta en el POS todavía no es una deuda.
-          const isPayLater =
-            (row.original.orderCustomers?.length ?? 0) > 0 &&
-            (row.original.paymentStatus === 'PENDING' || row.original.paymentStatus === 'PARTIAL') &&
-            Number(row.original.remainingBalance ?? 0) > 0
+          const isPayLater = (row.original.orderCustomers?.length ?? 0) > 0 && suSaldoEsDeuda(row.original)
 
           const nombre = puedeVerClientes ? (
             <Button
@@ -1531,6 +1529,7 @@ export default function Orders() {
       {/* Edit dialog (SUPERADMIN only) */}
       <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
         <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
+          <NoCerrarMientras guarda={updateOrderMutation.isPending} />
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Badge className="bg-linear-to-r from-amber-400 to-pink-500 text-primary-foreground border-0">
@@ -1687,7 +1686,7 @@ export default function Orders() {
           </div>
 
           <DialogFooter>
-            <Button variant="outline" onClick={() => setEditDialogOpen(false)}>
+            <Button variant="outline" onClick={() => setEditDialogOpen(false)} disabled={updateOrderMutation.isPending}>
               {tCommon('cancel')}
             </Button>
             <Button
@@ -1711,10 +1710,12 @@ export default function Orders() {
                 : t('productsDialog.title', { number: '' })}
             </DialogTitle>
           </DialogHeader>
-          {productsDialogLoading ? (
+          {productsDialogQuery.isLoading ? (
             <p className="py-6 text-center text-sm text-muted-foreground">{t('productsDialog.loading')}</p>
-          ) : productsDialogFullOrder ? (
-            <ItemsSection order={productsDialogFullOrder} />
+          ) : productsDialogQuery.data ? (
+            <ItemsSection order={productsDialogQuery.data} />
+          ) : detalleNoCargo(productsDialogQuery) ? (
+            <AvisoDeCarga query={productsDialogQuery} hayDatos={false} />
           ) : (
             <p className="py-6 text-center text-sm text-muted-foreground">{t('productsDialog.empty')}</p>
           )}

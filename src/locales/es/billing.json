@@ -140,10 +140,9 @@
     },
     "features": {
       "pos": "Cobra con tarjeta (TPV)",
-      "menuOrders": "Menú, órdenes y mesas",
+      "menuOrders": "Menú y órdenes",
       "inventoryBasic": "Inventario básico",
       "dailyReports": "Reportes del día",
-      "chatbotBeta": "Chatbot",
       "seats2": "Hasta 2 usuarios",
       "multiVenueView": "Todas tus sucursales juntas",
       "allFree": "Todo lo de {{plan}}",
@@ -162,8 +161,7 @@
       "proTablesSeats": "Servicio de mesas y usuarios ilimitados",
       "premiumInventory": "Inventario FIFO, recetas, costeo y reorden automático",
       "premiumTeam": "Tu equipo: comisiones y checador de asistencia",
-      "premiumOffline": "Tus aparatos se coordinan sin internet",
-      "premiumMultiSupport": "Soporte prioritario"
+      "premiumOffline": "Tus aparatos se coordinan sin internet"
     },
     "chooseAria": "Elige tu plan",
     "checkoutReceived": "Pago recibido. Estamos activando tu plan…",
@@ -220,7 +218,6 @@
         "staffPay": "Pago al personal (clases, comisiones y propinas)",
         "commissions": "Comisiones",
         "attendance": "Checador de asistencia",
-        "chatbot": "Chatbot",
         "aiAssistant": "Asistente IA y MCP",
         "offline": "Aparatos coordinados sin internet"
       },

@@ -1,8 +1,9 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { Elements, CardElement, useStripe, useElements } from '@stripe/react-stripe-js'
 import { loadStripe } from '@stripe/stripe-js'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { LoadingButton } from '@/components/ui/loading-button'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useTranslation } from 'react-i18next'
 import { useToast } from '@/hooks/use-toast'
 import api from '@/api'
@@ -14,10 +15,10 @@ const stripePromise = loadStripe(import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY || 
 interface AddPaymentMethodFormProps {
   venueId: string
   onSuccess: () => void
-  onCancel: () => void
+  onClose: () => void
 }
 
-function AddPaymentMethodForm({ venueId, onSuccess, onCancel }: AddPaymentMethodFormProps) {
+function AddPaymentMethodForm({ venueId, onSuccess, onClose }: AddPaymentMethodFormProps) {
   const { t } = useTranslation('billing')
   const { toast } = useToast()
   const stripe = useStripe()
@@ -25,6 +26,15 @@ function AddPaymentMethodForm({ venueId, onSuccess, onCancel }: AddPaymentMethod
   const [error, setError] = useState<string | null>(null)
   const [isReady, setIsReady] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
+  // La verificación del banco la hace el dueño: puede tardar minutos o no contestar. Ahí la ventana sí se cierra, y la respuesta tardía de una que ya se
+  // cerró no cierra la que se abra después (hz:fefe1a4f:D4).
+  const [conElBanco, setConElBanco] = useState(false)
+  const ocupada = isSubmitting && !conElBanco
+  const abierta = useRef(true)
+  useEffect(() => {
+    abierta.current = true
+    return () => void (abierta.current = false)
+  }, [])
   const [isDarkMode, setIsDarkMode] = useState(false)
   const [cardComplete, setCardComplete] = useState(false)
 
@@ -104,7 +114,7 @@ function AddPaymentMethodForm({ venueId, onSuccess, onCancel }: AddPaymentMethod
 
     try {
       // 1. Get SetupIntent client secret from backend
-      const setupIntentResponse = await api.post(`/api/v1/dashboard/venues/${venueId}/setup-intent`)
+      const setupIntentResponse = await api.post(`/api/v1/dashboard/venues/${venueId}/setup-intent`, undefined, { timeout: 30_000 })
       const { clientSecret } = setupIntentResponse.data.data
 
       if (!clientSecret) {
@@ -112,11 +122,14 @@ function AddPaymentMethodForm({ venueId, onSuccess, onCancel }: AddPaymentMethod
       }
 
       // 2. Confirm the SetupIntent with Stripe
-      const { error: confirmError, setupIntent } = await stripe.confirmCardSetup(clientSecret, {
-        payment_method: {
-          card: cardElement,
-        },
-      })
+      setConElBanco(true)
+      const { error: confirmError, setupIntent } = await stripe
+        .confirmCardSetup(clientSecret, {
+          payment_method: {
+            card: cardElement,
+          },
+        })
+        .finally(() => setConElBanco(false))
 
       if (confirmError) {
         setError(confirmError.message || t('paymentMethods.errors.confirmFailed'))
@@ -141,15 +154,17 @@ function AddPaymentMethodForm({ venueId, onSuccess, onCancel }: AddPaymentMethod
       await new Promise(resolve => setTimeout(resolve, 2000))
 
       onSuccess()
+      if (abierta.current) onClose()
     } catch (err: any) {
       console.error('Error adding payment method:', err)
-      setError(err.response?.data?.message || err.message || t('paymentMethods.errors.addFailed'))
+      setError(err.response?.data?.message || t('paymentMethods.errors.addFailed'))
       setIsSubmitting(false)
     }
   }
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
+      <NoCerrarMientras guarda={ocupada} />
       <div>
         <label className="mb-2 block text-sm font-medium text-foreground">{t('paymentMethods.form.cardLabel')}</label>
         <div className="rounded-md border border-input bg-background p-3">
@@ -188,7 +203,7 @@ function AddPaymentMethodForm({ venueId, onSuccess, onCancel }: AddPaymentMethod
       </div>
 
       <div className="flex justify-end gap-2">
-        <LoadingButton type="button" variant="outline" onClick={onCancel} disabled={isSubmitting}>
+        <LoadingButton type="button" variant="outline" onClick={onClose} disabled={ocupada}>
           {t('common:cancel')}
         </LoadingButton>
         <LoadingButton type="submit" disabled={!isReady || !cardComplete || isSubmitting} isLoading={isSubmitting}>
@@ -213,15 +228,6 @@ export function AddPaymentMethodDialog({ open, onOpenChange, onSuccess, venueId 
   // Use venueId prop or fall back to activeVenue
   const activeVenueId = venueId || activeVenue?.id
 
-  const handleSuccess = () => {
-    onSuccess()
-    onOpenChange(false)
-  }
-
-  const handleCancel = () => {
-    onOpenChange(false)
-  }
-
   // Don't render if no venue is available
   if (!activeVenueId) {
     return null
@@ -235,7 +241,7 @@ export function AddPaymentMethodDialog({ open, onOpenChange, onSuccess, venueId 
           <DialogDescription>{t('paymentMethods.dialog.description')}</DialogDescription>
         </DialogHeader>
         <Elements stripe={stripePromise}>
-          <AddPaymentMethodForm venueId={activeVenueId} onSuccess={handleSuccess} onCancel={handleCancel} />
+          <AddPaymentMethodForm venueId={activeVenueId} onSuccess={onSuccess} onClose={() => onOpenChange(false)} />
         </Elements>
       </DialogContent>
     </Dialog>

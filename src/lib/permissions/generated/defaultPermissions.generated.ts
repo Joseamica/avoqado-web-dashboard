@@ -20,14 +20,15 @@ import { StaffRole } from '@/types'
  * Se guarda la lista LITERAL, comodines incluidos: un `scale:*` intacto sigue concediendo lo
  * que la plataforma agregue mañana bajo ese recurso. Expandirlo congelaría al dashboard.
  *
- * 9 roles · huella 228609cd1916f6d5.
- * ADMIN 149 · CASHIER 54 · HOST 23 · KITCHEN 14 · MANAGER 163 · OWNER 153 · SUPERADMIN 5 · VIEWER 18 · WAITER 51
+ * 9 roles · huella de16d476fed0ff2d.
+ * ADMIN 154 · CASHIER 62 · HOST 25 · KITCHEN 14 · MANAGER 168 · OWNER 158 · SUPERADMIN 5 · VIEWER 18 · WAITER 51
  */
 export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
   ADMIN: [
     'cash-drawer:view-expected',
     'cash-drawer:pay-out',
     'cash-drawer:pos-section',
+    'cash-drawer:open-no-sale',
     'cash-registers:manage',
     'cash-machine:configure',
     'cash-machine:resolve',
@@ -174,6 +175,10 @@ export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
     'tpv:read',
     'venues:manage',
     'venues:read',
+    'work-orders:read',
+    'work-orders:manage',
+    'work-orders:view-costs',
+    'work-orders:configure',
   ],
   CASHIER: [
     'inventory:log-waste',
@@ -188,11 +193,17 @@ export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
     'payments:refund',
     'payments:pos-section',
     'cash-drawer:pos-section',
+    'cash-drawer:open-no-sale',
     'payments:reconcile-uncharged',
     'area-tickets:checkout',
     'estimates:create',
     'shifts:read',
     'tables:read',
+    'reservations:read',
+    'reservations:create',
+    'reservations:update',
+    'reservations:cancel',
+    'self-service:check-in',
     'orders:cancel-unpaid',
     'tables:pay-any',
     'reviews:read',
@@ -230,6 +241,8 @@ export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
     'shifts:close',
     'shifts:create',
     'tables:update',
+    'work-orders:read',
+    'work-orders:manage',
   ],
   HOST: [
     'class-sessions:read-assigned',
@@ -255,6 +268,8 @@ export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
     'payments:read',
     'products:read',
     'self-service:check-in',
+    'work-orders:read',
+    'work-orders:manage',
   ],
   KITCHEN: [
     'home:read',
@@ -277,6 +292,7 @@ export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
     'cash-drawer:view-expected',
     'cash-drawer:pay-out',
     'cash-drawer:pos-section',
+    'cash-drawer:open-no-sale',
     'inventory:pos-section',
     'payments:pos-section',
     'cash-registers:manage',
@@ -324,6 +340,7 @@ export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
     'reservations:create',
     'reservations:update',
     'reservations:cancel',
+    'reservations:configure',
     'payments:read',
     'payments:create',
     'payments:refund',
@@ -436,11 +453,15 @@ export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
     'tpv-settings:update',
     'tpv-shifts:close',
     'tpv-shifts:create',
+    'work-orders:read',
+    'work-orders:manage',
+    'work-orders:view-costs',
   ],
   OWNER: [
     'cash-drawer:view-expected',
     'cash-drawer:pay-out',
     'cash-drawer:pos-section',
+    'cash-drawer:open-no-sale',
     'cash-registers:manage',
     'cash-machine:configure',
     'cash-machine:resolve',
@@ -591,6 +612,10 @@ export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
     'tpv:read',
     'venues:manage',
     'venues:read',
+    'work-orders:read',
+    'work-orders:manage',
+    'work-orders:view-costs',
+    'work-orders:configure',
   ],
   SUPERADMIN: [
     'class-sessions:read-assigned',
@@ -674,4 +699,4 @@ export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
   ],
 } as Record<StaffRole, string[]>
 
-export const DEFAULT_PERMISSIONS_DIGEST = '228609cd1916f6d5'
+export const DEFAULT_PERMISSIONS_DIGEST = 'de16d476fed0ff2d'

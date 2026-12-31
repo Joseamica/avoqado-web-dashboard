@@ -25,7 +25,7 @@ export function PhotoEvidenceModal({ entry, type, open, onClose }: PhotoEvidence
 
   return (
     <Dialog open={open} onOpenChange={o => !o && onClose()}>
-      <DialogContent className="max-w-md p-0 overflow-hidden">
+      <DialogContent className="max-w-md p-0 overflow-x-hidden">
         {/* Header */}
         <div className="flex items-center gap-2 px-4 py-3 border-b border-border/50 bg-card">
           <User className="w-4 h-4 text-primary" />

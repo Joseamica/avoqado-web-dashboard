@@ -77,6 +77,7 @@ import {
   MonitorCog,
   Paintbrush,
   PencilIcon,
+  PowerOff,
   RotateCcw,
   SaveIcon,
   Settings,
@@ -103,7 +104,7 @@ import { CustomerDisplaySection } from './customer-display/CustomerDisplaySectio
 import { DeviceSetupBlock, type DeviceMenusDeLaFicha } from './components/DeviceSetupBlock'
 import { useIrALaSeccion } from './components/useIrALaSeccion'
 import { papelDelAparato, type AreaDeLaFicha } from './papelDelAparato'
-import { acceptsRemoteCommands, canActivate, canConfigurePayments, canOfferActivation, canSendCommand, getDeviceActionPolicy } from './deviceCapabilities'
+import { acceptsRemoteCommands, canActivate, canConfigurePayments, canOfferActivation, canSendCommand, getDeviceActionPolicy, remoteActivationBlock } from './deviceCapabilities'
 import { DeviceBatteryCell, DeviceIcon, DeviceIdCell, DeviceStatusPill, DeviceSystemCell } from './components/DeviceListCells'
 import { RenameDeviceDialog } from './components/RenameDeviceDialog'
 import { ScreenLockSection } from './components/ScreenLockSection'
@@ -116,6 +117,8 @@ import {
   getDeviceIdentifier,
   getDevicePerformance,
   getDeviceRole,
+  getLiveActionBlock,
+  LIVE_ACTION_BLOCK_TEXT,
   asignadasQueBloquean,
   cuentasQueHeredaDelNegocio,
   llaveDeAngelPayEnOtroNegocio,
@@ -329,13 +332,10 @@ function TpvIdContent() {
   })
 
   // Helper functions
-  const isOnline = (status?: string, lastHeartbeat?: string) => {
+  // Sólo la conexión: si además está inactiva o sin activar lo dice `getLiveActionBlock`.
+  const isOnline = (lastHeartbeat?: string) => {
     const cutoff = new Date(Date.now() - 2 * 60 * 1000)
-    // Terminal is "online" if it has a recent heartbeat AND status is ACTIVE or MAINTENANCE
-    // MAINTENANCE means the terminal IS connected (socket + heartbeat working), just in a special mode
-    // Only truly "offline" if no recent heartbeat OR status is INACTIVE/RETIRED
-    const isConnectedStatus = status === 'ACTIVE' || status === 'MAINTENANCE'
-    return isConnectedStatus && lastHeartbeat && new Date(lastHeartbeat) > cutoff
+    return !!lastHeartbeat && new Date(lastHeartbeat) > cutoff
   }
 
   const formatUptime = (seconds?: number) => {
@@ -879,7 +879,8 @@ function TpvIdContent() {
     )
   }
 
-  const terminalOnline = isOnline(tpv?.status, tpv?.lastHeartbeat)
+  const terminalOnline = isOnline(tpv?.lastHeartbeat)
+  const actionBlock = getLiveActionBlock(tpv, terminalOnline)
   const isInMaintenance = tpv?.status === 'MAINTENANCE'
   const maintenanceTransition = isInMaintenance ? TpvCommandType.EXIT_MAINTENANCE : TpvCommandType.MAINTENANCE_MODE
   const lockTransition = tpv.isLocked ? TpvCommandType.UNLOCK : TpvCommandType.LOCK
@@ -1023,27 +1024,27 @@ function TpvIdContent() {
                         )}
                         {menuCanMaintenance && (
                           <DropdownMenuItem
-                            disabled={(!terminalOnline && !isInMaintenance) || commandMutation.isPending}
+                            disabled={(!!actionBlock && !isInMaintenance) || commandMutation.isPending}
                             onSelect={() => sendTpvCommand(maintenanceTransition)}
                           >
                             <Wrench className="size-4" />
                             <span className="flex flex-col">
                               {isInMaintenance ? t('list.menu.exitMaintenance') : t('list.menu.maintenance')}
-                              {!terminalOnline && !isInMaintenance && (
-                                <span className="text-xs text-muted-foreground">{t('list.menu.needsOnline')}</span>
+                              {actionBlock && !isInMaintenance && (
+                                <span className="text-xs text-muted-foreground">{t(LIVE_ACTION_BLOCK_TEXT[actionBlock])}</span>
                               )}
                             </span>
                           </DropdownMenuItem>
                         )}
                         {menuCanLock && (
                           <DropdownMenuItem
-                            disabled={!terminalOnline || commandMutation.isPending}
+                            disabled={!!actionBlock || commandMutation.isPending}
                             onSelect={() => sendTpvCommand(lockTransition)}
                           >
                             {tpv.isLocked ? <LockOpen className="size-4" /> : <Lock className="size-4" />}
                             <span className="flex flex-col">
                               {tpv.isLocked ? t('device.menu.unlock') : t('device.menu.lock')}
-                              {!terminalOnline && <span className="text-xs text-muted-foreground">{t('list.menu.needsOnline')}</span>}
+                              {actionBlock && <span className="text-xs text-muted-foreground">{t(LIVE_ACTION_BLOCK_TEXT[actionBlock])}</span>}
                             </span>
                           </DropdownMenuItem>
                         )}
@@ -1085,8 +1086,14 @@ function TpvIdContent() {
                 )}
               </div>
             )}
-            {/* A una retirada ya no le llega «Desbloquear»: el aviso prometería una salida que no existe. */}
-            {tpv.isLocked && acceptsRemoteCommands(tpv) && (
+            {actionBlock === 'inactive' && (
+              <div className="flex items-center gap-3 rounded-xl border border-border bg-muted px-4 py-3 text-sm">
+                <PowerOff className="h-4 w-4 shrink-0" />
+                <span className="flex-1">{t('device.banner.inactive')}</span>
+              </div>
+            )}
+            {/* A una retirada o inactiva no le sirve «Desbloquear»: el aviso prometería una salida que no existe. */}
+            {tpv.isLocked && actionBlock !== 'inactive' && acceptsRemoteCommands(tpv) && (
               <div className="flex flex-wrap items-center gap-3 rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm">
                 <Lock className="h-4 w-4 shrink-0 text-destructive" />
                 <span className="flex-1">{t('device.banner.locked')}</span>
@@ -1094,7 +1101,7 @@ function TpvIdContent() {
                   <Button
                     size="sm"
                     variant="outline"
-                    disabled={!terminalOnline || commandMutation.isPending}
+                    disabled={!!actionBlock || commandMutation.isPending}
                     onClick={() => sendTpvCommand(TpvCommandType.UNLOCK)}
                   >
                     {pendingCommand === TpvCommandType.UNLOCK && <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />}
@@ -1722,9 +1729,16 @@ function TpvIdContent() {
                     terminalId={tpvId!}
                     terminalName={tpv?.name || t('detail.terminal')}
                     isOnline={terminalOnline}
+                    actionBlock={actionBlock}
                     isLocked={tpv?.isLocked ?? false}
                     isInMaintenance={isInMaintenance}
                     activationPending={canOfferActivation(tpv)}
+                    // La migración llega en otra lectura y sólo adelanta el motivo. Sin ella, se ofrece: el SERVIDOR decide y dice por qué.
+                    activationBlock={remoteActivationBlock(
+                      tpv?.serialNumber,
+                      terminalDetails?.venueId,
+                      terminalDetailsQuery.isError ? null : terminalDetails?.migration,
+                    )}
                     isSuperadmin={isSuperAdmin}
                     venueId={venueId!}
                     currentVersion={tpv?.version}
@@ -1917,7 +1931,7 @@ function TpvIdContent() {
           <AlertDialogHeader>
             <AlertDialogTitle>{t('list.restartConfirm.title', { name: tpv?.name ?? '' })}</AlertDialogTitle>
             <AlertDialogDescription>
-              {isOnline(tpv?.status, tpv?.lastHeartbeat) ? t('list.restartConfirm.description') : t('list.restartConfirm.descriptionQueued')}
+              {terminalOnline ? t('list.restartConfirm.description') : t('list.restartConfirm.descriptionQueued')}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

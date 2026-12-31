@@ -45,6 +45,7 @@ import {
 	SelectValue,
 } from '@/components/ui/select'
 import { ScrollArea } from '@/components/ui/scroll-area'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useQuery } from '@tanstack/react-query'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useCreateSalesGoal, useUpdateSalesGoal } from '@/hooks/useCommissions'
@@ -52,7 +53,8 @@ import { teamService } from '@/services/team.service'
 import { useToast } from '@/hooks/use-toast'
 import type { SalesGoal, SalesGoalPeriod, SalesGoalType } from '@/types/commission'
 import { cn, includesNormalized } from '@/lib/utils'
-import { useEnvioUnico, type Paso } from '../envioUnico'
+import { noSeSupo, type Paso, useEnvioUnico } from '../envioUnico'
+import { motivoParaAviso } from '@/utils/apiError'
 
 const goalSchema = z.object({
 	goal: z.number({ invalid_type_error: 'La meta es requerida' }).min(1, 'La meta debe ser mayor a 0'),
@@ -191,6 +193,7 @@ export default function CreateGoalDialog({
 		} catch (err) {
 			// Si algunas metas fallaron ya se dijo cuáles; el diálogo sigue abierto para reintentar (las creadas no se duplican).
 			if (err === ALGUNAS_FALLARON) return
+			if (noSeSupo(err)) return void toast({ title: t('errors.uncertainTitle'), description: t('errors.uncertain'), variant: 'destructive' })
 			toast({
 				title: isEditing ? t('errors.updateError') : t('errors.createError'),
 				variant: 'destructive',
@@ -216,6 +219,7 @@ export default function CreateGoalDialog({
 
 			let created = 0
 			let errors = 0
+			let motivo: string | undefined
 			for (const staffId of targets) {
 				try {
 					await paso(`meta:${staffId ?? 'sede'}`, clave =>
@@ -228,8 +232,11 @@ export default function CreateGoalDialog({
 						}),
 					)
 					created++
-				} catch {
+				} catch (err) {
+					// No se supo de ésta: no se espera lo mismo por cada persona que falta. Repetir manda las mismas llaves (hz:fefe1a4f:D4).
+					if (noSeSupo(err)) throw err
 					errors++
+					motivo = motivoParaAviso(err)
 				}
 			}
 
@@ -239,6 +246,7 @@ export default function CreateGoalDialog({
 			if (errors > 0) {
 				toast({
 					title: t('errors.someGoalsFailed', { count: errors }),
+					description: motivo,
 					variant: 'destructive',
 				})
 				throw ALGUNAS_FALLARON
@@ -253,6 +261,7 @@ export default function CreateGoalDialog({
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent className="sm:max-w-[425px]">
+				<NoCerrarMientras guarda={isLoading} />
 				<DialogHeader>
 					<DialogTitle>{isEditing ? t('goals.edit') : t('goals.create')}</DialogTitle>
 					<DialogDescription>
@@ -482,7 +491,7 @@ export default function CreateGoalDialog({
 						)}
 
 						<DialogFooter>
-							<Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+							<Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isLoading}>
 								{t('actions.cancel')}
 							</Button>
 							<Button type="submit" disabled={isLoading || !canSubmit}>

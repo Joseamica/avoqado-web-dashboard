@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import couponService from '@/services/coupon.service'
 import type { BulkGenerateCouponsRequest, Discount } from '@/types/discount'
@@ -140,6 +141,7 @@ export default function BulkGenerateDialog({ venueId, discounts, onSuccess }: Bu
 
 	return (
 		<Form {...form}>
+			<NoCerrarMientras guarda={mutation.isPending} sePuedeSalir />
 			<form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
 				<FormField
 					control={form.control}

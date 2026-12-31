@@ -70,6 +70,7 @@
     "noShowRate": "No Show Rate"
   },
   "actions": {
+    "create": "Create",
     "newAppointment": "Appointment",
     "newAppointment_mesa": "Reservation",
     "newReservation": "New Reservation",
@@ -142,6 +143,7 @@
       "new": "New guest"
     },
     "noServicesAvailable": "No services created. You can create one in Menu Maker.",
+    "noServicesAskManager": "No services created. Ask your manager to add the first one.",
     "noTablesAvailable": "No tables available for this time",
     "selectService": "Select service",
     "addService": "Add service",
@@ -155,7 +157,7 @@
     "staffNotEligible": "Not eligible",
     "staffUnavailable": "Unavailable",
     "staffMappingLoadError": "We couldn't load professional eligibility for this service. Try again before assigning someone.",
-    "staffMappingRequired": "This service has no configured professionals. Assign at least one in Reservation settings.",
+    "staffMappingRequired": "This service has no configured professionals. They are assigned in Reservations › Settings › General, “Appointments” tab. If you don’t see it, ask your manager.",
     "overCapacityTitle": "Overbook this time?",
     "overCapacityDescription": "The venue pacing limit is already full. The backend will re-check staff eligibility and availability before creating this appointment.",
     "overCapacityCancel": "Choose another time",
@@ -249,6 +251,16 @@
       "paid": "Paid on {{date}}",
       "paidUpcoming": "Paid on {{date}} · It's taken off their bill when you check them in",
       "settled": "Already taken off at the register",
+      "how": {
+        "CASH": "in cash",
+        "TRANSFER": "by bank transfer"
+      },
+      "leftAtRegister": "Left {{how}} at the register",
+      "leftAtRegisterUpcoming": "Left {{how}} at the register · It's taken off their bill when you check them in",
+      "returnedAtRegister": "Refund recorded at the register, {{how}}",
+      "receivedBy": "Received by {{who}} on {{date}}, {{time}}",
+      "returnedBy": "Returned by {{who}} on {{date}}, {{time}}",
+      "payBackAtRegister": "To return it: at the point of sale, from their appointment, with «Devolver {{amount}}».",
       "refund": "Refund advance payment",
       "refundDescription": "{{amount}} goes back to their card. This can't be undone.",
       "refundReadError": "We couldn't load the booking.",
@@ -280,12 +292,14 @@
       "alreadyRefunding": "Someone had already answered: it's being refunded.",
       "alreadySettled": "Someone had already answered: it was already taken off at the register.",
       "save": "Save answer",
+      "atRegister": "They left {{amount}} {{how}} at the register. You'll choose later whether to return it.",
       "came": "They came",
       "back": "Back"
     },
     "depositQuestion": {
       "title": "Unused {{word}}: {{amount}} · What happened at the register?",
       "discountFirst": "Take {{amount}} off at the register and answer here",
+      "atRegister": "They left it {{how}} at the register. If it has to be returned, do it at the point of sale, from their appointment.",
       "askManager": "Ask a manager to answer",
       "askManagerIfAll": "If they already paid in full, ask a manager to answer.",
       "registering": "Saving…",
@@ -388,6 +402,7 @@
     }
   },
   "calendar": {
+    "create": "Create",
     "title": "Reservation Calendar",
     "views": {
       "day": "Day",
@@ -423,8 +438,31 @@
     "overlapping": "{{day}}: its late hours overlap with the opening on {{nextDay}}",
     "overlappingSameDay": "{{day}}: two time ranges overlap",
     "done": "Done",
-    "singleChangeSoon": "Soon you will be able to change the hours of a single date. For now, changes apply to every week.",
-    "comingSoon": "Coming soon",
+    "hoursOverlap": "These hours overlap",
+    "closesNextDay": "Closes at {{time}} the next day",
+    "oneDayNote": "Close a day or give it different hours without changing the rest. It only affects online bookings: you can still book anyone yourself.",
+    "day": "Day",
+    "until": "Until (optional)",
+    "datesReversed": "“Until” can't be before the first day.",
+    "closedDay": "Closed",
+    "otherHours": "Different hours",
+    "staffNote": "Staff with their own work schedule only show up on those days if they work them. Add “Special hours” for them in Settings › General, Appointments tab.",
+    "saveDay": "Save",
+    "savedDays": "Days with their own hours",
+    "noSavedDays": "None yet.",
+    "remove": "Remove",
+    "keep": "Keep",
+    "removeNote": "It goes back to your weekly schedule.",
+    "fromTo": "{{from}} to {{to}}",
+    "outsideDay_one": "{{count}} booking falls outside the hours of {{when}} and that night. It still stands: please contact them.",
+    "outsideDay_other": "{{count}} bookings fall outside the hours of {{when}} and that night. They still stand: please contact them.",
+    "outsideDays_one": "{{count}} booking falls outside the hours, {{when}} and that night. It still stands: please contact them.",
+    "outsideDays_other": "{{count}} bookings fall outside the hours, {{when}} and that night. They still stand: please contact them.",
+    "seeReservations": "See bookings",
+    "andMore_one": "and {{count}} more, in your calendar",
+    "andMore_other": "and {{count}} more, in your calendar",
+    "counting": "Checking whether any booking falls outside…",
+    "countFailed": "We couldn't check whether any booking falls outside.",
     "recurringNote": "These hours repeat every week: closing a day closes it every week and no online bookings are received that day."
   },
   "calendarAttributes": {
@@ -439,11 +477,29 @@
     "save": "Save",
     "comingSoon": "Coming soon"
   },
+  "spot": {
+    "section": "Spot on the map",
+    "name_one": "Spot {{spots}}",
+    "name_other": "Spots {{spots}}",
+    "none": "No spot on the map",
+    "change": "Change spot",
+    "changeFor": "Change {{name}}'s spot",
+    "choose": "Choose spot",
+    "chooseFor": "Choose {{name}}'s spot",
+    "title": "{{name}}'s spot",
+    "description": "Same class, same payment. Avoqado does not notify them of the change.",
+    "noFree": "There is no other free spot in this class.",
+    "save": "Save spot",
+    "success": "Done: spot changed",
+    "unknownOutcome": "We couldn't tell if the change was saved; it may take a few seconds to show. Check the spot before trying again."
+  },
   "classSession": {
+    "autoEndTime": "Duration: {{duration}} min — Ends at {{endTime}}",
     "createTitle": "Schedule class",
     "newSession": "New class",
     "createSuccess": "Class scheduled successfully",
     "noClassProducts": "No classes created. Create a product of type \"Class\" first.",
+    "noClassAskManager": "No classes created. Ask your manager to add the first one.",
     "fields": {
       "className": "Class name",
       "classPlaceholder": "Select a class",
@@ -789,7 +845,30 @@
       "maxPerSlot": "Max per slot",
       "maxPerSlotHelp": "Concurrent reservations allowed per slot. For 1:1 services (individual appointments), the effective minimum is 1 even if you select 'No limit' — pick the exact number of parallel resources (booths, stations, chairs) if your business takes multiple bookings at once.",
       "onlineCapacity": "Online capacity",
-      "onlineCapacityHelp": "How much of each class (or product with a capacity) is offered for online booking. It does not change appointment time slots."
+      "onlineCapacityHelp": "How much of each class (or product with a capacity) is offered for online booking. It does not change appointment time slots.",
+      "onlineCapacityHelpTables": "How much of each class (or product with a capacity) is offered for online booking. It does not change appointment time slots or how many tables can be booked."
+    },
+    "tables": {
+      "label": "Online table reservations",
+      "limit_one": "The limit is your only table ({{seats}} seats).",
+      "limit_other": "The limit is your {{count}} tables ({{seats}} seats).",
+      "withoutPeople_one": "1 table doesn't say how many people it seats, so it doesn't count.",
+      "withoutPeople_other": "{{count}} tables don't say how many people they seat, so they don't count.",
+      "andMax": "And your \"Max per slot\", which is {{max}}: each time closes with whichever fills up first.",
+      "onlyMax": "The limit is \"Max per slot\": you haven't added your tables yet.",
+      "noLimit": "Off: add your tables or set a \"Max per slot\".",
+      "withServices": "Off: your page offers your services and classes, not tables.",
+      "perStaff": "Off: in the Appointments tab you chose booking by staff member.",
+      "manage": "Tables & floor plan",
+      "hours": "Your business hours: {{hours}}.",
+      "changeHours": "Change hours",
+      "closed": "closed",
+      "twoDays": "{{from}} and {{to}}",
+      "manyDays": "{{from}} to {{to}}",
+      "walkIns": "Open a check for walk-ins as soon as they sit down, so your page knows that table is taken. If you don't, raise \"Minimum notice\" to 2 hours.",
+      "duration": "Table duration",
+      "durationHelp": "How long a table stays taken. \"Automatic\" is 2 hours for up to 4 people, 2 and a half hours for up to 6, and 3 hours for 7 or more. On your page, guests can arrive until one hour before you close, or later if a table is taken for less than that. The free tables your team sees are counted the same way.",
+      "durationAuto": "Automatic, based on party size"
     },
     "staffing": {
       "sectionHelp": "Choose who can perform each appointment service and define each professional's availability.",
@@ -841,6 +920,7 @@
         "INVALID_HOURS": "The special end time must be different from the start time."
       }
     },
+    "soloVer": "You can see these rules; changing them needs “Configure reservations”, which the owner grants in Roles and permissions.",
     "settingsTour": {
       "start": "Take tour",
       "welcome": {
@@ -997,7 +1077,8 @@
       "manage": "Manage",
       "missingUpfront": "To charge upfront online you need to connect Stripe in Integrations. Until you do, the reservation is confirmed and the customer pays on arrival. If you don’t want to require prepayment, choose “Pay at the venue”.",
       "missingDeposits": "To require a deposit you need to connect Stripe in Integrations. Without Stripe, keep “No deposit”: the reservation is confirmed and the customer pays on arrival.",
-      "connect": "Connect Stripe"
+      "connect": "Connect Stripe",
+      "askAdmin": "Ask an administrator or the owner to connect it."
     }
   },
   "toasts": {
@@ -1024,6 +1105,7 @@
     "title": "Undo {{name}}'s arrival?",
     "markedAt": "Recorded at {{time}} on {{date}}.",
     "description": "The reservation goes back to how it was before the check-in. If the check-in opened an order that is still unpaid, it is cancelled too.",
+    "depositKeptAtRegister": "The {{word}} left at the register stays on the reservation.",
     "depositKept": "The deposit paid online stays on the reservation.",
     "success": "Arrival undone",
     "alreadyUndone": "This arrival was already undone",

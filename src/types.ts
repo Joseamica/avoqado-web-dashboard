@@ -1,5 +1,6 @@
 // Import VenueStatus from superadmin types (single source of truth)
 import { VenueStatus } from './types/superadmin'
+import type { ConContactoOculto } from './components/ContactoOculto'
 import type { Asignacion } from './types/rh'
 
 // Re-export for convenience
@@ -510,7 +511,7 @@ export interface OrderPromotionSummary {
   gross: number
   discount: number
   net: number
-  /** La promo estaba archivada o fuera de vigencia al registrarse la venta. */
+  /** La promo ya no estaba vigente, estaba archivada o había cambiado al venderse; el porqué va en `reviewReason`. */
   needsReview: boolean
   reviewReason?: string | null
   /** Ids de las líneas que forman la promoción. */
@@ -1095,14 +1096,16 @@ export interface ExchangeLinks {
   } | null
 }
 
-export interface Order {
+export interface Order extends ConContactoOculto {
   exchange?: ExchangeLinks
   id: string
   venueId: string
   venue?: Venue
   customerId?: string | null
   /** La ficha de `customerId`: sólo el nombre. Un servidor anterior no la manda. De quién es la venta lo dice `clienteDeLaVenta`. */
-  customer?: { id: string; firstName: string | null; lastName: string | null; phone?: string | null; email?: string | null } | null
+  customer?:
+    | (ConContactoOculto & { id: string; firstName: string | null; lastName: string | null; phone?: string | null; email?: string | null })
+    | null
   tableId: string | null
   table?: TableSimple | null
   staffId: string | null
@@ -1121,6 +1124,8 @@ export interface Order {
   tipAmount: number
   paidAmount?: number
   remainingBalance?: number
+  /** true = «Pagar después»; false = se cobraba en el momento; null = no se sabe. Un servidor anterior no la manda. */
+  payLater?: boolean | null
   total: number
   customerName: string | null
   customerEmail: string | null
@@ -1180,7 +1185,7 @@ export interface OrderCustomer {
   customerId: string
   isPrimary: boolean
   addedAt: string
-  customer: {
+  customer: ConContactoOculto & {
     id: string
     firstName: string
     lastName: string
@@ -1299,16 +1304,18 @@ export interface Payment {
   saleVerification?: SaleVerification | null
 
   // ▼ Square-style drawer additions (2026-04-19)
-  receipts?: Array<{
-    id: string
-    accessKey: string
-    status: string
-    recipientEmail: string | null
-    recipientPhone: string | null
-    sentAt: string | null
-    viewedAt: string | null
-    createdAt: string
-  }>
+  receipts?: Array<
+    ConContactoOculto & {
+      id: string
+      accessKey: string
+      status: string
+      recipientEmail: string | null
+      recipientPhone: string | null
+      sentAt: string | null
+      viewedAt: string | null
+      createdAt: string
+    }
+  >
   // Hoisted by backend mapOrderPaymentsWithRefunds():
   originalPaymentId?: string | null
   refundReason?: string | null
@@ -1747,7 +1754,7 @@ export interface VenueTransaction {
   createdAt: string
 }
 
-export interface Review {
+export interface Review extends ConContactoOculto {
   id: string
   venueId: string
   venue?: Venue
@@ -1899,6 +1906,8 @@ export interface User {
   organizationId: string
   // El backend debe transformar StaffVenue en esto para mantener la consistencia
   venues: SessionVenue[]
+  // Donde cobra pero no entra al panel; `venues` ya no las trae (`lib/sinPanel.ts`)
+  sinPanel?: SessionVenue[]
   // El rol más alto que tiene el usuario en todas sus asignaciones
   role: StaffRole
   // Optional during the staged rollout so older auth servers fail closed.
@@ -1922,6 +1931,8 @@ export interface SessionVenue {
   city: string
   timezone: string
   currency: string
+  // `false` = no entra al panel de esta sucursal; sin el campo, sí
+  panel?: boolean
   // El rol que el usuario logueado tiene EN ESTE venue específico
   role: StaffRole
   // Cómo se llama ese puesto en este negocio. A quien es dueño de la organización sin ficha aquí le llega el nombre genérico

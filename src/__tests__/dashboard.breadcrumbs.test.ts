@@ -37,8 +37,8 @@ function segmentosDeRutas(): Set<string> {
 }
 
 /**
- * Deuda congelada: segmentos que hoy siguen sin traducir. Son pantallas internas de
- * contabilidad/reportes y segmentos tecnicos que no se leen como seccion.
+ * Deuda congelada: segmentos que hoy siguen sin traducir. Son pantallas internas y
+ * segmentos tecnicos que no se leen como seccion.
  * Se puede QUITAR de esta lista (mapeando el segmento), nunca AGREGAR: si un segmento nuevo
  * necesita entrar aqui, lo correcto es traducirlo.
  */
@@ -54,27 +54,13 @@ const DEUDA_CONOCIDA = new Set([
   'config',
   'local',
   'google',
-  'activos-fijos',
   'area-tickets',
-    'available-balance',
-  'balanza',
   'beneficiarios',
-  'buzon',
-  'catalogo',
   'chat',
-  'conciliacion',
-  'configuracion',
-  'cuentas-por-pagar',
   'dispersiones',
   'external-settlements',
-  'impuestos',
-  'ingresos',
-    'isr',
-  'libro-diario',
     'movimientos',
-  'preparacion',
   'pricing',
-        'resumen',
   'routing-rules',
   'spei',
     'tokens',

@@ -25,7 +25,8 @@ const svc = vi.hoisted(() => ({
 vi.mock('@/services/menu.service', () => svc)
 const delivery = vi.hoisted(() => ({ getChannels: vi.fn(), ponerProductoEnCanales: vi.fn() }))
 vi.mock('@/services/delivery.service', () => delivery)
-vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => p === 'delivery-channels:manage' }) }))
+const puesto = vi.hoisted(() => ({ role: undefined as string | undefined }))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ role: puesto.role, can: (p: string) => p === 'delivery-channels:manage' }) }))
 vi.mock('@/hooks/use-tier-feature-access', async importOriginal => ({
   ...(await importOriginal<typeof import('@/hooks/use-tier-feature-access')>()),
   useTierFeatureAccess: (f: string) => ({
@@ -113,6 +114,7 @@ function renderFicha() {
 const guardarBtn = () => screen.getByRole('button', { name: /save|guardar/i })
 
 beforeEach(() => {
+  puesto.role = undefined
   svc.getProduct.mockResolvedValue(producto)
   svc.getMenuCategories.mockResolvedValue([{ id: 'c1', name: 'Café' }])
   svc.getModifierGroups.mockResolvedValue([])
@@ -130,6 +132,18 @@ describe('ficha del producto: casilla «Vender en» (D1)', () => {
     expect(guardarBtn()).toBeDisabled()
     await userEvent.click(casilla)
     expect(guardarBtn()).toBeEnabled()
+    await userEvent.click(guardarBtn())
+    await waitFor(() => expect(delivery.ponerProductoEnCanales).toHaveBeenCalledExactlyOnceWith('v1', 'p1', { l1: true }))
+    expect(svc.updateProduct).not.toHaveBeenCalled()
+  })
+
+  it('a quien sólo maneja el reparto le quedan su casilla y «Guardar», aunque el producto sea sólo para ver (hz:e8fc64b1:D6)', async () => {
+    puesto.role = 'WAITER'
+    renderFicha()
+    const casilla = await screen.findByRole('checkbox', { name: 'Rappi' })
+    expect(screen.getByText('products.soloVer')).toBeInTheDocument()
+    expect(screen.getByDisplayValue(producto.name)).toBeDisabled()
+    await userEvent.click(casilla)
     await userEvent.click(guardarBtn())
     await waitFor(() => expect(delivery.ponerProductoEnCanales).toHaveBeenCalledExactlyOnceWith('v1', 'p1', { l1: true }))
     expect(svc.updateProduct).not.toHaveBeenCalled()

@@ -62,7 +62,9 @@
       "ingredients": "Desglose de Ingredientes",
       "required": "Requerido por porción",
       "portions": "porciones",
-      "cost": "Costo de Receta por Porción"
+      "cost": "Costo de Receta por Porción",
+      "limitedBy": "Lo que limita: {{name}} (alcanza para {{portions}})",
+      "noIngredients": "Falta agregar ingredientes a la receta."
     }
   },
   "tabs": {
@@ -418,7 +420,10 @@
       "substituteNotes": "Notas de Sustitución",
       "variableIngredient": "Ingrediente Variable",
       "variableIngredientDesc": "Permite a los clientes sustituir este ingrediente mediante la selección de modificadores",
+      "optionalNotVariable": "Un ingrediente opcional no se descuenta del inventario, así que no puede sustituirse. Quita «Opcional» para usarlo.",
+      "variableNotOptional": "Un ingrediente que se puede sustituir siempre se descuenta, así que no puede ser opcional.",
       "linkedModifierGroup": "Grupo de Modificadores Vinculado",
+      "linkedModifierGroupRequired": "Elige el grupo de modificadores que puede sustituirlo, o apaga «Ingrediente Variable».",
       "linkedModifierGroupDesc": "Cuando un cliente selecciona un modificador de este grupo, reemplazará este ingrediente",
       "selectModifierGroup": "Seleccionar un grupo de modificadores...",
       "noSubstitutionGroups": "No se encontraron grupos de modificadores con modificadores de sustitución. Primero crea modificadores con el modo de inventario SUSTITUCIÓN.",
@@ -433,6 +438,10 @@
       "noRecipe": "Este producto aún no tiene receta",
       "noRecipeShort": "Sin receta",
       "productsWithoutRecipes": "{{count}} productos sin receta",
+      "ingredientAddUnknown": "Revisa la lista de ingredientes antes de agregar el ingrediente otra vez.",
+      "saveUnknownShown": "Te mostramos cómo quedó: revísalo antes de repetir el cambio.",
+      "saveUnknownLines": "Te mostramos cómo quedaron los ingredientes: revísalos antes de repetir el cambio.",
+      "quantityNeeded": "Escribe una cantidad mayor a 0, con hasta 3 decimales",
       "ingredientAddFailed": "No se pudo agregar el ingrediente",
       "selectIngredientFirst": "Selecciona primero un ingrediente",
       "ingredientAddFailedFallback": "Revisa tu conexión e intenta de nuevo."
@@ -530,7 +539,7 @@
       "currentPrice": "Precio Actual",
       "suggestedPrice": "Precio Sugerido",
       "recipeCost": "Costo de Receta",
-      "foodCostPercentage": "Costo de Alimentos %",
+      "foodCostPercentage": "Costo %",
       "markupPercentage": "Margen %",
       "contribution": "Margen de Contribución",
       "estatus": "Estatus"
@@ -745,9 +754,14 @@
     }
   },
   "wizard": {
-    "savingPrevious": "Guardando el cambio anterior de este producto…",
-    "inventoryNotSavedAfterClose": "«{{name}}» se guardó, pero su inventario no. Ábrelo y vuelve a guardar.",
-    "productNotSavedAfterClose": "«{{name}}» no se guardó. Ábrelo y vuelve a intentarlo.",
+    "offline": {
+      "title": "Sin internet: no se guardó",
+      "description": "Lo que escribiste sigue aquí. Vuelve a tocar «Guardar» cuando regrese la conexión."
+    },
+    "saveUnknown": {
+      "title": "No sabemos si se guardó el cambio en «{{name}}»",
+      "description": "Ábrelo otra vez y revisa cómo quedó antes de repetir el cambio."
+    },
     "title": "Asistente de Productos",
     "subtitle": "Crea un nuevo producto con seguimiento de inventario opcional",
     "progress": "Paso {{current}} de {{total}}",
@@ -806,6 +820,9 @@
       "noModifierGroupsAvailable": "No hay grupos de modificadores disponibles",
       "skuTooltip": "Código interno del producto. Si lo dejas vacío, se genera automáticamente.",
       "skuPlaceholder": "Auto-generado si se deja vacío",
+      "skuTooltipEdit": "Código interno del producto. Cada producto lleva el suyo.",
+      "skuPlaceholderEdit": "Código del producto (p. ej., TACO-001)",
+      "skuRequired": "El producto necesita un SKU. Escribe uno.",
       "barcode": "Código de barras",
       "gtinTooltip": "Código de barras universal (UPC/EAN). Opcional.",
       "optional": "Opcional"
@@ -875,9 +892,10 @@
       "costPerKg": "Costo por kilo",
       "costPerKgHelp": "Lo que te cuesta un kilo. Cada venta suma a tu costo de ventas los kilos vendidos por este costo.",
       "costPerKgRequired": "Escribe el costo por kilo",
+      "costCleared": "Cambiaste cómo se vende: el costo anterior ya no aplica. Escríbelo de nuevo.",
       "costChanged": "Cambiaste cómo se vende: el costo anterior ({{costo}}) ya no aplica. Escríbelo de nuevo.",
       "reorderPoint": "Punto de Reorden",
-      "reorderPointHelp": "Nivel de stock que activa una alerta de reorden. Debe ser mayor que tu stock mínimo.",
+      "reorderPointHelp": "Al llegar a este número, el producto se marca con stock bajo en la lista de Productos.",
       "notesPlaceholder": "Instrucciones de preparación, notas de cocción, etc.",
       "ingredientsNote": "Puedes agregar ingredientes después de crear el producto",
       "successSimple": "¡Configuración de stock simple completada!",
@@ -917,6 +935,7 @@
     "discard": {
       "title": "¿Descartar cambios?",
       "description": "Lo que capturaste de este producto se va a perder.",
+      "editDescription": "Lo que cambiaste no se ha guardado. El producto se queda como estaba.",
       "confirm": "Descartar",
       "keepEditing": "Seguir editando"
     },
@@ -934,7 +953,7 @@
       },
       "inventory": {
         "title": "Inventario",
-        "description": "Lleva cuántas piezas tienes y avisa cuando se acaben"
+        "description": "Lleva cuántas piezas tienes y marca en la lista lo que se está acabando"
       },
       "recipe": {
         "title": "Receta e insumos",
@@ -979,9 +998,7 @@
       "title": "¿Cambiar a Cantidad?",
       "message": "Para usar seguimiento por cantidad, vamos a actualizar tu configuración. La receta actual y sus ingredientes se eliminarán y se cambiará a seguimiento por unidades.",
       "confirm": "Sí, cambiar",
-      "cancel": "Cancelar",
-      "success": "Configuración actualizada a cantidad",
-      "error": "Error al cambiar la configuración"
+      "cancel": "Cancelar"
     },
     "confirmationNeeded": "Confirmación Requerida",
     "convertNow": "Convertir Ahora"
@@ -1464,7 +1481,7 @@
     },
     "step7": {
       "title": "Costo por unidad",
-      "description": "Cuánto pagas por cada unidad al proveedor. Ejemplo: <b>$45</b> por litro de leche. Usaremos este dato para calcular el costo de cada producto y tu <b>Food Cost %</b>."
+      "description": "Cuánto pagas por cada unidad al proveedor. Ejemplo: <b>$45</b> por litro de leche. Usaremos este dato para calcular el costo de cada producto y tu <b>Costo %</b>."
     },
     "step8": {
       "title": "Guarda el ingrediente",

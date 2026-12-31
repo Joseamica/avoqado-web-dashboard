@@ -9,6 +9,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { type ProviderCostStructure, paymentProviderAPI } from '@/services/paymentProvider.service'
 import { Loader2, Info } from 'lucide-react'
+import { fechaDeVigenciaOHoy } from './merchant-accounts/merchant-setup-panel/fechaDeVigencia'
+import { diaDeVigencia } from './merchant-accounts/vigencia'
 
 interface ProviderCostStructureDialogProps {
   open: boolean
@@ -40,7 +42,7 @@ export const ProviderCostStructureDialog: React.FC<ProviderCostStructureDialogPr
   merchantAccountId: initialMerchantAccountId,
   onSave,
 }) => {
-  const { t } = useTranslation('venuePricing')
+  const { t } = useTranslation(['venuePricing', 'common'])
   const [loading, setLoading] = useState(false)
 
   // Fetch merchant accounts for dropdown
@@ -51,7 +53,7 @@ export const ProviderCostStructureDialog: React.FC<ProviderCostStructureDialogPr
 
   const [formData, setFormData] = useState({
     merchantAccountId: initialMerchantAccountId || '',
-    effectiveFrom: new Date().toISOString().split('T')[0],
+    effectiveFrom: fechaDeVigenciaOHoy(''),
     debitRate: 0,
     creditRate: 0,
     amexRate: 0,
@@ -68,7 +70,7 @@ export const ProviderCostStructureDialog: React.FC<ProviderCostStructureDialogPr
     if (costStructure) {
       setFormData({
         merchantAccountId: costStructure.merchantAccountId,
-        effectiveFrom: costStructure.effectiveFrom.split('T')[0],
+        effectiveFrom: diaDeVigencia(costStructure.effectiveFrom),
         debitRate: Number(costStructure.debitRate) * 100, // Convert to percentage
         creditRate: Number(costStructure.creditRate) * 100,
         amexRate: Number(costStructure.amexRate) * 100,
@@ -82,7 +84,7 @@ export const ProviderCostStructureDialog: React.FC<ProviderCostStructureDialogPr
     } else {
       setFormData({
         merchantAccountId: initialMerchantAccountId || '',
-        effectiveFrom: new Date().toISOString().split('T')[0],
+        effectiveFrom: fechaDeVigenciaOHoy(''),
         debitRate: 0,
         creditRate: 0,
         amexRate: 0,
@@ -145,7 +147,7 @@ export const ProviderCostStructureDialog: React.FC<ProviderCostStructureDialogPr
             {/* Merchant Account */}
             <div className="grid gap-2">
               <Label htmlFor="merchantAccount">
-                Merchant Account <span className="text-destructive">*</span>
+                Cuenta <span className="text-destructive">*</span>
               </Label>
               <Select
                 value={formData.merchantAccountId}
@@ -169,7 +171,7 @@ export const ProviderCostStructureDialog: React.FC<ProviderCostStructureDialogPr
             {/* Effective From */}
             <div className="grid gap-2">
               <Label htmlFor="effectiveFrom">
-                Effective From <span className="text-destructive">*</span>
+                Vigente desde <span className="text-destructive">*</span>
               </Label>
               <Input
                 id="effectiveFrom"
@@ -334,11 +336,11 @@ export const ProviderCostStructureDialog: React.FC<ProviderCostStructureDialogPr
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={loading}>
-              Cancel
+              {t('common:cancel')}
             </Button>
             <Button type="submit" disabled={loading}>
               {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              {costStructure ? 'Update Cost Structure' : 'Create Cost Structure'}
+              {t('common:save')}
             </Button>
           </DialogFooter>
         </form>

@@ -80,6 +80,7 @@
   },
   "drawer": {
     "title": "Receipt #{{number}}",
+    "stale": "We couldn't update this order. Last updated: {{when}}.",
     "actions": {
       "title": "Actions",
       "print": "Print",
@@ -126,7 +127,7 @@
       "skuLabel": "SKU",
       "noItems": "No items",
       "refunded": "Refunded",
-      "promotionNeedsReview": "This promotion was recorded outside its schedule: the products went in at list price.",
+      "promotionNeedsReview": "To review",
       "removedByApp": "Removed by the app"
     },
     "refund": {

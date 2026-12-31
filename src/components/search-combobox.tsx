@@ -11,6 +11,8 @@ export interface SearchComboboxItem {
   id: string
   label: string
   description?: string
+  /** Aviso en su propio renglón, completo (`label` y `description` se recortan). */
+  note?: string
   /** Shown aligned to the right (e.g. price) */
   endLabel?: string
   disabled?: boolean
@@ -237,6 +239,7 @@ export function SearchCombobox({
                         {item.label}
                         {item.description && <span className="text-muted-foreground"> - {item.description}</span>}
                       </span>
+                      {item.note && <span className="block text-xs text-muted-foreground">{item.note}</span>}
                     </div>
                     {item.endLabel && <span className="text-sm font-medium tabular-nums shrink-0">{item.endLabel}</span>}
                     {item.disabled && item.disabledLabel && (

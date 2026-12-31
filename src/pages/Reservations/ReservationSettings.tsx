@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, type ReactNode } from 'react'
+import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -32,6 +33,8 @@ import { ReservationStaffConfiguration } from './components/ReservationStaffConf
 import { useMesaDelGiro } from './mesa-del-giro'
 import { buildStaffAwareSettingsPatch, readStaffAwareSettings } from './reservation-staff-settings'
 import { SETTINGS_TABS, firstTabWithError, hashForTab, tabFromHash, tabsWithChanges, type SettingsTab } from './reservation-settings-tabs'
+import { DAY_KEYS } from '@/pages/OnlineOrdering/lib/hours'
+import type { OperatingHours, ReservationSettings as ReservationSettingsData } from '@/types/reservation'
 
 // ----------------------------------------------------------------------------
 // Dropdown option lists — discrete values for what used to be free-form number
@@ -65,6 +68,16 @@ const DURATION_OPTIONS: NumberOption[] = [
   { value: 240, label: '4 horas' },
   { value: 360, label: '6 horas' },
   { value: 480, label: '8 horas' },
+]
+
+/** Cuánto dura una mesa reservada en línea. Sin minutos fijos la calcula el SERVIDOR según el grupo; esa opción se arma con su texto. */
+const TABLE_DURATION_OPTIONS: NumberOption[] = [
+  { value: 60, label: '1 hora' },
+  { value: 90, label: '1 hora 30 minutos' },
+  { value: 120, label: '2 horas' },
+  { value: 150, label: '2 horas 30 minutos' },
+  { value: 180, label: '3 horas' },
+  { value: 240, label: '4 horas' },
 ]
 
 const MAX_ADVANCE_DAYS_OPTIONS: NumberOption[] = [
@@ -434,6 +447,19 @@ function SelectField<T extends { value: number | null; label: string } | { value
   )
 }
 
+/** Integraciones la abren administrador y dueño (su ruta mira el puesto); el gerente sí entra aquí desde hz:0e9fdf20:D25. */
+const usePuedeConectarStripe = () => ['ADMIN', 'OWNER', 'SUPERADMIN'].includes(useAccess().role ?? '')
+
+function ConectarStripe({ fullBasePath }: { fullBasePath: string }) {
+  const { t } = useTranslation('reservations')
+  if (!usePuedeConectarStripe()) return <p className="font-medium">{t('settings.onlineCharge.askAdmin')}</p>
+  return (
+    <Button asChild size="sm" variant="outline" className="h-8">
+      <Link to={`${fullBasePath}/settings/integrations`}>{t('settings.onlineCharge.connect')}</Link>
+    </Button>
+  )
+}
+
 // Stripe Connect status — both `required` and `optional` presets need a working
 // Stripe channel for the customer to actually pay online. Without it the booking
 // falls back to "owesAtVenue" semantics (spot held, charge collected in person),
@@ -444,17 +470,20 @@ function SelectField<T extends { value: number | null; label: string } | { value
 // y ofrece conectar), y con cobro en línea sólo cuando ESE cobro no es «Pagar en el local».
 function OnlineChargeStatus({ canChargeOnline, fullBasePath }: { canChargeOnline: boolean; fullBasePath: string }) {
   const { t } = useTranslation('reservations')
+  const puedeConectar = usePuedeConectarStripe()
   return canChargeOnline ? (
     <div className="flex items-start gap-3 rounded-md border border-emerald-500/40 bg-emerald-50 p-3 text-sm dark:border-emerald-500/30 dark:bg-emerald-950/40">
       <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
       <div className="flex flex-1 flex-wrap items-center justify-between gap-2">
         <p className="text-emerald-900 dark:text-emerald-100">{t('settings.onlineCharge.active')}</p>
-        <Link
-          to={`${fullBasePath}/settings/integrations`}
-          className="font-medium text-emerald-700 underline-offset-4 hover:underline dark:text-emerald-300"
-        >
-          {t('settings.onlineCharge.manage')}
-        </Link>
+        {puedeConectar && (
+          <Link
+            to={`${fullBasePath}/settings/integrations`}
+            className="font-medium text-emerald-700 underline-offset-4 hover:underline dark:text-emerald-300"
+          >
+            {t('settings.onlineCharge.manage')}
+          </Link>
+        )}
       </div>
     </div>
   ) : (
@@ -462,11 +491,96 @@ function OnlineChargeStatus({ canChargeOnline, fullBasePath }: { canChargeOnline
       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
       <div className="flex-1 space-y-2">
         <p className="text-amber-900 dark:text-amber-100">{t('settings.onlineCharge.missingUpfront')}</p>
-        <Button asChild size="sm" variant="outline" className="h-8">
-          <Link to={`${fullBasePath}/settings/integrations`}>{t('settings.onlineCharge.connect')}</Link>
-        </Button>
+        <ConectarStripe fullBasePath={fullBasePath} />
       </div>
     </div>
+  )
+}
+
+/** «lunes a sábado 09:00–22:00 · domingo cerrado»: los días seguidos con el mismo horario van juntos. */
+function horarioEnTexto(semana: OperatingHours, idioma: string, t: TFunction<'reservations'>): string {
+  const nombre = new Intl.DateTimeFormat(idioma, { weekday: 'long', timeZone: 'UTC' })
+  const grupos: { dias: string[]; horas: string }[] = []
+  DAY_KEYS.forEach((dia, i) => {
+    const { enabled, ranges } = semana[dia]
+    const horas = enabled && ranges.length > 0 ? ranges.map(r => `${r.open}–${r.close}`).join(', ') : t('settings.tables.closed')
+    if (grupos[grupos.length - 1]?.horas !== horas) grupos.push({ dias: [], horas })
+    grupos[grupos.length - 1].dias.push(nombre.format(Date.UTC(2024, 0, 1 + i))) // el 1 de enero de 2024 fue lunes
+  })
+  return grupos
+    .map(({ dias, horas }) => {
+      const [from, to] = [dias[0], dias[dias.length - 1]]
+      const cuales = dias.length === 1 ? from : t(dias.length === 2 ? 'settings.tables.twoDays' : 'settings.tables.manyDays', { from, to })
+      return `${cuales} ${horas}`
+    })
+    .join(' · ')
+}
+
+/**
+ * Qué topa las reservas de MESA en línea, o por qué están apagadas (hz:dfe25992:D22). Los datos de las mesas los manda el SERVIDOR; el máximo, el
+ * aviso mínimo y el profesionista son lo que el dueño está eligiendo, sin guardar. `children`: cuánto dura una mesa, sólo si están prendidas.
+ */
+function ReservasDeMesaEnLinea({
+  datos,
+  horario,
+  maximo,
+  avisoMinimo,
+  porProfesionista,
+  fullBasePath,
+  children,
+}: {
+  datos: NonNullable<ReservationSettingsData['mesasEnLinea']>
+  horario: OperatingHours
+  maximo: number | null
+  avisoMinimo: number
+  porProfesionista: boolean
+  fullBasePath: string
+  children: ReactNode
+}) {
+  const { t, i18n } = useTranslation('reservations')
+  const { mesas, lugares, sinPersonas, ofreceServicios } = datos
+  const apagadas = ofreceServicios ? t('settings.tables.withServices') : porProfesionista ? t('settings.tables.perStaff') : null
+  const liga = 'font-medium text-foreground underline underline-offset-4'
+  const fila = (
+    <SettingRow label={t('settings.tables.label')}>
+      <div className="space-y-1 text-sm text-muted-foreground">
+        {apagadas ? (
+          <p>{apagadas}</p>
+        ) : (
+          <>
+            <p>
+              {mesas > 0
+                ? t('settings.tables.limit', { count: mesas, seats: lugares })
+                : maximo !== null
+                  ? t('settings.tables.onlyMax')
+                  : t('settings.tables.noLimit')}
+            </p>
+            {mesas > 0 && maximo !== null ? <p>{t('settings.tables.andMax', { max: maximo })}</p> : null}
+            {sinPersonas > 0 ? <p>{t('settings.tables.withoutPeople', { count: sinPersonas })}</p> : null}
+            <Link to={`${fullBasePath}/settings/floor-plan`} className={liga}>
+              {t('settings.tables.manage')}
+            </Link>
+            {mesas > 0 || maximo !== null ? (
+              <>
+                <p>{t('settings.tables.hours', { hours: horarioEnTexto(horario, i18n.language, t) })}</p>
+                <Link to={`${fullBasePath}/reservations/calendar`} className={liga}>
+                  {t('settings.tables.changeHours')}
+                </Link>
+              </>
+            ) : null}
+            {mesas > 0 && avisoMinimo < 120 ? <p>{t('settings.tables.walkIns')}</p> : null}
+          </>
+        )}
+      </div>
+    </SettingRow>
+  )
+  return apagadas ? (
+    fila
+  ) : (
+    <>
+      {fila}
+      {children}
+    </>
   )
 }
 
@@ -483,6 +597,8 @@ const settingsSchema = z.object({
   // Scheduling
   slotIntervalMin: z.coerce.number().min(5).max(120),
   defaultDurationMin: z.coerce.number().min(15).max(480),
+  /** De la mesa reservada en línea; `null` = automática, según el grupo. */
+  tableDurationMin: nullableNumber(z.number().min(15).max(480)),
   autoConfirm: z.boolean(),
   maxAdvanceDays: z.coerce.number().min(1).max(365),
   minNoticeMin: z.coerce.number().min(0).max(10080),
@@ -584,7 +700,7 @@ export default function ReservationSettings() {
   const { data: ecommerceMerchants = [] } = useQuery({
     queryKey: ['ecommerce-merchants', venueId, 'reservation-settings'],
     queryFn: () => ecommerceMerchantAPI.listByVenue(venueId),
-    enabled: !!venueId,
+    enabled: !!venueId && can('venues:manage'), // el gerente entra aquí y no la puede leer; manda `canChargeOnline`
   })
   const canChargeOnline =
     typeof settings?.canChargeOnline === 'boolean'
@@ -611,14 +727,17 @@ export default function ReservationSettings() {
   const {
     handleSubmit,
     setValue,
+    getValues,
+    getFieldState,
     watch,
     reset,
-    formState: { isDirty, dirtyFields, errors },
+    formState: { isDirty, dirtyFields, touchedFields, errors },
   } = useForm<SettingsFormData>({
     resolver: zodResolver(settingsSchema),
     defaultValues: {
       slotIntervalMin: 15,
       defaultDurationMin: 60,
+      tableDurationMin: null,
       autoConfirm: true,
       maxAdvanceDays: 60,
       minNoticeMin: 60,
@@ -663,53 +782,67 @@ export default function ReservationSettings() {
   // Single watch() call — one subscription instead of many inline calls
   const formValues = watch()
 
+  // Los Ajustes se vuelven a leer después de guardar: esa lectura pone lo que cambió otra persona, pero no pisa lo que el dueño ya está
+  // cambiando otra vez. Al abrir, o en otra sucursal, se carga todo.
+  const formularioDe = useRef<string | null>(null)
   useEffect(() => {
     if (settings) {
+      const relectura = formularioDe.current === venueId
+      formularioDe.current = venueId
+      const elegida = relectura && getFieldState('tableDurationMin').isTouched ? getValues('tableDurationMin') : undefined
       const staffAwareSettings = readStaffAwareSettings(settings)
-      reset({
-        slotIntervalMin: settings.scheduling.slotIntervalMin,
-        defaultDurationMin: settings.scheduling.defaultDurationMin,
-        autoConfirm: settings.scheduling.autoConfirm,
-        maxAdvanceDays: settings.scheduling.maxAdvanceDays,
-        minNoticeMin: settings.scheduling.minNoticeMin,
-        noShowGraceMin: settings.scheduling.noShowGraceMin,
-        nightlyOutreachEnabled: settings.scheduling.nightlyOutreachEnabled ?? false,
-        capacityMode: staffAwareSettings.capacityMode,
-        pacingMaxPerSlot: settings.scheduling.pacingMaxPerSlot,
-        onlineCapacityPercent: settings.scheduling.onlineCapacityPercent,
-        depositMode: settings.deposits.mode,
-        depositFixedAmount: settings.deposits.fixedAmount,
-        depositPercentage: settings.deposits.percentageOfTotal,
-        depositPartySizeGte: settings.deposits.requiredForPartySizeGte,
-        appointmentUpfrontDefault: cobroPorAdelantado(settings.payments?.appointmentUpfrontDefault ?? 'at_venue'),
-        classUpfrontDefault: cobroPorAdelantado(settings.payments?.classUpfrontDefault ?? 'required'),
-        publicBookingEnabled: settings.publicBooking.enabled,
-        showStaffPicker: staffAwareSettings.showStaffPicker,
-        requirePhone: settings.publicBooking.requirePhone,
-        requireEmail: settings.publicBooking.requireEmail,
-        // Opcionales mientras el backend rueda: un server viejo no manda estos campos.
-        requireAccount: settings.publicBooking.requireAccount ?? false,
-        requireCustomerApproval: settings.publicBooking.requireCustomerApproval ?? false,
-        allowCustomerCancel: settings.cancellation.allowCustomerCancel,
-        minHoursBeforeCancel: settings.cancellation.minHoursBeforeStart,
-        forfeitDeposit: settings.cancellation.forfeitDeposit,
-        noShowFeePercent: settings.cancellation.noShowFeePercent,
-        creditRefundMode: settings.cancellation.creditRefundMode ?? 'TIME_BASED',
-        creditFreeRefundHoursBefore: settings.cancellation.creditFreeRefundHoursBefore ?? 12,
-        creditLateRefundPercent: settings.cancellation.creditLateRefundPercent ?? 0,
-        creditNoShowRefund: settings.cancellation.creditNoShowRefund ?? false,
-        allowCustomerReschedule: settings.cancellation.allowCustomerReschedule ?? true,
-        waitlistEnabled: settings.waitlist.enabled,
-        waitlistMaxSize: settings.waitlist.maxSize,
-        waitlistPriorityMode: settings.waitlist.priorityMode,
-        remindersEnabled: settings.reminders.enabled,
-        // Tal como están guardados, también vacíos: enseñar «Email» y «24h» sin tenerlos hacía creer que sí salían.
-        reminderChannels: settings.reminders.channels as SettingsFormData['reminderChannels'],
-        reminderMinBefore: settings.reminders.minutesBefore,
-        googleCalendarEventDetailLevel: (settings.googleCalendar?.eventDetailLevel as 'MINIMAL' | 'SERVICE' | 'FULL' | undefined) ?? 'FULL',
-      })
+      reset(
+        {
+          slotIntervalMin: settings.scheduling.slotIntervalMin,
+          defaultDurationMin: settings.scheduling.defaultDurationMin,
+          tableDurationMin: settings.scheduling.tableDurationMin ?? null,
+          autoConfirm: settings.scheduling.autoConfirm,
+          maxAdvanceDays: settings.scheduling.maxAdvanceDays,
+          minNoticeMin: settings.scheduling.minNoticeMin,
+          noShowGraceMin: settings.scheduling.noShowGraceMin,
+          nightlyOutreachEnabled: settings.scheduling.nightlyOutreachEnabled ?? false,
+          capacityMode: staffAwareSettings.capacityMode,
+          pacingMaxPerSlot: settings.scheduling.pacingMaxPerSlot,
+          onlineCapacityPercent: settings.scheduling.onlineCapacityPercent,
+          depositMode: settings.deposits.mode,
+          depositFixedAmount: settings.deposits.fixedAmount,
+          depositPercentage: settings.deposits.percentageOfTotal,
+          depositPartySizeGte: settings.deposits.requiredForPartySizeGte,
+          appointmentUpfrontDefault: cobroPorAdelantado(settings.payments?.appointmentUpfrontDefault ?? 'at_venue'),
+          classUpfrontDefault: cobroPorAdelantado(settings.payments?.classUpfrontDefault ?? 'required'),
+          publicBookingEnabled: settings.publicBooking.enabled,
+          showStaffPicker: staffAwareSettings.showStaffPicker,
+          requirePhone: settings.publicBooking.requirePhone,
+          requireEmail: settings.publicBooking.requireEmail,
+          // Opcionales mientras el backend rueda: un server viejo no manda estos campos.
+          requireAccount: settings.publicBooking.requireAccount ?? false,
+          requireCustomerApproval: settings.publicBooking.requireCustomerApproval ?? false,
+          allowCustomerCancel: settings.cancellation.allowCustomerCancel,
+          minHoursBeforeCancel: settings.cancellation.minHoursBeforeStart,
+          forfeitDeposit: settings.cancellation.forfeitDeposit,
+          noShowFeePercent: settings.cancellation.noShowFeePercent,
+          creditRefundMode: settings.cancellation.creditRefundMode ?? 'TIME_BASED',
+          creditFreeRefundHoursBefore: settings.cancellation.creditFreeRefundHoursBefore ?? 12,
+          creditLateRefundPercent: settings.cancellation.creditLateRefundPercent ?? 0,
+          creditNoShowRefund: settings.cancellation.creditNoShowRefund ?? false,
+          allowCustomerReschedule: settings.cancellation.allowCustomerReschedule ?? true,
+          waitlistEnabled: settings.waitlist.enabled,
+          waitlistMaxSize: settings.waitlist.maxSize,
+          waitlistPriorityMode: settings.waitlist.priorityMode,
+          remindersEnabled: settings.reminders.enabled,
+          // Tal como están guardados, también vacíos: enseñar «Email» y «24h» sin tenerlos hacía creer que sí salían.
+          reminderChannels: settings.reminders.channels as SettingsFormData['reminderChannels'],
+          reminderMinBefore: settings.reminders.minutesBefore,
+          googleCalendarEventDetailLevel:
+            (settings.googleCalendar?.eventDetailLevel as 'MINIMAL' | 'SERVICE' | 'FULL' | undefined) ?? 'FULL',
+        },
+        { keepDirtyValues: relectura, keepDirty: relectura, keepTouched: relectura },
+      )
+      // `keepDirtyValues` sólo cuida lo que es distinto de lo leído antes: si se perdió la respuesta de un guardado y la regresó a como estaba,
+      // también es lo que eligió.
+      if (elegida !== undefined) setValue('tableDurationMin', elegida, { shouldDirty: true, shouldTouch: true })
     }
-  }, [settings, reset])
+  }, [settings, reset, venueId, getFieldState, getValues, setValue])
 
   const updateMutation = useMutation({
     mutationFn: (data: SettingsFormData) => {
@@ -723,6 +856,9 @@ export default function ReservationSettings() {
         scheduling: {
           slotIntervalMin: data.slotIntervalMin,
           defaultDurationMin: data.defaultDurationMin,
+          // Sólo si la movió desde lo último confirmado: otra persona pudo ponerla con esta pantalla abierta (y un SERVIDOR de antes no la
+          // conoce). «Movió» y no «es distinta»: si se perdió la respuesta de un guardado, regresarla a como estaba también es un cambio.
+          ...(touchedFields.tableDurationMin ? { tableDurationMin: data.tableDurationMin } : {}),
           autoConfirm: data.autoConfirm,
           maxAdvanceDays: data.maxAdvanceDays,
           minNoticeMin: data.minNoticeMin,
@@ -777,8 +913,9 @@ export default function ReservationSettings() {
         },
       })
     },
-    onSuccess: () => {
+    onSuccess: (_, guardado) => {
       toast({ title: t('settings.saved') })
+      reset(guardado) // «sin cambios» es lo recién guardado, aunque la lectura de abajo tarde o falle
       queryClient.invalidateQueries({ queryKey: ['reservation-settings', venueId] })
     },
     onError: (error: any) => {
@@ -791,7 +928,9 @@ export default function ReservationSettings() {
   })
 
   const isPending = updateMutation.isPending
-  const canSave = isDirty && !isPending
+  const puedeConfigurar = can('reservations:configure')
+  // Tras un guardado que falló no se sabe qué quedó: se puede volver a guardar aunque todo se vea como antes.
+  const canSave = (isDirty || updateMutation.isError) && !isPending && puedeConfigurar
   // Un valor que el formulario rechaza puede vivir en otra pestaña (p. ej. una duración de 10 min
   // que el SERVIDOR aceptó): sin esto, «Guardar» no hacía nada y no decía por qué.
   const sinMonto = depositoSinMonto(formValues.depositMode, formValues.depositFixedAmount, formValues.depositPercentage)
@@ -804,6 +943,7 @@ export default function ReservationSettings() {
   const yaEstabaSinTiempo = !!settings && recordatorioIncompleto(settings.reminders.enabled, settings.reminders.minutesBefore)
   const handleSave = handleSubmit(
     data => {
+      if (!puedeConfigurar) return
       const falta =
         (sinMonto && !yaEstabaSinMonto && 'settings.deposits.amountRequired') ||
         (sinCanal && !yaEstabaSinCanal && 'settings.reminders.channelRequired') ||
@@ -855,7 +995,7 @@ export default function ReservationSettings() {
   // enforces the actual numeric ranges at submit time.
   const setNumber = (key: keyof SettingsFormData, raw: string) => setValue(key, Number(raw) as any, { shouldDirty: true })
   const setNullableNumber = (key: keyof SettingsFormData, raw: string) =>
-    setValue(key, decodeNullableNumber(raw) as any, { shouldDirty: true })
+    setValue(key, decodeNullableNumber(raw) as any, { shouldDirty: true, shouldTouch: true })
 
   const tabLabels: Record<SettingsTab, string> = {
     general: t('settings.tabs.general'),
@@ -910,6 +1050,7 @@ export default function ReservationSettings() {
 
       <form onSubmit={handleSave} className="p-4">
         <AvisoDeCarga query={settingsQuery} hayDatos />
+        {!puedeConfigurar && <p className="mb-4 text-sm text-muted-foreground">{t('settings.soloVer')}</p>}
         {/* Dead-letter banner — surfaces only when there are failed Google
 				    Calendar sync rows. Lives outside the disabled-fieldset so the
 				    operator can interact with it even mid-save. */}
@@ -1028,6 +1169,29 @@ export default function ReservationSettings() {
                       ariaLabel={t('settings.pacing.maxPerSlot')}
                     />
                   </SettingRow>
+                  {settings?.mesasEnLinea && formValues.publicBookingEnabled ? (
+                    <ReservasDeMesaEnLinea
+                      datos={settings.mesasEnLinea}
+                      horario={settings.operatingHours}
+                      maximo={formValues.pacingMaxPerSlot}
+                      avisoMinimo={formValues.minNoticeMin}
+                      porProfesionista={formValues.capacityMode === 'per_staff' || formValues.showStaffPicker}
+                      fullBasePath={fullBasePath}
+                    >
+                      <SettingRow
+                        label={t('settings.tables.duration')}
+                        tooltip={t('settings.tables.durationHelp')}
+                        error={errorFor('tableDurationMin')}
+                      >
+                        <SelectField
+                          options={[{ value: null, label: t('settings.tables.durationAuto') }, ...TABLE_DURATION_OPTIONS]}
+                          value={encodeValue(formValues.tableDurationMin)}
+                          onChange={raw => setNullableNumber('tableDurationMin', raw)}
+                          ariaLabel={t('settings.tables.duration')}
+                        />
+                      </SettingRow>
+                    </ReservasDeMesaEnLinea>
+                  ) : null}
                   <SettingRow
                     label={t('settings.scheduling.maxAdvanceDays')}
                     tooltip={t('settings.scheduling.maxAdvanceDaysHelp')}
@@ -1066,7 +1230,7 @@ export default function ReservationSettings() {
                   </SettingRow>
                   <SettingRow
                     label={t('settings.pacing.onlineCapacity')}
-                    tooltip={t('settings.pacing.onlineCapacityHelp')}
+                    tooltip={t(esComida ? 'settings.pacing.onlineCapacityHelpTables' : 'settings.pacing.onlineCapacityHelp')}
                     error={errorFor('onlineCapacityPercent')}
                   >
                     <SelectField
@@ -1133,9 +1297,7 @@ export default function ReservationSettings() {
                       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
                       <div className="flex-1 space-y-2">
                         <p className="text-muted-foreground">{t('settings.onlineCharge.missingDeposits')}</p>
-                        <Button asChild size="sm" variant="outline" className="h-8">
-                          <Link to={`${fullBasePath}/settings/integrations`}>{t('settings.onlineCharge.connect')}</Link>
-                        </Button>
+                        <ConectarStripe fullBasePath={fullBasePath} />
                       </div>
                     </div>
                   )}

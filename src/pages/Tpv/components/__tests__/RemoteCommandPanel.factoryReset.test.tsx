@@ -57,6 +57,7 @@ const base: Omit<ComponentProps<typeof RemoteCommandPanel>, 'supportedRemoteComm
   terminalId: 'device-1',
   terminalName: 'Caja',
   isOnline: true,
+  actionBlock: null,
   isLocked: false,
   isInMaintenance: false,
   activationPending: false,
@@ -173,5 +174,29 @@ describe('RemoteCommandPanel · cada botón pide su casilla', () => {
     expect(screen.getByText('actions.unlocked')).toBeInTheDocument()
     expect(screen.queryByText('commands.types.RESTART')).not.toBeInTheDocument()
     expect(screen.queryByText('actions.maintenance')).not.toBeInTheDocument()
+  })
+})
+
+describe('RemoteCommandPanel · dice el mismo estado que la etiqueta de la ficha (hz:4c6cc82a:D7)', () => {
+  it.each([
+    ['inactive', 'list.status.inactive'],
+    ['pendingActivation', 'list.status.pendingActivation'],
+    ['offline', 'status.offline'],
+  ] as const)('🔴 %s: un solo estado, y Bloquear y Mantenimiento apagados', (actionBlock, etiqueta) => {
+    permisos = new Set(['tpv:read', 'tpv:command:lock', 'tpv:command:maintenance'])
+    renderPanel({ isOnline: actionBlock !== 'offline', actionBlock, supportedRemoteCommands: Object.values(TpvCommandType) })
+
+    const estados = ['list.status.inactive', 'list.status.pendingActivation', 'status.offline']
+    expect(estados.filter(texto => screen.queryByText(texto))).toEqual([etiqueta])
+    const interruptores = screen.getAllByRole('switch')
+    expect(interruptores).toHaveLength(2)
+    interruptores.forEach(interruptor => expect(interruptor).toBeDisabled())
+  })
+
+  it('conectada y activa: ningún estado y los dos encendidos', () => {
+    permisos = new Set(['tpv:read', 'tpv:command:lock', 'tpv:command:maintenance'])
+    renderPanel({ supportedRemoteCommands: Object.values(TpvCommandType) })
+    expect(screen.queryByText('status.offline')).not.toBeInTheDocument()
+    screen.getAllByRole('switch').forEach(interruptor => expect(interruptor).toBeEnabled())
   })
 })

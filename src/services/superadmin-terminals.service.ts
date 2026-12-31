@@ -1,4 +1,5 @@
 import api from '@/api'
+import { PLAZO_DE_UN_CAMBIO } from '@/lib/respuestaDudosa'
 
 /**
  * Terminal Types & Interfaces
@@ -254,20 +255,20 @@ export async function deleteTerminal(terminalId: string): Promise<void> {
 }
 
 /**
- * Send remote activation command to a pre-registered terminal
+ * Activate a pre-registered terminal without a code, whether it is on or not. The server activates it right away.
  *
  * The terminal must:
- * - Not be already activated (no activatedAt)
+ * - Have never been activated (no activatedAt) and not be retired
  * - Have a serialNumber
- * - Have sent at least one heartbeat (proof of physical device)
  *
  * @param terminalId Terminal ID
- * @returns Command queue result with terminal info
+ * @returns `message`: what the server says whoever holds the terminal will see
  */
 export async function sendRemoteActivation(terminalId: string): Promise<{
   commandId: string
   correlationId: string
   status: string
+  message?: string
   terminal: {
     id: string
     name: string
@@ -275,7 +276,7 @@ export async function sendRemoteActivation(terminalId: string): Promise<{
     venue: { id: string; name: string; slug: string }
   }
 }> {
-  const response = await api.post(`/api/v1/dashboard/superadmin/terminals/${terminalId}/remote-activate`)
+  const response = await api.post(`/api/v1/dashboard/superadmin/terminals/${terminalId}/remote-activate`, undefined, PLAZO_DE_UN_CAMBIO)
   return response.data.data
 }
 

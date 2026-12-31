@@ -6,6 +6,7 @@ import { useAccess } from '@/hooks/use-access'
 import type { Order, Payment } from '@/types'
 import { conSigno, redondeoDe } from '@/lib/redondeoDeEfectivo'
 import { nombreDeMarca } from '@/lib/nombreDeMarca'
+import { estaAnulada } from '@/pages/Order/porCobrar'
 import { etiquetaDeMetodo } from '@/pages/Payment/etiquetaDeMetodo'
 import { Currency } from '@/utils/currency'
 import getIcon from '@/utils/getIcon'
@@ -185,9 +186,6 @@ const PaymentRow = ({ p, venueTimezone }: { p: Payment; venueTimezone: string })
   )
 }
 
-/** Estados con los que la cuenta ya no se cobra. `DELETED` existe en el SERVIDOR aunque el enum del panel no lo traiga. */
-const ESTADOS_CERRADOS = new Set(['COMPLETED', 'CANCELLED', 'DELETED'])
-
 export function PaymentsSection({ order, venueTimezone, devolucion }: Props) {
   const { t } = useTranslation('orders')
   const { t: tOnline } = useTranslation('onlineOrdering')
@@ -198,13 +196,16 @@ export function PaymentsSection({ order, venueTimezone, devolucion }: Props) {
   const refundState = order.refundState ?? 'NONE'
   const refundedAmount = Number(order.refundedAmount ?? 0)
   const isRefunded = refundState !== 'NONE'
-  // 🔴 Devuelta ≠ por cobrar. En una venta CERRADA (completada, cancelada o borrada) un reembolso no se vuelve a cobrar (18-ago),
-  // aunque una fila vieja guarde saldo por el defecto de antes de esa regla: con reembolso, ahí no se invita a «cobrar».
+  // Cancelada o borrada: nada por cobrar (hz:06682717:D1).
+  // 🔴 Devuelta ≠ por cobrar. En una venta COMPLETADA un reembolso no se vuelve a cobrar (18-ago), aunque una fila vieja guarde saldo
+  // por el defecto de antes de esa regla: con reembolso, ahí no se invita a «cobrar».
   // D19 (SERVIDOR PR #394, 12-nov): en una cuenta todavía ABIERTA, el abono devuelto vuelve a deberse y el SERVIDOR guarda lo que
   // de verdad falta (`remainingBalance`): se enseña también con reembolso. Cuenta $100, abono $50 devuelto ⇒ «Pendiente $100».
-  const cuentaCerrada = ESTADOS_CERRADOS.has(String(order.status))
   const hasPendingBalance =
-    (!isRefunded || !cuentaCerrada) && remainingBalance > 0 && (order.paymentStatus === 'PENDING' || order.paymentStatus === 'PARTIAL')
+    !estaAnulada(order) &&
+    !(isRefunded && order.status === 'COMPLETED') &&
+    remainingBalance > 0 &&
+    (order.paymentStatus === 'PENDING' || order.paymentStatus === 'PARTIAL')
 
   return (
     <section>

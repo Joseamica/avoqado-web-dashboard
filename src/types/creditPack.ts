@@ -1,3 +1,5 @@
+import type { ConContactoOculto } from '@/components/ContactoOculto'
+
 export type CreditPurchaseStatus = 'ACTIVE' | 'EXHAUSTED' | 'EXPIRED' | 'REFUNDED'
 export type CreditTransactionType = 'PURCHASE' | 'REDEEM' | 'EXPIRE' | 'REFUND' | 'ADJUST'
 
@@ -47,7 +49,7 @@ export interface CreditPackPurchase {
 	id: string
 	venueId: string
 	customerId: string
-	customer: { id: string; firstName?: string; lastName?: string; email?: string; phone?: string }
+	customer: ConContactoOculto & { id: string; firstName?: string; lastName?: string; email?: string; phone?: string }
 	creditPackId: string
 	creditPack: { name: string }
 	purchasedAt: string
@@ -91,7 +93,7 @@ export interface CreditTransaction {
 	id: string
 	venueId: string
 	customerId: string
-	customer: { firstName?: string; lastName?: string; email?: string; phone?: string }
+	customer: ConContactoOculto & { firstName?: string; lastName?: string; email?: string; phone?: string }
 	type: CreditTransactionType
 	quantity: number
 	reason?: string

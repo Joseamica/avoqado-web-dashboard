@@ -1,5 +1,5 @@
 import type { CommissionCalcType } from '@/types/commission'
-import { excepcionesAGuardar, ofreceTasaPorPersona } from './tasaDelEsquema'
+import { excepcionesAGuardar } from './tasaDelEsquema'
 
 /**
  * A quién aplica un esquema de comisión (final-comisiones-viejas, D-ELEGIDOS).
@@ -42,30 +42,19 @@ export function aQuienAplicaAGuardar(
   calcType: CommissionCalcType,
   modo: 'all' | 'selected',
   personas: PersonaDelPanel[],
-  tasaDelEsquema: number,
 ): {
   filterByStaff: boolean
   staffIds: string[]
   excepciones: Array<{ staffId: string; customRate: number | null; excludeFromCommissions: boolean }>
 } {
-  if (modo === 'all') {
-    return {
-      filterByStaff: false,
-      staffIds: [],
-      excepciones: excepcionesAGuardar(
-        calcType,
-        personas.map(p => ({ staffId: p.staffId, customRate: p.customRate ?? tasaDelEsquema, excluir: p.excluded })),
-      ),
-    }
-  }
-  const elegidas = personas.filter(p => !p.excluded)
+  const soloElegidas = modo === 'selected'
+  const suyas = soloElegidas ? personas.filter(p => !p.excluded) : personas
   return {
-    filterByStaff: true,
-    staffIds: elegidas.map(p => p.staffId),
-    excepciones: ofreceTasaPorPersona(calcType)
-      ? elegidas
-          .filter(p => p.customRate !== null)
-          .map(p => ({ staffId: p.staffId, customRate: p.customRate, excludeFromCommissions: false }))
-      : [],
+    filterByStaff: soloElegidas,
+    staffIds: soloElegidas ? suyas.map(p => p.staffId) : [],
+    excepciones: excepcionesAGuardar(
+      calcType,
+      suyas.map(p => ({ staffId: p.staffId, customRate: p.customRate, excluir: p.excluded })),
+    ),
   }
 }

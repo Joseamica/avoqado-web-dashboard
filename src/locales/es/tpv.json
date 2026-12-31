@@ -202,7 +202,6 @@
     "sendingCommand": "Enviando comando...",
     "confirmCommand": "Confirmar Comando",
     "confirmDescription": "¿Estás seguro de que deseas enviar el comando {{command}} a este terminal?",
-    "requiresOnline": "Esta acción requiere que el terminal esté conectado",
     "offlineQueued": "Terminal offline — se ejecutará al reconectarse",
     "offlineError": "Terminal sin conexión",
     "offlineErrorDesc": "Para esta acción la terminal necesita estar en línea",
@@ -273,12 +272,14 @@
     "enterMaintenanceNow": "Entrar en mantenimiento",
     "remoteActivate": "Activar Remotamente",
     "remoteActivateDesc": "Activa esta terminal pre-registrada sin código",
-    "remoteActivateRequiresOnline": "La terminal debe estar encendida y conectada",
-    "remoteActivateTooltip": "Enviar comando de activación remota (SUPERADMIN)",
-    "remoteActivateSent": "Comando de Activación Enviado",
-    "remoteActivateSentDesc": "La terminal se activará cuando reciba el comando",
+    "remoteActivateNoSerial": "Le falta su número de serie: agrégalo o actívala con un código.",
+    "remoteActivateMoving": "Se podrá activar a distancia cuando termine de migrarse a otra sucursal, o si cancelas la migración.",
+    "remoteActivateTooltip": "Queda activada al momento, aunque esté apagada (SUPERADMIN)",
+    "remoteActivateSent": "Activación remota",
+    "remoteActivateUnknown": "No sabemos si quedó activada",
+    "remoteActivateUnknownDesc": "No hubo respuesta clara del servidor. Si el botón para activarla ya no sale, sí quedó, a menos que alguien la haya retirado. Si sigue ahí, tócalo otra vez: no se activa dos veces.",
     "remoteActivateConfirmTitle": "¿Activar Remotamente?",
-    "remoteActivateConfirmDesc": "¿Enviar comando de activación remota al terminal \"{{terminal}}\"? La terminal debe estar encendida y conectada.",
+    "remoteActivateConfirmDesc": "La terminal \"{{terminal}}\" queda activada al momento, sin código. No hace falta que esté encendida.",
     "remoteActivateNow": "Activar Ahora",
     "installVersionTitle": "Instalar Versión Específica",
     "installVersionDesc": "Instalar una versión específica de la app en el terminal \"{{terminal}}\"",
@@ -996,7 +997,8 @@
       "pendingActivation": "Falta activar",
       "maintenance": "Mantenimiento",
       "locked": "Bloqueada",
-      "retired": "Retirada"
+      "retired": "Retirada",
+      "inactive": "Inactiva"
     },
     "lastSeen": {
       "justNow": "hace un momento",
@@ -1022,6 +1024,7 @@
       "restartQueued": "Reiniciar al conectarse",
       "maintenance": "Poner en mantenimiento",
       "needsOnline": "Necesita estar en línea",
+      "inactive": "Está inactiva: escribe a soporte de Avoqado",
       "exitMaintenance": "Salir de mantenimiento",
       "delete": "Eliminar"
     },
@@ -1061,6 +1064,7 @@
       "rename": "Cambiar nombre"
     },
     "banner": {
+      "inactive": "Inactiva: nadie puede entrar en esta terminal. Para volver a usarla, escribe a soporte de Avoqado.",
       "maintenance": "En mantenimiento: esta terminal no cobra hasta que salga de mantenimiento.",
       "locked": "Bloqueada: nadie puede usarla hasta que la desbloquees."
     },
@@ -1135,7 +1139,7 @@
       "notRequired": "No requiere activación"
     },
     "activateWithoutCode": "Activar sin código",
-    "activateWithoutCodeHint": "Pendiente: al encenderla entrará sin pedir código.",
+    "activateWithoutCodeHint": "Sin activar. Si la activas aquí, al encenderla entra sin pedir código.",
     "activatedWithoutCode": "Terminal activada",
     "activatedWithoutCodeDesc": "Entrará sin pedir código cuando se encienda y tenga internet.",
     "role": {
@@ -1302,7 +1306,7 @@
     "whoTitle": "Quién lo puede cambiar",
     "whoBody": "Administradores, propietarios y superadmin. Los demás lo ven sin poder moverlo.",
     "howTitle": "Cómo se entra",
-    "howBody": "Cada quien con su propio PIN: el sistema reconoce quién es y entra con su nombre y sus permisos. Sin internet, sólo quien tiene la sesión en ese aparato.",
+    "howBody": "Cada quien con su propio PIN: el sistema reconoce quién es y entra con su nombre y sus permisos. Sin internet, quien ya había entrado con su PIN en ese aparato (con la app 2.25.88 o más; con una anterior, sólo quien tiene la sesión).",
     "savedOn": "Bloqueo de pantalla prendido",
     "savedOff": "Bloqueo de pantalla apagado",
     "savedMinutes": "Se bloquea después de {{minutes}}",

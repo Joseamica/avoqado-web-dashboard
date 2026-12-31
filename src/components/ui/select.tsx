@@ -4,7 +4,13 @@ import { Check, ChevronDown, ChevronUp, ChevronsUpDown } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 
-const Select = SelectPrimitive.Root
+/**
+ * Radix avisa un valor vacío cuando el elegido cambia antes de que existan sus opciones (al volver a una pantalla ya leída). Nadie puede elegirlo —Radix
+ * no admite opciones vacías— y vaciaba el campo solo: en la ficha del producto, el IVA quedaba «Por revisar» y «Guardar» se prendía (hz:2cf27d4c:D3).
+ */
+const Select = ({ onValueChange, ...props }: React.ComponentProps<typeof SelectPrimitive.Root>) => (
+  <SelectPrimitive.Root {...props} onValueChange={valor => valor && onValueChange?.(valor)} />
+)
 
 const SelectGroup = SelectPrimitive.Group
 

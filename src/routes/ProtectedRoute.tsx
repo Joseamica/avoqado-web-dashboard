@@ -1,5 +1,7 @@
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/context/AuthContext'
+import { sucursalSinPanel } from '@/lib/sinPanel'
+import { SinPanel } from '@/pages/SinPanel'
 import { StaffRole } from '@/types'
 import { LogOut } from 'lucide-react'
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
@@ -27,6 +29,10 @@ export const ProtectedRoute = () => {
   if (isAuthenticated && user && !user.emailVerified) {
     return <Navigate to={`/auth/verify-email?email=${encodeURIComponent(user.email)}`} replace />
   }
+
+  // Cobra en la caja, pero no entra al panel de esta sucursal (hz:e255fb63:D1)
+  const cerrada = isAuthenticated ? sucursalSinPanel(user, location.pathname) : null
+  if (cerrada) return <SinPanel venue={cerrada} />
 
   // Then check if user has venues assigned (only for non-OWNER/SUPERADMIN)
   if (user?.role !== StaffRole.OWNER && user?.role !== StaffRole.SUPERADMIN && isAuthenticated && user?.venues.length === 0) {

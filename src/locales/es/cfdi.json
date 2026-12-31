@@ -351,7 +351,8 @@
     "cancel": "Cancelar",
     "missingFiles": "Selecciona los archivos .cer y .key.",
     "chooseFile": "Elegir archivo",
-    "noFile": "Ningún archivo elegido"
+    "noFile": "Ningún archivo elegido",
+    "unreadable": "No se pudo leer uno de los archivos. Elígelos otra vez."
   },
   "merchants": {
     "title": "Comercios",

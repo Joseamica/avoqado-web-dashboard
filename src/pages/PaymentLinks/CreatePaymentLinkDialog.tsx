@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Banknote, Calendar, ChevronDown, DollarSign, Heart, Loader2, Plus, Settings, Tag, Trash2 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 
@@ -15,6 +15,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useAuth } from '@/context/AuthContext'
 import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
@@ -75,6 +76,9 @@ function PaymentLinkForm({ open, onClose, editingLinkId }: CreatePaymentLinkDial
   const { can } = useAccess()
   const [customer, setCustomer] = useState<PaymentLinkCustomer | null>(null)
   const [customerBusy, setCustomerBusy] = useState(false)
+  // Un cliente nuevo a medio escribir: la liga saldría sin él, o con el que ya estaba elegido. Se avisa hasta que se intenta guardar.
+  const [altaDeCliente, setAltaDeCliente] = useState<'no' | 'pendiente' | 'avisada'>('no')
+  const alCambiarElAlta = useCallback((pendiente: boolean) => setAltaDeCliente(antes => (pendiente ? (antes === 'no' ? 'pendiente' : antes) : 'no')), [])
   const [createdLink, setCreatedLink] = useState<PaymentLink | null>(null)
   const [sendFailed, setSendFailed] = useState(false)
   const alive = useRef(true)
@@ -364,6 +368,11 @@ function PaymentLinkForm({ open, onClose, editingLinkId }: CreatePaymentLinkDial
       }
       return
     }
+    if (altaDeCliente !== 'no') {
+      setAltaDeCliente('avisada')
+      document.getElementById('pl-customer-name')?.focus()
+      return
+    }
     // For ITEM (bundle) purpose: derive title + amount from the items list.
     // With 1 product use its name + description; with N show "N artículos".
     // Total = sum(qty × price). The backend recomputes this too as a guard.
@@ -602,6 +611,7 @@ function PaymentLinkForm({ open, onClose, editingLinkId }: CreatePaymentLinkDial
         )
       }
     >
+      <NoCerrarMientras guarda={isSaving} sePuedeSalir />
       {step === 'type' ? (
         /* ─── Step 1: Purpose Selection (Square-style flat list) ──────── */
         <div className="mx-auto max-w-6xl p-6">
@@ -1080,6 +1090,14 @@ function PaymentLinkForm({ open, onClose, editingLinkId }: CreatePaymentLinkDial
                 addingLater={isEditing && !!existingLink?.data && !existingLink.data.customer}
                 reusable={isReusable}
                 onBusyChange={setCustomerBusy}
+                onPendienteChange={alCambiarElAlta}
+                avisoDelAlta={
+                  altaDeCliente === 'avisada' && (
+                    <p role="alert" className="text-sm text-destructive">
+                      {t('customer.pending', { save: t('customer.save'), cancel: t('customer.cancelNew') })}
+                    </p>
+                  )
+                }
               />
 
               {/* Shared Configuración — channel picker + commission attribution.

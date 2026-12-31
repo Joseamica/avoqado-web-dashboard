@@ -41,6 +41,7 @@ import { descartarIntentoDeAltaGoogle, guardarIntentoDeAltaGoogle } from '@/lib/
 
 import { usePlanOffer } from '@/hooks/usePlanOffer'
 import { signupAd, signupScreenProps } from './signupAd'
+import { SignupAdExplainer } from './components/SignupAdExplainer'
 
 interface SignupFormInputs {
   email: string
@@ -114,7 +115,10 @@ export default function SignupWizard() {
     required: t('step1.emailRequired'),
     validate: () => !emailRef.current?.validity.typeMismatch || t('step1.emailInvalid'),
   })
-  const busy = isLoading || isSubmitting || isGoogleLoading
+  // Mientras se revisa si ya había sesión se puede escribir, pero no mandar: esa respuesta puede borrar la sesión o traer la de otra persona,
+  // y guardar el clic para después lo mandaba cuando ya había cambiado de pantalla (hz:18da2479:D2).
+  const busy = isSubmitting || isGoogleLoading
+  const sinMandar = busy || isLoading
   const [consentAccepted, setConsentAccepted] = useState(!!challenge)
   const [consentError, setConsentError] = useState('')
 
@@ -171,7 +175,7 @@ export default function SignupWizard() {
    * perdía su oferta y pagaba precio de lista.
    */
   const onGoogle = async () => {
-    if (busy || !googleAvailable) return
+    if (sinMandar || !googleAvailable) return
     setRequestError('')
     start('google')
     track('signup_attempted', { ...screenProps, method: 'google' })
@@ -291,7 +295,7 @@ export default function SignupWizard() {
         className="mx-auto flex w-full max-w-[420px] flex-col gap-5"
         onSubmit={event => {
           event.preventDefault()
-          if (busy) return
+          if (sinMandar) return
           setRequestError('')
           start('email')
           track('signup_attempted', { ...screenProps, method: 'email' })
@@ -316,7 +320,7 @@ export default function SignupWizard() {
               variant="outline"
               data-tour="signup-google"
               className="min-h-12 w-full whitespace-normal rounded-xl text-base"
-              disabled={busy}
+              disabled={sinMandar}
               onClick={onGoogle}
             >
               {isGoogleLoading ? (
@@ -368,7 +372,7 @@ export default function SignupWizard() {
           {requestError && (
             <p role="alert" className="ph-no-capture text-sm text-destructive">{requestError}</p>
           )}
-          <Button type="submit" data-tour="signup-submit" className="h-12 w-full rounded-xl text-base" disabled={busy}>
+          <Button type="submit" data-tour="signup-submit" className="h-12 w-full rounded-xl text-base" disabled={sinMandar}>
             {(isLoading || isSubmitting) && !isGoogleLoading && <Icons.spinner className="size-4 animate-spin" aria-hidden="true" />}
             {isSubmitting ? authT('emailCode.sending') : authT('emailCode.send')}
           </Button>
@@ -380,6 +384,8 @@ export default function SignupWizard() {
             {t('step1.signIn')}
           </a>
         </p>
+
+        {ad && <SignupAdExplainer adKey={ad.key} price={trial ? offer.PRO.monthly : undefined} onStart={() => setFocus('email')} />}
       </form>
     </SetupWizardLayout>
   )

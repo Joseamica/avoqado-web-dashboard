@@ -1,6 +1,5 @@
 {
   "toggle_sidebar": "Toggle sidebar",
-  "tableWord": "Table",
   "tableName": "Table {{number}}",
   "newManualPayment": "New manual payment",
   "search": "Search...",
@@ -14,6 +13,17 @@
   "edit": "Edit",
   "email": "Email",
   "phone": "Phone",
+  "contactoOculto": {
+    "telefono": "Phone hidden",
+    "contacto": "Contact hidden",
+    "correo": "Email hidden",
+    "telefonoAyuda": "Your role can't see customers' phone numbers. The owner can change this in Roles & Permissions.",
+    "correoAyuda": "Your role can't see customers' emails. The owner can change this in Roles & Permissions.",
+    "sinNombre": "Unnamed customer",
+    "nombreRepetido": "Someone else has this name: ask for their full phone number or email.",
+    "nombreRepetidoCorto": "Same name",
+    "alCorreoDe": "It goes to {{nombre}}'s email. If you type another one, it goes there instead."
+  },
   "characters": "characters",
   "confirming": "Confirming...",
   "error.unexpected": "An unexpected error occurred",
@@ -97,6 +107,7 @@
     "lastPage": "Go to last page"
   },
   "retry": "Retry",
+  "updating": "Updating…",
   "selectAll": "Select all",
   "optional": "Optional",
   "none": "None",
@@ -106,7 +117,7 @@
     "noOptions": "No options right now.",
     "backToFirstPage": "Back to the first page",
     "empty": "We couldn't load this information. Please try again.",
-    "partial": "We couldn't update this list: it may be incomplete or out of date.",
+    "partial": "We couldn't update this information: it may be incomplete or out of date.",
     "forbidden": "You don't have permission to view this information.",
     "notFound": "This record no longer exists.",
     "legacyQr": "We couldn't read all the charges from the previous QR system. This total may be incomplete: please try again."
@@ -258,7 +269,39 @@
   "yesterday": "Yesterday",
   "daysAgo": "days ago",
   "weeksAgo": "weeks ago",
+  "guardado": {
+    "POR_CONFIRMAR": "We couldn't confirm whether it was saved. The dashboard notice will tell you how it ended.",
+    "NO_LLEGO": "It wasn't saved because the connection dropped. Please try again.",
+    "SIN_SABER": "We don't know whether it was saved. Check before repeating it.",
+    "OTRA_SESION": "The account changed in this browser before your last change was confirmed. We don't know whether it was saved.",
+    "OTRA_SESION_NO": "The account changed in this browser, so your change wasn't saved. Sign in with your account and do it again.",
+    "tarda": "We're still saving your change",
+    "tardaPorque": "It's taking longer than usual. If the internet went down, we'll tell you if it was saved as soon as it's back.",
+    "pendiente": "There's a change to confirm. We'll tell you whether it was saved as soon as you're back online.",
+    "porConfirmar_one": "We couldn't confirm whether your change was saved ({{hora}})",
+    "porConfirmar_other": "We couldn't confirm whether {{count}} changes were saved ({{hora}})",
+    "porConfirmarDescripcion_one": "We'll let you know here as soon as we do.",
+    "porConfirmarDescripcion_other": "We'll let you know here as soon as we do.",
+    "llego_one": "Your change did go through ({{hora}})",
+    "llego_other": "{{count}} changes did go through ({{hora}})",
+    "llegoDescripcion_one": "Check that it was saved completely before doing it again. If you don't see it, finish what you're typing and reload.",
+    "llegoDescripcion_other": "Check that they were saved completely before doing them again. If you don't see them, finish what you're typing and reload.",
+    "conProblema_one": "There was a problem with your change ({{hora}})",
+    "conProblema_other": "There was a problem with {{count}} changes ({{hora}})",
+    "conProblemaDescripcion_one": "Check how it looks before repeating it.",
+    "conProblemaDescripcion_other": "Check how they look before repeating them.",
+    "noLlego_one": "Your change didn't go through ({{hora}})",
+    "noLlego_other": "{{count}} changes didn't go through ({{hora}})",
+    "noLlegoDescripcion_one": "It wasn't saved. Please do it again. If you already did, close this notice.",
+    "noLlegoDescripcion_other": "They weren't saved. Check which ones are missing and do them again. If you already did, close this notice.",
+    "noSabemos_one": "We don't know whether your change was saved ({{hora}})",
+    "noSabemos_other": "We don't know whether {{count}} changes were saved ({{hora}})",
+    "noSabemosDescripcion_one": "Check it before doing it again. If you don't see it, finish what you're typing and reload.",
+    "noSabemosDescripcion_other": "Check them before doing them again. If you don't see them, finish what you're typing and reload."
+  },
   "errors": {
+    "languageNotChanged": "We couldn't change the language",
+    "languageNotChangedHint": "Check your internet and try again. If it still doesn't work, reload the page.",
     "unauthorized": "Unauthorized",
     "noPermission": "You don't have permission to perform this action",
     "missingPermission": "You don't have permission to do this. Ask whoever manages the business.",
@@ -765,10 +808,16 @@
     "insufficientPermissions": "You do not have permission to access this page. Contact your administrator if you believe this is an error."
   },
   "numberInput": {
-    "commaNotTyped": "The comma was not typed. Use a period for decimals (1.5); write thousands without a comma (1500)."
+    "commaNotTyped": "The comma was not typed. Use a period for decimals (1.5); write thousands without a comma (1500).",
+    "notANumber": "That was not entered: only a number goes here, like 1500 or 1.5."
   },
   "onboardingSaveFailed": {
     "title": "Couldn't save",
     "description": "Please try again in a moment."
+  },
+  "timezoneChanged": {
+    "title": "This location's time zone changed",
+    "description": "Reload the page so the whole dashboard uses it. If you are entering something, save it first.",
+    "reload": "Reload"
   }
 }
