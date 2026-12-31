@@ -119,7 +119,12 @@
       "AVOQADO_ANDROID": "Avoqado Android",
       "PHONE": "Por teléfono",
       "POS": "POS",
-      "PAYMENT_LINK": "Link de pago"
+      "PAYMENT_LINK": "Link de pago",
+      "DASHBOARD_MANUAL": "Registrada en el panel",
+      "UBER_EATS": "Uber Eats",
+      "RAPPI": "Rappi",
+      "DIDI_FOOD": "DiDi Food",
+      "DELIVERY_PLATFORM": "Otra app de delivery"
     },
     "items": {
       "perUnit": "c/u",
