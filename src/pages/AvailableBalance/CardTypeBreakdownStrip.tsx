@@ -117,7 +117,7 @@ export function CardTypeBreakdownStrip({
                     <span className="font-semibold">{formatCurrency(card.netAmount)}</span>
                   </div>
                   <div className="flex justify-between gap-6 text-[11px] tabular-nums">
-                    <span className="text-background/70">Txns</span>
+                    <span className="text-background/70">Transacciones</span>
                     <span className="font-semibold">{card.transactionCount}</span>
                   </div>
                 </TooltipContent>
@@ -138,7 +138,7 @@ export function CardTypeBreakdownStrip({
             <th className="hidden py-2 px-2 text-right font-medium md:table-cell">Comisiones</th>
             <th className="py-2 px-2 text-right font-medium">Neto</th>
             <th className="hidden py-2 px-2 text-right font-medium sm:table-cell">%</th>
-            <th className="hidden py-2 px-2 text-right font-medium md:table-cell">Txns</th>
+            <th className="hidden py-2 px-2 text-right font-medium md:table-cell">Transacciones</th>
             <th className="py-2 pl-2 text-right font-medium">Liquidación</th>
           </tr>
         </thead>
