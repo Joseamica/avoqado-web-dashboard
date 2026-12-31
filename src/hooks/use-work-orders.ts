@@ -168,6 +168,37 @@ export function useWorkOrderDetail(venueId: string | undefined, id: string | und
 }
 
 /**
+ * Mientras espera en la terminal, la ficha se relee cada 5 s: nadie le avisa al panel cuando pagan ahí. Con la pestaña escondida o sin red no sale
+ * ninguna, y nunca hay dos a la vez: de eso se encarga TanStack.
+ *
+ * Va en su propia consulta, fuera de `workOrderKeys` para que un guardado no la pida: una lectura de la ficha que falla la deja vieja y enseña su aviso;
+ * ésta se calla, y la siguiente lo intenta. Si mientras tanto la ficha cambió por otro lado, o alguien la marcó como vieja, lo leído se tira: puede ser de
+ * antes de eso.
+ */
+export function useEsperaEnLaTerminal(venueId: string, id: string, espera: boolean) {
+  const qc = useQueryClient()
+  const { queryKey } = lecturaDeLaFicha(venueId, id)
+  useQuery({
+    queryKey: ['work-order-at-terminal', venueId, id],
+    queryFn: async ({ signal }) => {
+      const antes = qc.getQueryState(queryKey)
+      if (antes?.fetchStatus !== 'idle') return null // ya la están leyendo
+      const ficha = await getWorkOrder(venueId, id, { timeout: PLAZO, _retry: true, deFondo: true, signal })
+      if (qc.getQueryState(queryKey) !== antes) return null
+      qc.setQueryData(queryKey, ficha)
+      if (!ficha.money?.atTerminal) marcarLasDemas(qc, venueId)
+      return null
+    },
+    enabled: espera,
+    initialData: null,
+    staleTime: 'static', // la primera, a los 5 s
+    refetchInterval: 5_000,
+    gcTime: 0,
+    retry: false,
+  })
+}
+
+/**
  * Las cajas donde puede entrar o salir efectivo ahora, para la ventana que lo pregunta. Se piden cada vez que se abre: una de hace rato ya pudo cerrarse,
  * y si es la única viene puesta. Un guardado que falla las vuelve a pedir (`useWorkOrderAction`).
  */
@@ -214,6 +245,10 @@ export function useSaveWorkOrderSettings(venueId: string) {
   })
 }
 
+/** Cambió un encargo y su ficha ya está al día: listas, tablero, historial y ajustes, no. */
+const marcarLasDemas = (qc: QueryClient, venueId: string) =>
+  marcarViejas(qc, { queryKey: workOrderKeys.all(venueId), predicate: q => q.queryKey[2] !== 'detail' })
+
 /** `guardadoSeguro` averigua desde el segundo del corte: la respuesta que se perdió y se supo después siempre tarda más. */
 const LLEGO_TARDE = 1_000
 
@@ -235,7 +270,7 @@ export function useWorkOrderAction(venueId: string) {
       const queryKey = workOrderKeys.detail(venueId, ficha.id)
       await qc.cancelQueries({ queryKey })
       qc.setQueryData(queryKey, ficha)
-      marcarViejas(qc, { queryKey: workOrderKeys.all(venueId), predicate: q => q.queryKey[2] !== 'detail' })
+      marcarLasDemas(qc, venueId)
       if (Date.now() - desde >= LLEGO_TARDE) void qc.refetchQueries({ queryKey, type: 'active' })
     },
     onError: () => marcarViejas(qc, { queryKey: workOrderKeys.all(venueId) }),

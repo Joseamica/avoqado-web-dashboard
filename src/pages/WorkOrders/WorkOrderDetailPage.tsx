@@ -35,6 +35,7 @@ import { CotizadorModal } from './cotizador/CotizadorModal'
 import { CancelarDialog } from './ficha/CancelarDialog'
 import { Cotizaciones } from './ficha/Cotizaciones'
 import { Dinero } from './ficha/dinero/Dinero'
+import { EnLaTerminal } from './ficha/dinero/Terminal'
 import { VentanasDeDinero, type DineroAbierto } from './ficha/dinero/VentanasDeDinero'
 import { FechaDialog } from './ficha/FechaDialog'
 import { Fotos } from './ficha/Fotos'
@@ -301,12 +302,11 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
   const espera = haciendo ? t(revisando ? 'detail.doing.checking' : `detail.doing.${haciendo}`) : ''
   const boton = (a: Accion, variant?: 'outline') => {
     const mandando = (a.tipo === 'send' || a.tipo === 'share') && haciendo === a.tipo
-    // Deshacer no es lo que sigue, aunque sea lo único que haya.
-    const deshace = a.texto === 'undoDelivery' || a.texto === 'terminalRemove'
     return (
       <Button
         key={a.texto}
-        variant={deshace ? 'outline' : variant}
+        // Deshacer no es lo que sigue, aunque sea lo único que haya.
+        variant={a.texto === 'undoDelivery' ? 'outline' : variant}
         disabled={apagado}
         onClick={() => tocar(a)}
         data-tour={`work-order-${a.tipo === 'money' ? a.texto : a.tipo}`}
@@ -408,6 +408,7 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
 
       {lectura}
       {!abierta && !conAviso && aviso}
+      <EnLaTerminal venueId={venueId} ficha={ficha} apagado={apagado} onQuitar={() => pedirDinero({ accion: 'TERMINAL_REMOVE' })} />
 
       {ficha.status === 'CANCELLED' && (
         <section className="rounded-2xl border border-input bg-card p-4 text-sm md:p-6">

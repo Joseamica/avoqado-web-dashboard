@@ -210,8 +210,36 @@ describe('accionesDe · con dinero', () => {
       }
   })
 
-  it('esperando en la terminal, de dinero sólo se puede quitar de ahí', () => {
-    expect(textos(enLaTerminal)).toEqual(['Mandar liga', 'Cambiar fecha', 'Editar', 'Hacer otra liga', 'Quitar de la terminal'])
+  it('esperando en la terminal no hay ningún botón de dinero: «Quitar» va en su banda', () => {
+    expect(textos(enLaTerminal)).toEqual(['Mandar liga', 'Cambiar fecha', 'Editar', 'Hacer otra liga'])
+    expect(quien(enLaTerminal, 'read', 'collect')).toEqual([])
+  })
+
+  describe('ninguna terminal sirve', () => {
+    const ninguna = (ficha: FichaVista): FichaVista => ({
+      ...sin(ficha, 'TERMINAL'),
+      money: { ...ficha.money!, terminal: { any: false, needsUpdate: 1 } },
+    })
+    it('«Cobrar con la terminal» se queda para que su ventana lo explique, y nunca es el botón fuerte', () => {
+      for (const ficha of [listoYDebe, conDosAbonos, conCambio(conDosAbonos, { pending: CAMBIO })]) {
+        const salen = textos(ninguna(ficha))
+        expect(salen.filter(a => a === 'Cobrar con la terminal')).toHaveLength(1)
+        expect(salen[0]).toBe(textos(sin(ficha, 'TERMINAL'))[0])
+      }
+      expect(dicen(quien(ninguna({ ...conDosAbonos, actions: ['COLLECT'] }), 'read', 'collect'))).toEqual([
+        'Anotar abono',
+        'Cobrar con la terminal',
+      ])
+    })
+    it.each<[string, FichaVista]>([
+      ['no puede cobrar', sin(conDosAbonos, 'COLLECT')],
+      ['ya no debe', listoYPagado],
+      ['ya se entregó: sale en la terminal por ser fiado', entregadoQueDebe],
+      ['ya espera en la terminal', enLaTerminal],
+      ['se canceló', canceladoConAlgo],
+    ])('no sale si %s', (_, ficha) => {
+      expect(textos(ninguna(ficha))).not.toContain('Cobrar con la terminal')
+    })
   })
 
   it('con sólo `:collect` se cobra y nada de la cotización', () => {

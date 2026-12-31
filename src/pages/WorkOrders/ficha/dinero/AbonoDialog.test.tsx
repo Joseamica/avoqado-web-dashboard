@@ -1038,10 +1038,10 @@ describe('Recibido antes de usar Avoqado', () => {
 
   it('🔴 un «no» que no es del importe también se dice, arriba', async () => {
     await corregir()
-    guion = [{ status: 409, code: 'WORK_ORDER_AT_TERMINAL', message: 'Está esperando en la terminal.' }]
+    guion = [{ status: 403, code: 'FORBIDDEN', message: 'No tienes permiso para cambiarlo.' }]
     poner('300')
     await mandar('Guardar')
-    expect(arriba()).toEqual(['Está esperando en la terminal.'])
+    expect(arriba()).toEqual(['No tienes permiso para cambiarlo.'])
     expect(campo()).toHaveValue('300')
   })
 

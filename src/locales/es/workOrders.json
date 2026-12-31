@@ -348,7 +348,6 @@
       "cancel": "Cancelar encargo",
       "collect": "Anotar abono",
       "terminal": "Cobrar con la terminal",
-      "terminalRemove": "Quitar de la terminal",
       "deliver": "Entregar",
       "undoDelivery": "Deshacer entrega",
       "forgive": "Perdonar lo que falta",
@@ -425,7 +424,8 @@
         "deliver": "Faltan {{amount}}. Para entregarlo así hace falta el permiso de entregar debiendo. Pídeselo a tu gerente.",
         "cancel": "Ya tiene una cuenta de cobro. Para cancelarlo así hace falta el permiso de devolver. Pídeselo a tu gerente.",
         "refund": "Para corregir o regresar un abono hace falta el permiso de devolver. Pídeselo a tu gerente.",
-        "forgive": "Para perdonar lo que falta hace falta el permiso de entregar debiendo. Pídeselo a tu gerente."
+        "forgive": "Para perdonar lo que falta hace falta el permiso de entregar debiendo. Pídeselo a tu gerente.",
+        "terminal": "Para quitarlo hace falta el permiso de cobrar. Pídeselo a tu gerente."
       },
       "failed": "No se guardó lo último que hiciste en {{folio}}",
       "unsure": "No sabemos si quedó lo último que hiciste en {{folio}}",
@@ -493,6 +493,30 @@
         "done": "Se cambió lo recibido antes de usar Avoqado en {{folio}}"
       },
       "atTerminal": "Está esperando en la terminal. Toca «Quitar» para hacer este cambio.",
+      "terminal": {
+        "title": "¿Cobrar {{folio}} con la terminal?",
+        "description": "Sale en la terminal por {{amount}}. Se cobra completo.",
+        "send": "Mandar a la terminal",
+        "sending": "Mandando…",
+        "done": "Se mandó {{folio}} a la terminal",
+        "none": "Actualiza la app de tu terminal para cobrar encargos.",
+        "needsUpdate_one": "{{count}} terminal necesita actualizarse.",
+        "needsUpdate_other": "{{count}} terminales necesitan actualizarse.",
+        "already": "Ya está esperando en la terminal.",
+        "since": "Esperando en la terminal desde las {{time}}",
+        "sinceDay": "Esperando en la terminal desde el {{date}}",
+        "where": "En la terminal sale en «Cuentas por cobrar», como {{folio}} · {{name}}.",
+        "paid": "Quedó pagado: {{amount}}",
+        "alreadyPaid": "Ya se pagó en la terminal.",
+        "remove": {
+          "title": "¿Quitar {{folio}} de la terminal?",
+          "description": "Si ya están pasando la tarjeta, espera.",
+          "sending": "Quitando…",
+          "done": "Se quitó {{folio}} de la terminal",
+          "maybe": "Si la tarjeta alcanzó a pasar, el pago se anota solo aquí.",
+          "gone": "Ya no está en la terminal."
+        }
+      },
       "owedAgain": "Vuelven a deberse {{amount}}.",
       "dueOn": {
         "label": "¿Qué día te lo paga?",

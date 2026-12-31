@@ -22,6 +22,7 @@ import { DeshacerEntregaDialog, EntregarDialog } from './EntregarDialog'
 import { PerdonarDialog } from './PerdonarDialog'
 import { RecibidoAntesDialog } from './RecibidoAntesDialog'
 import { RegresarDialog } from './RegresarDialog'
+import { CobrarConTerminalDialog, QuitarDeLaTerminalDialog } from './Terminal'
 import { TodaviaLoDebeDialog } from './TodaviaLoDebeDialog'
 
 export type DineroAbierto =
@@ -54,7 +55,8 @@ export interface PropsDelEncargo {
   vieja: boolean
   lectura: ReactNode
   onCerrar: () => void
-  onQuitarDeLaTerminal: () => void
+  /** Sin ella, le falta el permiso. */
+  onQuitarDeLaTerminal?: () => void
 }
 /** Y una que se abre desde el «⋯» de un movimiento. */
 export interface PropsDeMovimiento extends PropsDelEncargo {
@@ -79,7 +81,9 @@ export function VentanasDeDinero({ venueId, abierta, ficha, vieja, lectura, moti
     enDuda: (cual && enDuda[cual]) || null,
     onEnDuda: (duda: EnDuda | null) => setEnDuda(antes => ({ ...antes, [cual!]: duda })),
   }
-  const onQuitarDeLaTerminal = () => alPedir({ accion: 'TERMINAL_REMOVE' })
+  // Con la ficha de antes todavía no se sabe si el SERVIDOR lo deja: cuenta el permiso que recuerda el panel.
+  const puedeQuitar = ficha.actions?.includes('TERMINAL_REMOVE') || (vieja && can('work-orders:collect'))
+  const onQuitarDeLaTerminal = puedeQuitar ? () => alPedir({ accion: 'TERMINAL_REMOVE' }) : undefined
   if (abierta?.movimiento && money) {
     const { id } = abierta.movimiento
     const deMovimiento = {
@@ -103,7 +107,10 @@ export function VentanasDeDinero({ venueId, abierta, ficha, vieja, lectura, moti
         onQuitarDeLaTerminal={onQuitarDeLaTerminal}
       />
     )
-  if (abierta?.accion === 'RECEIVED_BEFORE') return <RecibidoAntesDialog {...deVentana} />
+  if (abierta?.accion === 'RECEIVED_BEFORE') return <RecibidoAntesDialog {...deVentana} onQuitarDeLaTerminal={onQuitarDeLaTerminal} />
+  if (abierta?.accion === 'TERMINAL' && money)
+    return <CobrarConTerminalDialog {...deVentana} money={money} onQuitarDeLaTerminal={onQuitarDeLaTerminal} />
+  if (abierta?.accion === 'TERMINAL_REMOVE' && money) return <QuitarDeLaTerminalDialog {...deVentana} money={money} />
 
   // Se quedó a la vista sólo por el permiso. Si el SERVIDOR ya la deja no hay nada que explicar: los que recuerda el panel pueden tener unos minutos.
   const falta =

@@ -25,11 +25,10 @@ export type Accion =
   | { tipo: 'money'; accion: keyof typeof DE_DINERO; texto: (typeof DE_DINERO)[keyof typeof DE_DINERO] }
 type SinVersion<T extends string> = T extends string ? { tipo: T; texto: T } : never
 
-/** `CANCEL` abre la ventana de siempre. */
+/** `CANCEL` abre la ventana de siempre, y `TERMINAL_REMOVE` va en su banda. */
 const DE_DINERO = {
   COLLECT: 'collect',
   TERMINAL: 'terminal',
-  TERMINAL_REMOVE: 'terminalRemove',
   DELIVER: 'deliver',
   DELIVER_OWING: 'deliver',
   UNDO_DELIVERY: 'undoDelivery',
@@ -52,6 +51,8 @@ export function accionesDe(ficha: FichaVista, puede: (permiso: string) => boolea
   const enMarcha = cotiza && status === 'ACCEPTED' && !!money && !money.atTerminal
   const entregar = deDinero('DELIVER', 'DELIVER_OWING')
   const explica = !entregar.length && enMarcha && faltaPermisoDeFiar(ficha, puede) ? [boton('DELIVER_OWING')] : []
+  // Lo mismo si lo que falta es una terminal que sirva: su ventana dice que la actualicen.
+  if (status === 'ACCEPTED' && actions.includes('COLLECT') && money && !money.terminal.any) explica.push(boton('TERMINAL'))
   const alFinal = actions.includes('CANCEL') ? [cancelar] : deDinero('CANCEL_WITH_MONEY')
   if (!alFinal.length && enMarcha && money.accounts.length > 0 && !puede('work-orders:refund')) alFinal.push(boton('CANCEL_WITH_MONEY'))
 
@@ -64,7 +65,7 @@ export function accionesDe(ficha: FichaVista, puede: (permiso: string) => boolea
     ...cotizacion.slice(0, 2),
     ...despues,
     ...cotizacion.slice(2),
-    ...deDinero('TERMINAL_REMOVE', 'UNDO_DELIVERY', 'FORGIVE'),
+    ...deDinero('UNDO_DELIVERY', 'FORGIVE'),
     ...explica,
     // Con algo recibido, se corrige en su renglón de «Dinero».
     ...(ficha.receivedBefore ? [] : deDinero('RECEIVED_BEFORE')),

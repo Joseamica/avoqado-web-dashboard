@@ -1432,7 +1432,7 @@ describe.each<[Que, FichaVista, RegExp, () => void]>([
     expect(confirmar()).toBeDisabled()
     fireEvent.click(boton('Quitar'))
     await pasan(50)
-    cerrada()
+    expect(screen.getByRole('alertdialog', { name: '¿Quitar E-0142 de la terminal?' })).toBeInTheDocument()
   })
 
   it('al abrir, si ya estaba ahí: lo dice sin tener que mandar', async () => {
@@ -1465,12 +1465,12 @@ describe.each<[Que, FichaVista, RegExp, () => void]>([
     expect(boton('Intentar otra vez')).toBeEnabled()
   })
 
-  it('ya lo habían quitado: no estorba y se puede seguir', async () => {
+  it('ya lo habían quitado: no estorba y se puede seguir; dice que cambió, para que no parezca que se guardó', async () => {
     await abrir(que, de, cual)
     llenar()
     guion = [NO]
     await mandar()
-    expect(arriba()).toEqual([])
+    expect(arriba()).toEqual([expect.stringMatching(/^Este encargo cambió mientras lo tenías abierto\./)])
     expect(confirmar()).toBeEnabled()
   })
 })

@@ -64,7 +64,7 @@ export async function createWorkOrder(venueId: string, input: CrearInput): Promi
   return (await api.post(`/api/v1/dashboard/venues/${venueId}/work-orders`, input)).data
 }
 
-export async function getWorkOrder(venueId: string, id: string, config?: ConfigDeLectura): Promise<FichaVista> {
+export async function getWorkOrder(venueId: string, id: string, config?: ConfigDeLectura & { deFondo?: true }): Promise<FichaVista> {
   return (await api.get(`/api/v1/dashboard/venues/${venueId}/work-orders/${id}`, config)).data
 }
 

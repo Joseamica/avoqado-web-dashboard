@@ -1,27 +1,19 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from '@/hooks/use-toast'
 import { Ventana } from '@/pages/Reservations/components/Ventana'
 import { setReceivedBefore } from '@/services/workOrder.service'
-import type { FichaVista } from '@/types/workOrder'
 import { Currency } from '@/utils/currency'
 import { importeIlegible, leerImporte } from '@/utils/leerNumero'
 import { AvisosDeDinero } from './AvisosDeDinero'
 import { CampoDeImporte } from './CampoDeImporte'
 import { useEnvioDeDinero } from './useEnvioDeDinero'
+import type { PropsDelEncargo } from './VentanasDeDinero'
 
 const IMPORTE = 'work-order-before-amount'
 
-interface Props {
-  venueId: string
-  ficha: FichaVista
-  vieja: boolean
-  lectura: ReactNode
-  onCerrar: () => void
-}
-
 /** Corregir lo que el negocio ya había recibido antes de usar Avoqado. Se monta al abrirla. */
-export function RecibidoAntesDialog({ venueId, ficha, vieja, lectura, onCerrar }: Props) {
+export function RecibidoAntesDialog({ venueId, ficha, vieja, lectura, onCerrar, onQuitarDeLaTerminal }: Omit<PropsDelEncargo, 'money'>) {
   const { t } = useTranslation('workOrders')
   const { t: tComun } = useTranslation()
   const { folio } = ficha
@@ -86,7 +78,16 @@ export function RecibidoAntesDialog({ venueId, ficha, vieja, lectura, onCerrar }
       onAceptar={guardar}
       salir={congelado ? tComun('close') : undefined}
       conCampos
-      aviso={<AvisosDeDinero envio={envio} vieja={vieja} lectura={lectura} enSuCampo={tipo === 'importe'} yaNo={yaNo} />}
+      aviso={
+        <AvisosDeDinero
+          envio={envio}
+          vieja={vieja}
+          lectura={lectura}
+          enSuCampo={tipo === 'importe'}
+          yaNo={yaNo}
+          terminal={{ espera: !!ficha.money?.atTerminal, onQuitar: onQuitarDeLaTerminal }}
+        />
+      }
     >
       <fieldset disabled={congelado} className="contents">
         <CampoDeImporte

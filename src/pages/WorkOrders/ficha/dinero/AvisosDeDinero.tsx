@@ -18,8 +18,8 @@ interface Props {
   ahora?: string
   /** De la que habla la ventana. Si al releer ya no es la que la persona vio al tocar, `ahora` sale sin que tenga que mandar nada. */
   cifra?: number
-  /** Mientras espera en la terminal, el dinero no se mueve desde el panel: se ofrece quitarlo de ahí. */
-  terminal?: { espera: boolean; texto?: string; onQuitar: () => void }
+  /** Mientras espera en la terminal, el dinero no se mueve desde el panel: se ofrece quitarlo de ahí. Sin `onQuitar`, le falta el permiso. */
+  terminal?: { espera: boolean; texto?: string; onQuitar?: () => void }
   /** En qué quedó lo que se cerró en duda. */
   recuerdo?: ReactNode
   /** Lo que se mandó y no se sabe si quedó: ya no se puede cambiar. */
@@ -34,23 +34,27 @@ export function AvisosDeDinero({ envio, vieja, lectura, enSuCampo, yaNo, ahora, 
   const [vista] = useState(cifra)
   const deLaTerminal = !!terminal && tipo === 'terminal'
   const enTerminal = !congelado && !!terminal && (vieja ? deLaTerminal : terminal.espera)
+  // El SERVIDOR lo negó por esperar ahí, y al releer ya no espera: también es que cambió.
+  const cambio = tipo === 'cambio' || (deLaTerminal && !enTerminal)
   const dice = enTerminal
-    ? deLaTerminal
-      ? error!.texto
-      : (terminal.texto ?? t('detail.money.atTerminal'))
-    : tipo && tipo !== 'cambio' && !deLaTerminal && !enSuCampo
+    ? !terminal.onQuitar
+      ? `${t('detail.money.terminal.already')} ${t('detail.money.needsPermission.terminal')}`
+      : deLaTerminal
+        ? error!.texto
+        : (terminal.texto ?? t('detail.money.atTerminal'))
+    : tipo && !cambio && !enSuCampo
       ? error!.texto
       : yaNo
         ? yaNo === true
           ? t('detail.money.notNow')
           : yaNo
-        : tipo === 'cambio' && [t('detail.changed'), !vieja && ahora].filter(Boolean).join(' ')
+        : cambio && [t('detail.changed'), !vieja && ahora].filter(Boolean).join(' ')
   return (
     <>
       <NoCerrarMientras guarda={enviando} />
       {!congelado && lectura}
       {!congelado && !vieja && recuerdo}
-      {!congelado && !yaNo && tipo !== 'cambio' && cifra !== vista && (
+      {!congelado && !yaNo && !cambio && cifra !== vista && (
         <p role="status" className="text-sm font-medium">
           {ahora}
         </p>
@@ -59,7 +63,7 @@ export function AvisosDeDinero({ envio, vieja, lectura, enSuCampo, yaNo, ahora, 
         <Alert variant="destructive">
           <AlertDescription>
             {dice}
-            {enTerminal && (
+            {enTerminal && terminal.onQuitar && (
               // Con la ficha de antes no se toca: quizá ya lo cobraron.
               <Button
                 type="button"
