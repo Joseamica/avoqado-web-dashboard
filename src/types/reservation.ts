@@ -103,7 +103,9 @@ export interface Reservation {
     lastName: string
   } | null
   /** hz:97e5caff:D1: su cuenta, si sigue sin cobrar. null = no debe nada; ausente = no se sabe (server anterior). */
-  unpaidOrder?: { id: string; orderNumber: string; amountDueCents: number; isTableOrder: boolean } | null
+  unpaidOrder?: { id: string; orderNumber: string; amountDueCents: number; paidCents?: number; isTableOrder: boolean } | null
+  /** hz:db4e970e:D1: ya llegó y por qué no se cambia quién la atendió. null = sí se puede; ausente = no se puede (server anterior). */
+  staffLocked?: { code: 'ORDER_CLOSED' | 'ORDER_SHARED'; orderNumber: string } | null
   depositAmount: number | null
   depositStatus: DepositStatus | null
   /** hz:ea4f509b:D2: la devolución del depósito al cancelar. Opcionales: un server previo no los manda. */
