@@ -468,8 +468,9 @@ export default function CfdiConfiguracion() {
   // When locked, feed sample cards so the teaser looks real behind the blur.
   const emisores = useMemo(() => (hasCfdi ? (data?.emisores ?? []) : SAMPLE_EMISORES), [data, hasCfdi])
   const merchantConfigs = useMemo(() => (hasCfdi ? (data?.merchantConfigs ?? []) : []), [data, hasCfdi])
-  // hz:0e700fcf:D1: los que nadie ha agregado. Sin RFC todavía no hay nada que decir de ellos (lo dice «Emisores»).
-  const sinLigar = (hasCfdi && emisores.length > 0 && data?.comerciosSinLigar) || []
+  // hz:0e700fcf:D1: los que nadie ha agregado. Sin RFC todavía no hay tarjeta (lo dice «Emisores»), pero el alta del primer RFC sí los nombra.
+  const porAgregar = (hasCfdi && data?.comerciosSinLigar) || []
+  const sinLigar = emisores.length > 0 ? porAgregar : []
 
   const saveMerchant = (config: MerchantConfig, patch: Partial<MerchantConfig>) => {
     const next = { ...config, ...patch }
@@ -737,7 +738,7 @@ export default function CfdiConfiguracion() {
               open={emisorModal.open}
               emisor={emisorModal.emisor}
               {...contextoAutofacturaDelRfc(emisorModal.emisor, emisores, merchantConfigs)}
-              sinLigar={sinLigar.map(c => c.nombre)}
+              sinLigar={porAgregar.map(c => c.nombre)}
               onClose={() => setEmisorModal({ open: false, emisor: null })}
             />
             <UploadCsdModal open={csdModal.open} emisor={csdModal.emisor} onClose={() => setCsdModal({ open: false, emisor: null })} />

@@ -43,6 +43,7 @@ Element.prototype.hasPointerCapture ??= () => false
 Element.prototype.scrollIntoView ??= () => {}
 
 const u = es.merchants.unlinked
+const f = es.emisorForm
 const rfc = { id: 'e1', legalName: 'Estética Luna', rfc: 'ABC123456T1A', csdStatus: 'ACTIVE', globalPeriodicity: 'MENSUAL' }
 const nueva = { kind: 'merchantAccount', id: 'ma-nueva', nombre: 'PAX barra', seAgrega: true }
 const ligado = (o = {}) => ({
@@ -141,13 +142,40 @@ it('con uno que sí y otro que no: ofrece sólo el que sí', async () => {
   expect((await screen.findAllByRole('option')).map(o => o.textContent)).toEqual([`PAX barra${es.merchants.add.tagInPerson}`])
 })
 
-it('🔴 el interruptor del RFC dice que también vale para los que no se han agregado', async () => {
-  m.config.mockResolvedValue(conf())
-  const user = userEvent.setup()
-  pintar()
-  await tarjeta()
-  await user.click(screen.getByRole('button', { name: es.emisores.edit }))
-  expect(await screen.findByText(new RegExp('También vale para las ventas de PAX barra, Tienda Web'))).toBeInTheDocument()
+describe('El interruptor «Que el cliente se facture solo con el QR del ticket» dice a qué ventas aplica', () => {
+  const conNuevos = f.autofacturaConNuevosHint.replace('{{nombres}}', 'PAX barra, Tienda Web')
+  async function abrir(respuesta: unknown, boton: string) {
+    m.config.mockResolvedValue(respuesta)
+    const user = userEvent.setup()
+    pintar()
+    await user.click(await screen.findByRole('button', { name: boton }))
+    await screen.findByRole('dialog')
+  }
+
+  it('🔴 el PRIMER RFC de un negocio que ya cobra con terminal: nombra sus terminales y no dice «sin terminal»', async () => {
+    await abrir(conf({ emisores: [] }), es.emisores.new)
+    expect(screen.getByRole('switch', { name: f.autofacturaConNuevos })).toBeInTheDocument()
+    expect(screen.getByText(conNuevos)).toBeInTheDocument()
+    expect(screen.queryByText(f.autofacturaSinComercio)).not.toBeInTheDocument()
+  })
+
+  it('🔴 un RFC sin comercios agregados: lo mismo al editarlo', async () => {
+    await abrir(conf(), es.emisores.edit)
+    expect(screen.getByRole('switch', { name: f.autofacturaConNuevos })).toBeInTheDocument()
+    expect(screen.getByText(conNuevos)).toBeInTheDocument()
+  })
+
+  it('🔴 al registrar un SEGUNDO RFC: avisa que lo cobrado con ellos deja de facturarse hasta elegir el suyo', async () => {
+    await abrir(conf(), es.emisores.new)
+    expect(screen.getByText(new RegExp(f.autofacturaVariosRfcNuevos.replace('{{nombres}}', 'PAX barra, Tienda Web')))).toBeInTheDocument()
+    expect(screen.queryByText(conNuevos)).not.toBeInTheDocument()
+  })
+
+  it('control — sin comercios por agregar, o con el RFC ya ligado a uno: los textos de siempre', async () => {
+    await abrir(conf({ comerciosSinLigar: [] }), es.emisores.edit)
+    expect(screen.getByRole('switch', { name: f.autofacturaSinComercio })).toBeInTheDocument()
+    expect(screen.getByText(f.autofacturaSinComercioHint)).toBeInTheDocument()
+  })
 })
 
 describe('«Agregar comercio» no cambia lo que sus ventas ya hacían', () => {
