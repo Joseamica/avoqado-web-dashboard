@@ -460,7 +460,17 @@
     "notEligible": "does not perform this service",
     "nobodyDoesAll": "Nobody performs every service in this appointment. Pick the same person for each one in “Professionals by service” (Reservations › Settings › General, “Appointments” tab).",
     "success": "Done: {{staff}} serves {{name}}",
-    "unknownOutcome": "We couldn’t tell whether the change was saved; it may take a few seconds to show. Check the appointment before trying again."
+    "unknownOutcome": "We couldn’t tell whether the change was saved; it may take a few seconds to show. Check the appointment before trying again.",
+    "changeAttendedFor": "Change who served {{name}}",
+    "titleAttended": "Who served {{name}}?",
+    "descriptionAttended": "Pick who actually took the appointment. The time and price don’t change.",
+    "orderMoves": "Their order {{folio}} moves to this person too: once charged, the sale and its commission are theirs.",
+    "paidStays": "The commission on the {{amount}} already paid stays with {{staff}}.",
+    "locked": {
+      "ORDER_CLOSED": "Their order {{folio}} is already closed: this can’t be changed anymore.",
+      "ORDER_SHARED": "Their order was split or merged with {{folio}}: this can’t be changed anymore."
+    },
+    "successAttended": "Done: {{staff}} served {{name}}"
   },
   "spot": {
     "section": "Spot on the map",

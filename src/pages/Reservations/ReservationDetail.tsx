@@ -69,7 +69,7 @@ import {
 import { AnticipoCard } from './components/AnticipoCard'
 import { CambiarDeClase } from './components/CambiarDeClase'
 import { LugarEnElMapa } from './components/LugarEnElMapa'
-import { PersonaDeLaCita, usePuedeAsignarPersona } from './components/PersonaDeLaCita'
+import { citaYaAtendida, PersonaDeLaCita, usePuedeAsignarPersona } from './components/PersonaDeLaCita'
 import { DepositoAlCancelar, DepositoAlNoVenir } from './components/DestinoDelDeposito'
 import { DevolverDeposito } from './components/DevolverDeposito'
 import { PreguntaDelAnticipo } from './components/PreguntaDelAnticipo'
@@ -825,10 +825,19 @@ function FichaDeReserva() {
                             nombre: nombreCompleto(reservation.assignedStaff),
                           }
                         }
+                        yaLlego={citaYaAtendida(reservation)}
                         puedeCambiar={
-                          puedeAsignar && !reservation.classSessionId && ['PENDING', 'CONFIRMED'].includes(reservation.status)
+                          puedeAsignar &&
+                          !reservation.classSessionId &&
+                          (['PENDING', 'CONFIRMED'].includes(reservation.status) ||
+                            (citaYaAtendida(reservation) && reservation.staffLocked === null))
                         }
                       />
+                      {puedeAsignar && !reservation.classSessionId && citaYaAtendida(reservation) && reservation.staffLocked && (
+                        <p className="text-xs font-normal text-muted-foreground">
+                          {t(`person.locked.${reservation.staffLocked.code}`, { folio: reservation.staffLocked.orderNumber })}
+                        </p>
+                      )}
                     </div>
                   </div>
                 </div>
