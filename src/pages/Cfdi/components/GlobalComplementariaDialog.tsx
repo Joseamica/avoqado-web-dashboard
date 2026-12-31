@@ -131,8 +131,11 @@ export function GlobalComplementariaDialog({ emisorId, principalId, onOpenChange
                   <dd className="space-y-1" data-testid="otras-formas">
                     {otras.map(f => (
                       <p key={f.forma}>
-                        {f.motivo
-                          ? t('globalInvoice.complementaryDialog.otraFormaNo', { forma: nombreDeLaForma(t, f.forma), motivo: f.motivo })
+                        {f.motivo || f.intento === 'ENVIADA'
+                          ? t(`globalInvoice.complementaryDialog.${f.motivo ? 'otraFormaNo' : 'otraFormaEnDuda'}`, {
+                              forma: nombreDeLaForma(t, f.forma),
+                              motivo: f.motivo,
+                            })
                           : t('globalInvoice.complementaryDialog.otraForma', {
                               forma: nombreDeLaForma(t, f.forma),
                               count: f.ventas,

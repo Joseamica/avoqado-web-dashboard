@@ -317,8 +317,8 @@
     "globalPorFormaDePago": "¿Cómo sale tu factura global?",
     "globalUna": "Una sola factura",
     "globalPorForma": "Una por forma de pago",
-    "globalUnaHint": "Todas las ventas del periodo van en una factura, con la forma de pago con la que más cobraste.",
-    "globalPorFormaHint": "Sale una factura de crédito, una de débito, una de efectivo… sólo de las que tuvieron ventas. Una venta pagada con dos formas va en la que cubrió más.",
+    "globalUnaHint": "Las ventas del periodo van juntas en una factura, con la forma de pago con la que más cobraste.",
+    "globalPorFormaHint": "Sale una factura de crédito, una de débito, una de transferencia… sólo de las que tuvieron ventas. Una venta pagada con dos formas va en la que cubrió más. El efectivo sólo entra si prendes «Facturar ventas en efectivo».",
     "globalPorFormaCambio": "Vale desde la próxima factura global, también la del periodo en curso; las que ya empezaron a salir no cambian. Confírmalo antes con tu contador.",
     "save": "Guardar emisor",
     "cancel": "Cancelar",
@@ -590,6 +590,7 @@
       "otraForma": "{{forma}}: {{count}} ventas por {{total}}",
       "otraForma_one": "{{forma}}: 1 venta por {{total}}",
       "otraFormaNo": "{{forma}}: {{motivo}}",
+      "otraFormaEnDuda": "{{forma}}: ya se mandó y falta la respuesta del PAC. Sólo se pregunta por ella; no se manda otra.",
       "otrasFormasHint": "Son ventas de una forma de pago que no tenía factura en este periodo: cada una sale en la suya."
     },
     "porForma": "Una por forma de pago",

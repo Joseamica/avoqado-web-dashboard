@@ -317,8 +317,8 @@
     "globalPorFormaDePago": "How is your global invoice issued?",
     "globalUna": "A single invoice",
     "globalPorForma": "One per payment method",
-    "globalUnaHint": "All of the period's sales go into one invoice, with the payment method you charged the most with.",
-    "globalPorFormaHint": "You get one invoice for credit, one for debit, one for cash… only for those that had sales. A sale paid with two methods goes into the one that covered more.",
+    "globalUnaHint": "The period's sales go together into one invoice, with the payment method you charged the most with.",
+    "globalPorFormaHint": "You get one invoice for credit, one for debit, one for bank transfer… only for those that had sales. A sale paid with two methods goes into the one that covered more. Cash is only included if you turn on “Invoice cash sales”.",
     "globalPorFormaCambio": "It applies from the next global invoice, including the current period's; the ones already being issued do not change. Check with your accountant first.",
     "save": "Save issuer",
     "cancel": "Cancel",
@@ -590,6 +590,7 @@
       "otraForma": "{{forma}}: {{count}} sales for {{total}}",
       "otraForma_one": "{{forma}}: 1 sale for {{total}}",
       "otraFormaNo": "{{forma}}: {{motivo}}",
+      "otraFormaEnDuda": "{{forma}}: already sent, waiting for the PAC's answer. We only ask about it; no other one is sent.",
       "otrasFormasHint": "These are sales with a payment method that had no invoice in this period: each one goes into its own."
     },
     "porForma": "One per payment method",

@@ -269,6 +269,14 @@ describe('una factura por forma de pago (hz:eebc2dd4:D2)', () => {
     expect(otras).toHaveTextContent(g.complementaryDialog.otrasFormasHint)
   })
 
+  it('🔴 r1 del código: una que ya se mandó y espera al PAC no dice que saldrá con sus ventas: sólo se pregunta por ella', async () => {
+    m.getGlobalComplementariaPreview.mockResolvedValue(vista({ forma: '04', formasSinFactura: [{ ...vales, intento: 'ENVIADA' }] }))
+    pintar()
+    const otras = await screen.findByTestId('otras-formas')
+    expect(otras).toHaveTextContent('Vales de despensa (papel): ya se mandó y falta la respuesta del PAC')
+    expect(otras).not.toHaveTextContent('3 ventas')
+  })
+
   it.each([
     ['🔴 la suya no tiene nada, pero otra forma sí', { corregidasPendientes: { n: 0, completo: true } }, vales, true],
     ['🔴 a la suya ya no le caben más, pero otra forma sí sale', { siguienteLlave: null }, vales, true],

@@ -765,7 +765,14 @@ export interface GlobalComplementariaPreview {
   cerroAntesDePrenderla?: true
   /** hz:eebc2dd4:D2 (opcionales): la forma de pago de la principal, y las del periodo que no tienen factura: salen con el mismo «Emitir». */
   forma?: string
-  formasSinFactura?: Array<{ forma: string; ventas: number; totalCents: number; motivo: string | null }>
+  formasSinFactura?: Array<{
+    forma: string
+    ventas: number
+    totalCents: number
+    motivo: string | null
+    /** `ENVIADA`: ya se mandó y el PAC no ha contestado: «Emitir» sólo pregunta por ella. */
+    intento?: 'ENVIADA' | 'POR_PREGUNTAR' | null
+  }>
 }
 
 export type CancelMotivo = '01' | '02' | '03' | '04'
