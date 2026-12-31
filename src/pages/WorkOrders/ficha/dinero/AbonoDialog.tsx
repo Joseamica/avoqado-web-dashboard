@@ -22,6 +22,8 @@ import { useEnvioDeDinero } from './useEnvioDeDinero'
 const FORMAS = ['CASH', 'BANK_TRANSFER', 'CREDIT_CARD', 'DEBIT_CARD'] as const satisfies readonly AbonoInput['method'][]
 const IMPORTE = 'work-order-payment-amount'
 const FORMA = 'work-order-payment-method'
+/** El del SERVIDOR. */
+const TOPE_DE_LA_NOTA = 200
 
 /** Un abono del que no se supo si quedó: cuándo se intentó y qué movimientos había entonces. Lo que haya de más es de después. */
 export interface AbonoEnDuda {
@@ -128,6 +130,7 @@ export function AbonoDialog(props: Props) {
     onCerrar()
   }
 
+  const quedanEnLaNota = TOPE_DE_LA_NOTA - (nota?.length ?? 0)
   const nuevos = enDuda ? money.movements.filter(m => m.kind === 'PAYMENT' && !m.correction && !enDuda.vistos.includes(m.id)) : []
   // «5:12 p.m.» ya trae su punto.
   const sinDosPuntos = (texto: string) => texto.replace(/\.\.$/, '.')
@@ -309,11 +312,18 @@ export function AbonoDialog(props: Props) {
                 id="work-order-payment-note"
                 rows={2}
                 className="md:text-base"
+                maxLength={TOPE_DE_LA_NOTA}
+                aria-describedby={quedanEnLaNota <= 20 ? 'work-order-payment-note-left' : undefined}
                 autoFocus
                 value={nota}
                 onChange={e => setNota(e.target.value)}
                 data-tour="work-order-payment-note"
               />
+              {quedanEnLaNota <= 20 && (
+                <p id="work-order-payment-note-left" className="text-xs text-muted-foreground">
+                  {t('detail.money.payment.noteLeft', { count: quedanEnLaNota })}
+                </p>
+              )}
             </div>
           )}
         </>

@@ -189,6 +189,19 @@ describe('accionesDe · con dinero', () => {
     expect(textos(canceladoConAlgo)).toEqual([])
   })
 
+  it('lo recibido antes, si todavía no hay nada: después de lo de dinero y antes de «Cancelar»; con algo, se corrige en su renglón', () => {
+    const antes = { tipo: 'money', accion: 'RECEIVED_BEFORE', texto: 'receivedBefore' }
+    expect(accionesDe(sinCuenta, puede).slice(-3)).toEqual([
+      { tipo: 'money', accion: 'FORGIVE', texto: 'forgive' },
+      antes,
+      { tipo: 'cancel', texto: 'cancel' },
+    ])
+    expect(accionesDe({ ...porAprobar, receivedBefore: undefined }, puede).slice(-2)).toEqual([antes, { tipo: 'cancel', texto: 'cancel' }])
+    expect(dicen(quien(sinCuenta, 'read', 'manage', 'collect')).slice(-2)).toEqual(['Recibido antes de usar Avoqado', 'Cancelar encargo'])
+    expect(textos(porAprobar)).not.toContain('Recibido antes de usar Avoqado')
+    expect(textos(sin(sinCuenta, 'RECEIVED_BEFORE'))).not.toContain('Recibido antes de usar Avoqado')
+  })
+
   it('todo lo que ofrece el SERVIDOR sale, también con un cambio pendiente', () => {
     for (const ficha of [conDosAbonos, listoYPagado, listoYDebe])
       for (const cambio of [{}, { pending: CAMBIO }, { draft: CAMBIO }]) {

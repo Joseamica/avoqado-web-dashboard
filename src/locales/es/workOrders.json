@@ -351,7 +351,8 @@
       "terminalRemove": "Quitar de la terminal",
       "deliver": "Entregar",
       "undoDelivery": "Deshacer entrega",
-      "forgive": "Perdonar lo que falta"
+      "forgive": "Perdonar lo que falta",
+      "receivedBefore": "Recibido antes de usar Avoqado"
     },
     "doing": {
       "send": "Preparando la liga…",
@@ -457,7 +458,9 @@
         "found": "Se anotó un abono de {{amount}} a las {{time}} · {{by}}.",
         "foundNobody": "Se anotó un abono de {{amount}} a las {{time}}.",
         "notFound": "El abono que intentaste a las {{time}} no aparece.",
-        "atTerminal": "Está esperando en la terminal. Toca «Quitar» para anotar un abono."
+        "atTerminal": "Está esperando en la terminal. Toca «Quitar» para anotar un abono.",
+        "noteLeft_one": "Te queda {{count}} carácter",
+        "noteLeft_other": "Te quedan {{count}} caracteres"
       },
       "register": {
         "question": "¿A qué caja entra el efectivo?",

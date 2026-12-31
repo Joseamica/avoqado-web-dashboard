@@ -25,7 +25,7 @@ export type Accion =
   | { tipo: 'money'; accion: keyof typeof DE_DINERO; texto: (typeof DE_DINERO)[keyof typeof DE_DINERO] }
 type SinVersion<T extends string> = T extends string ? { tipo: T; texto: T } : never
 
-/** `CANCEL` abre la ventana de siempre, y `RECEIVED_BEFORE` va en su renglón. */
+/** `CANCEL` abre la ventana de siempre. */
 const DE_DINERO = {
   COLLECT: 'collect',
   TERMINAL: 'terminal',
@@ -35,6 +35,7 @@ const DE_DINERO = {
   UNDO_DELIVERY: 'undoDelivery',
   FORGIVE: 'forgive',
   CANCEL_WITH_MONEY: 'cancel',
+  RECEIVED_BEFORE: 'receivedBefore',
 } as const satisfies Partial<Record<AccionDeDinero, string>>
 
 /** En orden: la primera es el botón fuerte, lo que sigue. Las de dinero las dice el SERVIDOR en `actions`; sin `actions` (uno de antes) no hay ninguna. */
@@ -65,6 +66,8 @@ export function accionesDe(ficha: FichaVista, puede: (permiso: string) => boolea
     ...cotizacion.slice(2),
     ...deDinero('TERMINAL_REMOVE', 'UNDO_DELIVERY', 'FORGIVE'),
     ...explica,
+    // Con algo recibido, se corrige en su renglón de «Dinero».
+    ...(ficha.receivedBefore ? [] : deDinero('RECEIVED_BEFORE')),
     ...alFinal,
   ]
 }

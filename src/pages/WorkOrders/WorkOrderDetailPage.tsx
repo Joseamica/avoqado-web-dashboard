@@ -316,7 +316,9 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
       </Button>
     )
   }
-  const [fuerte, segunda, ...demas] = acciones
+  // Lo recibido antes casi nunca hace falta: siempre va en «⋯», aunque sea lo único.
+  const [fuerte, segunda] = acciones.filter(a => a.texto !== 'receivedBefore')
+  const demas = acciones.filter(a => a !== fuerte && a !== segunda)
   const aviso: ReactNode = fallo && (
     <Alert variant="destructive">
       <AlertTitle className="line-clamp-none">{fallo.titulo}</AlertTitle>
@@ -369,9 +371,9 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
                 .join(' · ')}
             </div>
           </div>
-          {fuerte && (
+          {acciones.length > 0 && (
             <div className="flex flex-wrap gap-2 md:shrink-0 md:justify-end">
-              {boton(fuerte)}
+              {fuerte && boton(fuerte)}
               {segunda && boton(segunda, 'outline')}
               {demas.length > 0 && (
                 <DropdownMenu>

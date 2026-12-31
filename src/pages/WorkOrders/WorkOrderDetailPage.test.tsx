@@ -1,6 +1,6 @@
 // La ficha completa: lo que la persona ve y lo que se manda. Se fingen la sesión, los permisos, el Cotizador (tiene sus pruebas) y las funciones del
 // servicio, con un SERVIDOR chico que guarda y contesta como el de verdad. Textos reales de es/.
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import i18next from 'i18next'
 import { I18nextProvider, initReactI18next } from 'react-i18next'
@@ -1616,6 +1616,17 @@ describe('Ficha · con dinero', () => {
   it('entregado que debe tiene con qué cobrarlo', async () => {
     await abrir(entregadoQueDebe)
     expect(botones()[0]).toBe('Anotar abono')
+  })
+  it('🔴 lo recibido antes nunca es un botón a la vista, aunque sea lo primero o lo único que haya', async () => {
+    h.sin = ['work-orders:manage']
+    const nada = { ...porAprobar, receivedBefore: undefined }
+    await abrir({ ...nada, actions: ['RECEIVED_BEFORE', 'CANCEL'] })
+    expect(botones()).toEqual(['Cancelar encargo', 'Más acciones'])
+    cleanup()
+    await abrir({ ...nada, actions: ['RECEIVED_BEFORE'] })
+    expect(botones()).toEqual(['Más acciones'])
+    await deLasDemas('Recibido antes de usar Avoqado')
+    expect((await pregunta()).getByRole('textbox', { name: '¿Cuánto habías recibido?' })).toBeInTheDocument()
   })
   it('con una sola acción no sale un «⋯» vacío', async () => {
     h.sin = ['work-orders:manage']

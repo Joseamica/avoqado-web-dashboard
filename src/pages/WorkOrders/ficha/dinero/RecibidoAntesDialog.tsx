@@ -27,7 +27,7 @@ export function RecibidoAntesDialog({ venueId, ficha, vieja, lectura, onCerrar }
   const { t: tComun } = useTranslation()
   const { folio } = ficha
   const hoy = ficha.receivedBefore ?? 0
-  const [importe, setImporte] = useState(String(hoy))
+  const [importe, setImporte] = useState(hoy ? String(hoy) : '')
   const [revisado, setRevisado] = useState(false)
   const [mandado, setMandado] = useState<string>()
   const cuanto = leerImporte(importe)
@@ -115,7 +115,7 @@ export function RecibidoAntesDialog({ venueId, ficha, vieja, lectura, onCerrar }
               : undefined
           }
         >
-          {!vieja && !enviando && (
+          {!vieja && !enviando && (hoy > 0 || tipo === 'cambio') && (
             <p className="text-sm text-muted-foreground">{t('detail.money.before.now', { amount: Currency(hoy) })}</p>
           )}
           {cuanto === 0 && hoy > 0 && <p className="text-sm">{t('detail.money.before.zero')}</p>}

@@ -87,7 +87,13 @@ function hacer(ruta: string, cuerpo: Record<string, unknown>): { status: number;
   if (ruta.endsWith('/received-before')) {
     if (cuerpo.expectedVersion !== ficha.version) return no(CAMBIO)
     const receivedBefore = cuerpo.amount as number
-    ficha = { ...ficha, version: ficha.version + 1, receivedBefore: receivedBefore || undefined }
+    const { money } = ficha
+    ficha = {
+      ...ficha,
+      version: ficha.version + 1,
+      receivedBefore: receivedBefore || undefined,
+      money: money && { ...money, receivedBefore, remaining: money.agreed - receivedBefore - money.received },
+    }
     return bien()
   }
   const { moneyKey, amount, method, cashRegister, expectedRemaining } = cuerpo as unknown as AbonoInput
@@ -291,6 +297,27 @@ describe('Anotar abono · lo normal', () => {
     forma('Transferencia Bancaria')
     await mandar()
     expect(escrituras[0].cuerpo.note).toBe('Lo trajo su hermana')
+  })
+})
+
+describe('Anotar abono · la nota tiene tope', () => {
+  const nota = () => ventana().getByRole<HTMLTextAreaElement>('textbox', { name: 'Nota (opcional)' })
+  const quedan = () => ventana().queryByText(/^Te quedan? /)?.textContent
+  const poner = (cuantas: number) => fireEvent.change(nota(), { target: { value: 'a'.repeat(cuantas) } })
+
+  it('200 caracteres, y cuántos quedan sólo cuando ya casi', async () => {
+    await abrir()
+    fireEvent.click(boton('Agregar una nota'))
+    expect(nota().maxLength).toBe(200)
+    poner(179)
+    expect(quedan()).toBeUndefined()
+    poner(180)
+    expect(quedan()).toBe('Te quedan 20 caracteres')
+    expect(nota()).toHaveAccessibleDescription('Te quedan 20 caracteres')
+    poner(199)
+    expect(quedan()).toBe('Te queda 1 carácter')
+    poner(200)
+    expect(quedan()).toBe('Te quedan 0 caracteres')
   })
 })
 
@@ -798,6 +825,26 @@ describe('Recibido antes de usar Avoqado', () => {
     expect(toast).toHaveBeenCalledExactlyOnceWith({ title: 'Se cambió lo recibido antes de usar Avoqado en E-0142' })
   })
 
+  it('sin nada recibido se captura desde «⋯»; al quedar tiene su renglón y ya no está ahí', async () => {
+    const menu = () => fireEvent.keyDown(screen.getByRole('button', { name: 'Más acciones' }), { key: 'Enter' })
+    const enElMenu = () => screen.queryByRole('menuitem', { name: 'Recibido antes de usar Avoqado' })
+    await entrar(sinCuenta)
+    expect(screen.queryByText('Recibido antes de usar Avoqado')).toBeNull()
+    menu()
+    fireEvent.click(enElMenu()!)
+    await pasan(50)
+    expect(campo()).toHaveValue('') // un «0» habría que borrarlo antes de escribir
+    expect(ventana().queryByText(/Ahora dice/)).toBeNull()
+    poner('200')
+    await mandar('Guardar')
+    cerrada()
+    expect(escrituras).toEqual([{ ruta: 'w1/received-before', cuerpo: { expectedVersion: 7, amount: 200 } }])
+    expect(screen.getByRole('button', { name: 'Corregir lo recibido antes de usar Avoqado' })).toBeInTheDocument()
+    menu()
+    expect(screen.getByRole('menuitem', { name: 'Cancelar encargo' })).toBeInTheDocument()
+    expect(enElMenu()).toBeNull()
+  })
+
   it('🔴 mientras guarda no se cierra ni se le puede escribir', async () => {
     await corregir()
     poner('300')
@@ -858,6 +905,14 @@ describe('Recibido antes de usar Avoqado', () => {
     await mandar('Guardar')
     expect(escrituras.map(e => e.cuerpo.expectedVersion)).toEqual([7, 8])
     cerrada()
+  })
+
+  it('cambió a $0 mientras tanto: también dice cuánto hay ahora', async () => {
+    await corregir()
+    poner('300')
+    ficha = { ...ficha, version: 8, receivedBefore: undefined }
+    await mandar('Guardar')
+    expect(ventana().getByText('Ahora dice $0.00.')).toBeInTheDocument()
   })
 
   it('🔴 la respuesta se pierde y nadie sabe, pero la ficha ya lo trae: quedó, sin repetir', async () => {

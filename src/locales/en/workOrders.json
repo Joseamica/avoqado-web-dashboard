@@ -351,7 +351,8 @@
       "terminalRemove": "Remove from the terminal",
       "deliver": "Deliver",
       "undoDelivery": "Undo delivery",
-      "forgive": "Forgive what's left"
+      "forgive": "Forgive what's left",
+      "receivedBefore": "Received before using Avoqado"
     },
     "doing": {
       "send": "Getting the link ready…",
@@ -457,7 +458,9 @@
         "found": "A payment of {{amount}} was recorded at {{time}} · {{by}}.",
         "foundNobody": "A payment of {{amount}} was recorded at {{time}}.",
         "notFound": "The payment you tried at {{time}} isn't there.",
-        "atTerminal": "It's waiting on the terminal. Tap “Remove” to record a payment."
+        "atTerminal": "It's waiting on the terminal. Tap “Remove” to record a payment.",
+        "noteLeft_one": "{{count}} character left",
+        "noteLeft_other": "{{count}} characters left"
       },
       "register": {
         "question": "Which register does the cash go into?",
