@@ -173,6 +173,39 @@ describe('EditAvailabilityDialog — «Cambio único» no reescribe el horario d
     await waitFor(() => expect(guardar()).toBeEnabled())
   })
 
+  it('🔴 un conteo que venía en camino al irse a la otra pestaña no cuenta: al volver se pide otro', async () => {
+    let elDeAntes!: (v: unknown) => void
+    svc.previewSpecialDates.mockReturnValueOnce(new Promise(r => (elDeAntes = r)))
+    svc.previewSpecialDates.mockResolvedValue({ specialDates: [], outside: UNA })
+    await abrirUnSoloDia()
+    elegir('availability.day', '2099-01-01')
+    expect(await screen.findByText('availability.counting')).toBeInTheDocument()
+    fireEvent.mouseDown(screen.getByRole('tab', { name: /availability\.recurringSchedule/ }))
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'availability.singleChange' }))
+    elDeAntes({ specialDates: [], outside: NADIE })
+    await waitFor(() => expect(guardar()).toBeEnabled())
+    expect(screen.getByText('availability.outsideDay:1')).toBeInTheDocument()
+  })
+
+  it('🔴 el aviso de lo que se quitó no se queda encima de lo que se está por guardar', async () => {
+    svc.getSpecialDates.mockResolvedValue({ specialDates: [{ date: '2099-01-01', ...dia }] })
+    svc.removeSpecialDates.mockResolvedValue({ specialDates: [], outside: UNA })
+    svc.previewSpecialDates.mockImplementation(async (_v: string, p: { enabled?: boolean }) => ({
+      specialDates: [],
+      outside: p.enabled ? NADIE : UNA,
+    }))
+    await abrirUnSoloDia()
+    fireEvent.click(await screen.findByRole('button', { name: 'availability.remove' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'availability.remove' })).toBeEnabled())
+    elegir('availability.day', '2099-01-01')
+    fireEvent.click(screen.getByRole('button', { name: 'availability.remove' }))
+    await screen.findByText('availability.noSavedDays')
+    expect(await screen.findAllByText('availability.outsideDay:1')).toHaveLength(1)
+    fireEvent.click(screen.getByRole('radio', { name: 'availability.otherHours' }))
+    await waitFor(() => expect(guardar()).toBeEnabled())
+    expect(screen.queryByText('availability.outsideDay:1')).toBeNull()
+  })
+
   it('🔴 quitar un día vuelve a contar el que se está por cerrar: la noche del vecino lo cambia', async () => {
     svc.getSpecialDates.mockResolvedValue({ specialDates: [cerrado('2099-01-01')] })
     svc.previewSpecialDates.mockImplementation(async (_v: string, p: { remove?: boolean }) => ({

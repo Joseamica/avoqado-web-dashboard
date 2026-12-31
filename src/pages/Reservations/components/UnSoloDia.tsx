@@ -13,6 +13,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
 import { falloDeCarga, type EstadoDeCarga } from '@/lib/falloDeCarga'
+import { useApertura } from '@/lib/lecturaVieja'
 import reservationService from '@/services/reservation.service'
 import type { DaySchedule, ReservationsOutside, SpecialDate } from '@/types/reservation'
 import { getIntlLocale } from '@/utils/i18n-locale'
@@ -41,7 +42,7 @@ export function UnSoloDia({ activa }: { activa: boolean }) {
   const [ranges, setRanges] = useState<DaySchedule['ranges']>([{ open: '09:00', close: '17:00' }])
   /** El renglón que se está por quitar, por su primer día. Se quita lo que ese renglón enseña ahora, no lo que enseñaba al tocarlo. */
   const [porQuitar, setPorQuitar] = useState<string | null>(null)
-  /** Lo que contestó el último guardado: si dejó reservas fuera, sigue a la vista hasta que se elige otro día. */
+  /** Lo que contestó el último guardado: si dejó reservas fuera, sigue a la vista mientras no haya otro día por guardar, que trae su propio conteo. */
   const [hecho, setHecho] = useState<(Dias & { outside: ReservationsOutside }) | null>(null)
 
   const timezone = venue?.timezone ?? 'America/Mexico_City'
@@ -66,15 +67,17 @@ export function UnSoloDia({ activa }: { activa: boolean }) {
   const alReves = !!dias.to && dias.to < dias.from
   const listo = !!dias.from && dias.from >= hoy && !alReves && !error && (!abre || estaCompleto(ranges))
   const pedido = { from: dias.from, ...(dias.to && { to: dias.to }), enabled: abre, ranges: abre ? ranges : [] }
+  /** Cada vez que se vuelve a la pestaña se cuenta de nuevo: el conteo que venía en camino es de antes. */
+  const vez = useApertura(activa)
   const vista = useQuery({
-    queryKey: [...clave, 'guardar', pedido],
+    queryKey: [...clave, 'guardar', pedido, vez],
     queryFn: () => reservationService.previewSpecialDates(venueId, pedido),
     enabled: activa && listo,
     retry: false,
     gcTime: 0,
   })
   const alQuitar = useQuery({
-    queryKey: [...clave, 'quitar', aQuitar?.from, aQuitar?.to],
+    queryKey: [...clave, 'quitar', aQuitar?.from, aQuitar?.to, vez],
     queryFn: () => reservationService.previewSpecialDates(venueId, { from: aQuitar!.from, to: aQuitar!.to, remove: true }),
     enabled: activa && !!aQuitar,
     retry: false,
@@ -195,7 +198,7 @@ export function UnSoloDia({ activa }: { activa: boolean }) {
 
         {listo && fuera(falloDeCarga(vista) ? undefined : vista.data?.outside, dias)}
         {listo && revisando(vista)}
-        {hecho && fuera(hecho.outside, hecho)}
+        {!listo && hecho && fuera(hecho.outside, hecho)}
         <Button
           onClick={unaVez(() => guardar.mutate())}
           disabled={!listo || !alDia(vista) || guardar.isPending}
