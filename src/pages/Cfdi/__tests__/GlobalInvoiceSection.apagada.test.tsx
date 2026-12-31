@@ -5,7 +5,7 @@
  * diría «3,941 ventas no entraron» de un periodo que nadie pidió emitir.
  */
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import es from '@/locales/es/cfdi.json'
 import type { Emisor, PeriodoDeLaGlobal } from '@/services/cfdi.service'
@@ -94,5 +94,21 @@ describe('GlobalInvoiceSection · la global apagada para un RFC (ola final, punt
     await unRato()
     expect(m.getGlobalPeriodos).not.toHaveBeenCalled()
     expect(screen.getByRole('button', { name: g.trigger })).toBeInTheDocument()
+  })
+})
+
+// hz:9d7aece9:D3: el botón timbra el último periodo cerrado; si cerró antes de prender la global, el contador pudo ya facturarlo.
+describe('«Generar factura global ahora» de un periodo que cerró antes de prender la global', () => {
+  it.each([
+    ['🔴 lo dice con sus fechas antes de timbrar', { cerroAntesDePrenderla: true as const }, true],
+    ['control — uno que cerró después no lleva el aviso', {}, false],
+  ])('%s', async (_n, extra, avisa) => {
+    m.getGlobalPeriodos.mockResolvedValue({ ...respuesta({ globalApagada: false }), periodos: [{ ...SEPTIEMBRE, ...extra }] })
+    pintar()
+    await screen.findByTestId(`periodo-${SEPTIEMBRE.desde}`)
+    fireEvent.click(screen.getByRole('button', { name: g.trigger }))
+    const aviso = screen.queryByText(/Si tu contador ya facturó esas ventas, no la emitas/)
+    expect(!!aviso).toBe(avisa)
+    if (avisa) expect(aviso).toHaveTextContent(/1 sept?.? 2026 – 30 sept?.? 2026/)
   })
 })

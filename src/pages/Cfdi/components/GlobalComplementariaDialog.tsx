@@ -16,7 +16,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { useEmitGlobalComplementaria, useGlobalComplementariaPreview } from '@/hooks/use-cfdi'
 import type { CorregidasPendientes } from '@/services/cfdi.service'
 import { GlobalExcluidasDialog } from './GlobalExcluidasDialog'
-import { avisoDeError, rangoFiscal, textoDelServidor, useAvisoDeLaGlobal, type Traducir } from './facturaGlobalUi'
+import { AvisoCerroAntes, avisoDeError, rangoFiscal, textoDelServidor, useAvisoDeLaGlobal, type Traducir } from './facturaGlobalUi'
 import { useVenueDateTime } from '@/utils/datetime'
 
 export interface GlobalComplementariaDialogProps {
@@ -90,7 +90,10 @@ export function GlobalComplementariaDialog({ emisorId, principalId, onOpenChange
           )}
 
           {falloDeCarga(preview) && (
-            <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
+            <div
+              role="alert"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
+            >
               <span>{textoDelServidor(preview.error) ?? t('globalInvoice.complementaryDialog.loadError')}</span>
               <BotonReintentar query={preview} />
             </div>
@@ -117,6 +120,10 @@ export function GlobalComplementariaDialog({ emisorId, principalId, onOpenChange
             <p role="alert" className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm">
               {vista.motivo}
             </p>
+          )}
+
+          {puedeEmitir && vista.cerroAntesDePrenderla && (
+            <AvisoCerroAntes periodo={rangoFiscal(vista.periodo.desde, vista.periodo.hasta, i18n.language, venueTimezone)} />
           )}
 
           {puedeEmitir && <p className="text-xs text-muted-foreground">{t('globalInvoice.complementaryDialog.irreversible')}</p>}

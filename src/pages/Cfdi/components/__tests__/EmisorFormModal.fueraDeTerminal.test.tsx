@@ -93,3 +93,69 @@ describe('EmisorFormModal · ventas fuera de la terminal en la global (ronda 2)'
     expect(screen.queryByText(/Request failed/)).not.toBeInTheDocument()
   })
 })
+
+// hz:9d7aece9:D3: el interruptor del negocio para la factura global.
+describe('EmisorFormModal · las terminales que nadie ha agregado en la factura global', () => {
+  const delNegocio = () => screen.getByRole('switch', { name: f.globalDelNegocio })
+  const enviado = async () => {
+    guardar()
+    await waitFor(() => expect(m.mutate).toHaveBeenCalled())
+    return m.mutate.mock.calls[0][0].data
+  }
+
+  it('🔴 dice cuáles entran y cuáles agregados se quedan fuera; al prenderlo avisa del contador y manda `true`', async () => {
+    m.mutate.mockReset()
+    render(
+      <EmisorFormModal
+        open
+        emisor={emisor({ globalDelNegocio: false })}
+        sinLigar={['PAX barra']}
+        fueraDeLaGlobal={['Caja']}
+        onClose={() => {}}
+      />,
+    )
+    expect(delNegocio()).toHaveAttribute('aria-checked', 'false')
+    expect(screen.getByText(`${f.globalDelNegocioHint} Sin agregar hoy: PAX barra. Agregados que hoy no entran: Caja.`)).toBeInTheDocument()
+    expect(screen.queryByText(f.globalPrender)).not.toBeInTheDocument()
+    fireEvent.click(delNegocio())
+    expect(screen.getByText(f.globalPrender)).toBeInTheDocument()
+    expect(await enviado()).toMatchObject({ globalDelNegocio: true })
+  })
+
+  it('🔴 guardar otra cosa no lo manda: una pestaña vieja no puede apagar lo que otra persona acaba de prender', async () => {
+    m.mutate.mockReset()
+    render(<EmisorFormModal open emisor={emisor({ globalDelNegocio: true })} onClose={() => {}} />)
+    expect(delNegocio()).toHaveAttribute('aria-checked', 'true')
+    expect(screen.queryByText(f.globalPrender)).not.toBeInTheDocument()
+    expect(await enviado()).not.toHaveProperty('globalDelNegocio')
+  })
+
+  it('apagarlo manda `false`, sin el aviso de prender', async () => {
+    m.mutate.mockReset()
+    render(<EmisorFormModal open emisor={emisor({ globalDelNegocio: true })} onClose={() => {}} />)
+    fireEvent.click(delNegocio())
+    expect(screen.queryByText(f.globalPrender)).not.toBeInTheDocument()
+    expect(await enviado()).toMatchObject({ globalDelNegocio: false })
+  })
+
+  it('🔴 con varios RFC se ve apagado, no se puede tocar y dice qué hacer', async () => {
+    m.mutate.mockReset()
+    render(<EmisorFormModal open variosRfc emisor={emisor({ globalDelNegocio: true })} onClose={() => {}} />)
+    expect(delNegocio()).toBeDisabled()
+    expect(delNegocio()).toHaveAttribute('aria-checked', 'false')
+    expect(screen.getByText(f.globalVariosRfc)).toBeInTheDocument()
+    expect(await enviado()).not.toHaveProperty('globalDelNegocio')
+  })
+
+  it('prender el de las ventas fuera de la terminal lleva el mismo aviso', () => {
+    render(<EmisorFormModal open emisor={emisor()} onClose={() => {}} />)
+    fireEvent.click(interruptor())
+    expect(screen.getByText(f.globalPrender)).toBeInTheDocument()
+  })
+
+  it('🔴 desde «Incluirlos en la factura global» abre con el foco en ese interruptor', async () => {
+    Element.prototype.scrollIntoView ??= () => {}
+    render(<EmisorFormModal open irALaGlobal emisor={emisor({ globalDelNegocio: false })} onClose={() => {}} />)
+    await waitFor(() => expect(delNegocio()).toHaveFocus())
+  })
+})

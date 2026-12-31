@@ -434,3 +434,35 @@ describe('GlobalPeriodosPanel — ronda QA (hermanos): timbre en duda', () => {
     expect(fila(5)).toHaveTextContent(g.periods.supportHint)
   })
 })
+
+// hz:9d7aece9:D3: un periodo que cerró antes de prender la global (o de agregarle ventas) no sale solo.
+describe('GlobalPeriodosPanel · el periodo cerró antes de prender la global', () => {
+  const NO_SALE_SOLA = 'Este periodo cerró antes de que prendieras tu factura global'
+  it('🔴 enseña el motivo del servidor sin mandar a soporte, y «Emitir» avisa del contador con las fechas antes de timbrar', async () => {
+    m.getGlobalPeriodos.mockResolvedValue(respuesta([periodo(4, { motivo: NO_SALE_SOLA, cerroAntesDePrenderla: true })]))
+    pintar()
+    const f = within(await screen.findByTestId(`periodo-${dia(4)}`))
+    expect(f.getByText(NO_SALE_SOLA)).toBeInTheDocument()
+    expect(f.queryByText(g.periods.supportHint)).not.toBeInTheDocument()
+    fireEvent.click(f.getByRole('button', { name: g.periods.issue }))
+    expect(within(screen.getByRole('alertdialog')).getByRole('alert')).toHaveTextContent(/4 oct\.? 2026 cerró antes/)
+    expect(m.triggerGlobalCfdi).not.toHaveBeenCalled()
+  })
+  it('control — un periodo normal detenido sigue mandando a soporte y «Emitir» no habla del contador', async () => {
+    m.getGlobalPeriodos.mockResolvedValue(respuesta([periodo(4, { motivo: MOTIVO })]))
+    pintar()
+    const f = within(await screen.findByTestId(`periodo-${dia(4)}`))
+    expect(f.getByText(g.periods.supportHint)).toBeInTheDocument()
+    fireEvent.click(f.getByRole('button', { name: g.periods.issue }))
+    expect(within(screen.getByRole('alertdialog')).queryByRole('alert')).not.toBeInTheDocument()
+  })
+  it.each([
+    [false, true],
+    [true, false],
+  ])('dice qué periodo está corriendo y que esa sale sola, sólo si está prendida (apagada: %s)', async (globalApagada, seVe) => {
+    m.getGlobalPeriodos.mockResolvedValue({ ...respuesta([periodo(4, {})]), globalApagada, enCurso: { desde: dia(5), hasta: dia(6) } })
+    pintar()
+    await waitFor(() => expect(m.getGlobalPeriodos).toHaveBeenCalled())
+    await waitFor(() => expect(!!screen.queryByText(/Periodo en curso: 5 oct\.? 2026/)).toBe(seVe))
+  })
+})

@@ -31,7 +31,7 @@ import type { Emisor, EstadoDelPeriodo, PeriodoDeLaGlobal } from '@/services/cfd
 import { GlobalComplementariaDialog } from './GlobalComplementariaDialog'
 import { GlobalExcluidasDialog } from './GlobalExcluidasDialog'
 import { GlobalOtrasPeriodicidades } from './GlobalOtrasPeriodicidades'
-import { botonDeComplementaria, rangoFiscal, useAvisoDeLaGlobal } from './facturaGlobalUi'
+import { AvisoCerroAntes, botonDeComplementaria, rangoFiscal, useAvisoDeLaGlobal } from './facturaGlobalUi'
 import { useVenueDateTime } from '@/utils/datetime'
 
 const ETIQUETA: Record<EstadoDelPeriodo, string> = {
@@ -67,7 +67,7 @@ export function GlobalPeriodosPanel({ emisor }: { emisor: Pick<Emisor, 'id' | 'c
   const [excluidas, setExcluidas] = useState<Excluidas | null>(null)
 
   // I3 (ronda 1): el periodo en la zona en la que el servidor lo corta (CDMX), nunca en la del negocio.
-  const rango = (p: PeriodoDeLaGlobal) => rangoFiscal(p.desde, p.hasta, i18n.language, venueTimezone)
+  const rango = (p: Pick<PeriodoDeLaGlobal, 'desde' | 'hasta'>) => rangoFiscal(p.desde, p.hasta, i18n.language, venueTimezone)
 
   const emitir = ({ periodo, tarde }: { periodo: PeriodoDeLaGlobal; tarde: boolean }) => {
     setEmitiendo(periodo.desde)
@@ -123,6 +123,9 @@ export function GlobalPeriodosPanel({ emisor }: { emisor: Pick<Emisor, 'id' | 'c
           <p className="text-muted-foreground">{t('globalInvoice.off.howToTurnOn')}</p>
         </div>
       )}
+      {!apagada && periodos.data?.enCurso && (
+        <p className="text-xs text-muted-foreground">{t('globalInvoice.periods.current', { period: rango(periodos.data.enCurso) })}</p>
+      )}
       {!apagada && periodos.data && periodos.data.periodos.length === 0 && (
         <p className="text-xs text-muted-foreground">{t('globalInvoice.periods.empty')}</p>
       )}
@@ -164,8 +167,11 @@ export function GlobalPeriodosPanel({ emisor }: { emisor: Pick<Emisor, 'id' | 'c
               {(p.estado === 'SIN_TIMBRAR' || p.estado === 'SIN_GLOBAL') && p.motivo && (
                 <div className="rounded-md bg-muted/40 p-2 text-xs">
                   <p>{p.motivo}</p>
-                  {/* Ronda QA (hermanos): EN DUDA no se escala a soporte: el motivo del servidor ya dice que se confirma solo. */}
-                  {!p.timbreEnDuda && <p className="mt-1 text-muted-foreground">{t('globalInvoice.periods.supportHint')}</p>}
+                  {/* Ronda QA (hermanos): EN DUDA no se escala a soporte: el motivo del servidor ya dice que se confirma solo. Tampoco uno que
+                      cerró antes de prender la global: su motivo ya dice qué hacer (hz:9d7aece9:D3). */}
+                  {!p.timbreEnDuda && !(p.cerroAntesDePrenderla && p.estado === 'SIN_GLOBAL') && (
+                    <p className="mt-1 text-muted-foreground">{t('globalInvoice.periods.supportHint')}</p>
+                  )}
                 </div>
               )}
               {complementaria?.ayuda && <p className="text-xs text-muted-foreground">{complementaria.ayuda}</p>}
@@ -213,6 +219,7 @@ export function GlobalPeriodosPanel({ emisor }: { emisor: Pick<Emisor, 'id' | 'c
               {confirmar?.tarde ? ` ${t('globalInvoice.periods.issueLate')}` : ''}
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {confirmar?.periodo.cerroAntesDePrenderla && <AvisoCerroAntes periodo={rango(confirmar.periodo)} />}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={trigger.isPending}>{t('globalInvoice.confirm.cancel')}</AlertDialogCancel>
             <AlertDialogAction

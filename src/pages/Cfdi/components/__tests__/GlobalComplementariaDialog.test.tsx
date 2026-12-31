@@ -224,3 +224,13 @@ describe('GlobalComplementariaDialog', () => {
     expect(aviso.className).toContain('bg-destructive')
   })
 })
+
+it.each([
+  ['🔴 cerró antes de prender la global: avisa del contador', { cerroAntesDePrenderla: true as const }, true],
+  ['control — cerró después: sin aviso', {}, false],
+])('hz:9d7aece9:D3 · la complementaria de un periodo que %s', async (_n, extra, avisa) => {
+  m.getGlobalComplementariaPreview.mockResolvedValue(vista(extra))
+  pintar()
+  expect(await screen.findByText(g.complementaryDialog.irreversible)).toBeInTheDocument()
+  expect(!!screen.queryByText(/Si tu contador ya facturó esas ventas, no la emitas/)).toBe(avisa)
+})

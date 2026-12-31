@@ -51,6 +51,16 @@ export function rangoFiscal(desde: string, hasta: string, idioma?: string, zona?
   return `${dia(inicio)} – ${dia(fin)}`
 }
 
+/** hz:9d7aece9:D3: antes de timbrar a mano un periodo que cerró sin la global de hoy: el contador pudo ya declarar esas ventas. */
+export function AvisoCerroAntes({ periodo }: { periodo: string }) {
+  const { t } = useTranslation('cfdi')
+  return (
+    <p role="alert" className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm">
+      {t('globalInvoice.periods.closedBefore', { period: periodo })}
+    </p>
+  )
+}
+
 /**
  * Cuántas ventas quedaron fuera según la respuesta. Los motivos de IVA (`excluidasPorIvaMixto`, el campo viejo) son un subconjunto de
  * `excluidas`, así que el total es el mayor de los dos: una captura v1 manda `excluidas: {}` con el campo viejo > 0 (ronda 1, M2).

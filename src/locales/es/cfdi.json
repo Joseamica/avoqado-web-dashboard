@@ -332,7 +332,12 @@
     "autofacturaDelNegocioNuevos": "Sin agregar hoy: {{nombres}}.",
     "autofacturaVariosRfcNuevos": "Lo cobrado con {{nombres}} tampoco se factura hasta que elijas su RFC en «Comercios».",
     "autofacturaVariosRfc": "Tu negocio tiene varios RFC: las ventas cobradas sin terminal no se pueden facturar con el QR del ticket, porque no se sabe a cuál RFC pertenecen.",
-    "saveError": "No se pudo guardar el emisor. Revisa los datos e intenta de nuevo."
+    "saveError": "No se pudo guardar el emisor. Revisa los datos e intenta de nuevo.",
+    "globalDelNegocio": "Incluir en la factura global las terminales y canales que no has agregado",
+    "globalDelNegocioHint": "Apagado por defecto. Al prenderlo, lo que cobres con una terminal o un canal que no has agregado en «Comercios», también los que pongas después, entra solo a tu factura global. Los que agregaste tienen su propio «Incluir en global».",
+    "globalAgregadosFuera": "Agregados que hoy no entran: {{nombres}}.",
+    "globalVariosRfc": "Tu negocio tiene varios RFC: cada terminal o canal entra a la factura global del suyo cuando lo agregas en «Comercios».",
+    "globalPrender": "Si tu contador ya emite tu factura global, no lo prendas: esas ventas se declararían dos veces ante el SAT. Cuenta desde el periodo en curso; los que ya cerraron no salen solos."
   },
   "periodicity": {
     "DIARIO": "Diario",
@@ -380,7 +385,13 @@
       "title": "¿Que Avoqado emita tu factura global?",
       "description": "Con esto activado, Avoqado emitirá automáticamente, según la periodicidad del emisor, una factura global al Público en General por las ventas de este comercio que ningún cliente facturó. Si tu contador ya emite esa factura global por su cuenta, NO lo actives: estarías declarando los mismos ingresos dos veces ante el SAT. Actívalo solo si quieres que Avoqado se encargue de la global.",
       "confirm": "Sí, que Avoqado la emita",
-      "cancel": "Cancelar"
+      "cancel": "Cancelar",
+      "alsoRest": "Incluir también las terminales y canales que pongas después.",
+      "alsoRestNamed": "Incluir también las terminales y canales que no has agregado, y los que pongas después. Hoy sin agregar: {{nombres}}.",
+      "startsWith": "Cuenta desde el periodo en curso ({{period}}): esa factura sale sola cuando termine. Los periodos que ya cerraron no salen solos.",
+      "startsWithCurrent": "Cuenta desde el periodo en curso: esa factura sale sola cuando termine. Los periodos que ya cerraron no salen solos.",
+      "withoutCsd": "Tu RFC todavía no tiene un CSD activo: Avoqado no emite la factura global hasta que lo subas. Los periodos que ya cerraron no salen solos.",
+      "invoicingOff": "Este comercio tiene apagada «Facturación activa»: mientras siga así, sus ventas no entran a la factura global."
     },
     "includeInAccounting": "En contabilidad",
     "unlinked": {
@@ -390,7 +401,12 @@
       "sameAsBusiness": "Sus ventas usan la configuración de tu negocio: la de tu RFC, igual que lo cobrado sin terminal.",
       "severalRfc": "Tu negocio tiene varios RFC y no sabemos con cuál facturar sus ventas, así que todavía no se pueden facturar.",
       "notInGlobal": "Si usas la factura global de Avoqado, no entran hasta que agregues el comercio y prendas «Incluir en global».",
-      "addBelow": "Para facturarlas, agrega el comercio abajo y elige su RFC. Luego prende su «Autofactura» si quieres que el ticket ofrezca el QR."
+      "addBelow": "Para facturarlas, agrega el comercio abajo y elige su RFC. Luego prende su «Autofactura» si quieres que el ticket ofrezca el QR.",
+      "inGlobal": "También entran a tu factura global de Avoqado.",
+      "inGlobalWithoutCsd": "También entrarán a tu factura global de Avoqado, cuando tu RFC tenga un CSD activo.",
+      "globalWithoutThem": "Tienes prendida la factura global de Avoqado, pero lo cobrado con éstos no entra.",
+      "includeButton": "Incluirlos en la factura global",
+      "globalOff": "No entran a la factura global de Avoqado. Si tu contador la hace por su cuenta, déjalo así."
     },
     "own": {
       "badge": "Configuración propia",
@@ -403,6 +419,16 @@
       "global": "Sus ventas dejan de entrar a la factura global de Avoqado, también las que ya cobraste y nadie ha facturado.",
       "accounting": "Sus ventas vuelven a contar en tu contabilidad.",
       "confirm": "Sí, igual que mi negocio",
+      "cancel": "Cancelar",
+      "globalOn": "Sus ventas empiezan a entrar a la factura global de Avoqado, porque tu RFC lo tiene prendido."
+    },
+    "leaveGlobal": {
+      "title": "¿Sacar «{{nombre}}» de tu factura global?",
+      "description": "Sus ventas dejan de entrar a la factura global de Avoqado, también las que ya cobraste y nadie ha facturado.",
+      "alsoRest": "Sacar también las terminales y canales que pongas después. Márcalo si Avoqado ya no va a hacer tu factura global.",
+      "alsoRestNamed": "Sacar también las terminales y canales que no has agregado, y los que pongas después. Hoy sin agregar: {{nombres}}. Márcalo si Avoqado ya no va a hacer tu factura global.",
+      "offTerminalStays": "Lo cobrado fuera de la terminal (efectivo, transferencia, vales) sigue entrando: eso se apaga al editar tu RFC.",
+      "confirm": "Sí, sacar",
       "cancel": "Cancelar"
     }
   },
@@ -439,8 +465,8 @@
     },
     "off": {
       "title": "La factura global de Avoqado está apagada para este RFC",
-      "description": "Ningún comercio de este RFC está incluido en la factura global, y las ventas cobradas fuera de la terminal tampoco. Si tu contador emite la factura global por su cuenta, déjala así.",
-      "howToTurnOn": "Para que Avoqado la emita, en «Comercios» activa «Incluir en global» (con «Facturación activa») en el comercio que quieras; o, si tu negocio tiene un solo RFC, edita este RFC y activa «Incluir en la factura global las ventas cobradas fuera de la terminal»."
+      "description": "Ninguna venta de este RFC está incluida en la factura global. Si tu contador emite la factura global por su cuenta, déjala así.",
+      "howToTurnOn": "Para que Avoqado la emita, en «Comercios» activa «Incluir en global» (con «Facturación activa») en el comercio que quieras; o, si tu negocio tiene un solo RFC, edita este RFC y activa «Incluir en la factura global las terminales y canales que no has agregado» o «Incluir en la factura global las ventas cobradas fuera de la terminal»."
     },
     "excluded": {
       "summary": "{{count}} ventas del periodo no entraron a la factura global.",
@@ -517,7 +543,9 @@
         },
         "complementaria": "Es una global complementaria: se emite desde la lista de facturas.",
         "more": "Hay más; pídelas a soporte."
-      }
+      },
+      "current": "Periodo en curso: {{period}}. Su factura global sale sola cuando termine.",
+      "closedBefore": "El periodo {{period}} cerró antes de que prendieras tu factura global o cambiaras qué ventas entran. Si tu contador ya facturó esas ventas, no la emitas: se declararían dos veces."
     },
     "complementaryDialog": {
       "title": "Factura global complementaria",

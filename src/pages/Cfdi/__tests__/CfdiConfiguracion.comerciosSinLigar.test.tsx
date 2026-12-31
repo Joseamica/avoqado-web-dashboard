@@ -27,10 +27,15 @@ vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatDate: (d: 
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
 vi.mock('../components/ManifiestoSection', () => ({ ManifiestoSection: () => null }))
 
-const m = vi.hoisted(() => ({ config: vi.fn(), guardar: vi.fn(), quitar: vi.fn(), cuentas: vi.fn() }))
+const m = vi.hoisted(() => ({ config: vi.fn(), guardar: vi.fn(), quitar: vi.fn(), cuentas: vi.fn(), periodos: vi.fn() }))
 vi.mock('@/api', () => ({
   default: {
-    get: (url: string) => (url.endsWith('/fiscal/config') ? m.config().then((data: unknown) => ({ data })) : new Promise(() => {})),
+    get: (url: string) =>
+      url.endsWith('/fiscal/config')
+        ? m.config().then((data: unknown) => ({ data }))
+        : url.endsWith('/global/periodos')
+          ? m.periodos().then((data: unknown) => ({ data }))
+          : new Promise(() => {}),
     put: m.guardar,
     delete: m.quitar,
   },
@@ -80,6 +85,7 @@ beforeEach(() => {
   m.cuentas.mockResolvedValue([{ id: 'ma-nueva', displayName: 'PAX barra' }])
   m.guardar.mockReset().mockResolvedValue({ data: { config: {} } })
   m.quitar.mockReset().mockResolvedValue({ data: { ok: true } })
+  m.periodos.mockReset().mockReturnValue(new Promise(() => {}))
 })
 
 describe('Comercios que nadie ha agregado', () => {
@@ -191,6 +197,11 @@ describe('«Agregar comercio» no cambia lo que sus ventas ya hacían', () => {
     expect(screen.queryByRole('button', { name: es.merchants.add.button })).toBeDisabled()
   })
 
+  it('🔴 hz:9d7aece9:D3 · tampoco manda la factura global: agregar una terminal que ya entraba no la saca', async () => {
+    m.config.mockResolvedValue(conf({ emisores: [{ ...rfc, globalDelNegocio: true }] }))
+    expect(await agregar()).not.toHaveProperty('includeInGlobal')
+  })
+
   it('SERVIDOR anterior (la exige) ⇒ apagada, como antes', async () => {
     m.config.mockResolvedValue(conf({ comerciosSinLigar: undefined }))
     expect(await agregar()).toMatchObject({ autofacturaEnabled: false })
@@ -198,7 +209,14 @@ describe('«Agregar comercio» no cambia lo que sus ventas ya hacían', () => {
 })
 
 it('🔴 la cuenta con que ya no se cobra sale por sus ventas pasadas, y lo dice; la que sí, no', async () => {
-  m.config.mockResolvedValue(conf({ comerciosSinLigar: [{ ...nueva, enUso: true }, { ...web, enUso: false }] }))
+  m.config.mockResolvedValue(
+    conf({
+      comerciosSinLigar: [
+        { ...nueva, enUso: true },
+        { ...web, enUso: false },
+      ],
+    }),
+  )
   const user = userEvent.setup()
   pintar()
   const filas = within(await tarjeta()).getAllByRole('listitem')
@@ -261,6 +279,8 @@ describe('Un comercio agregado: lo suyo es sólo suyo, y se puede regresar', () 
     ['pierde el QR', {}, rfc, [propia.qrOff]],
     ['no promete el QR con el sello sin activar', { autofacturaEnabled: false }, { ...conQr, csdStatus: 'NONE' }, []],
     ['ni con el sello vencido', { autofacturaEnabled: false }, { ...conQr, csdExpiresAt: '2020-01-01T00:00:00Z' }, []],
+    ['🔴 empieza a entrar a la factura global', {}, { ...rfc, globalDelNegocio: true }, [propia.qrOff, propia.globalOn]],
+    ['ya entraba y sigue entrando', { includeInGlobal: true }, { ...conQr, globalDelNegocio: true }, []],
     ['estaba apagado del todo', { facturacionEnabled: false, includeInGlobal: true }, conQr, [propia.facturacion, propia.qrOn]],
   ])('el aviso sólo dice lo que de verdad cambia: %s', async (_n, fila, emisorDelNegocio, esperado) => {
     m.config.mockResolvedValue(conf({ emisores: [emisorDelNegocio], merchantConfigs: [ligado(fila)] }))
@@ -299,5 +319,129 @@ describe('Un comercio agregado: lo suyo es sólo suyo, y se puede regresar', () 
     pintar()
     expect(await screen.findByText(propia.badge)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: propia.button })).not.toBeInTheDocument()
+  })
+})
+
+describe('La factura global y los comercios que nadie ha agregado (hz:9d7aece9:D3)', () => {
+  const prender = es.merchants.confirmGlobal
+  const sacar = es.merchants.leaveGlobal
+  const apagado = { ...rfc, globalDelNegocio: false }
+  const prendido = { ...rfc, globalDelNegocio: true }
+  const deLaGlobal = async () => (await screen.findAllByRole('switch', { name: es.merchants.includeInGlobal }))[0]
+  const dialogo = async () => within(await screen.findByRole('alertdialog'))
+  const casilla = (d: Awaited<ReturnType<typeof dialogo>>) => d.queryByRole('checkbox')
+  const cuerpo = () => m.guardar.mock.calls[0][1]
+  async function tocar(respuesta: unknown) {
+    m.config.mockResolvedValue(respuesta)
+    const user = userEvent.setup()
+    pintar()
+    await user.click(await deLaGlobal())
+    return user
+  }
+
+  it('🔴 prenderla en un comercio: la casilla viene marcada, nombra a los demás y todo va en UN guardado', async () => {
+    m.periodos.mockResolvedValue({
+      periodos: [],
+      globalApagada: true,
+      enCurso: { desde: '2026-12-01T06:00:00.000Z', hasta: '2027-01-01T06:00:00.000Z' },
+    })
+    const comerciosSinLigar = [nueva, { ...web, enUso: false }]
+    const user = await tocar(conf({ emisores: [apagado], merchantConfigs: [ligado()], comerciosSinLigar }))
+    const d = await dialogo()
+    expect(casilla(d)).toBeChecked()
+    expect(d.getByText(prender.alsoRestNamed.replace('{{nombres}}', `PAX barra, Tienda Web ${u.notInUse}`))).toBeInTheDocument()
+    expect(await d.findByText(/Cuenta desde el periodo en curso \(1 dic\.? 2026 – 31 dic\.? 2026\)/)).toBeInTheDocument()
+    await user.click(d.getByRole('button', { name: prender.confirm }))
+    expect(cuerpo()).toMatchObject({ configId: 'mc1', includeInGlobal: true, globalDelNegocio: true })
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    expect(m.guardar).toHaveBeenCalledTimes(1)
+  })
+
+  it('🔴 sin la casilla entra sólo ese comercio: no se manda nada del negocio', async () => {
+    const user = await tocar(conf({ emisores: [apagado], merchantConfigs: [ligado()] }))
+    const d = await dialogo()
+    await user.click(casilla(d)!)
+    await user.click(d.getByRole('button', { name: prender.confirm }))
+    expect(cuerpo()).toMatchObject({ includeInGlobal: true })
+    expect(cuerpo()).not.toHaveProperty('globalDelNegocio')
+  })
+
+  it('🔴 mientras guarda no se puede cerrar ni tocar otra vez', async () => {
+    m.guardar.mockReturnValue(new Promise(() => {}))
+    const user = await tocar(conf({ emisores: [apagado], merchantConfigs: [ligado()] }))
+    const d = await dialogo()
+    await user.click(d.getByRole('button', { name: prender.confirm }))
+    expect(d.getByRole('button', { name: prender.confirm })).toBeDisabled()
+    expect(d.getByRole('button', { name: prender.cancel })).toBeDisabled()
+    expect(casilla(d)).toBeDisabled()
+    await user.keyboard('{Escape}')
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['ya está prendida la del negocio', { emisores: [prendido] }],
+    ['hay varios RFC', { emisores: [apagado, { ...apagado, id: 'e2', rfc: 'XYZ123456T1A' }] }],
+    ['SERVIDOR anterior', {}],
+  ])('sin casilla cuando %s: sólo confirma el comercio', async (_n, o) => {
+    const user = await tocar(conf({ merchantConfigs: [ligado()], ...o }))
+    const d = await dialogo()
+    expect(casilla(d)).not.toBeInTheDocument()
+    await user.click(d.getByRole('button', { name: prender.confirm }))
+    expect(cuerpo()).not.toHaveProperty('globalDelNegocio')
+  })
+
+  it('dice cuando todavía no va a pasar nada: sin CSD activo, o con «Facturación activa» apagada', async () => {
+    await tocar(conf({ emisores: [{ ...apagado, csdStatus: 'NONE' }], merchantConfigs: [ligado({ facturacionEnabled: false })] }))
+    const d = await dialogo()
+    expect(d.getByText(prender.withoutCsd)).toBeInTheDocument()
+    expect(d.getByText(prender.invoicingOff)).toBeInTheDocument()
+  })
+
+  it.each([
+    ['🔴 el único que entraba ⇒ marcada: casi siempre quiere que Avoqado ya no la haga', [], true],
+    [
+      '🔴 con otro que sigue entrando ⇒ sin marcar: sólo quiere sacar ése',
+      [ligado({ id: 'mc2', merchantAccountId: 'ma2', includeInGlobal: true })],
+      false,
+    ],
+  ])('sacar un comercio con la del negocio prendida · %s', async (_n, otros, marcada) => {
+    const user = await tocar(conf({ emisores: [prendido], merchantConfigs: [ligado({ includeInGlobal: true }), ...otros] }))
+    const d = await dialogo()
+    expect(d.getByText(sacar.title.replace('{{nombre}}', 'Caja'))).toBeInTheDocument()
+    expect(casilla(d)!.getAttribute('aria-checked')).toBe(String(marcada))
+    await user.click(d.getByRole('button', { name: sacar.confirm }))
+    expect(cuerpo()).toMatchObject({ includeInGlobal: false })
+    expect(cuerpo().globalDelNegocio).toBe(marcada ? false : undefined)
+  })
+
+  it('control — sacar un comercio con la del negocio apagada sigue siendo inmediato', async () => {
+    await tocar(conf({ emisores: [apagado], merchantConfigs: [ligado({ includeInGlobal: true })] }))
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(cuerpo()).toMatchObject({ includeInGlobal: false })
+  })
+
+  it.each([
+    ['prendida', prendido, u.inGlobal],
+    ['prendida, sin CSD', { ...prendido, csdStatus: 'NONE' }, u.inGlobalWithoutCsd],
+  ])('la tarjeta de los que nadie ha agregado dice cómo están: %s', async (_n, emisor, texto) => {
+    m.config.mockResolvedValue(conf({ emisores: [emisor] }))
+    pintar()
+    const r = within(await tarjeta())
+    expect(r.getByText(texto)).toBeInTheDocument()
+    expect(r.queryByRole('button', { name: u.includeButton })).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['ya entra un comercio agregado', { merchantConfigs: [ligado({ includeInGlobal: true })] }, apagado, u.globalWithoutThem],
+    ['ya entra lo cobrado fuera de la terminal', {}, { ...apagado, includeOffTerminalSalesInGlobal: true }, u.globalWithoutThem],
+    ['no entra nadie', {}, apagado, u.globalOff],
+  ])('🔴 si %s y éstos no, lo dice y el botón lo lleva al interruptor', async (_n, o, emisor, texto) => {
+    m.config.mockResolvedValue(conf({ emisores: [emisor], ...o }))
+    const user = userEvent.setup()
+    pintar()
+    const r = within(await tarjeta())
+    expect(r.getByText(texto)).toBeInTheDocument()
+    await user.click(r.getByRole('button', { name: u.includeButton }))
+    await waitFor(() => expect(screen.getByRole('switch', { name: f.globalDelNegocio })).toHaveFocus())
   })
 })
