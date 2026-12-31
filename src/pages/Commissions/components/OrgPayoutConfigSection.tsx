@@ -52,16 +52,16 @@ export default function OrgPayoutConfigSection() {
 	if (!can('commissions:org-manage')) return null
 
 	const togglePaymentMethod = (method: string) => {
-		const next = paymentMethods.includes(method) ? paymentMethods.filter(m => m !== method) : [...paymentMethods, method]
+		const next = (paymentMethods.includes(method) ? paymentMethods.filter(m => m !== method) : [...paymentMethods, method]).sort()
 		// Must have at least one method
 		if (next.length > 0) cambiar({ paymentMethods: next })
 	}
 
 	const handleSave = async () => {
 		try {
-			await upsertMutation.mutateAsync(orgPayoutConfig ? cambios : { aggregationPeriod, requireApproval, paymentMethods })
+			await upsertMutation.mutateAsync(cambios)
 			// Lo que se cambió mientras contestaba sigue sin guardar; lo ya guardado no se vuelve a mandar.
-			setCambios(ahora => Object.fromEntries(Object.entries(ahora).filter(([campo, valor]) => valor !== cambios[campo as keyof typeof cambios])))
+			setCambios(ahora => Object.fromEntries(Object.entries(ahora).filter(([k, v]) => `${v}` !== `${cambios[k as keyof typeof cambios]}`)))
 			toast({ title: t('orgPayout.saveSuccess') })
 		} catch {
 			toast({ title: t('orgPayout.error'), variant: 'destructive' })

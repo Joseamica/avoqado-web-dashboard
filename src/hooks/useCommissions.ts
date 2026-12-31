@@ -682,10 +682,10 @@ export function useUpsertOrgPayoutConfig() {
 
 	return useMutation({
 		mutationFn: (data: OrgPayoutConfigInput) => commissionService.upsertOrgPayoutConfig(venueId!, data),
-		onSuccess: async guardada => {
-			await queryClient.cancelQueries({ queryKey: commissionKeys.orgPayoutConfig(venueId) }) // una lectura de antes de guardar no pisa lo guardado
-			queryClient.setQueryData(commissionKeys.orgPayoutConfig(venueId), guardada)
-			queryClient.invalidateQueries({ queryKey: commissionKeys.all }) // es de TODA la organización: también lo que guardaron sus otras sucursales
+		// Es de TODA la organización: una lectura de antes de guardar, desde cualquier sucursal, ya no vale; se vuelve a leer y el botón espera.
+		onSuccess: async () => {
+			await queryClient.cancelQueries({ queryKey: [...commissionKeys.all, 'org-payout-config'] })
+			await queryClient.invalidateQueries({ queryKey: commissionKeys.all })
 		},
 	})
 }
