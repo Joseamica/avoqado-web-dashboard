@@ -70,6 +70,7 @@ export default function OrgPayoutConfigSection() {
 	}
 
 	const handleSave = async () => {
+		setHasChanges(false) // antes de mandar: lo que se cambie mientras contesta sigue sin guardar
 		try {
 			await upsertMutation.mutateAsync({
 				aggregationPeriod,
@@ -77,8 +78,8 @@ export default function OrgPayoutConfigSection() {
 				paymentMethods,
 			})
 			toast({ title: t('orgPayout.saveSuccess') })
-			setHasChanges(false)
 		} catch {
+			setHasChanges(true)
 			toast({ title: t('orgPayout.error'), variant: 'destructive' })
 		}
 	}
@@ -95,7 +96,7 @@ export default function OrgPayoutConfigSection() {
 						<p className="text-sm text-muted-foreground">{t('orgPayout.description')}</p>
 					</div>
 				</div>
-				{hasChanges && lecturaLista && (
+				{(hasChanges || upsertMutation.isPending) && lecturaLista && (
 					<Button
 						size="sm"
 						onClick={handleSave}

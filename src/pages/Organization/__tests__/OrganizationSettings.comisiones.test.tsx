@@ -122,6 +122,35 @@ describe('pestaña Comisiones de la organización', () => {
     expect(m.guardarPagos.mock.calls[0][1]).toEqual({ aggregationPeriod: 'MONTHLY', requireApproval: true, paymentMethods: ['BANK_TRANSFER'] })
   })
 
+  it('🔴 lo que se cambia mientras se guarda se queda en pantalla, sin guardar todavía (Codex r3-4)', async () => {
+    const antes = { aggregationPeriod: 'WEEKLY', requireApproval: false, paymentMethods: ['CASH', 'BANK_TRANSFER'] }
+    let contestar!: (v: unknown) => void
+    m.pagos.mockResolvedValue(antes)
+    m.guardarPagos.mockImplementationOnce(() => new Promise(r => (contestar = r)))
+    await abrirComisiones(null)
+    fireEvent.click(await screen.findByText('orgPayout.methods.CASH'))
+    fireEvent.click(screen.getByRole('button', { name: 'orgPayout.save' }))
+    await waitFor(() => expect(m.guardarPagos).toHaveBeenCalled())
+    expect(screen.getByRole('button', { name: 'orgPayout.save' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('switch'))
+    m.pagos.mockResolvedValue({ ...antes, paymentMethods: ['BANK_TRANSFER'] })
+    contestar({})
+    await waitFor(() => expect(m.pagos).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'orgPayout.save' })).toBeEnabled())
+    expect(screen.getByRole('switch')).toBeChecked()
+  })
+
+  it('si no se pudo guardar, el botón sigue ahí con lo que se eligió', async () => {
+    m.pagos.mockResolvedValue({ aggregationPeriod: 'WEEKLY', requireApproval: false, paymentMethods: ['CASH', 'BANK_TRANSFER'] })
+    m.guardarPagos.mockRejectedValueOnce(new Error('sin red'))
+    await abrirComisiones(null)
+    fireEvent.click(await screen.findByRole('switch'))
+    fireEvent.click(screen.getByRole('button', { name: 'orgPayout.save' }))
+    await waitFor(() => expect(m.guardarPagos).toHaveBeenCalled())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'orgPayout.save' })).toBeEnabled())
+    expect(screen.getByRole('switch')).toBeChecked()
+  })
+
   it('sin permiso, lo explica', async () => {
     m.acceso.mockResolvedValue({ role: 'OWNER', corePermissions: ['home:read'] })
     await abrirComisiones(null)
