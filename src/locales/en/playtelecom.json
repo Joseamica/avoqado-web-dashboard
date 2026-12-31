@@ -442,7 +442,7 @@
       "save": "Save",
       "saveSuccess": "Organization TPV configuration saved",
       "reset": "Restore Defaults",
-      "resetConfirm": "Delete organizational configuration? System defaults will be used.",
+      "resetConfirm": "Delete organizational configuration? System defaults will be used. Promoter location is also turned off at every venue and their custom hours are removed. A terminal set to “Always track” keeps recording it.",
       "resetSuccess": "Organizational configuration deleted",
       "noConfig": "No organizational configuration. System defaults are used.",
       "minutes": "min",
