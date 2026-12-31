@@ -586,7 +586,7 @@
       "loadError": "The period could not be reviewed. Try again in a moment.",
       "limitReached": "This period already has 20 complementary global invoices; ask support for help.",
       "forma": "Payment method",
-      "otrasFormas": "Also issued",
+      "otrasFormas": "Other payment methods",
       "otraForma": "{{forma}}: {{count}} sales for {{total}}",
       "otraForma_one": "{{forma}}: 1 sale for {{total}}",
       "otraFormaNo": "{{forma}}: {{motivo}}",

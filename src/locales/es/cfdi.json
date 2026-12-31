@@ -586,7 +586,7 @@
       "loadError": "No se pudo revisar el periodo. Intenta de nuevo en un momento.",
       "limitReached": "Este periodo ya tiene 20 facturas globales complementarias; pide ayuda a soporte.",
       "forma": "Forma de pago",
-      "otrasFormas": "También salen",
+      "otrasFormas": "Otras formas de pago",
       "otraForma": "{{forma}}: {{count}} ventas por {{total}}",
       "otraForma_one": "{{forma}}: 1 venta por {{total}}",
       "otraFormaNo": "{{forma}}: {{motivo}}",
