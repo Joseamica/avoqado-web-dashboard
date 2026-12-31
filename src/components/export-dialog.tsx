@@ -102,9 +102,9 @@ export function ExportDialog({
     setEstabaAbierto(open)
     if (open) setDateRange({ from: initialDateFrom, to: initialDateTo })
   }
-  const [selectedColumns, setSelectedColumns] = useState<Set<string>>(
-    () => new Set(columns.filter(c => c.defaultSelected ?? true).map(c => c.id)),
-  )
+  // Mientras nadie toque una casilla valen las de fábrica de AHORA: una columna que depende del permiso llega después de montar.
+  const [elegidas, setSelectedColumns] = useState<Set<string> | null>(null)
+  const selectedColumns = elegidas ?? new Set(columns.filter(c => c.defaultSelected ?? true).map(c => c.id))
   const [format, setFormat] = useState<ExportFormat>('csv')
   const [isExporting, setIsExporting] = useState(false)
   const [runId, setRunId] = useState<string | null>(null)
@@ -123,12 +123,10 @@ export function ExportDialog({
 
   const toggleColumn = (id: string) => {
     if (requiredIds.has(id)) return
-    setSelectedColumns(prev => {
-      const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
+    const next = new Set(selectedColumns)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    setSelectedColumns(next)
   }
 
   const selectAll = () => setSelectedColumns(new Set(columns.map(c => c.id)))
@@ -156,7 +154,11 @@ export function ExportDialog({
           startDate: dateRange.from.toISOString(),
           endDate: dateRange.to.toISOString(),
         }
-        const r = await exportRunsService.pedir(segundoPlano.venueId, segundoPlano.kind, { format, columns: Array.from(selectedColumns), filters })
+        const r = await exportRunsService.pedir(segundoPlano.venueId, segundoPlano.kind, {
+          format,
+          columns: Array.from(selectedColumns),
+          filters,
+        })
         if (r.kind === 'run') {
           setRunId(r.runId)
           return
@@ -252,7 +254,13 @@ export function ExportDialog({
     >
       <div className="mx-auto w-full max-w-3xl space-y-6 p-6">
         {segundoPlano && runVisible && (
-          <ExportRunProgress key={runVisible} venueId={segundoPlano.venueId} runId={runVisible} onNuevoPedido={setRunId} fileName={runId ? null : vivo?.fileName} />
+          <ExportRunProgress
+            key={runVisible}
+            venueId={segundoPlano.venueId}
+            runId={runVisible}
+            onNuevoPedido={setRunId}
+            fileName={runId ? null : vivo?.fileName}
+          />
         )}
         {/* Section: Date range */}
         <section className="rounded-2xl border border-input bg-card p-6">
@@ -261,9 +269,7 @@ export function ExportDialog({
               <FileText className="h-5 w-5" />
             </div>
             <div>
-              <h3 className="text-base font-semibold">
-                {t('exportDialog.sections.dateRange', { defaultValue: 'Rango de fechas' })}
-              </h3>
+              <h3 className="text-base font-semibold">{t('exportDialog.sections.dateRange', { defaultValue: 'Rango de fechas' })}</h3>
               <p className="text-sm text-muted-foreground">
                 {t('exportDialog.sections.dateRangeHint', { defaultValue: 'Define el periodo que quieres exportar' })}
               </p>
@@ -289,9 +295,7 @@ export function ExportDialog({
         {activeFilterSummary && activeFilterSummary.length > 0 && (
           <section className="rounded-2xl border border-input bg-card p-6">
             <header className="mb-4">
-              <h3 className="text-base font-semibold">
-                {t('exportDialog.sections.filters', { defaultValue: 'Filtros aplicados' })}
-              </h3>
+              <h3 className="text-base font-semibold">{t('exportDialog.sections.filters', { defaultValue: 'Filtros aplicados' })}</h3>
               <p className="text-sm text-muted-foreground">
                 {t('exportDialog.sections.filtersHint', {
                   defaultValue: 'Cierra el diálogo para cambiar filtros en la página',
@@ -316,9 +320,7 @@ export function ExportDialog({
         <section className="rounded-2xl border border-input bg-card p-6">
           <header className="mb-4 flex items-center justify-between gap-3">
             <div>
-              <h3 className="text-base font-semibold">
-                {t('exportDialog.sections.columns', { defaultValue: 'Columnas a incluir' })}
-              </h3>
+              <h3 className="text-base font-semibold">{t('exportDialog.sections.columns', { defaultValue: 'Columnas a incluir' })}</h3>
               <p className="text-sm text-muted-foreground">
                 {t('exportDialog.sections.columnsHint', {
                   defaultValue: 'Elige qué información se exporta en cada fila',
@@ -348,11 +350,7 @@ export function ExportDialog({
                     isSelected ? 'border-primary/40 bg-primary/5' : 'border-input bg-background hover:bg-muted/40'
                   } ${isRequired ? 'opacity-70' : ''}`}
                 >
-                  <Checkbox
-                    checked={isSelected}
-                    onCheckedChange={() => toggleColumn(col.id)}
-                    disabled={isRequired}
-                  />
+                  <Checkbox checked={isSelected} onCheckedChange={() => toggleColumn(col.id)} disabled={isRequired} />
                   <span className="text-sm">{col.label}</span>
                   {isRequired && (
                     <span className="ml-auto text-[10px] uppercase tracking-wide text-muted-foreground">
@@ -368,14 +366,16 @@ export function ExportDialog({
         {/* Section: Format */}
         <section className="rounded-2xl border border-input bg-card p-6">
           <header className="mb-4">
-            <h3 className="text-base font-semibold">
-              {t('exportDialog.sections.format', { defaultValue: 'Formato' })}
-            </h3>
+            <h3 className="text-base font-semibold">{t('exportDialog.sections.format', { defaultValue: 'Formato' })}</h3>
             <p className="text-sm text-muted-foreground">
               {t('exportDialog.sections.formatHint', { defaultValue: 'Selecciona cómo quieres recibir el archivo' })}
             </p>
           </header>
-          <RadioGroup value={format} onValueChange={v => setFormat(v as ExportFormat)} className={`grid gap-3 ${formatos.length >= 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
+          <RadioGroup
+            value={format}
+            onValueChange={v => setFormat(v as ExportFormat)}
+            className={`grid gap-3 ${formatos.length >= 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}
+          >
             {formatos.includes('csv') && (
               <label
                 className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition-colors ${

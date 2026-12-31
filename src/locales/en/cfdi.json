@@ -29,7 +29,12 @@
       "enSuFicha": "{{count}} have it written on their own product page, which wins over the category; change it under «Configure Inventory» › «Tax data (CFDI)» on each one or, for a variant (a size, a color), with «Open» and its family’s name:",
       "enSuFicha_one": "1 has it written on its own product page, which wins over the category; change it under «Configure Inventory» › «Tax data (CFDI)» on its page or, for a variant (a size, a color), with «Open» and its family’s name:",
       "yOtros": "and others."
-    }
+    },
+    "ticket": "Receipt #{{ticket}}",
+    "nadaEnEstosFiltros": "No invoices match “{{busqueda}}” in these dates and filters.",
+    "nadaEnTodo": "No invoices match “{{busqueda}}”. If it is a sale’s receipt, also search by the customer’s name or RFC before treating it as not invoiced.",
+    "buscarEnTodo": "Search all dates",
+    "fechasDeLaFactura": "Dates are the invoice’s. To see which sales of a month already have an invoice, export the sales history with the “Customer invoice” column."
   },
   "columns": {
     "folio": "Series-Folio",
@@ -71,10 +76,10 @@
     "status": "Status",
     "flow": "Flow",
     "dateRange": "Date range",
-    "receptorRfc": "Recipient RFC",
-    "receptorRfcPlaceholder": "Search by RFC...",
     "reset": "Clear filters",
-    "filterBy": "Filter by: {{field}}"
+    "filterBy": "Filter by: {{field}}",
+    "search": "Search invoices",
+    "searchPlaceholder": "Receipt, customer, RFC or folio…"
   },
   "actions": {
     "downloadXml": "Download XML",
@@ -822,6 +827,32 @@
       "04": "Credit card",
       "28": "Debit card",
       "31": "Payment intermediary"
+    }
+  },
+  "excel": {
+    "boton": "Export",
+    "error": "The export failed. Try again.",
+    "columnas": {
+      "ticket": "Receipt",
+      "folioVenta": "Sale number",
+      "fechaVenta": "Sale date",
+      "tipo": "Type",
+      "estatus": "Status",
+      "factura": "Invoice",
+      "sustituidaPor": "Replaced by",
+      "uuid": "Fiscal folio (UUID)",
+      "fechaFactura": "Invoice date",
+      "rfc": "RFC",
+      "receptor": "Customer",
+      "subtotal": "Subtotal",
+      "impuestos": "Taxes",
+      "total": "Total"
+    },
+    "tipos": {
+      "factura": "Invoice",
+      "notaDeCredito": "Credit note",
+      "extraccion": "Removed from the global invoice",
+      "global": "Global invoice"
     }
   }
 }

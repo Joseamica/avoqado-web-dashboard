@@ -324,6 +324,9 @@ export interface Cfdi {
   flow: CfdiFlow
   isGlobal: boolean
   orderId: string | null
+  /** hz:eebc2dd4:D1: el folio y la fecha de la venta. `null` en una global; ausentes con un servidor anterior. */
+  orderNumber?: string | null
+  saleDate?: string | null
   receptorRfc: string
   receptorNombre: string
   serie: string
@@ -397,7 +400,8 @@ export interface CfdiListFilters {
   status?: string | string[]
   flow?: CfdiFlow | CfdiFlow[]
   isGlobal?: boolean
-  receptorRfc?: string
+  /** Ticket (folio de la venta), nombre o RFC del cliente, serie-folio o folio fiscal. */
+  search?: string
   from?: string
   to?: string
   page?: number
@@ -950,16 +954,17 @@ export const cfdiService = {
   },
 
   // ── CFDI list + actions ────────────────────────────────────────────────
-  async getCfdis(venueId: string, filters: CfdiListFilters = {}): Promise<CfdiListResponse> {
+  async getCfdis(venueId: string, filters: CfdiListFilters = {}, config?: { timeout: number }): Promise<CfdiListResponse> {
     const pedir = (status: string[]) =>
       api.get(`/api/v1/dashboard/venues/${venueId}/cfdi`, {
+        ...config,
         params: {
           // Varios valores van separados por coma: el servidor los acepta así, y no depende de cómo cada
           // cliente HTTP serialice un arreglo en la URL.
           ...(status.length > 0 && { status: status.join(',') }),
           ...(filters.flow && filters.flow.length > 0 && { flow: [filters.flow].flat().join(',') }),
           ...(filters.isGlobal !== undefined && { isGlobal: filters.isGlobal }),
-          ...(filters.receptorRfc && { receptorRfc: filters.receptorRfc }),
+          ...(filters.search && { search: filters.search }),
           ...(filters.from && { from: filters.from }),
           ...(filters.to && { to: filters.to }),
           ...(filters.page && { page: filters.page }),
@@ -984,6 +989,21 @@ export const cfdiService = {
       page: data?.page ?? filters.page ?? 1,
       pageSize: data?.pageSize ?? filters.pageSize ?? 20,
     }
+  },
+
+  /** Todas las del filtro, para el Excel: página por página, porque el servidor no manda más de 100. */
+  async getTodasLasCfdis(venueId: string, filters: Omit<CfdiListFilters, 'page' | 'pageSize'>): Promise<Cfdi[]> {
+    // Por id: si timbran una entre dos páginas, la lista se recorre y la última de la anterior llega otra vez.
+    const filas = new Map<string, Cfdi>()
+    let total = 0
+    for (let page = 1; page === 1 || (page - 1) * 100 < total; page++) {
+      const r = await cfdiService.getCfdis(venueId, { ...filters, page, pageSize: 100 }, { timeout: 30_000 })
+      for (const f of r.cfdis) filas.set(f.id, f)
+      total = Math.max(total, r.total)
+    }
+    // Mejor repetir que bajar un archivo al que le falta una factura: el contador la declararía dos veces.
+    if (filas.size < total) throw new Error('La lista cambió mientras se exportaba')
+    return [...filas.values()]
   },
 
   async getExtraccionesPendientes(venueId: string): Promise<ExtraccionesPendientes> {
