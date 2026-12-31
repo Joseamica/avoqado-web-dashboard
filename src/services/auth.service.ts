@@ -67,22 +67,8 @@ export interface AuthStatusResponse {
   allVenues?: Venue[]
 }
 
-/**
- * Entrar y preguntar si hay sesión (`getAuthStatus`) nunca van al mismo tiempo: esa respuesta trae la sesión de antes, y puede borrar la
- * cookie recién puesta. Al entrar se corta la que iba en camino; la que se pide mientras tanto espera (hz:18da2479:D4).
- */
-let entrando: Promise<unknown> = Promise.resolve()
-let revisiones = new AbortController()
-function alEntrar<T>(manda: () => Promise<T>): Promise<T> {
-  revisiones.abort()
-  revisiones = new AbortController()
-  const respuesta = manda()
-  entrando = respuesta.catch(() => {})
-  return respuesta
-}
-
 export const login = async (credentials: { email: string; password: string; venueId?: string; purpose?: 'support-whatsapp' }) => {
-  const response = await alEntrar(() => api.post('/api/v1/dashboard/auth/login', credentials))
+  const response = await api.post('/api/v1/dashboard/auth/login', credentials)
   return response.data
 }
 
@@ -102,9 +88,7 @@ export const requestEmailCode = async (email: string, intent: EmailCodeIntent, r
 }
 
 export const verifyEmailCode = async (data: { email: string; challengeId: string; signupReceipt?: string; code: string; signup?: GoogleSignupIntent }): Promise<EmailCodeSignIn> => {
-  const response = await alEntrar(() =>
-    api.post<EmailCodeSignIn>('/api/v1/dashboard/auth/email-code/verify', data, { timeout: 15000, conCredencial: true }),
-  )
+  const response = await api.post<EmailCodeSignIn>('/api/v1/dashboard/auth/email-code/verify', data, { timeout: 15000, conCredencial: true })
   return response.data
 }
 
@@ -140,8 +124,7 @@ export const logout = async (allDevices = false): Promise<{ success?: boolean; a
 export const AUTH_STATUS_QUERY_KEY = ['status'] as const
 
 export const getAuthStatus = async (opciones?: { timeout?: number }): Promise<AuthStatusResponse> => {
-  await entrando
-  const response = await api.get<AuthStatusResponse>('/api/v1/dashboard/auth/status', { ...opciones, signal: revisiones.signal })
+  const response = await api.get<AuthStatusResponse>('/api/v1/dashboard/auth/status', opciones)
   return separarSinPanel(response.data)
 }
 

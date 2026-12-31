@@ -260,6 +260,47 @@ describe('al mandar la contraseña (hz:18da2479:D4)', () => {
     }
   })
 
+  // Más de un minuto en la pantalla: al volver a la pestaña se vuelve a preguntar por la sesión.
+  const vuelveALaPestana = async (app: ReturnType<typeof pintar>) => {
+    act(() => void app.cliente.setQueryData(['status'], ANONIMA, { updatedAt: 1 }))
+    h.getAuthStatus.mockClear()
+    act(() => void window.dispatchEvent(new Event('visibilitychange')))
+    await reposa()
+  }
+
+  it('volver a la pestaña a media entrada no pregunta por la sesión; en reposo, sí', async () => {
+    h.getAuthStatus.mockReset().mockResolvedValue(ANONIMA)
+    let entra!: (r: object) => void
+    h.login.mockReset().mockReturnValue(new Promise(r => (entra = r)))
+    const app = pintar('/login')
+    const boton = await screen.findByText('ENTRAR')
+    await vuelveALaPestana(app)
+    expect(h.getAuthStatus).toHaveBeenCalledTimes(1)
+    await userEvent.click(boton)
+    await vuelveALaPestana(app)
+    expect(h.getAuthStatus).not.toHaveBeenCalled()
+    h.getAuthStatus.mockResolvedValue(sesion({ venues: [CENTRO] }))
+    entra({})
+    await llegaA(app, '/venues/centro/home')
+  })
+
+  it('una revisión que ya venía en camino al picar tampoco la deja afuera', async () => {
+    h.getAuthStatus.mockReset().mockResolvedValue(ANONIMA)
+    const app = pintar('/login')
+    const boton = await screen.findByText('ENTRAR')
+    let vieja!: (r: object) => void
+    h.getAuthStatus.mockReturnValueOnce(new Promise(r => (vieja = r)))
+    act(() => void app.cliente.refetchQueries({ queryKey: ['status'] }).catch(() => {}))
+    h.login.mockReset().mockImplementation(async () => {
+      h.getAuthStatus.mockResolvedValue(sesion({ venues: [CENTRO] }))
+      return {}
+    })
+    await userEvent.click(boton)
+    await reposa()
+    vieja(ANONIMA)
+    await llegaA(app, '/venues/centro/home')
+  })
+
   it('si la contraseña pasó y falla lo que sigue, no dice que está mal', async () => {
     h.getAuthStatus.mockResolvedValue(ANONIMA)
     h.login.mockReset().mockImplementation(async () => {
