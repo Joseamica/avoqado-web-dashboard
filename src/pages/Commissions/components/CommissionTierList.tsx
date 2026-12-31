@@ -47,12 +47,15 @@ interface CommissionTierListProps {
 	configId: string
 	tiers: CommissionTier[]
 	isLoading: boolean
+	/** Es de todo el negocio: aquí sólo se lee (sus rutas de escritura son las de la sucursal). */
+	soloLectura?: boolean
 }
 
 export default function CommissionTierList({
 	configId,
 	tiers,
 	isLoading,
+	soloLectura = false,
 }: CommissionTierListProps) {
 	const { t, i18n } = useTranslation('commissions')
 	const { t: tCommon } = useTranslation()
@@ -139,18 +142,20 @@ export default function CommissionTierList({
 						</div>
 					</div>
 
-					<PermissionGate permission="commissions:create">
-						<Button
-							size="sm"
-							onClick={() => {
-								setEditingTier(null)
-								setShowCreateDialog(true)
-							}}
-						>
-							<Plus className="h-4 w-4 mr-2" />
-							{t('tiers.create')}
-						</Button>
-					</PermissionGate>
+					{!soloLectura && (
+						<PermissionGate permission="commissions:create">
+							<Button
+								size="sm"
+								onClick={() => {
+									setEditingTier(null)
+									setShowCreateDialog(true)
+								}}
+							>
+								<Plus className="h-4 w-4 mr-2" />
+								{t('tiers.create')}
+							</Button>
+						</PermissionGate>
+					)}
 				</div>
 
 				{sortedTiers.length === 0 ? (
@@ -200,44 +205,48 @@ export default function CommissionTierList({
 									</div>
 
 									<div className="flex items-center gap-1">
-										<PermissionGate permission="commissions:update">
-											<TooltipProvider>
-												<Tooltip>
-													<TooltipTrigger asChild>
-														<Button
-															variant="ghost"
-															size="icon"
-															className="h-8 w-8 cursor-pointer"
-															onClick={() => {
-																setEditingTier(tier)
-																setShowCreateDialog(true)
-															}}
-														>
-															<Pencil className="h-4 w-4" />
-														</Button>
-													</TooltipTrigger>
-													<TooltipContent>{t('tiers.edit')}</TooltipContent>
-												</Tooltip>
-											</TooltipProvider>
-										</PermissionGate>
+										{!soloLectura && (
+											<PermissionGate permission="commissions:update">
+												<TooltipProvider>
+													<Tooltip>
+														<TooltipTrigger asChild>
+															<Button
+																variant="ghost"
+																size="icon"
+																className="h-8 w-8 cursor-pointer"
+																onClick={() => {
+																	setEditingTier(tier)
+																	setShowCreateDialog(true)
+																}}
+															>
+																<Pencil className="h-4 w-4" />
+															</Button>
+														</TooltipTrigger>
+														<TooltipContent>{t('tiers.edit')}</TooltipContent>
+													</Tooltip>
+												</TooltipProvider>
+											</PermissionGate>
+										)}
 
-										<PermissionGate permission="commissions:delete">
-											<TooltipProvider>
-												<Tooltip>
-													<TooltipTrigger asChild>
-														<Button
-															variant="ghost"
-															size="icon"
-															className="h-8 w-8 text-destructive hover:text-destructive cursor-pointer"
-															onClick={() => setDeletingTier(tier)}
-														>
-															<Trash2 className="h-4 w-4" />
-														</Button>
-													</TooltipTrigger>
-													<TooltipContent>{t('tiers.delete')}</TooltipContent>
-												</Tooltip>
-											</TooltipProvider>
-										</PermissionGate>
+										{!soloLectura && (
+											<PermissionGate permission="commissions:delete">
+												<TooltipProvider>
+													<Tooltip>
+														<TooltipTrigger asChild>
+															<Button
+																variant="ghost"
+																size="icon"
+																className="h-8 w-8 text-destructive hover:text-destructive cursor-pointer"
+																onClick={() => setDeletingTier(tier)}
+															>
+																<Trash2 className="h-4 w-4" />
+															</Button>
+														</TooltipTrigger>
+														<TooltipContent>{t('tiers.delete')}</TooltipContent>
+													</Tooltip>
+												</TooltipProvider>
+											</PermissionGate>
+										)}
 									</div>
 								</div>
 							</div>

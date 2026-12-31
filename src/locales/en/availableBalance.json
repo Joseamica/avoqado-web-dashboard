@@ -56,6 +56,8 @@
   "breakdown": {
     "title": "Breakdown by Card Type",
     "description": "Settlement details by payment method",
+    "uncosted_one": "Doesn't include {{count}} transaction (for example, an online payment) that adds {{amount}} to your balance.",
+    "uncosted_other": "Doesn't include {{count}} transactions (for example, online payments) that add {{amount}} to your balance.",
     "table": {
       "cardType": "Card Type",
       "transactions": "Transactions",

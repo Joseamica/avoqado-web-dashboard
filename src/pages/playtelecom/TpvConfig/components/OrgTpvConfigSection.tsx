@@ -27,6 +27,7 @@ import {
   Store,
   Camera,
   MapPin,
+  Utensils,
   ChevronDown,
 } from 'lucide-react'
 import {
@@ -98,6 +99,12 @@ const MODULE_TOGGLES = [
     colorClass: 'from-emerald-500/20 to-emerald-500/5 text-emerald-600 dark:text-emerald-400',
     parentKey: 'attendanceTracking' as const,
   },
+  {
+    key: 'registrarComida' as const,
+    icon: Utensils,
+    colorClass: 'from-teal-500/20 to-teal-500/5 text-teal-600 dark:text-teal-400',
+    parentKey: 'attendanceTracking' as const,
+  },
 ] as const
 
 type ModuleKey = typeof MODULE_TOGGLES[number]['key']
@@ -129,6 +136,7 @@ export default function OrgTpvConfigSection() {
     enableCardPayments: true,
     enableBarcodeScanner: true,
     trackPromoterLocation: false,
+    registrarComida: false,
   })
 
   // Attendance config state
@@ -152,6 +160,7 @@ export default function OrgTpvConfigSection() {
         enableCardPayments: config.enableCardPayments,
         enableBarcodeScanner: config.enableBarcodeScanner,
         trackPromoterLocation: config.trackPromoterLocation ?? false,
+        registrarComida: config.registrarComida ?? false,
       })
       setExpectedCheckInTime(config.expectedCheckInTime)
       setLatenessThreshold(String(config.latenessThresholdMinutes))
@@ -178,6 +187,7 @@ export default function OrgTpvConfigSection() {
       if (key === 'attendanceTracking' && !value) {
         next.requireFacadePhoto = false
         next.requireDepositPhoto = false
+        next.registrarComida = false
       }
       return next
     })
@@ -225,6 +235,7 @@ export default function OrgTpvConfigSection() {
         enableCardPayments: true,
         enableBarcodeScanner: true,
         trackPromoterLocation: false,
+        registrarComida: false,
       })
       setExpectedCheckInTime('09:00')
       setLatenessThreshold('30')

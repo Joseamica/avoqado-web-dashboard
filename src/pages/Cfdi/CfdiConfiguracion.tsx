@@ -36,12 +36,12 @@ import { ecommerceMerchantAPI } from '@/services/ecommerceMerchant.service'
 import type { ComercioSinLigar, CsdStatus, Emisor, MerchantConfig } from '@/services/cfdi.service'
 import { ComerciosSinLigar } from './components/ComerciosSinLigar'
 import { EmisorFormModal } from './components/EmisorFormModal'
-import { contextoAutofacturaDelRfc } from './components/autofacturaSinComercio'
 import { GlobalComplementariaDialog } from './components/GlobalComplementariaDialog'
 import { GlobalExcluidasDialog } from './components/GlobalExcluidasDialog'
 import { GlobalPeriodosPanel } from './components/GlobalPeriodosPanel'
 import { useAvisoDeLaGlobal } from './components/facturaGlobalUi'
 import { ManifiestoSection } from './components/ManifiestoSection'
+import { RegresarComercioDialog } from './components/RegresarComercioDialog'
 import { UploadCsdModal } from './components/UploadCsdModal'
 
 function csdBadgeVariant(status: CsdStatus): 'default' | 'secondary' | 'destructive' | 'outline' {
@@ -340,7 +340,12 @@ function AddMerchantConfig({
   // Guard `?? []` because a 2xx with a `null` body slips past the `= []` query
   // default (which only applies when `data === undefined`) and would crash `.filter`.
   const unconfigured = useMemo<UnconfiguredMerchant[]>(() => {
-    if (sinLigar) return sinLigar.filter(c => c.seAgrega).map(c => ({ kind: c.kind, id: c.id, label: c.nombre }))
+    if (sinLigar)
+      return sinLigar.map(c => ({
+        kind: c.kind,
+        id: c.id,
+        label: c.enUso === false ? `${c.nombre} ${t('merchants.unlinked.notInUse')}` : c.nombre,
+      }))
     const configuredAccountIds = new Set(merchantConfigs.map(c => c.merchantAccountId).filter(Boolean) as string[])
     const configuredEcommerceIds = new Set(merchantConfigs.map(c => c.ecommerceMerchantId).filter(Boolean) as string[])
 
@@ -357,7 +362,7 @@ function AddMerchantConfig({
       .map(m => ({ kind: 'ecommerceMerchant', id: m.id, label: m.channelName }))
 
     return [...accountOptions, ...ecommerceOptions]
-  }, [sinLigar, merchantAccounts, ecommerceMerchants, merchantConfigs])
+  }, [sinLigar, merchantAccounts, ecommerceMerchants, merchantConfigs, t])
 
   // Compound key `kind:id` keeps the two namespaces from colliding in the Select.
   const [selectedKey, setSelectedKey] = useState<string>('')
@@ -377,7 +382,6 @@ function AddMerchantConfig({
 
   // Nothing left to configure → subtle empty state (no add control).
   if (unconfigured.length === 0) {
-    if (sinLigar?.length) return null // los que quedan no se agregan aquí: la tarjeta de arriba lo dice
     return (
       <div className="rounded-xl border border-dashed border-input bg-card p-4 text-center text-sm text-muted-foreground">
         {t('merchants.add.allConfigured')}
@@ -388,7 +392,7 @@ function AddMerchantConfig({
   return (
     <div className="rounded-xl border border-input bg-card p-5">
       <div className="mb-4 flex items-center gap-2">
-        <Store className="h-4 w-4 text-muted-foreground" />
+        <Store className="h-4 w-4 shrink-0 text-muted-foreground" />
         <div>
           <p className="font-medium">{t('merchants.add.title')}</p>
           <p className="text-xs text-muted-foreground">{t('merchants.add.description')}</p>
@@ -464,6 +468,7 @@ export default function CfdiConfiguracion() {
   // Turning ON "incluir en global" is a fiscal decision (Avoqado would auto-emit the monthly factura
   // global for this merchant's sales). Confirm before enabling; turning it OFF is safe and immediate.
   const [confirmGlobal, setConfirmGlobal] = useState<MerchantConfig | null>(null)
+  const [regresar, setRegresar] = useState<MerchantConfig | null>(null)
 
   // When locked, feed sample cards so the teaser looks real behind the blur.
   const emisores = useMemo(() => (hasCfdi ? (data?.emisores ?? []) : SAMPLE_EMISORES), [data, hasCfdi])
@@ -472,12 +477,15 @@ export default function CfdiConfiguracion() {
   const porAgregar = (hasCfdi && data?.comerciosSinLigar) || []
   const sinLigar = emisores.length > 0 ? porAgregar : []
 
+  // Cada guardado manda la fila completa: mientras va uno (y se relee la lista), los demás interruptores esperan; si no, el segundo mandaría
+  // el valor viejo del primero y lo desharía.
   const saveMerchant = (config: MerchantConfig, patch: Partial<MerchantConfig>) => {
     const next = { ...config, ...patch }
     upsertMerchant.mutate({
       // Send the merchant id in whichever field identifies it.
       ...(next.merchantAccountId ? { merchantAccountId: next.merchantAccountId } : {}),
       ...(next.ecommerceMerchantId ? { ecommerceMerchantId: next.ecommerceMerchantId } : {}),
+      configId: config.id,
       fiscalEmisorId: next.fiscalEmisorId,
       facturacionEnabled: next.facturacionEnabled,
       autofacturaEnabled: next.autofacturaEnabled,
@@ -490,8 +498,8 @@ export default function CfdiConfiguracion() {
    * Create the FIRST fiscal config for a merchant that had none. Sends EXACTLY
    * one of merchantAccountId / ecommerceMerchantId (the discriminated union
    * guarantees it) so the backend XOR guard never trips. Defaults: facturación on,
-   * autofactura decided by the server, as its sales already had it (hz:0e700fcf:D1: starting it off also
-   * turned off the QR of the sales charged without a terminal), and NOT in the global (opt-in — see includeInGlobal below).
+   * autofactura decided by the server, as its sales already had it
+   * (hz:0e700fcf:D1), and NOT in the global (opt-in — see includeInGlobal below).
    */
   const addMerchantConfig = ({
     merchant,
@@ -648,11 +656,20 @@ export default function CfdiConfiguracion() {
               <div className="space-y-3">
                 {merchantConfigs.map(config => (
                   <div key={config.id} className="rounded-xl border border-input bg-card p-5">
-                    <div className="mb-4 flex items-center justify-between gap-3">
-                      <p className="font-medium truncate">{merchantLabel(config)}</p>
+                    <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        <p className="font-medium break-words">{merchantLabel(config)}</p>
+                        <Badge variant="outline" className="shrink-0">
+                          {t('merchants.own.badge')}
+                        </Badge>
+                      </div>
                       <div className="flex items-center gap-2">
                         <span className="text-xs text-muted-foreground">{t('merchants.emisor')}</span>
-                        <Select value={config.fiscalEmisorId} onValueChange={value => saveMerchant(config, { fiscalEmisorId: value })}>
+                        <Select
+                          value={config.fiscalEmisorId}
+                          onValueChange={value => saveMerchant(config, { fiscalEmisorId: value })}
+                          disabled={upsertMerchant.isPending}
+                        >
                           <SelectTrigger className="h-8 w-[180px] text-xs">
                             <SelectValue placeholder={t('merchants.selectEmisor')} />
                           </SelectTrigger>
@@ -673,6 +690,7 @@ export default function CfdiConfiguracion() {
                         <Switch
                           checked={config.facturacionEnabled}
                           onCheckedChange={on => saveMerchant(config, { facturacionEnabled: on })}
+                          disabled={upsertMerchant.isPending}
                           className="cursor-pointer"
                         />
                       </label>
@@ -681,6 +699,7 @@ export default function CfdiConfiguracion() {
                         <Switch
                           checked={config.autofacturaEnabled}
                           onCheckedChange={on => saveMerchant(config, { autofacturaEnabled: on })}
+                          disabled={upsertMerchant.isPending}
                           className="cursor-pointer"
                         />
                       </label>
@@ -690,6 +709,7 @@ export default function CfdiConfiguracion() {
                           checked={config.includeInGlobal}
                           // Enabling is a fiscal decision → confirm first. Disabling is safe → immediate.
                           onCheckedChange={on => (on ? setConfirmGlobal(config) : saveMerchant(config, { includeInGlobal: false }))}
+                          disabled={upsertMerchant.isPending}
                           className="cursor-pointer"
                         />
                       </label>
@@ -698,13 +718,28 @@ export default function CfdiConfiguracion() {
                         <Switch
                           checked={config.includeInAccounting}
                           onCheckedChange={on => saveMerchant(config, { includeInAccounting: on })}
+                          disabled={upsertMerchant.isPending}
                           className="cursor-pointer"
                         />
                       </label>
                     </div>
 
                     {/* Explica qué hace cada switch — sobre todo el global (duplica ingresos) y contabilidad. */}
-                    <p className="text-xs text-muted-foreground">{t('merchants.globalHelp')}</p>
+                    <p className="mt-3 text-xs text-muted-foreground">{t('merchants.globalHelp')}</p>
+
+                    {/* Con varios RFC el comercio necesita el suyo: no se puede regresar. */}
+                    {emisores.length === 1 && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="mt-3"
+                        data-tour="cfdi-merchant-same-as-business-btn"
+                        disabled={upsertMerchant.isPending}
+                        onClick={() => setRegresar(config)}
+                      >
+                        {t('merchants.own.button')}
+                      </Button>
+                    )}
                   </div>
                 ))}
               </div>
@@ -737,12 +772,22 @@ export default function CfdiConfiguracion() {
             <EmisorFormModal
               open={emisorModal.open}
               emisor={emisorModal.emisor}
-              {...contextoAutofacturaDelRfc(emisorModal.emisor, emisores, merchantConfigs)}
-              sinLigar={porAgregar.map(c => c.nombre)}
+              variosRfc={emisores.length > (emisorModal.emisor ? 1 : 0)} // en un alta, el nuevo se suma a los que ya hay
+              sinLigar={porAgregar.filter(c => c.enUso !== false).map(c => c.nombre)}
               onClose={() => setEmisorModal({ open: false, emisor: null })}
             />
             <UploadCsdModal open={csdModal.open} emisor={csdModal.emisor} onClose={() => setCsdModal({ open: false, emisor: null })} />
           </>
+        )}
+
+        {regresar && (
+          <RegresarComercioDialog
+            config={regresar}
+            nombre={merchantLabel(regresar)}
+            emisor={emisores.find(e => e.id === regresar.fiscalEmisorId)}
+            esElUnico={merchantConfigs.length === 1}
+            onClose={() => setRegresar(null)}
+          />
         )}
 
         {/* Confirmación al PRENDER "incluir en global" — advierte del riesgo de doble facturación. */}

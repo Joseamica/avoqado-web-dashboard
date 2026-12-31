@@ -235,6 +235,9 @@
   },
   "managers": {
     "attendance": {
+      "meal": "Meal",
+      "mealNow": "in progress",
+      "mealClosedItself": "closed on its own",
       "approve": "Approve",
       "reject": "Reject",
       "ownEntryHint": "This is your own time entry: someone else must validate it",
@@ -411,6 +414,8 @@
       "requireFacadePhotoDesc": "Panoramic photo of the store at shift start",
       "requireDepositPhoto": "Bank Voucher Photo",
       "requireDepositPhotoDesc": "Deposit receipt photo at checkout",
+      "registrarComida": "Meal Tracking",
+      "registrarComidaDesc": "Promoters log their meal in the field app: 45 minutes max, one per shift. They cannot sell while eating.",
       "enableCashPayments": "Cash Payments",
       "enableCashPaymentsDesc": "Allow receiving cash payments",
       "enableCardPayments": "Card Payments",

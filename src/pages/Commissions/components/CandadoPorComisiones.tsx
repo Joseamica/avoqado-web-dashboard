@@ -27,12 +27,15 @@ export default function CandadoPorComisiones({ config, onHecho }: { config: Comm
       </div>
       <div className="flex flex-wrap gap-2 pl-7">
         <DesactivarEsquema config={config} onHecho={onHecho} />
-        <PermissionGate permission="commissions:create">
-          <Button variant="outline" className="cursor-pointer" onClick={() => setDuplicando(true)}>
-            <Copy className="mr-2 h-4 w-4" />
-            {t('config.duplicateWithChanges')}
-          </Button>
-        </PermissionGate>
+        {/* La copia nace en la sucursal: con una de todo el negocio, esa sucursal dejaría de heredar (hz:db4e970e:D2) */}
+        {config.venueId !== null && (
+          <PermissionGate permission="commissions:create">
+            <Button variant="outline" className="cursor-pointer" onClick={() => setDuplicando(true)}>
+              <Copy className="mr-2 h-4 w-4" />
+              {t('config.duplicateWithChanges')}
+            </Button>
+          </PermissionGate>
+        )}
       </div>
       {duplicando && <DuplicarConCambiosDialog open={duplicando} onOpenChange={setDuplicando} original={config} onHecho={onHecho} />}
     </div>

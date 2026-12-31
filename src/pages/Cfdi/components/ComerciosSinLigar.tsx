@@ -13,14 +13,11 @@ import type { ComercioSinLigar } from '@/services/cfdi.service'
  */
 export function ComerciosSinLigar({ comercios, variosRfc }: { comercios: ComercioSinLigar[]; variosRfc: boolean }) {
   const { t } = useTranslation('cfdi')
-  const porSoporte = comercios.filter(c => !c.seAgrega).map(c => c.nombre)
-  const algunoSeAgrega = porSoporte.length < comercios.length
   const lineas = [
     t(`merchants.unlinked.${variosRfc ? 'severalRfc' : 'sameAsBusiness'}`),
-    variosRfc && algunoSeAgrega && t('merchants.unlinked.addBelow'),
-    t(`merchants.unlinked.${algunoSeAgrega ? 'notInGlobal' : 'notInGlobalBySupport'}`),
-    porSoporte.length > 0 && t('merchants.unlinked.bySupport', { nombres: porSoporte.join(', ') }),
-  ].filter(Boolean)
+    ...(variosRfc ? [t('merchants.unlinked.addBelow')] : []),
+    t('merchants.unlinked.notInGlobal'),
+  ]
   return (
     <div
       data-testid="comercios-sin-ligar"
@@ -31,6 +28,7 @@ export function ComerciosSinLigar({ comercios, variosRfc }: { comercios: Comerci
           {comercios.map(c => (
             <li key={`${c.kind}:${c.id}`} className="font-medium break-words">
               {c.nombre}
+              {c.enUso === false && <span className="font-normal text-muted-foreground"> {t('merchants.unlinked.notInUse')}</span>}
             </li>
           ))}
         </ul>
@@ -40,7 +38,7 @@ export function ComerciosSinLigar({ comercios, variosRfc }: { comercios: Comerci
       </div>
       <div className="space-y-1 text-sm text-muted-foreground">
         {lineas.map(l => (
-          <p key={l as string}>{l}</p>
+          <p key={l}>{l}</p>
         ))}
       </div>
     </div>

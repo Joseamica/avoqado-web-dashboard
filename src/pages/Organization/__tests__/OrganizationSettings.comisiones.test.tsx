@@ -27,14 +27,14 @@ const NORTE = { id: 'sede-norte', organizationId: 'org-1', slug: 'norte', timezo
 const SUR = { id: 'sede-sur', organizationId: 'org-1', slug: 'sur', timezone: 'America/Mexico_City' }
 const REGLA = { id: 'r1', name: 'Estilistas', active: true, calcType: 'TIERED', defaultRate: 0.01, effectiveFrom: '2026-12-01T06:00:00.000Z' }
 
-const abrirComisiones = async (activeVenue: unknown, venues: unknown[] = [AJENA, NORTE, SUR]) => {
+const abrirComisiones = async (activeVenue: unknown, venues: unknown[] = [AJENA, NORTE, SUR], pestana?: string) => {
   const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const user = { role: 'OWNER', venues, organizationMemberships: [{ organizationId: 'org-1', role: 'OWNER' }] }
   const auth = { user, activeVenue, allVenues: venues, getVenueBySlug: () => null, checkVenueAccess: () => true, isAuthenticated: true }
   render(
     <QueryClientProvider client={cliente}>
       <AuthContext.Provider value={auth as never}>
-        <MemoryRouter initialEntries={['/organizations/org-1/settings']}>
+        <MemoryRouter initialEntries={[{ pathname: '/organizations/org-1/settings', state: pestana && { pestana } }]}>
           <Link to="/organizations/org-1/settings">Ir a org-1</Link>
           <Link to="/organizations/org-2/settings">Ir a org-2</Link>
           <Routes>
@@ -44,7 +44,7 @@ const abrirComisiones = async (activeVenue: unknown, venues: unknown[] = [AJENA,
       </AuthContext.Provider>
     </QueryClientProvider>,
   )
-  fireEvent.click(await screen.findByRole('button', { name: 'settings.tabCommissions' }))
+  if (!pestana) fireEvent.click(await screen.findByRole('button', { name: 'settings.tabCommissions' }))
 }
 
 beforeEach(() => {
@@ -64,6 +64,11 @@ describe('pestaña Comisiones de la organización', () => {
     expect(await screen.findByText('Estilistas')).toBeInTheDocument()
     expect(screen.getByText('orgPayout.title')).toBeInTheDocument()
     for (const llamada of [m.acceso, m.reglas, m.pagos]) expect(llamada.mock.calls.map(c => c[0])).toEqual([esperada])
+  })
+
+  it('🔴 al regresar de una comisión del negocio abre esta pestaña, no «General» (hz:db4e970e:D2)', async () => {
+    await abrirComisiones(null, undefined, 'commissions')
+    expect(await screen.findByText('Estilistas')).toBeInTheDocument()
   })
 
   it('🔴 si los permisos no cargan, lo dice y deja reintentar', async () => {

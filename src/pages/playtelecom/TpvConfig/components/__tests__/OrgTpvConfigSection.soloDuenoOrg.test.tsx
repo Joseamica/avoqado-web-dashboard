@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 /**
@@ -123,5 +123,24 @@ describe('configuración TPV/checador de la organización — sólo el dueño de
     // Ni siquiera se pintan: unos valores de fábrica en pantalla dirían algo que no es cierto.
     expect(screen.queryAllByRole('switch')).toHaveLength(0)
     expect(screen.queryByText(`${NS}.noConfig`)).toBeNull()
+  })
+
+  it('«Registro de comida»: apagado si el servidor no lo manda; se prende y se guarda; y sin control de asistencia se apaga (hz:c2377907)', async () => {
+    auth.user = DUENO_DE_LA_ORG
+    guardar.mockResolvedValue({})
+    const comida = () => within(screen.getByText(`${NS}.registrarComida`).closest('.rounded-xl') as HTMLElement).getByRole('switch')
+    const { unmount } = render(<OrgTpvConfigSection />)
+    expect(comida()).not.toBeChecked()
+    fireEvent.click(comida())
+    fireEvent.click(botonGuardar())
+    await waitFor(() => expect(guardar).toHaveBeenLastCalledWith(expect.objectContaining({ registrarComida: true })))
+    unmount()
+
+    lectura = { ...LISTA, data: { ...CONFIG, registrarComida: true } }
+    render(<OrgTpvConfigSection />)
+    expect(comida()).toBeChecked()
+    fireEvent.click(screen.getAllByRole('switch')[0])
+    expect(comida()).not.toBeChecked()
+    expect(comida()).toBeDisabled()
   })
 })

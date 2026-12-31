@@ -16,6 +16,7 @@
 
 import api from '@/api'
 import { DIA_DE_NEGOCIO } from '@/lib/diasDeNegocio'
+import { redondeoDe } from '@/lib/redondeoDeEfectivo'
 
 // ============================================================
 // Types
@@ -90,13 +91,6 @@ interface RawDetailedBreakdown {
 
 interface RawSalesSummaryResponse {
   dateRange: { startDate: string; endDate: string }
-  summary: {
-    refunds: number
-    tips: number
-    platformFees: number
-    totalCollected: number
-    transactionCount: number
-  }
   byPaymentMethodDetailed?: RawDetailedBreakdown[]
   legacyUnavailable?: true
 }
@@ -134,32 +128,37 @@ export async function fetchPaymentMethods(filters: PaymentMethodsFilters): Promi
   const raw = response.data.data
   const detailed = raw.byPaymentMethodDetailed ?? []
 
+  // Al centavo aquí, una sola vez: la comisión llega con 4 decimales y la pantalla, el CSV y el Total deben partir del mismo número.
   const methods: PaymentMethodRow[] = detailed.map(b => ({
     bucket: b.bucket,
-    amount: b.amount,
+    amount: redondeoDe(b.amount),
     count: b.count,
     percentage: b.percentage,
-    tips: b.tips,
-    refunds: b.refunds,
-    platformFees: b.platformFees,
+    tips: redondeoDe(b.tips),
+    refunds: redondeoDe(b.refunds),
+    platformFees: redondeoDe(b.platformFees),
     subRows: (b.subBuckets ?? []).map(s => ({
       type: s.type,
-      amount: s.amount,
+      amount: redondeoDe(s.amount),
       count: s.count,
       percentage: s.percentage,
-      platformFees: s.platformFees,
+      platformFees: redondeoDe(s.platformFees),
     })),
   }))
+
+  // hz:52f90cc6:D2: el Total es la suma de los renglones. `raw.summary` es otra cuenta: ya trae restada la comisión, sus reembolsos
+  // van sin propina y no cuenta las devoluciones como transacción.
+  const suma = (campo: 'amount' | 'count' | 'tips' | 'refunds' | 'platformFees') => redondeoDe(methods.reduce((s, m) => s + m[campo], 0))
 
   return {
     dateRange: raw.dateRange,
     methods,
     totals: {
-      collected: raw.summary.totalCollected ?? 0,
-      transactions: raw.summary.transactionCount ?? 0,
-      tips: raw.summary.tips ?? 0,
-      refunds: raw.summary.refunds ?? 0,
-      platformFees: raw.summary.platformFees ?? 0,
+      collected: suma('amount'),
+      transactions: suma('count'),
+      tips: suma('tips'),
+      refunds: suma('refunds'),
+      platformFees: suma('platformFees'),
     },
     // D15: este adaptador reconstruye la respuesta; sin esto la marca se perdía aquí y la pantalla nunca avisaba.
     ...(raw.legacyUnavailable ? { legacyUnavailable: true as const } : {}),

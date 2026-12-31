@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
+import { useLocation, useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -60,6 +60,7 @@ import CommissionTierList from './components/CommissionTierList'
 import CommissionOverrideList from './components/CommissionOverrideList'
 import EditConfigDialog from './components/EditConfigDialog'
 import DesactivarEsquema from './components/DesactivarEsquema'
+import AvisoDelNegocio from './components/AvisoDelNegocio'
 import { fechaEnLaSede, useZonaDeLaSede } from './fechasDeVigencia'
 
 // Icons for calculation types
@@ -97,6 +98,7 @@ function ToggleIndicator({ enabled, label }: { enabled: boolean; label: string }
 export default function CommissionConfigDetailPage() {
 	const { configId } = useParams<{ configId: string }>()
 	const navigate = useNavigate()
+	const { state } = useLocation()
 	const [searchParams, setSearchParams] = useSearchParams()
 	const { fullBasePath, venueId } = useCurrentVenue()
 	const { t, i18n } = useTranslation('commissions')
@@ -132,7 +134,7 @@ export default function CommissionConfigDetailPage() {
 		staleTime: 5 * 60 * 1000,
 	})
 	const categoryNameById = (id: string) =>
-		(allCategories as Array<{ id: string; name: string }>).find(c => c.id === id)?.name ?? id
+		(allCategories as Array<{ id: string; name: string }>).find(c => c.id === id)?.name ?? t('config.otraCategoria')
 
 	// Un esquema sólo para personas elegidas (D-ELEGIDOS) las nombra; misma lista y llave que la tarjeta «Empleados» del panel.
 	const hasChosenStaff = !!config && soloPersonasElegidas(config)
@@ -143,7 +145,7 @@ export default function CommissionConfigDetailPage() {
 	})
 	const staffNameById = (id: string) => {
 		const person = team?.data.find(p => p.staffId === id)
-		return person ? `${person.firstName} ${person.lastName}` : id
+		return person ? `${person.firstName} ${person.lastName}` : t('config.otraPersona')
 	}
 
 	const formatPercent = (value: number) => `${(value * 100).toFixed(2)}%`
@@ -179,8 +181,11 @@ export default function CommissionConfigDetailPage() {
 		}
 	}
 
+	// Desde los ajustes de la organización se regresa ahí, no a la lista de una sucursal.
 	const handleBack = () => {
-		navigate(`${fullBasePath}/commissions`)
+		const volverA = (state as { volverA?: string } | null)?.volverA
+		if (volverA) navigate(volverA, { state: { pestana: 'commissions' } })
+		else navigate(`${fullBasePath}/commissions`)
 	}
 
 	if (isLoadingConfig) {
@@ -219,6 +224,8 @@ export default function CommissionConfigDetailPage() {
 		)
 	}
 
+	// De todo el negocio (hz:db4e970e:D2): se edita con su permiso y por su ruta; borrarla está en los ajustes de la organización.
+	const delNegocio = config.venueId === null
 	const hasLimits = config.minAmount !== null || config.maxAmount !== null
 	// En un esquema de monto fijo el servidor no usa las tasas por rol: no se pintan como si aplicaran (G5)
 	const hasRoleRates = usaTasasPorRol(config)
@@ -252,7 +259,7 @@ export default function CommissionConfigDetailPage() {
 				</div>
 
 				<div className="flex flex-wrap items-center gap-2">
-					<PermissionGate permission="commissions:update">
+					<PermissionGate permission={delNegocio ? 'commissions:org-manage' : 'commissions:update'}>
 						<Button variant="outline" onClick={() => setShowEditDialog(true)}>
 							<Pencil className="h-4 w-4 mr-2" />
 							{t('config.edit')}
@@ -260,18 +267,26 @@ export default function CommissionConfigDetailPage() {
 					</PermissionGate>
 					{/* Desactivar (o reactivar) sin borrar: la salida para cambiar la tasa de un esquema con ventas (ft-graves, B1) */}
 					<DesactivarEsquema config={config} />
-					<PermissionGate permission="commissions:delete">
-						<Button
-							variant="ghost"
-							size="icon"
-							className="text-destructive hover:text-destructive hover:bg-destructive/10"
-							onClick={() => setShowDeleteDialog(true)}
-						>
-							<Trash2 className="h-4 w-4" />
-						</Button>
-					</PermissionGate>
+					{!delNegocio && (
+						<PermissionGate permission="commissions:delete">
+							<Button
+								variant="ghost"
+								size="icon"
+								className="text-destructive hover:text-destructive hover:bg-destructive/10"
+								onClick={() => setShowDeleteDialog(true)}
+							>
+								<Trash2 className="h-4 w-4" />
+							</Button>
+						</PermissionGate>
+					)}
 				</div>
 			</div>
+
+			{delNegocio && (
+				<div className="mb-6">
+					<AvisoDelNegocio />
+				</div>
+			)}
 
 			{/* Main Content Grid */}
 			<div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -458,17 +473,27 @@ export default function CommissionConfigDetailPage() {
 							configId={configId!}
 							tiers={tiers || []}
 							isLoading={isLoadingTiers}
+							soloLectura={delNegocio}
 						/>
 					)}
 
+					{delNegocio && config.calcType === 'TIERED' && !config.useGoalAsTier && (
+						<PermissionGate permission="commissions:org-manage">
+							<p className="text-sm text-muted-foreground">{t('orgConfig.ficha.niveles')}</p>
+						</PermissionGate>
+					)}
+
 					{/* Overrides Section */}
-					<CommissionOverrideList
-						configId={configId!}
-						calcType={config.calcType}
-						personasElegidas={hasChosenStaff ? config.staffIds : undefined}
-						overrides={overrides || []}
-						isLoading={isLoadingOverrides}
-					/>
+					{(!delNegocio || !!overrides?.length) && (
+						<CommissionOverrideList
+							configId={configId!}
+							calcType={config.calcType}
+							personasElegidas={hasChosenStaff ? config.staffIds : undefined}
+							overrides={overrides || []}
+							isLoading={isLoadingOverrides}
+							soloLectura={delNegocio}
+						/>
+					)}
 				</div>
 			</div>
 

@@ -457,6 +457,16 @@
         "demasiadosDias": "Elige 366 días o menos para ver las ventas por hora laboral"
       }
     },
+    "ventasDeHoy": {
+      "title": "Ventas de hoy",
+      "leido": "{{dia}} · leído a las {{hora}}",
+      "actualizar": "Actualizar",
+      "actualizando": "Actualizando…",
+      "cobrado": "Cobrado",
+      "cobradoNota": "Con propinas y ya sin reembolsos.",
+      "cobros": "Cobros",
+      "reembolsos": "Reembolsos"
+    },
     "datePicker": {
       "label": "Fecha",
       "today": "Hoy",

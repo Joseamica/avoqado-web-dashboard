@@ -161,7 +161,7 @@ export default function PaymentMethods() {
       apiResponse.totals.tips.toFixed(2),
       apiResponse.totals.refunds.toFixed(2),
       apiResponse.totals.platformFees.toFixed(2),
-      '100%',
+      '', // como en pantalla: si lo devuelto iguala a lo cobrado, los renglones dicen 0 %
     ])
 
     const csvContent = rows.map(row => row.map(cell => `"${cell}"`).join(',')).join('\n')
@@ -313,7 +313,7 @@ export default function PaymentMethods() {
                           <span className="text-sm font-mono font-semibold">{Currency(method.amount)}</span>
                         </td>
                         <td className="px-4 py-3 text-right hidden sm:table-cell">
-                          <span className="text-sm font-mono text-muted-foreground">{method.tips > 0 ? Currency(method.tips) : '—'}</span>
+                          <span className="text-sm font-mono text-muted-foreground">{method.tips !== 0 ? Currency(method.tips) : '—'}</span>
                         </td>
                         <td className="px-4 py-3 text-right hidden md:table-cell">
                           <span className="text-sm font-mono text-muted-foreground">
@@ -384,7 +384,7 @@ export default function PaymentMethods() {
                     <span className="text-sm font-mono">{Currency(apiResponse.totals.collected)}</span>
                   </td>
                   <td className="px-4 py-3 text-right hidden sm:table-cell">
-                    <span className="text-sm font-mono">{apiResponse.totals.tips > 0 ? Currency(apiResponse.totals.tips) : '—'}</span>
+                    <span className="text-sm font-mono">{apiResponse.totals.tips !== 0 ? Currency(apiResponse.totals.tips) : '—'}</span>
                   </td>
                   <td className="px-4 py-3 text-right hidden md:table-cell">
                     <span className="text-sm font-mono">

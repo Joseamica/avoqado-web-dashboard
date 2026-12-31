@@ -1,5 +1,5 @@
 export { ManagerKpiCards, type ManagerKpiData } from './ManagerKpiCards'
 export { ManagerCharts, type SalesBySIMType, type GoalProgress, type DailySales } from './ManagerCharts'
-export { AttendanceLog, type AttendanceEntry } from './AttendanceLog'
+export { AttendanceLog, type AttendanceEntry, type ComidaDelTurno } from './AttendanceLog'
 export { PhotoEvidenceModal } from './PhotoEvidenceModal'
 export { DepositApprovalDialog } from './DepositApprovalDialog'
