@@ -616,6 +616,77 @@ describe('Le regreso dinero', () => {
     expect(ventana().queryByText(/Con la misma/)).toBeNull()
   })
 
+  describe('la cobró la terminal de Avoqado: anotarla aquí es la excepción', () => {
+    const DE_LA_TERMINAL = /Más acciones: .*\$700\.00/
+    const ficha700 = (mas: Partial<MovimientoVista>): FichaVista => {
+      const { money } = listoYPagado
+      return { ...listoYPagado, money: { ...money, movements: money.movements.map(m => (m.id === 'p2' ? { ...m, ...mas } : m)) } }
+    }
+    const casilla = () => ventana().queryByRole('checkbox', { name: 'Ya la devolvieron y no quedó anotada aquí.' })
+    const apagado = () => confirmar().getAttribute('aria-disabled') === 'true'
+
+    it('🔴 hasta marcar la casilla no se manda: el botón se ve apagado y lleva a ella', async () => {
+      await abrir('Le regreso dinero', listoYPagado, DE_LA_TERMINAL)
+      escribir('100')
+      expect(casilla()).not.toBeChecked()
+      expect(apagado()).toBe(true)
+      await mandar()
+      expect(escrituras).toEqual([])
+      expect(casilla()).toHaveFocus()
+      fireEvent.click(casilla()!)
+      expect(apagado()).toBe(false)
+      await mandar()
+      expect(escrituras[0].cuerpo).toMatchObject({ amount: 100, how: 'SAME' })
+      cerrada()
+    })
+    it.each<[string, boolean, Partial<MovimientoVista>, string | null]>([
+      ['otra forma de la terminal', true, { method: 'DIGITAL_WALLET' }, null],
+      ['tarjeta de otra terminal', false, { manual: true }, null],
+      ['transferencia', false, { refundWays: ['BANK_TRANSFER', 'SAME'] }, 'Transferencia Bancaria'],
+      ['efectivo', false, { refundWays: ['CASH', 'SAME'] }, 'Efectivo'],
+      ['sin escoger forma', false, { refundWays: ['CASH', 'SAME'] }, null],
+    ])('%s: ¿sale? %s', async (_, sale, mas, forma) => {
+      await abrir('Le regreso dinero', ficha700(mas), DE_LA_TERMINAL)
+      if (forma) fireEvent.click(como(forma))
+      expect(!!casilla()).toBe(sale)
+      expect(apagado()).toBe(sale)
+    })
+    it('🔴 si cambia de forma, se olvida', async () => {
+      await abrir('Le regreso dinero', ficha700({ refundWays: ['BANK_TRANSFER', 'SAME'] }), DE_LA_TERMINAL)
+      fireEvent.click(como('Tarjeta de Crédito'))
+      fireEvent.click(casilla()!)
+      expect(casilla()).toBeChecked()
+      fireEvent.click(como('Transferencia Bancaria'))
+      fireEvent.click(como('Tarjeta de Crédito'))
+      expect(casilla()).not.toBeChecked()
+      expect(apagado()).toBe(true)
+    })
+    it('🔴 la terminal la anotó mientras tanto: lo marcado ya no vale', async () => {
+      await abrir('Le regreso dinero', listoYPagado, DE_LA_TERMINAL)
+      escribir('100')
+      fireEvent.click(casilla()!)
+      mover({ kind: 'REFUND', amount: 100 }, elDe('p2'))
+      await mandar()
+      expect(arriba()).toEqual([`${CAMBIÓ} De este abono ahora puedes regresar $670.00.`])
+      expect(casilla()).not.toBeChecked()
+      await mandar()
+      expect(escrituras).toHaveLength(1)
+      expect(casilla()).toHaveFocus()
+    })
+    it('🔴 en duda, «Intentar otra vez» no la pide', async () => {
+      await abrir('Le regreso dinero', listoYPagado, DE_LA_TERMINAL)
+      escribir('100')
+      fireEvent.click(casilla()!)
+      averigua = false
+      guion = ['pierde']
+      await mandar(YA_AVERIGUO)
+      expect(apagado()).toBe(false)
+      await mandar()
+      cerrada()
+      expect(escrituras[1]).toEqual(escrituras[0])
+    })
+  })
+
   it('por donde entró, sin ser tarjeta: no habla de una tarjeta', async () => {
     const de = conUno(200)
     const movements = de.money!.movements.map(m => ({ ...m, method: 'DIGITAL_WALLET', register: null, refundWays: ['SAME' as const] }))
@@ -737,9 +808,10 @@ describe('Le regreso dinero', () => {
       tocar('Le regreso dinero', DE_LA_TERMINAL)
       await pasan(50)
       fireEvent.click(boton('Todo: $70.00'))
-      expect(parte()).toBe('$0.00 de la venta y $70.00 de propina.')
-      expect(ventana().queryByText(/deberse/)).toBeNull()
+      expect(ventana().getByText('Son $70.00 de propina.')).toBeInTheDocument()
+      expect(ventana().queryByText(/de la venta|deberse/)).toBeNull()
       sinDia()
+      fireEvent.click(ventana().getByRole('checkbox'))
       await mandar()
       expect(escrituras[0].cuerpo).toEqual({ moneyKey: expect.any(String), seenRefundable: 70, amount: 70, how: 'SAME' })
       cerrada()
@@ -1299,6 +1371,7 @@ describe('🔴 los decimales no hacen dudar de lo que sí es', () => {
     const money = { ...listoYPagado.money, movements: [{ ...p2, amount: 700.1, tip: 30.44, refundable: 730.54 }, p1] }
     await abrir('Le regreso dinero', { ...listoYPagado, money }, /Tarjeta de Crédito, \$/)
     escribir('730.54')
+    fireEvent.click(ventana().getByRole('checkbox'))
     await seCerroEnDuda('Le regreso dinero', /^Más acciones: Tarjeta de Crédito, \$/)
     expect(ventana().getByText(/^Se regresaron \$730\.54 /)).toBeInTheDocument()
   })

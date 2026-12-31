@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { RadioGroup } from '@/components/ui/radio-group'
 import { toast } from '@/hooks/use-toast'
@@ -24,6 +25,7 @@ import type { PropsDeMovimiento } from './VentanasDeDinero'
 
 const IMPORTE = 'work-order-refund-amount'
 const FORMA = 'work-order-refund-how'
+const YA_DEVUELTA = 'work-order-refund-already-done'
 
 /** El cliente recibe dinero de un abono. Lo que se puede regresar, y cómo, lo dice el SERVIDOR. Se monta al abrirla. */
 export function RegresarDialog({
@@ -53,6 +55,11 @@ export function RegresarDialog({
   const [escogida, setEscogida] = useState<ComoSeRegresa>()
   // Si la escogida ya no se ofrece no se pone otra, aunque quede una: por ahí no la pidió nadie.
   const como = refundWays.find(cual => cual === escogida) ?? (!escogida && refundWays.length === 1 ? refundWays[0] : undefined)
+  // La terminal de Avoqado anota sola lo que devuelve: anotarlo aquí es la excepción y se confirma. Vale para lo que se veía al marcarla: si después
+  // se regresó algo, quizá era ésta.
+  const [marcadaCon, setMarcadaCon] = useState<number>()
+  const pideMarcar = como === 'SAME' && !movimiento.manual
+  const faltaMarcar = pideMarcar && marcadaCon !== refundable
   const [caja, setCaja] = useState<Caja | null>()
   const [revisado, setRevisado] = useState(false)
   const [mandado, setMandado] = useState<{
@@ -130,6 +137,7 @@ export function RegresarDialog({
 
   const regresar = () => {
     if (!congelado) {
+      if (faltaMarcar) return enfocar(YA_DEVUELTA)
       setRevisado(true)
       pago.revisar()
       if (!cuanto || (errorDelImporte && !delServidor)) return enfocar(IMPORTE)
@@ -167,7 +175,6 @@ export function RegresarDialog({
 
   const bien = !!cuanto && !errorDelImporte
   const conTarjeta = movimiento.method.endsWith('CARD')
-  // La terminal de Avoqado anota sola lo que devuelve: anotarlo también aquí lo contaría dos veces.
   const conLoMismo = !conTarjeta ? 'same' : movimiento.manual ? 'sameCard' : 'sameTerminal'
   const nota = como === 'BANK_TRANSFER' ? 'transfer' : como === 'SAME' && conLoMismo
 
@@ -188,6 +195,7 @@ export function RegresarDialog({
       esperando={t('detail.money.sending')}
       ocupado={enviando}
       falta={tipo !== 'duda' && (congelado || vieja || yaNo)}
+      apagado={!congelado && faltaMarcar}
       onAceptar={regresar}
       salir={congelado ? tComun('close') : undefined}
       conCampos
@@ -252,7 +260,12 @@ export function RegresarDialog({
             {bien && !vieja && (tip > 0 || vuelveADeberse) && (
               <div role="status" className="flex flex-col gap-1 text-sm font-medium">
                 {tip > 0 && (
-                  <p>{t('detail.money.refund.split', { sale: Currency(deVenta), tip: Currency(aCentavos(cuanto - deVenta)) })}</p>
+                  <p>
+                    {t(`detail.money.refund.${deVenta > 0 ? 'split' : 'onlyTip'}`, {
+                      sale: Currency(deVenta),
+                      tip: Currency(aCentavos(cuanto - deVenta)),
+                    })}
+                  </p>
                 )}
                 {vuelveADeberse && <p>{t('detail.money.owedAgain', { amount: Currency(deVenta) })}</p>}
               </div>
@@ -271,7 +284,10 @@ export function RegresarDialog({
                 aria-describedby={errorDeLaForma ? `${FORMA}-error` : undefined}
                 className="grid-cols-2"
                 value={como ?? ''}
-                onValueChange={cual => setEscogida(cual as ComoSeRegresa)}
+                onValueChange={cual => {
+                  setEscogida(cual as ComoSeRegresa)
+                  setMarcadaCon(undefined)
+                }}
                 data-tour={FORMA}
               >
                 {refundWays.map(cual => (
@@ -286,6 +302,19 @@ export function RegresarDialog({
                 </p>
               )}
               {nota && <p className="text-sm text-muted-foreground">{t(`detail.money.refund.${nota}`)}</p>}
+              {pideMarcar && (
+                <label htmlFor={YA_DEVUELTA} className="flex min-h-12 cursor-pointer items-center gap-3 text-sm">
+                  {/* `focus:` y no `focus-visible:`: tras tocar el botón apagado con el dedo, el anillo es lo que dice qué falta. */}
+                  <Checkbox
+                    id={YA_DEVUELTA}
+                    checked={!faltaMarcar}
+                    onCheckedChange={si => setMarcadaCon(si ? refundable : undefined)}
+                    className="focus:ring-2 focus:ring-ring focus:ring-offset-2"
+                    data-tour={YA_DEVUELTA}
+                  />
+                  {t('detail.money.refund.alreadyDone')}
+                </label>
+              )}
             </div>
           )}
 

@@ -26,6 +26,8 @@ interface VentanaProps {
   ocupado: boolean
   /** Falta contestar algo: todavía no se puede aceptar. */
   falta?: boolean
+  /** Se ve apagado, pero se puede tocar: `onAceptar` lleva a la persona a lo que falta. */
+  apagado?: boolean
   onAceptar: () => void
   /** En vez de «Cancelar»: lo que ya se mandó no se cancela al salir. */
   salir?: string
@@ -56,8 +58,8 @@ function useLoQueSeVe(activo?: boolean) {
 
 /** Como las otras confirmaciones de la ficha: mientras el SERVIDOR no contesta, se queda abierta con su botón apagado. */
 export function Ventana(props: VentanaProps) {
-  const { tour, abierta, onCerrar, titulo, descripcion, boton, esperando, ocupado, falta, onAceptar, salir, conCampos, aviso, children } =
-    props
+  const { tour, abierta, onCerrar, titulo, descripcion, boton, esperando, ocupado, falta, apagado, onAceptar } = props
+  const { salir, conCampos, aviso, children } = props
   const { t: tCommon } = useTranslation()
   const estilo = useLoQueSeVe(conCampos && abierta)
   return (
@@ -82,6 +84,8 @@ export function Ventana(props: VentanaProps) {
               onAceptar()
             }}
             disabled={ocupado || falta}
+            aria-disabled={apagado || undefined}
+            className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
             data-tour={`${tour}-confirm`}
           >
             {ocupado && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
