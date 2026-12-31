@@ -7,6 +7,7 @@ import { expect, test, type Page, type Route } from '@playwright/test'
 
 import { setupApiMocks } from '../../fixtures/api-mocks'
 import { VENUE_ALPHA } from '../../fixtures/mock-data'
+import { fichaConDinero } from '../../../src/pages/WorkOrders/__fixtures__/fichaConDinero'
 import type {
   AjustesInput,
   AjustesVista,
@@ -27,6 +28,7 @@ const VENUE = {
     'work-orders:manage',
     'work-orders:view-costs',
     'work-orders:configure',
+    'work-orders:refund',
     'customers:read',
   ],
 }
@@ -156,6 +158,7 @@ function servidor() {
         }
         return { available: true, ...ajustes }
       }
+      if (que === 'GET cash-registers') return { open: [], usesCash: false }
       if (que === 'GET ') return lista()
       if (que === 'GET board')
         return {
@@ -302,3 +305,71 @@ for (const ancho of [1280, 375]) {
     ])
   })
 }
+
+// El peor caso de la ventana: teléfono chico, con el teclado abierto, cuatro abonos y el motivo al final.
+test('cancelar con cuatro abonos, en 375 × 667: se devuelve uno, se vuelve con el motivo y el botón siempre se alcanza', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 667 })
+  await preparar(page)
+  const { conDosAbonos } = fichaConDinero
+  const [, enEfectivo] = conDosAbonos.money.movements
+  const cuatro = [1, 2, 3, 4].map(n => ({ ...enEfectivo, id: `p${n}`, amount: n * 100, refundable: n * 100 }))
+  let ficha: FichaVista = { ...conDosAbonos, money: { ...conDosAbonos.money, received: 1000, movements: cuatro } }
+  const mandado: unknown[] = []
+  await page.route(/\/api\/v1\/dashboard\/venues\/venue-alpha\/work-orders\/w1/, route => {
+    const pedido = route.request()
+    const que = pedido.url().split('/w1')[1]
+    if (que.startsWith('/history')) return route.fulfill({ json: { events: [], total: 0 } })
+    if (pedido.method() === 'POST') {
+      const cuerpo = pedido.postDataJSON()
+      mandado.push([que, cuerpo.amount ?? cuerpo.keep, cuerpo.reason])
+      const { money } = ficha
+      ficha =
+        que === '/cancel'
+          ? { ...ficha, version: ficha.version + 1, status: 'CANCELLED', cancelReason: cuerpo.reason, actions: [] }
+          : { ...ficha, money: { ...money!, received: 700, movements: money!.movements.filter(m => m.id !== 'p3') } }
+    }
+    return route.fulfill({ json: ficha })
+  })
+  await page.goto('/venues/venue-alpha/work-orders/w1')
+  await page.getByRole('button', { name: 'Más acciones', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Cancelar encargo' }).click()
+
+  const ventana = page.getByRole('alertdialog')
+  const motivo = ventana.getByLabel('¿Por qué se cancela?')
+  // Con el teclado abierto, la página mide igual y lo que se ve baja a 376.
+  await page.evaluate(() => {
+    Object.defineProperty(window.visualViewport!, 'height', { configurable: true, get: () => 376 })
+    window.visualViewport!.dispatchEvent(new Event('resize'))
+  })
+  await motivo.click()
+  await motivo.fill('Ya no lo quiso')
+  const cancelar = ventana.getByRole('button', { name: /^Cancelar y quedarme/ })
+  const abajo = async (que: typeof motivo) => {
+    const caja = (await que.boundingBox())!
+    return caja.y + caja.height
+  }
+  await expect.poll(() => abajo(cancelar)).toBeLessThanOrEqual(376)
+  expect(await abajo(motivo)).toBeLessThanOrEqual((await cancelar.boundingBox())!.y)
+  expect((await ventana.boundingBox())!.y).toBeGreaterThanOrEqual(0)
+  // Los abonos se alcanzan desplazando el cuerpo.
+  const tercero = ventana.getByRole('button', { name: /^Devolver: Efectivo, \$300\.00/ })
+  await tercero.click()
+
+  await expect(page.getByRole('alertdialog', { name: 'Le regreso dinero' })).toBeVisible()
+  await ventana.getByRole('button', { name: 'Todo: $300.00' }).click()
+  await ventana.getByRole('radio', { name: 'Transferencia Bancaria' }).click()
+  await ventana.locator('[data-tour$="-confirm"]').click()
+  await expect(motivo).toHaveValue('Ya no lo quiso')
+  await expect(tercero).toHaveCount(0)
+  await expect(ventana).toContainText('Se queda el negocio: $700.00')
+  await cancelar.click()
+  await expect(ventana).toHaveCount(0)
+  await expect(page.getByText('Motivo: Ya no lo quiso')).toBeVisible()
+  await cabe(page)
+  expect(mandado).toEqual([
+    ['/payments/p3/refund', 300, undefined],
+    ['/cancel', 700, 'Ya no lo quiso'],
+  ])
+})
