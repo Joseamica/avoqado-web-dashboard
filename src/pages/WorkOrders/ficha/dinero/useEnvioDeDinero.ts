@@ -61,8 +61,8 @@ function releerElDinero(qc: QueryClient, venueId: string) {
  * SERVIDOR contesta la ficha sin anotar otra vez. Con `porVersion` se vuelve a leer la ficha y se reconoce lo propio; repetirlo tampoco lo hace dos veces,
  * porque la versión ya es otra.
  *
- * `alQuedar` corre aunque la persona ya se haya ido de la ficha: ahí la ventana y la página pueden ya no existir. Un «no» que llega entonces sale como
- * aviso; lo que el guardado seguro no pudo averiguar, y que entró otra persona, ya lo dice él.
+ * `alQuedar` corre aunque la persona ya se haya ido de la ficha: ahí la ventana y la página pueden ya no existir. Un «no», o un «no
+ * sabemos», que llega entonces sale como aviso, salvo que ya lo haya dicho el guardado seguro.
  *
  * `congelado` sin `tipo: 'duda'`: entró otra persona en este navegador. No se ofrece repetir, que saldría a su nombre, y `enviar` ya no manda nada.
  */
@@ -118,8 +118,14 @@ export function useEnvioDeDinero({
       const tipo = duda ? 'duda' : (TIPOS[data?.code ?? ''] ?? 'otro')
       if (duda || tipo === 'otraOperacion') releerElDinero(qc, venueId) // pudo moverse, o sí se movió
       const texto = duda ? t(porVersion ? 'detail.money.unknown.done' : 'detail.money.unknown.recorded') : motivoDelError(e)
-      if (!sigueAqui.current && !duda && !otraPersona)
-        toast({ title: t('detail.money.failed', { folio }), description: texto, variant: 'destructive', duration: 10_000 })
+      // Los `GUARDADO_*` ya los dijo el guardado seguro. «Intenta otra vez» no va: al irse se perdió la llave.
+      if (!sigueAqui.current && !data?.code?.startsWith('GUARDADO_'))
+        toast({
+          title: t(duda ? 'detail.money.unsure' : 'detail.money.failed', { folio }),
+          description: duda ? t('detail.checkThere') : texto,
+          variant: 'destructive',
+          duration: 10_000,
+        })
       setUltimo({
         llave,
         error: {

@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AxiosError, AxiosHeaders, type InternalAxiosRequestConfig } from 'axios'
 import i18next from 'i18next'
 import { initReactI18next } from 'react-i18next'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import common from '@/locales/es/common.json'
 import workOrders from '@/locales/es/workOrders.json'
 import type { FichaVista } from '@/types/workOrder'
@@ -16,12 +16,13 @@ vi.mock('axios', async original => {
   const real = await original<typeof import('axios')>()
   return { ...real, default: Object.assign(real.default, { getAdapter: () => (c: InternalAxiosRequestConfig) => red.atiende(c) }) }
 })
-const toast = vi.hoisted(() => vi.fn())
+const toast = vi.hoisted(() => vi.fn((_: { title: string; onOpenChange?: (abierto: boolean) => void }) => ({ dismiss: () => undefined })))
 vi.mock('@/hooks/use-toast', () => ({ toast, useToast: () => ({ toast }) }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true, isLoading: false }) }))
 
 import { useWorkOrderDetail, workOrderKeys } from '@/hooks/use-work-orders'
 import { addWorkOrderPayment, cancelWorkOrder, deliverWorkOrder, forgiveWorkOrder, sendToTerminal } from '@/services/workOrder.service'
+import { avisarDeGuardados } from '@/lib/avisosDeGuardado'
 import { fichaConDinero } from '../../__fixtures__/fichaConDinero'
 import { useEnvioDeDinero } from './useEnvioDeDinero'
 
@@ -542,6 +543,15 @@ it('una duda dice a qué hora fue el PRIMER intento, aunque se repita', async ()
 })
 
 describe('la persona se fue de la ficha a medio envío', () => {
+  // Con los avisos generales del panel puestos, como en la página: lo que se cuenta es TODO lo que ve.
+  beforeAll(() => avisarDeGuardados())
+  const avisos = () => toast.mock.calls.map(([aviso]) => aviso)
+  const titulos = () => avisos().map(a => a.title)
+  const losCierra = () => {
+    avisos().forEach(a => a.onOpenChange?.(false))
+    toast.mockClear()
+  }
+  afterEach(losCierra) // si no, el siguiente diría «2 cambios»
   const irse = async (paso: Paso) => {
     guion = [paso]
     const { abonar, unmount } = await abrir()
@@ -549,30 +559,74 @@ describe('la persona se fue de la ficha a medio envío', () => {
     unmount()
     return pasan(YA_AVERIGUO)
   }
+  const NO_SABEMOS = {
+    title: 'No sabemos si quedó lo último que hiciste en E-0142',
+    description: 'Ábrelo y revisa cómo quedó antes de repetirlo.',
+    variant: 'destructive',
+    duration: 10_000,
+  }
 
   it('🔴 un «no» se le dice donde esté, con el folio: si no, creería que quedó', async () => {
     await irse({ status: 409, code: 'WORK_ORDER_AT_TERMINAL', message: 'Está esperando en la terminal.' })
-    expect(toast.mock.calls).toEqual([
-      [
-        {
-          title: 'No se guardó lo último que hiciste en E-0142',
-          description: 'Está esperando en la terminal.',
-          variant: 'destructive',
-          duration: 10_000,
-        },
-      ],
+    expect(avisos()).toEqual([
+      {
+        title: 'No se guardó lo último que hiciste en E-0142',
+        description: 'Está esperando en la terminal.',
+        variant: 'destructive',
+        duration: 10_000,
+      },
     ])
+  })
+
+  it('🔴 un 500 rápido no lo dice nadie más: no sabemos, y que lo revise. «Intenta otra vez» ya no: al irse se perdió la llave', async () => {
+    await irse({ status: 500, message: 'Error interno' })
+    expect(avisos()).toEqual([NO_SABEMOS])
+  })
+
+  it('🔴 en duda, intenta otra vez, se va y contesta 403: del primero sigue sin saberse', async () => {
+    guion = ['pierde', { status: 403, message: 'No tienes permiso.' }]
+    averigua = false
+    const { abonar, dice, unmount } = await abrir()
+    await abonar()
+    await pasan(YA_AVERIGUO)
+    expect(dice()).toBe(DUDA_DEL_ABONO)
+    losCierra()
+    await abonar()
+    unmount()
+    await pasan(YA_AVERIGUO)
+    expect(avisos()).toEqual([NO_SABEMOS])
+  })
+
+  it('🔴 sin internet desde antes, el guardado seguro no entra: lo dice éste', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    await irse('no-llega')
+    expect(avisos()).toEqual([NO_SABEMOS])
+  })
+
+  it('se cortó y el guardado seguro no supo: sólo su aviso', async () => {
+    averigua = false
+    await irse('pierde')
+    expect(titulos()).toEqual([expect.stringContaining('No sabemos si tu cambio se guardó')])
+  })
+
+  it('🔴 se cortó y averiguó que no llegó: sólo su aviso', async () => {
+    await irse('no-llega')
+    expect(titulos()).toEqual([expect.stringContaining('Tu cambio no llegó')])
+  })
+
+  it('entró otra persona: sólo se le dice que cambió la cuenta, nada del encargo', async () => {
+    guion = ['pierde']
+    const { abonar, unmount } = await abrir()
+    await abonar()
+    unmount()
+    sesion = 'sesion-b'
+    await pasan(YA_AVERIGUO)
+    expect(titulos()).toEqual([expect.stringContaining('Cambió la cuenta en este navegador')])
   })
 
   it('si quedó, `alQuedar` corre igual', async () => {
     await irse('bien')
     expect(alQuedar.mock.calls).toEqual([[ficha]])
-    expect(toast).not.toHaveBeenCalled()
-  })
-
-  it('si no se pudo averiguar, eso ya lo dice el guardado seguro: no sale otro aviso', async () => {
-    averigua = false
-    await irse('pierde')
     expect(toast).not.toHaveBeenCalled()
   })
 

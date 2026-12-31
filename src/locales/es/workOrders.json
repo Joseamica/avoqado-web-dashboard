@@ -393,6 +393,7 @@
     "checkThere": "Ábrelo y revisa cómo quedó antes de repetirlo.",
     "money": {
       "failed": "No se guardó lo último que hiciste en {{folio}}",
+      "unsure": "No sabemos si quedó lo último que hiciste en {{folio}}",
       "unknown": {
         "recorded": "No sabemos si se anotó. Intenta otra vez: no se anota dos veces.",
         "done": "No sabemos si quedó. Intenta otra vez: no se hace dos veces."

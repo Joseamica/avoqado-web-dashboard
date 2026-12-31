@@ -393,6 +393,7 @@
     "checkThere": "Open it and check how it ended up before doing it again.",
     "money": {
       "failed": "Your last change to {{folio}} wasn't saved",
+      "unsure": "We don't know if your last change to {{folio}} went through",
       "unknown": {
         "recorded": "We don't know if it was recorded. Try again: it won't be recorded twice.",
         "done": "We don't know if it went through. Try again: it won't be done twice."
