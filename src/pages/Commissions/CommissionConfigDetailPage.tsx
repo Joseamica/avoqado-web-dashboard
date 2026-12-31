@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
+import { useLocation, useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -98,6 +98,7 @@ function ToggleIndicator({ enabled, label }: { enabled: boolean; label: string }
 export default function CommissionConfigDetailPage() {
 	const { configId } = useParams<{ configId: string }>()
 	const navigate = useNavigate()
+	const { state } = useLocation()
 	const [searchParams, setSearchParams] = useSearchParams()
 	const { fullBasePath, venueId } = useCurrentVenue()
 	const { t, i18n } = useTranslation('commissions')
@@ -180,8 +181,9 @@ export default function CommissionConfigDetailPage() {
 		}
 	}
 
+	// Desde los ajustes de la organización se regresa ahí, no a la lista de una sucursal.
 	const handleBack = () => {
-		navigate(`${fullBasePath}/commissions`)
+		navigate((state as { volverA?: string } | null)?.volverA ?? `${fullBasePath}/commissions`)
 	}
 
 	if (isLoadingConfig) {

@@ -53,12 +53,14 @@ const NIVEL = {
 }
 const DE_LA_SEDE = ['commissions:create', 'commissions:update', 'commissions:delete']
 
-const pintar = async () => {
+const pintar = async (state?: unknown) => {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter initialEntries={['/venues/x/commissions/config/c1']}>
+      <MemoryRouter initialEntries={[{ pathname: '/venues/x/commissions/config/c1', state }]}>
         <Routes>
           <Route path="/venues/x/commissions/config/:configId" element={<CommissionConfigDetailPage />} />
+          <Route path="/venues/x/commissions" element={<p>LISTA DE LA SUCURSAL</p>} />
+          <Route path="/organizations/o1/settings" element={<p>AJUSTES DE LA ORGANIZACIÓN</p>} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -138,6 +140,14 @@ describe('ficha de una comisión de todo el negocio', () => {
     await pintar()
     fireEvent.click(screen.getByText('config.reactivate'))
     expect(await screen.findByText('config.overlap.generalTie')).toBeInTheDocument()
+  })
+  it.each([
+    ['desde los ajustes de la organización', { volverA: '/organizations/o1/settings' }, 'AJUSTES DE LA ORGANIZACIÓN'],
+    ['desde la sucursal', undefined, 'LISTA DE LA SUCURSAL'],
+  ])('🔴 la flecha regresa a donde se tocó: %s', async (_caso, state, destino) => {
+    await pintar(state)
+    fireEvent.click(document.querySelector('.lucide-arrow-left')!.closest('button')!)
+    expect(await screen.findByText(destino)).toBeInTheDocument()
   })
   it('🔴 una categoría o una persona que no es de esta sucursal no sale como código', async () => {
     m.config = { ...DEL_NEGOCIO, filterByCategories: true, categoryIds: ['cat-aqui', 'cat-otra'], filterByStaff: true, staffIds: ['s-aqui', 's-otra'] }

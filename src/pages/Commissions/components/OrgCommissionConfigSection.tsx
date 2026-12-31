@@ -34,7 +34,7 @@ import {
 } from '@/hooks/useCommissions'
 import { useToast } from '@/hooks/use-toast'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { cn } from '@/lib/utils'
 import type { CommissionConfig } from '@/types/commission'
 import { CreateCommissionWizard } from './wizard'
@@ -46,6 +46,7 @@ export default function OrgCommissionConfigSection() {
 	const { toast } = useToast()
 	const { fullBasePath } = useCurrentVenue()
 	const navigate = useNavigate()
+	const { pathname } = useLocation()
 	const [showCreateDialog, setShowCreateDialog] = useState(false)
 	const [deleteConfigId, setDeleteConfigId] = useState<string | null>(null)
 
@@ -130,7 +131,7 @@ export default function OrgCommissionConfigSection() {
 									'rounded-xl border border-border/50 bg-card/80 backdrop-blur-sm p-4',
 									'hover:shadow-sm hover:border-border transition-all duration-200 cursor-pointer'
 								)}
-								onClick={() => navigate(`${fullBasePath}/commissions/config/${config.id}`)}
+								onClick={() => navigate(`${fullBasePath}/commissions/config/${config.id}`, { state: { volverA: pathname } })}
 							>
 								<div className="flex items-start justify-between mb-2">
 									<div>
