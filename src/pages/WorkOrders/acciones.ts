@@ -47,14 +47,12 @@ export function accionesDe(ficha: FichaVista, puede: (permiso: string) => boolea
 
   const boton = (accion: keyof typeof DE_DINERO): Accion => ({ tipo: 'money', accion, texto: DE_DINERO[accion] })
   const deDinero = (...cuales: (keyof typeof DE_DINERO)[]) => cuales.filter(a => actions.includes(a)).map(boton)
-  // Lo que no vino sólo por el permiso se queda y su ventana lo explica. Si es por otra cosa, no sale; y a quien sólo lee no se le ofrece nada.
-  const enMarcha = status === 'ACCEPTED' && !!money && !money.atTerminal
+  // Lo que no vino sólo por el permiso se queda, después de lo que sí se puede, y su ventana lo explica. Si falta por otra cosa, no sale.
+  const enMarcha = cotiza && status === 'ACCEPTED' && !!money && !money.atTerminal
   const entregar = deDinero('DELIVER', 'DELIVER_OWING')
-  if (!entregar.length && enMarcha && faltaPermisoDeFiar(ficha, puede) && (cotiza || puede('work-orders:collect')))
-    entregar.push(boton('DELIVER_OWING'))
+  const explica = !entregar.length && enMarcha && faltaPermisoDeFiar(ficha, puede) ? [boton('DELIVER_OWING')] : []
   const alFinal = actions.includes('CANCEL') ? [cancelar] : deDinero('CANCEL_WITH_MONEY')
-  if (!alFinal.length && enMarcha && cotiza && money.accounts.length > 0 && !puede('work-orders:refund'))
-    alFinal.push(boton('CANCEL_WITH_MONEY'))
+  if (!alFinal.length && enMarcha && money.accounts.length > 0 && !puede('work-orders:refund')) alFinal.push(boton('CANCEL_WITH_MONEY'))
 
   const porAprobar = pending || draft
   const listo = estaListo(items)
@@ -66,6 +64,7 @@ export function accionesDe(ficha: FichaVista, puede: (permiso: string) => boolea
     ...despues,
     ...cotizacion.slice(2),
     ...deDinero('TERMINAL_REMOVE', 'UNDO_DELIVERY', 'FORGIVE'),
+    ...explica,
     ...alFinal,
   ]
 }

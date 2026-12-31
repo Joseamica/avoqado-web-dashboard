@@ -202,7 +202,7 @@ describe('accionesDe · con dinero', () => {
   })
 
   it('con sólo `:collect` se cobra y nada de la cotización', () => {
-    const deCaja = (ficha: FichaVista) => dicen(quien({ ...ficha, actions: ['COLLECT'] }, 'read', 'collect', 'credit'))
+    const deCaja = (ficha: FichaVista) => dicen(quien({ ...ficha, actions: ['COLLECT'] }, 'read', 'collect'))
     expect(deCaja(conDosAbonos)).toEqual(['Anotar abono'])
     expect(deCaja({ ...conDosAbonos, pending: CAMBIO })).toEqual(['Anotar abono'])
     expect(deCaja(entregadoQueDebe)).toEqual(['Anotar abono'])
@@ -222,12 +222,19 @@ describe('accionesDe · con dinero', () => {
 
     it('«Entregar» debiendo, sin `:credit`', () => {
       expect(dicen(quien(sinCredito, ...menos('credit')))).toContain('Entregar')
+      expect(dicen(quien(sinCredito, ...menos('credit')))).not.toContain('Perdonar lo que falta') // eso lo dice el bloque «Dinero»
+    })
+    it('a quien cobra pero no lleva encargos no se le ofrece: con ese permiso seguiría sin poder', () => {
       expect(dicen(quien({ ...conDosAbonos, actions: ['COLLECT', 'TERMINAL'] }, 'read', 'collect'))).toEqual([
         'Anotar abono',
         'Cobrar con la terminal',
-        'Entregar',
       ])
-      expect(dicen(quien(sinCredito, ...menos('credit')))).not.toContain('Perdonar lo que falta') // eso lo dice el bloque «Dinero»
+    })
+    it('el que sólo explica va después de todo lo que sí se puede: nunca es el botón fuerte', () => {
+      const listo = sin(listoYDebe, 'DELIVER_OWING', 'FORGIVE')
+      const deSiempre = ['Avisar que está listo', 'Cambiar fecha', 'Editar', 'Hacer otra liga', 'Entregar', 'Cancelar encargo']
+      expect(dicen(quien(listo, ...menos('credit')))).toEqual(['Cobrar con la terminal', 'Anotar abono', ...deSiempre])
+      expect(dicen(quien(sin(listo, 'COLLECT', 'TERMINAL'), 'read', 'manage', 'refund'))).toEqual(deSiempre)
     })
     it('si el SERVIDOR sí la ofrece y aquí todavía no se sabe del permiso, sale una sola vez', () => {
       expect(dicen(quien(conDosAbonos, ...menos('credit'))).filter(t => t === 'Entregar')).toHaveLength(1)

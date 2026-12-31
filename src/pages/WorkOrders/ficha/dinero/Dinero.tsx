@@ -50,15 +50,20 @@ export function Dinero({ ficha, apagado, alPedir }: Props) {
   const { movements } = money
   const conMenu = movements.some(m => opcionesDe(m).length > 0)
   const falta = ficha.status === 'ACCEPTED' && money.remaining > 0
+  // Lo que el SERVIDOR ya deja no falta: los permisos que recuerda el panel pueden tener unos minutos.
   const sinPermiso = [
-    !can('work-orders:refund') && !money.atTerminal && movements.some(m => m.refundable > 0) && ('refund' as const),
-    faltaPermisoDeFiar(ficha, can) && ('forgive' as const),
+    !can('work-orders:refund') &&
+      !money.atTerminal &&
+      movements.some(m => m.refundable > 0) &&
+      !movements.some(m => m.correctable || m.refundWays.length > 0) &&
+      ('refund' as const),
+    faltaPermisoDeFiar(ficha, can) && !ficha.actions?.includes('FORGIVE') && ('forgive' as const),
   ].filter(Boolean)
   return (
     <section aria-label={t('detail.money.title')} className={TARJETA}>
       <h2 className="text-base font-semibold">{t('detail.money.title')}</h2>
       <dl className="mt-3 flex flex-col gap-1">
-        {CIFRAS.map(cual => money[cual] > 0 && renglon(cual, money[cual]))}
+        {CIFRAS.map(cual => (cual === 'agreed' || money[cual] > 0) && renglon(cual, money[cual]))}
         {falta && renglon('remaining', money.remaining)}
       </dl>
       {falta && money.depositMissing > 0 && (

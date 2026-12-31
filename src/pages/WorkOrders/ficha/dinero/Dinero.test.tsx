@@ -42,8 +42,16 @@ const cifras = () =>
 const movimientos = () => within(bloque()).queryAllByRole('listitem')
 const conMovimiento = (mas: Partial<MovimientoVista>): FichaVista => {
   const { conDosAbonos } = fichaConDinero
-  return { ...conDosAbonos, money: { ...conDosAbonos.money, movements: [{ ...conDosAbonos.money.movements[0], ...mas }] } }
+  const [, efectivo] = conDosAbonos.money.movements
+  return { ...conDosAbonos, money: { ...conDosAbonos.money, movements: [{ ...efectivo, ...mas }] } }
 }
+const NADA = { correctable: false, refundWays: [], stillOwedAvailable: false } satisfies Partial<MovimientoVista>
+/** Como la contesta el SERVIDOR a quien no tiene `:refund` ni `:credit`. */
+const sinPermisos = (ficha: FichaVista): FichaVista => ({
+  ...ficha,
+  actions: ficha.actions!.filter(a => a !== 'FORGIVE' && a !== 'DELIVER_OWING' && a !== 'CANCEL_WITH_MONEY'),
+  money: { ...ficha.money!, movements: ficha.money!.movements.map(m => ({ ...m, ...NADA })) },
+})
 const {
   porAprobar,
   sinCuenta,
@@ -81,6 +89,12 @@ describe('Dinero · las cifras', () => {
   ])('%s: sólo los renglones que tienen algo', (_, ficha, renglones) => {
     pintar(ficha)
     expect(cifras()).toEqual(renglones)
+  })
+
+  it('«Acordado» sale siempre, también en $0', () => {
+    pintar({ ...sinCuenta, money: { ...sinCuenta.money, agreed: 0, remaining: 0, depositMissing: 0 } })
+    expect(cifras()).toEqual({ Acordado: '$0.00' })
+    expect(bloque()).toHaveTextContent('Pagado completo')
   })
 
   it('las pinta como llegan: la pantalla no resta', () => {
@@ -140,9 +154,9 @@ describe('Dinero · las cifras', () => {
 })
 
 describe('Dinero · los movimientos', () => {
-  it('cada uno dice forma, importe, fecha, quién y caja', () => {
+  it('cada uno dice forma, importe, fecha, quién y caja, en el orden en que llegan', () => {
     pintar(conDosAbonos)
-    const [efectivo, tarjeta] = movimientos()
+    const [tarjeta, efectivo] = movimientos()
     for (const dato of ['Efectivo', '$300.00', '9 ene 2027, 11:12', 'María', 'Caja principal']) expect(efectivo).toHaveTextContent(dato)
     for (const dato of ['Tarjeta de Crédito', '$200.00', 'María']) expect(tarjeta).toHaveTextContent(dato)
     expect(tarjeta).not.toHaveTextContent('Caja')
@@ -151,21 +165,21 @@ describe('Dinero · los movimientos', () => {
 
   it('lo que cobró la terminal lleva su propina aparte del abono', () => {
     pintar(listoYPagado)
-    expect(within(movimientos()[1]).getByText('$700.00')).toBeInTheDocument()
-    expect(movimientos()[1]).toHaveTextContent('+ $70.00 de propina')
+    expect(within(movimientos()[0]).getByText('$700.00')).toBeInTheDocument()
+    expect(movimientos()[0]).toHaveTextContent('+ $70.00 de propina')
   })
 
   it('una devolución va con «−», también en su propina', () => {
     pintar(devueltoQueVuelveADeber)
-    expect(within(movimientos()[1]).getByText('−$300.00')).toBeInTheDocument()
-    expect(movimientos()[1]).toHaveTextContent('Regresado · Efectivo')
+    expect(within(movimientos()[0]).getByText('−$300.00')).toBeInTheDocument()
+    expect(movimientos()[0]).toHaveTextContent('Regresado · Efectivo')
     pintar(conMovimiento({ kind: 'REFUND', tip: 50 }))
     expect(screen.getByText(/− \$50\.00 de propina/)).toBeInTheDocument()
   })
 
   it('una corrección lo dice, y no se confunde con dinero regresado', () => {
     pintar(corregido)
-    const [, , deMenos, deMas] = movimientos()
+    const [deMas, deMenos] = movimientos()
     expect(deMenos).toHaveTextContent('Corrección · Efectivo')
     expect(within(deMenos).getByText('$200.00')).toBeInTheDocument()
     expect(deMas).toHaveTextContent('Corrección · Transferencia Bancaria')
@@ -190,7 +204,6 @@ describe('Dinero · qué se le puede hacer a cada uno', () => {
     fireEvent.keyDown(menuDe(renglon)!, { key: 'Enter' })
     return (await screen.findAllByRole('menuitem')).map(o => o.textContent)
   }
-  const NADA = { correctable: false, refundWays: [], stillOwedAvailable: false } satisfies Partial<MovimientoVista>
 
   it.each<[Partial<MovimientoVista>, string[], string]>([
     [{ ...NADA, correctable: true }, ['Lo anoté mal'], 'correct'],
@@ -205,7 +218,7 @@ describe('Dinero · qué se le puede hacer a cada uno', () => {
   })
   it('lo que se puede corregir y regresar ofrece las dos', async () => {
     pintar(conDosAbonos)
-    expect(await opciones(movimientos()[0])).toEqual(['Lo anoté mal', 'Le regreso dinero'])
+    expect(await opciones(movimientos()[1])).toEqual(['Lo anoté mal', 'Le regreso dinero'])
   })
   it('sin nada que hacerle, no hay «⋯» vacío', () => {
     pintar(enLaTerminal)
@@ -213,8 +226,8 @@ describe('Dinero · qué se le puede hacer a cada uno', () => {
   })
   it('cada «⋯» dice de cuál es', () => {
     pintar(conDosAbonos)
-    expect(menuDe(movimientos()[0])).toHaveAccessibleName(/^Más acciones: Efectivo, \$300\.00, 9 ene 2027/)
-    expect(menuDe(movimientos()[1])).toHaveAccessibleName(/^Más acciones: Tarjeta de Crédito, \$200\.00/)
+    expect(menuDe(movimientos()[1])).toHaveAccessibleName(/^Más acciones: Efectivo, \$300\.00, 9 ene 2027/)
+    expect(menuDe(movimientos()[0])).toHaveAccessibleName(/^Más acciones: Tarjeta de Crédito, \$200\.00/)
   })
   it('mientras algo va en camino, no se abre otra cosa', () => {
     pintar(conDosAbonos, true)
@@ -232,15 +245,25 @@ describe('Dinero · lo que falta por permiso se dice', () => {
   })
   it('sin `:refund`, con abonos: para corregir o regresar', () => {
     h.sin = ['work-orders:refund']
-    pintar(conDosAbonos)
+    pintar(sinPermisos(conDosAbonos))
     expect(within(bloque()).getByText(DEVOLVER)).toBeInTheDocument()
     expect(bloque()).not.toHaveTextContent(PERDONAR)
   })
   it('sin `:credit`, debiendo: para perdonar', () => {
     h.sin = ['work-orders:credit']
-    pintar(conDosAbonos)
+    pintar(sinPermisos(conDosAbonos))
     expect(within(bloque()).getByText(PERDONAR)).toBeInTheDocument()
     expect(bloque()).not.toHaveTextContent(DEVOLVER)
+  })
+  it('si el SERVIDOR ya deja, no se dice que falta: el permiso que recuerda el panel puede ser viejo', () => {
+    h.sin = ['work-orders:refund', 'work-orders:credit']
+    const deja = { ...sinPermisos(conDosAbonos), actions: conDosAbonos.actions }
+    const [m, ...los] = deja.money!.movements
+    for (const uno of [{ correctable: true }, { refundWays: ['CASH' as const] }]) {
+      const { unmount } = pintar({ ...deja, money: { ...deja.money!, movements: [{ ...m, ...uno }, ...los] } })
+      expect(bloque()).not.toHaveTextContent('permiso')
+      unmount()
+    }
   })
   it.each<[string, FichaVista]>([
     ['espera la terminal', enLaTerminal],
@@ -249,7 +272,7 @@ describe('Dinero · lo que falta por permiso se dice', () => {
     ['no hay abonos ni nada que perdonar', { ...sinCuenta, money: { ...sinCuenta.money, remaining: 0 } }],
   ])('no es cosa del permiso si %s', (_, ficha) => {
     h.sin = ['work-orders:refund', 'work-orders:credit']
-    pintar(ficha)
+    pintar(sinPermisos(ficha))
     expect(bloque()).not.toHaveTextContent('permiso')
   })
 })

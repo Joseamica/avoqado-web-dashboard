@@ -237,6 +237,7 @@ export interface DineroVista {
     remaining: number
     saleOn: string | null
   }[]
+  /** Del más nuevo al más viejo. */
   movements: MovimientoVista[]
 }
 export interface MovimientoVista {

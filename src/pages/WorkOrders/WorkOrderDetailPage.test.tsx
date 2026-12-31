@@ -1651,6 +1651,16 @@ describe('Ficha · con dinero', () => {
       await explica('Ya tiene una cuenta de cobro. Para cancelarlo así hace falta el permiso de devolver.')
       expect(srv.cancelWorkOrder).not.toHaveBeenCalled()
     })
+    it.each([
+      ['Entregar', 'work-orders:credit'],
+      ['Cancelar encargo', 'work-orders:refund'],
+    ])('si el SERVIDOR ya deja «%s», no se explica nada aunque el panel recuerde que falta `%s`', async (accion, permiso) => {
+      h.sin = [permiso]
+      await abrir(conDosAbonos)
+      await deLasDemas(accion)
+      await reposo()
+      expect(document.body).not.toHaveTextContent('permiso')
+    })
     it('con el permiso, esas mismas acciones no explican nada', async () => {
       await abrir(conDosAbonos)
       await deLasDemas('Entregar')
@@ -1733,6 +1743,23 @@ describe('Ficha · el historial', () => {
     [paso('SENT_TO_TERMINAL', null, { amount: 700 }), 'Se mandó a la terminal por $700.00'],
     [paso('TERMINAL_REMOVED', 'María'), 'María lo quitó de la terminal'],
     [paso('TERMINAL_REMOVED', null), 'Se quitó de la terminal'],
+    // En texto (un `Decimal` de la base) vale igual; si falta el importe que la frase dice, la genérica y nunca «$0.00».
+    [paso('PAYMENT_ADDED', 'María', { amount: '300.50' }), 'María anotó un abono de $300.50'],
+    [paso('PAYMENT_ADDED', 'María', { method: 'CASH' }), 'Hubo un cambio en el encargo', 'Efectivo'],
+    [paso('PAYMENT_ADDED', 'María', { amount: 'algo' }), 'Hubo un cambio en el encargo'],
+    [paso('REFUNDED', 'María', { amount: null }), 'Hubo un cambio en el encargo'],
+    [paso('STILL_OWED', 'María'), 'Hubo un cambio en el encargo'],
+    [paso('FORGIVEN', 'María', { reason: 'Es de la casa' }), 'Hubo un cambio en el encargo'],
+    [paso('SENT_TO_TERMINAL', 'María'), 'Hubo un cambio en el encargo'],
+    [paso('PAYMENT_CORRECTED', 'María', { before: 300 }), 'Hubo un cambio en el encargo'],
+    [paso('PAYMENT_CORRECTED', 'María', { before: 300, after: null }), 'Hubo un cambio en el encargo'],
+    [paso('PAYMENT_CORRECTED', 'María', { before: null, after: 100 }), 'Hubo un cambio en el encargo'],
+    [paso('PAYMENT_CORRECTED', 'María', { before: '300', after: '0' }), 'María corrigió un abono: $300.00 → $0.00'],
+    [paso('RECEIVED_BEFORE_SET', 'María', { after: 200 }), 'Hubo un cambio en el encargo'],
+    [paso('DELIVERED', 'María', { amount: '0' }), 'María entregó el encargo'],
+    [paso('DELIVERED', 'María', { amount: '500' }), 'María entregó el encargo debiendo $500.00'],
+    [paso('CANCELLED', 'María', { keep: '0' }), 'María canceló el encargo'],
+    [paso('CANCELLED', 'María', { keep: '200' }), 'María canceló el encargo y el negocio se quedó con $200.00'],
     [paso('ALGO_QUE_TODAVIA_NO_EXISTE', 'María'), 'Hubo un cambio en el encargo'],
     [paso('toString', 'María'), 'Hubo un cambio en el encargo'],
   ])('%j → «%s»', async (evento, frase, detalle) => {

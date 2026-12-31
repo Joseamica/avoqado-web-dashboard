@@ -25,9 +25,14 @@ export function Historial({ venueId, id }: { venueId: string; id: string }) {
     // Sin persona (la cuenta maestra, o alguien que ya se borró) se cuenta en impersonal.
     const con = (llave: string, datos?: Record<string, unknown>) =>
       t(`detail.history.${llave}.${by ? 'by' : 'nobody'}`, { by, n: data.quoteNumber, ...datos })
-    const pesos = (importe: unknown) => Currency(Number(importe ?? 0))
-    const amount = pesos(data.amount)
-    const deCuantoACuanto = { before: pesos(data.before), after: pesos(data.after) }
+    // Sin el importe que la frase dice, la genérica: «un abono de $0.00» sería mentira.
+    const generica = t('detail.history.someone')
+    const deCuanto = (llave: string, importe = data.amount) =>
+      Number(importe) > 0 ? con(llave, { amount: Currency(Number(importe)), reason: data.reason }) : generica
+    const cambio = (llave: string, siEsNull?: number) => {
+      const [before, after] = [data.before, data.after].map(x => Number(x === null ? siEsNull : x))
+      return before >= 0 && after >= 0 ? con(llave, { before: Currency(before), after: Currency(after) }) : generica
+    }
     switch (action) {
       case 'WORK_ORDER_CREATED':
         return con('created')
@@ -44,7 +49,7 @@ export function Historial({ venueId, id }: { venueId: string; id: string }) {
       case 'WORK_ORDER_LINK_RENEWED':
         return con('linkRenewed')
       case 'WORK_ORDER_CANCELLED':
-        return data.keep ? con('cancelledKeeping', { amount: pesos(data.keep) }) : con('cancelled')
+        return Number(data.keep) > 0 ? deCuanto('cancelledKeeping', data.keep) : con('cancelled')
       case 'WORK_ORDER_PHOTO_ADDED':
         return con('photoAdded')
       case 'WORK_ORDER_PHOTO_DELETED':
@@ -53,27 +58,28 @@ export function Historial({ venueId, id }: { venueId: string; id: string }) {
         // `null` es «Listo», que no es una etapa.
         return con('pieceMoved', { to: data.to ?? t('detail.pieces.ready') })
       case 'WORK_ORDER_PAYMENT_ADDED':
-        return con('paymentAdded', { amount })
+        return deCuanto('paymentAdded')
       case 'WORK_ORDER_REFUNDED':
-        return con('refunded', { amount })
+        return deCuanto('refunded')
       case 'WORK_ORDER_PAYMENT_CORRECTED':
-        return con('corrected', deCuantoACuanto)
+        return cambio('corrected')
       case 'WORK_ORDER_STILL_OWED':
-        return con('stillOwed', { amount })
+        return deCuanto('stillOwed')
       case 'WORK_ORDER_DELIVERED':
-        return data.amount ? con('deliveredOwing', { amount }) : con('delivered')
+        return Number(data.amount) > 0 ? deCuanto('deliveredOwing') : con('delivered')
       case 'WORK_ORDER_DELIVERY_UNDONE':
         return con('deliveryUndone')
       case 'WORK_ORDER_FORGIVEN':
-        return con('forgiven', { amount, reason: data.reason })
+        return deCuanto('forgiven')
       case 'WORK_ORDER_RECEIVED_BEFORE_SET':
-        return con('receivedBeforeSet', deCuantoACuanto)
+        // Aquí `null` es que no había nada.
+        return cambio('receivedBeforeSet', 0)
       case 'WORK_ORDER_SENT_TO_TERMINAL':
-        return con('sentToTerminal', { amount })
+        return deCuanto('sentToTerminal')
       case 'WORK_ORDER_TERMINAL_REMOVED':
         return con('terminalRemoved')
       default:
-        return t('detail.history.someone')
+        return generica
     }
   }
 

@@ -29,10 +29,13 @@ export function VentanasDeDinero({ abierta, ficha, alCerrar }: Props) {
   const { t } = useTranslation('workOrders')
   const { t: tCommon } = useTranslation()
   const { can } = useAccess()
+  // Si el SERVIDOR ya la deja, no hay nada que explicar: los permisos que recuerda el panel pueden tener unos minutos.
   const falta =
-    abierta?.accion === 'DELIVER_OWING' && !can('work-orders:credit')
+    !!abierta &&
+    !ficha.actions?.some(a => a === abierta.accion) &&
+    (abierta.accion === 'DELIVER_OWING' && !can('work-orders:credit')
       ? t('detail.money.needsPermission.deliver', { amount: Currency(ficha.money?.remaining ?? 0) })
-      : abierta?.accion === 'CANCEL_WITH_MONEY' && !can('work-orders:refund') && t('detail.money.needsPermission.cancel')
+      : abierta.accion === 'CANCEL_WITH_MONEY' && !can('work-orders:refund') && t('detail.money.needsPermission.cancel'))
   if (!falta) return null
   return (
     <AlertDialog open onOpenChange={open => !open && alCerrar()}>

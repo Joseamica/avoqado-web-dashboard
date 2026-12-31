@@ -42,6 +42,11 @@ it.each(Object.entries(conMoney))('%s: sus cifras cuadran', (_, ficha) => {
   expect(actions!.includes('COLLECT')).toBe(m.remaining > 0 && !atTerminal && !cancelado)
 })
 
+it.each(Object.entries(conMoney))('%s: del movimiento más nuevo al más viejo, y al empate por id', (_, { money }) => {
+  const llaves = money!.movements.map(m => `${m.at} ${m.id}`)
+  expect(llaves).toEqual([...llaves].sort().reverse())
+})
+
 it.each(Object.entries(conMoney))('%s: cada movimiento permite sólo lo que el SERVIDOR acepta', (_, { status, money }) => {
   const { accounts, movements, atTerminal } = money!
   for (const x of movements) {
@@ -71,10 +76,10 @@ it('trae todas las situaciones', () => {
   const f = fichaConDinero
   expect(f.sinCuenta).toMatchObject({ status: 'ACCEPTED', money: { accounts: [], movements: [] } })
   expect(f.conDosAbonos.money!.movements.map(m => [m.method, m.correctable])).toEqual([
-    ['CASH', true],
     ['CREDIT_CARD', true],
+    ['CASH', true],
   ])
-  expect(f.listoYPagado).toMatchObject({ items: [{ ready: true }], money: { remaining: 0, movements: [{}, { manual: false, tip: 70 }] } })
+  expect(f.listoYPagado).toMatchObject({ items: [{ ready: true }], money: { remaining: 0, movements: [{ manual: false, tip: 70 }, {}] } })
   expect(f.listoYDebe).toMatchObject({ status: 'ACCEPTED', items: [{ ready: true }], money: { remaining: 700 } })
   expect(f.con25Abonos.money!.movements).toHaveLength(25)
   expect(f.entregadoYPagado).toMatchObject({ status: 'DELIVERED', money: { remaining: 0, dueOn: null } })
@@ -82,15 +87,15 @@ it('trae todas las situaciones', () => {
   expect(f.devueltoQueVuelveADeber.money).toMatchObject({
     remaining: 800,
     returned: 0,
-    movements: [{}, { kind: 'REFUND', reopened: true }],
+    movements: [{ kind: 'REFUND', reopened: true }, {}],
   })
-  expect(f.corregido.money!.movements.filter(m => m.correction).map(m => m.kind)).toEqual(['PAYMENT', 'REFUND']) // de menos y de más
+  expect(f.corregido.money!.movements.filter(m => m.correction).map(m => m.kind)).toEqual(['REFUND', 'PAYMENT']) // de más y de menos
   expect(f.perdonado.money).toMatchObject({ forgiven: 300, remaining: 0 })
   expect(f.entregadoQueDebe).toMatchObject({ status: 'DELIVERED', items: [{ ready: true }], money: { remaining: 500 } })
   expect(f.enLaTerminal.money!.atTerminal).not.toBeNull()
   expect(f.canceladoConAlgo).toMatchObject({
     status: 'CANCELLED',
-    money: { received: 200, returned: 100, movements: [{}, { reopened: true }] },
+    money: { received: 200, returned: 100, movements: [{ reopened: true }, {}] },
   })
   expect(f.conAdicional.money!.accounts.map(a => a.folio)).toEqual(['E-0142', 'E-0142-2'])
 })
