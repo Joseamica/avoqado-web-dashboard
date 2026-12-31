@@ -1,14 +1,15 @@
 // Plan Gratis (hz:0a8a6dbd:D4): un reporte que viene en Pro lo dice, en vez de «No tienes permiso»; y el que sí contesta el día de hoy lo enseña.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import type { ComponentType, ReactNode } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import PaymentMethods from '../PaymentMethods'
 import Refunds from '../Refunds'
 import SalesByCategory from '../SalesByCategory'
+import SalesSummary from '../SalesSummary'
 
-const h = vi.hoisted(() => ({ access: false, pedidos: [] as Array<{ url: string; params: Record<string, string> }> }))
+const h = vi.hoisted(() => ({ access: false, cargando: false, pedidos: [] as Array<{ url: string; params: Record<string, string> }> }))
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (k: string, o?: unknown) => (o && typeof o === 'object' && 'plan' in o ? `${k}(${(o as { plan: string }).plan})` : k),
@@ -17,12 +18,20 @@ vi.mock('react-i18next', () => ({
 }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', fullBasePath: '/venues/x' }) }))
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ activeVenue: { timezone: 'America/Mexico_City' } }) }))
-vi.mock('@/hooks/use-tier-feature-access', () => ({ useTierFeatureAccess: () => ({ hasAccess: h.access }) }))
+vi.mock('@/hooks/use-tier-feature-access', () => ({
+  useTierFeatureAccess: () => ({ hasAccess: h.access || h.cargando, isLoading: h.cargando }),
+}))
 vi.mock('@/hooks/usePlanQueTrae', () => ({ usePlanQueTrae: () => () => ({ plan: 'Pro', planes: 'Pro y Premium' }) }))
 // El candado real pinta sus hijos borrosos: aquí se marca qué queda dentro y qué fuera.
 vi.mock('@/components/billing/FeatureGate', () => ({
   FeatureGate: ({ feature, children }: { feature: string; children: ReactNode }) =>
-    h.access ? <>{children}</> : <div data-testid="candado" data-feature={feature}>{children}</div>,
+    h.access || h.cargando ? (
+      <>{children}</>
+    ) : (
+      <div data-testid="candado" data-feature={feature}>
+        {children}
+      </div>
+    ),
 }))
 vi.mock('../components/ExchangesToReviewSection', () => ({ ExchangesToReviewSection: () => <div data-testid="cambios" /> }))
 vi.mock('@/components/date-range-picker', () => ({ DateRangePicker: () => <div data-testid="fechas" /> }))
@@ -38,19 +47,22 @@ vi.mock('@/api', () => ({
 
 function abrir(Pantalla: ComponentType) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(
+  const arbol = () => (
     <QueryClientProvider client={client}>
       <MemoryRouter>
         <Pantalla />
       </MemoryRouter>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   )
+  const { rerender } = render(arbol())
+  return { rerender: () => rerender(arbol()) }
 }
 const horas = ({ params }: { params: Record<string, string> }) =>
   Math.round((new Date(params.endDate).getTime() - new Date(params.startDate).getTime()) / 3_600_000)
 
 beforeEach(() => {
   h.access = false
+  h.cargando = false
   h.pedidos = []
   localStorage.clear()
 })
@@ -82,6 +94,38 @@ describe('Plan Gratis en los reportes de Pro', () => {
     await waitFor(() => expect(h.pedidos).toHaveLength(1))
     expect(horas(h.pedidos[0])).toBe(7 * 24)
     expect(screen.queryByTestId('candado')).toBeNull()
+  })
+})
+
+// Internet lento: el reporte contesta 403 antes de que se sepa el plan. Ni entonces ni ya con el candado se culpa a los permisos.
+describe('mientras llega el plan', () => {
+  it.each([
+    ['Resumen de ventas', SalesSummary],
+    ['Formas de pago', PaymentMethods],
+    ['Reembolsos', Refunds],
+    ['Ventas por categoría', SalesByCategory],
+  ])('🔴 %s sigue cargando: no dice «No tienes permiso»', async (_, Pantalla) => {
+    h.cargando = true
+    const { rerender } = abrir(Pantalla)
+    await waitFor(() => expect(h.pedidos.length).toBeGreaterThan(0))
+    await act(() => new Promise(r => setTimeout(r, 20)))
+    expect(screen.queryByText('loadFailure.forbidden')).toBeNull()
+    if (Pantalla !== Refunds && Pantalla !== SalesByCategory) return
+    h.cargando = false
+    rerender()
+    expect(screen.getByTestId('candado')).toBeInTheDocument()
+    expect(screen.queryByText('loadFailure.forbidden')).toBeNull()
+  })
+
+  it.each([
+    ['Resumen de ventas', SalesSummary],
+    ['Formas de pago', PaymentMethods],
+    ['Reembolsos', Refunds],
+    ['Ventas por categoría', SalesByCategory],
+  ])('con el plan ya confirmado, un 403 de verdad en %s sí se dice', async (_, Pantalla) => {
+    h.access = true
+    abrir(Pantalla)
+    expect(await screen.findByText('loadFailure.forbidden')).toBeInTheDocument()
   })
 })
 

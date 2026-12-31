@@ -207,7 +207,7 @@ export default function SalesByCategory() {
   const { t: tCommon } = useTranslation('common')
   const { venueId } = useCurrentVenue()
   const { activeVenue } = useAuth()
-  const { hasAccess } = useTierFeatureAccess('ADVANCED_REPORTS')
+  const { hasAccess, isLoading: planCargando } = useTierFeatureAccess('ADVANCED_REPORTS')
   const venueTimezone = activeVenue?.timezone || 'America/Mexico_City'
 
   // Date range state
@@ -310,7 +310,9 @@ export default function SalesByCategory() {
     staleTime: 1000 * 60 * 5,
   })
   const { data: apiResponse } = reportQuery
-  const isLoading = apiResponse === undefined && !falloDeCarga(reportQuery)
+  // Sin el plan confirmado, un 403 es del plan y no de los permisos: no se avisa.
+  const conPlan = hasAccess && !planCargando
+  const isLoading = apiResponse === undefined && !(conPlan && falloDeCarga(reportQuery))
 
   // Sort categories
   const sortedCategories = useMemo(() => ordenarCategorias(apiResponse?.categories ?? [], sort), [apiResponse?.categories, sort])
@@ -698,7 +700,7 @@ export default function SalesByCategory() {
       </div>
 
       {/* Debajo de los filtros: sin red son la salida a un periodo ya leído. */}
-      <AvisoDeCarga query={reportQuery} hayDatos={apiResponse !== undefined} />
+      {conPlan && <AvisoDeCarga query={reportQuery} hayDatos={apiResponse !== undefined} />}
       {/* Las ventas llegaron pero el SERVIDOR no pudo leer las áreas: se dice, para que la tabla plana no parezca la de un negocio sin áreas. */}
       {apiResponse?.reportAreasUnavailable && (
         <SummaryQueryBoundary

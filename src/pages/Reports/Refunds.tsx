@@ -54,7 +54,7 @@ export default function Refunds() {
   const { venueId } = useCurrentVenue()
   const { activeVenue } = useAuth()
   const { formatDateTime } = useVenueDateTime()
-  const { hasAccess } = useTierFeatureAccess('ADVANCED_REPORTS')
+  const { hasAccess, isLoading: planCargando } = useTierFeatureAccess('ADVANCED_REPORTS')
   const venueTimezone = activeVenue?.timezone || 'America/Mexico_City'
 
   // Date range state
@@ -80,8 +80,10 @@ export default function Refunds() {
     staleTime: 1000 * 60 * 5,
   })
   const { data: apiResponse } = reportQuery
-  const isLoading = apiResponse === undefined && !falloDeCarga(reportQuery)
-  const isError = apiResponse === undefined && falloDeCarga(reportQuery)
+  // Sin el plan confirmado, un 403 es del plan y no de los permisos: no se avisa.
+  const conPlan = hasAccess && !planCargando
+  const isError = conPlan && apiResponse === undefined && falloDeCarga(reportQuery)
+  const isLoading = apiResponse === undefined && !isError
 
   const handleDateRangeUpdate = (values: { range: { from: Date; to: Date | undefined } }) => {
     if (values.range.from && values.range.to) {
@@ -183,7 +185,7 @@ export default function Refunds() {
       </div>
 
       {/* Debajo del filtro: sin red es la salida a un periodo ya leído. */}
-      <AvisoDeCarga query={reportQuery} hayDatos={apiResponse !== undefined} />
+      {conPlan && <AvisoDeCarga query={reportQuery} hayDatos={apiResponse !== undefined} />}
 
       {/* Summary Stats */}
       {apiResponse && (

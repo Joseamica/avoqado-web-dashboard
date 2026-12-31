@@ -71,7 +71,7 @@ export default function PaymentMethods() {
   const venueTimezone = activeVenue?.timezone || 'America/Mexico_City'
 
   // Lee el Resumen de ventas: en el plan Gratis el SERVIDOR sólo contesta el día de hoy (hz:0a8a6dbd:D4).
-  const { hasAccess, dateRange, setDateRange } = useRangoDeReporte(venueTimezone)
+  const { hasAccess, planCargando, dateRange, setDateRange } = useRangoDeReporte(venueTimezone)
 
   // Which buckets are expanded to show their card sub-types
   const [expanded, setExpanded] = useState<Set<PaymentBucket>>(new Set())
@@ -100,7 +100,7 @@ export default function PaymentMethods() {
     staleTime: 1000 * 60 * 5,
   })
   const { data: apiResponse } = reportQuery
-  const isLoading = apiResponse === undefined && !falloDeCarga(reportQuery)
+  const isLoading = apiResponse === undefined && (planCargando || !falloDeCarga(reportQuery))
 
   const handleDateRangeUpdate = (values: { range: { from: Date; to: Date | undefined } }) => {
     if (values.range.from && values.range.to) {
@@ -212,7 +212,7 @@ export default function PaymentMethods() {
       )}
 
       {/* Debajo del filtro: sin red es la salida a un periodo ya leído. */}
-      <AvisoDeCarga query={reportQuery} hayDatos={apiResponse !== undefined} />
+      {!planCargando && <AvisoDeCarga query={reportQuery} hayDatos={apiResponse !== undefined} />}
       <AvisoCobrosQrIncompletos incompleto={apiResponse?.legacyUnavailable} onRetry={() => void reportQuery.refetch()} />
       {isLoading && <PaymentMethodsSkeleton />}
 

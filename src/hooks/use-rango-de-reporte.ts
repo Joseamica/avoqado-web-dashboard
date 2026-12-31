@@ -9,10 +9,12 @@ import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
  *
  * «Hoy» sigue al reloj del negocio (D15.1): con el panel abierto al pasar el corte seguía pidiendo el día anterior y el SERVIDOR lo
  * rechazaba («El histórico requiere Pro») hasta recargar. Se revisa cada minuto y al volver a la pestaña.
+ * `planCargando`: mientras no se sabe el plan se piden los 7 días, y en Gratis el SERVIDOR los rechaza (403). Eso no es «No tienes
+ * permiso»: la pantalla sigue cargando.
  * hz:117e7d39:D6: es el día de negocio (4:00 a. m. a 4:00 a. m.): a la 1:30 todavía es el de ayer.
  */
 export function useRangoDeReporte(venueTimezone: string) {
-  const { hasAccess } = useTierFeatureAccess('ADVANCED_REPORTS')
+  const { hasAccess, isLoading: planCargando } = useTierFeatureAccess('ADVANCED_REPORTS')
   const [hoy, setHoy] = useState(() => getToday(venueTimezone, HORA_DE_CORTE))
   useEffect(() => {
     const revisar = () =>
@@ -32,5 +34,5 @@ export function useRangoDeReporte(venueTimezone: string) {
   }, [venueTimezone])
 
   const [elegido, setDateRange] = useState<{ from: Date; to: Date }>(() => getLast7Days(venueTimezone, HORA_DE_CORTE))
-  return { hasAccess, dateRange: hasAccess ? elegido : hoy, setDateRange }
+  return { hasAccess, planCargando, dateRange: hasAccess ? elegido : hoy, setDateRange }
 }

@@ -835,7 +835,7 @@ export default function SalesSummary() {
 
   // Plan Gratis: el resumen básico del día de hoy. El histórico y los desgloses son de Pro, y el SERVIDOR lo hace cumplir
   // (`clampSalesSummaryRangeToToday`).
-  const { hasAccess, dateRange, setDateRange } = useRangoDeReporte(venueTimezone)
+  const { hasAccess, planCargando, dateRange, setDateRange } = useRangoDeReporte(venueTimezone)
   // Codex D1 código r2 #1: el plan que trae los reportes completos, no «Pro» escrito a mano; `null` = ya ningún plan los trae.
   const reportesEn = usePlanQueTrae()('ADVANCED_REPORTS')
 
@@ -2047,7 +2047,7 @@ export default function SalesSummary() {
     return (
       <div className="p-4 md:p-6 space-y-6">
         {filtros}
-        {falloDeCarga(salesQuery) ? <AvisoDeCarga query={salesQuery} hayDatos={false} /> : <SalesSummarySkeleton />}
+        {!planCargando && falloDeCarga(salesQuery) ? <AvisoDeCarga query={salesQuery} hayDatos={false} /> : <SalesSummarySkeleton />}
       </div>
     )
   }
