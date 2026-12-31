@@ -293,6 +293,12 @@ describe('Niveles y tasa propia en un esquema de monto fijo (final-fijo-niveles)
       expect(await guardarTrasLaMeta(1)).toEqual({ name: 'Otro', useGoalAsTier: false, goalBonusRate: null })
     })
 
+    it('🔴 quitar la meta de una que nunca tuvo niveles la regresa a porcentaje (hz:523de63d:D2, auditoría r2)', async () => {
+      const config = { ...base, calcType: 'TIERED', useGoalAsTier: true, goalBonusRate: 0.06, tiers: [] } as unknown as CommissionConfig
+      render(<EditConfigDialog open onOpenChange={() => {}} config={config} />, { wrapper: envolver })
+      expect(await guardarTrasLaMeta(1)).toEqual({ name: 'Otro', calcType: 'PERCENTAGE', useGoalAsTier: false, goalBonusRate: null })
+    })
+
     it('control: un esquema por niveles que se queda en porcentaje sigue TIERED (no se manda ningún cambio de tipo)', async () => {
       render(<EditConfigDialog open onOpenChange={() => {}} config={{ ...base, calcType: 'TIERED', tiers: NIVELES } as unknown as CommissionConfig} />, {
         wrapper: envolver,

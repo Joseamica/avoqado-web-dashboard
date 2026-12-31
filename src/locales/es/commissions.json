@@ -817,7 +817,7 @@
       "niveles": "Los niveles de una comisión de todo el negocio no se cambian aquí. Para usar otros, crea una nueva en los ajustes de tu organización, en «Comisiones», y desactiva ésta."
     },
     "title": "Configuración de negocio",
-    "description": "Configuraciones por defecto que heredan todas las sucursales sin configuración propia. En las comisiones por niveles, cada sucursal cuenta sólo lo que se vende ahí.",
+    "description": "Configuraciones por defecto que heredan todas las sucursales sin configuración propia vigente. En las comisiones por niveles, cada sucursal cuenta sólo lo que se vende ahí.",
     "source": {
       "venue": "Sucursal",
       "organization": "Negocio"

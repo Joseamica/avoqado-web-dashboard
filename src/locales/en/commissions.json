@@ -820,7 +820,7 @@
       "niveles": "The tiers of a business-wide commission can't be changed here. To use others, create a new one in your organization settings, under “Commissions”, and deactivate this one."
     },
     "title": "Organization Configuration",
-    "description": "Default configurations inherited by all locations without custom configuration. In tiered commissions, each location only counts what is sold there.",
+    "description": "Default configurations inherited by all locations without custom configuration in effect. In tiered commissions, each location only counts what is sold there.",
     "source": {
       "venue": "Location",
       "organization": "Organization"
