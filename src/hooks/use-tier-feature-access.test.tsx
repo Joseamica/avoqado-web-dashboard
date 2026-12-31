@@ -146,14 +146,39 @@ describe('useTierFeatureAccess entitlement resolution', () => {
       expect(pregunta('UPSELL')).toBe(true)
     })
 
-    it('sin ninguno de esos interruptores ni siquiera pregunta por el plan', () => {
-      conPrendidas(['SERIALIZED_STOCK'], PREMIUM)
-      const { result } = renderHook(() => useTierFeatureAccess('PROMOTIONS'))
-      expect(result.current).toMatchObject({ hasAccess: false, isResolved: true })
-      const delPlan = mockUseQuery.mock.calls
-        .map(([o]) => o as { queryKey: string[]; enabled: boolean })
-        .filter(o => o.queryKey[2] === 'planTier')
-      expect(delPlan.map(o => o.enabled)).toEqual([false])
+    // hz:8b989ab1:D1: «Campañas de correo» salía con «Mejora a Pro» a quien ya era Pro: la marca blanca no tiene cómo prenderla.
+    it.each([
+      ['CUSTOMER_CAMPAIGNS', PRO],
+      ['BANK_RECONCILIATION', PRO],
+      ['PRODUCT_VARIANTS', PRO],
+      ['KITCHEN_DISPLAY', PRO],
+      ['CASH_RECONCILIATION', PRO],
+      ['DEVICE_MENUS', PRO],
+      ['TRANSACTION_EXPORT', PREMIUM],
+    ])('🔴 %s no tiene interruptor en la marca: la decide el plan, aunque no tenga ninguno prendido', (codigo, plan) => {
+      conPrendidas([], plan)
+      expect(pregunta(codigo)).toBe(true)
+      conPrendidas([], GRATIS)
+      expect(pregunta(codigo)).toBe(false)
+      conPrendidas([], { ...GRATIS, exempt: true })
+      expect(pregunta(codigo)).toBe(true)
+    })
+
+    it.each(['UPSELL', 'DELIVERY_CHANNELS', 'AGGREGATOR_PASSES', 'REFERRAL_PROGRAM', 'CFDI', 'VENUE_AUDIT_LOG', 'GIFT_CARDS', 'SERVICE_PAY', 'ONLINE_ORDERING'])(
+      '🔴 %s sí la nombra la marca (o está fuera a propósito): sin prenderla sigue cerrada aunque el plan la traiga',
+      codigo => {
+        conPrendidas([], { ...PREMIUM, exempt: true })
+        expect(pregunta(codigo)).toBe(false)
+      },
+    )
+
+    it('🔴 Servicio de mesas vive en Configuración: sin ese interruptor sigue cerrado, y «Roles y permisos» no gana la categoría', () => {
+      conPrendidas([], { ...PREMIUM, exempt: true })
+      expect(pregunta('TABLE_SERVICE')).toBe(false)
+      conPrendidas(['AVOQADO_SETTINGS'], PRO)
+      expect(pregunta('TABLE_SERVICE')).toBe(true)
+      conPrendidas(['AVOQADO_SETTINGS'], GRATIS)
+      expect(pregunta('TABLE_SERVICE')).toBe(false)
     })
   })
 
