@@ -185,6 +185,25 @@ describe('agregar el que nadie marcó', () => {
     expect(corregir).not.toHaveBeenCalled()
   })
 
+  // Prometía 6 h 55 min y guardaba 6 h 56 min; y en un turno viejo de semanas, más horas de las que caben (Codex, código r16 #3 y #5).
+  it.each<[string, Partial<TimeEntry>, number, number]>([
+    [
+      'lo que dos ya comparten cuenta una vez',
+      {
+        clockOutTime: iso('17:00'),
+        breaks: [descanso('12:00:31', '12:20:14', { id: 'a' }), descanso('12:20:10', '12:35', { id: 'b' })],
+      },
+      6,
+      56,
+    ],
+    ['nunca más de lo que cabe', { clockInTime: iso('09:00', '2026-11-03') }, 999, 59],
+  ])('promete las horas que guarda el servidor: %s', (_, mas, hours, minutes) => {
+    montar(sinDescansos(mas))
+    fireEvent.click(screen.getByText('break.add'))
+    llenar('14:00', '14:30')
+    expect(screen.getByText(/break\.worked/)).toHaveTextContent(`"value":"hoursMinutes {\\"hours\\":${hours},\\"minutes\\":${minutes}}"`)
+  })
+
   it('🔴 sin respuesta: conserva lo escrito y repetir manda la MISMA llave; otra ventana, otra', async () => {
     agregar.mockRejectedValueOnce(new Error('Network Error'))
     montar(sinDescansos())
