@@ -9,7 +9,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { Toaster } from '@/components/ui/toaster'
 import { toast } from '@/hooks/use-toast'
 import es from '@/locales/es/common.json'
-import { avisarDeGuardados } from '../avisosDeGuardado'
+import { avisarDeGuardados, yaSeSupo } from '../avisosDeGuardado'
 import type { Desenlace } from '../guardadoSeguro'
 
 vi.unmock('react-i18next')
@@ -360,7 +360,7 @@ describe('no sabemos, y repetirlo no lo hace dos veces', () => {
   const ABONO = 'post /abonos {"moneyKey":"llave-1","amount":300}'
   const duda = (que?: string, numero = 'a') => ({ tipo: 'sin-saber', enPantalla: true, numero, que })
   const SE_REPITE =
-    /^No sabemos si tu cambio se guardó \(0?3:42.*\)Si su ventana sigue abierta, intenta otra vez ahí: no se hace dos veces\. Si ya la cerraste, revisa primero si quedó\.$/
+    /^No sabemos si tu cambio se guardó \(0?3:42.*\)Si todavía lo tienes en pantalla, intenta otra vez ahí: no se hace dos veces\. Si ya no, revisa primero si quedó\.$/
   const DE_SIEMPRE =
     /^No sabemos si tu cambio se guardó \(.*\)Revísalo antes de repetirlo\. Si no lo ves, termina lo que estés escribiendo y recarga\.$/
   const repetirlo = (que = ABONO) => act(() => m.guarda(que, Date.now()))
@@ -400,7 +400,7 @@ describe('no sabemos, y repetirlo no lo hace dos veces', () => {
     await saberse(duda(ABONO), duda('post /abonos {"moneyKey":"llave-2","amount":300}', 'b'))
     expect(avisos()).toEqual([
       expect.stringMatching(
-        /^No sabemos si 2 cambios se guardaron \(.*\)Si sus ventanas siguen abiertas, intenta otra vez ahí: no se hacen dos veces\. Si ya las cerraste, revisa primero si quedaron\.$/,
+        /^No sabemos si 2 cambios se guardaron \(.*\)Si todavía los tienes en pantalla, intenta otra vez ahí: no se hacen dos veces\. Si ya no, revisa primero si quedaron\.$/,
       ),
     ])
   })
@@ -435,6 +435,29 @@ describe('no sabemos, y repetirlo no lo hace dos veces', () => {
     expect(avisos()).toContainEqual(expect.stringMatching(SE_REPITE))
     repetirlo()
     await pasan(12_000)
+    expect(avisos()).toEqual([])
+  })
+
+  it('🔴 su pantalla ya sabe en qué quedó: se quita ése y ningún otro, aunque se parezcan', async () => {
+    const OTRO = 'post /abonos {"moneyKey":"llave-2","amount":300}'
+    await saberse(duda(ABONO), duda(OTRO, 'b'), duda(undefined, 'c'))
+    act(() => yaSeSupo(ABONO))
+    await pasan(1000)
+    expect(avisos()).toEqual([expect.stringMatching(/^No sabemos si 2 cambios se guardaron/)])
+    act(() => yaSeSupo(ABONO))
+    act(() => yaSeSupo(undefined))
+    await pasan(1000)
+    expect(avisos()).toEqual([expect.stringMatching(/^No sabemos si 2 cambios se guardaron/)])
+    act(() => yaSeSupo(OTRO))
+    await pasan(1000)
+    expect(avisos()).toEqual([expect.stringMatching(DE_SIEMPRE)])
+  })
+
+  it('🔴 lo repitió y ése no llegó: al saberlo su pantalla se van los dos', async () => {
+    await saberse(duda(ABONO))
+    await saberse({ tipo: 'cerrado', enPantalla: true, numero: 'b', que: ABONO, desde: Date.now() })
+    act(() => yaSeSupo(ABONO))
+    await pasan(1000)
     expect(avisos()).toEqual([])
   })
 
