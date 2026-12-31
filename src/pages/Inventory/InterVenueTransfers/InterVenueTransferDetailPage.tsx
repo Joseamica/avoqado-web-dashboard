@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
 
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { useVerCostos } from '@/hooks/use-ver-costos'
 import { FeatureGate } from '@/components/billing/FeatureGate'
 import { detalleNoCargo } from '@/lib/falloDeCarga'
 import { esFolioDeOtraOperacion, llaveNueva } from '@/lib/llaveDeEnvio'
@@ -345,6 +346,7 @@ function OperationDialog({
 
 export default function InterVenueTransferDetailPage() {
   const { t, i18n } = useTranslation('inventory')
+  const veCostos = useVerCostos()
   const { transferId } = useParams<{ transferId: string }>()
   const navigate = useNavigate()
   const { venueId, fullBasePath, venue } = useCurrentVenue()
@@ -632,7 +634,7 @@ export default function InterVenueTransferDetailPage() {
                   <TableHead>{t('interVenueTransfers.detail.destinationBatch')}</TableHead>
                   <TableHead>{t('interVenueTransfers.detail.dispatched')}</TableHead>
                   <TableHead>{t('interVenueTransfers.detail.received')}</TableHead>
-                  <TableHead>{t('interVenueTransfers.detail.unitCost')}</TableHead>
+                  {veCostos && <TableHead>{t('interVenueTransfers.detail.unitCost')}</TableHead>}
                   <TableHead>{t('interVenueTransfers.detail.expiration')}</TableHead>
                 </TableRow></TableHeader>
                 <TableBody>
@@ -643,7 +645,7 @@ export default function InterVenueTransferDetailPage() {
                       <TableCell>{allocation.destinationBatch?.batchNumber ?? '—'}</TableCell>
                       <TableCell>{allocation.quantityDispatched}</TableCell>
                       <TableCell>{allocation.quantityReceived}</TableCell>
-                      <TableCell>{currency.format(Number(allocation.costPerUnit))}</TableCell>
+                      {veCostos && <TableCell>{currency.format(Number(allocation.costPerUnit))}</TableCell>}
                       <TableCell>{allocation.expirationDate ? formatDate(allocation.expirationDate) : '—'}</TableCell>
                     </TableRow>
                   ))) }

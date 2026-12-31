@@ -1,4 +1,5 @@
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { useVerCostos } from '@/hooks/use-ver-costos'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { useState, useMemo, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -76,6 +77,7 @@ export default function RawMaterials() {
   const { toast } = useToast()
   const queryClient = useQueryClient()
   const { formatUnit, formatUnitWithQuantity } = useUnitTranslation()
+  const veCostos = useVerCostos()
   const [searchParams, setSearchParams] = useSearchParams()
 
   // Interactive onboarding tour
@@ -102,7 +104,9 @@ export default function RawMaterials() {
   const [usageFilter, setUsageFilter] = useState<string[]>([])
   const [stockRange, setStockRange] = useState<{ min: string; max: string } | null>(null)
   const [confirmedStockRange, setConfirmedStockRange] = useState<{ min: string; max: string } | null>(null)
-  const [costRange, setCostRange] = useState<{ min: string; max: string } | null>(null)
+  const [costRangeElegido, setCostRange] = useState<{ min: string; max: string } | null>(null)
+  // Un filtro que ya no se ve no descarta nada (hz:e255fb63:D1).
+  const costRange = veCostos ? costRangeElegido : null
 
   // Search state
   const [searchTerm, setSearchTerm] = useState(searchParams.get('search') || '')
@@ -552,7 +556,7 @@ export default function RawMaterials() {
     { id: 'perishable', label: t('rawMaterials.fields.perishable'), visible: visibleColumns.includes('perishable') },
     { id: 'usage', label: t('rawMaterials.usage.column'), visible: visibleColumns.includes('usage') },
     { id: 'active', label: t('rawMaterials.fields.active'), visible: visibleColumns.includes('active') },
-  ], [t, visibleColumns])
+  ].filter(c => veCostos || c.id !== 'costPerUnit'), [t, visibleColumns, veCostos])
 
   // Column definitions
   const columns = useMemo<ColumnDef<RawMaterial, unknown>[]>(
@@ -891,16 +895,17 @@ export default function RawMaterials() {
         const colId = col.id || (col as any).accessorKey
         if (!colId) return true
         if (colId === 'actions' || colId === 'ai') return true // Always show actions and AI columns
+        if (colId === 'costPerUnit' && !veCostos) return false
         return visibleColumns.includes(colId)
       }),
-    [columns, visibleColumns]
+    [columns, visibleColumns, veCostos]
   )
 
   return (
     <FeatureGate feature="INVENTORY_TRACKING">
     <div className="p-4 bg-background text-foreground">
-      {/* Discovery banner for first-time admins — dismissable */}
-      <TourDiscoveryBanner
+      {/* Discovery banner for first-time admins — dismissable. La guía enseña a dar de alta: sin ver costos no hay alta. */}
+      {veCostos && <TourDiscoveryBanner
         storageKey="inventory-ingredients"
         className="mb-4"
         title={t('tour.discoveryBanner.title', {
@@ -912,7 +917,7 @@ export default function RawMaterials() {
         })}
         ctaLabel={t('tour.discoveryBanner.cta', { defaultValue: 'Ver tour guiado' })}
         onStart={startIngredientTour}
-      />
+      />}
 
       {/* Header */}
       <div className="flex flex-col gap-3 mb-3">
@@ -928,7 +933,7 @@ export default function RawMaterials() {
             <p className="text-sm text-muted-foreground">{t('rawMaterials.subtitle')}</p>
           </div>
           <div className="flex flex-wrap xl:flex-nowrap items-center gap-2">
-            <Button
+            {veCostos && <Button
               variant="outline"
               size="sm"
               onClick={startIngredientTour}
@@ -938,7 +943,7 @@ export default function RawMaterials() {
               <span className="hidden sm:inline">
                 {t('tour.launchButton', { defaultValue: '¿Cómo agregar un ingrediente?' })}
               </span>
-            </Button>
+            </Button>}
             {/* «Registrar producción» (hz:ddfcd1d0:D4) siempre a la vista de quien puede ajustar: si aún no hay nada «Lo hacemos
                 aquí», el diálogo explica cómo empezar (Codex código r1 #10). */}
             <PermissionGate permission="inventory:adjust">
@@ -947,7 +952,8 @@ export default function RawMaterials() {
                 {t('rawMaterials.production.open')}
               </Button>
             </PermissionGate>
-            <PermissionGate permission="inventory:create">
+            {/* Dar de alta un insumo es ponerle lo que cuesta. */}
+            {veCostos && <PermissionGate permission="inventory:create">
               <Button
                 data-tour="ingredient-add-btn"
                 onClick={() => setCreateDialogOpen(true)}
@@ -955,7 +961,7 @@ export default function RawMaterials() {
                 <Plus className="h-4 w-4 mr-2" />
                 {t('rawMaterials.add')}
               </Button>
-            </PermissionGate>
+            </PermissionGate>}
           </div>
         </div>
 
@@ -1086,7 +1092,7 @@ export default function RawMaterials() {
           </FilterPill>
 
           {/* Cost Range Filter */}
-          <FilterPill
+          {veCostos && <FilterPill
             label={t('rawMaterials.fields.costPerUnit')}
             isActive={costRange !== null}
             activeLabel={costRange ? `$${costRange.min || '0'} - $${costRange.max || '∞'}` : null}
@@ -1099,7 +1105,7 @@ export default function RawMaterials() {
               prefix="$"
               placeholder="0"
             />
-          </FilterPill>
+          </FilterPill>}
 
           {/* Perishable Filter */}
           <FilterPill

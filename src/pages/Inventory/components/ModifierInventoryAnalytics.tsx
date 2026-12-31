@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { useVerCostos } from '@/hooks/use-ver-costos'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -20,6 +21,7 @@ type DateRange = '7d' | '30d' | '90d'
 export function ModifierInventoryAnalytics() {
   const { t } = useTranslation('inventory')
   const { t: tCommon } = useTranslation('common')
+  const veCostos = useVerCostos()
   const { venueId } = useCurrentVenue()
   const { getShortLabel } = useUnitTranslation()
   const [dateRange, setDateRange] = useState<DateRange>('30d')
@@ -127,7 +129,7 @@ export function ModifierInventoryAnalytics() {
           </CardContent>
         </Card>
 
-        <Card>
+        {veCostos && <Card>
           <CardHeader className="pb-2">
             <CardDescription>{t('modifierAnalytics.totalCostImpact', 'Total Cost Impact')}</CardDescription>
             <CardTitle className="text-2xl">{Currency(summary.totalCostImpactPeriod)}</CardTitle>
@@ -142,7 +144,7 @@ export function ModifierInventoryAnalytics() {
               </span>
             </div>
           </CardContent>
-        </Card>
+        </Card>}
       </div>
 
       {/* Low Stock Modifiers */}
@@ -186,7 +188,7 @@ export function ModifierInventoryAnalytics() {
       )}
 
       {/* Top Cost Modifiers */}
-      {summary.topCostModifiers.length > 0 && (
+      {veCostos && summary.topCostModifiers.length > 0 && (
         <Card>
           <CardHeader>
             <CardTitle className="text-base flex items-center gap-2">

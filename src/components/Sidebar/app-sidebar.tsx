@@ -56,6 +56,7 @@ import * as React from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 
 import { NavMain } from '@/components/Sidebar/nav-main'
+import { useVerCostos } from '@/hooks/use-ver-costos'
 import { NavUser } from '@/components/Sidebar/nav-user'
 import { VenuesSwitcher } from '@/components/Sidebar/venues-switcher'
 // TEMP: "Asistente IA" deshabilitado por ahora. No borrar — solo comentado para que no aparezca en el sidebar.
@@ -202,6 +203,7 @@ export function AppSidebar({
 }) {
   const { allVenues, activeVenue, staffInfo, checkModuleAccess } = useAuth()
   const { t } = useTranslation(['translation', 'sidebar'])
+  const veCostos = useVerCostos()
   const { can, canFeature, role } = useAccess()
   // Tier-aware feature access for BADGE (premiumLocked) decisions on normal (non-white-label)
   // venues. `checkFeatureAccess` / `canFeature` short-circuit to true for normal venues, so they
@@ -467,7 +469,12 @@ export function AppSidebar({
         keywords: ['cedis', 'traslados', 'transferencias entre sucursales', 'inventario en transito'],
       },
       { title: t('sidebar:inventoryMenu.pendingRestocks'), url: 'inventory/restocks', permission: 'inventory:read', comingSoon: true },
-    ].filter(item => !item.permission || can(item.permission)) as any[]
+    ].filter(
+      item =>
+        (!item.permission || can(item.permission)) &&
+        // Rentabilidad es de costos y márgenes, y el reorden automático compra con un tope de gasto: sin «Ver costos» no salen (hz:e255fb63:D1).
+        (veCostos || !['inventory/profitability', 'inventory/auto-reorder'].includes(item.url)),
+    ) as any[]
 
     // ── Ventas ──
     const salesSubItems = [
@@ -1426,6 +1433,7 @@ export function AppSidebar({
     canFeature,
     hasCashMachineDoubts,
     encargosEnElMenu,
+    veCostos,
   ])
 
   // Expose sidebar data to parent for command palette

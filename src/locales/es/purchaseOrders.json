@@ -401,6 +401,7 @@
     "labelDetails": "Detalles de la Etiqueta",
     "details": {
       "itemName": "Nombre del producto o insumo",
+      "variantName": "Nombre de la variante",
       "price": "Precio",
       "unitAbbr": "Abreviatura de Unidad"
     },
@@ -633,7 +634,8 @@
     "cancelHelp": "La orden se quitará de los recordatorios y el proveedor no recibirá este correo.",
     "cancelReason": "Borrador automático cancelado antes de enviar",
     "page_one": "Página {{page}} de {{pages}} · {{count}} orden",
-    "page_other": "Página {{page}} de {{pages}} · {{count}} órdenes"
+    "page_other": "Página {{page}} de {{pages}} · {{count}} órdenes",
+    "needsCosts": "Para enviarla al proveedor hay que ver los costos. Pídeselo a un gerente."
   },
   "closeRemaining": {
     "title": "Cerrar lo que falta",
@@ -655,6 +657,7 @@
     "done": "Listo: la orden quedó en {{total}}.",
     "closedColumn": "Cantidad cerrada",
     "discardedNote": "Lo marcado como Dañado o No se tramitará también se cierra y deja de contar en el total.",
-    "offline": "Sin conexión: no se envió el cierre. Vuelve a intentar."
+    "offline": "Sin conexión: no se envió el cierre. Vuelve a intentar.",
+    "doneNoAmount": "Listo: la orden quedó con lo que sí llegó."
   }
 }

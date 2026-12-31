@@ -1,4 +1,5 @@
 import { getProducts, updateProduct, deleteProduct } from '@/services/menu.service'
+import { useVerCostos } from '@/hooks/use-ver-costos'
 import { useToast } from '@/hooks/use-toast'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ColumnDef } from '@tanstack/react-table'
@@ -196,6 +197,7 @@ export default function Products() {
 
   // Agrupar productos que ya existen: modo «elegir» (casillas + barra) → diálogo con vista previa → la familia nueva se abre.
   const { can } = useAccess()
+  const veCostos = useVerCostos()
   const puedeEditar = can('menu:update')
   const puedeBorrar = can('menu:delete')
   const [modoAgrupar, setModoAgrupar] = useState(false)
@@ -743,7 +745,7 @@ export default function Products() {
     {
       id: 'recipe',
       meta: { label: 'Receta' },
-      header: 'Costo / Receta',
+      header: veCostos ? 'Costo / Receta' : 'Receta',
       enableColumnFilter: false,
       cell: ({ row }) => {
         const product = row.original
@@ -752,7 +754,7 @@ export default function Products() {
           <Button variant="ghost" size="sm" asChild className="h-8 px-2 text-muted-foreground hover:text-primary">
             <Link to={`${fullBasePath}/inventory/recipes?productId=${product.id}`}>
               <ChefHat className="mr-2 h-4 w-4" />
-              <span className="text-xs decoration-dashed underline">Ver Costo</span>
+              <span className="text-xs decoration-dashed underline">{veCostos ? 'Ver Costo' : 'Ver receta'}</span>
             </Link>
           </Button>
         )
@@ -1000,7 +1002,7 @@ export default function Products() {
         )
       },
     },
-  ], [hasChatbot, t, tCommon, tV, imageErrors, cambiarActivo, fullBasePath, abrirProducto, puedeEditar, puedeBorrar])
+  ], [hasChatbot, t, tCommon, tV, imageErrors, cambiarActivo, fullBasePath, abrirProducto, puedeEditar, puedeBorrar, veCostos])
 
   const variantesDesplegadas = useCallback(
     (fila: FilaProducto) => {

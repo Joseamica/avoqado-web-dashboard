@@ -1,4 +1,5 @@
 import { esSinPermiso } from '@/lib/reintentoSinPermiso'
+import { useVerCostos } from '@/hooks/use-ver-costos'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { useCallback, useMemo, useState } from 'react'
 import { useInfiniteQuery } from '@tanstack/react-query'
@@ -43,6 +44,7 @@ export default function InventoryWastePage() {
 
 function InventoryWasteList() {
   const { t, i18n } = useTranslation('inventory')
+  const veCostos = useVerCostos()
   const locale = getIntlLocale(i18n.language)
   const { venue, venueId } = useCurrentVenue()
   const { formatDate, formatDateTime, venueTimezone } = useVenueDateTime()
@@ -169,6 +171,8 @@ function InventoryWasteList() {
           )
         },
       },
+      ...(veCostos
+        ? ([
       {
         id: 'cost',
         accessorKey: 'costImpact',
@@ -187,6 +191,8 @@ function InventoryWasteList() {
           )
         },
       },
+          ] satisfies ColumnDef<WasteReport>[])
+        : []),
       {
         id: 'reportedBy',
         accessorFn: staffName,
@@ -204,7 +210,7 @@ function InventoryWasteList() {
         ),
       },
     ],
-    [t, locale, formatDate, formatDateTime, formatUnitWithQuantity],
+    [t, locale, formatDate, formatDateTime, formatUnitWithQuantity, veCostos],
   )
 
   const dateLabel = useCallback(
@@ -246,12 +252,12 @@ function InventoryWasteList() {
     <div className="p-6 space-y-3">
       <div>
         <h1 className="text-2xl font-bold">{t('wasteReports.title')}</h1>
-        <p className="text-muted-foreground">{t('wasteReports.subtitle')}</p>
+        <p className="text-muted-foreground">{t(veCostos ? 'wasteReports.subtitle' : 'wasteReports.subtitleSinCostos')}</p>
       </div>
 
       <Alert>
         <Info className="h-4 w-4" />
-        <AlertDescription>{t('wasteReports.info')}</AlertDescription>
+        <AlertDescription>{t(veCostos ? 'wasteReports.info' : 'wasteReports.infoSinCostos')}</AlertDescription>
       </Alert>
 
       {(hasFilters || (!loadFailed && !isEmpty)) && (

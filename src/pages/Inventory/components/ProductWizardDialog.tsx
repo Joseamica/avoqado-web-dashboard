@@ -3,6 +3,7 @@ import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { useVerCostos } from '@/hooks/use-ver-costos'
 import { esNoEncontrado, falloDeCarga } from '@/lib/falloDeCarga'
 import { existencia } from '@/lib/existencia'
 import { invalidarLecturas, useApertura } from '@/lib/lecturaVieja'
@@ -281,6 +282,7 @@ const FieldLabel = ({ htmlFor, label, required, tooltip }: { htmlFor: string; la
 )
 
 export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, productId, productType }: ProductWizardDialogProps) {
+  const veCostos = useVerCostos()
   const { t, i18n } = useTranslation('inventory')
   const { t: tCommon } = useTranslation('common')
   const { t: tCfdi } = useTranslation('cfdi')
@@ -482,6 +484,8 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
         ? opcionPiezas.enabled === true
         : !!recommendations?.hasInventoryFeature
       : !!recommendations?.hasInventoryFeature
+  // Empezar a contar piezas pide lo que cuesta cada una (hz:e255fb63:D1): sin «Ver costos» sólo se mueven las de un producto que ya las lleva.
+  const piezasPidenCosto = !veCostos && (mode === 'create' || metodoLeido.current !== 'QUANTITY')
   // La receta, con la MISMA regla que hoy: al dar de alta pide el «sí» del SERVIDOR (ahora su opción RECIPE, que también mira el permiso)
   // y el plan del panel (Codex r9 #2). Al editar, como hoy.
   const recetaDisponible =
@@ -1196,7 +1200,8 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
           return
         }
         // El SERVIDOR no acepta guardar existencias sin costo: si tocó la sección, se pide el costo.
-        if (!soloProducto && !(simpleStockData.costPerUnit > 0)) return pedirCosto(data.soldByWeight)
+        if (!soloProducto && piezasPidenCosto) return avisarQueFaltaVerCostos()
+        if (!soloProducto && veCostos && !(simpleStockData.costPerUnit > 0)) return pedirCosto(data.soldByWeight)
         // Sin tocar la sección, sólo se guarda el producto: el SERVIDOR escribe las existencias como número absoluto, y reenviar las
         // que se leyeron al abrir desharía lo vendido desde entonces (D7).
         if (soloProducto) return enviarEdicion(productData)
@@ -1208,7 +1213,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
         const existencias: Edicion['inventory'] = { method: 'QUANTITY' }
         if (tocado('initialStock')) existencias.initialStock = simpleStockData.initialStock
         if (nuevo || tocado('reorderPoint')) existencias.reorderPoint = simpleStockData.reorderPoint
-        if (nuevo || tocado('costPerUnit')) productData.cost = simpleStockData.costPerUnit
+        if (veCostos && (nuevo || tocado('costPerUnit'))) productData.cost = simpleStockData.costPerUnit
         // Las existencias, el mínimo y el costo también son por pieza o por kilo.
         productData.expectedSoldByWeight = cargado.current?.soldByWeight === true
         enviarEdicion({ ...productData, ...conLoQueSeVio }, existencias)
@@ -1281,6 +1286,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
       }
       const simpleStockData = step3SimpleForm.getValues()
       if (!Number.isFinite(simpleStockData.initialStock)) return pedirExistencias()
+      if (piezasPidenCosto) return avisarQueFaltaVerCostos()
       if (!(simpleStockData.costPerUnit > 0)) return pedirCosto(data.soldByWeight)
       createProductWithInventoryMutation.mutate({
         product: { ...productData, type: effectiveProductType ?? undefined },
@@ -1485,6 +1491,8 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
     step3SimpleForm.setError('initialStock', { type: 'required', message: t('wizard.step3.initialStockRequired') })
     revealSection('inventory', section => section.querySelector<HTMLElement>('#initialStock'))
   }
+  const avisarQueFaltaVerCostos = () =>
+    void toast({ title: tCommon('error'), description: t('costosOcultos.piezas'), variant: 'destructive' })
   const pedirCosto = (porPeso?: boolean) => {
     toast({
       title: tCommon('error'),
@@ -1510,7 +1518,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
   const openOptional = (opener: OptionalOpener) => {
     const id = opener === 'recipe' ? 'inventory' : opener
     if (id === 'inventory') {
-      if (!puedeContarPiezas || (opener === 'recipe' && !recetaDisponible)) return
+      if (!puedeContarPiezas || (opener === 'recipe' ? !recetaDisponible : piezasPidenCosto)) return
       const method = opener === 'recipe' ? 'RECIPE' : 'QUANTITY'
       step2Form.setValue('useInventory', true)
       step2Form.setValue('inventoryMethod', method)
@@ -1614,6 +1622,8 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                 : t('wizard.step2.recommendationNoAccess') // sin permiso de inventario (p. ej. marca blanca sin Inventario): no es el plan
               : t('wizard.step2.recommendationError')
             : tCommon('loading')) // sin red la consulta se PAUSA (Codex r2 #6)
+        : opener === 'inventory' && piezasPidenCosto
+          ? t('costosOcultos.piezas')
         : opener === 'recipe' && !recetaDisponible
           ? recetaSinPermiso ? t('wizard.step2.recommendationNoAccess') : recetaBloqueadaPorPlan
           : undefined
@@ -2045,17 +2055,18 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                                 htmlFor="quantity-tracking-left"
                                 data-tour="product-wizard-method-quantity"
                                 className={cn(
-                                  'flex items-center gap-3 p-4 rounded-lg border transition-colors cursor-pointer',
+                                  'flex items-center gap-3 p-4 rounded-lg border transition-colors',
+                                  piezasPidenCosto ? 'cursor-not-allowed opacity-60' : 'cursor-pointer',
                                   step2Form.watch('inventoryMethod') === 'QUANTITY'
                                     ? 'border-green-500 bg-green-50 dark:bg-green-950/30'
                                     : 'border-border hover:bg-accent/50',
                                 )}
                               >
-                                <RadioGroupItem value="QUANTITY" id="quantity-tracking-left" />
+                                <RadioGroupItem value="QUANTITY" id="quantity-tracking-left" disabled={piezasPidenCosto} />
                                 <Package className="h-5 w-5 text-green-600 dark:text-green-400 shrink-0" />
                                 <div className="flex-1 min-w-0">
                                   <p className="text-sm font-medium">{t('wizard.step2.quantityTracking')}</p>
-                                  <p className="text-xs text-muted-foreground">{t('wizard.step2.quantityTrackingDesc')}</p>
+                                  <p className="text-xs text-muted-foreground">{t(piezasPidenCosto ? 'costosOcultos.piezas' : 'wizard.step2.quantityTrackingDesc')}</p>
                                 </div>
                               </Label>
 
@@ -2123,7 +2134,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                                 </div>
 
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                  <div className="space-y-2">
+                                  {veCostos && <div className="space-y-2">
                                     <Label htmlFor="costPerUnit">{t(step1Form.watch('soldByWeight') ? 'wizard.step3.costPerKg' : 'wizard.step3.costPerUnit')} *</Label>
                                     <Input
                                       id="costPerUnit"
@@ -2152,7 +2163,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                                         {t(step1Form.watch('soldByWeight') ? 'wizard.step3.costPerKgHelp' : 'wizard.step3.costPerUnitHelp')}
                                       </p>
                                     )}
-                                  </div>
+                                  </div>}
 
                                   <div className="space-y-2">
                                     <Label htmlFor="reorderPoint">{t('wizard.step3.reorderPoint')} *</Label>
@@ -2417,11 +2428,15 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                                                           {getShortLabel(rawMaterial.unit)})
                                                         </span>
                                                       )}
-                                                      {' × '}
-                                                      {Currency(costPerUnit)}/{getShortLabel(rawMaterial.unit)} ={' '}
-                                                      <span className="text-green-600 dark:text-green-400 font-medium">
-                                                        {Currency(lineCost)}
-                                                      </span>
+                                                      {veCostos && (
+                                                        <>
+                                                          {' × '}
+                                                          {Currency(costPerUnit)}/{getShortLabel(rawMaterial.unit)} ={' '}
+                                                          <span className="text-green-600 dark:text-green-400 font-medium">
+                                                            {Currency(lineCost)}
+                                                          </span>
+                                                        </>
+                                                      )}
                                                     </>
                                                   )}
                                                 </p>
@@ -2449,7 +2464,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                                       </div>
 
                                       {/* Total Cost - Always visible outside scroll */}
-                                      <div className="flex items-center justify-between p-3 rounded-lg border border-border bg-muted/50">
+                                      {veCostos && <div className="flex items-center justify-between p-3 rounded-lg border border-border bg-muted/50">
                                         <span className="text-sm font-semibold">
                                           {t('recipes.totalCost', { defaultValue: 'Costo total de receta' })}
                                         </span>
@@ -2462,7 +2477,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                                             }, 0),
                                           )}
                                         </span>
-                                      </div>
+                                      </div>}
                                     </div>
                                   )}
                                   <p className="text-xs text-muted-foreground">

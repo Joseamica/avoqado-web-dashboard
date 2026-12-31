@@ -11,6 +11,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 // Mocks planos y no `vi.fn()`: la config de vitest tiene `mockReset: true`.
 const state = vi.hoisted(() => ({ guardados: [] as any[], sinRespuesta: false }))
 
+vi.mock('@/hooks/use-ver-costos', () => ({ useVerCostos: () => true }))
 vi.mock('@/services/menu.service', () => ({
   createModifier: (...args: unknown[]) => {
     state.guardados.push(args[2])

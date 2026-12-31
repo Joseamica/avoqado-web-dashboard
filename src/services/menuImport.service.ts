@@ -712,6 +712,8 @@ export async function exportCurrentMenu(
   modifierGroups: any[],
   type: 'basic' | 'advanced',
   zona?: string | null,
+  /** Sin «Ver costos» el archivo sale igual, sin la columna de costo: vacía parecería que nadie lo capturó (hz:e255fb63:D1). */
+  veCostos = true,
 ) {
   // Group products by category
   const productsByCategory = new Map<string, any[]>()
@@ -755,7 +757,7 @@ export async function exportCurrentMenu(
       'name',
       'sku',
       'price',
-      'cost',
+      ...(veCostos ? ['cost'] : []),
       'category',
       'description',
       'type',
@@ -806,7 +808,7 @@ export async function exportCurrentMenu(
           product.name,
           product.sku,
           Number(product.price).toFixed(2),
-          product.cost ? Number(product.cost).toFixed(2) : '',
+          ...(veCostos ? [product.cost ? Number(product.cost).toFixed(2) : ''] : []),
           category.name,
           product.description || '',
           product.type || 'FOOD',

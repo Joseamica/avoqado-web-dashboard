@@ -20,6 +20,7 @@ import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useReportesAvanzados } from '@/hooks/use-reportes-avanzados'
 import { reintentarSalvoSinPermiso } from '@/lib/reintentoSinPermiso'
 import { FeatureGate } from '@/components/billing/FeatureGate'
+import { useVerCostos } from '@/hooks/use-ver-costos'
 import { Currency } from '@/utils/currency'
 import { getLast7Days } from '@/utils/datetime'
 import { useAuth } from '@/context/AuthContext'
@@ -207,6 +208,7 @@ export default function SalesByCategory() {
   const { t, i18n } = useTranslation('reports')
   const { t: tCommon } = useTranslation('common')
   const { venueId } = useCurrentVenue()
+  const veCostos = useVerCostos()
   const { activeVenue } = useAuth()
   const { abierto, alFallar } = useReportesAvanzados()
   const venueTimezone = activeVenue?.timezone || 'America/Mexico_City'
@@ -341,7 +343,7 @@ export default function SalesByCategory() {
     if (!apiResponse) return
 
     // Sin áreas es el archivo de siempre; con áreas lleva la columna «Área» al final y un subtotal por área.
-    const csv = csvDeVentasPorCategoria(apiResponse.categories, apiResponse.totals, sort, {
+    const encabezados = {
       categoria: t('salesByCategory.columns.category'),
       articulos: t('salesByCategory.columns.itemsSold'),
       unidades: t('salesByCategory.columns.unitsSold'),
@@ -359,7 +361,8 @@ export default function SalesByCategory() {
       costoEstimado: t('salesByCategory.cost.columns.estimatedCost'),
       articulosSinCosto: t('salesByCategory.cost.columns.itemsWithoutCost'),
       sinCosto: t('salesByCategory.cost.noCost'),
-    })
+    }
+    const csv = csvDeVentasPorCategoria(apiResponse.categories, apiResponse.totals, sort, encabezados, veCostos)
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
     const link = document.createElement('a')
     link.href = URL.createObjectURL(blob)
@@ -370,7 +373,7 @@ export default function SalesByCategory() {
 
   const totalGross = apiResponse?.totals.grossSales || 0
   // Costo, ganancia y margen (hz:5fad4f26:D19): sólo si el SERVIDOR los mandó (la persona ve el inventario).
-  const conCosto = !!apiResponse?.costIncluded
+  const conCosto = veCostos && !!apiResponse?.costIncluded
 
   // Las tres celdas del costo de un renglón, de un subtotal o del total. Sin costo lo dice con texto, nunca $0 con 100 % de margen;
   // lo estimado y los artículos sin costo se avisan junto al importe.
