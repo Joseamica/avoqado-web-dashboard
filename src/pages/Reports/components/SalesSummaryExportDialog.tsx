@@ -43,9 +43,13 @@ interface SalesSummaryExportDialogProps {
   estimatedCount?: number
   /** The page's report type: «Por periodo» exports this breakdown (by day when the page shows the plain summary). */
   reportType?: string
+  /** `false`: marca blanca que le guarda «Saldo disponible» a otro puesto; no se ofrece lo que llega al banco (hz:8b989ab1:D3). */
+  conDepositos?: boolean
 }
 
 const SUMMARY_SECTIONS = ['totals', 'paymentMethods', 'cardTypes', 'merchantAccounts', 'statement', 'byPeriod'] as const
+/** Las que traen el neto que llega al banco. */
+const DE_DEPOSITOS = new Set<string>(['merchantAccounts', 'statement'])
 /** Sections the server leaves empty under a payment-method filter (it only breaks down the unfiltered view). */
 const NEEDS_NO_METHOD_FILTER = new Set<string>(['paymentMethods', 'cardTypes'])
 const DETAIL_COLUMNS = [
@@ -60,6 +64,7 @@ const CARD_TYPES: CardTypeFilter[] = ['CREDIT', 'DEBIT', 'AMEX', 'INTERNATIONAL'
 export function SalesSummaryExportDialog({
   open, onClose, venueId, initialDateFrom, initialDateTo,
   initialPaymentMethod, initialCardType, initialMerchantAccountId, merchantAccounts = [], estimatedCount, reportType,
+  conDepositos = true,
 }: SalesSummaryExportDialogProps) {
   const { t } = useTranslation('reports')
   // El plan que trae la exportación detallada en la versión vigente (null = ya ningún plan: sólo candado).
@@ -139,7 +144,8 @@ export function SalesSummaryExportDialog({
   // Legacy QR payments have no merchant: «Desglose por comercio» would come out empty under that filter (Codex D13 r2 #4).
   const sectionDisabled = (id: string) =>
     (NEEDS_NO_METHOD_FILTER.has(id) && paymentMethod !== null) || (id === 'merchantAccounts' && paymentMethod === 'QR_LEGACY')
-  const effectiveSections = Array.from(sections).filter(id => !sectionDisabled(id))
+  const seccionesALaVista = SUMMARY_SECTIONS.filter(id => conDepositos || !DE_DEPOSITOS.has(id))
+  const effectiveSections = seccionesALaVista.filter(id => sections.has(id) && !sectionDisabled(id))
   const noSections = mode === 'summary' && effectiveSections.length === 0
   // D13.2: «Por periodo» = the breakdown of the report type on screen; the plain summary goes by day.
   const periodType = reportType && reportType !== 'summary' ? reportType : 'days'
@@ -501,7 +507,7 @@ export function SalesSummaryExportDialog({
             <>
               <h3 className="mb-4 text-base font-semibold">{t('salesSummary.export.sections.label')}</h3>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                {SUMMARY_SECTIONS.map(id => {
+                {seccionesALaVista.map(id => {
                   // FIX 7: these need the unfiltered view — disable under a payment filter.
                   const disabled = sectionDisabled(id)
                   return (

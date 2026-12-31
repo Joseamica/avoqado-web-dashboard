@@ -5,7 +5,8 @@ import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useAccess } from '@/hooks/use-access'
+import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { esSinPermiso } from '@/lib/reintentoSinPermiso'
 import { IccidBadge } from './IccidBadge'
 import { useStockApprovals, useApproveStock, type StockApprovalItem } from '../hooks/useStockApprovals'
 
@@ -50,14 +51,17 @@ function custodyPill(state: CustodyState) {
   }
 }
 
+// Sin candado de permiso: el SERVIDOR ya lo pidió para dar la lista (ver `OrgSolicitudesTab`, hz:f8cb3d68:D4).
 export function StockApprovalQueue({ orgId }: Props) {
-  const { can } = useAccess()
-  const canApprove = can('sim-custody:approve-registration')
-
   const [search, setSearch] = useState('')
   const [selected, setSelected] = useState<Set<string>>(new Set())
 
-  const { data, isLoading, hasNextPage, fetchNextPage, isFetchingNextPage } = useStockApprovals(orgId, search)
+  const query = useStockApprovals(orgId, search)
+  const { isFetching, hasNextPage, fetchNextPage, isFetchingNextPage, isFetchNextPageError } = query
+  // Igual que las altas (`OrgSolicitudesTab`): sin permiso no se enseña ni lo guardado. Y mientras llega una búsqueda, la lista de la anterior
+  // evita el parpadeo, pero si estaba vacía no dice nada de ésta: «No hay…» sería falso (hz:cd104650:D1).
+  const vaciaPrestada = query.isPlaceholderData && !query.data?.pages.some(p => p.items.length > 0)
+  const data = esSinPermiso(query.error) || vaciaPrestada ? undefined : query.data
   const approve = useApproveStock(orgId)
 
   const items = data?.pages.flatMap(p => p.items) ?? []
@@ -96,24 +100,22 @@ export function StockApprovalQueue({ orgId }: Props) {
     approve.mutate([id])
   }
 
-  if (isLoading) {
-    return (
-      <div className="space-y-2">
-        <Skeleton className="h-10 w-full rounded-lg" />
-        <Skeleton className="h-14 rounded-lg" />
-        <Skeleton className="h-14 rounded-lg" />
-        <Skeleton className="h-14 rounded-lg" />
-      </div>
-    )
-  }
-
   return (
     <div className="space-y-3">
       {/* Search */}
       <Input placeholder="Buscar por ICCID…" value={search} onChange={e => setSearch(e.target.value)} className="max-w-sm" />
 
+      <AvisoDeCarga query={isFetchNextPageError && data ? null : query} hayDatos={!!data} />
+      {!data && isFetching && (
+        <div className="space-y-2">
+          <Skeleton className="h-14 rounded-lg" />
+          <Skeleton className="h-14 rounded-lg" />
+          <Skeleton className="h-14 rounded-lg" />
+        </div>
+      )}
+
       {/* Bulk toolbar */}
-      {canApprove && items.length > 0 && (
+      {items.length > 0 && (
         <div className="flex items-center gap-3">
           <label className="flex items-center gap-2 cursor-pointer text-sm text-muted-foreground select-none">
             <Checkbox checked={allSelected} onCheckedChange={toggleAll} aria-label="Seleccionar todos" />
@@ -126,9 +128,11 @@ export function StockApprovalQueue({ orgId }: Props) {
       )}
 
       {/* Empty state */}
-      {items.length === 0 && !isLoading && (
+      {data && items.length === 0 && (
         <GlassCard className="p-12 text-center">
-          <p className="text-muted-foreground text-sm">No hay SIMs pendientes de aprobación</p>
+          <p className="text-muted-foreground text-sm">
+            {search ? 'Ninguna SIM pendiente coincide con tu búsqueda' : 'No hay SIMs pendientes de aprobación'}
+          </p>
         </GlassCard>
       )}
 
@@ -140,36 +144,35 @@ export function StockApprovalQueue({ orgId }: Props) {
               key={item.id}
               className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 rounded-lg border border-border/50 px-4 py-3 text-sm"
             >
-              {canApprove && (
-                <Checkbox
-                  checked={selected.has(item.id)}
-                  onCheckedChange={() => toggleItem(item.id)}
-                  aria-label={`Seleccionar ${item.serialNumber}`}
-                />
-              )}
+              <Checkbox
+                checked={selected.has(item.id)}
+                onCheckedChange={() => toggleItem(item.id)}
+                aria-label={`Seleccionar ${item.serialNumber}`}
+              />
               <IccidBadge value={item.serialNumber} className="shrink-0" />
               <span className="text-muted-foreground">{item.category?.name ?? '—'}</span>
               <span className="text-muted-foreground">{item.registeredFromVenue?.name ?? '—'}</span>
               <span>{custodyPill(item.custodyState)}</span>
-              {canApprove && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="ml-auto shrink-0"
-                  onClick={() => handleApproveOne(item.id)}
-                  disabled={approve.isPending}
-                >
-                  Aprobar
-                </Button>
-              )}
+              <Button
+                size="sm"
+                variant="outline"
+                className="ml-auto shrink-0"
+                onClick={() => handleApproveOne(item.id)}
+                disabled={approve.isPending}
+              >
+                Aprobar
+              </Button>
             </div>
           ))}
         </div>
       )}
 
       {/* Load more */}
-      {hasNextPage && (
-        <div className="flex justify-center pt-2">
+      {data && hasNextPage && (
+        <div className="flex flex-col items-center gap-1 pt-2">
+          {isFetchNextPageError && !isFetchingNextPage && (
+            <p className="text-xs text-destructive">No se pudieron cargar más. Inténtalo otra vez.</p>
+          )}
           <Button variant="outline" size="sm" onClick={() => fetchNextPage()} disabled={isFetchingNextPage}>
             {isFetchingNextPage ? 'Cargando…' : 'Cargar más'}
           </Button>

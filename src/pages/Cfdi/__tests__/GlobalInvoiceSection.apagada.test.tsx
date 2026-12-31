@@ -5,7 +5,7 @@
  * diría «3,941 ventas no entraron» de un periodo que nadie pidió emitir.
  */
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import es from '@/locales/es/cfdi.json'
 import type { Emisor, PeriodoDeLaGlobal } from '@/services/cfdi.service'
@@ -96,5 +96,41 @@ describe('GlobalInvoiceSection · la global apagada para un RFC (ola final, punt
     await unRato()
     expect(m.getGlobalPeriodos).not.toHaveBeenCalled()
     expect(screen.getByRole('button', { name: g.trigger })).toBeInTheDocument()
+  })
+})
+
+// hz:9d7aece9:D3: el botón timbra el último periodo cerrado; si cerró antes de prender la global, el contador pudo ya facturarlo.
+describe('«Generar factura global ahora» de un periodo que cerró antes de prender la global', () => {
+  it.each([
+    ['🔴 lo dice con sus fechas antes de timbrar', { cerroAntesDePrenderla: true as const }, true],
+    ['control — uno que cerró después no lleva el aviso', {}, false],
+  ])('%s', async (_n, extra, avisa) => {
+    m.getGlobalPeriodos.mockResolvedValue({ ...respuesta({ globalApagada: false }), periodos: [{ ...SEPTIEMBRE, ...extra }] })
+    pintar()
+    await screen.findByTestId(`periodo-${SEPTIEMBRE.desde}`)
+    fireEvent.click(screen.getByRole('button', { name: g.trigger }))
+    const aviso = screen.queryByText(/Si tu contador ya facturó esas ventas, no la emitas/)
+    expect(!!aviso).toBe(avisa)
+    if (avisa) expect(aviso).toHaveTextContent(/1 sept?.? 2026 – 30 sept?.? 2026/)
+  })
+
+  // Codex código r1 #2: con la red lenta (o caída) el botón ya se ve, y sin esto se confirmaba sin el aviso.
+  const confirmar = () => screen.getByRole('button', { name: g.confirm.confirm })
+  it('🔴 mientras se revisa no se puede confirmar; al llegar, sale el aviso y ya se puede', async () => {
+    let llega: (v: unknown) => void = () => {}
+    m.getGlobalPeriodos.mockReturnValue(new Promise(r => (llega = r)))
+    pintar()
+    fireEvent.click(screen.getByRole('button', { name: g.trigger }))
+    expect(confirmar()).toBeDisabled()
+    llega({ ...respuesta({ globalApagada: false }), periodos: [{ ...SEPTIEMBRE, cerroAntesDePrenderla: true }] })
+    expect(await screen.findByText(/Si tu contador ya facturó esas ventas, no la emitas/)).toBeInTheDocument()
+    expect(confirmar()).toBeEnabled()
+  })
+  it('🔴 si no se pudo revisar, avisa igual del contador y deja seguir', async () => {
+    m.getGlobalPeriodos.mockRejectedValue({ response: { status: 400 } })
+    pintar()
+    fireEvent.click(screen.getByRole('button', { name: g.trigger }))
+    expect(await screen.findByText(g.periods.closedBeforeUnknown)).toBeInTheDocument()
+    expect(confirmar()).toBeEnabled()
   })
 })

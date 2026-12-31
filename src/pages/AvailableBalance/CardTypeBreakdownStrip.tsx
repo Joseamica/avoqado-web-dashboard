@@ -13,6 +13,7 @@ export interface CardTypeBreakdownItem {
   fees: number
   transactionCount: number
   settlementDays: number | null
+  settlementDayType?: 'BUSINESS_DAYS' | 'CALENDAR_DAYS'
 }
 
 interface Props {
@@ -146,7 +147,9 @@ export function CardTypeBreakdownStrip({
           {sorted.map(card => {
             const pct = total > 0 ? (card.netAmount / total) * 100 : 0
             const isCash = card.cardType === cashKey
-            const plazo = card.settlementDays !== null && `${card.settlementDays} ${card.settlementDays === 1 ? 'día háb.' : 'días háb.'}`
+            const uno = card.settlementDays === 1
+            const dias = card.settlementDayType === 'CALENDAR_DAYS' ? (uno ? 'día natural' : 'días naturales') : uno ? 'día háb.' : 'días háb.'
+            const plazo = card.settlementDays !== null && `${card.settlementDays} ${dias}`
             return (
               <tr key={card.cardType} className="border-b border-border/20 last:border-0">
                 <td className="py-2 pr-2">
