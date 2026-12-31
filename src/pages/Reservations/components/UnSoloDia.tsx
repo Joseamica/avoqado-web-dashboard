@@ -43,7 +43,7 @@ export function UnSoloDia({ activa }: { activa: boolean }) {
   const locale = getIntlLocale(i18n?.language)
   const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(new Date())
   const enLetra = (fecha: string) =>
-    new Date(`${fecha}T12:00:00`).toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })
+    new Date(`${fecha}T12:00:00`).toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' }).replace(',', '')
   const cuando = ({ from, to }: Dias) =>
     to && to !== from ? t('availability.fromTo', { from: enLetra(from), to: enLetra(to) }) : enLetra(from)
 
