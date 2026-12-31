@@ -132,12 +132,12 @@ describe('Cajón abierto sin venta', () => {
 
   it('sin ninguna lo dice, y un fallo no se ve como «ninguna»', async () => {
     const { unmount } = pintar()
-    expect(await screen.findByText('Aún no hay registros. Los de una caja sin internet llegan cuando se reconecta.')).toBeInTheDocument()
+    expect(await screen.findByText('Aún no hay registros. Los mandan las cajas con la app 2.25.88 o más; los de una sin internet llegan cuando se reconecta.')).toBeInTheDocument()
     unmount()
     h.falla = true
     pintar()
     await vi.waitFor(() => expect(screen.queryByText('Cargando…')).not.toBeInTheDocument())
-    expect(screen.queryByText('Aún no hay registros. Los de una caja sin internet llegan cuando se reconecta.')).not.toBeInTheDocument()
+    expect(screen.queryByText('Aún no hay registros. Los mandan las cajas con la app 2.25.88 o más; los de una sin internet llegan cuando se reconecta.')).not.toBeInTheDocument()
   })
 
   it('quien no ve el efectivo esperado no la ve ni la pide', () => {
