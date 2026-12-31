@@ -107,6 +107,8 @@ export function useUpsertOrgAttendanceConfig() {
     mutationFn: (data: Record<string, unknown>) => upsertOrgAttendanceConfig(orgId!, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['org-config', orgId, 'attendance-config'] })
+      // Guardar y restaurar cambian también la ubicación de cada sucursal («Personalizar por sucursal»).
+      queryClient.invalidateQueries({ queryKey: ['org-config', orgId, 'promoter-location-settings'] })
     },
   })
 }
@@ -119,6 +121,8 @@ export function useDeleteOrgAttendanceConfig() {
     mutationFn: () => deleteOrgAttendanceConfig(orgId!),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['org-config', orgId, 'attendance-config'] })
+      // Guardar y restaurar cambian también la ubicación de cada sucursal («Personalizar por sucursal»).
+      queryClient.invalidateQueries({ queryKey: ['org-config', orgId, 'promoter-location-settings'] })
     },
   })
 }
