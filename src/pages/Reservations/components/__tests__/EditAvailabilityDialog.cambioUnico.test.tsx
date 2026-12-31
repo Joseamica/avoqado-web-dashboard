@@ -141,8 +141,13 @@ describe('EditAvailabilityDialog — «Cambio único» no reescribe el horario d
     expect(await screen.findByText('availability.outsideDay:1')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Ana · Corte · RES-1/ })).toHaveAttribute('href', '/venues/test/reservations/r1')
     fireEvent.click(guardar())
-    await screen.findByRole('button', { name: 'availability.remove' })
-    expect(screen.getByText('availability.outsideDay:1')).toBeInTheDocument()
+    expect(await screen.findByText('availability.alreadySaved')).toBeInTheDocument()
+    expect(screen.getAllByText('availability.outsideDay:1')).toHaveLength(1)
+    expect(guardar()).toBeDisabled()
+    // Con otro horario ya no es lo que está guardado.
+    fireEvent.click(screen.getByRole('radio', { name: 'availability.otherHours' }))
+    expect(screen.queryByText('availability.alreadySaved')).toBeNull()
+    await waitFor(() => expect(guardar()).toBeEnabled())
   })
 
   it('🔴 no deja guardar hasta saber cuántas quedan fuera; si no se pudo contar se reintenta, y si las reglas no lo dejan enseña el motivo', async () => {
@@ -197,27 +202,6 @@ describe('EditAvailabilityDialog — «Cambio único» no reescribe el horario d
     expect(screen.getByText('availability.outsideDay:1')).toBeInTheDocument()
   })
 
-  it('🔴 lo que quedó fuera al quitar sale siempre, aparte de lo que se está por guardar', async () => {
-    svc.getSpecialDates.mockResolvedValue({ specialDates: [{ date: '2099-01-01', ...dia }] })
-    svc.previewSpecialDates.mockResolvedValue({ specialDates: [], outside: NADIE })
-    svc.removeSpecialDates.mockResolvedValue({ specialDates: [], outside: UNA }) // una clienta reservó después del conteo
-    await abrirUnSoloDia()
-    elegir('availability.day', '2099-02-02')
-    fireEvent.click(await screen.findByRole('button', { name: 'availability.remove' }))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'availability.remove' })).toBeEnabled())
-    fireEvent.click(screen.getByRole('button', { name: 'availability.remove' }))
-    expect(await screen.findByText('availability.alreadySaved')).toBeInTheDocument()
-    expect(screen.getAllByText('availability.outsideDay:1')).toHaveLength(1)
-    // Ni otro horario ni otra fecha lo esconden: se va con el siguiente guardado.
-    fireEvent.click(screen.getByRole('radio', { name: 'availability.otherHours' }))
-    elegir('availability.day', '2099-03-03')
-    expect(screen.getByText('availability.alreadySaved')).toBeInTheDocument()
-    svc.setSpecialDates.mockResolvedValue({ specialDates: [], outside: NADIE })
-    await waitFor(() => expect(guardar()).toBeEnabled())
-    fireEvent.click(guardar())
-    await waitFor(() => expect(screen.queryByText('availability.alreadySaved')).toBeNull())
-  })
-
   it.each(['guardar', 'quitar'])(
     '🔴 una clienta reserva entre el conteo y el toque (%s): no se guarda, la enseña y con otro toque sí',
     async cual => {
@@ -247,7 +231,7 @@ describe('EditAvailabilityDialog — «Cambio único» no reescribe el horario d
       expect(screen.queryByText('availability.alreadySaved')).toBeNull()
       await waitFor(() => expect(boton()).toBeEnabled())
       fireEvent.click(boton())
-      expect(await screen.findByText('availability.alreadySaved')).toBeInTheDocument()
+      expect(await screen.findByText(cual === 'guardar' ? 'availability.alreadySaved' : 'availability.noSavedDays')).toBeInTheDocument()
     },
   )
 
@@ -260,6 +244,9 @@ describe('EditAvailabilityDialog — «Cambio único» no reescribe el horario d
     fireEvent.click(guardar())
     await waitFor(() => expect(toastSpy).toHaveBeenCalledWith({ title: 'settings.saved' }))
     expect(await screen.findByText('availability.noSavedDays')).toBeInTheDocument()
+    // Y no dice que está guardado: se puede guardar otra vez (Codex r7 #3).
+    expect(screen.queryByText('availability.alreadySaved')).toBeNull()
+    await waitFor(() => expect(guardar()).toBeEnabled())
   })
 
   it('🔴 volver a lo que se había elegido cuenta de nuevo: no usa el conteo que venía en camino', async () => {
@@ -323,8 +310,8 @@ describe('EditAvailabilityDialog — «Cambio único» no reescribe el horario d
     fireEvent.click(guardar())
     await waitFor(() => expect(toastSpy).toHaveBeenCalledWith({ title: 'toasts.error', variant: 'destructive' }))
     expect(screen.getByLabelText('availability.day')).toHaveValue('2099-01-01')
-    expect(guardar()).toBeEnabled()
     expect(await screen.findByRole('button', { name: 'availability.remove' })).toBeInTheDocument()
+    expect(screen.getByText('availability.alreadySaved')).toBeInTheDocument()
   })
 
   it('unas vacaciones salen en un renglón y se quitan juntas, tras confirmarlo', async () => {
@@ -352,6 +339,7 @@ describe('EditAvailabilityDialog — «Cambio único» no reescribe el horario d
       outside: NADIE,
     })
     elegir('availability.day', '2099-01-02')
+    fireEvent.click(screen.getByRole('radio', { name: 'availability.otherHours' }))
     await waitFor(() => expect(guardar()).toBeEnabled())
     fireEvent.click(guardar())
     await waitFor(() => expect(screen.getAllByRole('button', { name: 'availability.remove' })).toHaveLength(3))

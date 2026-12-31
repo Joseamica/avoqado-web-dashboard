@@ -53,3 +53,14 @@ export function juntarSeguidas(fechas: SpecialDate[]): Array<DaySchedule & { fro
   }
   return juntas
 }
+
+/** ¿La lista del SERVIDOR ya trae ese horario en todos sus días? */
+export function estanGuardadas(
+  { from, to = from, enabled, ranges }: DaySchedule & { from: string; to?: string },
+  fechas: SpecialDate[],
+): boolean {
+  const suyas = fechas.filter(f => f.date >= from && f.date <= to)
+  const horas = (rangos: Rango[]) => rangos.map(r => `${r.open}-${r.close}`).join()
+  const dias = (Date.parse(to) - Date.parse(from)) / 86_400_000 + 1
+  return suyas.length === dias && suyas.every(f => f.enabled === enabled && horas(f.ranges) === horas(ranges))
+}
