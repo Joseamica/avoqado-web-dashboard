@@ -818,13 +818,14 @@ function AvailableBalanceContent() {
 // so the page must show the upsell paywall instead of letting a non-PRO venue hit a 403.
 // Mirrors the SalesByItem / SalesSummary FeatureGate pattern.
 export default function AvailableBalance() {
-  const { hasAccess } = useTierFeatureAccess('ADVANCED_REPORTS')
+  const { hasAccess, isLoading } = useTierFeatureAccess('ADVANCED_REPORTS')
   return (
     <FeatureGate feature="ADVANCED_REPORTS">
-      {hasAccess ? (
+      {hasAccess && !isLoading ? (
         <AvailableBalanceContent />
       ) : (
         // Detrás del candado no se pide nada: antes se leía «No tienes permiso» bajo el cartel (hz:1931f580:D1).
+        // Tampoco mientras el plan se lee: ahí el candado todavía deja pasar y las peticiones salían igual. Si la lectura falla, se abre.
         <div className="space-y-4 p-6">
           <Skeleton className="h-8 w-64 animate-none" />
           <Skeleton className="h-40 animate-none rounded-2xl" />
