@@ -111,8 +111,8 @@
     "showEarlier": "Mostrar días anteriores ({{count}})",
     "daysSummary_one": "{{count}} día · {{net}} neto",
     "daysSummary_other": "{{count}} días · {{net}} neto",
-    "txns_one": "{{count}} txn",
-    "txns_other": "{{count}} txns",
+    "txns_one": "{{count}} transacción",
+    "txns_other": "{{count}} transacciones",
     "estimatedNote": "Fechas de liquidación estimadas según las reglas de cada comercio (días hábiles y festivos). Nada aquí es un depósito confirmado."
   },
 
