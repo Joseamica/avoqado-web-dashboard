@@ -102,7 +102,7 @@ export function SettlementTimelineTable({ data, formatCurrency, cardTypeLabel }:
       {/* Toolbar: card-type filter + summary */}
       <div className="flex flex-wrap items-center gap-3">
         <Select value={cardTypeFilter} onValueChange={setCardTypeFilter}>
-          <SelectTrigger className="h-9 w-[180px] text-sm">
+          <SelectTrigger className="h-9 w-[220px] text-sm">
             <SelectValue placeholder={t('timeline.filterAll')} />
           </SelectTrigger>
           <SelectContent>
@@ -164,9 +164,9 @@ export function SettlementTimelineTable({ data, formatCurrency, cardTypeLabel }:
                   </Badge>
                 )}
               </span>
-              <span className="shrink-0 text-sm tabular-nums">
+              <span className="shrink-0 text-right text-sm tabular-nums">
                 <span className="font-semibold">{formatCurrency(g.net)}</span>
-                <span className="ml-2 text-xs text-muted-foreground">{t('timeline.txns', { count: g.txns })}</span>
+                <span className="block text-xs text-muted-foreground md:ml-2 md:inline">{t('timeline.txns', { count: g.txns })}</span>
               </span>
             </header>
 

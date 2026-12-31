@@ -127,6 +127,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const sessionHintOnMount = typeof window !== 'undefined' ? localStorage.getItem('avoqado_session_hint') === 'true' : false
   const hasSessionHintOnMount = useRef(sessionHintOnMount)
 
+  const noEstaEntrando = () => !queryClient.isMutating({ mutationKey: ['entrar'] })
+
   // Get auth status first
   // staleTime reduced from 5min to 1min to ensure KYC status changes reflect faster
   const { data: statusData, isLoading: isStatusLoading } = useQuery({
@@ -134,6 +136,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     queryFn: () => authService.getAuthStatus(),
     staleTime: 1 * 60 * 1000, // 1 minute - faster sync for KYC/status changes
     retry: false,
+    // Volver a la pestaña a media entrada no pregunta por la sesión: contestaría con la de antes (hz:18da2479:D4).
+    refetchOnWindowFocus: noEstaEntrando,
+    refetchOnReconnect: noEstaEntrando,
     // /auth/entrar canjea un boleto y pone cookies nuevas: ahí el proveedor NUNCA consulta /status (ni al
     // montar ni por foco/reconexión), porque una respuesta tardía con la cookie vieja (401) borraría la nueva.
     // La página pide su propio status tras el canje y lo guarda con setQueryData.
@@ -507,8 +512,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   // --- MUTACIONES ---
   const finishSignIn = async (data?: { pendingInvitations?: authService.PendingInvitation[]; businessCreated?: boolean }): Promise<boolean> => {
-    // If status started while checking the inbox, its response can predate the cookie from verification.
-    if (data?.businessCreated !== undefined) await queryClient.cancelQueries({ queryKey: ['status'], exact: true })
+    // Una revisión que empezó antes de entrar contestaría que no hay sesión: se tira y abajo se pide otra.
+    await queryClient.cancelQueries({ queryKey: ['status'], exact: true })
     console.log('[AUTH] ✅ Login successful - showing toast')
 
     // Enterprise pattern: Handle users with no active venues but pending invitations
@@ -651,13 +656,15 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }
 
   const loginMutation = useMutation({
+    mutationKey: ['entrar'],
     mutationFn: (credentials: LoginData) =>
       authService.login({
         ...credentials,
         ...(new URLSearchParams(location.search).get('returnTo') === '/support/whatsapp' ? { purpose: 'support-whatsapp' as const } : {}),
       }),
     onSuccess: async data => {
-      await finishSignIn(data)
+      // La contraseña ya pasó: si falla lo que sigue, no se le dice que está mal.
+      if (!(await finishSignIn(data).catch(() => false))) setLoginError(t('login.sessionError'))
     },
     onError: (error: any, variables) => {
       // FAANG Pattern: Detect network errors first (server down, no internet)
@@ -1202,7 +1209,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     isLoading:
       isStatusLoading || isLiveDemoInitializing || loginMutation.isPending || signupMutation.isPending || switchVenueMutation.isPending,
     isSigningIn: loginMutation.isPending,
-    login: loginMutation.mutate,
+    // El segundo toque de un doble clic llega antes de que el botón se apague (hz:18da2479:D4).
+    login: data => {
+      if (noEstaEntrando()) loginMutation.mutate(data)
+    },
     finishSignIn,
     signup: async (data: SignupData) => {
       await signupMutation.mutateAsync(data)

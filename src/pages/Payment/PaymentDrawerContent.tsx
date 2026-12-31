@@ -39,6 +39,7 @@ import { refundableItemsFromOrder } from './refundAmount'
 import { correoValido } from '@/pages/GiftCards/giftCardText'
 import { useEstadoDelPaquete } from '@/pages/Order/paqueteDelFolio'
 import type { PaymentCardRefund } from '@/services/payment.service'
+import { fallo } from './paymentSummary'
 import { cadaCuantoReleer, releerElCobro } from './reembolsoALaTarjeta'
 import { restanteTotal, saldosPorDevolver } from './refundTip'
 import { etiquetaDeMetodo } from './etiquetaDeMetodo'
@@ -235,6 +236,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
   const redondeo = payment.type === 'REFUND' ? 0 : redondeoDe(payment.cashRoundingAmount)
   const alBanco = aCentavos(aBancos(payment)) || 0 // «|| 0» quita el −0, que se pinta «-$0.00»
   const esReembolso = payment.type === 'REFUND'
+  const pagoFallido = fallo(payment)
   const comision = aCentavos(alBanco - total) || 0
   // Los textos siguen al signo: si la comisión pasa del cobro ($4 con cuota fija de $4), el dinero va al revés. En $0 manda el tipo.
   const llegaAlBanco = alBanco > 0 || (alBanco === 0 && !esReembolso)
@@ -267,17 +269,19 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
             })),
           }
         })
-      : [
-          {
-            name: t('detail.customAmount', { defaultValue: 'Importe personalizado' }),
-            quantity: 1,
-            unitPrice: amount,
-            total: amount,
-            isCustom: true,
-            isCourtesy: false,
-            modifiers: [],
-          },
-        ]
+      : pagoFallido
+        ? [] // sin productos sólo diría otra vez su importe
+        : [
+            {
+              name: t('detail.customAmount', { defaultValue: 'Importe personalizado' }),
+              quantity: 1,
+              unitPrice: amount,
+              total: amount,
+              isCustom: true,
+              isCourtesy: false,
+              modifiers: [],
+            },
+          ]
 
   const staffName = payment.processedBy
     ? `${payment.processedBy.firstName ?? ''} ${payment.processedBy.lastName ?? ''}`.trim()
@@ -339,7 +343,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
       <div className="sticky top-0 z-10 flex items-center gap-3 px-6 py-4 bg-background border-b border-border/60">
         <Popover open={sendOpen} onOpenChange={setSendOpen}>
           <PopoverTrigger asChild>
-            <Button variant="secondary" className="rounded-full px-6 flex-1 h-10 gap-2">
+            <Button variant="secondary" className="rounded-full px-6 flex-1 h-10 gap-2" disabled={pagoFallido}>
               <Send className="h-4 w-4" />
               {t('detail.actions.sendReceipt', { defaultValue: 'Enviar ticket' })}
             </Button>
@@ -392,6 +396,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
             {can(payment.cashMachineRef ? 'payments:refund-to-cash' : 'payments:refund') && (
               <DropdownMenuItem
                 disabled={
+                  pagoFallido ||
                   reembolsosSinLeer ||
                   isFullyRefunded ||
                   remainingRefundable <= 0 ||
@@ -457,6 +462,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
           <RefundCard
             key={r.id}
             refundId={r.id}
+            fallido={fallo(r)}
             amount={Math.abs(Number(r.amount) || 0)}
             createdAt={r.createdAt}
             methodLabel={formatMethod(r.method, t, r.tenderSystemKind)}
@@ -478,16 +484,22 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
         <div className="rounded-xl border border-border/60 bg-card p-6 space-y-5">
           <div className="space-y-1">
             <h2 className="text-3xl font-semibold tracking-tight">
-              {payment.type === 'REFUND'
-                ? `${Currency(Math.abs(total))} ${t('detail.status.refunded', { defaultValue: 'Reembolsado' }).toLowerCase()}`
-                : // Con redondeo, el encabezado dice lo que entró en efectivo, igual que el renglón «Efectivo» de abajo.
-                  `${Currency(total + redondeo)} ${t('detail.paid', { defaultValue: 'pagado' })}`}
+              {pagoFallido
+                ? t(esReembolso ? 'detail.failed.refund' : 'detail.failed.payment', { amount: Currency(Math.abs(total)) })
+                : payment.type === 'REFUND'
+                  ? `${Currency(Math.abs(total))} ${t('detail.status.refunded', { defaultValue: 'Reembolsado' }).toLowerCase()}`
+                  : // Con redondeo, el encabezado dice lo que entró en efectivo, igual que el renglón «Efectivo» de abajo.
+                    `${Currency(total + redondeo)} ${t('detail.paid', { defaultValue: 'pagado' })}`}
             </h2>
+            {pagoFallido && <p className="text-sm text-foreground">{t('detail.failed.notCounted')}</p>}
             <p className="text-sm text-muted-foreground">{dateShort}</p>
           </div>
 
           <div className="space-y-1.5 text-sm text-muted-foreground">
-            <InfoLine label={t('detail.fields.chargedAt', { defaultValue: 'Cobrado en' })} value={venue?.name ?? '-'} />
+            <InfoLine
+              label={pagoFallido ? t('detail.failed.venue') : t('detail.fields.chargedAt', { defaultValue: 'Cobrado en' })}
+              value={venue?.name ?? '-'}
+            />
             <InfoLine
               label={t('detail.fields.merchantAccount', { defaultValue: 'Cuenta comercial' })}
               value={merchantAccountBank ? `${merchantAccountLabel} · ${merchantAccountBank}` : merchantAccountLabel}
@@ -498,7 +510,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
             <InfoLine label={t('detail.fields.attributedTo', { defaultValue: 'Venta atribuida a' })} value={staffName} />
             {linkedCustomerName && (
               <p>
-                <span>{t('detail.fields.paidBy', { defaultValue: 'Pagado por' })}: </span>
+                <span>{pagoFallido ? t('detail.failed.customer') : t('detail.fields.paidBy', { defaultValue: 'Pagado por' })}: </span>
                 <button
                   type="button"
                   onClick={() => linkedCustomer && abrirFichaDelCliente(linkedCustomer)}
@@ -511,11 +523,11 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
           </div>
           {/* F6 (Codex código r1, P2-2): abierto con el id de una DEVOLUCIÓN (el enlace de un pendiente en Facturas), no hay tarjetas de
               devoluciones de este pago: la nota de crédito de ESTE reembolso va aquí. */}
-          {payment.type === 'REFUND' && <RefundCreditNotePanel refundId={payment.id} />}
+          {payment.type === 'REFUND' && !pagoFallido && <RefundCreditNotePanel refundId={payment.id} />}
         </div>
 
         {/* Line items card */}
-        <div className="rounded-xl bg-muted/30 p-2 space-y-1">
+        <div hidden={items.length === 0} className="rounded-xl bg-muted/30 p-2 space-y-1">
           {items.map((item, idx) => (
             <div key={idx} className="rounded-lg px-3 py-3 flex items-start justify-between gap-4">
               <div className="flex-1 min-w-0">
@@ -625,6 +637,21 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
                   { total: Currency(totalDeLaVenta) },
                 )
               : null
+          const ligaDeLaVenta =
+            textoDeLaVenta &&
+            (orderIdForCustomer && can('orders:read') ? (
+              <Link
+                to={`${fullBasePath}/orders/${orderIdForCustomer}`}
+                className="block underline underline-offset-2 text-foreground hover:text-primary"
+              >
+                {textoDeLaVenta}
+              </Link>
+            ) : (
+              <p className="text-muted-foreground">{textoDeLaVenta}</p>
+            ))
+          // Lo que falló no lleva desglose ni ticket, que dirían «Total» y «Total pagado»: su importe ya está arriba.
+          if (pagoFallido)
+            return ligaDeLaVenta && <div className="rounded-xl border border-border/60 bg-card p-6 text-sm">{ligaDeLaVenta}</div>
           const discountLabel = isAppOrder
             ? t('detail.appPromotion')
             : isFullyComped
@@ -681,17 +708,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
                 <span className="uppercase tracking-wide">{t('detail.total', { defaultValue: 'Total' })}</span>
                 <span>{Currency(total)}</span>
               </div>
-              {textoDeLaVenta &&
-                (orderIdForCustomer && can('orders:read') ? (
-                  <Link
-                    to={`${fullBasePath}/orders/${orderIdForCustomer}`}
-                    className="block underline underline-offset-2 text-foreground hover:text-primary"
-                  >
-                    {textoDeLaVenta}
-                  </Link>
-                ) : (
-                  <p className="text-muted-foreground">{textoDeLaVenta}</p>
-                ))}
+              {ligaDeLaVenta}
               {redondeo !== 0 && (
                 <>
                   <div className="flex items-center justify-between text-muted-foreground">
@@ -854,6 +871,7 @@ interface GrupoDelReembolso {
 
 function RefundCard({
   refundId,
+  fallido,
   amount,
   createdAt,
   methodLabel,
@@ -869,6 +887,8 @@ function RefundCard({
 }: {
   /** Id del `Payment` type=REFUND — la nota de crédito se emite contra él. */
   refundId: string
+  /** No se completó: se dice, y no lleva importe devuelto ni nota de crédito. */
+  fallido: boolean
   amount: number
   createdAt: string
   methodLabel: string
@@ -906,8 +926,11 @@ function RefundCard({
     <div className="rounded-xl border border-border/60 bg-card p-6 space-y-5">
       <div className="space-y-1">
         <h2 className="text-3xl font-semibold tracking-tight">
-          {Currency(amount)} {t('refund.refunded', { defaultValue: 'reembolsado' })}
+          {fallido
+            ? t('detail.failed.refund', { amount: Currency(amount) })
+            : `${Currency(amount)} ${t('refund.refunded', { defaultValue: 'reembolsado' })}`}
         </h2>
+        {fallido && <p className="text-sm text-foreground">{t('detail.failed.notCounted')}</p>}
         <p className="text-sm text-muted-foreground">{dateShort}</p>
         {/* hz:801a9cf9:D2: salió de varios cobros; cada uno trae su parte y su nota de crédito. */}
         {grupo && grupo.parts.length > 1 && (
@@ -936,7 +959,7 @@ function RefundCard({
 
       <div className="space-y-1.5 text-sm text-muted-foreground">
         <p>
-          <span>{t('detail.fields.issuedAt', { defaultValue: 'Emitido en' })}: </span>
+          <span>{fallido ? t('detail.failed.venue') : t('detail.fields.issuedAt', { defaultValue: 'Emitido en' })}: </span>
           <span className="text-foreground">{venueName}</span>
         </p>
         <p>
@@ -951,21 +974,23 @@ function RefundCard({
         </div>
       )}
 
-      <div className="space-y-2 text-sm pt-2 border-t border-border/60">
-        <div className="flex items-center justify-between font-semibold text-base">
-          <span className="uppercase tracking-wide">{t('detail.total', { defaultValue: 'Total' })}</span>
-          <span>{negative}</span>
+      {!fallido && (
+        <div className="space-y-2 text-sm pt-2 border-t border-border/60">
+          <div className="flex items-center justify-between font-semibold text-base">
+            <span className="uppercase tracking-wide">{t('detail.total', { defaultValue: 'Total' })}</span>
+            <span>{negative}</span>
+          </div>
+          <div className="flex items-center justify-between">
+            <span className="text-foreground">{methodLabel}</span>
+            <span>{negative}</span>
+          </div>
+          <p className="text-xs text-muted-foreground">{dateShort}</p>
         </div>
-        <div className="flex items-center justify-between">
-          <span className="text-foreground">{methodLabel}</span>
-          <span>{negative}</span>
-        </div>
-        <p className="text-xs text-muted-foreground">{dateShort}</p>
-      </div>
+      )}
 
       {/* Comprobante fiscal de la devolución. La venta original NO se modifica y su
           factura NO se cancela — se emite un CFDI de Egreso relacionado (relación 01, uso G02). */}
-      <RefundCreditNotePanel refundId={refundId} />
+      {!fallido && <RefundCreditNotePanel refundId={refundId} />}
     </div>
   )
 }

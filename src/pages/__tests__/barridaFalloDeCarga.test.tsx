@@ -856,6 +856,27 @@ describe('Integraciones: una lectura caída no dice «Disponible»', () => {
     await waitFor(() => expect(tarjeta('whatsapp')).toContain(CONECTADA))
     expect(document.body.textContent).not.toContain(SIN_LEER.split('.').pop() as string)
   })
+
+  // hz:054be7fb:D2: el banco conectado es legacy. Un dueño nuevo pasó hora y media intentando conectar el suyo desde esta tarjeta.
+  const conBancos = (...estados: string[]): Ruta[] =>
+    RUTAS.map(r => (String(r[0]).includes('financial') ? [r[0], { data: estados.map((status, i) => ({ id: `b${i}`, status })) }] : r))
+
+  it.each([
+    ['nunca conectó', []],
+    ['lo desconectó', ['REVOKED']],
+    ['no pudo terminar', ['ERROR', 'PENDING_DEVICE_VALIDATION']],
+  ] as Array<[string, string[]]>)('🔴 sin banco conectado (%s): la tarjeta no se ofrece', async (_n, estados) => {
+    await pintar({ pantalla: () => <Integrations />, rutas: conBancos(...estados) })
+    await sinConsultasEnCamino()
+    expect(tarjeta('google')).toContain(CONECTADA)
+    expect(tarjeta('banks')).toBe('')
+  })
+
+  it.each([['CONNECTED'], ['NEEDS_REAUTH']])('con su banco en %s, la conserva', async estado => {
+    await pintar({ pantalla: () => <Integrations />, rutas: conBancos('REVOKED', estado) })
+    await sinConsultasEnCamino()
+    expect(tarjeta('banks')).toContain('catalog.banks.title')
+  })
 })
 
 describe('Detalle de campaña: el contador de entregas (superadmin)', () => {

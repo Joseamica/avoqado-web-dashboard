@@ -347,6 +347,7 @@
       "COMPLETED": "Completado",
       "PARTIAL": "Pago parcial",
       "REFUNDED": "Reembolsado",
+      "FAILED": "Fallido",
       "CANCELED": "Cancelado",
       "CANCELLED": "Cancelado",
       "PRECREATED": "Pre-creado",
