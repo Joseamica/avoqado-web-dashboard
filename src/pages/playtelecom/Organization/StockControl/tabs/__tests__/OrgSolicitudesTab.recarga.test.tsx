@@ -65,8 +65,9 @@ describe('OrgSolicitudesTab al recargar (sin sucursal abierta)', () => {
   it('a quien el SERVIDOR le niega las listas no le sale ningún botón', async () => {
     vi.mocked(api.get).mockRejectedValue({ response: { status: 403 } })
     pintar()
-    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(3))
-    await screen.findByPlaceholderText('Buscar por ICCID…')
+    // Las altas reintentan una vez (~1 s): sin esperarlas, la prueba acababa antes de su respuesta.
+    await screen.findByText('No hay SIMs pendientes de aprobación')
+    await screen.findByText('No hay solicitudes pendientes', {}, { timeout: 4000 })
     expect(screen.queryByRole('button', { name: /Aprobar|Rechazar/ })).toBeNull()
     expect(screen.queryByRole('checkbox')).toBeNull()
   })
