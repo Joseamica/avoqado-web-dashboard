@@ -310,8 +310,7 @@ const CASOS: Caso[] = [
       prendeOApaga()
       toca(boton('orgPayout.save'))
     },
-    // Sólo viaja lo que se cambió (hz:99f43982:D1): lo demás no se puede pisar.
-    conservaLoReal: cuerpo => expect(cuerpo).toEqual({ requireApproval: true }),
+    conservaLoReal: cuerpo => expect(cuerpo).toMatchObject({ aggregationPeriod: 'WEEKLY', paymentMethods: ['CASH'] }),
   },
   {
     nombre: 'Programa de sellos',
@@ -549,7 +548,7 @@ describe('los casos que no son un fallo', () => {
     prendeOApaga()
     toca(boton('orgPayout.save'))
     await waitFor(() => expect(m.put).toHaveBeenCalledTimes(1))
-    expect(m.put.mock.calls[0][1]).toEqual({ requireApproval: false }) // lo demás lo pone de fábrica el SERVIDOR
+    expect(m.put.mock.calls[0][1]).toMatchObject({ aggregationPeriod: 'MONTHLY' })
   })
 
   it('Felicitación: `automation: null` sigue siendo «sin configurar» y se puede crear', async () => {

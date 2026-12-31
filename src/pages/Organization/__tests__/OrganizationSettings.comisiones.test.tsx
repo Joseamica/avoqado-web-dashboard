@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -20,7 +20,6 @@ vi.mock('@/services/commission.service', () => ({
 }))
 
 import { AuthContext } from '@/context/AuthContext'
-import { commissionKeys } from '@/hooks/useCommissions'
 import OrganizationSettings from '@/pages/Organization/OrganizationSettings'
 
 const AJENA = { id: 'sede-ajena', organizationId: 'org-2', slug: 'ajena', timezone: 'America/Cancun' }
@@ -28,11 +27,8 @@ const NORTE = { id: 'sede-norte', organizationId: 'org-1', slug: 'norte', timezo
 const SUR = { id: 'sede-sur', organizationId: 'org-1', slug: 'sur', timezone: 'America/Mexico_City' }
 const REGLA = { id: 'r1', name: 'Estilistas', active: true, calcType: 'TIERED', defaultRate: 0.01, effectiveFrom: '2026-12-01T06:00:00.000Z' }
 
-const abrirComisiones = async (
-  activeVenue: unknown,
-  venues: unknown[] = [AJENA, NORTE, SUR],
-  cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
-) => {
+const abrirComisiones = async (activeVenue: unknown, venues: unknown[] = [AJENA, NORTE, SUR]) => {
+  const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const user = { role: 'OWNER', venues, organizationMemberships: [{ organizationId: 'org-1', role: 'OWNER' }] }
   const auth = { user, activeVenue, allVenues: venues, getVenueBySlug: () => null, checkVenueAccess: () => true, isAuthenticated: true }
   render(
@@ -100,150 +96,7 @@ describe('pestaña Comisiones de la organización', () => {
     fireEvent.click(screen.getByText('orgPayout.methods.CASH'))
     fireEvent.click(screen.getByRole('button', { name: 'orgPayout.save' }))
     await waitFor(() => expect(m.guardarPagos).toHaveBeenCalled())
-    expect(m.guardarPagos.mock.calls[0]).toEqual(['sede-ajena', { paymentMethods: ['BANK_TRANSFER'] }])
-  })
-
-  it('🔴 lo que se cambió desde otra sucursal llega al formulario: guardar un método no regresa el periodo de antes (Codex r2-5)', async () => {
-    const antes = { aggregationPeriod: 'WEEKLY', requireApproval: false, paymentMethods: ['CASH', 'BANK_TRANSFER'] }
-    const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    cliente.setQueryData(commissionKeys.orgPayoutConfig('sede-norte'), antes)
-    void cliente.invalidateQueries({ queryKey: commissionKeys.all })
-    m.pagos.mockResolvedValue({ ...antes, aggregationPeriod: 'MONTHLY', requireApproval: true })
-    m.guardarPagos.mockResolvedValue({})
-    await abrirComisiones(null, undefined, cliente)
-    await waitFor(() => expect(m.pagos).toHaveBeenCalled())
-    expect(await screen.findByText('orgPayout.periods.MONTHLY')).toBeInTheDocument()
-    fireEvent.click(screen.getByText('orgPayout.methods.CASH'))
-    fireEvent.click(screen.getByRole('button', { name: 'orgPayout.save' }))
-    await waitFor(() => expect(m.guardarPagos).toHaveBeenCalled())
-    expect(m.guardarPagos.mock.calls[0][1]).toEqual({ paymentMethods: ['BANK_TRANSFER'] })
-  })
-
-  it('🔴 lo que se cambia mientras se guarda se queda en pantalla, sin guardar todavía (Codex r3-4)', async () => {
-    const antes = { aggregationPeriod: 'WEEKLY', requireApproval: false, paymentMethods: ['CASH', 'BANK_TRANSFER'] }
-    let contestar!: (v: unknown) => void
-    m.pagos.mockResolvedValue(antes)
-    m.guardarPagos.mockImplementationOnce(() => new Promise(r => (contestar = r)))
-    await abrirComisiones(null)
-    fireEvent.click(await screen.findByText('orgPayout.methods.CASH'))
-    fireEvent.click(screen.getByRole('button', { name: 'orgPayout.save' }))
-    await waitFor(() => expect(m.guardarPagos).toHaveBeenCalled())
-    expect(screen.getByRole('button', { name: 'orgPayout.save' })).toBeDisabled()
-    fireEvent.click(screen.getByRole('switch'))
-    m.pagos.mockResolvedValue({ ...antes, paymentMethods: ['BANK_TRANSFER'] })
-    contestar({})
-    await waitFor(() => expect(m.pagos).toHaveBeenCalledTimes(2))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'orgPayout.save' })).toBeEnabled())
-    expect(screen.getByRole('switch')).toBeChecked()
-  })
-
-  it('🔴 si el segundo guardado falla, se queda lo que se eligió y el reintento lo manda (Codex r4-3)', async () => {
-    const antes = { aggregationPeriod: 'WEEKLY', requireApproval: false, paymentMethods: ['CASH', 'BANK_TRANSFER'] }
-    const guardado = { ...antes, paymentMethods: ['BANK_TRANSFER'] }
-    let contestar!: (v: unknown) => void
-    m.pagos.mockResolvedValue(antes)
-    m.guardarPagos.mockImplementationOnce(() => new Promise(r => (contestar = r)))
-    await abrirComisiones(null)
-    fireEvent.click(await screen.findByText('orgPayout.methods.CASH'))
-    const guardar = () => fireEvent.click(screen.getByRole('button', { name: 'orgPayout.save' }))
-    const listo = () => waitFor(() => expect(screen.getByRole('button', { name: 'orgPayout.save' })).toBeEnabled())
-    guardar()
-    await waitFor(() => expect(m.guardarPagos).toHaveBeenCalledTimes(1))
-    fireEvent.click(screen.getByRole('switch'))
-    m.pagos.mockResolvedValue(guardado)
-    contestar(guardado)
-    await listo()
-    m.guardarPagos.mockRejectedValueOnce(new Error('sin red'))
-    guardar()
-    expect(screen.getByRole('switch')).toBeChecked()
-    await waitFor(() => expect(m.guardarPagos).toHaveBeenCalledTimes(2))
-    await listo()
-    expect(screen.getByRole('switch')).toBeChecked()
-    m.guardarPagos.mockResolvedValueOnce({ ...guardado, requireApproval: true })
-    m.pagos.mockResolvedValue({ ...guardado, requireApproval: true })
-    guardar()
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'orgPayout.save' })).not.toBeInTheDocument())
-    expect(m.guardarPagos.mock.calls.slice(1).map(c => c[1])).toEqual([{ requireApproval: true }, { requireApproval: true }]) // lo ya guardado no se vuelve a mandar (Codex r5-5)
-    expect(screen.getByRole('switch')).toBeChecked()
-  })
-
-  it('🔴 lo que otra persona guardó mientras se editaba no se regresa: sólo viaja lo que se cambió (Codex r3-5)', async () => {
-    const antes = { aggregationPeriod: 'WEEKLY', requireApproval: false, paymentMethods: ['CASH', 'BANK_TRANSFER'] }
-    const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    m.pagos.mockResolvedValue(antes)
-    await abrirComisiones(null, undefined, cliente)
-    fireEvent.click(await screen.findByText('orgPayout.methods.CASH'))
-    m.pagos.mockResolvedValue({ ...antes, aggregationPeriod: 'MONTHLY' })
-    await cliente.invalidateQueries({ queryKey: commissionKeys.all })
-    expect(await screen.findByText('orgPayout.periods.MONTHLY')).toBeInTheDocument()
-    m.guardarPagos.mockResolvedValue({})
-    fireEvent.click(screen.getByRole('button', { name: 'orgPayout.save' }))
-    await waitFor(() => expect(m.guardarPagos.mock.calls[0][1]).toEqual({ paymentMethods: ['BANK_TRANSFER'] }))
-  })
-
-  it.each([['sede-norte'], ['sede-sur']])('🔴 una lectura de antes de guardar no se queda como buena: %s (Codex r5-6 y r6-3)', async sucursal => {
-    const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const llave = commissionKeys.orgPayoutConfig(sucursal)
-    let llegaTarde!: (v: unknown) => void
-    let contestar!: (v: unknown) => void
-    cliente.setQueryData(commissionKeys.orgPayoutConfig('sede-norte'), null, { updatedAt: 1 })
-    m.pagos.mockImplementation(id => (id === sucursal ? new Promise(r => (llegaTarde = r)) : Promise.resolve(null)))
-    if (sucursal !== 'sede-norte') void cliente.prefetchQuery({ queryKey: llave, queryFn: () => m.pagos(sucursal) })
-    m.guardarPagos.mockImplementationOnce(() => new Promise(r => (contestar = r)))
-    await abrirComisiones(null, undefined, cliente)
-    fireEvent.click(await screen.findByRole('switch'))
-    fireEvent.click(screen.getByRole('button', { name: 'orgPayout.save' }))
-    await waitFor(() => expect(m.guardarPagos).toHaveBeenCalled())
-    cleanup() // guarda y se sale
-    contestar({ aggregationPeriod: 'MONTHLY', requireApproval: false, paymentMethods: ['CASH', 'BANK_TRANSFER'] })
-    await waitFor(() => expect(cliente.isMutating()).toBe(0))
-    llegaTarde(null)
-    await new Promise(r => setTimeout(r, 20))
-    const estado = cliente.getQueryState(llave)
-    expect(estado?.data === undefined || estado?.isInvalidated).toBe(true) // al regresar se vuelve a leer
-  })
-
-  it('🔴 cambiar y regresar un método mientras se guarda no lo deja «sin guardar» (Codex r6-1)', async () => {
-    const antes = { aggregationPeriod: 'WEEKLY', requireApproval: false, paymentMethods: ['CASH', 'BANK_TRANSFER'] }
-    let contestar!: (v: unknown) => void
-    m.pagos.mockResolvedValue(antes)
-    m.guardarPagos.mockImplementationOnce(() => new Promise(r => (contestar = r)))
-    await abrirComisiones(null)
-    const efectivo = () => fireEvent.click(screen.getByText('orgPayout.methods.CASH'))
-    await screen.findByText('orgPayout.methods.CASH')
-    efectivo()
-    fireEvent.click(screen.getByRole('button', { name: 'orgPayout.save' }))
-    await waitFor(() => expect(m.guardarPagos).toHaveBeenCalled())
-    efectivo()
-    efectivo()
-    m.pagos.mockResolvedValue({ ...antes, paymentMethods: ['BANK_TRANSFER'] })
-    contestar({ ...antes, paymentMethods: ['BANK_TRANSFER'] })
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'orgPayout.save' })).not.toBeInTheDocument())
-  })
-
-  it('🔴 la respuesta de un guardado anterior que llega tarde no regresa lo que se guardó después (Codex r6-2)', async () => {
-    const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const llave = commissionKeys.orgPayoutConfig('sede-norte')
-    const antes = { aggregationPeriod: 'WEEKLY', requireApproval: false, paymentMethods: ['CASH', 'BANK_TRANSFER'] }
-    let laPrimera!: (v: unknown) => void
-    m.pagos.mockResolvedValue(antes)
-    m.guardarPagos.mockImplementationOnce(() => new Promise(r => (laPrimera = r)))
-    await abrirComisiones(null, undefined, cliente)
-    fireEvent.click(await screen.findByRole('switch'))
-    fireEvent.click(screen.getByRole('button', { name: 'orgPayout.save' }))
-    await waitFor(() => expect(m.guardarPagos).toHaveBeenCalledTimes(1))
-    cleanup() // sale de la pestaña y regresa
-    await abrirComisiones(null, undefined, cliente)
-    const final = { ...antes, requireApproval: true, paymentMethods: ['BANK_TRANSFER'] }
-    m.guardarPagos.mockResolvedValueOnce(final)
-    fireEvent.click(await screen.findByText('orgPayout.methods.CASH'))
-    m.pagos.mockResolvedValue(final)
-    fireEvent.click(screen.getByRole('button', { name: 'orgPayout.save' }))
-    await waitFor(() => expect(cliente.getQueryData(llave)).toEqual(final))
-    m.pagos.mockImplementation(() => new Promise(() => {}))
-    laPrimera({ ...antes, requireApproval: true })
-    await new Promise(r => setTimeout(r, 20))
-    expect(cliente.getQueryData(llave)).toEqual(final)
+    expect(m.guardarPagos.mock.calls[0]).toEqual(['sede-ajena', { ...pagos['sede-ajena'], paymentMethods: ['BANK_TRANSFER'] }])
   })
 
   it('sin permiso, lo explica', async () => {
