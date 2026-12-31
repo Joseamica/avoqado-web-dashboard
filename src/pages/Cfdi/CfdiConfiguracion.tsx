@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
-import { FileText, Loader2, Plus, ShieldCheck, Store, Upload } from 'lucide-react'
+import { Download, FileText, Loader2, Plus, ShieldCheck, Store, Upload } from 'lucide-react'
 
 import {
   AlertDialog,
@@ -34,6 +34,7 @@ import { FeatureGate } from '@/components/billing/FeatureGate'
 import { paymentProviderAPI } from '@/services/paymentProvider.service'
 import { ecommerceMerchantAPI } from '@/services/ecommerceMerchant.service'
 import type { ComercioSinLigar, CsdStatus, Emisor, MerchantConfig } from '@/services/cfdi.service'
+import { ArchivoDelContadorDialog } from './components/ArchivoDelContadorDialog'
 import { ComerciosSinLigar } from './components/ComerciosSinLigar'
 import { EmisorFormModal } from './components/EmisorFormModal'
 import { GlobalComplementariaDialog } from './components/GlobalComplementariaDialog'
@@ -89,6 +90,9 @@ export function GlobalInvoiceSection({ emisores, live }: { emisores: Emisor[]; l
   // El listado de las ventas que no entraron que abre «Ver cuáles», y la complementaria que se pida desde ahí.
   const [excluidas, setExcluidas] = useState<{ emisorId: string; principalId?: string } | null>(null)
   const [complementaria, setComplementaria] = useState<{ emisorId: string; principalId: string } | null>(null)
+
+  // hz:eebc2dd4:D1: el RFC del que se baja el archivo del mes para el contador.
+  const [paraElContador, setParaElContador] = useState<Emisor | null>(null)
 
   // The emisor whose confirmation dialog is open (null = closed), plus the
   // emisor id currently being stamped so we only spin the clicked button.
@@ -175,6 +179,15 @@ export function GlobalInvoiceSection({ emisores, live }: { emisores: Emisor[]; l
                 </SalvoGlobalApagada>
 
                 {live && <GlobalPeriodosPanel emisor={emisor} />}
+
+                {/* Con la global de Avoqado apagada es justo cuando hace falta: por eso no depende de ella ni del sello. */}
+                <div className="space-y-2 border-t border-border pt-4">
+                  <p className="text-sm text-muted-foreground">{t('paraElContador.pista')}</p>
+                  <Button variant="outline" size="sm" onClick={() => setParaElContador(emisor)}>
+                    <Download className="mr-2 h-4 w-4" />
+                    {t('paraElContador.boton')}
+                  </Button>
+                </div>
               </div>
             )
           })}
@@ -213,6 +226,7 @@ export function GlobalInvoiceSection({ emisores, live }: { emisores: Emisor[]; l
 
       {live && (
         <>
+          {paraElContador && <ArchivoDelContadorDialog emisor={paraElContador} onClose={() => setParaElContador(null)} />}
           <GlobalExcluidasDialog
             emisorId={excluidas?.emisorId ?? null}
             principalId={excluidas?.principalId}

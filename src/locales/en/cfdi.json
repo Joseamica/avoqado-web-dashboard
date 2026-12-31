@@ -823,5 +823,86 @@
       "extraccion": "Removed from the global invoice",
       "global": "Global invoice"
     }
+  },
+  "paraElContador": {
+    "boton": "Download for my accountant",
+    "pista": "Does your accountant issue the global invoice? Download what is left to invoice this month, by payment method and with its VAT.",
+    "titulo": "Download for my accountant",
+    "descripcion": "An Excel with what is left to invoice for {{rfc}}, by payment method and with its VAT; every sale with its ticket, and the products sold.",
+    "mes": "Month",
+    "mesEnCurso": "This month is not over yet: anything you sell after downloading it will be missing.",
+    "descargar": "Download Excel",
+    "preparando": "Preparing…",
+    "avance": "{{listas}} of {{total}} sales",
+    "listo": "The Excel for {{mes}} was downloaded.",
+    "hayPorRevisar_one": "1 sale is on the “To check” sheet: your accountant should not add it without looking.",
+    "vacio": "There are no paid sales in {{mes}}.",
+    "error": "The file could not be prepared. Check your connection and try again.",
+    "archivo": {
+      "nombre": "For my accountant",
+      "hojas": {
+        "resumen": "Summary",
+        "ventas": "Sales",
+        "productos": "Products",
+        "revisar": "To check"
+      },
+      "titulo": "{{mes}} sales for the global invoice",
+      "rfc": "RFC",
+      "sucursal": "Location",
+      "soloSucursal": "{{nombre}} (this location only)",
+      "sacado": "Downloaded on",
+      "mesEnCurso": "The month is not over yet: anything sold after this date is missing.",
+      "forma": "Payment method",
+      "ventas": "Sales",
+      "cobrado": "Collected",
+      "facturado": "Already invoiced",
+      "ventasFaltan": "Sales without invoice",
+      "falta": "Left to invoice",
+      "porRevisar": "To check",
+      "total": "Total",
+      "base": "Base {{tasa}}",
+      "iva": "VAT {{tasa}}",
+      "importe": "{{tasa}}",
+      "tasas": {
+        "IVA_16": "16 %",
+        "IVA_8": "8 %",
+        "IVA_0": "0 % rate",
+        "EXENTO": "Exempt",
+        "NO_OBJETO": "Not subject to VAT"
+      },
+      "devueltas": "Fully refunded (not invoiced)",
+      "regalo": "Gift cards sold (invoiced when used)",
+      "paquetes": "Packages paid online (not included)",
+      "depositos": "Booking deposits paid online (not included)",
+      "otrasMonedas": "There were also packages paid online in another currency (not included).",
+      "adelantadoVariosRfc": "What was paid online is for the whole location: we cannot tell which RFC it belongs to.",
+      "ticket": "Ticket",
+      "folio": "Sale number",
+      "fecha": "Payment date",
+      "estado": "Status",
+      "factura": "Invoice",
+      "pagoCon": "Paid with",
+      "estados": {
+        "FACTURADA": "Already invoiced",
+        "EN_GLOBAL": "In the Avoqado global invoice",
+        "FALTA": "Left to invoice",
+        "REVISAR": "To check",
+        "DEVUELTA": "Fully refunded",
+        "TARJETA_DE_REGALO": "Gift card"
+      },
+      "producto": "Product",
+      "cantidad": "Quantity",
+      "tasa": "VAT",
+      "sinDesglose": "No product detail",
+      "devuelto": "Refunded",
+      "motivo": "Why",
+      "formaSinNombre": "Method {{clave}}",
+      "notas": {
+        "suma": "Collected = already invoiced + left to invoice + to check. Amounts include VAT and exclude tips.",
+        "mes": "Each sale belongs to the month of its last payment. A sale paid two ways counts whole in the method with the most money.",
+        "abiertas": "Orders that still owe money do not appear, even if they have partial payments."
+      }
+    },
+    "hayPorRevisar_other": "{{count}} sales are on the “To check” sheet: your accountant should not add them without looking."
   }
 }

@@ -823,5 +823,86 @@
       "extraccion": "Extracción de la global",
       "global": "Factura global"
     }
+  },
+  "paraElContador": {
+    "boton": "Descargar para mi contador",
+    "pista": "¿Tu contador hace la factura global? Baja lo que falta facturar del mes, por forma de pago y con su IVA.",
+    "titulo": "Descargar para mi contador",
+    "descripcion": "Un Excel con lo que falta facturar de {{rfc}}, por forma de pago y con su IVA; cada venta con su ticket y los productos vendidos.",
+    "mes": "Mes",
+    "mesEnCurso": "Este mes todavía no termina: va a faltar lo que vendas después de descargarlo.",
+    "descargar": "Descargar Excel",
+    "preparando": "Preparando…",
+    "avance": "{{listas}} de {{total}} ventas",
+    "listo": "Se descargó el Excel de {{mes}}.",
+    "hayPorRevisar_one": "1 venta quedó en la hoja «Por revisar»: tu contador no debe sumarla sin verla.",
+    "vacio": "En {{mes}} no hay ventas cobradas.",
+    "error": "No se pudo preparar el archivo. Revisa tu conexión e inténtalo otra vez.",
+    "archivo": {
+      "nombre": "Para mi contador",
+      "hojas": {
+        "resumen": "Resumen",
+        "ventas": "Ventas",
+        "productos": "Productos",
+        "revisar": "Por revisar"
+      },
+      "titulo": "Ventas de {{mes}} para la factura global",
+      "rfc": "RFC",
+      "sucursal": "Sucursal",
+      "soloSucursal": "{{nombre}} (sólo esta sucursal)",
+      "sacado": "Sacado el",
+      "mesEnCurso": "El mes todavía no termina: falta lo que se venda después de esta fecha.",
+      "forma": "Forma de pago",
+      "ventas": "Ventas",
+      "cobrado": "Cobrado",
+      "facturado": "Ya facturado",
+      "ventasFaltan": "Ventas sin factura",
+      "falta": "Falta facturar",
+      "porRevisar": "Por revisar",
+      "total": "Total",
+      "base": "Base {{tasa}}",
+      "iva": "IVA {{tasa}}",
+      "importe": "{{tasa}}",
+      "tasas": {
+        "IVA_16": "16 %",
+        "IVA_8": "8 %",
+        "IVA_0": "Tasa 0 %",
+        "EXENTO": "Exento",
+        "NO_OBJETO": "No objeto de IVA"
+      },
+      "devueltas": "Devueltas completas (no se facturan)",
+      "regalo": "Tarjetas de regalo vendidas (se facturan cuando se usan)",
+      "paquetes": "Paquetes cobrados en línea (no incluidos)",
+      "depositos": "Depósitos de reservas cobrados en línea (no incluidos)",
+      "otrasMonedas": "También hubo paquetes cobrados en línea en otra moneda (no incluidos).",
+      "adelantadoVariosRfc": "Lo cobrado en línea es de toda la sucursal: no se sabe de cuál RFC es.",
+      "ticket": "Ticket",
+      "folio": "Folio de la venta",
+      "fecha": "Fecha de cobro",
+      "estado": "Estado",
+      "factura": "Factura",
+      "pagoCon": "Se pagó con",
+      "estados": {
+        "FACTURADA": "Ya facturada",
+        "EN_GLOBAL": "En la factura global de Avoqado",
+        "FALTA": "Falta facturar",
+        "REVISAR": "Por revisar",
+        "DEVUELTA": "Devuelta completa",
+        "TARJETA_DE_REGALO": "Tarjeta de regalo"
+      },
+      "producto": "Producto",
+      "cantidad": "Cantidad",
+      "tasa": "IVA",
+      "sinDesglose": "Sin desglose de productos",
+      "devuelto": "Devuelto",
+      "motivo": "Por qué",
+      "formaSinNombre": "Forma {{clave}}",
+      "notas": {
+        "suma": "Cobrado = ya facturado + falta facturar + por revisar. Los importes llevan IVA y no llevan propina.",
+        "mes": "Cada venta es del mes de su último cobro. La que se pagó de dos formas cuenta completa en la forma con más dinero.",
+        "abiertas": "Las cuentas que todavía deben no aparecen, aunque tengan abonos."
+      }
+    },
+    "hayPorRevisar_other": "{{count}} ventas quedaron en la hoja «Por revisar»: tu contador no debe sumarlas sin verlas."
   }
 }

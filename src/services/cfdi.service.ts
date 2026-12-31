@@ -694,6 +694,64 @@ export interface GlobalExcluidasPage {
   revisadas: number
 }
 
+/** hz:eebc2dd4:D1: el archivo del mes para el contador que hace la factura global por fuera. Importes en centavos y sin propina. */
+export type TasaDelMes = 'IVA_16' | 'IVA_8' | 'IVA_0' | 'EXENTO' | 'NO_OBJETO'
+export interface ImporteConIva {
+  baseCents: number
+  ivaCents: number
+  totalCents: number
+}
+export interface VentaDelMes {
+  orderId: string
+  folio: string
+  fecha: string
+  forma: string
+  formas: { forma: string; cents: number }[]
+  cobradoCents: number
+  devueltoCents: number
+  estado: 'FACTURADA' | 'EN_GLOBAL' | 'FALTA' | 'REVISAR' | 'DEVUELTA' | 'TARJETA_DE_REGALO'
+  factura?: string
+  iva: ({ tasa: TasaDelMes } & ImporteConIva)[]
+  motivo?: string
+}
+export interface FormaDelMes {
+  forma: string
+  ventas: number
+  faltan: number
+  cobradoCents: number
+  facturadoCents: number
+  faltaCents: number
+  revisarCents: number
+  iva: Partial<Record<TasaDelMes, ImporteConIva>>
+}
+export interface ProductoDelMes {
+  nombre: string | null
+  tasa: TasaDelMes
+  cantidad: number
+  totalCents: number
+}
+type Aparte = { ventas: number; cents: number }
+export interface PaginaDelContador {
+  mes: string
+  desde: string
+  hasta: string
+  corte: string
+  zona: string
+  rfc: string
+  razonSocial: string
+  sucursal: string
+  variosRfc: boolean
+  /** Sólo en la primera página, igual que `porAdelantado`. */
+  total: number | null
+  porAdelantado: { paquetesCents: number; depositosCents: number; otrasMonedas: boolean } | null
+  ventas: VentaDelMes[]
+  resumen: FormaDelMes[]
+  devueltas: Aparte
+  tarjetasDeRegalo: Aparte
+  productos: ProductoDelMes[]
+  siguiente: string | null
+}
+
 /** Qué periodo listar: el de una global que ya existe (por su id, C1-32) o uno reciente (`desde`); sin nada, el último cerrado. */
 export interface GlobalExcluidasQuery {
   principalId?: string
@@ -916,6 +974,20 @@ export const cfdiService = {
       },
     })
     return (response.data?.data ?? response.data) as GlobalExcluidasPage
+  },
+
+  /** hz:eebc2dd4:D1: una página del archivo del mes para el contador. `corte` y `cursor` salen de la anterior. */
+  async getParaElContador(
+    venueId: string,
+    emisorId: string,
+    query: { mes: string; corte?: string; cursor?: string },
+    signal?: AbortSignal,
+  ): Promise<PaginaDelContador> {
+    const response = await api.get(`/api/v1/dashboard/venues/${venueId}/fiscal/emisores/${emisorId}/global/para-el-contador`, {
+      params: query,
+      signal,
+    })
+    return response.data as PaginaDelContador
   },
 
   /** C1 (Tarea 11): cuántas ventas entrarían a la complementaria de una principal (por su id), y si se puede emitir. */
