@@ -175,3 +175,13 @@ export function useEnvioDeDinero({
 
   return { enviar, enviando, congelado: !!fallo?.congelado, error: fallo?.error ?? null }
 }
+
+/**
+ * Lo que enseña la ventana: lo recién leído. Mientras se manda, o si quedó en duda, lo que se mandó: al quedar, la ficha llega antes de que se cierre, y
+ * en duda se relee.
+ */
+export function useLoMandado<T>(leido: T, { enviando, congelado }: { enviando: boolean; congelado: boolean }): T {
+  const visto = useRef(leido)
+  if (!enviando && !congelado) visto.current = leido
+  return visto.current
+}

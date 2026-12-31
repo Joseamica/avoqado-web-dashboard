@@ -546,6 +546,43 @@
         "description": "Se le regresaron {{amount}}. ¿Todavía los debe? Con esto vuelven a deberse; no se mueve dinero.",
         "withTip": "Se le regresaron {{given}}. ¿Todavía los debe? Con esto vuelven a deberse {{amount}}, sin la propina; no se mueve dinero.",
         "done": "Vuelven a deberse {{amount}} en {{folio}}"
+      },
+      "deliver": {
+        "title": "¿Entregar {{folio}}?",
+        "paid": "Ya está pagado completo.",
+        "owing": "Debe {{amount}}. Se lo lleva y te lo paga después.",
+        "notReady": "Falta terminar: {{pieces}}.",
+        "saveOwing": "Entregar debiendo {{amount}}",
+        "done": "Se entregó {{folio}}"
+      },
+      "undoDelivery": {
+        "title": "¿Deshacer la entrega de {{folio}}?",
+        "description": "Vuelve a su etapa. Lo que pagó se queda como está.",
+        "done": "Se deshizo la entrega de {{folio}}"
+      },
+      "forgive": {
+        "title": "¿Perdonar lo que falta de {{folio}}?",
+        "description": "Se le perdonan {{amount}}. Queda pagado y cuenta como venta de hoy.",
+        "noSale": "Se le perdonan {{amount}}. Ya no debe nada.",
+        "reason": "¿Por qué se lo perdonas?",
+        "reasonMissing": "Escribe por qué se lo perdonas.",
+        "save": "Perdonar {{amount}}",
+        "done": "Se perdonaron {{amount}} en {{folio}}"
+      },
+      "cancel": {
+        "received": "Recibiste {{amount}}. Lo que no le devuelvas se lo queda el negocio.",
+        "before": "Antes de usar Avoqado recibiste {{amount}}: eso lo arreglas aparte.",
+        "withTip": "con propina",
+        "giveBack": "Devolver",
+        "giveBackLabel": "Devolver: {{what}}, {{amount}}, {{date}}",
+        "keeps": "Se queda el negocio: {{amount}}",
+        "now": "Ahora el negocio se queda con {{amount}}.",
+        "save": "Cancelar y quedarme con {{amount}}"
+      },
+      "sale": {
+        "today": "Cuenta como venta de hoy.",
+        "rest": "Lo que todavía no era venta cuenta como venta de hoy.",
+        "already": "Esa venta ya se contó: no cambia."
       }
     },
     "share": {

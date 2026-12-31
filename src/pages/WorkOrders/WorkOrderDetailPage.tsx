@@ -486,6 +486,8 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
         ficha={ficha}
         vieja={query.vieja}
         lectura={lectura}
+        motivo={motivo}
+        onMotivo={setMotivo}
         alCerrar={() => setDinero(null)}
         alPedir={pedirDinero}
       />

@@ -29,6 +29,8 @@ interface VentanaProps {
   /** Se ve apagado, pero se puede tocar: `onAceptar` lleva a la persona a lo que falta. */
   apagado?: boolean
   onAceptar: () => void
+  /** El botón en rojo: lo que hace no se deshace. */
+  destructivo?: boolean
   /** En vez de «Cancelar»: lo que ya se mandó no se cancela al salir. */
   salir?: string
   /** Para llenar campos: lo de adentro se recorre, y `aviso` y los botones se quedan a la vista, también con el teclado del teléfono abierto. */
@@ -59,7 +61,7 @@ function useLoQueSeVe(activo?: boolean) {
 /** Como las otras confirmaciones de la ficha: mientras el SERVIDOR no contesta, se queda abierta con su botón apagado. */
 export function Ventana(props: VentanaProps) {
   const { tour, abierta, onCerrar, titulo, descripcion, boton, esperando, ocupado, falta, apagado, onAceptar } = props
-  const { salir, conCampos, aviso, children } = props
+  const { destructivo, salir, conCampos, aviso, children } = props
   const { t: tCommon } = useTranslation()
   const estilo = useLoQueSeVe(conCampos && abierta)
   return (
@@ -85,7 +87,10 @@ export function Ventana(props: VentanaProps) {
             }}
             disabled={ocupado || falta}
             aria-disabled={apagado || undefined}
-            className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+            className={cn(
+              'aria-disabled:cursor-not-allowed aria-disabled:opacity-50',
+              destructivo && 'bg-destructive text-destructive-foreground hover:bg-destructive/90',
+            )}
             data-tour={`${tour}-confirm`}
           >
             {ocupado && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}

@@ -5,7 +5,7 @@
  * aprueba es siempre lo más nuevo; lo que se quita es todo lo que falta aprobar.
  */
 import type { TFunction } from 'i18next'
-import type { AccionDeDinero, CotizacionVista, FichaVista } from '@/types/workOrder'
+import type { AccionDeDinero, CotizacionVista, DineroVista, FichaVista } from '@/types/workOrder'
 
 /** El mensaje que acompaña a la liga: una cotización por aprobar, un cambio a lo ya aprobado, el encargo aprobado o el aviso de que está listo. */
 export type Mensaje = 'quote' | 'change' | 'order' | 'ready'
@@ -77,6 +77,16 @@ const estaListo = (items: Pick<FichaVista['items'][number], 'ready'>[]) => items
 /** Debe y lo único que falta para entregarlo así o perdonarlo es el permiso: no espera en la terminal ni tiene un cambio por aprobar. */
 export const faltaPermisoDeFiar = ({ money, pending, draft }: FichaVista, puede: (permiso: string) => boolean) =>
   !!money && money.remaining > 0 && !money.atTerminal && !pending && !draft && !puede('work-orders:credit')
+
+/**
+ * Perdonar o cancelar cierra la cuenta que sigue abierta: ¿lo que tenía recibido cuenta como venta de hoy? `rest`: sólo eso, porque la otra ya se pagó.
+ * `already`: ya se había contado, el día que se pagó. Es su llave en `detail.money.sale`.
+ */
+export function ventaAlCerrar({ accounts }: Pick<DineroVista, 'accounts'>) {
+  const antes = accounts.some(a => a.state === 'PAID')
+  if (accounts.some(a => a.state === 'OPEN' && a.total > a.remaining)) return antes ? 'rest' : 'today'
+  return antes ? 'already' : undefined
+}
 
 /** Mandar, aprobar, editar y lo que toca a sus versiones. */
 function deLaCotizacion(ficha: FichaVista): Accion[] {

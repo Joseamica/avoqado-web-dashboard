@@ -12,15 +12,22 @@ import {
 import { useAccess } from '@/hooks/use-access'
 import type { AccionDeDinero, DineroVista, FichaVista, MovimientoVista } from '@/types/workOrder'
 import { Currency } from '@/utils/currency'
+import { accionesDe } from '../../acciones'
 import { AbonoDialog } from './AbonoDialog'
+import { CancelarConDineroDialog } from './CancelarConDineroDialog'
 import { CorregirDialog } from './CorregirDialog'
 import type { DeMovimiento } from './Dinero'
 import type { EnDuda } from './EnQueQuedo'
+import { DeshacerEntregaDialog, EntregarDialog } from './EntregarDialog'
+import { PerdonarDialog } from './PerdonarDialog'
 import { RecibidoAntesDialog } from './RecibidoAntesDialog'
 import { RegresarDialog } from './RegresarDialog'
 import { TodaviaLoDebeDialog } from './TodaviaLoDebeDialog'
 
-export type DineroAbierto = { accion: AccionDeDinero; movimiento?: undefined } | { accion: DeMovimiento; movimiento: MovimientoVista }
+export type DineroAbierto =
+  | { accion: AccionDeDinero; movimiento?: undefined; alCancelar?: undefined }
+  /** `alCancelar`: se abrió desde «Cancelar», y ahí vuelve. */
+  | { accion: DeMovimiento; movimiento: MovimientoVista; alCancelar?: true }
 
 interface Props {
   venueId: string
@@ -30,30 +37,36 @@ interface Props {
   /** La ficha se está releyendo, o no se pudo; `lectura` lo dice adentro de la ventana, que tapa la página. */
   vieja: boolean
   lectura: ReactNode
+  /** Por qué se cancela. Vive en la página: ni cerrar la ventana ni ir a devolver lo borran. */
+  motivo: string
+  onMotivo: (motivo: string) => void
   alCerrar: () => void
   /** Pasar de una ventana a otra: «Devolver» desde «Cancelar». */
   alPedir: (otra: DineroAbierto) => void
 }
 
-/** Lo que recibe una ventana que se abre desde el «⋯» de un movimiento. */
-export interface PropsDeMovimiento {
+/** Lo que recibe una ventana de todo el encargo. */
+export interface PropsDelEncargo {
   venueId: string
   ficha: FichaVista
   money: DineroVista
-  /** Como está ahora, no como se veía al tocarlo. */
-  movimiento: MovimientoVista
   /** Se está releyendo, o no se pudo: con lo de antes no se manda nada. `lectura` dice por qué. */
   vieja: boolean
   lectura: ReactNode
-  /** Vive fuera de la ventana: cerrarla no lo borra; que quede, sí. */
-  enDuda: EnDuda | null
-  onEnDuda: (duda: EnDuda | null) => void
   onCerrar: () => void
   onQuitarDeLaTerminal: () => void
 }
+/** Y una que se abre desde el «⋯» de un movimiento. */
+export interface PropsDeMovimiento extends PropsDelEncargo {
+  /** Como está ahora, no como se veía al tocarlo. */
+  movimiento: MovimientoVista
+  /** Vive fuera de la ventana: cerrarla no lo borra; que quede, sí. */
+  enDuda: EnDuda | null
+  onEnDuda: (duda: EnDuda | null) => void
+}
 
 /** Las ventanas de lo que mueve dinero. Las acciones que se quedaron a la vista sin el permiso, aquí dicen cuál hace falta. */
-export function VentanasDeDinero({ venueId, abierta, ficha, vieja, lectura, alCerrar, alPedir }: Props) {
+export function VentanasDeDinero({ venueId, abierta, ficha, vieja, lectura, motivo, onMotivo, alCerrar, alPedir }: Props) {
   const { t } = useTranslation('workOrders')
   const { t: tCommon } = useTranslation()
   const { can } = useAccess()
@@ -71,6 +84,7 @@ export function VentanasDeDinero({ venueId, abierta, ficha, vieja, lectura, alCe
     const { id } = abierta.movimiento
     const deMovimiento = {
       ...deVentana,
+      ...(abierta.alCancelar && { onCerrar: () => alPedir({ accion: 'CANCEL_WITH_MONEY' }) }),
       onQuitarDeLaTerminal,
       money,
       movimiento: money.movements.find(m => m.id === id) ?? abierta.movimiento,
@@ -91,14 +105,38 @@ export function VentanasDeDinero({ venueId, abierta, ficha, vieja, lectura, alCe
     )
   if (abierta?.accion === 'RECEIVED_BEFORE') return <RecibidoAntesDialog {...deVentana} />
 
-  // Si el SERVIDOR ya la deja, no hay nada que explicar: los permisos que recuerda el panel pueden tener unos minutos.
+  // Se quedó a la vista sólo por el permiso. Si el SERVIDOR ya la deja no hay nada que explicar: los que recuerda el panel pueden tener unos minutos.
   const falta =
     !!abierta &&
     !ficha.actions?.some(a => a === abierta.accion) &&
-    (abierta.accion === 'DELIVER_OWING' && !can('work-orders:credit')
-      ? t('detail.money.needsPermission.deliver', { amount: Currency(ficha.money?.remaining ?? 0) })
-      : abierta.accion === 'CANCEL_WITH_MONEY' && !can('work-orders:refund') && t('detail.money.needsPermission.cancel'))
-  if (!falta) return null
+    accionesDe(ficha, can).some(a => a.tipo === 'money' && a.accion === abierta.accion) &&
+    (abierta.accion === 'DELIVER_OWING'
+      ? t('detail.money.needsPermission.deliver', { amount: Currency(money?.remaining ?? 0) })
+      : t('detail.money.needsPermission.cancel'))
+  if (!falta) {
+    if (!money) return null
+    const delEncargo = { ...deVentana, money, onQuitarDeLaTerminal }
+    switch (abierta?.accion) {
+      case 'DELIVER':
+      case 'DELIVER_OWING':
+        return <EntregarDialog {...delEncargo} />
+      case 'UNDO_DELIVERY':
+        return <DeshacerEntregaDialog {...delEncargo} />
+      case 'FORGIVE':
+        return <PerdonarDialog {...delEncargo} />
+      case 'CANCEL_WITH_MONEY':
+        return (
+          <CancelarConDineroDialog
+            {...delEncargo}
+            motivo={motivo}
+            onMotivo={onMotivo}
+            onDevolver={movimiento => alPedir({ accion: 'refund', movimiento, alCancelar: true })}
+          />
+        )
+      default:
+        return null
+    }
+  }
   return (
     <AlertDialog open onOpenChange={open => !open && alCerrar()}>
       <AlertDialogContent>

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -16,6 +16,8 @@ interface Props {
   yaNo: boolean
   /** Si cambió, cómo quedó. */
   ahora?: string
+  /** De la que habla la ventana. Si al releer ya no es la que la persona vio al tocar, `ahora` sale sin que tenga que mandar nada. */
+  cifra?: number
   /** Mientras espera en la terminal, el dinero no se mueve desde el panel: se ofrece quitarlo de ahí. */
   terminal?: { espera: boolean; texto?: string; onQuitar: () => void }
   /** En qué quedó lo que se cerró en duda. */
@@ -25,10 +27,11 @@ interface Props {
 }
 
 /** Lo que dice arriba una ventana que mueve dinero. Una sola cosa: lo más grave que haya. */
-export function AvisosDeDinero({ envio, vieja, lectura, enSuCampo, yaNo, ahora, terminal, recuerdo, mandado }: Props) {
+export function AvisosDeDinero({ envio, vieja, lectura, enSuCampo, yaNo, ahora, cifra, terminal, recuerdo, mandado }: Props) {
   const { t } = useTranslation('workOrders')
   const { enviando, congelado, error } = envio
   const tipo = error?.tipo
+  const [vista] = useState(cifra)
   const deLaTerminal = !!terminal && tipo === 'terminal'
   const enTerminal = !congelado && !!terminal && (vieja ? deLaTerminal : terminal.espera)
   const dice = enTerminal
@@ -45,6 +48,11 @@ export function AvisosDeDinero({ envio, vieja, lectura, enSuCampo, yaNo, ahora, 
       <NoCerrarMientras guarda={enviando} />
       {!congelado && lectura}
       {!congelado && !vieja && recuerdo}
+      {!congelado && !vieja && !yaNo && tipo !== 'cambio' && cifra !== vista && (
+        <p role="status" className="text-sm font-medium">
+          {ahora}
+        </p>
+      )}
       {dice && (
         <Alert variant="destructive">
           <AlertDescription>

@@ -546,6 +546,43 @@
         "description": "{{amount}} was given back. Do they still owe it? With this it's owed again; no money moves.",
         "withTip": "{{given}} was given back. Do they still owe it? With this {{amount}} is owed again, without the tip; no money moves.",
         "done": "{{amount}} is owed again on {{folio}}"
+      },
+      "deliver": {
+        "title": "Deliver {{folio}}?",
+        "paid": "It's already paid in full.",
+        "owing": "Owes {{amount}}. They take it now and pay you later.",
+        "notReady": "Still to be finished: {{pieces}}.",
+        "saveOwing": "Deliver with {{amount}} owed",
+        "done": "{{folio}} was delivered"
+      },
+      "undoDelivery": {
+        "title": "Undo the delivery of {{folio}}?",
+        "description": "It goes back to its stage. What they paid stays as it is.",
+        "done": "The delivery of {{folio}} was undone"
+      },
+      "forgive": {
+        "title": "Forgive what's left on {{folio}}?",
+        "description": "You're forgiving {{amount}}. It's marked as paid and counts as a sale today.",
+        "noSale": "You're forgiving {{amount}}. Nothing is owed anymore.",
+        "reason": "Why are you forgiving it?",
+        "reasonMissing": "Write why you're forgiving it.",
+        "save": "Forgive {{amount}}",
+        "done": "{{amount}} was forgiven on {{folio}}"
+      },
+      "cancel": {
+        "received": "You received {{amount}}. What you don't give back stays with the business.",
+        "before": "You received {{amount}} before using Avoqado: settle that separately.",
+        "withTip": "with tip",
+        "giveBack": "Give back",
+        "giveBackLabel": "Give back: {{what}}, {{amount}}, {{date}}",
+        "keeps": "The business keeps: {{amount}}",
+        "now": "The business now keeps {{amount}}.",
+        "save": "Cancel and keep {{amount}}"
+      },
+      "sale": {
+        "today": "It counts as a sale today.",
+        "rest": "What wasn't a sale yet counts as a sale today.",
+        "already": "That sale was already counted: it doesn't change."
       }
     },
     "share": {
