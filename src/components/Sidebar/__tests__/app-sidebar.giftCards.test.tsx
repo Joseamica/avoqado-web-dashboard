@@ -125,4 +125,12 @@ describe('Reportes que vienen en Pro', () => {
       'reports/sales-summary': false,
     })
   })
+
+  it('🔴 en marca blanca no se marcan: el panel no sabe si su plan los trae y la pantalla sí lo pregunta', () => {
+    m.planCompleto = false
+    m.whiteLabel = true
+    render(<AppSidebar user={usuario as never} />)
+    const marca = Object.fromEntries((m.captured?.subSidebarSections.reports ?? []).map(i => [i.url, !!i.premiumLocked]))
+    expect(marca).toMatchObject({ 'reports/refunds': false, 'reports/sales-by-category': false, 'reports/sales-by-item': false })
+  })
 })

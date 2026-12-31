@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useId, useRef } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
@@ -835,7 +835,7 @@ export default function SalesSummary() {
 
   // Plan Gratis: el resumen básico del día de hoy. El histórico y los desgloses son de Pro, y el SERVIDOR lo hace cumplir
   // (`clampSalesSummaryRangeToToday`).
-  const { hasAccess, planCargando, dateRange, setDateRange } = useRangoDeReporte(venueTimezone)
+  const { hasAccess, alFallar, dateRange, setDateRange } = useRangoDeReporte(venueTimezone)
   // Codex D1 código r2 #1: el plan que trae los reportes completos, no «Pro» escrito a mano; `null` = ya ningún plan los trae.
   const reportesEn = usePlanQueTrae()('ADVANCED_REPORTS')
 
@@ -1120,6 +1120,7 @@ export default function SalesSummary() {
     staleTime: 1000 * 60 * 5, // 5 minutes
     retry: reintentarSalvoSinPermiso, // D3: un 403 (cajero por liga directa) avisa «sin permiso» de inmediato
   })
+  useLayoutEffect(() => alFallar(salesQuery.error), [salesQuery.error, alFallar])
   const { data: apiResponse } = salesQuery
 
   // Carril F2: la comparación que se pinta. Sólo si es la de la opción elegida (un SERVIDOR viejo ignora `compareTo` y no la manda).
@@ -2047,7 +2048,7 @@ export default function SalesSummary() {
     return (
       <div className="p-4 md:p-6 space-y-6">
         {filtros}
-        {!planCargando && falloDeCarga(salesQuery) ? <AvisoDeCarga query={salesQuery} hayDatos={false} /> : <SalesSummarySkeleton />}
+        {falloDeCarga(salesQuery) ? <AvisoDeCarga query={salesQuery} hayDatos={false} /> : <SalesSummarySkeleton />}
       </div>
     )
   }
@@ -2794,7 +2795,7 @@ export default function SalesSummary() {
               <li>• {t('salesSummary.basic.upsell.compare')}</li>
             </ul>
           </div>
-          <FeatureGate feature="ADVANCED_REPORTS" sinToque>
+          <FeatureGate feature="ADVANCED_REPORTS" sinToque cerrado>
             <div aria-hidden className="min-h-[12rem]" />
           </FeatureGate>
         </div>

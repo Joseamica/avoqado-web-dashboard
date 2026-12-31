@@ -1,4 +1,4 @@
-import { Fragment, useState, useMemo } from 'react'
+import { Fragment, useLayoutEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
@@ -17,7 +17,8 @@ import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
 import { cn } from '@/lib/utils'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
-import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
+import { useReportesAvanzados } from '@/hooks/use-reportes-avanzados'
+import { reintentarSalvoSinPermiso } from '@/lib/reintentoSinPermiso'
 import { FeatureGate } from '@/components/billing/FeatureGate'
 import { Currency } from '@/utils/currency'
 import { getLast7Days } from '@/utils/datetime'
@@ -207,7 +208,7 @@ export default function SalesByCategory() {
   const { t: tCommon } = useTranslation('common')
   const { venueId } = useCurrentVenue()
   const { activeVenue } = useAuth()
-  const { hasAccess, isLoading: planCargando } = useTierFeatureAccess('ADVANCED_REPORTS')
+  const { abierto, alFallar } = useReportesAvanzados()
   const venueTimezone = activeVenue?.timezone || 'America/Mexico_City'
 
   // Date range state
@@ -306,13 +307,13 @@ export default function SalesByCategory() {
   const reportQuery = useQuery({
     queryKey: salesByCategoryKeys.report(apiFilters),
     queryFn: () => fetchSalesByCategory(apiFilters),
-    enabled: hasAccess,
+    enabled: abierto,
+    retry: reintentarSalvoSinPermiso,
     staleTime: 1000 * 60 * 5,
   })
+  useLayoutEffect(() => alFallar(reportQuery.error), [reportQuery.error, alFallar])
   const { data: apiResponse } = reportQuery
-  // Sin el plan confirmado, un 403 es del plan y no de los permisos: no se avisa.
-  const conPlan = hasAccess && !planCargando
-  const isLoading = apiResponse === undefined && !(conPlan && falloDeCarga(reportQuery))
+  const isLoading = apiResponse === undefined && !(abierto && falloDeCarga(reportQuery))
 
   // Sort categories
   const sortedCategories = useMemo(() => ordenarCategorias(apiResponse?.categories ?? [], sort), [apiResponse?.categories, sort])
@@ -466,7 +467,7 @@ export default function SalesByCategory() {
   }
 
   return (
-    <FeatureGate feature="ADVANCED_REPORTS">
+    <FeatureGate feature="ADVANCED_REPORTS" cerrado={!abierto}>
     <div className="p-4 md:p-6 space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -700,7 +701,7 @@ export default function SalesByCategory() {
       </div>
 
       {/* Debajo de los filtros: sin red son la salida a un periodo ya leído. */}
-      {conPlan && <AvisoDeCarga query={reportQuery} hayDatos={apiResponse !== undefined} />}
+      {abierto && <AvisoDeCarga query={reportQuery} hayDatos={apiResponse !== undefined} />}
       {/* Las ventas llegaron pero el SERVIDOR no pudo leer las áreas: se dice, para que la tabla plana no parezca la de un negocio sin áreas. */}
       {apiResponse?.reportAreasUnavailable && (
         <SummaryQueryBoundary

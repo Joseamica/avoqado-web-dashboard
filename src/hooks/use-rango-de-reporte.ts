@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { HORA_DE_CORTE } from '@/lib/diasDeNegocio'
 import { getLast7Days, getToday } from '@/utils/datetime'
-import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
+import { useReportesAvanzados } from '@/hooks/use-reportes-avanzados'
 
 /**
  * El periodo de un reporte que en el plan Gratis sólo contesta el día de hoy (el Resumen de ventas y Formas de pago, que lee el mismo).
@@ -9,12 +9,12 @@ import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
  *
  * «Hoy» sigue al reloj del negocio (D15.1): con el panel abierto al pasar el corte seguía pidiendo el día anterior y el SERVIDOR lo
  * rechazaba («El histórico requiere Pro») hasta recargar. Se revisa cada minuto y al volver a la pestaña.
- * `planCargando`: mientras no se sabe el plan se piden los 7 días, y en Gratis el SERVIDOR los rechaza (403). Eso no es «No tienes
- * permiso»: la pantalla sigue cargando.
+ * `alFallar`: mientras no se sabe el plan se piden los 7 días; si el SERVIDOR contesta que no vienen en su plan, pasa a hoy (ver
+ * `useReportesAvanzados`).
  * hz:117e7d39:D6: es el día de negocio (4:00 a. m. a 4:00 a. m.): a la 1:30 todavía es el de ayer.
  */
 export function useRangoDeReporte(venueTimezone: string) {
-  const { hasAccess, isLoading: planCargando } = useTierFeatureAccess('ADVANCED_REPORTS')
+  const { abierto, alFallar } = useReportesAvanzados()
   const [hoy, setHoy] = useState(() => getToday(venueTimezone, HORA_DE_CORTE))
   useEffect(() => {
     const revisar = () =>
@@ -34,5 +34,5 @@ export function useRangoDeReporte(venueTimezone: string) {
   }, [venueTimezone])
 
   const [elegido, setDateRange] = useState<{ from: Date; to: Date }>(() => getLast7Days(venueTimezone, HORA_DE_CORTE))
-  return { hasAccess, planCargando, dateRange: hasAccess ? elegido : hoy, setDateRange }
+  return { hasAccess: abierto, alFallar, dateRange: abierto ? elegido : hoy, setDateRange }
 }

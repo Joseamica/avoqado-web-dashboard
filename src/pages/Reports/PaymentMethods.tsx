@@ -1,4 +1,4 @@
-import { useState, useMemo, Fragment } from 'react'
+import { Fragment, useLayoutEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
@@ -15,6 +15,7 @@ import { comisionConSigno, conSigno } from '@/lib/redondeoDeEfectivo'
 import { cn } from '@/lib/utils'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useRangoDeReporte } from '@/hooks/use-rango-de-reporte'
+import { reintentarSalvoSinPermiso } from '@/lib/reintentoSinPermiso'
 import { Currency } from '@/utils/currency'
 import { useAuth } from '@/context/AuthContext'
 import {
@@ -71,7 +72,7 @@ export default function PaymentMethods() {
   const venueTimezone = activeVenue?.timezone || 'America/Mexico_City'
 
   // Lee el Resumen de ventas: en el plan Gratis el SERVIDOR sólo contesta el día de hoy (hz:0a8a6dbd:D4).
-  const { hasAccess, planCargando, dateRange, setDateRange } = useRangoDeReporte(venueTimezone)
+  const { hasAccess, alFallar, dateRange, setDateRange } = useRangoDeReporte(venueTimezone)
 
   // Which buckets are expanded to show their card sub-types
   const [expanded, setExpanded] = useState<Set<PaymentBucket>>(new Set())
@@ -97,10 +98,12 @@ export default function PaymentMethods() {
   const reportQuery = useQuery({
     queryKey: paymentMethodsKeys.report(apiFilters),
     queryFn: () => fetchPaymentMethods(apiFilters),
+    retry: reintentarSalvoSinPermiso,
     staleTime: 1000 * 60 * 5,
   })
+  useLayoutEffect(() => alFallar(reportQuery.error), [reportQuery.error, alFallar])
   const { data: apiResponse } = reportQuery
-  const isLoading = apiResponse === undefined && (planCargando || !falloDeCarga(reportQuery))
+  const isLoading = apiResponse === undefined && !falloDeCarga(reportQuery)
 
   const handleDateRangeUpdate = (values: { range: { from: Date; to: Date | undefined } }) => {
     if (values.range.from && values.range.to) {
@@ -212,7 +215,7 @@ export default function PaymentMethods() {
       )}
 
       {/* Debajo del filtro: sin red es la salida a un periodo ya leído. */}
-      {!planCargando && <AvisoDeCarga query={reportQuery} hayDatos={apiResponse !== undefined} />}
+      <AvisoDeCarga query={reportQuery} hayDatos={apiResponse !== undefined} />
       <AvisoCobrosQrIncompletos incompleto={apiResponse?.legacyUnavailable} onRetry={() => void reportQuery.refetch()} />
       {isLoading && <PaymentMethodsSkeleton />}
 

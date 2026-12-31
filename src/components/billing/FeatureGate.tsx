@@ -24,6 +24,8 @@ interface FeatureGateProps {
    * No lo lleva la página o la pestaña que la persona eligió abrir, ni el candado que sale al prender algo.
    */
   sinToque?: boolean
+  /** La pantalla ya sabe por el SERVIDOR si está cerrada (`useReportesAvanzados`): manda sobre lo que el panel sabe del plan. */
+  cerrado?: boolean
   children: React.ReactNode
 }
 
@@ -98,12 +100,13 @@ function FueraDeLosPlanes({ feature, texto, children }: { feature: string; texto
   )
 }
 
-export function FeatureGate({ feature, requiredTier, sinToque, children }: FeatureGateProps) {
+export function FeatureGate({ feature, requiredTier, sinToque, cerrado, children }: FeatureGateProps) {
   const { t } = useTranslation('billing')
   const { fullBasePath, venueId } = useCurrentVenue()
   const navigate = useNavigate()
   // Tier-aware access (gates normal venues by plan tier — unlike canFeature which is white-label-only).
-  const { hasAccess, requiredTier: tierDelCatalogo, requiredPlan } = useTierFeatureAccess(feature, requiredTier)
+  const { hasAccess: loTraeElPlan, requiredTier: tierDelCatalogo, requiredPlan } = useTierFeatureAccess(feature, requiredTier)
+  const hasAccess = cerrado === undefined ? loTraeElPlan : !cerrado
   // Planes libres: el plan que abre la función (Básico, por ejemplo) manda sobre el tier, que sólo pone el ícono y el color.
   const tierId: TierId | null = !requiredPlan
     ? tierDelCatalogo

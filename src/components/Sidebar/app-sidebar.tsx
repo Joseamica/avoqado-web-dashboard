@@ -928,6 +928,8 @@ export function AppSidebar({
     })() as any[]
 
     // ── Reportes ──
+    // La marca blanca no conoce ADVANCED_REPORTS: ahí lo dice cada reporte con lo que contesta el SERVIDOR (hz:0a8a6dbd:D4).
+    const sinReportesAvanzados = !isWhiteLabelVenue && !hasFeatureAccess('ADVANCED_REPORTS')
     const reportsSubItems = [
       {
         title: t('sidebar:availableBalance'),
@@ -958,7 +960,7 @@ export function AppSidebar({
         url: 'reports/sales-by-item',
         icon: Receipt,
         permission: 'reports:read',
-        premiumLocked: !hasFeatureAccess('ADVANCED_REPORTS'),
+        premiumLocked: sinReportesAvanzados,
         gatedFeature: 'ADVANCED_REPORTS',
         keywords: ['reporte de productos', 'items vendidos'],
       },
@@ -970,7 +972,7 @@ export function AppSidebar({
         url: 'reports/sales-by-category',
         icon: Tag,
         permission: 'reports:read',
-        premiumLocked: !hasFeatureAccess('ADVANCED_REPORTS'),
+        premiumLocked: sinReportesAvanzados,
         gatedFeature: 'ADVANCED_REPORTS',
         keywords: ['categorias', 'familias de productos', 'ventas por categoria'],
       },
@@ -986,7 +988,7 @@ export function AppSidebar({
         url: 'reports/refunds',
         icon: RefreshCw,
         permission: 'reports:read',
-        premiumLocked: !hasFeatureAccess('ADVANCED_REPORTS'),
+        premiumLocked: sinReportesAvanzados,
         gatedFeature: 'ADVANCED_REPORTS',
         keywords: ['reembolsos', 'devoluciones', 'refunds', 'dinero devuelto'],
       },

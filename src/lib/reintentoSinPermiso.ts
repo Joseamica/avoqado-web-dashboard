@@ -15,6 +15,11 @@ export function esSinPermiso(error: unknown): boolean {
   return status === 401 || status === 403
 }
 
+/** El SERVIDOR lo negó por el plan del negocio, no por los permisos de la persona: «no tienes permiso» sería mentira. */
+export function rechazoDelPlan(error: unknown): boolean {
+  return (error as { response?: { data?: { subscriptionRequired?: unknown } } } | null)?.response?.data?.subscriptionRequired === true
+}
+
 /**
  * Lo que cada intento le pasa a axios: el plazo que queda, `_retry`, que apaga el reintento de red de `src/api.ts`, y el `signal` de
  * TanStack: una lectura que se queda sin pantallas se cancela y la siguiente pide la suya (hz:a3cf9914:D25).

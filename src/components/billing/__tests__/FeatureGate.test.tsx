@@ -271,6 +271,24 @@ describe('FeatureGate', () => {
     expect(screen.queryByText('featureGate.upgrade:Premium')).not.toBeInTheDocument()
   })
 
+  // hz:0a8a6dbd:D4: la pantalla ya le preguntó al SERVIDOR; lo que el panel sabe del plan (o no sabe) no lo cambia.
+  it('🔴 `cerrado` manda sobre el plan: con el plan sin leer pone el cartel, y abierto no tapa nada', () => {
+    mockUseQuery.mockReturnValue({ data: undefined, isLoading: false, isError: true })
+    const { rerender } = render(
+      <FeatureGate feature="CFDI" cerrado>
+        <div>secret content</div>
+      </FeatureGate>,
+    )
+    expect(screen.getByText('featureGate.tierTag:Premium')).toBeInTheDocument()
+    mockUseQuery.mockReturnValue({ data: makePlanState('GRATIS'), isLoading: false })
+    rerender(
+      <FeatureGate feature="CFDI" cerrado={false}>
+        <div>secret content</div>
+      </FeatureGate>,
+    )
+    expect(screen.queryByText(/featureGate\.tierTag/)).toBeNull()
+  })
+
   it('superadmin → renders children regardless of plan tier', () => {
     // useQuery should be disabled (enabled: false), but we stub it to return nothing
     mockUseQuery.mockReturnValue({ data: undefined, isLoading: false })
