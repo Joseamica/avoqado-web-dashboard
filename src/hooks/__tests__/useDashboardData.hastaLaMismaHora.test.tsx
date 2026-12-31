@@ -271,7 +271,8 @@ describe('«Hoy» a la mitad se compara con «Ayer» hasta la misma hora (hz:117
   it('🔴 Codex r4: la comparación de un día ya cerrado que había fallado se recupera sola al volver internet (sin tocar «Reintentar»)', async () => {
     let falla = true
     red.responder = (que, desde) => {
-      if (que === 'basico' && desde === ANTIER.desde && falla) throw new Error('500')
+      // Un fallo que no se reintenta (`reintentarSalvoSinPermiso`): aquí importa qué pasa cuando ya quedó caída.
+      if (que === 'basico' && desde === ANTIER.desde && falla) throw Object.assign(new Error('403'), { response: { status: 403 } })
       return tarjetas
     }
     const { result } = montar({})

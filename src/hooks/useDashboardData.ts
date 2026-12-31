@@ -5,6 +5,7 @@ import { useAuth } from '@/context/AuthContext'
 import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { cambioDeCifra } from '@/lib/cambioDeCifra'
+import { reintentarSalvoSinPermiso } from '@/lib/reintentoSinPermiso'
 import { useSocket } from '@/context/SocketContext'
 import { usePaymentSocketEvents, type PaymentSocketEvent } from '@/hooks/use-payment-socket-events'
 import { DateTime } from 'luxon'
@@ -208,6 +209,7 @@ export const useDashboardData = ({
     gcTime: 0, // Don't cache results
     refetchOnWindowFocus: false,
     refetchOnMount: true,
+    retry: reintentarSalvoSinPermiso,
     enabled: !sinVentas,
   })
   const { data: basicData, isLoading: isBasicLoading, isError: isBasicError, error: basicError, refetch: refetchBasicData } = basicQuery
@@ -223,6 +225,7 @@ export const useDashboardData = ({
     // Salvo si había fallado: ésa sí se vuelve a pedir, para que su aviso no se quede hasta que alguien toque «Reintentar» (r4).
     refetchOnReconnect: siFallo,
     refetchOnMount: true,
+    retry: reintentarSalvoSinPermiso,
     enabled: !!compareType && !sinVentas,
   })
   const { data: compareData, isLoading: isCompareLoading, refetch: refetchCompareData } = compareQuery
@@ -248,7 +251,7 @@ export const useDashboardData = ({
     staleTime: 0,
     gcTime: 0,
     refetchOnWindowFocus: false,
-    enabled: conDesglose && basicData !== undefined,
+    enabled: conDesglose && basicData !== undefined && !sinVentas,
   })
   const compareVentasQuery = useQuery({
     queryKey: ['home_ventas_compare', venueId, ...llaveDelAnterior],
@@ -257,7 +260,7 @@ export const useDashboardData = ({
     gcTime: 0,
     refetchOnWindowFocus: false,
     refetchOnReconnect: siFallo,
-    enabled: conDesglose && !!compareType && compareData !== undefined,
+    enabled: conDesglose && !!compareType && compareData !== undefined && !sinVentas,
   })
 
   // hz:117e7d39:D1: órdenes y reservas también van aparte y después de las tarjetas de su periodo, como el desglose.
@@ -331,7 +334,7 @@ export const useDashboardData = ({
       const a = porHoraLeida.actual
       if ('noEmpieza' in a || a.enCurso) void ventasPorHoraQuery.refetch({ cancelRefetch: false })
     }
-    if (antes >= +selectedRange.to) return
+    if (antes >= +selectedRange.to || sinVentas) return // `refetch` no mira `enabled`
     const releer = (q: { dataUpdatedAt: number; refetch: (o: { cancelRefetch: boolean }) => unknown }) =>
       q.dataUpdatedAt > 0 && void q.refetch({ cancelRefetch: ahora >= +selectedRange.to })
     releer(basicQuery)

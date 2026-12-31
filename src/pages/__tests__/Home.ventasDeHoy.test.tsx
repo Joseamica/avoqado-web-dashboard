@@ -24,7 +24,10 @@ vi.mock('react-i18next', async importOriginal => ({
 }))
 vi.mock('@/services/dashboard.progressive.service', () => ({
   DashboardProgressiveService: class {
-    getBasicMetrics = cifra('basic')
+    getBasicMetrics = () => {
+      m.pedidas.push('basic')
+      return m.permisos.includes('analytics:read') ? Promise.resolve({}) : Promise.reject({ response: { status: 403 } })
+    }
     getVentasDelInicio = cifra('ventas')
     getIndicadores = cifra('indicadores')
     getVentasPorHoraLaboral = cifra('porHora')
@@ -72,7 +75,7 @@ const HOY = {
 const abre = (permisos: string[]) => {
   m.permisos = ['home:read', ...permisos]
   return render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 1 } } })}>
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retryDelay: 1 } } })}>
       <MemoryRouter>
         <Home />
       </MemoryRouter>
@@ -110,6 +113,30 @@ it('quien ve todas las ventas sigue como siempre, aunque también tenga la de ho
   expect(document.querySelector('[data-tour="home-performance-section"]')).not.toBeNull()
   expect(screen.queryByTestId('ventas-de-hoy')).toBeNull()
   expect(m.pedidas.some(p => p.includes('ventas-de-hoy'))).toBe(false)
+  // Opus, panel r1 #1: el atajo «Reportes» no se le va a nadie que hoy lo tiene (aquí, sin `reports:read`).
+  expect(screen.queryByText('newHome.side.actions.reports')).not.toBeNull()
+})
+
+it('si le quitan las ventas con «Inicio» abierto, ni el reloj vuelve a pedirlas (Opus, panel r1 #2)', async () => {
+  const cliente = new QueryClient()
+  const arbol = () => (
+    <QueryClientProvider client={cliente}>
+      <MemoryRouter>
+        <Home />
+      </MemoryRouter>
+    </QueryClientProvider>
+  )
+  m.permisos = ['home:read', 'analytics:read']
+  const { rerender } = render(arbol())
+  await waitFor(() => expect(m.pedidas).toContain('ventas'))
+  m.permisos = ['home:read']
+  rerender(arbol())
+  await waitFor(() => expect(document.querySelector('[data-tour="home-performance-section"]')).toBeNull())
+  m.pedidas = []
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 6 * 60_000 })
+  fireEvent(window, new Event('visibilitychange'))
+  await new Promise(r => setTimeout(r, 100))
+  expect(m.pedidas).toEqual([])
 })
 
 it('si no se pudo leer lo dice, sin «$0»', async () => {
@@ -135,6 +162,9 @@ it('🔴 con red lenta, mientras llegan los permisos: la sección ya está y sus
   await waitFor(() => expect(m.pedidas).toContain('basic'))
   expect(document.querySelector('[data-tour="home-performance-section"]')).not.toBeNull()
   expect(screen.queryByTestId('ventas-de-hoy')).toBeNull()
+  expect(screen.queryByText('newHome.side.actions.reports')).not.toBeNull()
+  await new Promise(r => setTimeout(r, 50))
+  expect(m.pedidas).toEqual(['basic', 'basic']) // el periodo y su comparación: un «no tienes permiso» no se reintenta (Opus, panel r1 #3)
 })
 
 it('🔴 la pestaña que amaneció abierta no enseña lo de ayer como «hoy» si la lectura nueva falla', async () => {

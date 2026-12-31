@@ -23,6 +23,7 @@ interface VentasDeHoy {
 }
 
 const UN_MINUTO = 60_000
+const UNA_HORA = 60 * UN_MINUTO
 
 /**
  * «Ventas de hoy», para quien no puede ver los demás días (hz:e255fb63:D1, fase 6). El día lo pone el SERVIDOR: aquí no hay fecha que
@@ -36,9 +37,10 @@ export function VentasDeHoyCard({ venueId, venueTimezone }: { venueId: string; v
     staleTime: UN_MINUTO,
     retry: reintentarSalvoSinPermiso,
     refetchOnWindowFocus: true, // la pestaña escondida a las 4:00 a. m. no se entera del día nuevo hasta que vuelven a ella
-    // Al terminar el día de negocio se vuelve a pedir. A lo más una vez por minuto: con el reloj de la computadora adelantado, el
-    // SERVIDOR sigue contestando el mismo día.
-    refetchInterval: q => (q.state.data ? Math.max(UN_MINUTO, Date.parse(q.state.data.hasta) - Date.now() + 1000) : false),
+    // Al terminar el día de negocio se vuelve a pedir. Entre un minuto y una hora: con el reloj de la computadora adelantado el
+    // SERVIDOR sigue contestando el mismo día, y muy atrasado la espera no cabe en el temporizador del navegador (dispararía sin parar).
+    refetchInterval: q =>
+      q.state.data ? Math.min(UNA_HORA, Math.max(UN_MINUTO, Date.parse(q.state.data.hasta) - Date.now() + 1000)) : false,
   })
   // Lo leído antes de que terminara su día no se queda como «hoy» si la lectura nueva falla. Los dos lados con el reloj de esta computadora.
   const fin = query.data ? Date.parse(query.data.hasta) : 0

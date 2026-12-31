@@ -797,7 +797,7 @@ export default function Home() {
                   <CardContent className="space-y-3 p-5">
                     <p className="text-sm text-muted-foreground">{t('newHome.side.quickActions')}</p>
                     <div className="space-y-1">
-                      {quickActions.filter(({ key }) => key !== 'reports' || can('reports:read')).map(({ key, icon: Icon, path }) => (
+                      {quickActions.filter(({ key }) => key !== 'reports' || conVentas || can('reports:read')).map(({ key, icon: Icon, path }) => (
                         <button
                           key={key}
                           type="button"
