@@ -268,7 +268,7 @@ function StaffScheduleEditor({
   }, [scheduleQuery.data])
 
   const saveMutation = useMutation({
-    mutationFn: () => {
+    mutationFn: (staffVenueId: string) => {
       const error = getScheduleExceptionError(exceptions)
       if (error) throw new Error(error)
       return reservationService.replaceStaffSchedule(
@@ -277,8 +277,9 @@ function StaffScheduleEditor({
         prepareStaffSchedulePayload({ useCustomWeekly, weekly, exceptions }),
       )
     },
-    onSuccess: result => {
-      queryClient.setQueryData(['reservation-staff-schedule', venueId, staffVenueId], result)
+    // De la persona que se guardó: mientras contestaba pudo elegirse otra, y salía con el horario de ésta (hz:99f43982:D4).
+    onSuccess: (result, guardada) => {
+      queryClient.setQueryData(['reservation-staff-schedule', venueId, guardada], result)
       toast({ title: t('settings.staffing.scheduleSaved') })
     },
     onError: (error: any) => {
@@ -357,7 +358,8 @@ function StaffScheduleEditor({
           ) : null}
 
           {staffVenueId && scheduleQuery.data ? (
-            <>
+            // Lo que se le cambiara mientras se guarda lo borraría la respuesta.
+            <fieldset disabled={saveMutation.isPending && saveMutation.variables === staffVenueId} className="min-w-0 space-y-5">
               <div className="flex items-center justify-between gap-4 rounded-lg border border-input p-3">
                 <div>
                   <Label htmlFor="custom-weekly">{t('settings.staffing.customWeekly')}</Label>
@@ -469,14 +471,14 @@ function StaffScheduleEditor({
               </div>
 
               <div className="flex justify-end">
-                <Button type="button" onClick={() => saveMutation.mutate()} disabled={!canUpdate || saveMutation.isPending}>
+                <Button type="button" onClick={() => saveMutation.mutate(staffVenueId)} disabled={!canUpdate || saveMutation.isPending}>
                   {saveMutation.isPending ? tCommon('loading') : t('settings.staffing.saveSchedule')}
                 </Button>
               </div>
               {!canUpdate ? (
                 <p className="text-right text-xs text-muted-foreground">{t('settings.staffing.scheduleUpdatePermission')}</p>
               ) : null}
-            </>
+            </fieldset>
           ) : null}
         </div>
       )}
