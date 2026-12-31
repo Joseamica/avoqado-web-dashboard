@@ -42,14 +42,21 @@ import { EditAvailabilityDialog } from '../EditAvailabilityDialog'
 const dia = { enabled: true, ranges: [{ open: '09:00', close: '17:00' }] }
 const HORARIO = { monday: dia, tuesday: dia, wednesday: dia, thursday: dia, friday: dia, saturday: dia, sunday: dia }
 
-const NADIE = { total: 0, reservations: [] }
+const NADIE = { total: 0, version: 'nadie', reservations: [] }
 const UNA = {
   total: 1,
+  version: 'ana',
   reservations: [
     { id: 'r1', confirmationCode: 'RES-1', startsAt: '2099-01-01T18:00:00.000Z', partySize: 1, name: 'Ana', service: 'Corte' },
   ],
 }
 const cerrado = (date: string) => ({ date, enabled: false, ranges: [] })
+/** Lo que hay guardado: después de guardar o quitar, lo que haya contestado el SERVIDOR. */
+const guardadas = (fechas: unknown[]) =>
+  svc.getSpecialDates.mockImplementation(async () => {
+    const hechos = [...svc.setSpecialDates.mock.settledResults, ...svc.removeSpecialDates.mock.settledResults]
+    return hechos.filter(r => r.type === 'fulfilled').slice(-1)[0]?.value ?? { specialDates: fechas }
+  })
 const guardar = () => screen.getByRole('button', { name: 'availability.saveDay' })
 const elegir = (campo: string, value: string) => fireEvent.change(screen.getByLabelText(campo), { target: { value } })
 
@@ -75,7 +82,7 @@ describe('EditAvailabilityDialog — «Cambio único» no reescribe el horario d
     vi.clearAllMocks()
     svc.getSettings.mockResolvedValue({ operatingHours: structuredClone(HORARIO) })
     svc.updateSettings.mockResolvedValue({})
-    svc.getSpecialDates.mockResolvedValue({ specialDates: [] })
+    guardadas([])
     svc.previewSpecialDates.mockResolvedValue({ specialDates: [], outside: NADIE })
     svc.setSpecialDates.mockResolvedValue({ specialDates: [cerrado('2099-01-01')], outside: NADIE })
     svc.removeSpecialDates.mockResolvedValue({ specialDates: [], outside: NADIE })
@@ -89,7 +96,9 @@ describe('EditAvailabilityDialog — «Cambio único» no reescribe el horario d
     const boton = guardar()
     fireEvent.click(boton)
     fireEvent.click(boton) // Doble clic: sale uno.
-    await waitFor(() => expect(svc.setSpecialDates).toHaveBeenCalledWith('v1', { from: '2099-01-01', enabled: false, ranges: [] }))
+    await waitFor(() =>
+      expect(svc.setSpecialDates).toHaveBeenCalledWith('v1', { from: '2099-01-01', enabled: false, ranges: [], version: 'nadie' }),
+    )
     expect(await screen.findByRole('button', { name: 'availability.remove' })).toBeInTheDocument()
     expect(svc.setSpecialDates).toHaveBeenCalledTimes(1)
     expect(svc.updateSettings).not.toHaveBeenCalled()
@@ -119,6 +128,7 @@ describe('EditAvailabilityDialog — «Cambio único» no reescribe el horario d
           { open: '09:00', close: '17:00' },
           { open: '18:00', close: '02:00' },
         ],
+        version: 'nadie',
       }),
     )
   })
@@ -208,6 +218,50 @@ describe('EditAvailabilityDialog — «Cambio único» no reescribe el horario d
     await waitFor(() => expect(screen.queryByText('availability.alreadySaved')).toBeNull())
   })
 
+  it.each(['guardar', 'quitar'])(
+    '🔴 una clienta reserva entre el conteo y el toque (%s): no se guarda, la enseña y con otro toque sí',
+    async cual => {
+      // Un SERVIDOR que recuerda y sólo guarda si le mandan lo que hay.
+      let fechas = cual === 'quitar' ? [{ date: '2099-01-01', ...dia }] : []
+      let outside: typeof UNA | typeof NADIE = NADIE
+      const cambia = (a: typeof fechas) => async (_v: string, d: { version: string }) => {
+        if (d.version !== outside.version) throw { response: { status: 409, data: { message: 'Mira quién queda fuera.' } } }
+        fechas = a
+        return { specialDates: fechas, outside }
+      }
+      svc.getSpecialDates.mockImplementation(async () => ({ specialDates: fechas }))
+      svc.previewSpecialDates.mockImplementation(async () => ({ specialDates: fechas, outside }))
+      svc.setSpecialDates.mockImplementation(cambia([{ date: '2099-01-01', ...cerrado('2099-01-01') }]))
+      svc.removeSpecialDates.mockImplementation(cambia([]))
+      await abrirUnSoloDia()
+      if (cual === 'guardar') elegir('availability.day', '2099-01-01')
+      else fireEvent.click(await screen.findByRole('button', { name: 'availability.remove' }))
+      const boton = () => (cual === 'guardar' ? guardar() : screen.getByRole('button', { name: 'availability.remove' }))
+      await waitFor(() => expect(boton()).toBeEnabled())
+      expect(screen.queryByText('availability.outsideDay:1')).toBeNull()
+
+      outside = UNA
+      fireEvent.click(boton())
+      await waitFor(() => expect(toastSpy).toHaveBeenCalledWith({ title: 'Mira quién queda fuera.', variant: 'destructive' }))
+      expect(await screen.findByText('availability.outsideDay:1')).toBeInTheDocument()
+      expect(screen.queryByText('availability.alreadySaved')).toBeNull()
+      await waitFor(() => expect(boton()).toBeEnabled())
+      fireEvent.click(boton())
+      expect(await screen.findByText('availability.alreadySaved')).toBeInTheDocument()
+    },
+  )
+
+  it('🔴 una respuesta que llegó tarde no deja la lista vieja: después de guardar se vuelve a leer', async () => {
+    svc.getSpecialDates.mockResolvedValue({ specialDates: [] })
+    await abrirUnSoloDia()
+    elegir('availability.day', '2099-01-01')
+    await waitFor(() => expect(guardar()).toBeEnabled())
+    // Mientras viajaba la respuesta, otra persona lo volvió a abrir: `getSpecialDates` contesta sin ese día.
+    fireEvent.click(guardar())
+    await waitFor(() => expect(toastSpy).toHaveBeenCalledWith({ title: 'settings.saved' }))
+    expect(await screen.findByText('availability.noSavedDays')).toBeInTheDocument()
+  })
+
   it('🔴 volver a lo que se había elegido cuenta de nuevo: no usa el conteo que venía en camino', async () => {
     let elDeAntes!: (v: unknown) => void
     svc.previewSpecialDates.mockReturnValueOnce(new Promise(r => (elDeAntes = r)))
@@ -274,7 +328,7 @@ describe('EditAvailabilityDialog — «Cambio único» no reescribe el horario d
   })
 
   it('unas vacaciones salen en un renglón y se quitan juntas, tras confirmarlo', async () => {
-    svc.getSpecialDates.mockResolvedValue({ specialDates: ['2099-12-31', '2100-01-01', '2100-01-02'].map(cerrado) })
+    guardadas(['2099-12-31', '2100-01-01', '2100-01-02'].map(cerrado))
     await abrirUnSoloDia()
     const quitar = await screen.findAllByRole('button', { name: 'availability.remove' })
     expect(quitar).toHaveLength(1)
@@ -283,12 +337,14 @@ describe('EditAvailabilityDialog — «Cambio único» no reescribe el horario d
     expect(screen.getByText('availability.removeNote')).toBeInTheDocument()
     await waitFor(() => expect(screen.getByRole('button', { name: 'availability.remove' })).toBeEnabled())
     fireEvent.click(screen.getByRole('button', { name: 'availability.remove' }))
-    await waitFor(() => expect(svc.removeSpecialDates).toHaveBeenCalledWith('v1', { from: '2099-12-31', to: '2100-01-02' }))
+    await waitFor(() =>
+      expect(svc.removeSpecialDates).toHaveBeenCalledWith('v1', { from: '2099-12-31', to: '2100-01-02', version: 'nadie' }),
+    )
     expect(await screen.findByText('availability.noSavedDays')).toBeInTheDocument()
   })
 
   it('🔴 con «Quitar» abierto, si el renglón se parte quita sólo los días que enseña', async () => {
-    svc.getSpecialDates.mockResolvedValue({ specialDates: ['2099-01-01', '2099-01-02', '2099-01-03'].map(cerrado) })
+    guardadas(['2099-01-01', '2099-01-02', '2099-01-03'].map(cerrado))
     await abrirUnSoloDia()
     fireEvent.click(await screen.findByRole('button', { name: 'availability.remove' }))
     svc.setSpecialDates.mockResolvedValue({
@@ -302,7 +358,9 @@ describe('EditAvailabilityDialog — «Cambio único» no reescribe el horario d
     const confirmar = () => screen.getAllByRole('button', { name: 'availability.remove' })[0]
     await waitFor(() => expect(confirmar()).toBeEnabled())
     fireEvent.click(confirmar())
-    await waitFor(() => expect(svc.removeSpecialDates).toHaveBeenCalledWith('v1', { from: '2099-01-01', to: '2099-01-01' }))
+    await waitFor(() =>
+      expect(svc.removeSpecialDates).toHaveBeenCalledWith('v1', { from: '2099-01-01', to: '2099-01-01', version: 'nadie' }),
+    )
   })
 
   it('🔴 guardar un día no borra lo que se estaba cambiando en la semana', async () => {

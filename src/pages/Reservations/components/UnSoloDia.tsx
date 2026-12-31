@@ -42,7 +42,7 @@ export function UnSoloDia({ activa }: { activa: boolean }) {
   const [ranges, setRanges] = useState<DaySchedule['ranges']>([{ open: '09:00', close: '17:00' }])
   /** El renglón que se está por quitar, por su primer día. Se quita lo que ese renglón enseña ahora, no lo que enseñaba al tocarlo. */
   const [porQuitar, setPorQuitar] = useState<string | null>(null)
-  /** Lo que contestó el último guardado. Es lo que manda: una clienta pudo reservar después del conteo. Por eso no se esconde hasta el siguiente. */
+  /** A quién dejó fuera el último guardado, para avisarles. Son los que se vieron antes de tocar el botón: si cambian, el SERVIDOR no guarda. */
   const [hecho, setHecho] = useState<(Dias & { outside: ReservationsOutside }) | null>(null)
 
   const timezone = venue?.timezone ?? 'America/Mexico_City'
@@ -87,12 +87,12 @@ export function UnSoloDia({ activa }: { activa: boolean }) {
 
   /**
    * Tras guardar o quitar, haya salido bien o no: lo que venía en camino es de antes, se suelta. Los conteos se piden otra vez, porque cambian con
-   * los días vecinos (la noche de ayer); la lista, sólo si se perdió la respuesta: dice si sí quedó.
+   * los días vecinos (la noche de ayer). La lista también: dice si quedó cuando se perdió la respuesta, y corrige una respuesta que llegó tarde.
    */
   const releer = async (quedaron?: SpecialDate[]) => {
     await queryClient.cancelQueries({ queryKey: clave })
     if (quedaron) queryClient.setQueryData(clave, { specialDates: quedaron })
-    queryClient.invalidateQueries({ queryKey: clave, predicate: q => !quedaron || q.queryKey.length > clave.length })
+    void queryClient.invalidateQueries({ queryKey: clave })
   }
   const mensaje = (err: any): string | undefined => err?.response?.data?.message
   const alGuardar = {
@@ -111,7 +111,7 @@ export function UnSoloDia({ activa }: { activa: boolean }) {
   const unaVez = (mandar: () => void) => () => void (queryClient.isMutating({ mutationKey: clave }) || mandar())
   const guardar = useMutation({
     mutationKey: clave,
-    mutationFn: () => reservationService.setSpecialDates(venueId, pedido),
+    mutationFn: () => reservationService.setSpecialDates(venueId, { ...pedido, version: vista.data!.outside.version }),
     onSuccess: resultado => {
       quedo({ from: dias.from, to: dias.to || undefined }, resultado)
       setDias({ from: '', to: '' })
@@ -120,7 +120,7 @@ export function UnSoloDia({ activa }: { activa: boolean }) {
   })
   const quitar = useMutation({
     mutationKey: clave,
-    mutationFn: (de: Dias) => reservationService.removeSpecialDates(venueId, de),
+    mutationFn: (de: Dias) => reservationService.removeSpecialDates(venueId, { ...de, version: alQuitar.data!.outside.version }),
     onSuccess: (resultado, de) => {
       quedo(de, resultado)
       setPorQuitar(null)
