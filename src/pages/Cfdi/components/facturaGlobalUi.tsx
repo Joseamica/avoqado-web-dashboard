@@ -213,7 +213,7 @@ const juntar = (...partes: Array<string | null | undefined>) => partes.filter(Bo
 /**
  * El aviso de cada desenlace de un disparo (el botón de hoy, «Emitir» de un periodo, la complementaria). `periodo` = el periodo ya
  * escrito (el panel lo manda en la zona fiscal; sin él, el `meses/año` que devuelve el servidor). `nota` se agrega a la descripción
- * (p. ej. «se emitirá tarde»). Si quedaron ventas fuera —también en un 422, que es cuando más hace falta (M8)— y hay a dónde llevar a la
+ * (p. ej. «sale con retraso»). Si quedaron ventas fuera —también en un 422, que es cuando más hace falta (M8)— y hay a dónde llevar a la
  * persona, un segundo aviso lo dice con «Ver cuáles».
  */
 export function useAvisoDeLaGlobal() {

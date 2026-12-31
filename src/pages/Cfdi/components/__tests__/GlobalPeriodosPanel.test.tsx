@@ -654,6 +654,7 @@ describe('GlobalPeriodosPanel · una factura por forma de pago (hz:eebc2dd4:D2)'
   it('los textos nuevos existen en inglés, y una clave que la pantalla no conoce sale con su clave', () => {
     expect(Object.keys(en.globalInvoice.forms)).toEqual(Object.keys(g.forms))
     for (const k of Object.keys(g.periods)) expect(en.globalInvoice.periods).toHaveProperty(k)
-    expect(nombreDeLaForma(traducir, '17')).toBe('Forma de pago 17 del SAT')
+    expect(nombreDeLaForma(traducir, '17')).toBe('Compensación')
+    expect(nombreDeLaForma(traducir, '98')).toBe('Forma de pago 98 del SAT')
   })
 })
