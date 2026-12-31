@@ -49,7 +49,8 @@ export function ArchivoDelContadorDialog({ emisor, onClose }: { emisor: Pick<Emi
         onAvance: (listas, total) => !control.signal.aborted && setAvance({ listas, total }),
       })
       if (control.signal.aborted) return
-      if (!archivo.ventas.length) {
+      const enLinea = archivo.porAdelantado
+      if (!archivo.ventas.length && !enLinea?.paquetesCents && !enLinea?.depositosCents && !enLinea?.otrasMonedas) {
         setAviso({ tono: 'nada', texto: t('paraElContador.vacio', { mes: nombre }) })
         return
       }

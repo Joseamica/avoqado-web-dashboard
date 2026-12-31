@@ -900,9 +900,9 @@
         "suma": "Cobrado = ya facturado + falta facturar + por revisar. Los importes llevan IVA y no llevan propina.",
         "mes": "Cada venta es del mes de su último cobro. La que se pagó de dos formas cuenta completa en la forma con más dinero.",
         "abiertas": "Las cuentas que todavía deben no aparecen, aunque tengan abonos.",
-        "despues": "Si después de esta fecha se le factura a un cliente una venta de este archivo, descárgalo otra vez antes de hacer la global: si no, se declara dos veces.",
+        "despues": "Si después de esta fecha se le factura a un cliente una venta de este archivo, descárgalo otra vez antes de hacer la global (o avísale a tu contador si ya la hizo): si no, se declara dos veces.",
         "facturado": "«Ya facturado» es lo cobrado de esas ventas. Si hubo una devolución, su factura puede ser por menos: mira «Devuelto» en la hoja Ventas y el XML.",
-        "devoluciones": "Las devoluciones que se hicieron sin elegir la venta no están restadas."
+        "devoluciones": "Lo devuelto sale en el mes de su venta. Las devoluciones que se hicieron sin elegir la venta no están restadas."
       },
       "formas": {
         "12": "Dación en pago",

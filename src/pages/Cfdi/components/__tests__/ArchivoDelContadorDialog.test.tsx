@@ -79,6 +79,13 @@ describe('ArchivoDelContadorDialog', () => {
     expect(m.bajar).not.toHaveBeenCalled()
   })
 
+  it('un mes sin ventas pero con paquetes cobrados en línea sí baja: ese dinero no se calla', async () => {
+    m.traer.mockResolvedValue({ rfc: 'A', ventas: [], porAdelantado: { paquetesCents: 100, depositosCents: 0, otrasMonedas: false } })
+    pintar()
+    await tocar()
+    await vi.waitFor(() => expect(m.bajar).toHaveBeenCalledTimes(1))
+  })
+
   it('si falla lo dice y deja reintentar; un 400 dice su razón', async () => {
     m.traer
       .mockRejectedValueOnce(new Error('red'))
