@@ -431,6 +431,56 @@
       "unknown": {
         "recorded": "No sabemos si se anotó. Intenta otra vez: no se anota dos veces.",
         "done": "No sabemos si quedó. Intenta otra vez: no se hace dos veces."
+      },
+      "notNow": "Este encargo cambió y esto ya no se puede hacer. Cierra y revisa cómo quedó.",
+      "sending": "Anotando…",
+      "tryAgain": "Intentar otra vez",
+      "fill": "Poner {{amount}}",
+      "payment": {
+        "amount": "¿Cuánto recibiste?",
+        "amountMissing": "Escribe cuánto recibiste.",
+        "amountTooMuch": "Es más de lo que falta. Anota {{amount}} o menos.",
+        "left": "Falta {{amount}}",
+        "completes": "Con esto queda pagado completo: {{amount}}. Cuenta como venta de hoy.",
+        "method": "¿Cómo te pagó?",
+        "methodMissing": "Escoge cómo te pagó.",
+        "card": "¿La cobraste con tu terminal de Avoqado? Un abono así todavía no se puede ligar.",
+        "cardTerminal": "Si va a pagar todo, usa «Cobrar con la terminal».",
+        "cardDelivered": "Cóbralo en la terminal, en «Cuentas por cobrar»: sale como {{folio}} · {{name}}.",
+        "addNote": "Agregar una nota",
+        "note": "Nota (opcional)",
+        "saveComplete": "Anotar y dejar pagado",
+        "done": "Se anotó el abono de {{amount}} en {{folio}}",
+        "previousDone": "El abono anterior sí se anotó.",
+        "nowLeft": "Ahora falta {{amount}}.",
+        "remove": "Quitar",
+        "found": "Se anotó un abono de {{amount}} a las {{time}} · {{by}}.",
+        "foundNobody": "Se anotó un abono de {{amount}} a las {{time}}.",
+        "notFound": "El abono que intentaste a las {{time}} no aparece.",
+        "atTerminal": "Está esperando en la terminal. Toca «Quitar» para anotar un abono."
+      },
+      "register": {
+        "question": "¿A qué caja entra el efectivo?",
+        "single": "El efectivo entra a «{{name}}».",
+        "missing": "Escoge a qué caja entra.",
+        "opened": "Abierta el {{date}}",
+        "none": "Abre la caja en el punto de venta para recibir efectivo.",
+        "checkAgain": "Ya la abrí",
+        "loading": "Revisando qué cajas están abiertas…",
+        "failed": "No pudimos revisar qué cajas están abiertas."
+      },
+      "before": {
+        "correct": "Corregir",
+        "correctLabel": "Corregir lo recibido antes de usar Avoqado",
+        "description": "No es un cobro ni una venta: sólo baja lo que falta de {{folio}}.",
+        "amount": "¿Cuánto habías recibido?",
+        "amountMissing": "Escribe cuánto habías recibido. Si no fue nada, pon 0.",
+        "amountTooMuch": "Es más que el total del encargo. Anota {{amount}} o menos.",
+        "now": "Ahora dice {{amount}}.",
+        "zero": "Con $0 se quita de este encargo.",
+        "save": "Guardar",
+        "saving": "Guardando…",
+        "done": "Se cambió lo recibido antes de usar Avoqado en {{folio}}"
       }
     },
     "share": {

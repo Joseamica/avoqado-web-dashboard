@@ -16,6 +16,7 @@ vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ activeVenue: { timez
 import { Dinero } from './Dinero'
 
 const alPedir = vi.fn()
+const alCorregirLoDeAntes = vi.fn()
 function pintar(ficha: FichaVista, apagado = false) {
   const i18n = i18next.createInstance()
   void i18n.use(initReactI18next).init({
@@ -26,7 +27,7 @@ function pintar(ficha: FichaVista, apagado = false) {
   })
   return render(
     <I18nextProvider i18n={i18n}>
-      <Dinero ficha={ficha} apagado={apagado} alPedir={alPedir} />
+      <Dinero ficha={ficha} apagado={apagado} alPedir={alPedir} alCorregirLoDeAntes={alCorregirLoDeAntes} />
     </I18nextProvider>,
   )
 }
@@ -71,6 +72,7 @@ const {
 beforeEach(() => {
   h.sin = []
   alPedir.mockClear()
+  alCorregirLoDeAntes.mockClear()
   vi.useFakeTimers({ toFake: ['Date'] })
   hoyEs('2027-01-10')
 })
@@ -146,6 +148,18 @@ describe('Dinero · las cifras', () => {
     expect(screen.queryByRole('region', { name: 'Dinero' })).toBeNull()
     expect(screen.getByRole('term')).toHaveTextContent('Recibido antes de usar Avoqado')
     expect(screen.getByRole('definition')).toHaveTextContent('$200.00')
+  })
+  it.each<[string, FichaVista]>([
+    ['sin aprobar', porAprobar],
+    ['aprobado, sin cuenta', { ...sinCuenta, receivedBefore: 200, money: { ...sinCuenta.money, receivedBefore: 200, remaining: 800 } }],
+  ])('lo de antes se puede corregir si el SERVIDOR lo ofrece: %s', (_, ficha) => {
+    const { unmount } = pintar(ficha)
+    fireEvent.click(screen.getByRole('button', { name: 'Corregir lo recibido antes de usar Avoqado' }))
+    expect(alCorregirLoDeAntes).toHaveBeenCalledTimes(1)
+    unmount()
+    pintar({ ...ficha, actions: ficha.actions!.filter(a => a !== 'RECEIVED_BEFORE') })
+    expect(screen.getByText('Recibido antes de usar Avoqado')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Corregir/ })).toBeNull()
   })
   it('un SERVIDOR de antes no manda dinero: no se pinta nada', () => {
     const { container } = pintar({ ...porAprobar, receivedBefore: undefined })

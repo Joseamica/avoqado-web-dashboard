@@ -1,5 +1,5 @@
 import { Loader2 } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import {
@@ -12,6 +12,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { cn } from '@/lib/utils'
 
 interface VentanaProps {
   /** `data-tour` del botón que la abre; el de aceptar lleva `-confirm`. */
@@ -26,23 +27,55 @@ interface VentanaProps {
   /** Falta contestar algo: todavía no se puede aceptar. */
   falta?: boolean
   onAceptar: () => void
+  /** En vez de «Cancelar»: lo que ya se mandó no se cancela al salir. */
+  salir?: string
+  /** Para llenar campos: lo de adentro se recorre, y `aviso` y los botones se quedan a la vista, también con el teclado del teléfono abierto. */
+  conCampos?: boolean
+  aviso?: ReactNode
   children?: ReactNode
+}
+
+/** Centra la ventana en lo que se ve y no la deja pasar de ahí: `dvh` no descuenta el teclado del teléfono. Con la pantalla ampliada no se toca. */
+function useLoQueSeVe(activo?: boolean) {
+  const [estilo, setEstilo] = useState<CSSProperties>()
+  useEffect(() => {
+    const seVe = window.visualViewport
+    if (!activo || !seVe) return
+    const medir = () =>
+      setEstilo(seVe.scale > 1.01 ? undefined : { top: seVe.offsetTop + seVe.height / 2, maxHeight: Math.floor(seVe.height) - 16 })
+    medir()
+    seVe.addEventListener('resize', medir)
+    seVe.addEventListener('scroll', medir)
+    return () => {
+      seVe.removeEventListener('resize', medir)
+      seVe.removeEventListener('scroll', medir)
+    }
+  }, [activo])
+  return estilo
 }
 
 /** Como las otras confirmaciones de la ficha: mientras el SERVIDOR no contesta, se queda abierta con su botón apagado. */
 export function Ventana(props: VentanaProps) {
-  const { tour, abierta, onCerrar, titulo, descripcion, boton, esperando, ocupado, falta, onAceptar, children } = props
+  const { tour, abierta, onCerrar, titulo, descripcion, boton, esperando, ocupado, falta, onAceptar, salir, conCampos, aviso, children } =
+    props
   const { t: tCommon } = useTranslation()
+  const estilo = useLoQueSeVe(conCampos && abierta)
   return (
     <AlertDialog open={abierta} onOpenChange={open => !open && !ocupado && onCerrar()}>
-      <AlertDialogContent>
+      <AlertDialogContent className={cn(conCampos && 'flex flex-col')} style={estilo}>
         <AlertDialogHeader>
           <AlertDialogTitle>{titulo}</AlertDialogTitle>
           <AlertDialogDescription>{descripcion}</AlertDialogDescription>
         </AlertDialogHeader>
-        {children}
+        {aviso}
+        {conCampos && children ? (
+          // El margen y su relleno: sin ellos, lo que se recorre corta el anillo del campo enfocado.
+          <div className="-mx-6 -my-1 flex min-h-24 flex-col gap-4 overflow-y-auto px-6 py-1">{children}</div>
+        ) : (
+          children
+        )}
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={ocupado}>{tCommon('cancel')}</AlertDialogCancel>
+          <AlertDialogCancel disabled={ocupado}>{salir ?? tCommon('cancel')}</AlertDialogCancel>
           <AlertDialogAction
             onClick={e => {
               e.preventDefault()

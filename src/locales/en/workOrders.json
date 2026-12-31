@@ -431,6 +431,56 @@
       "unknown": {
         "recorded": "We don't know if it was recorded. Try again: it won't be recorded twice.",
         "done": "We don't know if it went through. Try again: it won't be done twice."
+      },
+      "notNow": "This order changed and this can't be done anymore. Close and check how it ended up.",
+      "sending": "Recording…",
+      "tryAgain": "Try again",
+      "fill": "Use {{amount}}",
+      "payment": {
+        "amount": "How much did you receive?",
+        "amountMissing": "Enter how much you received.",
+        "amountTooMuch": "That's more than what's left. Record {{amount}} or less.",
+        "left": "{{amount}} left to pay",
+        "completes": "This pays it in full: {{amount}}. It counts as a sale today.",
+        "method": "How did they pay you?",
+        "methodMissing": "Choose how they paid you.",
+        "card": "Did you charge it on your Avoqado terminal? A payment like that can't be linked yet.",
+        "cardTerminal": "If they're paying everything, use “Charge on the terminal”.",
+        "cardDelivered": "Charge it on the terminal, under “Accounts receivable”: it shows as {{folio}} · {{name}}.",
+        "addNote": "Add a note",
+        "note": "Note (optional)",
+        "saveComplete": "Record and mark as paid",
+        "done": "Payment of {{amount}} recorded on {{folio}}",
+        "previousDone": "The previous payment was recorded.",
+        "nowLeft": "Now {{amount}} is left to pay.",
+        "remove": "Remove",
+        "found": "A payment of {{amount}} was recorded at {{time}} · {{by}}.",
+        "foundNobody": "A payment of {{amount}} was recorded at {{time}}.",
+        "notFound": "The payment you tried at {{time}} isn't there.",
+        "atTerminal": "It's waiting on the terminal. Tap “Remove” to record a payment."
+      },
+      "register": {
+        "question": "Which register does the cash go into?",
+        "single": "The cash goes into “{{name}}”.",
+        "missing": "Choose which register it goes into.",
+        "opened": "Opened {{date}}",
+        "none": "Open the register on the point of sale to take cash.",
+        "checkAgain": "I opened it",
+        "loading": "Checking which registers are open…",
+        "failed": "We couldn't check which registers are open."
+      },
+      "before": {
+        "correct": "Correct",
+        "correctLabel": "Correct what was received before using Avoqado",
+        "description": "It isn't a payment or a sale: it only lowers what's left to pay on {{folio}}.",
+        "amount": "How much had you received?",
+        "amountMissing": "Enter how much you had received. If it was nothing, enter 0.",
+        "amountTooMuch": "That's more than the order total. Enter {{amount}} or less.",
+        "now": "It now says {{amount}}.",
+        "zero": "With $0 it's removed from this order.",
+        "save": "Save",
+        "saving": "Saving…",
+        "done": "Changed what was received before using Avoqado on {{folio}}"
       }
     },
     "share": {

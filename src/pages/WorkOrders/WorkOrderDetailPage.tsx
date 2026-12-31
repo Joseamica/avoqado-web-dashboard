@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { onlineManager } from '@tanstack/react-query'
+import { onlineManager, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Loader2, MoreHorizontal } from 'lucide-react'
 import { Actualizando, AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { DatoOculto } from '@/components/ContactoOculto'
@@ -13,9 +13,9 @@ import { useBreadcrumb } from '@/context/BreadcrumbContext'
 import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
-import { useWorkOrderAction, useWorkOrderDetail, useWorkOrderSettings } from '@/hooks/use-work-orders'
+import { useWorkOrderAction, useWorkOrderDetail, useWorkOrderSettings, workOrderKeys } from '@/hooks/use-work-orders'
 import { esNoEncontrado } from '@/lib/falloDeCarga'
-import { conTope } from '@/lib/lecturaVieja'
+import { conTope, marcarViejas } from '@/lib/lecturaVieja'
 import { motivoDelError } from '@/lib/motivoDelError'
 import { cambioLaCuenta, sinRespuestaClara } from '@/lib/sinRespuestaClara'
 import {
@@ -78,6 +78,7 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
   const { formatDate } = useVenueDateTime()
   const { entrega } = useDias()
   const { setCustomSegment, clearCustomSegment } = useBreadcrumb()
+  const qc = useQueryClient()
   const query = useWorkOrderDetail(venueId, id)
   const accion = useWorkOrderAction(venueId)
   const ficha = query.data
@@ -244,6 +245,8 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
   const acciones = accionesDe(ficha, can)
   const pedirDinero = (cual: DineroAbierto) => {
     setFallo(null)
+    // Lo que mueve dinero parte de lo que hay ahora: hasta que llegue una lectura buena, su ventana no manda nada.
+    marcarViejas(qc, { queryKey: workOrderKeys.detail(venueId, id) })
     setDinero(cual)
   }
   const tocar = (a: Accion) => {
@@ -411,7 +414,12 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
         </section>
       )}
       {agreed && <Entrega ficha={ficha} acordada={agreed} />}
-      <Dinero ficha={ficha} apagado={apagado} alPedir={(movimiento, accion) => pedirDinero({ accion, movimiento })} />
+      <Dinero
+        ficha={ficha}
+        apagado={apagado}
+        alPedir={(movimiento, accion) => pedirDinero({ accion, movimiento })}
+        alCorregirLoDeAntes={() => pedirDinero({ accion: 'RECEIVED_BEFORE' })}
+      />
       {ficha.items.length > 0 && (
         <Piezas
           items={ficha.items}
@@ -470,7 +478,15 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
           }
         />
       )}
-      <VentanasDeDinero abierta={dinero} ficha={ficha} alCerrar={() => setDinero(null)} alPedir={pedirDinero} />
+      <VentanasDeDinero
+        venueId={venueId}
+        abierta={dinero}
+        ficha={ficha}
+        vieja={query.vieja}
+        lectura={lectura}
+        alCerrar={() => setDinero(null)}
+        alPedir={pedirDinero}
+      />
       <CotizadorModal
         venueId={venueId}
         ficha={ficha}

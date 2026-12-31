@@ -19,6 +19,7 @@ interface Props {
   /** Algo va en camino: no se abre otra ventana. */
   apagado: boolean
   alPedir: (movimiento: MovimientoVista, que: DeMovimiento) => void
+  alCorregirLoDeAntes: () => void
 }
 
 const opcionesDe = (m: MovimientoVista) => {
@@ -30,14 +31,28 @@ const CIFRAS = ['agreed', 'receivedBefore', 'received', 'forgiven', 'returned'] 
 const TARJETA = 'rounded-2xl border border-input bg-card p-4 text-sm md:p-6'
 
 /** Lo acordado, lo recibido y lo que falta, como lo contesta el SERVIDOR: aquí no se suma ni se resta. Antes de aprobar sólo hay lo que se recibió antes. */
-export function Dinero({ ficha, apagado, alPedir }: Props) {
+export function Dinero({ ficha, apagado, alPedir, alCorregirLoDeAntes }: Props) {
   const { t } = useTranslation('workOrders')
   const { can } = useAccess()
   const { money } = ficha
   const renglon = (cual: (typeof CIFRAS)[number] | 'remaining', importe: number) => (
     <div key={cual} className={cn('flex justify-between gap-4', cual === 'remaining' && 'font-medium')}>
       <dt className={cn('min-w-0', cual !== 'remaining' && 'text-muted-foreground')}>{t(`detail.money.${cual}`)}</dt>
-      <dd className="shrink-0 tabular-nums">{Currency(importe)}</dd>
+      <dd className="flex shrink-0 items-start gap-3 tabular-nums">
+        {cual === 'receivedBefore' && ficha.actions?.includes('RECEIVED_BEFORE') && (
+          <Button
+            variant="link"
+            className="h-auto p-0"
+            disabled={apagado}
+            onClick={alCorregirLoDeAntes}
+            aria-label={t('detail.money.before.correctLabel')}
+            data-tour="work-order-before"
+          >
+            {t('detail.money.before.correct')}
+          </Button>
+        )}
+        {Currency(importe)}
+      </dd>
     </div>
   )
   if (!money)
@@ -112,7 +127,7 @@ function Movimiento({
   movimiento: MovimientoVista
   /** Alguno tiene «⋯»: el que no, le deja su lugar, o los importes quedan disparejos. */
   conMenu: boolean
-} & Omit<Props, 'ficha'>) {
+} & Pick<Props, 'apagado' | 'alPedir'>) {
   const { t } = useTranslation('workOrders')
   const { t: tPago } = useTranslation('payment')
   const { formatDateTime } = useVenueDateTime()
