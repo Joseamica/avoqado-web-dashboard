@@ -339,6 +339,8 @@ it.each([
   [400, 'WORK_ORDER_AMOUNT', 'importe'],
   [400, 'WORK_ORDER_REGISTER', 'caja'],
   [400, 'WORK_ORDER_DUE_ON', 'fecha'],
+  [403, 'REFUND_NEEDS_REFUND_TO_CASH', 'forma'],
+  [400, 'NO_ADMITIDO_EN_ESTA_ENTRADA', 'forma'],
   [409, 'WORK_ORDER_PRICE_BELOW_PAID', 'otro'],
   [403, undefined, 'otro'],
 ])('%i %s → «%s», con el texto del SERVIDOR', async (status, code, tipo) => {

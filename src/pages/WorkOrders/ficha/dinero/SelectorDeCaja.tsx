@@ -18,6 +18,8 @@ interface Props {
   onCambio: (caja: Caja | null | undefined) => void
   /** Lo que dijo el SERVIDOR, o que falta escogerla. */
   error?: string
+  /** El efectivo sale, en vez de entrar. */
+  sale?: boolean
 }
 
 /** Para llevar a la persona ahí. */
@@ -25,11 +27,12 @@ export const ID_DE_LA_CAJA = 'work-order-register'
 const ID_DEL_ERROR = `${ID_DE_LA_CAJA}-error`
 
 /**
- * A qué caja entra el efectivo: con una abierta viene puesta y sólo se dice cuál; entre varias, se escoge. Si la que estaba puesta se cerró, los
- * billetes pueden estar en ese cajón: la siguiente la escoge la persona, aunque quede una.
+ * A qué caja entra el efectivo, o de cuál sale: con una abierta viene puesta y sólo se dice cuál; entre varias, se escoge. Si la que estaba puesta se
+ * cerró, los billetes pueden estar en ese cajón: la siguiente la escoge la persona, aunque quede una.
  */
-export function SelectorDeCaja({ venueId, valor, onCambio, error }: Props) {
+export function SelectorDeCaja({ venueId, valor, onCambio, error, sale }: Props) {
   const { t } = useTranslation('workOrders')
+  const de = sale ? 'detail.money.register.out' : 'detail.money.register'
   const { formatDateTime } = useVenueDateTime()
   const cajas = useCashRegisters(venueId, true)
   const lista = cajas.data
@@ -58,7 +61,7 @@ export function SelectorDeCaja({ venueId, valor, onCambio, error }: Props) {
       id={ID_DE_LA_CAJA}
       tabIndex={-1}
       role="group"
-      aria-label={t('detail.money.register.question')}
+      aria-label={t(`${de}.question`)}
       aria-describedby={mal || fallo || lista?.open.length === 0 ? ID_DEL_ERROR : undefined}
       className="flex flex-col gap-2 text-sm outline-none"
     >
@@ -74,7 +77,7 @@ export function SelectorDeCaja({ venueId, valor, onCambio, error }: Props) {
       ) : lista.open.length === 0 ? (
         <>
           <p id={ID_DEL_ERROR} className="text-destructive">
-            {t('detail.money.register.none')}
+            {t(`${de}.none`)}
           </p>
           <Button
             type="button"
@@ -91,15 +94,15 @@ export function SelectorDeCaja({ venueId, valor, onCambio, error }: Props) {
       ) : unica ? (
         <>
           {aviso}
-          <p>{t('detail.money.register.single', { name: unica.name })}</p>
+          <p>{t(`${de}.single`, { name: unica.name })}</p>
         </>
       ) : (
         <>
-          <p className="font-medium">{t('detail.money.register.question')}</p>
+          <p className="font-medium">{t(`${de}.question`)}</p>
           <RadioGroup
             value={valor?.register ?? ''}
             onValueChange={register => onCambio(lista.open.find(c => c.register === register))}
-            aria-label={t('detail.money.register.question')}
+            aria-label={t(`${de}.question`)}
             aria-invalid={mal || undefined}
             aria-describedby={mal ? ID_DEL_ERROR : undefined}
             data-tour="work-order-register"

@@ -27,7 +27,7 @@ interface Envio {
 }
 /** Dónde va lo que salió mal. Se decide por código; `texto` es el del SERVIDOR, salvo en una duda. */
 export interface ErrorDeEnvio {
-  tipo: 'duda' | 'cambio' | 'terminal' | 'otraOperacion' | 'importe' | 'caja' | 'fecha' | 'otro'
+  tipo: 'duda' | 'cambio' | 'terminal' | 'otraOperacion' | 'importe' | 'forma' | 'caja' | 'fecha' | 'otro'
   texto: string
   /** Sólo con `importe`: el que sí cabe. */
   sugerido?: number
@@ -43,6 +43,9 @@ const TIPOS: Partial<Record<string, ErrorDeEnvio['tipo']>> = {
   WORK_ORDER_AMOUNT: 'importe',
   WORK_ORDER_REGISTER: 'caja',
   WORK_ORDER_DUE_ON: 'fecha',
+  // Los de siempre al devolver: sin permiso de sacar efectivo, o ese cobro sólo regresa por donde entró.
+  REFUND_NEEDS_REFUND_TO_CASH: 'forma',
+  NO_ADMITIDO_EN_ESTA_ENTRADA: 'forma',
 }
 
 /** Lo que enseña este dinero fuera de Encargos: Pagos, ventas, la caja y sus turnos, y «Cuentas por cobrar». */
