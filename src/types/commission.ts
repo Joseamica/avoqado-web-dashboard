@@ -26,7 +26,8 @@ export interface EffectiveCommissionConfig {
 
 export interface CommissionConfig {
   id: string
-  venueId: string
+  /** `null`: es de todo el negocio y la heredan sus sucursales sin comisión propia (hz:db4e970e:D2). */
+  venueId: string | null
   name: string
   priority: number
   recipient: CommissionRecipient

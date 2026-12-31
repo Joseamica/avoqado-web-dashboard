@@ -32,7 +32,8 @@ interface DesactivarEsquemaProps {
 export default function DesactivarEsquema({ config, variante = 'boton', onHecho }: DesactivarEsquemaProps) {
   const { t } = useTranslation('commissions')
   const { toast } = useToast()
-  const actualizar = useUpdateCommissionConfig()
+  const delNegocio = config.venueId === null
+  const actualizar = useUpdateCommissionConfig(delNegocio)
   const [abierto, setAbierto] = useState(false)
   const enVuelo = useRef(false)
   const desactivar = config.active
@@ -61,7 +62,7 @@ export default function DesactivarEsquema({ config, variante = 'boton', onHecho 
   return (
     // Los clics del diálogo no deben llegar a la tarjeta, que navega a la ficha al hacer clic.
     <span onClick={e => e.stopPropagation()} className="contents">
-      <PermissionGate permission="commissions:update">
+      <PermissionGate permission={delNegocio ? 'commissions:org-manage' : 'commissions:update'}>
         {variante === 'icono' ? (
           <Button
             variant="ghost"
