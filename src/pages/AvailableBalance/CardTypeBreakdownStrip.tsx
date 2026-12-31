@@ -146,11 +146,7 @@ export function CardTypeBreakdownStrip({
           {sorted.map(card => {
             const pct = total > 0 ? (card.netAmount / total) * 100 : 0
             const isCash = card.cardType === cashKey
-            const liquidacion = isCash
-              ? 'Inmediato'
-              : card.settlementDays !== null
-                ? `${card.settlementDays} ${card.settlementDays === 1 ? 'día háb.' : 'días háb.'}`
-                : '—'
+            const plazo = card.settlementDays !== null && `${card.settlementDays} ${card.settlementDays === 1 ? 'día háb.' : 'días háb.'}`
             return (
               <tr key={card.cardType} className="border-b border-border/20 last:border-0">
                 <td className="py-2 pr-2">
@@ -162,7 +158,9 @@ export function CardTypeBreakdownStrip({
                     <div>
                       <span className="font-medium">{cardTypeLabel(card.cardType)}</span>
                       {/* En el teléfono la columna «Liquidación» no cabe: va debajo del nombre */}
-                      <span className="block text-xs text-muted-foreground sm:hidden">{liquidacion}</span>
+                      <span className="block text-xs text-muted-foreground sm:hidden">
+                        {isCash ? 'Inmediato' : plazo && `Llega en ${plazo}`}
+                      </span>
                     </div>
                   </div>
                 </td>
@@ -183,7 +181,9 @@ export function CardTypeBreakdownStrip({
                 <td className="py-2 px-2 text-right font-medium tabular-nums">{formatCurrency(card.netAmount)}</td>
                 <td className="hidden py-2 px-2 text-right tabular-nums text-muted-foreground sm:table-cell">{pct.toFixed(1)}%</td>
                 <td className="hidden py-2 px-2 text-right tabular-nums text-muted-foreground md:table-cell">{card.transactionCount}</td>
-                <td className="hidden py-2 pl-2 text-right text-xs text-muted-foreground sm:table-cell">{liquidacion}</td>
+                <td className="hidden py-2 pl-2 text-right text-xs text-muted-foreground sm:table-cell">
+                  {isCash ? 'Inmediato' : plazo || '—'}
+                </td>
               </tr>
             )
           })}

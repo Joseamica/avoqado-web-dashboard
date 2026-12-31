@@ -161,7 +161,7 @@ export default function PaymentMethods() {
       apiResponse.totals.tips.toFixed(2),
       apiResponse.totals.refunds.toFixed(2),
       apiResponse.totals.platformFees.toFixed(2),
-      '100%',
+      '', // como en pantalla: si lo devuelto iguala a lo cobrado, los renglones dicen 0 %
     ])
 
     const csvContent = rows.map(row => row.map(cell => `"${cell}"`).join(',')).join('\n')
