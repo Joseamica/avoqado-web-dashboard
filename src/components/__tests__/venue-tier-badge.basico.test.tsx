@@ -27,17 +27,17 @@ const FREE = { tier: 'FREE', grandfathered: false, exempt: false } as const
 beforeEach(() => vi.mocked(getVenuePlanTierInfo).mockReset())
 
 describe('chip del negocio con el Plan Básico', () => {
-  it('🔴 Gratis con el Básico vigente → «Básico», nunca «Free»', async () => {
+  it('🔴 Gratis con el Básico vigente → «Básico», nunca «Gratis»', async () => {
     vi.mocked(getVenuePlanTierInfo).mockResolvedValue({ ...FREE, basicPlanActive: true })
     renderBadge()
     expect(await screen.findByText('Básico')).toBeInTheDocument()
-    expect(screen.queryByText('Free')).not.toBeInTheDocument()
+    expect(screen.queryByText('Gratis')).not.toBeInTheDocument()
   })
 
-  it('sin Básico → «Free» como siempre', async () => {
+  it('sin Básico → «Gratis», no el «Free» en inglés (hz:4830814c:D3)', async () => {
     vi.mocked(getVenuePlanTierInfo).mockResolvedValue({ ...FREE })
     renderBadge()
-    expect(await screen.findByText('Free')).toBeInTheDocument()
+    expect(await screen.findByText('Gratis')).toBeInTheDocument()
   })
 
   it('Pro (la prueba con todo Pro) gana sobre el Básico: el chip dice el plan que da acceso', async () => {
