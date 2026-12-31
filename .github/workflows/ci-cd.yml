@@ -152,7 +152,7 @@ jobs:
       # test to main (productId.variant.test.tsx:171) and this pipeline stayed green because it never
       # ran it.
       - name: 🧪 Run unit test suite (vitest)
-        timeout-minutes: 45 # a slow GitHub runner needs a bit over 30 min; fast ones ~20
+        timeout-minutes: 70 # 31-dic: 26 a 43 min lo normal; una máquina de GitHub 1.65 veces más lenta pasó de 45 sin que tronara nada
         run: npm run test:run -- --pool=forks --maxWorkers=3
 
       - name: 🏗️ Build application (CI validation only)
