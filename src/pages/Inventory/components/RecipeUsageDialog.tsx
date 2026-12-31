@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { useVerCostos } from '@/hooks/use-ver-costos'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { ScrollArea } from '@/components/ui/scroll-area'
@@ -35,6 +36,7 @@ interface ProductWithRecipe {
 }
 
 export function RecipeUsageDialog({ open, onOpenChange, rawMaterial, onRecipeClick }: RecipeUsageDialogProps) {
+  const veCostos = useVerCostos()
   const { t } = useTranslation('inventory')
   const { venueId, fullBasePath } = useCurrentVenue()
   const navigate = useNavigate()
@@ -119,10 +121,10 @@ export function RecipeUsageDialog({ open, onOpenChange, rawMaterial, onRecipeCli
                       <div className="flex items-center gap-4 text-xs text-muted-foreground mt-1">
                         <span>{t('recipes.fields.currentPrice')}: {Currency(Number(product.price))}</span>
                         {/* `recipe.totalCost` es el costo de UNA porción, el mismo que usa el % de abajo. */}
-                        <span>{t('recipes.fields.costPerServing')}: {Currency(Number(product.recipe.totalCost))}</span>
-                        <span className={`font-medium ${foodCostPercentage > 35 ? 'text-destructive' : foodCostPercentage > 30 ? 'text-yellow-600 dark:text-yellow-400' : 'text-green-600 dark:text-green-400'}`}>
+                        {veCostos && <span>{t('recipes.fields.costPerServing')}: {Currency(Number(product.recipe.totalCost))}</span>}
+                        {veCostos && <span className={`font-medium ${foodCostPercentage > 35 ? 'text-destructive' : foodCostPercentage > 30 ? 'text-yellow-600 dark:text-yellow-400' : 'text-green-600 dark:text-green-400'}`}>
                           {t('pricing.fields.foodCostPercentage')}: {foodCostPercentage.toFixed(1)}%
-                        </span>
+                        </span>}
                       </div>
                     </div>
                   </button>

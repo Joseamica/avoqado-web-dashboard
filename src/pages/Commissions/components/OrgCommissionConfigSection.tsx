@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Building2, Plus, Settings2, Trash2 } from 'lucide-react'
+import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -48,7 +49,8 @@ export default function OrgCommissionConfigSection() {
 	const [showCreateDialog, setShowCreateDialog] = useState(false)
 	const [deleteConfigId, setDeleteConfigId] = useState<string | null>(null)
 
-	const { data: orgConfigs, isLoading } = useOrgCommissionConfigs()
+	const orgConfigsQuery = useOrgCommissionConfigs()
+	const { data: orgConfigs, isLoading } = orgConfigsQuery
 	const deleteOrgConfigMutation = useDeleteOrgCommissionConfig()
 	// El día del negocio, no el del navegador (ft-graves, D-D2).
 	const zona = useZonaDeLaSede()
@@ -83,7 +85,7 @@ export default function OrgCommissionConfigSection() {
 	return (
 		<>
 			<div className="rounded-2xl border border-purple-500/30 bg-purple-500/5 p-6 space-y-4">
-				<div className="flex items-center justify-between">
+				<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
 					<div className="flex items-center gap-3">
 						<div className="p-2 rounded-xl bg-purple-500/10">
 							<Building2 className="h-5 w-5 text-purple-600 dark:text-purple-400" />
@@ -103,12 +105,13 @@ export default function OrgCommissionConfigSection() {
 					</Button>
 				</div>
 
+				<AvisoDeCarga query={orgConfigsQuery} hayDatos={!!orgConfigs} />
 				{isLoading ? (
 					<div className="space-y-3">
 						<Skeleton className="h-20 w-full rounded-xl" />
 						<Skeleton className="h-20 w-full rounded-xl" />
 					</div>
-				) : !orgConfigs?.length ? (
+				) : !orgConfigs ? null : !orgConfigs.length ? (
 					<div className="flex flex-col items-center justify-center text-center py-8 space-y-3">
 						<div className="p-3 rounded-full bg-muted/50">
 							<Settings2 className="h-6 w-6 text-muted-foreground" />

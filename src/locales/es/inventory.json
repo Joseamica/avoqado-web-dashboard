@@ -1400,7 +1400,8 @@
     },
     "step1": {
       "title": "La tabla",
-      "description": "Cada fila es un movimiento. Las columnas más importantes:<br/><br/>• <b>Fecha</b> · cuándo ocurrió<br/>• <b>Nombre</b> · qué producto o insumo<br/>• <b>Proveedor</b> · si hubo uno involucrado<br/>• <b>Costo total</b> · impacto económico del movimiento<br/>• <b>Ajuste</b> · cuántas unidades se sumaron o restaron<br/><br/>Haz clic en cualquier fila para ver el detalle completo."
+      "description": "Cada fila es un movimiento. Las columnas más importantes:<br/><br/>• <b>Fecha</b> · cuándo ocurrió<br/>• <b>Nombre</b> · qué producto o insumo<br/>• <b>Proveedor</b> · si hubo uno involucrado{{costo}}<br/>• <b>Ajuste</b> · cuántas unidades se sumaron o restaron<br/><br/>Haz clic en cualquier fila para ver el detalle completo.",
+      "cost": "<br/>• <b>Costo total</b> · impacto económico del movimiento"
     },
     "step2": {
       "title": "Filtros para investigar",
@@ -2029,6 +2030,8 @@
     "navTitle": "Mermas",
     "title": "Mermas",
     "subtitle": "Todo lo que tu equipo registró como merma: qué, cuánto, por qué y cuánto costó.",
+    "subtitleSinCostos": "Todo lo que tu equipo registró como merma: qué, cuánto y por qué.",
+    "infoSinCostos": "«Registrado» es lo que se declaró. «Sin existencia» es la parte que no se pudo descontar porque no había.",
     "info": "«Registrado» es lo que se declaró. «Sin existencia» es la parte que no se pudo descontar porque no había. El costo sale del lote que se descontó; lo que no tiene costo conocido dice «Sin valorar».",
     "searchPlaceholder": "Buscar por producto, insumo o SKU",
     "dateFilter": "Fecha",
@@ -2346,5 +2349,12 @@
   },
   "filters": {
     "reset": "Borrar filtros"
+  },
+  "costosOcultos": {
+    "proveedores": "Agregar un proveedor lleva su precio de compra. Pídeselo a quien ve los costos.",
+    "piezas": "Llevar existencias pide lo que te cuesta cada pieza. Pídeselo a quien ve los costos.",
+    "pantalla": "Tu puesto no ve costos",
+    "pantallaAyuda": "Esta pantalla enseña lo que te cuestan los productos y su margen. Pídele al dueño o a un administrador que prenda «Ver costos y márgenes» en tu puesto.",
+    "recibir": "Recibir y devolver sin una orden de compra pide lo que costó. Si la mercancía viene de una orden, recíbela en Órdenes de compra."
   }
 }

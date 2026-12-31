@@ -53,7 +53,7 @@ describe('exportCurrentMenu (avanzado) — la columna «brand» no sale como fó
   afterEach(() => vi.unstubAllGlobals())
 
   /** El texto del archivo que se descargaría. */
-  function exportar(products: Array<Record<string, unknown>>): string {
+  function exportar(products: Array<Record<string, unknown>>, veCostos?: boolean): string {
     const partes: string[] = []
     vi.stubGlobal(
       'Blob',
@@ -64,7 +64,7 @@ describe('exportCurrentMenu (avanzado) — la columna «brand» no sale como fó
       },
     )
     vi.stubGlobal('URL', { createObjectURL: () => 'blob:x', revokeObjectURL: () => undefined })
-    exportCurrentMenu('v1', [{ id: 'c1', name: 'Botanas' }], products, [], 'advanced')
+    exportCurrentMenu('v1', [{ id: 'c1', name: 'Botanas' }], products, [], 'advanced', null, veCostos)
     return partes.join('')
   }
   const producto = (brand: string) => ({ id: 'p1', name: 'Papas', sku: 'SAB-45', price: 20, categoryId: 'c1', brand })
@@ -80,6 +80,14 @@ describe('exportCurrentMenu (avanzado) — la columna «brand» no sale como fó
     const lineas = exportar([producto('Sabritas')]).split('\n')
     expect(lineas[1]).toMatch(/^Papas,SAB-45,20\.00,/)
     expect(lineas[1].endsWith(',Sabritas')).toBe(true)
+  })
+
+  it('sin ver costos (hz:e255fb63:D1) el archivo no trae la columna `cost`: vacía parecería que nadie lo capturó', () => {
+    const p = { ...producto('Sabritas'), cost: '8' }
+    expect(exportar([p]).split('\n')[0]).toContain('price,cost,category')
+    const [titulos, renglon] = exportar([p], false).split('\n')
+    expect(titulos).toContain('price,category')
+    expect(renglon).toMatch(/^Papas,SAB-45,20\.00,Botanas,/)
   })
 
   it('re-importar el archivo devuelve la marca SIN el apóstrofo', () => {

@@ -5,6 +5,7 @@ import { ArrowLeft, Loader2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { useVerCostos } from '@/hooks/use-ver-costos'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -38,6 +39,7 @@ type Props = {
 export function AutoReorderReviewPanel({ venueId, orderId, orderNumber, state, orderQuery }: Props) {
   const { t } = useTranslation(['purchaseOrders', 'common'])
   const { can } = useAccess()
+  const veCostos = useVerCostos()
   const { fullBasePath } = useCurrentVenue()
   const { formatUnitWithQuantity } = useUnitTranslation()
   const queryClient = useQueryClient()
@@ -140,8 +142,8 @@ export function AutoReorderReviewPanel({ venueId, orderId, orderNumber, state, o
           <TableRow>
             <TableHead>{t('details.items')}</TableHead>
             <TableHead>{t('autoReview.quantity')}</TableHead>
-            <TableHead className="text-right">{t('autoReview.unitPrice')}</TableHead>
-            <TableHead className="text-right">{t('columns.total')}</TableHead>
+            {veCostos && <TableHead className="text-right">{t('autoReview.unitPrice')}</TableHead>}
+            {veCostos && <TableHead className="text-right">{t('columns.total')}</TableHead>}
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -151,20 +153,27 @@ export function AutoReorderReviewPanel({ venueId, orderId, orderNumber, state, o
               <TableCell>
                 {item.quantity} {formatUnitWithQuantity(Number(item.quantity), item.unit, false)}
               </TableCell>
-              <TableCell className="text-right tabular-nums">{money(item.unitPrice)}</TableCell>
-              <TableCell className="text-right tabular-nums">{money(item.total)}</TableCell>
+              {veCostos && <TableCell className="text-right tabular-nums">{money(item.unitPrice)}</TableCell>}
+              {veCostos && <TableCell className="text-right tabular-nums">{money(item.total)}</TableCell>}
             </TableRow>
           ))}
         </TableBody>
       </Table>
-      <dl className="ml-auto grid max-w-xs grid-cols-2 gap-2">
-        <dt>{t('autoReview.subtotal')}</dt>
-        <dd className="text-right">{formatPrice(state.review.subtotal)}</dd>
-        <dt>{t('autoReview.tax')}</dt>
-        <dd className="text-right">{formatPrice(state.review.tax)}</dd>
-        <dt className="font-semibold">{t('autoReview.total')}</dt>
-        <dd className="text-right font-semibold">{formatPrice(state.review.total)}</dd>
-      </dl>
+      {veCostos && (
+        <dl className="ml-auto grid max-w-xs grid-cols-2 gap-2">
+          <dt>{t('autoReview.subtotal')}</dt>
+          <dd className="text-right">{formatPrice(state.review.subtotal)}</dd>
+          <dt>{t('autoReview.tax')}</dt>
+          <dd className="text-right">{formatPrice(state.review.tax)}</dd>
+          <dt className="font-semibold">{t('autoReview.total')}</dt>
+          <dd className="text-right font-semibold">{formatPrice(state.review.total)}</dd>
+        </dl>
+      )}
+      {can('inventory:update') && !veCostos && (
+        <Alert>
+          <AlertDescription>{t('autoReview.needsCosts')}</AlertDescription>
+        </Alert>
+      )}
       {!can('inventory:update') && (
         <Alert>
           <AlertDescription>{t('autoReview.noPermission')}</AlertDescription>
@@ -204,16 +213,18 @@ export function AutoReorderReviewPanel({ venueId, orderId, orderNumber, state, o
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
-          <Button
-            size="lg"
-            data-tour="purchase-order-send-to-supplier"
-            onClick={() => act('send')}
-            disabled={busy || !state.review.to || cannotSend}
-            aria-describedby={refreshFailed ? 'auto-reorder-refresh-failed' : sendBlockedReason ? 'auto-reorder-send-blocked' : undefined}
-          >
-            {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
-            {t('autoReview.send')}
-          </Button>
+          {veCostos && (
+            <Button
+              size="lg"
+              data-tour="purchase-order-send-to-supplier"
+              onClick={() => act('send')}
+              disabled={busy || !state.review.to || cannotSend}
+              aria-describedby={refreshFailed ? 'auto-reorder-refresh-failed' : sendBlockedReason ? 'auto-reorder-send-blocked' : undefined}
+            >
+              {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
+              {t('autoReview.send')}
+            </Button>
+          )}
         </div>
       )}
     </main>
