@@ -110,6 +110,8 @@ const PERMISOS_EXCLUIDOS = new Set([
  */
 const CURACION = {
   'core-operations': [
+    // hz:e255fb63:D1: quién entra desde la computadora (como el «Panel web» de Square); va primero porque decide lo demás del panel.
+    ['PANEL', ['panel'], 'Panel (computadora)'],
     ['HOME', ['home'], 'Home Dashboard'],
     ['ANALYTICS', ['analytics'], 'Analytics'],
     ['REPORTS', ['reports'], 'Reports'],

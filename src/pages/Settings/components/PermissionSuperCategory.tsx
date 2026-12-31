@@ -180,7 +180,7 @@ function PermissionCategoryGroup({
           variant="ghost"
           size="sm"
           onClick={toggleAll}
-          disabled={disabled}
+          disabled={disabled || filteredPermissions.every(p => dep?.fijas?.has(p))}
           className="h-6 sm:h-7 px-1.5 sm:px-2 text-[10px] sm:text-xs text-muted-foreground hover:text-foreground flex-shrink-0"
         >
           {apagaAlTocar ? t('rolePermissions.deselectAll', 'Deselect All') : t('rolePermissions.selectAll', 'Select All')}

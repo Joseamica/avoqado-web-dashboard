@@ -36,7 +36,8 @@ describe('rolePermissionService: guardar y restablecer sin reintento', () => {
   it('Restablecer con versión va sin reintento', async () => {
     await rolePermissionService.deleteRolePermissions('v1', StaffRole.MANAGER, 'v-1')
     expect(mockDelete).toHaveBeenCalledWith('/api/v1/dashboard/venues/v1/role-permissions/MANAGER', {
-      params: { version: 'v-1' },
+      // Con qué editor se revierte: una pestaña de antes no dice lo que ese botón apaga (hz:e255fb63:D1).
+      params: { version: 'v-1', editorDePermisos: EDITOR_DE_PERMISOS },
       repetible: false,
       timeout: 30_000,
     })

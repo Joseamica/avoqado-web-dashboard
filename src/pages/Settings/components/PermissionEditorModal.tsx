@@ -41,7 +41,13 @@ import { useCategoriasVisibles } from './useCasillasVisibles'
 import PermissionCategoryNav from './PermissionCategoryNav'
 import PermissionDetailPanel from './PermissionDetailPanel'
 import PermissionSuperCategory from './PermissionSuperCategory'
-import { DependenciasDelEditorContext, type EditorDeDependencias, type PeticionPendiente } from './DependenciasDelEditor'
+import {
+  casillasFijas,
+  casillasDeNivel,
+  DependenciasDelEditorContext,
+  type EditorDeDependencias,
+  type PeticionPendiente,
+} from './DependenciasDelEditor'
 import { motivoDelError } from '@/lib/motivoDelError'
 
 // Predefined colors for role badges
@@ -155,7 +161,8 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   // All permissions flat list
   const allPermissions = useMemo(() => Object.values(PERMISSION_CATEGORIES).flatMap(cat => cat.permissions), [])
 
-  const selectedPermissionsSet = useMemo(() => new Set(modifiedPermissions), [modifiedPermissions])
+  const fijas = useMemo(() => casillasFijas(role), [role])
+  const selectedPermissionsSet = useMemo(() => new Set([...modifiedPermissions, ...fijas]), [modifiedPermissions, fijas])
 
   /**
    * Lo que el rol tendría de fábrica. Es la base contra
@@ -194,6 +201,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   const dependencias = hasChanges ? (dependenciasAlAbrir ?? dependenciasDelGet) : dependenciasDelGet
 
   const currentRolePermission = rolePermissionsQuery.data?.data.find(rp => rp.role === role)
+  const aparatosQueEnsenanElContacto = rolePermissionsQuery.data?.aparatosQueEnsenanElContacto
   // Sin `admiteCambios`, sin `version` o sin dependencias (SERVIDOR viejo): el editor se comporta como hoy y manda `permissions`.
   const modoNuevoDelGet =
     currentRolePermission?.admiteCambios === true && currentRolePermission.version !== undefined && !!dependenciasDelGet
@@ -324,6 +332,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
 
   // Categorías que este negocio ve (la misma lista que usa la tabla de puestos para decir el nivel).
   const { superCategorias: allSuperCategories, casillasVisibles: visibles, listas: casillasListas } = useCategoriasVisibles(venueId)
+  const deNivel = useMemo(() => casillasDeNivel(visibles, role), [visibles, role])
 
   const filteredAllCategories = useMemo(
     () => filterPermissionsBySearch(allSuperCategories, debouncedSearchTerm, t),
@@ -336,6 +345,10 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
 
   // Default permissions for this role
   const defaultPermissions = useMemo(() => DEFAULT_PERMISSIONS[role] || [], [role])
+  // hz:e255fb63:D1: mesero, cajera y cocina de antes los conservan, pero la fábrica ya no los trae: «Revertir» los apaga y lo dice.
+  const pierdeAlRevertir = ['panel:access', 'customers:view-contact'].filter(
+    p => currentRolePermission?.permisosAbiertos?.includes(p) && !defaultEfectivos.includes(p),
+  )
 
   // Own role check
   const isOwnRole = staffInfo?.role === role
@@ -392,7 +405,8 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
     return {
       // Con «Todos los permisos» prendido no falta nada: el puesto lo puede todo.
       faltan: p => (todosPrendido ? [] : loQueNecesita(p, dependencias).filter(d => !selectedPermissionsSet.has(d))),
-      pedir: (ancla, permisos, prender) => {
+      pedir: (ancla, tocadas, prender) => {
+        const permisos = tocadas.filter(p => !fijas.has(p))
         if (permisos.length === 0) return
         const extra = prender
           ? [...new Set(permisos.flatMap(p => loQueNecesita(p, dependencias)))].filter(
@@ -415,8 +429,22 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
       confirmar: () => pendiente && aplicar(pendiente.permisos, pendiente.prender, pendiente.extra),
       cancelar: () => setPendiente(null),
       dependencias,
+      fijas,
+      aparatosQueEnsenanElContacto,
     }
-  }, [modoNuevo, dependencias, selectedPermissionsSet, pendiente, aplicar, isOwnRole, toast, t, todosPrendido])
+  }, [
+    modoNuevo,
+    dependencias,
+    selectedPermissionsSet,
+    pendiente,
+    aplicar,
+    isOwnRole,
+    toast,
+    t,
+    todosPrendido,
+    fijas,
+    aparatosQueEnsenanElContacto,
+  ])
 
   // Permission toggle
   const handlePermissionChange = useCallback((permission: string, enabled: boolean) => {
@@ -653,7 +681,17 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
           setHasChanges(false)
           queryClient.invalidateQueries({ queryKey: ['rolePermissions', venueId] })
           refrescarNombres()
-          toast({ title: t('rolePermissions.updateSuccess'), description: t('rolePermissions.updateSuccessDesc', { role: roleLabel }) })
+          // Aquí y no en cada casilla: por aquí pasa toda manera de apagarlo (casilla, categoría, nivel, «Todos los permisos»).
+          const siguen = cambios?.desmarcar.includes('customers:view-contact') ? aparatosQueEnsenanElContacto : 0
+          toast({
+            title: t('rolePermissions.updateSuccess'),
+            description: [
+              t('rolePermissions.updateSuccessDesc', { role: roleLabel }),
+              siguen ? t('rolePermissions.dependencias.aparatosSiguen', { count: siguen }) : '',
+            ]
+              .filter(Boolean)
+              .join(' '),
+          })
           onClose()
         }
 
@@ -799,6 +837,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
       versionAparienciaAlAbrir,
       updateConfigsAsync,
       refrescarNombres,
+      aparatosQueEnsenanElContacto,
     ],
   )
   const handleSave = useCallback(() => void escribir({ tipo: 'guardar' }), [escribir])
@@ -830,8 +869,8 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
 
   // Niveles (Básico · Ampliado · Completo), D12: un atajo que marca una lista; el guardado es el de siempre.
   const nivelActual = useMemo(
-    () => (modoNuevo && todosPrendido ? ({ nivel: 'todos' } as const) : nivelDeLaLista(modifiedPermissions, visibles)),
-    [modifiedPermissions, visibles, modoNuevo, todosPrendido],
+    () => (modoNuevo && todosPrendido ? ({ nivel: 'todos' } as const) : nivelDeLaLista(modifiedPermissions, deNivel)),
+    [modifiedPermissions, deNivel, modoNuevo, todosPrendido],
   )
   const motivoNivelApagado = !modoNuevo
     ? t('rolePermissions.niveles.motivoViejo')
@@ -855,15 +894,21 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
     dinero: string[]
     omitidas: string[]
     noQuitadas: string[]
+    aparatos: number
     yaTiene: boolean
   } | null>(null)
   const notaVisible = nota && nota.despues === modifiedPermissions ? nota : null
   const elegirNivel = useCallback(
     (nivel: NivelDePermisos) => {
       if (!dependencias || todosPrendido || ocupado) return
-      const r = aplicarNivel(nivel, { visibles, dependencias, puestoDeQuienEdita: staffInfo?.role ?? '', actuales: modifiedPermissions })
+      const r = aplicarNivel(nivel, {
+        visibles: deNivel,
+        dependencias,
+        puestoDeQuienEdita: staffInfo?.role ?? '',
+        actuales: modifiedPermissions,
+      })
       const sinCambios = r.cambios.marcar.length === 0 && r.cambios.desmarcar.length === 0
-      const yaTiene = sinCambios && nivelDeLaLista(modifiedPermissions, visibles).nivel === nivel
+      const yaTiene = sinCambios && nivelDeLaLista(modifiedPermissions, deNivel).nivel === nivel
       const despues = sinCambios ? modifiedPermissions : r.marcadas
       if (!sinCambios) {
         setModifiedPermissions(despues)
@@ -877,10 +922,11 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
         dinero: r.cambios.marcar.filter(p => CASILLAS_DE_DINERO.includes(p)),
         omitidas: r.omitidas,
         noQuitadas: r.noQuitadas,
+        aparatos: r.cambios.desmarcar.includes('customers:view-contact') ? (aparatosQueEnsenanElContacto ?? 0) : 0,
         yaTiene,
       })
     },
-    [dependencias, visibles, staffInfo?.role, modifiedPermissions, todosPrendido, ocupado],
+    [dependencias, deNivel, staffInfo?.role, modifiedPermissions, todosPrendido, ocupado, aparatosQueEnsenanElContacto],
   )
   // Header actions
   const headerActions = (
@@ -1288,6 +1334,14 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
         // Con cambios sin guardar, también dice que se descartan (Codex r9 #5).
         message={[
           modoNuevo ? t('rolePermissions.dependencias.restablecerListaExacta') : t('rolePermissions.confirmRevertMessage'),
+          pierdeAlRevertir.length > 0
+            ? t('rolePermissions.dependencias.revertirQuita', {
+                permisos: pierdeAlRevertir.map(p => formatPermissionLabel(p, t)).join(' · '),
+              })
+            : '',
+          pierdeAlRevertir.includes('customers:view-contact') && aparatosQueEnsenanElContacto
+            ? t('rolePermissions.dependencias.aparatosSiguen', { count: aparatosQueEnsenanElContacto })
+            : '',
           sucio ? t('rolePermissions.dependencias.revertirDescarta') : '',
         ]
           .filter(Boolean)

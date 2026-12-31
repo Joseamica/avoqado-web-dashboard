@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import i18n from '@/i18n'
@@ -13,13 +13,16 @@ import type { PermissionSet } from '@/services/permissionSet.service'
 const ESPERA = { timeout: 15000 }
 vi.setConfig({ testTimeout: 60000 })
 
-const h = vi.hoisted(() => ({ update: vi.fn() }))
+const h = vi.hoisted(() => ({ update: vi.fn(), toast: vi.fn(), puestos: vi.fn() }))
 
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ checkModuleAccess: () => false }) }))
-vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => {} }) }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: h.toast }) }))
 // hz:1c2e2347:D3: el editor no abre sin el mapa de dependencias del SERVIDOR; aquí uno vacío (estas pruebas no son de dependencias).
 vi.mock('@/services/rolePermission.service', () => ({
-  default: { getRoleHierarchyInfo: async () => ({ success: true, data: { dependenciasDelEditor: {} } }) },
+  default: {
+    getRoleHierarchyInfo: async () => ({ success: true, data: { dependenciasDelEditor: {} } }),
+    getAllRolePermissions: () => h.puestos(),
+  },
 }))
 vi.mock('@/services/permissionSet.service', () => ({
   default: { update: (...a: unknown[]) => h.update(...a), create: async () => ({}) },
@@ -48,7 +51,7 @@ async function guardar(permissions: string[]) {
       <PermissionSetEditorModal open onClose={() => {}} permissionSet={conjunto(permissions)} venueId="v-1" />
     </QueryClientProvider>,
   )
-  await screen.findAllByRole('checkbox', {}, ESPERA)
+  await screen.findByPlaceholderText('Buscar permisos...', {}, ESPERA)
   await userEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
   await waitFor(() => expect(h.update).toHaveBeenCalled(), ESPERA)
   return h.update.mock.calls[0][2] as { permissions: string[]; withoutTeamSalesHistory?: boolean }
@@ -62,6 +65,8 @@ beforeAll(async () => {
 
 beforeEach(() => {
   h.update.mockReset()
+  h.toast.mockReset()
+  h.puestos.mockResolvedValue({ success: true, data: [], aparatosQueEnsenanElContacto: 3 })
   h.update.mockResolvedValue({ success: true, data: conjunto([]) })
 })
 
@@ -124,5 +129,72 @@ describe('Conjuntos de permisos — sólo quedan casillas sin uso', () => {
     expect(screen.getByRole('button', { name: 'Guardar Cambios' })).toBeDisabled()
     unmount()
     expect((await guardar(['home:read', 'tpv-devices:manage'])).permissions).toContain('tpv-devices:manage')
+  })
+})
+
+describe('Conjuntos de permisos — aparatos que siguen enseñando el contacto', () => {
+  it('🔴 al apagarlo, el aviso de guardado dice en cuántos; si ya venía apagado o sigue encendido, no', async () => {
+    const aviso = async (permisos: string[], apagar = false) => {
+      cleanup()
+      h.update.mockClear()
+      h.toast.mockReset()
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+      render(
+        <QueryClientProvider client={qc}>
+          <PermissionSetEditorModal open onClose={() => {}} permissionSet={conjunto(permisos)} venueId="v-1" />
+        </QueryClientProvider>,
+      )
+      await userEvent.type(await screen.findByPlaceholderText('Buscar permisos...', {}, ESPERA), 'teléfono y correo')
+      const casilla = (await screen.findAllByRole('checkbox', { name: /^Ver teléfono y correo del cliente/ }, ESPERA)).slice(-1)[0]
+      if (apagar) await userEvent.click(casilla)
+      await userEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
+      await waitFor(() => expect(h.toast).toHaveBeenCalled(), ESPERA)
+      return h.toast.mock.calls[0][0].description as string | undefined
+    }
+    expect(await aviso(['home:read', 'customers:view-contact'], true)).toBe(
+      'El teléfono y el correo del cliente se siguen viendo en 3 aparatos con una versión anterior de la app.',
+    )
+    expect(await aviso(['home:read', 'customers:view-contact'])).toBeUndefined()
+    expect(await aviso(['home:read'])).toBeUndefined()
+  })
+  it('🔴 «Guardar» espera a saber cuántos aparatos son; si esa lectura falla, no se queda apagado', async () => {
+    let contesta: (v: unknown) => void = () => {}
+    const abrir = () => {
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+      render(
+        <QueryClientProvider client={qc}>
+          <PermissionSetEditorModal open onClose={() => {}} permissionSet={conjunto(['home:read'])} venueId="v-1" />
+        </QueryClientProvider>,
+      )
+      return screen.findByPlaceholderText('Buscar permisos...', {}, ESPERA)
+    }
+    h.puestos.mockReturnValue(new Promise(r => (contesta = r)))
+    await abrir()
+    const guardarBoton = () => screen.getByRole('button', { name: 'Guardar Cambios' })
+    expect(guardarBoton()).toBeDisabled()
+    contesta({ success: true, data: [], aparatosQueEnsenanElContacto: 3 })
+    await waitFor(() => expect(guardarBoton()).toBeEnabled(), ESPERA)
+    cleanup()
+    h.puestos.mockRejectedValue({ response: { status: 403 } })
+    await abrir()
+    await waitFor(() => expect(guardarBoton()).toBeEnabled(), ESPERA)
+  })
+  it('🔴 al crear, el «Guardar» del primer paso también espera', async () => {
+    let contesta: (v: unknown) => void = () => {}
+    h.puestos.mockReturnValue(new Promise(r => (contesta = r)))
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    render(
+      <QueryClientProvider client={qc}>
+        <PermissionSetEditorModal open onClose={() => {}} permissionSet={null} venueId="v-1" />
+      </QueryClientProvider>,
+    )
+    await userEvent.type((await screen.findAllByRole('textbox', {}, ESPERA))[0], 'Barra')
+    const boton = () => screen.getByRole('button', { name: 'Guardar' })
+    expect(boton()).toBeDisabled()
+    contesta({ success: true, data: [], aparatosQueEnsenanElContacto: 3 })
+    await waitFor(() => expect(boton()).toBeEnabled(), ESPERA)
+    await userEvent.click(boton())
+    await waitFor(() => expect(h.toast).toHaveBeenCalled(), ESPERA)
+    expect(h.toast.mock.calls[0][0].description).toContain('se siguen viendo en 3 aparatos')
   })
 })

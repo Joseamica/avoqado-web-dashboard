@@ -25,6 +25,7 @@ import { sinCasillasSinUso } from '@/lib/permissions/casillasSinUso'
 import { useCategoriasVisibles } from './components/useCasillasVisibles'
 import { nivelDeLaLista, type NivelDeLaLista } from '@/lib/permissions/nivelesDePermisos'
 
+import { casillasDeNivel } from './components/DependenciasDelEditor'
 import PermissionEditorModal from './components/PermissionEditorModal'
 import PermissionSetEditorModal from './components/PermissionSetEditorModal'
 import { textoDelCercano } from '@/lib/permissions/nivelesDePermisos'
@@ -32,13 +33,13 @@ import { includesNormalized } from '@/lib/utils'
 
 /** El nivel de un puesto, con las MISMAS casillas que ve el editor (`permisosAbiertos`); sin ellas (servidor viejo) no se dice. */
 function etiquetaDelNivel(
-  datos: { permisosAbiertos?: string[]; accesoTotal?: boolean; admiteCambios?: boolean } | undefined,
+  datos: { role: StaffRole; permisosAbiertos?: string[]; accesoTotal?: boolean; admiteCambios?: boolean } | undefined,
   visibles: ReadonlySet<string>,
   t: any,
 ): { texto: string; cercano?: string } | null {
   if (!datos?.admiteCambios || !datos.permisosAbiertos) return null
   if (datos.accesoTotal) return { texto: t('rolePermissions.allPermissions', 'All access') }
-  const n: NivelDeLaLista = nivelDeLaLista(datos.permisosAbiertos, visibles)
+  const n: NivelDeLaLista = nivelDeLaLista(datos.permisosAbiertos, casillasDeNivel(visibles, datos.role))
   if (n.nivel !== 'personalizado') return { texto: t(`rolePermissions.niveles.${n.nivel}.nombre`) }
   return {
     texto: t('rolePermissions.niveles.personalizado').replace(/\.$/, ''),

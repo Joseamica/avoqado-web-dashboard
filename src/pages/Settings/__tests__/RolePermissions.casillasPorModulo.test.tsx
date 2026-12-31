@@ -105,7 +105,7 @@ beforeEach(() => {
     data: [
       {
         role: StaffRole.WAITER,
-        permissions: ['home:read', 'menu:read', 'orders:read', ...POR_MODULO],
+        permissions: ['panel:access', 'home:read', 'menu:read', 'orders:read', ...POR_MODULO],
         deniedPermissions: [],
         isCustom: true,
         modifiedBy: null,

@@ -26,7 +26,10 @@ vi.mock('@/services/permissionSet.service', () => ({
   default: { update: (...a: unknown[]) => h.update(...a), create: (...a: unknown[]) => h.create(...a) },
 }))
 vi.mock('@/services/rolePermission.service', () => ({
-  default: { getRoleHierarchyInfo: (...a: unknown[]) => h.hierarchy(...a) },
+  default: {
+    getAllRolePermissions: async () => ({ success: true, data: [] }),
+    getRoleHierarchyInfo: (...a: unknown[]) => h.hierarchy(...a),
+  },
 }))
 
 import PermissionSetEditorModal from '../components/PermissionSetEditorModal'

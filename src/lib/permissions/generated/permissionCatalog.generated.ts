@@ -21,10 +21,14 @@
  * nadie, ni siquiera armando un rol personalizado. Una copia a mano no se queda
  * desactualizada con ruido, se queda desactualizada en silencio.
  *
- * 76 categorías · 242 permisos · derivado de avoqado-server · huella b9a16c1067830194.
+ * 77 categorías · 244 permisos · derivado de avoqado-server · huella 418c1784aef6f466.
  */
 
 export const PERMISSION_CATEGORIES = {
+  PANEL: {
+    label: 'Panel (computadora)',
+    permissions: ['panel:access'],
+  },
   HOME: {
     label: 'Home Dashboard',
     permissions: ['home:read'],
@@ -326,6 +330,7 @@ export const PERMISSION_CATEGORIES = {
     label: 'Customer Management',
     permissions: [
       'customers:read',
+      'customers:view-contact',
       'customers:create',
       'customers:update',
       'customers:delete',
@@ -450,7 +455,7 @@ export type PermissionCategoryKey = keyof typeof PERMISSION_CATEGORIES
  * misma `CURACION`, una categoría sin super-categoría ya no se puede construir.
  */
 export const SUPER_CATEGORY_KEYS = {
-  'core-operations': ['HOME', 'ANALYTICS', 'REPORTS', 'SETTLEMENTS', 'ACCOUNTING', 'CASH_OUT', 'ACTIVITY'],
+  'core-operations': ['PANEL', 'HOME', 'ANALYTICS', 'REPORTS', 'SETTLEMENTS', 'ACCOUNTING', 'CASH_OUT', 'ACTIVITY'],
   'sales-orders': [
     'MENU',
     'ORDERS',
@@ -516,4 +521,4 @@ export const SUPER_CATEGORY_KEYS = {
 } as const satisfies Record<string, readonly PermissionCategoryKey[]>
 
 /** Huella del catálogo del servidor del que salió este archivo. */
-export const CATALOG_DIGEST = 'b9a16c1067830194'
+export const CATALOG_DIGEST = '418c1784aef6f466'

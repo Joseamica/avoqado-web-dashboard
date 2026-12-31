@@ -84,6 +84,8 @@ export interface RolePermissionResponse {
 export interface AllRolePermissionsResponse {
   success: boolean
   data: RolePermission[]
+  /** hz:e255fb63:D1: cajas y terminales con una versión anterior, que enseñan el contacto aunque la casilla esté apagada. `null`: no se sabe. */
+  aparatosQueEnsenanElContacto?: number | null
 }
 
 export interface RoleHierarchyResponse {
@@ -171,7 +173,11 @@ export const rolePermissionService = {
       `/api/v1/dashboard/venues/${venueId}/role-permissions/${role}`,
       // Sin reintento: la repetición de una respuesta perdida llevaría la versión vieja y daría un 409 falso.
       version
-        ? { params: { version, ...(versionApariencia ? { versionApariencia } : {}) }, repetible: false, timeout: 30_000 }
+        ? {
+            params: { version, ...(versionApariencia ? { versionApariencia } : {}), editorDePermisos: EDITOR_DE_PERMISOS },
+            repetible: false,
+            timeout: 30_000,
+          }
         : { timeout: 30_000 },
     )
     return response.data

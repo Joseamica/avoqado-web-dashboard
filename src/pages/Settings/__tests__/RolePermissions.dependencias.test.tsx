@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import i18n from '@/i18n'
 import { StaffRole } from '@/types'
 import { PERMISSION_CATEGORIES } from '@/lib/permissions/roleHierarchy'
+import { DEFAULT_PERMISSIONS } from '@/lib/permissions/defaultPermissions'
 import { formatPermissionLabel } from '@/lib/permissions/permissionGroups'
 
 /**
@@ -544,5 +545,105 @@ describe('Restablecer según lo que diga el SERVIDOR (hz:e255fb63:D1)', () => {
     cleanup()
     await abrir({ isCustom: false })
     expect(boton()).not.toBeInTheDocument()
+  })
+})
+
+describe('Entrar al panel y ver el contacto del cliente (hz:e255fb63:D1)', () => {
+  const PANEL = /^Entrar al panel \(computadora\)/
+  const interruptor = () => screen.findByRole('switch', { name: /Deseleccionar todo|Seleccionar todo/i }, ESPERA)
+
+  it('🔴 dueño y administrador: marcada aunque su lista no la traiga, no se toca y dice por qué', async () => {
+    h.getAll.mockResolvedValue({ ...puesto(['orders:read'], { role: StaffRole.ADMIN }) })
+    renderEditor(undefined, StaffRole.ADMIN)
+    await buscar('Entrar al panel')
+    const c = await casilla(PANEL)
+    expect(c).toBeChecked()
+    expect(c).toBeDisabled()
+    expect(await interruptor()).toBeDisabled()
+    expect(screen.getAllByText('El dueño y el administrador siempre entran.').length).toBeGreaterThan(0)
+  })
+
+  it('al gerente sí se le quita, y dice que sigue cobrando', async () => {
+    h.getAll.mockResolvedValue(puesto(['orders:read', 'panel:access']))
+    renderEditor()
+    await buscar('Entrar al panel')
+    expect(screen.getAllByText(/cobran igual en la caja y en la terminal/).length).toBeGreaterThan(0)
+    expect(screen.queryByText('El dueño y el administrador siempre entran.')).toBeNull()
+    await userEvent.click(await casilla(PANEL))
+    expect((await guardar())[2]).toEqual({ marcar: [], desmarcar: ['panel:access'] })
+  })
+
+  it('con el contacto apagado dice cuántos aparatos lo siguen mostrando; encendido, con cero o sin saberlo, no', async () => {
+    const aviso = /aparatos? con una versión anterior de la app/
+    const con = async (lista: string[], aparatos?: number | null) => {
+      cleanup()
+      h.getAll.mockResolvedValue({ ...puesto(lista), aparatosQueEnsenanElContacto: aparatos })
+      renderEditor()
+      await buscar('teléfono y correo')
+      await casilla(/^Ver teléfono y correo del cliente/)
+      return screen.queryAllByText(aviso).map(e => e.textContent)
+    }
+    expect((await con(['customers:read'], 2))[0]).toBe('2 aparatos con una versión anterior de la app lo siguen mostrando.')
+    expect((await con(['customers:read'], 1))[0]).toBe('1 aparato con una versión anterior de la app lo sigue mostrando.')
+    expect(await con(['customers:read', 'customers:view-contact'], 2)).toEqual([])
+    expect(await con(['customers:read'], 0)).toEqual([])
+    expect(await con(['customers:read'], null)).toEqual([])
+  })
+
+  it('🔴 «Revertir» a un mesero que los conserva dice que se apagan; si ya no los tiene, no', async () => {
+    const mensaje = async (lista: string[], aparatos?: number) => {
+      cleanup()
+      h.getAll.mockResolvedValue({ ...puesto(lista, { role: StaffRole.WAITER }), aparatosQueEnsenanElContacto: aparatos })
+      renderEditor(undefined, StaffRole.WAITER)
+      await userEvent.click(await screen.findByRole('button', { name: 'Revertir a Predeterminados' }, ESPERA))
+      return (await screen.findByText(/^Este puesto se guardará con los permisos predeterminados/, {}, ESPERA)).textContent
+    }
+    expect(await mensaje(['orders:read', 'panel:access', 'customers:view-contact'])).toContain(
+      'Se apaga: Entrar al panel (computadora) · Ver teléfono y correo del cliente.',
+    )
+    expect(await mensaje(['orders:read'], 2)).not.toContain('Se apaga')
+    // Y en qué aparatos se sigue viendo el contacto; si no apaga el contacto, o no hay ninguno, no.
+    const siguen = 'El teléfono y el correo del cliente se siguen viendo en 2 aparatos con una versión anterior de la app.'
+    expect(await mensaje(['orders:read', 'customers:view-contact'], 2)).toContain(siguen)
+    expect(await mensaje(['orders:read', 'customers:view-contact'], 0)).not.toContain('versión anterior')
+    expect(await mensaje(['orders:read', 'panel:access'], 2)).not.toContain('versión anterior')
+  })
+
+  it('🔴 un nivel no toca la casilla fija del administrador: lo guardado dice lo mismo que la pantalla', async () => {
+    h.getAll.mockResolvedValue(puesto([...DEFAULT_PERMISSIONS.MANAGER, 'panel:access'], { role: StaffRole.ADMIN }))
+    renderEditor(undefined, StaffRole.ADMIN)
+    await userEvent.click(await screen.findByTestId('nivel-basico', {}, ESPERA))
+    const [, , cambios] = await guardar()
+    expect(cambios.desmarcar).toContain('customers:view-contact')
+    expect(cambios.desmarcar).not.toContain('panel:access')
+  })
+
+  it('un nivel que apaga el contacto también dice en cuántos aparatos se sigue viendo', async () => {
+    h.getAll.mockResolvedValue({ ...puesto([...DEFAULT_PERMISSIONS.MANAGER]), aparatosQueEnsenanElContacto: 1 })
+    renderEditor()
+    await userEvent.click(await screen.findByTestId('nivel-basico', {}, ESPERA))
+    expect(await screen.findByTestId('nota-de-nivel', {}, ESPERA)).toHaveTextContent(
+      'El teléfono y el correo del cliente se siguen viendo en 1 aparato con una versión anterior de la app.',
+    )
+  })
+
+  it('🔴 por donde sea que se apague el contacto, al guardar dice en cuántos aparatos se sigue viendo', async () => {
+    const guardarSin = async (aparatos: number) => {
+      cleanup()
+      h.toast.mockReset()
+      h.guardar.mockReset()
+      h.guardar.mockResolvedValue({ success: true, data: {} })
+      h.getAll.mockResolvedValue({ ...puesto(['orders:read', 'customers:view-contact']), aparatosQueEnsenanElContacto: aparatos })
+      renderEditor()
+      await buscar('teléfono y correo')
+      await userEvent.click(await casilla(/^Ver teléfono y correo del cliente/))
+      expect((await guardar())[2].desmarcar).toContain('customers:view-contact')
+      await waitFor(() => expect(h.toast).toHaveBeenCalled(), ESPERA)
+      return h.toast.mock.calls.map(c => c[0].description).join(' ')
+    }
+    expect(await guardarSin(2)).toContain(
+      'El teléfono y el correo del cliente se siguen viendo en 2 aparatos con una versión anterior de la app.',
+    )
+    expect(await guardarSin(0)).not.toContain('versión anterior')
   })
 })

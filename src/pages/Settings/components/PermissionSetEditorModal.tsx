@@ -203,6 +203,16 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
   // Sin el mapa no se edita ni se guarda (Codex r1 #5): una casilla marcada sin él no preguntaría por lo que necesita y el SERVIDOR
   // contestaría 409. Mientras se lee (o sin red, en pausa): «Cargando…»; si la lectura falla: el aviso con «Reintentar» (Codex r2 #3).
   const sinMapa = !dependencias
+  // La misma lectura que la tabla de atrás. Si falla, sólo falta el aviso.
+  const puestosQuery = useQuery({
+    queryKey: ['rolePermissions', venueId],
+    queryFn: leerConPlazoTotal(config => rolePermissionService.getAllRolePermissions(venueId, config)),
+    enabled: open && !!venueId,
+    retry: false,
+  })
+  const aparatosQueEnsenanElContacto = puestosQuery.data?.aparatosQueEnsenanElContacto
+  // «Guardar» espera a esa lectura (la pide también la tabla): si no, el aviso de los aparatos callaría por no saber (Codex estreno r3 H1).
+  const contandoAparatos = puestosQuery.isLoading
   const aplicar = useCallback(
     (permisos: string[], prender: boolean, extra: string[]) => {
       const todos = new Set([...permisos, ...extra].filter(p => !concedidos.has(p)))
@@ -243,8 +253,9 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
       confirmar: () => pendiente && aplicar(pendiente.permisos, pendiente.prender, pendiente.extra),
       cancelar: () => setPendiente(null),
       dependencias,
+      aparatosQueEnsenanElContacto,
     }
-  }, [dependencias, selectedPermissionsSet, concedidos, pendiente, aplicar, toast, t])
+  }, [dependencias, selectedPermissionsSet, concedidos, pendiente, aplicar, toast, t, aparatosQueEnsenanElContacto])
 
   const getCategoryStatus = useCallback(
     (categoryKey: keyof typeof PERMISSION_CATEGORIES) => {
@@ -289,6 +300,14 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
   }
 
   // Mutations
+  /** Al guardar sin el contacto: en cuántos aparatos se sigue viendo. Si ya venía apagado, no se repite. */
+  const avisoDeAparatos = () => {
+    const contacto = ['customers:view-contact']
+    const loVe = (l: string[]) => l.includes(contacto[0]) || concedidosPorComodin(l, contacto).size > 0
+    if (!aparatosQueEnsenanElContacto || loVe(selectedPermissions) || (permissionSet && !loVe(permissionSet.permissions))) return undefined
+    return t('rolePermissions.dependencias.aparatosSiguen', { count: aparatosQueEnsenanElContacto })
+  }
+
   const createMutation = useMutation({
     mutationFn: (perms: string[]) =>
       permissionSetService.create(venueId, {
@@ -303,7 +322,7 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['permission-sets', venueId] })
-      toast({ title: t('rolePermissions.permissionSets.createSuccess', 'Permission set created') })
+      toast({ title: t('rolePermissions.permissionSets.createSuccess', 'Permission set created'), description: avisoDeAparatos() })
       onClose()
     },
     onError: (error: unknown) => {
@@ -329,7 +348,7 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['permission-sets', venueId] })
-      toast({ title: t('rolePermissions.permissionSets.updateSuccess', 'Permission set updated') })
+      toast({ title: t('rolePermissions.permissionSets.updateSuccess', 'Permission set updated'), description: avisoDeAparatos() })
       onClose()
     },
     onError: (error: unknown) => {
@@ -342,7 +361,7 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
     },
   })
 
-  const canSave = name.trim().length > 0 && sinCasillasSinUso(selectedPermissions).length > 0
+  const canSave = name.trim().length > 0 && sinCasillasSinUso(selectedPermissions).length > 0 && !contandoAparatos
 
   const handleSave = () => {
     if (!canSave) return

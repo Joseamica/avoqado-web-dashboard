@@ -6,7 +6,7 @@ import { Badge } from '@/components/ui/badge'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { formatPermissionLabel } from '@/lib/permissions/permissionGroups'
-import { AvisoDeDependencia, LineaNecesita, useDependenciasDelEditor } from './DependenciasDelEditor'
+import { AvisoDeDependencia, LineaNecesita, NotaDeLaCasilla, useDependenciasDelEditor } from './DependenciasDelEditor'
 
 interface PermissionToggleProps {
   permission: string
@@ -62,10 +62,11 @@ export function PermissionToggle({
   // Editor de roles con dependencias a la vista (hz:e255fb63:D3): apagada y le falta algo → en gris con «Necesita: X».
   const dep = useDependenciasDelEditor()
   const faltan = dep ? dep.faltan(permission) : []
+  const fija = !!dep?.fijas?.has(permission)
 
   const handleChange = (checked: boolean) => {
     // Don't allow changes to critical permissions
-    if (isCritical || impliedBy) return
+    if (isCritical || impliedBy || fija) return
     if (dep) dep.pedir(permission, [permission], checked)
     else onChange(checked)
   }
@@ -85,11 +86,11 @@ export function PermissionToggle({
           <Switch
             checked={isEnabled}
             onCheckedChange={handleChange}
-            disabled={disabled || isCritical || !!impliedBy}
+            disabled={disabled || isCritical || !!impliedBy || fija}
             className={cn(
               'data-[state=checked]:bg-green-500 dark:data-[state=checked]:bg-green-600 flex-shrink-0 scale-90 sm:scale-100',
               isCritical && 'opacity-50 cursor-not-allowed',
-              !isCritical && impliedBy && 'opacity-50 cursor-not-allowed',
+              !isCritical && (impliedBy || fija) && 'opacity-50 cursor-not-allowed',
             )}
             aria-label={etiqueta}
           />
@@ -108,6 +109,7 @@ export function PermissionToggle({
               </span>
             )}
             {!isEnabled && <LineaNecesita faltan={faltan} />}
+            <NotaDeLaCasilla permiso={permission} marcada={isEnabled} />
           </Label>
         </div>
 
