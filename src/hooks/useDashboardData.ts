@@ -209,7 +209,7 @@ export const useDashboardData = ({
     gcTime: 0, // Don't cache results
     refetchOnWindowFocus: false,
     refetchOnMount: true,
-    retry: reintentarSalvoSinPermiso,
+    retry: (intentos, error) => reintentarSalvoSinPermiso(intentos, error), // suelta, `error` queda `unknown` para quien la usa
     enabled: !sinVentas,
   })
   const { data: basicData, isLoading: isBasicLoading, isError: isBasicError, error: basicError, refetch: refetchBasicData } = basicQuery
