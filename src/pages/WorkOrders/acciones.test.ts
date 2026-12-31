@@ -189,6 +189,14 @@ describe('accionesDe · con dinero', () => {
     expect(textos(canceladoConAlgo)).toEqual([])
   })
 
+  it('todo lo que ofrece el SERVIDOR sale, también con un cambio pendiente', () => {
+    for (const ficha of [conDosAbonos, listoYPagado, listoYDebe])
+      for (const cambio of [{}, { pending: CAMBIO }, { draft: CAMBIO }]) {
+        const acciones = accionesDe({ ...ficha, ...cambio }, puede).flatMap(a => (a.tipo === 'money' ? [a.accion as string] : []))
+        expect(acciones.sort()).toEqual([...ficha.actions].sort())
+      }
+  })
+
   it('esperando en la terminal, de dinero sólo se puede quitar de ahí', () => {
     expect(textos(enLaTerminal)).toEqual(['Mandar liga', 'Cambiar fecha', 'Editar', 'Hacer otra liga', 'Quitar de la terminal'])
   })

@@ -59,7 +59,7 @@ export function accionesDe(ficha: FichaVista, puede: (permiso: string) => boolea
   const porAprobar = pending || draft
   const listo = estaListo(items)
   const cobrar = listo ? deDinero('TERMINAL', 'COLLECT') : deDinero('COLLECT', 'TERMINAL')
-  const [antes, despues] = porAprobar ? [[], cobrar] : listo ? [[...cobrar, ...entregar], []] : [cobrar, entregar]
+  const [antes, despues] = porAprobar ? [[], [...cobrar, ...entregar]] : listo ? [[...cobrar, ...entregar], []] : [cobrar, entregar]
   return [
     ...antes,
     ...cotizacion.slice(0, 2),
