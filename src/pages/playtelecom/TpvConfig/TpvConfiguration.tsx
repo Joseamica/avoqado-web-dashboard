@@ -426,7 +426,7 @@ export function TpvConfiguration() {
           <div className="flex gap-3">
             <Button variant="outline" size="sm" onClick={handleResetDefaults} disabled={!hasChanges || saveMutation.isPending}>
               <RotateCcw className="w-3.5 h-3.5 mr-1" />
-              {t('playtelecom:tpvConfig.resetDefaults', { defaultValue: 'Restaurar Defaults' })}
+              {t('playtelecom:tpvConfig.resetDefaults', { defaultValue: 'Restaurar valores de fábrica' })}
             </Button>
             <Button size="sm" onClick={handleSave} disabled={!hasChanges || saveMutation.isPending || !lecturaLista}>
               {saveMutation.isPending ? <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" /> : <Save className="w-3.5 h-3.5 mr-1" />}

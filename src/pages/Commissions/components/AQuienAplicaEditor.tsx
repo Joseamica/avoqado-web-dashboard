@@ -18,6 +18,8 @@ interface AQuienAplicaEditorProps {
   disponible: boolean
   valor: AQuienAplica
   onChange: (valor: AQuienAplica) => void
+  /** Una comisión de todo el negocio no tiene excepciones por persona: no se mandan a buscar. */
+  sinExcepciones?: boolean
 }
 
 /**
@@ -25,7 +27,7 @@ interface AQuienAplicaEditorProps {
  * (`filterByStaff` + `staffIds`). Las excepciones (excluir o tasa especial) siguen en la ficha del esquema. Con un servidor que no sabe
  * restringir, lo dice y no ofrece elegir.
  */
-export default function AQuienAplicaEditor({ disponible, valor, onChange }: AQuienAplicaEditorProps) {
+export default function AQuienAplicaEditor({ disponible, valor, onChange, sinExcepciones }: AQuienAplicaEditorProps) {
   const { t } = useTranslation('commissions')
 
   return (
@@ -52,7 +54,7 @@ export default function AQuienAplicaEditor({ disponible, valor, onChange }: AQui
             ))}
           </div>
           <p className="text-xs text-muted-foreground">
-            {valor.soloElegidas ? t('config.staffScope.chosenDesc') : t('config.staffScope.allDesc')}
+            {valor.soloElegidas ? t('config.staffScope.chosenDesc') : t(sinExcepciones ? 'config.staffScope.allDescNegocio' : 'config.staffScope.allDesc')}
           </p>
           {valor.soloElegidas && <ElegirPersonas staffIds={valor.staffIds} onChange={staffIds => onChange({ ...valor, staffIds })} />}
         </>
@@ -76,7 +78,7 @@ function ElegirPersonas({ staffIds, onChange }: { staffIds: string[]; onChange: 
   const personas = equipo?.data ?? []
   const nombreDe = (staffId: string) => {
     const p = personas.find(x => x.staffId === staffId)
-    return p ? `${p.firstName} ${p.lastName}` : staffId
+    return p ? `${p.firstName} ${p.lastName}` : t('config.otraPersona')
   }
   const disponibles = personas.filter(p => !staffIds.includes(p.staffId) && includesNormalized(`${p.firstName} ${p.lastName}`, busqueda))
 

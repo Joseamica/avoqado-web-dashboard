@@ -93,6 +93,14 @@ describe('miga de pan · traduccion de las rutas', () => {
       expect(JSON.parse(leer(`src/locales/${idioma}/tpv.json`).replace(/^\uFEFF/, '')).tabs.orders).toBe(nombre)
   })
 
+  it('«payment-methods» en Reportes es «Formas de pago»; en Facturación sigue siendo la tarjeta del plan (hz:52f90cc6:D10)', () => {
+    expect(leer('src/dashboard.tsx')).toMatch(
+      /lowerSegment === 'payment-methods' && pathSegments\[index - 1\]\?\.toLowerCase\(\) === 'reports'\) \{\s+return t\('sidebar:reportsMenu\.paymentMethods'\)/,
+    )
+    const { reportsMenu, routes } = JSON.parse(leer('src/locales/es/sidebar.json').replace(/^\uFEFF/, ''))
+    expect([reportsMenu.paymentMethods, routes.paymentMethods]).toEqual(['Formas de pago', 'Métodos de pago'])
+  })
+
   it('🔴 la sección del menú se llama como en el menú lateral: una estética veía «Creador de Menú» (hz:76b83345:D5)', () => {
     expect(leer('src/components/Sidebar/app-sidebar.tsx')).toMatch(/title: term\('menu'\),\s+url: '#menu'/)
     expect(leer('src/dashboard.tsx')).toMatch(/if \(lowerSegment === 'menumaker'\) return term\('menu'\)/)

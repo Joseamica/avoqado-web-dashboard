@@ -68,6 +68,8 @@ export interface OrgAttendanceConfig {
   trackPromoterLocation: boolean
   promoterLocationStartHour: number
   promoterLocationEndHour: number
+  /** «Registro de comida» de la app de campo. `undefined` con un servidor viejo. */
+  registrarComida?: boolean
   settings: Record<string, unknown> | null
 }
 

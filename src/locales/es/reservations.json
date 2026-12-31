@@ -481,11 +481,21 @@
     "change": "Cambiar",
     "changeFor": "Cambiar quién atiende a {{name}}",
     "title": "¿Quién atiende a {{name}}?",
-    "description": "La cita queda a su misma hora y con su mismo precio. Avoqado no le avisa del cambio.",
+    "description": "Queda a su misma hora y con su mismo precio. Avoqado no le avisa del cambio.",
     "notEligible": "no hace este servicio",
     "nobodyDoesAll": "Nadie hace todos los servicios de esta cita. Elige a una misma persona en cada uno, en «Profesionistas por servicio» (Reservaciones › Ajustes › General, pestaña «Citas»).",
     "success": "Listo: {{staff}} atiende a {{name}}",
-    "unknownOutcome": "No supimos si el cambio quedó; puede tardar unos segundos en verse. Revisa la cita antes de repetirlo."
+    "unknownOutcome": "No supimos si el cambio quedó; puede tardar unos segundos en verse. Revísalo antes de repetirlo.",
+    "changeAttendedFor": "Cambiar quién atendió a {{name}}",
+    "titleAttended": "¿Quién atendió a {{name}}?",
+    "descriptionAttended": "Elige a quien de verdad atendió. La hora y el precio no cambian.",
+    "orderMoves": "La cuenta {{folio}} también pasa a nombre de quien elijas. Si pagas comisión a quien atiende, al cobrarla será de esa persona.",
+    "paidStays": "La comisión de los {{amount}} que ya pagó no cambia.",
+    "locked": {
+      "ORDER_CLOSED": "La cuenta {{folio}} ya se cerró: quién atendió ya no se cambia.",
+      "ORDER_SHARED": "La cuenta se separó o se juntó con la {{folio}}: quién atendió ya no se cambia."
+    },
+    "successAttended": "Listo: {{staff}} atendió a {{name}}"
   },
   "spot": {
     "section": "Lugar en el mapa",
@@ -835,6 +845,8 @@
       "defaultDurationHelp": "Cuánto dura una reservación cuando su servicio no tiene duración propia.",
       "autoConfirm": "Confirmar automáticamente",
       "autoConfirmHelp": "Las reservaciones se confirman al crearlas",
+      "calendarInPos": "Calendario en la caja",
+      "calendarInPosHelp": "Muestra «Calendario» en todas las cajas de esta sucursal que tengan la app 2.25.88 o más; las demás siguen con su propio interruptor.",
       "nightlyOutreach": "Aviso nocturno de renovación",
       "nightlyOutreachHelp": "Manda un correo a quien está por quedarse sin créditos o con el paquete por vencer, con el enlace para renovar. Sólo a clientes que aceptaron recibir avisos.",
       "maxAdvanceDays": "Días máximos de anticipación",

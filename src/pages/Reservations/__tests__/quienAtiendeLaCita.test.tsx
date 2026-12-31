@@ -273,6 +273,68 @@ describe('la ficha de la cita', () => {
     expect(screen.getByRole('button', { name: 'Guardar' })).toBeDisabled()
   })
 
+  // hz:db4e970e:D1: llegó con Ana y la atendió Bea. Su cuenta nació a nombre de Ana y de ahí sale la comisión.
+  describe('la clienta ya llegó', () => {
+    const cuenta = { id: 'o1', orderNumber: 'RES-77', amountDueCents: 70000, paidCents: 0, isTableOrder: false }
+    const llegada = (extra: object = {}) => {
+      enServidor = {
+        ...enServidor,
+        status: 'CHECKED_IN',
+        assignedStaffId: 'ana',
+        assignedStaff: { id: 'ana', firstName: 'Ana', lastName: 'Ruiz' },
+        unpaidOrder: cuenta,
+        staffLocked: null,
+        ...extra,
+      }
+      pintar({ persona: { id: 'ana', nombre: 'Ana Ruiz' }, yaLlego: true })
+      return abrir('Cambiar quién atendió a Laura')
+    }
+
+    it('🔴 dice que su cuenta se va con la persona, y la manda sola', async () => {
+      await llegada()
+      expect(screen.getByRole('dialog', { name: '¿Quién atendió a Laura?' })).toBeVisible()
+      expect(
+        screen.getByText(
+          'La cuenta RES-77 también pasa a nombre de quien elijas. Si pagas comisión a quien atiende, al cobrarla será de esa persona.',
+        ),
+      ).toBeVisible()
+      expect(screen.queryByText(/que ya pagó/)).toBeNull()
+      elegir('bea')
+      fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+      await waitFor(() => expect(m.toast).toHaveBeenCalledWith({ title: 'Listo: Bea Ruiz atendió a Laura' }))
+      expect(api.updateReservation).toHaveBeenCalledWith('v1', 'r1', {
+        assignedStaffId: 'bea',
+        expectedStartsAt: '2027-01-04T16:00:00.000Z',
+        expectedStaffId: 'ana',
+        expectedProductIds: ['masaje'],
+      })
+    })
+
+    it('🔴 con un anticipo o un abono, avisa que la comisión de lo ya pagado no cambia, también si la cita no tenía a nadie', async () => {
+      await llegada({ unpaidOrder: { ...cuenta, paidCents: 30000 }, assignedStaffId: null, assignedStaff: null })
+      expect(screen.getByText('La comisión de los $300.00 que ya pagó no cambia.')).toBeVisible()
+    })
+
+    it('🔴 puede ser cualquiera del equipo, aunque no esté marcada para ese servicio: ya la atendió', async () => {
+      api.getSettings.mockResolvedValue(ajustes('per_staff'))
+      await llegada()
+      expect(screen.getByRole('option', { name: 'bea' })).toBeEnabled()
+      expect(api.getProductStaff).not.toHaveBeenCalled()
+    })
+
+    it('sin cuenta (la cubre su paquete) no habla de ninguna', async () => {
+      await llegada({ unpaidOrder: null })
+      expect(screen.queryByText(/La cuenta/)).toBeNull()
+    })
+
+    it('🔴 la cobraron mientras la ventana se abría: lo dice y no deja guardar', async () => {
+      await llegada({ unpaidOrder: null, staffLocked: { code: 'ORDER_CLOSED', orderNumber: 'RES-77' } })
+      expect(screen.getByText('La cuenta RES-77 ya se cerró: quién atendió ya no se cambia.')).toBeVisible()
+      elegir('bea')
+      expect(screen.getByRole('button', { name: 'Guardar' })).toBeDisabled()
+    })
+  })
+
   it('sin permiso se ve quién la atiende, sin botón', () => {
     pintar({ puedeCambiar: false, persona: { id: 'ana', nombre: 'Ana Ruiz' } })
     expect(screen.getByText('Ana Ruiz')).toBeVisible()

@@ -2311,6 +2311,7 @@
       "MERCHANT_ACCOUNT_PROVISIONED_BLUMON": "Cuenta de comercio dada de alta en Blumon",
       "MERCHANT_ACCOUNT_STATUS_TOGGLED": "Estado de la cuenta de comercio cambiado",
       "MERCHANT_ACCOUNT_UPDATED": "Cuenta de comercio actualizada",
+      "MERCHANT_FISCAL_CONFIG_REMOVED": "Comercio regresado a «Igual que tu negocio» en facturación",
       "MERCHANT_FISCAL_CONFIG_UPSERTED": "Config. fiscal del comercio actualizada",
       "MERCHANT_ROUTING_FALLBACK": "Ruteo de cobro con respaldo",
       "MERCHANT_ROUTING_RULE_CREATED": "Regla de cuenta de cobro creada",
@@ -3860,6 +3861,8 @@
         "VENTA": "Venta",
         "ENTRADA": "Entrada",
         "SALIDA": "Salida",
+        "COMIDA_INICIO": "Inicio de comida",
+        "COMIDA_FIN": "Fin de comida",
         "CUSTODIA_ACEPTAR": "Aceptar SIMs",
         "CUSTODIA_RECHAZAR": "Rechazar SIMs",
         "EVIDENCIA": "Fotos de la venta"

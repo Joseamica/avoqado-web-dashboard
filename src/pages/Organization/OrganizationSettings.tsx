@@ -27,10 +27,9 @@ import { Building2, Info, Loader2, Mail, Monitor, Phone, Receipt, Save, Settings
 import React, { useEffect, useMemo, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import { z } from 'zod'
 import OrgCommissionConfigSection from '@/pages/Commissions/components/OrgCommissionConfigSection'
-import OrgPayoutConfigSection from '@/pages/Commissions/components/OrgPayoutConfigSection'
 
 const createOrganizationSchema = (t: (key: string) => string) =>
   z.object({
@@ -45,7 +44,9 @@ type OrganizationFormData = z.infer<ReturnType<typeof createOrganizationSchema>>
 
 const OrganizationSettings: React.FC = () => {
   const { t } = useTranslation('organization')
-  const [activeOrgTab, setActiveOrgTab] = useState<'general' | 'tpv' | 'commissions'>('general')
+  // Al regresar de una comisión del negocio se vuelve a su pestaña, no a «General».
+  const vuelveA = (useLocation().state as { pestana?: string } | null)?.pestana
+  const [activeOrgTab, setActiveOrgTab] = useState<'general' | 'tpv' | 'commissions'>(vuelveA === 'commissions' ? 'commissions' : 'general')
   const { orgId } = useParams<{ orgId: string }>()
   const queryClient = useQueryClient()
   const { toast } = useToast()
@@ -324,7 +325,7 @@ const OrganizationSettings: React.FC = () => {
 
         {/* ── Commissions Tab ────────────────────────────────────────── */}
         <TabsContent value="commissions" className="mt-6 space-y-6">
-          {/* Con `key`: al pasar directo a otra organización, el formulario empieza de cero y no guarda lo de la anterior. */}
+          {/* Con `key`: al pasar directo a otra organización se cierra lo que quedó abierto de la anterior (crear, eliminar). */}
           <ComisionesDeLaOrg key={orgId} orgId={orgId!} />
         </TabsContent>
       </Tabs>
@@ -373,12 +374,9 @@ function SeccionesDeComisiones() {
   if (!can('commissions:org-manage')) {
     return <p className="text-sm text-muted-foreground">{t('common:routeProtection.noPermissionSection')}</p>
   }
-  return (
-    <>
-      <OrgCommissionConfigSection />
-      <OrgPayoutConfigSection />
-    </>
-  )
+  // Aquí iba «Configuración de pagos del negocio»: se quitó porque nada leía lo que guardaba. Cada cuánto se paga y cómo se elige en Pago al
+  // personal (hz:6f171c72:D2).
+  return <OrgCommissionConfigSection />
 }
 
 export function OrgTpvConfigSection({ orgId }: { orgId: string }) {

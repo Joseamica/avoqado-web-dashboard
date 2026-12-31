@@ -60,7 +60,7 @@ describe('Los tres lugares donde se elige la base usan la acción, no la base vi
       attendanceLinked: false, attendanceLatePenaltyRate: 0.25, tiersEnabled: false, tierPeriod: 'MONTHLY', tiers: [],
       roleRatesEnabled: false, roleRates: {}, limitsEnabled: false, minAmount: null, maxAmount: null, overridesEnabled: false,
       overrides: [], name: '', customValidityEnabled: false, effectiveFrom: '2026-10-01', effectiveTo: null,
-      aggregationPeriod: 'MONTHLY', priority: 1,
+      priority: 1,
     } as WizardData
     render(<StepAmount data={data} updateData={() => {}} onNext={() => {}} hideNavigation />)
     expect(screen.getByRole('switch', { name: ACCION })).toBeChecked()

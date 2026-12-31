@@ -131,20 +131,6 @@
       "filterLabel": "Filter by categories",
       "filterDesc": "Only calculate commission on sales from specific categories"
     },
-    "period": {
-      "title": "Summary Period",
-      "description": "How often are commissions grouped for payroll?",
-      "options": {
-        "WEEKLY": "Weekly",
-        "BIWEEKLY": "Biweekly",
-        "MONTHLY": "Monthly"
-      },
-      "hints": {
-        "WEEKLY": "Resets every Monday. Ideal for weekly payroll.",
-        "BIWEEKLY": "Resets every two weeks. Common in many regions.",
-        "MONTHLY": "Resets on the 1st. Aligned with monthly payroll."
-      }
-    },
     "tiers": {
       "title": "Tiered Commission",
       "onlyPercentage": "Only applies to percentage commissions",
@@ -196,7 +182,8 @@
     "fieldLocked": "Field locked",
     "locked": {
       "title": "It already has calculated commissions",
-      "desc": "To change the rate, the type or who gets paid, deactivate this scheme and create a new one: the {{count}} commissions it already calculated don't change. Everything else can be edited here."
+      "desc_one": "To change the rate, the type or who gets paid, deactivate this scheme and create a new one: the commission it already calculated doesn't change. Everything else can be edited here.",
+      "desc_other": "To change the rate, the type or who gets paid, deactivate this scheme and create a new one: the {{count}} commissions it already calculated don't change. Everything else can be edited here."
     },
     "lockedChange": "This scheme already has calculated commissions and {{campo}} can't be changed. Deactivate it and create a new one with the change.",
     "lockedFields": {
@@ -212,11 +199,16 @@
     "reactivate": "Reactivate",
     "reactivateTitle": "Reactivate “{{name}}”?",
     "reactivateDesc": "It calculates commissions again from now on.",
+    "reactivateExpired": "Its dates have passed: even if you reactivate it, it won't pay until you change its end date in “Edit Configuration”.",
+    "reactivateScheduled": "It hasn't started yet: it calculates commissions starting {{fecha}}.",
     "reactivateConfirm": "Reactivate",
     "reactivated": "“{{name}}” calculates commissions again",
+    "reactivatedExpired": "“{{name}}” was reactivated but is still expired: change its end date so it pays",
+    "reactivatedScheduled": "“{{name}}” was reactivated: it calculates commissions starting {{fecha}}",
     "reactivateReplacedBy": "This scheme was replaced by “{{otro}}”.",
     "reactivateNoOverlap": "It doesn't share categories with any active scheme.",
     "overlap": {
+      "from": "Starting {{fecha}}:",
       "categories": "“{{a}}” and “{{b}}” share {{categorias}}: only “{{paga}}” pays, the one with the higher priority.",
       "categoriesTie": "“{{a}}” and “{{b}}” share {{categorias}} and have the same priority ({{prioridad}}): raise the priority of the one that should pay.",
       "general": "“{{a}}” and “{{b}}” are general (all categories): only “{{paga}}” pays, the one with the higher priority.",
@@ -272,13 +264,20 @@
     "active": "Active",
     "activeDescription": "Enable or disable this configuration",
     "inactive": "Inactive",
+    "expired": "Expired",
+    "startsOn": "Starts {{fecha}}",
     "noConfigs": "No commission configurations",
     "noConfigsDescription": "Create your first configuration to start calculating commissions",
     "viewDetails": "View Details",
+    "otraCategoria": "Another category",
+    "otraPersona": "Someone else in the business",
+    "otrasCategorias_one": "And {{count}} more that isn't in this location's list",
+    "otrasCategorias_other": "And {{count}} more that aren't in this location's list",
     "staffScope": {
       "title": "Who does it apply to?",
       "all": "The whole team",
       "allDesc": "The whole team earns this commission. To exclude someone or give them a special rate, use the exceptions on the scheme's page.",
+      "allDescNegocio": "The whole team earns this commission.",
       "chosen": "Only chosen people",
       "chosenDesc": "Only the people you choose earn this commission.",
       "remove": "Remove {{name}}",
@@ -338,7 +337,7 @@
   "tierPeriods": {
     "DAILY": "Daily",
     "WEEKLY": "Weekly",
-    "BIWEEKLY": "Biweekly",
+    "BIWEEKLY": "Twice a month",
     "MONTHLY": "Monthly",
     "QUARTERLY": "Quarterly",
     "YEARLY": "Yearly"
@@ -682,13 +681,6 @@
       "subtotal": "Sale subtotal:",
       "commissionAmount": "Commission ({{rate}}%):",
       "resultText": "The employee would earn {{amount}} in commission for this sale",
-      "aggregationPeriod": "Summary period",
-      "aggregationPeriodHint": "How often to group commissions for payroll",
-      "periodOptions": {
-        "WEEKLY": "Weekly",
-        "BIWEEKLY": "Biweekly",
-        "MONTHLY": "Monthly"
-      },
       "priority": "Priority",
       "priorityHint": "Higher number = applied first when multiple configs exist"
     },
@@ -702,7 +694,7 @@
         "period": "Evaluation period",
         "periodOptions": {
           "WEEKLY": "Weekly",
-          "BIWEEKLY": "Biweekly",
+          "BIWEEKLY": "Twice a month",
           "MONTHLY": "Monthly"
         },
         "levels": "Levels",
@@ -821,8 +813,14 @@
     }
   },
   "orgConfig": {
+    "ficha": {
+      "aviso": "It belongs to the whole business: locations without their own commission in effect use it.",
+      "cambia": "What you change here changes in all of them.",
+      "soloVer": "You can only view it: the owner or whoever manages the organization changes it.",
+      "niveles": "The tiers of a business-wide commission can't be changed here. To use others, create a new one in your organization settings, under “Commissions”, and deactivate this one."
+    },
     "title": "Organization Configuration",
-    "description": "Default configurations inherited by all locations without custom configuration. In tiered commissions, each location only counts what is sold there.",
+    "description": "Default configurations inherited by all locations without custom configuration in effect. In tiered commissions, each location only counts what is sold there.",
     "source": {
       "venue": "Location",
       "organization": "Organization"
@@ -838,32 +836,5 @@
     "updateSuccess": "Organization configuration updated",
     "deleteSuccess": "Organization configuration deleted",
     "error": "Error saving organization configuration"
-  },
-  "orgPayout": {
-    "title": "Organization Payout Configuration",
-    "description": "Default payout rules for all locations",
-    "aggregationPeriod": "Aggregation Period",
-    "requireApproval": "Require Approval",
-    "paymentMethods": "Payment Methods",
-    "periods": {
-      "WEEKLY": "Weekly",
-      "BIWEEKLY": "Biweekly",
-      "MONTHLY": "Monthly",
-      "QUARTERLY": "Quarterly"
-    },
-    "methods": {
-      "CASH": "Cash",
-      "BANK_TRANSFER": "Bank Transfer"
-    },
-    "save": "Save Configuration",
-    "saveSuccess": "Payout configuration saved",
-    "deleteSuccess": "Payout configuration deleted",
-    "error": "Error saving payout configuration",
-    "empty": "No payout configuration",
-    "emptyDescription": "Configure default payout rules for the organization",
-    "source": {
-      "venue": "Location",
-      "organization": "Organization"
-    }
   }
 }

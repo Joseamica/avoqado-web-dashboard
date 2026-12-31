@@ -50,6 +50,7 @@ export const FIELD_TAB: Record<keyof SettingsFormData, SettingsTab> = {
   defaultDurationMin: 'general',
   tableDurationMin: 'general',
   autoConfirm: 'general',
+  calendarInPos: 'general',
   maxAdvanceDays: 'general',
   minNoticeMin: 'general',
   noShowGraceMin: 'general',

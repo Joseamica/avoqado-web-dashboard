@@ -7,7 +7,7 @@ import { Currency } from '@/utils/currency'
  */
 export function redondeoDe(valor: unknown): number {
   const n = Number(valor ?? 0)
-  return Number.isFinite(n) ? Math.round(n * 100) / 100 : 0
+  return Number.isFinite(n) ? Math.round(n * 100) / 100 || 0 : 0 // `|| 0`: nunca −0, que se pinta «-$0.00»
 }
 
 /** «+$0.08» o «−$0.42»: el redondeo siempre con su signo. */

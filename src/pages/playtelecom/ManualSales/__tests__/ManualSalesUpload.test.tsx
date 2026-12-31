@@ -489,6 +489,7 @@ describe('ManualSalesUpload — columnas no leídas', () => {
                   date: '2026-11-30T18:00:00.000Z',
                   staffName: 'Ana López',
                   venueName: 'BAE CENTRO',
+                  iccid: '8952140063000009999',
                 },
               ],
             },
@@ -505,7 +506,7 @@ describe('ManualSalesUpload — columnas no leídas', () => {
       const fila = (await screen.findByText('Repetido')).closest('tr')!
       // Contra la organización: quién, dónde, cuándo, en qué estado, y cuántas más.
       expect(fila).toHaveTextContent(
-        /5599990000: # de vinculación repetido · choca con Ana López, BAE CENTRO, 30-nov.* \(Aprobada\) y 1 más/,
+        /5599990000: # de vinculación repetido · choca con SIM 8952140063000009999, Ana López, BAE CENTRO, 30-nov.* \(Aprobada\) y 1 más/,
       )
       // Contra el mismo archivo: la otra fila, por el final de su SIM.
       expect(fila).toHaveTextContent('También en este archivo: SIM …001236')

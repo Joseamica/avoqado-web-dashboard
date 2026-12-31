@@ -34,12 +34,14 @@ interface AdvancedConfigProps {
 	mode?: 'create' | 'edit'
 	/** Un esquema de la organización no lleva excepciones: el SERVIDOR sólo las guarda en los de una sucursal. */
 	deLaOrganizacion?: boolean
+	/** La regla guardada paga por niveles: al apagar «Tasas por rol» vuelve a ellos. */
+	conservaNiveles?: boolean
 }
 
 const tierPeriodOptions: TierPeriod[] = ['WEEKLY', 'BIWEEKLY', 'MONTHLY']
 const tierEmojis = ['🥉', '🥈', '🥇', '💎', '👑']
 
-export default function AdvancedConfig({ data, updateData, isOpen, onOpenChange, mode = 'create', deLaOrganizacion }: AdvancedConfigProps) {
+export default function AdvancedConfig({ data, updateData, isOpen, onOpenChange, mode = 'create', deLaOrganizacion, conservaNiveles = false }: AdvancedConfigProps) {
 	const isEditMode = mode === 'edit'
 	const { t, i18n } = useTranslation('commissions')
 	const { toast } = useToast()
@@ -212,7 +214,7 @@ export default function AdvancedConfig({ data, updateData, isOpen, onOpenChange,
 							<span className="font-medium text-sm">{t('wizard.advanced.tiers.title')}</span>
 							<p className="text-xs text-muted-foreground mt-0.5 flex items-start gap-1.5">
 								<Info className="w-3.5 h-3.5 mt-0.5 shrink-0" />
-								<span>{t('config.tiersManagedSeparately')}</span>
+								<span>{t(deLaOrganizacion ? 'orgConfig.ficha.niveles' : 'config.tiersManagedSeparately')}</span>
 							</p>
 						</div>
 					</div>
@@ -442,7 +444,9 @@ export default function AdvancedConfig({ data, updateData, isOpen, onOpenChange,
 										// Initialize with 3 default roles (user can add more)
 										const DEFAULT_ROLES = ['WAITER', 'CASHIER', 'MANAGER']
 										const initialRates: Record<string, number> = {}
-										for (const key of DEFAULT_ROLES) {
+										// Las que ya tenía regresan tal cual, sin perder ni agregar roles (hz:523de63d:D2).
+										const conTasa = Object.keys(data.roleRates)
+										for (const key of conTasa.length ? conTasa : DEFAULT_ROLES) {
 											if (roleOptions.some(r => r.key === key)) {
 												initialRates[key] = data.roleRates[key] ?? data.defaultRate
 											}
@@ -455,7 +459,8 @@ export default function AdvancedConfig({ data, updateData, isOpen, onOpenChange,
 										}
 										updateData({ roleRatesEnabled: true, tiersEnabled: false, roleRates: initialRates })
 									} else {
-										updateData({ roleRatesEnabled: false })
+										// Al editar no hay interruptor de niveles: si no regresan aquí, la regla se guardaría pareja (hz:523de63d:D2).
+										updateData({ roleRatesEnabled: false, ...(conservaNiveles && !data.useGoalAsTier ? { tiersEnabled: true } : {}) })
 									}
 								}}
 							/>
@@ -644,7 +649,7 @@ export default function AdvancedConfig({ data, updateData, isOpen, onOpenChange,
 				</div>
 
 				{/* Overrides Section — edit mode: managed on detail page, not saved here */}
-				{isEditMode ? (
+				{deLaOrganizacion ? null : isEditMode ? (
 					<div className="p-4 rounded-xl border border-border/50 bg-muted/30 flex items-start gap-3">
 						<div className="p-2 rounded-lg bg-muted shrink-0">
 							<UserX className="w-4 h-4 text-muted-foreground" />
@@ -657,7 +662,7 @@ export default function AdvancedConfig({ data, updateData, isOpen, onOpenChange,
 							</p>
 						</div>
 					</div>
-				) : !deLaOrganizacion && (
+				) : (
 				<div className="p-4 rounded-xl border border-border/50 space-y-4">
 					<div className="flex items-center justify-between">
 						<div className="flex items-center">

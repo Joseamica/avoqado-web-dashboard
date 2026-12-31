@@ -228,6 +228,7 @@ describe('Ventas — Detalle: columna, alertas y filtro (prendido)', () => {
               date: '2026-10-12T18:00:00.000Z',
               staffName: 'Pilar Guzmán',
               venueName: 'BAE Puerta del Sol',
+              iccid: '8952140064659819677F',
             },
           ],
         },
@@ -245,7 +246,7 @@ describe('Ventas — Detalle: columna, alertas y filtro (prendido)', () => {
           code: 'PORTED_DUPLICATE',
           total: 5,
           matches: [
-            { kind: 'HISTORICAL', date: '2026-03-02T18:00:00.000Z' },
+            { kind: 'HISTORICAL', date: '2026-03-02T18:00:00.000Z', iccid: '8952140061234567890F' },
             {
               kind: 'SALE',
               verificationId: 'a',
@@ -284,11 +285,14 @@ describe('Ventas — Detalle: columna, alertas y filtro (prendido)', () => {
     await screen.findByText('ICCID-REP')
 
     expect(
-      within(fila('ICCID-REP')).getByText('# de vinculación repetido · choca con Pilar Guzmán, BAE Puerta del Sol, 12-oct (Aprobada)'),
+      within(fila('ICCID-REP')).getByText(
+        '# de vinculación repetido · choca con SIM 8952140064659819677F, Pilar Guzmán, BAE Puerta del Sol, 12-oct (Aprobada)',
+      ),
     ).toBeInTheDocument()
     const m = within(fila('ICCID-MUCHAS')).getByText(/# portado repetido · choca con/)
-    expect(m.textContent).toContain('Histórico (Excel), 2-mar')
-    expect(m.textContent).toContain('Ana Ruiz, BAE Centro, 1-sep (Rechazada)')
+    expect(m.textContent).toContain('SIM 8952140061234567890F, Histórico (Excel), 2-mar')
+    // Un SERVIDOR viejo no manda la SIM: el texto queda como antes.
+    expect(m.textContent).toContain('; Ana Ruiz, BAE Centro, 1-sep (Rechazada)')
     expect(m.textContent).toMatch(/y 2 más$/)
     expect(within(fila('ICCID-NUEVE')).getByText('Tiene 9 dígitos')).toBeInTheDocument()
     expect(within(fila('ICCID-NUEVE')).queryByText(/confirmado por el back-office/)).not.toBeInTheDocument()

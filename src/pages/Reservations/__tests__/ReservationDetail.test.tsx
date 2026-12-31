@@ -2238,3 +2238,58 @@ describe('ReservationDetail — la cuenta de la cita sigue sin cobrar', () => {
     expect(screen.queryByRole('link', { name: 'undoCheckIn.viewOrder' })).toBeNull()
   })
 })
+
+// hz:db4e970e:D1: la atendió otra persona y, ya llegada, no había cómo corregirlo: la comisión se iba con la de antes.
+describe('ReservationDetail — quién la atendió, ya llegada', () => {
+  const ana = { assignedStaffId: 'ana', assignedStaff: { id: 'ana', firstName: 'Ana', lastName: 'Ruiz' } }
+  beforeEach(() => {
+    access.allowed = ['reservations:read', 'reservations:update', 'teams:read', 'menu:read']
+  })
+  afterEach(() => {
+    access.allowed = ['reservations:read', 'reservations:update']
+  })
+  const cambiar = () => screen.queryByRole('button', { name: 'person.changeAttendedFor' })
+
+  it.each(['CHECKED_IN', 'COMPLETED'] as const)('🔴 %s y su cuenta sin cobrar: se puede cambiar', async status => {
+    mockReservation = { ...createTestReservation(status), ...ana, staffLocked: null }
+    await renderDetail()
+    await screen.findByText('Ana Ruiz')
+    expect(cambiar()).not.toBeNull()
+  })
+
+  it('quien no puede ver el menú también: ya llegada, no importa quién hace el servicio', async () => {
+    access.allowed = ['reservations:read', 'reservations:update', 'teams:read']
+    mockReservation = { ...createTestReservation('CHECKED_IN'), ...ana, staffLocked: null }
+    await renderDetail()
+    await screen.findByText('Ana Ruiz')
+    expect(cambiar()).not.toBeNull()
+  })
+
+  it.each(['ORDER_CLOSED', 'ORDER_SHARED'] as const)('🔴 %s: sin botón, y dice por qué', async code => {
+    mockReservation = { ...createTestReservation('CHECKED_IN'), ...ana, staffLocked: { code, orderNumber: 'RES-77' } }
+    await renderDetail()
+    expect(await screen.findByText(`person.locked.${code}`)).toBeDefined()
+    expect(cambiar()).toBeNull()
+  })
+
+  it('con un SERVIDOR anterior, de una clase o sin permiso no se ofrece', async () => {
+    mockReservation = { ...createTestReservation('CHECKED_IN'), ...ana }
+    const anterior = await renderDetail()
+    await screen.findByText('Ana Ruiz')
+    expect(cambiar()).toBeNull()
+    anterior.unmount()
+
+    mockReservation = { ...createTestReservation('CHECKED_IN'), ...ana, staffLocked: null, classSessionId: 'c1' }
+    const clase = await renderDetail()
+    await screen.findByText('Ana Ruiz')
+    expect(cambiar()).toBeNull()
+    clase.unmount()
+
+    access.allowed = ['reservations:read']
+    mockReservation = { ...createTestReservation('CHECKED_IN'), ...ana, staffLocked: { code: 'ORDER_CLOSED', orderNumber: 'RES-77' } }
+    await renderDetail()
+    await screen.findByText('Ana Ruiz')
+    expect(cambiar()).toBeNull()
+    expect(screen.queryByText('person.locked.ORDER_CLOSED')).toBeNull()
+  })
+})

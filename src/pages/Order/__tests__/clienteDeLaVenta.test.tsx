@@ -122,7 +122,7 @@ describe('«Detalles» y «Premio por cobrar» de una mesa del POS', () => {
     vi.spyOn(cliente, 'resetQueries').mockImplementation(async f => void releidas.push(f?.queryKey))
     m.redeem.mockResolvedValue({ rewardLabel: '20 % en tu cuenta', discountAmount: 22 })
     fireEvent.click(await screen.findByRole('button', { name: 'card.redeem.action' }))
-    await waitFor(() => expect(releidas).toHaveLength(7))
+    await waitFor(() => expect(releidas).toHaveLength(8))
     expect(m.getStatus).toHaveBeenCalledWith('v1', 'c-ana')
     expect(m.redeem).toHaveBeenCalledWith('v1', 'r1', 'o1')
     expect(releidas).toEqual([
@@ -133,6 +133,7 @@ describe('«Detalles» y «Premio por cobrar» de una mesa del POS', () => {
       ['orders-summary', 'v1'],
       ['pay-later-summary', 'v1'],
       ['payments-summary', 'v1'],
+      ['salesSummary'],
     ])
   })
 

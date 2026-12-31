@@ -13,7 +13,6 @@ import type {
 	SummaryFilters,
 	CreateSalesGoalInput,
 	UpdateSalesGoalInput,
-	OrgPayoutConfigInput,
 } from '@/types/commission'
 
 // ============================================
@@ -51,9 +50,6 @@ export const commissionKeys = {
 	// Org-Level Configs
 	orgConfigs: (venueId: string | null) => [...commissionKeys.all, 'org-configs', venueId] as const,
 	effectiveConfigs: (venueId: string | null) => [...commissionKeys.all, 'effective-configs', venueId] as const,
-	// Org-Level Payout Config
-	orgPayoutConfig: (venueId: string | null) => [...commissionKeys.all, 'org-payout-config', venueId] as const,
-	effectivePayoutConfig: (venueId: string | null) => [...commissionKeys.all, 'effective-payout-config', venueId] as const,
 }
 
 // ============================================
@@ -104,15 +100,19 @@ export function useCreateCommissionConfig() {
 	})
 }
 
-/** Hook for updating a commission config. La lista lee los esquemas «efectivos»: también se refresca (desactivar lo saca de ahí). */
-export function useUpdateCommissionConfig() {
+/**
+ * Hook for updating a commission config. La lista lee los esquemas «efectivos»: también se refresca (desactivar lo saca de ahí).
+ * `delNegocio`: es de TODA la organización; va por su ruta y refresca también lo que guardaron sus otras sucursales.
+ */
+export function useUpdateCommissionConfig(delNegocio = false) {
 	const { venueId } = useCurrentVenue()
 	const queryClient = useQueryClient()
 
 	return useMutation({
 		mutationFn: ({ configId, data }: { configId: string; data: UpdateCommissionConfigInput }) =>
-			commissionService.updateConfig(venueId!, configId, data),
+			delNegocio ? commissionService.updateOrgConfig(venueId!, configId, data) : commissionService.updateConfig(venueId!, configId, data),
 		onSuccess: (_, { configId }) => {
+			if (delNegocio) return void queryClient.invalidateQueries({ queryKey: commissionKeys.all })
 			queryClient.invalidateQueries({ queryKey: commissionKeys.configs(venueId) })
 			queryClient.invalidateQueries({ queryKey: commissionKeys.config(venueId, configId) })
 			queryClient.invalidateQueries({ queryKey: commissionKeys.effectiveConfigs(venueId) })
@@ -611,18 +611,7 @@ export function useCreateOrgCommissionConfig() {
 /**
  * Hook for updating an org-level commission config
  */
-export function useUpdateOrgCommissionConfig() {
-	const { venueId } = useCurrentVenue()
-	const queryClient = useQueryClient()
-
-	return useMutation({
-		mutationFn: ({ configId, data }: { configId: string; data: UpdateCommissionConfigInput }) =>
-			commissionService.updateOrgConfig(venueId!, configId, data),
-		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: commissionKeys.all }) // es de TODA la organización: también lo que guardaron sus otras sucursales
-		},
-	})
-}
+export const useUpdateOrgCommissionConfig = () => useUpdateCommissionConfig(true)
 
 /**
  * Hook for deleting an org-level commission config
@@ -635,72 +624,6 @@ export function useDeleteOrgCommissionConfig() {
 		mutationFn: (configId: string) => commissionService.deleteOrgConfig(venueId!, configId),
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: commissionKeys.all }) // es de TODA la organización: también lo que guardaron sus otras sucursales
-		},
-	})
-}
-
-// ============================================
-// ORG PAYOUT CONFIG HOOKS
-// ============================================
-
-/**
- * Hook for fetching org-level payout config
- */
-export function useOrgPayoutConfig() {
-	const { venueId } = useCurrentVenue()
-
-	return useQuery({
-		queryKey: commissionKeys.orgPayoutConfig(venueId),
-		queryFn: () => commissionService.getOrgPayoutConfig(venueId!),
-		enabled: !!venueId,
-		staleTime: 5 * 60 * 1000,
-		gcTime: 30 * 60 * 1000,
-	})
-}
-
-/**
- * Hook for fetching effective payout config (resolved: venue or org)
- */
-export function useEffectivePayoutConfig() {
-	const { venueId } = useCurrentVenue()
-
-	return useQuery({
-		queryKey: commissionKeys.effectivePayoutConfig(venueId),
-		queryFn: () => commissionService.getEffectivePayoutConfig(venueId!),
-		enabled: !!venueId,
-		staleTime: 5 * 60 * 1000,
-		gcTime: 30 * 60 * 1000,
-	})
-}
-
-/**
- * Hook for creating/updating org-level payout config (upsert)
- */
-export function useUpsertOrgPayoutConfig() {
-	const { venueId } = useCurrentVenue()
-	const queryClient = useQueryClient()
-
-	return useMutation({
-		mutationFn: (data: OrgPayoutConfigInput) => commissionService.upsertOrgPayoutConfig(venueId!, data),
-		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: commissionKeys.orgPayoutConfig(venueId) })
-			queryClient.invalidateQueries({ queryKey: commissionKeys.effectivePayoutConfig(venueId) })
-		},
-	})
-}
-
-/**
- * Hook for deleting org-level payout config
- */
-export function useDeleteOrgPayoutConfig() {
-	const { venueId } = useCurrentVenue()
-	const queryClient = useQueryClient()
-
-	return useMutation({
-		mutationFn: () => commissionService.deleteOrgPayoutConfig(venueId!),
-		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: commissionKeys.orgPayoutConfig(venueId) })
-			queryClient.invalidateQueries({ queryKey: commissionKeys.effectivePayoutConfig(venueId) })
 		},
 	})
 }
@@ -741,8 +664,4 @@ export default {
 	useCreateOrgCommissionConfig,
 	useUpdateOrgCommissionConfig,
 	useDeleteOrgCommissionConfig,
-	useOrgPayoutConfig,
-	useEffectivePayoutConfig,
-	useUpsertOrgPayoutConfig,
-	useDeleteOrgPayoutConfig,
 }

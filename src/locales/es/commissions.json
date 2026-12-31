@@ -132,20 +132,6 @@
       "filterLabel": "Filtrar por categorías",
       "filterDesc": "Solo calcular comisión sobre ventas de categorías específicas"
     },
-    "period": {
-      "title": "Período de Resumen",
-      "description": "¿Cada cuándo se agrupan las comisiones para nómina?",
-      "options": {
-        "WEEKLY": "Semanal",
-        "BIWEEKLY": "Quincenal",
-        "MONTHLY": "Mensual"
-      },
-      "hints": {
-        "WEEKLY": "Se reinicia cada lunes. Ideal para pagos semanales.",
-        "BIWEEKLY": "Se reinicia cada quincena. El más común en México.",
-        "MONTHLY": "Se reinicia el día 1. Alineado con nómina mensual."
-      }
-    },
     "tiers": {
       "title": "Comisión por Niveles",
       "onlyPercentage": "Sólo aplica con comisión por porcentaje",
@@ -197,7 +183,8 @@
     "fieldLocked": "Campo bloqueado",
     "locked": {
       "title": "Ya tiene comisiones calculadas",
-      "desc": "Para cambiar la tasa, el tipo o quién recibe, desactiva este esquema y crea uno nuevo: las {{count}} comisiones que ya calculó no cambian. Lo demás sí se puede editar aquí."
+      "desc_one": "Para cambiar la tasa, el tipo o quién recibe, desactiva este esquema y crea uno nuevo: la comisión que ya calculó no cambia. Lo demás sí se puede editar aquí.",
+      "desc_other": "Para cambiar la tasa, el tipo o quién recibe, desactiva este esquema y crea uno nuevo: las {{count}} comisiones que ya calculó no cambian. Lo demás sí se puede editar aquí."
     },
     "lockedChange": "Este esquema ya tiene comisiones calculadas y no se puede cambiar {{campo}}. Desactívalo y crea uno nuevo con el cambio.",
     "lockedFields": {
@@ -213,11 +200,16 @@
     "reactivate": "Reactivar",
     "reactivateTitle": "¿Reactivar «{{name}}»?",
     "reactivateDesc": "Vuelve a calcular comisiones desde ahora.",
+    "reactivateExpired": "Sus fechas ya vencieron: aunque lo reactives, no paga hasta que le cambies la fecha de fin en «Editar Configuración».",
+    "reactivateScheduled": "Todavía no empieza: calcula comisiones a partir del {{fecha}}.",
     "reactivateConfirm": "Reactivar",
     "reactivated": "«{{name}}» volvió a calcular comisiones",
+    "reactivatedExpired": "«{{name}}» quedó reactivado, pero sigue vencido: cámbiale la fecha de fin para que pague",
+    "reactivatedScheduled": "«{{name}}» quedó reactivado: calcula comisiones a partir del {{fecha}}",
     "reactivateReplacedBy": "Este esquema fue reemplazado por «{{otro}}».",
     "reactivateNoOverlap": "No comparte categorías con ningún esquema activo.",
     "overlap": {
+      "from": "A partir del {{fecha}}:",
       "categories": "«{{a}}» y «{{b}}» comparten {{categorias}}: paga sólo «{{paga}}», el de mayor prioridad.",
       "categoriesTie": "«{{a}}» y «{{b}}» comparten {{categorias}} y tienen la misma prioridad ({{prioridad}}): sube la prioridad del que deba pagar.",
       "general": "«{{a}}» y «{{b}}» son generales (todas las categorías): paga sólo «{{paga}}», el de mayor prioridad.",
@@ -273,13 +265,20 @@
     "active": "Activa",
     "activeDescription": "Activa o desactiva esta configuración",
     "inactive": "Inactiva",
+    "expired": "Vencida",
+    "startsOn": "Empieza el {{fecha}}",
     "noConfigs": "No hay configuraciones de comisión",
     "noConfigsDescription": "Crea tu primera configuración para empezar a calcular comisiones",
     "viewDetails": "Ver Detalles",
+    "otraCategoria": "Otra categoría",
+    "otraPersona": "Otra persona del negocio",
+    "otrasCategorias_one": "Y {{count}} más que no está en la lista de esta sucursal",
+    "otrasCategorias_other": "Y {{count}} más que no están en la lista de esta sucursal",
     "staffScope": {
       "title": "¿A quién aplica?",
       "all": "Todo el equipo",
       "allDesc": "Todo el equipo gana esta comisión. Para excluir a alguien o darle una tasa especial, usa las excepciones de la ficha del esquema.",
+      "allDescNegocio": "Todo el equipo gana esta comisión.",
       "chosen": "Sólo personas elegidas",
       "chosenDesc": "Sólo las personas que elijas ganan esta comisión.",
       "remove": "Quitar a {{name}}",
@@ -683,13 +682,6 @@
       "commissionAmount": "Comisión ({{rate}}%):",
       "commissionFixed": "Comisión fija:",
       "resultText": "El empleado ganaría {{amount}} de comisión por esta venta",
-      "aggregationPeriod": "Período de resumen",
-      "aggregationPeriodHint": "Cada cuándo agrupar comisiones para nómina",
-      "periodOptions": {
-        "WEEKLY": "Semanal",
-        "BIWEEKLY": "Quincenal",
-        "MONTHLY": "Mensual"
-      },
       "priority": "Prioridad",
       "priorityHint": "Mayor número = se aplica primero si hay varias configs"
     },
@@ -818,8 +810,14 @@
     }
   },
   "orgConfig": {
+    "ficha": {
+      "aviso": "Es de todo el negocio: la usan las sucursales que no tienen una comisión propia vigente.",
+      "cambia": "Lo que cambies aquí cambia en todas ellas.",
+      "soloVer": "Tú sólo puedes verla: la cambia el dueño o quien administra la organización.",
+      "niveles": "Los niveles de una comisión de todo el negocio no se cambian aquí. Para usar otros, crea una nueva en los ajustes de tu organización, en «Comisiones», y desactiva ésta."
+    },
     "title": "Configuración de negocio",
-    "description": "Configuraciones por defecto que heredan todas las sucursales sin configuración propia. En las comisiones por niveles, cada sucursal cuenta sólo lo que se vende ahí.",
+    "description": "Configuraciones por defecto que heredan todas las sucursales sin configuración propia vigente. En las comisiones por niveles, cada sucursal cuenta sólo lo que se vende ahí.",
     "source": {
       "venue": "Sucursal",
       "organization": "Negocio"
@@ -835,32 +833,5 @@
     "updateSuccess": "Configuración del negocio actualizada",
     "deleteSuccess": "Configuración del negocio eliminada",
     "error": "Error al guardar la configuración del negocio"
-  },
-  "orgPayout": {
-    "title": "Configuración de pagos del negocio",
-    "description": "Reglas de pago por defecto para todas las sucursales",
-    "aggregationPeriod": "Período de Agregación",
-    "requireApproval": "Requiere Aprobación",
-    "paymentMethods": "Métodos de Pago",
-    "periods": {
-      "WEEKLY": "Semanal",
-      "BIWEEKLY": "Quincenal",
-      "MONTHLY": "Mensual",
-      "QUARTERLY": "Trimestral"
-    },
-    "methods": {
-      "CASH": "Efectivo",
-      "BANK_TRANSFER": "Transferencia Bancaria"
-    },
-    "save": "Guardar Configuración",
-    "saveSuccess": "Configuración de pago guardada",
-    "deleteSuccess": "Configuración de pago eliminada",
-    "error": "Error al guardar configuración de pago",
-    "empty": "Sin configuración de pago",
-    "emptyDescription": "Configura las reglas de pago por defecto para el negocio",
-    "source": {
-      "venue": "Sucursal",
-      "organization": "Negocio"
-    }
   }
 }

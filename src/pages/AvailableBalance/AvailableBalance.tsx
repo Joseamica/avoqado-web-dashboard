@@ -144,37 +144,21 @@ function AvailableBalanceContent() {
       .filter(entry => entry.byCardType.length > 0)
   }, [settlementCalendar, activeTab])
 
-  // Compute filtered summary based on tab
-  const filteredSummary = useMemo(() => {
-    if (!summary || activeTab === 'all') return summary
-
-    const breakdown = filteredCardBreakdown
-    return {
-      ...summary,
-      totalSales: breakdown.reduce((sum, c) => sum + c.totalSales, 0),
-      totalFees: breakdown.reduce((sum, c) => sum + c.fees, 0),
-      availableNow: breakdown.reduce((sum, c) => sum + c.settledAmount, 0),
-      pendingSettlement: breakdown.reduce((sum, c) => sum + c.pendingAmount, 0),
-      estimatedNextSettlement:
-        activeTab === 'cash'
-          ? { date: null, amount: 0 } // Cash has no pending settlement
-          : summary.estimatedNextSettlement,
-    }
-  }, [summary, filteredCardBreakdown, activeTab])
-
   // Upcoming deposit days still in transit — feeds the "en N depósitos" copy in the hero
   const pendingDepositCount = useMemo(
     () => filteredCalendar.filter(e => e.totalNetAmount > 0 && e.status !== 'SETTLED').length,
     [filteredCalendar],
   )
 
-  // Count transactions for tab badges
+  const efectivo = cardBreakdown.find(c => isCash(c.cardType))
+
+  // Count transactions for tab badges: el desglose no trae los pagos en línea (`uncostedCount`)
   const tabCounts = useMemo(() => {
-    const total = cardBreakdown.reduce((sum, c) => sum + c.transactionCount, 0)
-    const cashCount = cardBreakdown.filter(c => isCash(c.cardType)).reduce((sum, c) => sum + c.transactionCount, 0)
+    const total = cardBreakdown.reduce((sum, c) => sum + c.transactionCount, 0) + (summary?.uncostedCount ?? 0)
+    const cashCount = efectivo?.transactionCount ?? 0
     const cardsCount = total - cashCount
     return { total, cashCount, cardsCount }
-  }, [cardBreakdown])
+  }, [cardBreakdown, efectivo, summary])
 
   // Fetch data
   useEffect(() => {
@@ -385,7 +369,7 @@ function AvailableBalanceContent() {
     )
   }
 
-  if (!summary || !filteredSummary) return null
+  if (!summary) return null
 
   return (
     <div className="space-y-6 p-6">
@@ -522,7 +506,7 @@ function AvailableBalanceContent() {
               </div>
               <div>
                 <p className="text-sm text-muted-foreground">{t('kpi.availableNow')}</p>
-                <p className="text-4xl font-bold tracking-tight">{Currency(filteredSummary.availableNow)}</p>
+                <p className="text-4xl font-bold tracking-tight">{Currency(efectivo?.settledAmount ?? 0)}</p>
                 <p className="text-sm text-muted-foreground mt-1">
                   {t('instant')} · {tabCounts.cashCount} {t('breakdown.table.transactions').toLowerCase()}
                 </p>
@@ -548,12 +532,13 @@ function AvailableBalanceContent() {
       {/* Cash Closeout History - only on cash tab */}
       {activeTab === 'cash' && <CashCloseoutHistory venueId={venueId!} />}
 
-      {/* ===== NEXT DEPOSIT HERO — answers "¿cuándo me llega mi dinero?" first ===== */}
+      {/* ===== NEXT DEPOSIT HERO — answers "¿cuándo me llega mi dinero?" first =====
+          El resumen tal cual en «Todo» y en «Tarjetas»: el efectivo nunca está en camino (hz:52f90cc6:D9). */}
       {activeTab !== 'cash' && (
         <NextDepositHero
-          nextDate={filteredSummary.estimatedNextSettlement?.date ?? null}
-          nextAmount={filteredSummary.estimatedNextSettlement?.amount ?? 0}
-          pendingAmount={filteredSummary.pendingSettlement}
+          nextDate={summary.estimatedNextSettlement?.date ?? null}
+          nextAmount={summary.estimatedNextSettlement?.amount ?? 0}
+          pendingAmount={summary.pendingSettlement}
           pendingCount={pendingDepositCount}
           timezone={venueTimezone}
           formatCurrency={Currency}
@@ -581,6 +566,11 @@ function AvailableBalanceContent() {
           cashKey={TransactionCardType.CASH}
           title={t('breakdown.title')}
           description={t('breakdown.description')}
+          note={
+            summary.uncostedCount
+              ? t('breakdown.uncosted', { count: summary.uncostedCount, amount: Currency(summary.uncostedAmount ?? 0) })
+              : undefined
+          }
         />
       )}
 

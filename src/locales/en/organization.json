@@ -2311,6 +2311,7 @@
       "MERCHANT_ACCOUNT_PROVISIONED_BLUMON": "Merchant account provisioned in Blumon",
       "MERCHANT_ACCOUNT_STATUS_TOGGLED": "Merchant account status changed",
       "MERCHANT_ACCOUNT_UPDATED": "Merchant account updated",
+      "MERCHANT_FISCAL_CONFIG_REMOVED": "Merchant set back to \"Same as your business\" for invoicing",
       "MERCHANT_FISCAL_CONFIG_UPSERTED": "Merchant tax config updated",
       "MERCHANT_ROUTING_FALLBACK": "Payment routing fell back",
       "MERCHANT_ROUTING_RULE_CREATED": "Payment account routing rule created",
@@ -3860,6 +3861,8 @@
         "VENTA": "Sale",
         "ENTRADA": "Clock-in",
         "SALIDA": "Clock-out",
+        "COMIDA_INICIO": "Meal start",
+        "COMIDA_FIN": "Meal end",
         "CUSTODIA_ACEPTAR": "Accept SIMs",
         "CUSTODIA_RECHAZAR": "Reject SIMs",
         "EVIDENCIA": "Sale photos"

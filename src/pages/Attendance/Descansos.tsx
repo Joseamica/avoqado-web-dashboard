@@ -35,6 +35,9 @@ const fueraDeSuTurno = (e: TimeEntry, { startTime }: TimeEntryBreak) =>
 const suDia = (e: TimeEntry, b: TimeEntryBreak, formatDate: (iso: string) => string) =>
   fueraDeSuTurno(e, b) && formatDate(b.startTime) !== formatDate(e.clockInTime) ? `${formatDate(b.startTime)}, ` : ''
 
+/** La comida trae su fin desde que empieza: antes de esa hora, sigue comiendo. */
+const comiendo = (b: TimeEntryBreak) => !!b.comida && !!b.endTime && DateTime.fromISO(b.endTime) > DateTime.now()
+
 export function Descansos({ entry, venueId, venueTimezone, staffName, puedeCorregir }: Props) {
   const { t } = useTranslation('attendance')
   const { formatTime, formatDate } = useVenueDateTime()
@@ -51,9 +54,12 @@ export function Descansos({ entry, venueId, venueTimezone, staffName, puedeCorre
       {descansos.map(b => (
         <p key={b.id} className="flex flex-wrap items-center gap-x-2">
           <span>
-            {t('break.label')}: {suDia(entry, b, formatDate)}
+            {t(b.comida ? 'break.meal' : 'break.label')}: {suDia(entry, b, formatDate)}
             {formatTime(b.startTime)}
-            {b.sinRegreso ? `, ${t('break.noReturn')}` : ` → ${b.endTime ? formatTime(b.endTime) : t('break.unfinished')}`}
+            {b.sinRegreso
+              ? `, ${t('break.noReturn')}`
+              : ` → ${comiendo(b) ? t('break.eating') : b.endTime ? formatTime(b.endTime) : t('break.unfinished')}`}
+            {b.seCerroSola && ` · ${t('break.closedItself')}`}
           </span>
           {puedeCorregir && (
             <button
@@ -115,7 +121,7 @@ function CorregirDescanso({
   const local = (iso: string) => DateTime.fromISO(iso, { zone })
   const hhmm = (d: DateTime) => d.toFormat('HH:mm')
   // Sin regreso, el fin que trae es su propio inicio: la hora la pone el gerente.
-  const [antesDe, antesA] = [descanso?.startTime, descanso?.sinRegreso ? null : descanso?.endTime].map(h =>
+  const [antesDe, antesA] = [descanso?.startTime, !descanso || descanso.sinRegreso || comiendo(descanso) ? null : descanso.endTime].map(h =>
     h ? local(h).startOf('minute') : null,
   )
   const entrada = local(entry.clockInTime)
@@ -221,7 +227,7 @@ function CorregirDescanso({
   const comoEstaba =
     descanso &&
     antesDe &&
-    ` · ${suDia(entry, descanso, formatDate)}${hhmm(antesDe)}${descanso.sinRegreso ? `, ${t('break.noReturn')}` : ` → ${antesA ? hhmm(antesA) : t('break.unfinished')}`}`
+    ` · ${suDia(entry, descanso, formatDate)}${hhmm(antesDe)}${descanso.sinRegreso ? `, ${t('break.noReturn')}` : ` → ${antesA ? hhmm(antesA) : t(comiendo(descanso) ? 'break.eating' : 'break.unfinished')}`}`
   return (
     <Dialog open onOpenChange={v => !v && !guardar.isPending && alCerrar()}>
       <DialogContent>
