@@ -275,10 +275,15 @@
     "noConfigs": "No commission configurations",
     "noConfigsDescription": "Create your first configuration to start calculating commissions",
     "viewDetails": "View Details",
+    "otraCategoria": "Another category",
+    "otraPersona": "Someone else in the business",
+    "otrasCategorias_one": "And {{count}} more that isn't in this location's list",
+    "otrasCategorias_other": "And {{count}} more that aren't in this location's list",
     "staffScope": {
       "title": "Who does it apply to?",
       "all": "The whole team",
       "allDesc": "The whole team earns this commission. To exclude someone or give them a special rate, use the exceptions on the scheme's page.",
+      "allDescNegocio": "The whole team earns this commission.",
       "chosen": "Only chosen people",
       "chosenDesc": "Only the people you choose earn this commission.",
       "remove": "Remove {{name}}",
@@ -821,6 +826,10 @@
     }
   },
   "orgConfig": {
+    "ficha": {
+      "aviso": "It belongs to the whole business: locations without their own commission use it. What you change here changes in all of them.",
+      "niveles": "The tiers of a business-wide commission can't be changed here. To use others, create a new one in your organization settings and deactivate this one."
+    },
     "title": "Organization Configuration",
     "description": "Default configurations inherited by all locations without custom configuration. In tiered commissions, each location only counts what is sold there.",
     "source": {

@@ -24,6 +24,7 @@ import { servidorRestringePorPersona } from '../aQuienAplica'
 import { diaEnLaSede, hoyEnLaSede, useZonaDeLaSede } from '../fechasDeVigencia'
 import { cambiosAGuardar, camposBloqueadosQueCambian } from '../cambiosDelEsquema'
 import CandadoPorComisiones from './CandadoPorComisiones'
+import AvisoDelNegocio from './AvisoDelNegocio'
 
 interface EditConfigDialogProps {
   open: boolean
@@ -37,7 +38,7 @@ export default function EditConfigDialog({ open, onOpenChange, config }: EditCon
   const { toast } = useToast()
   // Las fechas se ven y se eligen en el día del NEGOCIO; la base guarda UTC (ft-graves, D-D2).
   const zona = useZonaDeLaSede()
-  const updateConfigMutation = useUpdateCommissionConfig()
+  const updateConfigMutation = useUpdateCommissionConfig(config.venueId === null)
 
   // Convert config to WizardData format for reusing wizard components
   const configToWizardData = (cfg: CommissionConfig): WizardData => {
@@ -290,6 +291,7 @@ export default function EditConfigDialog({ open, onOpenChange, config }: EditCon
     >
       <NoCerrarMientras guarda={updateConfigMutation.isPending} />
       <div className="mx-auto max-w-2xl space-y-6">
+        {config.venueId === null && <AvisoDelNegocio />}
         {/* Con comisiones calculadas: tasa y tipo bloqueados, con su explicación y dos salidas (ft-graves, B1) */}
         {isRateLocked && <CandadoPorComisiones config={config} onHecho={() => onOpenChange(false)} />}
 
@@ -484,7 +486,12 @@ export default function EditConfigDialog({ open, onOpenChange, config }: EditCon
         </div>
 
         {/* ─── A quién aplica ─── */}
-        <AQuienAplicaEditor disponible={restriccionDisponible} valor={aQuien} onChange={setAQuien} />
+        <AQuienAplicaEditor
+          disponible={restriccionDisponible}
+          valor={aQuien}
+          onChange={setAQuien}
+          sinExcepciones={config.venueId === null}
+        />
 
         {/* ─── Meta como escalón ─── */}
         {data.calcType === 'PERCENTAGE' && (

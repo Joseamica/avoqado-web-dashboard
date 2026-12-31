@@ -276,10 +276,15 @@
     "noConfigs": "No hay configuraciones de comisión",
     "noConfigsDescription": "Crea tu primera configuración para empezar a calcular comisiones",
     "viewDetails": "Ver Detalles",
+    "otraCategoria": "Otra categoría",
+    "otraPersona": "Otra persona del negocio",
+    "otrasCategorias_one": "Y {{count}} más que no está en la lista de esta sucursal",
+    "otrasCategorias_other": "Y {{count}} más que no están en la lista de esta sucursal",
     "staffScope": {
       "title": "¿A quién aplica?",
       "all": "Todo el equipo",
       "allDesc": "Todo el equipo gana esta comisión. Para excluir a alguien o darle una tasa especial, usa las excepciones de la ficha del esquema.",
+      "allDescNegocio": "Todo el equipo gana esta comisión.",
       "chosen": "Sólo personas elegidas",
       "chosenDesc": "Sólo las personas que elijas ganan esta comisión.",
       "remove": "Quitar a {{name}}",
@@ -818,6 +823,10 @@
     }
   },
   "orgConfig": {
+    "ficha": {
+      "aviso": "Es de todo el negocio: la usan las sucursales que no tienen una comisión propia. Lo que cambies aquí cambia en todas ellas.",
+      "niveles": "Los niveles de una comisión de todo el negocio no se cambian aquí. Para usar otros, crea una nueva en los ajustes de tu organización y desactiva ésta."
+    },
     "title": "Configuración de negocio",
     "description": "Configuraciones por defecto que heredan todas las sucursales sin configuración propia. En las comisiones por niveles, cada sucursal cuenta sólo lo que se vende ahí.",
     "source": {
