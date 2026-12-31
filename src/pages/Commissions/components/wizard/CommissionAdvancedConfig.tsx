@@ -244,15 +244,16 @@ export default function AdvancedConfig({ data, updateData, isOpen, onOpenChange,
 						<Switch
 							checked={data.tiersEnabled}
 							onCheckedChange={(checked) => {
-								// Mutually exclusive: if enabling tiers, disable role rates
+								// Una sola forma de cambiar la tasa: ni las tasas por rol ni «Meta como escalón» siguen prendidas, y se dice cuál se apagó.
 								if (checked) {
-									if (data.roleRatesEnabled) {
+									const apagadas = [data.roleRatesEnabled && 'roleRatesDisabled', data.useGoalAsTier && 'goalTierDisabled'].filter(Boolean)
+									if (apagadas.length > 0) {
 										toast({
 											title: t('wizard.advanced.mutualExclusive.tiersEnabled'),
-											description: t('wizard.advanced.mutualExclusive.roleRatesDisabled'),
+											description: apagadas.map(cual => t(`wizard.advanced.mutualExclusive.${cual}`)).join(' '),
 										})
 									}
-									updateData({ tiersEnabled: true, roleRatesEnabled: false })
+									updateData({ tiersEnabled: true, roleRatesEnabled: false, useGoalAsTier: false })
 								} else {
 									updateData({ tiersEnabled: false })
 								}

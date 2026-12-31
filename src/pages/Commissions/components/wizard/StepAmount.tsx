@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { Label } from '@/components/ui/label'
+import { useToast } from '@/hooks/use-toast'
 import { cn } from '@/lib/utils'
 import type { WizardData } from './CreateCommissionWizard'
 import type { CommissionCalcType } from '@/types/commission'
@@ -26,6 +27,7 @@ interface StepAmountProps {
 
 export default function StepAmount({ data, updateData, onNext, onPrevious, hideNavigation, deLaOrganizacion }: StepAmountProps) {
 	const { t } = useTranslation('commissions')
+	const { toast } = useToast()
 	const [advancedOpen, setAdvancedOpen] = useState(
 		data.tiersEnabled || data.roleRatesEnabled || data.limitsEnabled
 	)
@@ -275,9 +277,13 @@ export default function StepAmount({ data, updateData, onNext, onPrevious, hideN
 						<Switch
 							checked={data.useGoalAsTier}
 							onCheckedChange={(checked) => {
-								updateData({ useGoalAsTier: checked })
-								// Disable manual tiers when goal-based is enabled
-								if (checked) updateData({ tiersEnabled: false })
+								if (checked && data.tiersEnabled) {
+									toast({
+										title: t('wizard.advanced.mutualExclusive.goalTierEnabled'),
+										description: t('wizard.advanced.mutualExclusive.tiersDisabled'),
+									})
+								}
+								updateData(checked ? { useGoalAsTier: true, tiersEnabled: false } : { useGoalAsTier: false })
 							}}
 						/>
 					</div>
