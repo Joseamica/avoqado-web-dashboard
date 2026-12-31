@@ -102,15 +102,15 @@ async function fixture(page: Page, permissions: string[], ventas: Servidor['vent
     ventasFallan: false,
   }
 
-  // Lista de facturas, como el servidor: filtro de RFC, primero las NO timbradas (stampedAt null), luego la más reciente; paginada.
+  // Lista de facturas, como el servidor: búsqueda (`search`), primero las NO timbradas (stampedAt null), luego la más reciente; paginada.
   await page.route(new RegExp(`/api/v1/dashboard/venues/${venueId}/cfdi(\\?.*)?$`), route => {
     const params = new URL(route.request().url()).searchParams
-    const rfc = params.get('receptorRfc')
+    const busca = params.get('search')?.toUpperCase()
     const estatus = params.get('status')?.split(',')
     const page = Number(params.get('page') ?? 1)
     const pageSize = Number(params.get('pageSize') ?? 20)
     const todas = servidor.facturas
-      .filter(f => !rfc || f.receptorRfc.includes(rfc))
+      .filter(f => !busca || [f.receptorRfc, f.receptorNombre].some(v => v.toUpperCase().includes(busca)))
       .filter(f => !estatus || estatus.includes(f.status))
       .sort((a, b) => (a.stampedAt === null ? -1 : b.stampedAt === null ? 1 : b.stampedAt.localeCompare(a.stampedAt)))
     const cfdis = todas.slice((page - 1) * pageSize, page * pageSize)
@@ -173,10 +173,11 @@ test('un Gerente factura una venta desde «Nueva factura» y la ve sin recargar,
   const servidor = await fixture(page, GERENTE, VENTAS())
   await expect(page.getByRole('heading', { name: 'Facturas' })).toBeVisible({ timeout: 20_000 })
 
-  // Un filtro puesto (RFC) que dejaría fuera la factura nueva.
-  await page.getByRole('button', { name: 'RFC receptor' }).click()
-  await page.getByLabel('RFC receptor').fill('XAXX')
+  // Una búsqueda puesta (RFC) que dejaría fuera la factura nueva. Que ya no se vea ningún pendiente prueba que sí filtró.
+  await page.getByRole('button', { name: 'Buscar factura' }).click()
+  await page.getByRole('textbox', { name: 'Buscar factura' }).fill('XAXX')
   await expect(page.getByText('PUBLICO EN GENERAL')).toBeVisible()
+  await expect(page.getByText('PENDIENTE 0')).toHaveCount(0)
 
   await page.getByRole('button', { name: 'Nueva factura' }).click()
   const buscador = page.getByRole('dialog')
@@ -215,10 +216,10 @@ test('un Gerente factura una venta desde «Nueva factura» y la ve sin recargar,
   await page.getByRole('option', { name: /^G03/ }).click()
   await page.locator('[data-tour="cfdi-issue-submit"]').click()
 
-  // 🔴 La prueba: la factura nueva en la lista, sin recargar, aunque había un filtro de RFC y 20 pendientes que el servidor pone
+  // 🔴 La prueba: la factura nueva en la lista, sin recargar, aunque había una búsqueda por RFC y 20 pendientes que el servidor pone
   // primero. La lista queda buscando por el RFC de la factura nueva.
   await expect(page.getByText('ESCUELA KEMPER URGATE')).toBeVisible()
-  await expect(page.getByLabel('RFC receptor')).toHaveValue('EKU9003173C9')
+  await expect(page.getByRole('textbox', { name: 'Buscar factura' })).toHaveValue('EKU9003173C9')
   await expect(page.getByText('PENDIENTE 0')).toHaveCount(0)
 
   // Y al reabrir el buscador, esa venta ya sale «Ya facturada».

@@ -36,7 +36,13 @@ const m = vi.hoisted(() => ({
   // Por default, sin leer todavía: lo que no prueba «qué falta para facturar» llega al buscador.
   fiscal: { data: undefined, isError: false } as { data: unknown; isError: boolean },
   releerFiscal: vi.fn(),
+  todas: vi.fn(),
+  excel: vi.fn(),
+  avisar: vi.fn(),
 }))
+vi.mock('@/services/cfdi.service', () => ({ default: { getTodasLasCfdis: m.todas } }))
+vi.mock('@/utils/export', () => ({ exportToExcel: m.excel, generateFilename: (a: string) => a }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: m.avisar }) }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => m.permisos.includes(p) }) }))
 vi.mock('@/hooks/use-tier-feature-access', () => ({ useTierFeatureAccess: () => ({ hasAccess: m.conFacturacion }) }))
 vi.mock('@/hooks/use-current-venue', () => ({
@@ -61,9 +67,20 @@ vi.mock('@/hooks/use-cfdi', () => ({
 vi.mock('@/components/billing/FeatureGate', () => ({ FeatureGate: ({ children }: { children: ReactNode }) => <>{children}</> }))
 // La tabla real (paginación, columnas guardadas) no es lo que se prueba: cada fila pinta sus celdas.
 vi.mock('@/components/data-table', () => ({
-  default: ({ data, columns, toolbarLeft }: { data: any[]; columns: any[]; toolbarLeft?: ReactNode }) => (
+  default: ({
+    data,
+    columns,
+    toolbarLeft,
+    toolbarRight,
+  }: {
+    data: any[]
+    columns: any[]
+    toolbarLeft?: ReactNode
+    toolbarRight?: ReactNode
+  }) => (
     <div>
       {toolbarLeft}
+      {toolbarRight}
       {data.map(row => (
         <div key={row.id} data-testid={`fila-${row.id}`}>
           {columns.map(c => (
@@ -675,17 +692,17 @@ describe('CfdiList · «Nueva factura»', () => {
     m.permisos = ['cfdi:view', 'cfdi:issue', 'orders:read']
     render(<CfdiList />)
 
-    fireEvent.click(screen.getByRole('button', { name: es.filters.receptorRfc }))
-    fireEvent.change(screen.getByLabelText(es.filters.receptorRfc), { target: { value: 'xaxx' } })
-    await waitFor(() => expect(m.ultimosFiltros.receptorRfc).toBe('XAXX'))
+    fireEvent.click(screen.getByRole('button', { name: es.filters.search }))
+    fireEvent.change(screen.getByLabelText(es.filters.search), { target: { value: 'xaxx' } })
+    await waitFor(() => expect(m.ultimosFiltros.search).toBe('xaxx'))
 
     fireEvent.click(screen.getByRole('button', { name: BOTON }))
     fireEvent.click(screen.getByTestId('buscador'))
     fireEvent.click(screen.getByTestId('timbrada'))
 
-    await waitFor(() => expect(m.ultimosFiltros.receptorRfc).toBe('EKU9003173C9'))
+    await waitFor(() => expect(m.ultimosFiltros.search).toBe('EKU9003173C9'))
     expect(m.ultimosFiltros).toMatchObject({ page: 1, status: ['STAMPED'] })
-    expect(screen.getByLabelText(es.filters.receptorRfc)).toHaveValue('EKU9003173C9')
+    expect(screen.getByLabelText(es.filters.search)).toHaveValue('EKU9003173C9')
     expect(screen.queryByTestId('timbrada')).not.toBeInTheDocument()
   })
 
@@ -697,7 +714,7 @@ describe('CfdiList · «Nueva factura»', () => {
     fireEvent.click(screen.getByTestId('buscador'))
     fireEvent.click(screen.getByTestId('timbrada-vieja'))
 
-    await waitFor(() => expect(m.ultimosFiltros.receptorRfc).toBe('EKU9003173C9'))
+    await waitFor(() => expect(m.ultimosFiltros.search).toBe('EKU9003173C9'))
     expect(m.ultimosFiltros).toMatchObject({ page: 1, status: ['STAMPED'], from: '2025-01-15' })
   })
 
@@ -821,4 +838,123 @@ it('🔴 hz:eebc2dd4:D2 · varias globales del mismo periodo se distinguen por s
   expect(fila('credito')).toHaveTextContent(es.globalInvoice.forms['04'])
   expect(fila('unica')).not.toHaveTextContent(/Tarjeta|Forma de pago/)
   expect(fila('vieja')).not.toHaveTextContent(/Tarjeta|Forma de pago/)
+})
+
+// ─── hz:eebc2dd4:D1: de qué ticket es cada factura, y la lista de ventas ya facturadas ───────────────────────────────────────────────
+describe('CfdiList · el ticket de cada factura', () => {
+  const deVenta = (over: Partial<Cfdi> = {}) =>
+    factura({
+      id: 'v',
+      isGlobal: false,
+      flow: 'STAFF_B',
+      orderId: 'o1',
+      orderNumber: 'ORD-0000000001234',
+      saleDate: '2026-10-01T05:30:00.000Z',
+      serie: 'F',
+      folio: '12',
+      ...over,
+    })
+  const pintar = () =>
+    render(
+      <MemoryRouter>
+        <CfdiList />
+      </MemoryRouter>,
+    )
+  const buscar = async (texto: string) => {
+    fireEvent.click(screen.getByRole('button', { name: es.filters.search }))
+    fireEvent.change(screen.getByLabelText(es.filters.search), { target: { value: texto } })
+    await waitFor(() => expect(m.ultimosFiltros.search).toBe(texto))
+  }
+
+  beforeEach(() => {
+    m.conFacturacion = true
+    m.permisos = ['cfdi:view', 'orders:read']
+    m.filas = [deVenta()]
+    m.todas.mockReset().mockResolvedValue([deVenta({ replacedBy: [{ id: 's', uuid: null, serie: 'F', folio: '13', status: 'STAMPED' }] })])
+    m.excel.mockReset()
+    m.avisar.mockReset()
+  })
+
+  it('dice «Ticket #001234» y abre esa venta; sin permiso de ver ventas es sólo texto', () => {
+    const { unmount } = pintar()
+    expect(screen.getByRole('link', { name: 'Ticket #001234' })).toHaveAttribute('href', '/venues/demo/orders/o1')
+    unmount()
+    m.permisos = ['cfdi:view']
+    pintar()
+    expect(screen.getByText('Ticket #001234')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Ticket #001234' })).not.toBeInTheDocument()
+  })
+
+  it('una global, o un servidor que aún no manda el folio, no inventa ticket', () => {
+    m.filas = [deVenta({ id: 'g', orderNumber: null }), deVenta({ id: 'viejo', orderNumber: undefined })]
+    pintar()
+    expect(screen.queryByText(/Ticket #/)).not.toBeInTheDocument()
+  })
+
+  it('🔴 un ticket que no sale en este mes nunca se afirma sin factura: ofrece buscar en todas las fechas y luego por cliente', async () => {
+    m.filas = []
+    pintar()
+    await buscar('001234')
+    expect(screen.queryByText(/No encontramos facturas/)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: es.list.buscarEnTodo }))
+    expect(m.ultimosFiltros).toMatchObject({ search: '001234', from: '2000-01-01' })
+    expect(screen.getByText(/busca también por el nombre o el RFC/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: es.list.buscarEnTodo })).not.toBeInTheDocument()
+  })
+
+  it('«Exportar» baja todas las del filtro, con el folio completo y la fecha de la VENTA en la hora del negocio', async () => {
+    pintar()
+    await buscar('ana')
+    fireEvent.click(screen.getByRole('button', { name: es.excel.boton }))
+    await waitFor(() => expect(m.excel).toHaveBeenCalled())
+    expect(m.todas).toHaveBeenCalledWith('v1', expect.objectContaining({ search: 'ana' }))
+    expect(m.todas.mock.calls[0][1]).not.toHaveProperty('page')
+    expect(m.excel.mock.calls[0][0]).toEqual([
+      {
+        Ticket: '001234',
+        'Folio de la venta': 'ORD-0000000001234',
+        'Fecha de la venta': '2026-09-30 23:30',
+        Tipo: 'Factura',
+        Estatus: 'Timbrada',
+        Factura: 'F-12',
+        'Sustituida por': 'F-13',
+        'Folio fiscal (UUID)': 'U',
+        'Fecha de la factura': '2026-10-01 04:00',
+        RFC: 'XAXX010101000',
+        Cliente: 'PUBLICO EN GENERAL',
+        Subtotal: 100,
+        Impuestos: 16,
+        Total: 116,
+      },
+    ])
+  })
+
+  it('si no se pudo bajar completa, lo dice y no deja un archivo a medias', async () => {
+    m.todas.mockRejectedValueOnce(new Error('x'))
+    pintar()
+    fireEvent.click(screen.getByRole('button', { name: es.excel.boton }))
+    await waitFor(() => expect(m.avisar).toHaveBeenCalledWith({ title: es.excel.error, variant: 'destructive' }))
+    expect(m.excel).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: es.excel.boton })).toBeEnabled()
+  })
+
+  it('🔴 hz:eebc2dd4:D2 · en el Excel cada global dice de qué forma de pago es; la de todas, sólo que es global', async () => {
+    m.todas.mockResolvedValue([
+      factura({ id: 'g4', isGlobal: true, flow: 'GLOBAL_C', globalDeLaForma: '04' }),
+      factura({ id: 'g', isGlobal: true, flow: 'GLOBAL_C', globalDeLaForma: null }),
+    ])
+    pintar()
+    fireEvent.click(screen.getByRole('button', { name: es.excel.boton }))
+    await waitFor(() => expect(m.excel).toHaveBeenCalled())
+    expect(m.excel.mock.calls[0][0].map((r: Record<string, string>) => r[es.excel.columnas.tipo])).toEqual([
+      `${es.excel.tipos.global} · ${es.globalInvoice.forms['04']}`,
+      es.excel.tipos.global,
+    ])
+  })
+
+  it('sin facturas no hay qué exportar', () => {
+    m.filas = []
+    pintar()
+    expect(screen.getByRole('button', { name: es.excel.boton })).toBeDisabled()
+  })
 })

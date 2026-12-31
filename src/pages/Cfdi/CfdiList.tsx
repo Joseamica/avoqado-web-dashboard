@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { DateTime } from 'luxon'
 import type { ColumnDef, PaginationState } from '@tanstack/react-table'
-import { Clock, Download, FilePlus2, FileText, Mail, MoreHorizontal, RefreshCw, Search, X, XCircle } from 'lucide-react'
+import { Clock, Download, FilePlus2, FileText, Loader2, Mail, MoreHorizontal, RefreshCw, Search, X, XCircle } from 'lucide-react'
 
 import DataTable from '@/components/data-table'
 import { CheckboxFilterContent, FilterPill, FilterPillBar } from '@/components/filters'
@@ -22,6 +22,7 @@ import { useAccess } from '@/hooks/use-access'
 import { useDebounce } from '@/hooks/useDebounce'
 import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { useToast } from '@/hooks/use-toast'
 import { useVenueDateTime } from '@/utils/datetime'
 import { Currency } from '@/utils/currency'
 import {
@@ -32,7 +33,7 @@ import {
   useProductosSinClaveSat,
 } from '@/hooks/use-cfdi'
 import { FeatureGate } from '@/components/billing/FeatureGate'
-import type { Cfdi, CfdiFlow } from '@/services/cfdi.service'
+import cfdiService, { type Cfdi, type CfdiFlow } from '@/services/cfdi.service'
 import { CancelCfdiDialog } from './components/CancelCfdiDialog'
 import { ExtraccionesPendientesAviso } from './components/ExtraccionesPendientesAviso'
 import { ProductosSinClaveAviso } from './components/ProductosSinClaveAviso'
@@ -54,7 +55,10 @@ import {
   sePuedeReenviar,
   sePuedeTerminarLaSustitucion,
   textoDeLaCancelacion,
+  ticketDeLaVenta,
+  todasLasFechas,
 } from './cfdiListFilters'
+import { renglonesDelExcel } from './facturasExcel'
 
 const FLOW_OPTIONS: CfdiFlow[] = ['STAFF_B', 'AUTOFACTURA_A', 'GLOBAL_C']
 
@@ -158,7 +162,8 @@ export default function CfdiList() {
   const { t } = useTranslation('cfdi')
   const { can } = useAccess()
   const { formatDate } = useVenueDateTime()
-  const { venue, fullBasePath } = useCurrentVenue()
+  const { venue, venueId, fullBasePath } = useCurrentVenue()
+  const { toast } = useToast()
   const tz = venue?.timezone ?? 'America/Mexico_City'
 
   // Format a venue-local JS Date (start/end of day from the DateRangePicker) as
@@ -175,9 +180,9 @@ export default function CfdiList() {
   const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: 20 })
   const [statusFilter, setStatusFilter] = useState<string[]>([])
   const [flowFilter, setFlowFilter] = useState<string[]>([])
-  const [receptorRfc, setReceptorRfc] = useState('')
+  const [busqueda, setBusqueda] = useState('')
   const [isSearchOpen, setIsSearchOpen] = useState(false)
-  const debouncedReceptorRfc = useDebounce(receptorRfc, 300)
+  const debouncedBusqueda = useDebounce(busqueda, 300)
   // 🔴 Un solo estado para lo que el selector PINTA y lo que la lista FILTRA. Antes el selector mostraba
   // «hoy» por su cuenta mientras la lista arrancaba sin filtro: se leía «24 sep» y salían facturas del 21.
   // Arranca en el mes en curso, como Facturapi.
@@ -188,7 +193,8 @@ export default function CfdiList() {
   const canIssue = can('cfdi:issue')
   // «Nueva factura» (founder, 28-oct: los mismos que facturan desde Pedidos). El buscador lee el listado de ventas, que pide
   // `orders:read`: Pedidos → ⋯ → Facturar exige lo mismo de hecho.
-  const canStartInvoice = hasCfdi && canIssue && can('orders:read')
+  const puedeVerVentas = can('orders:read')
+  const canStartInvoice = hasCfdi && canIssue && puedeVerVentas
   const [pickOrderOpen, setPickOrderOpen] = useState(false)
   const faltaParaFacturar = useFaltaParaFacturar({ enabled: canStartInvoice, abierto: pickOrderOpen })
   const [orderToInvoice, setOrderToInvoice] = useState<string | null>(null)
@@ -206,19 +212,19 @@ export default function CfdiList() {
       // Varios a la vez: el servidor los acepta todos (antes sólo se mandaba si había exactamente uno).
       ...(statusFilter.length > 0 && { status: estatusDelServidor(statusFilter) }),
       ...(flowFilter.length > 0 && { flow: flowFilter as CfdiFlow[] }),
-      ...(debouncedReceptorRfc.trim() && { receptorRfc: debouncedReceptorRfc.trim() }),
+      ...(debouncedBusqueda.trim() && { search: debouncedBusqueda.trim() }),
       ...(toIsoDay(dateRange.from) && { from: toIsoDay(dateRange.from) }),
       ...(toIsoDay(dateRange.to) && { to: toIsoDay(dateRange.to) }),
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [pagination, statusFilter, flowFilter, debouncedReceptorRfc, dateRange, tz],
+    [pagination, statusFilter, flowFilter, debouncedBusqueda, dateRange, tz],
   )
 
   // Filters narrow the result set; if we're on a later page when they change, the
   // narrowed set may not have that page → reset to the first page.
   useEffect(() => {
     setPagination(p => (p.pageIndex === 0 ? p : { ...p, pageIndex: 0 }))
-  }, [statusFilter, flowFilter, debouncedReceptorRfc, dateRange])
+  }, [statusFilter, flowFilter, debouncedBusqueda, dateRange])
 
   const listQuery = useCfdis(filters, { enabled: hasCfdi })
   const { data, isLoading } = listQuery
@@ -233,10 +239,35 @@ export default function CfdiList() {
   const cfdis = hasCfdi ? (data?.cfdis ?? []) : SAMPLE_CFDIS
   const total = hasCfdi ? (data?.total ?? 0) : SAMPLE_CFDIS.length
 
+  // Con una búsqueda, «sin resultados» en un mes no quiere decir «esa venta no está facturada».
+  const nadaEnEstosFiltros = hasCfdi && !!filters.search && !!data && !listQuery.isFetching && !listQuery.isError && total === 0
+  const yaBuscaEnTodo =
+    statusFilter.length === 0 && flowFilter.length === 0 && dateRange.from?.getTime() === todasLasFechas(tz).from.getTime()
+  const buscarEnTodo = () => {
+    setStatusFilter([])
+    setFlowFilter([])
+    setDateRange(todasLasFechas(tz))
+  }
+
+  const [exportando, setExportando] = useState(false)
+  const exportar = async () => {
+    setExportando(true)
+    try {
+      const { page: _page, pageSize: _pageSize, ...filtros } = filters
+      const facturas = await cfdiService.getTodasLasCfdis(venueId!, filtros)
+      const { exportToExcel, generateFilename } = await import('@/utils/export')
+      await exportToExcel(renglonesDelExcel(facturas, t, tz), generateFilename(t('list.title'), venue?.name), t('list.title'))
+    } catch {
+      toast({ title: t('excel.error'), variant: 'destructive' })
+    } finally {
+      setExportando(false)
+    }
+  }
+
   const resetFilters = () => {
     setStatusFilter([])
     setFlowFilter([])
-    setReceptorRfc('')
+    setBusqueda('')
     setDateRange(mesEnCurso(tz))
   }
 
@@ -250,9 +281,21 @@ export default function CfdiList() {
           // decirlo aquí, la lista enseñaría dos facturas vivas por la misma venta sin explicar
           // que una corrige a la otra.
           const sustituta = row.original.replacedBy?.[0]
+          const ticket = ticketDeLaVenta(row.original.orderNumber)
           return (
             <div className="flex flex-col">
               <span className="font-medium">{[row.original.serie, row.original.folio].filter(Boolean).join('-') || '—'}</span>
+              {ticket &&
+                (puedeVerVentas && row.original.orderId ? (
+                  <Link
+                    to={`${fullBasePath}/orders/${row.original.orderId}`}
+                    className="w-fit whitespace-nowrap text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
+                  >
+                    {t('list.ticket', { ticket })}
+                  </Link>
+                ) : (
+                  <span className="whitespace-nowrap text-xs text-muted-foreground">{t('list.ticket', { ticket })}</span>
+                ))}
               {/* C2-pulido (G3): una nota de crédito no se confunde con una factura de venta. C3: la que sacó un ticket de la
                   factura global se nombra así. */}
               {row.original.type === 'EGRESO' && (
@@ -471,7 +514,7 @@ export default function CfdiList() {
         },
       },
     ],
-    [t, formatDate, canConfigure, canIssue, download, consultarCancelacion, consultando, fullBasePath],
+    [t, formatDate, canConfigure, canIssue, download, consultarCancelacion, consultando, fullBasePath, puedeVerVentas],
   )
 
   return (
@@ -510,6 +553,19 @@ export default function CfdiList() {
           tableId="cfdi:main"
           pagination={pagination}
           setPagination={setPagination}
+          toolbarRight={
+            hasCfdi && (
+              <Button
+                variant="outline"
+                onClick={exportar}
+                disabled={total === 0 || listQuery.isFetching || busqueda !== debouncedBusqueda || exportando}
+                data-tour="cfdi-export"
+              >
+                {exportando ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
+                {t('excel.boton')}
+              </Button>
+            )
+          }
           toolbarLeft={
             <div className="flex flex-wrap items-center gap-2">
               {/* Expandable search (lupa) — mirrors Payments/Orders (ui-patterns.md) */}
@@ -519,20 +575,21 @@ export default function CfdiList() {
                     <div className="relative">
                       <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
                       <Input
-                        value={receptorRfc}
-                        onChange={e => setReceptorRfc(e.target.value.toUpperCase())}
+                        value={busqueda}
+                        onChange={e => setBusqueda(e.target.value)}
                         onKeyDown={e => {
-                          if (e.key === 'Escape' && !receptorRfc) setIsSearchOpen(false)
+                          if (e.key === 'Escape' && !busqueda) setIsSearchOpen(false)
                         }}
-                        placeholder={t('filters.receptorRfcPlaceholder')}
-                        aria-label={t('filters.receptorRfc')}
-                        className="h-7 w-[180px] rounded-full pl-8 pr-7 text-xs"
+                        maxLength={100}
+                        placeholder={t('filters.searchPlaceholder')}
+                        aria-label={t('filters.search')}
+                        className="h-7 w-[240px] rounded-full pl-8 pr-7 text-xs"
                         autoFocus
                       />
-                      {receptorRfc && (
+                      {busqueda && (
                         <button
                           type="button"
-                          onClick={() => setReceptorRfc('')}
+                          onClick={() => setBusqueda('')}
                           className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                         >
                           <X className="h-3 w-3" />
@@ -544,7 +601,7 @@ export default function CfdiList() {
                       size="icon"
                       className="h-7 w-7 rounded-full"
                       onClick={() => {
-                        setReceptorRfc('')
+                        setBusqueda('')
                         setIsSearchOpen(false)
                       }}
                     >
@@ -553,16 +610,16 @@ export default function CfdiList() {
                   </div>
                 ) : (
                   <Button
-                    variant={receptorRfc ? 'secondary' : 'ghost'}
+                    variant={busqueda ? 'secondary' : 'ghost'}
                     size="icon"
                     className="h-7 w-7 rounded-full"
                     onClick={() => setIsSearchOpen(true)}
-                    aria-label={t('filters.receptorRfc')}
+                    aria-label={t('filters.search')}
                   >
                     <Search className="h-3.5 w-3.5" />
                   </Button>
                 )}
-                {receptorRfc && !isSearchOpen && <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-primary" />}
+                {busqueda && !isSearchOpen && <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-primary" />}
               </div>
 
               <DateRangePicker
@@ -602,6 +659,17 @@ export default function CfdiList() {
                   />
                 </FilterPill>
               </FilterPillBar>
+              <p className="basis-full text-xs text-muted-foreground">{t('list.fechasDeLaFactura')}</p>
+              {nadaEnEstosFiltros && (
+                <div role="status" className="flex basis-full flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                  <span>{t(yaBuscaEnTodo ? 'list.nadaEnTodo' : 'list.nadaEnEstosFiltros', { busqueda: filters.search })}</span>
+                  {!yaBuscaEnTodo && (
+                    <Button variant="link" size="sm" className="h-auto p-0 underline" onClick={buscarEnTodo}>
+                      {t('list.buscarEnTodo')}
+                    </Button>
+                  )}
+                </div>
+              )}
             </div>
           }
         />
@@ -630,7 +698,7 @@ export default function CfdiList() {
             onIssued={({ receptorRfc: rfc, stampedAt }) => {
               resetFilters()
               setStatusFilter(['STAMPED'])
-              setReceptorRfc(rfc)
+              setBusqueda(rfc)
               setIsSearchOpen(true)
               // Codex código r4: una factura RECUPERADA (el PAC ya la había timbrado) puede ser de un mes anterior; el rango arranca
               // en el día en que se timbró, en el huso del negocio, para que también se vea.

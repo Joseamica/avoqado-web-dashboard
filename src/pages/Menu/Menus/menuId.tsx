@@ -13,6 +13,8 @@ import { Switch } from '@/components/ui/switch'
 import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
+import { esRespuestaDudosa } from '@/lib/respuestaDudosa'
+import { loSuyo } from '@/lib/soloLoQueCambio'
 import { cn } from '@/lib/utils'
 import { deleteMenu, getMenu, getMenuCategories, updateMenu } from '@/services/menu.service'
 import { MenuType } from '@/types'
@@ -85,10 +87,35 @@ function timeToPercentage(time: string) {
   return (parseTimeToMinutes(time) / 1440) * 100
 }
 
+/** Lo del formulario, como viaja al SERVIDOR. «Activo» no va: su interruptor se guarda solo. */
+const cuerpoDe = (v: any) => ({
+  name: v.name,
+  type: v.type,
+  appliesToDevices: v.appliesToDevices,
+  appliesToOnline: v.appliesToOnline,
+  availableFrom: v.isAllDay ? null : v.startTime,
+  availableUntil: v.isAllDay ? null : v.endTime,
+  availableDays: v.days.filter((day: DayItem) => day.selected).map((day: DayItem) => day.value),
+  startDate: v.startDate ? v.startDate.toISOString() : null,
+  endDate: v.endDate ? v.endDate.toISOString() : null,
+  categoryIds: v.categories.map((category: any) => category.value), // el SERVIDOR espera `categoryIds`, no `categories`
+})
+/** Sólo valen en grupo: una hora con la otra de alguien más quedaría al revés, y un menú de temporada sin sus fechas. */
+const JUNTOS = [
+  ['availableFrom', 'availableUntil'],
+  ['type', 'startDate', 'endDate'],
+]
+
 // ----------------------------
 // Componente para editar el menú
 // ----------------------------
+// Cada menú abre su ficha desde cero: lo escrito sin guardar en uno no se va al siguiente.
 export default function MenuId() {
+  const { menuId } = useParams()
+  return <FichaDelMenu key={menuId} />
+}
+
+function FichaDelMenu() {
   const { t, i18n } = useTranslation('menu')
   const localeCode = i18n.language || 'en'
   const dateLocale = i18n.language?.startsWith('es') ? es : enUS
@@ -147,6 +174,11 @@ export default function MenuId() {
   // Actualizamos el formulario cuando ya llegan los datos del menú
   React.useEffect(() => {
     if (menuData) {
+      // Con algo escrito sin guardar, volver a leer el menú no lo borra. «Guardar» compara con lo que se enseñó (hz:8095744c:D15).
+      if (form.formState.isDirty) {
+        form.setValue('isActive', menuData.active)
+        return
+      }
       const availableDays = menuData.availableDays || []
       const isAllDayValue = !menuData.availableFrom && !menuData.availableUntil
       const defaultStartTime = menuData.availableFrom || '09:00'
@@ -183,6 +215,9 @@ export default function MenuId() {
     }
   }, [menuData, form])
 
+  // Lo que se mandó y no se supo si entró: sigue viajando aunque se regrese a como estaba.
+  const enDuda = React.useRef(new Set<string>())
+
   // Mutation para actualizar el menú
   const updateMenuMutation = useMutation({
     mutationFn: async (formValues: any) => {
@@ -196,7 +231,8 @@ export default function MenuId() {
       })
       navigate(from)
     },
-    onError: (error: any) => {
+    onError: (error: any, enviado) => {
+      if (esRespuestaDudosa(error)) Object.keys(enviado).forEach(campo => enDuda.current.add(campo))
       toast({
         title: t('menuId.toast.errorSaving'),
         description: error.response?.data?.message || error.message || t('menuId.toast.errorSavingDesc'),
@@ -260,7 +296,11 @@ export default function MenuId() {
   if (menuData === undefined) {
     return (
       <div className="p-4">
-        {detalleNoCargo(menuQuery) ? <AvisoDeCarga query={menuQuery} hayDatos={false} /> : <p className="text-sm text-muted-foreground">{t('menuId.notFound')}</p>}
+        {detalleNoCargo(menuQuery) ? (
+          <AvisoDeCarga query={menuQuery} hayDatos={false} />
+        ) : (
+          <p className="text-sm text-muted-foreground">{t('menuId.notFound')}</p>
+        )}
       </div>
     )
   }
@@ -292,7 +332,7 @@ export default function MenuId() {
   }
 
   function handleAllDayChange(e: React.ChangeEvent<HTMLInputElement>) {
-    form.setValue('isAllDay', e.target.checked)
+    form.setValue('isAllDay', e.target.checked, { shouldDirty: true })
     if (e.target.checked) {
       form.clearErrors(['startTime', 'endTime'])
     }
@@ -300,8 +340,7 @@ export default function MenuId() {
 
   function onSubmit(formValues: any) {
     form.clearErrors()
-    const { name, categories, days, startTime, endTime, isAllDay, isActive, startDate, endDate, type, appliesToDevices, appliesToOnline } =
-      formValues
+    const { name, days, startTime, endTime, isAllDay, startDate, endDate, type } = formValues
 
     if (!name.trim()) {
       form.setError('name', { type: 'manual', message: t('menuId.validation.nameRequired') })
@@ -345,27 +384,7 @@ export default function MenuId() {
       return
     }
 
-    const selectedDays = days.filter((day: DayItem) => day.selected)
-    const availableDaysPayload = selectedDays.map((day: DayItem) => day.value)
-
-    // Extract just the category IDs from the MultipleSelector value format
-    const categoryIds = categories.map((category: any) => category.value)
-
-    const payload = {
-      name,
-      type,
-      active: isActive,
-      appliesToDevices,
-      appliesToOnline,
-      availableFrom: isAllDay ? null : startTime,
-      availableUntil: isAllDay ? null : endTime,
-      availableDays: availableDaysPayload,
-      startDate: startDate ? startDate.toISOString() : null,
-      endDate: endDate ? endDate.toISOString() : null,
-      categoryIds: categoryIds, // Backend expects categoryIds, not categories
-    }
-
-    updateMenuMutation.mutate(payload)
+    updateMenuMutation.mutate(loSuyo(cuerpoDe(form.formState.defaultValues), cuerpoDe(formValues), enDuda.current, JUNTOS))
   }
 
   // Cálculo para la barra de horas
@@ -377,7 +396,7 @@ export default function MenuId() {
 
   return (
     <div>
-      <div className="sticky z-10 flex flex-row justify-between w-full px-4 py-3 mb-4 bg-background border-b-2 top-14">
+      <div className="sticky z-10 flex flex-wrap justify-between gap-2 w-full px-4 py-3 mb-4 bg-background border-b-2 top-14">
         <div className="space-x-4 flex-row-center">
           <Link to={from}>
             <ArrowLeft />
@@ -407,7 +426,7 @@ export default function MenuId() {
           )}
           {!soloVer && (
             <Button
-              disabled={!form.formState.isDirty || updateMenuMutation.isPending}
+              disabled={updateMenuMutation.isPending || (!form.formState.isDirty && !updateMenuMutation.isError)}
               onClick={form.handleSubmit(onSubmit)}
               variant="default"
             >

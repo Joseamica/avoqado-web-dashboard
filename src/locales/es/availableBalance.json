@@ -11,7 +11,9 @@
     "inTransitCount": "en {{count}} depósito",
     "inTransitCount_other": "en {{count}} depósitos",
     "noUpcoming": "Sin depósitos programados",
-    "noUpcomingHint": "Cuando cobres con tarjeta, aquí verás cuándo te llega tu dinero."
+    "noUpcomingHint": "Cuando cobres con tarjeta, aquí verás cuándo te llega tu dinero.",
+    "alreadyDeducted": "Ya trae descontados {{amount}} de devoluciones o comisiones anteriores.",
+    "willDeduct": "Faltan por descontar {{amount}} de devoluciones o comisiones. Se restarán de tu próximo depósito."
   },
 
   "calendar": {
@@ -115,7 +117,7 @@
     "daysSummary_other": "{{count}} días · {{net}} neto",
     "txns_one": "{{count}} transacción",
     "txns_other": "{{count}} transacciones",
-    "estimatedNote": "Fechas de liquidación estimadas según las reglas de cada comercio (días hábiles y festivos). Nada aquí es un depósito confirmado."
+    "estimatedNote": "Fechas de liquidación estimadas según las reglas de cada comercio. Nada aquí es un depósito confirmado."
   },
 
   "status": {
