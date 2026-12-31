@@ -5,6 +5,8 @@ import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
+import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { esSinPermiso } from '@/lib/reintentoSinPermiso'
 import { IccidBadge } from './IccidBadge'
 import { useStockApprovals, useApproveStock, type StockApprovalItem } from '../hooks/useStockApprovals'
 
@@ -54,7 +56,10 @@ export function StockApprovalQueue({ orgId }: Props) {
   const [search, setSearch] = useState('')
   const [selected, setSelected] = useState<Set<string>>(new Set())
 
-  const { data, isLoading, hasNextPage, fetchNextPage, isFetchingNextPage } = useStockApprovals(orgId, search)
+  const query = useStockApprovals(orgId, search)
+  const { isFetching, hasNextPage, fetchNextPage, isFetchingNextPage, isFetchNextPageError } = query
+  // Igual que las altas (`OrgSolicitudesTab`): sin permiso no se enseña ni lo guardado (hz:cd104650:D1).
+  const data = esSinPermiso(query.error) ? undefined : query.data
   const approve = useApproveStock(orgId)
 
   const items = data?.pages.flatMap(p => p.items) ?? []
@@ -93,21 +98,19 @@ export function StockApprovalQueue({ orgId }: Props) {
     approve.mutate([id])
   }
 
-  if (isLoading) {
-    return (
-      <div className="space-y-2">
-        <Skeleton className="h-10 w-full rounded-lg" />
-        <Skeleton className="h-14 rounded-lg" />
-        <Skeleton className="h-14 rounded-lg" />
-        <Skeleton className="h-14 rounded-lg" />
-      </div>
-    )
-  }
-
   return (
     <div className="space-y-3">
       {/* Search */}
       <Input placeholder="Buscar por ICCID…" value={search} onChange={e => setSearch(e.target.value)} className="max-w-sm" />
+
+      <AvisoDeCarga query={isFetchNextPageError && data ? null : query} hayDatos={!!data} />
+      {!data && isFetching && (
+        <div className="space-y-2">
+          <Skeleton className="h-14 rounded-lg" />
+          <Skeleton className="h-14 rounded-lg" />
+          <Skeleton className="h-14 rounded-lg" />
+        </div>
+      )}
 
       {/* Bulk toolbar */}
       {items.length > 0 && (
@@ -123,7 +126,7 @@ export function StockApprovalQueue({ orgId }: Props) {
       )}
 
       {/* Empty state */}
-      {items.length === 0 && !isLoading && (
+      {data && items.length === 0 && (
         <GlassCard className="p-12 text-center">
           <p className="text-muted-foreground text-sm">No hay SIMs pendientes de aprobación</p>
         </GlassCard>
@@ -161,8 +164,9 @@ export function StockApprovalQueue({ orgId }: Props) {
       )}
 
       {/* Load more */}
-      {hasNextPage && (
-        <div className="flex justify-center pt-2">
+      {data && hasNextPage && (
+        <div className="flex flex-col items-center gap-1 pt-2">
+          {isFetchNextPageError && <p className="text-xs text-destructive">No se pudieron cargar más. Inténtalo otra vez.</p>}
           <Button variant="outline" size="sm" onClick={() => fetchNextPage()} disabled={isFetchingNextPage}>
             {isFetchingNextPage ? 'Cargando…' : 'Cargar más'}
           </Button>

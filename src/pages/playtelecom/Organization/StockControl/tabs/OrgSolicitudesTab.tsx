@@ -5,6 +5,8 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Skeleton } from '@/components/ui/skeleton'
+import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { esSinPermiso } from '@/lib/reintentoSinPermiso'
 import { IccidBadge } from '../components/IccidBadge'
 import { RejectRegistrationDialog } from '../components/RejectRegistrationDialog'
 import {
@@ -221,8 +223,10 @@ function RequestRow({ request, orgId }: RequestRowProps) {
 // Sin candado de permiso en los botones: el SERVIDOR pide `sim-custody:approve-registration` para dar la lista, el mismo que para aprobar o
 // rechazar. `useAccess` depende de la sucursal abierta, y al recargar aquí no hay ninguna: los escondía (hz:f8cb3d68:D4).
 export function OrgSolicitudesTab({ orgId }: Props) {
-  const { data, isLoading, hasNextPage, fetchNextPage, isFetching, isFetchingNextPage, isFetchNextPageError } =
-    useSimRegistrationRequests(orgId)
+  const query = useSimRegistrationRequests(orgId)
+  const { hasNextPage, fetchNextPage, isFetching, isFetchingNextPage, isFetchNextPageError } = query
+  // Sin permiso no se enseña ni lo que quedó guardado de antes: sus botones ya no servirían (hz:cd104650:D1).
+  const data = esSinPermiso(query.error) ? undefined : query.data
   const { data: requestCount = 0 } = useSimRegistrationRequestsCount(orgId)
 
   return (
@@ -243,13 +247,17 @@ export function OrgSolicitudesTab({ orgId }: Props) {
           <p className="text-xs text-muted-foreground mt-0.5">Solicitudes de alta de ICCIDs enviadas desde terminales</p>
         </div>
 
-        {isLoading ? (
-          <div className="space-y-3">
-            <Skeleton className="h-20 rounded-lg" />
-            <Skeleton className="h-20 rounded-lg" />
-            <Skeleton className="h-20 rounded-lg" />
-          </div>
-        ) : !data || data.length === 0 ? (
+        {/* Si falló «Cargar más», se dice junto a su botón. */}
+        <AvisoDeCarga query={isFetchNextPageError && data ? null : query} hayDatos={!!data} />
+        {!data ? (
+          isFetching && (
+            <div className="space-y-3">
+              <Skeleton className="h-20 rounded-lg" />
+              <Skeleton className="h-20 rounded-lg" />
+              <Skeleton className="h-20 rounded-lg" />
+            </div>
+          )
+        ) : data.length === 0 ? (
           <GlassCard className="p-12 text-center">
             <p className="text-muted-foreground text-sm">No hay solicitudes pendientes</p>
           </GlassCard>
