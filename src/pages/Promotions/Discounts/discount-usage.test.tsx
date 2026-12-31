@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import DiscountDetail from './DiscountDetail'
@@ -21,7 +21,7 @@ afterEach(cleanup)
 const base = { id: 'd1', venueId: 'v1', name: 'Mayo', type: 'PERCENTAGE', value: 10, scope: 'ORDER', active: true }
 const renderIt = () =>
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <DiscountDetail />
     </QueryClientProvider>,
   )
@@ -41,5 +41,24 @@ describe('DiscountDetail uso', () => {
     renderIt()
     await screen.findByRole('heading', { name: 'Mayo' })
     expect(screen.queryByTestId('discount-usage-total')).toBeNull()
+  })
+})
+
+describe('DiscountDetail que no cargó (hz:06682717:D2)', () => {
+  it('🔴 un error del SERVIDOR no dice que el descuento no existe; «Reintentar» lo trae', async () => {
+    mocks.getDiscount.mockRejectedValueOnce(Object.assign(new Error('falla'), { response: { status: 500 } })).mockResolvedValue(base)
+    renderIt()
+    expect(await screen.findByText('loadFailure.empty')).toBeInTheDocument()
+    expect(screen.queryByText('discounts.detail.notFound')).toBeNull()
+    expect(screen.getByRole('button', { name: 'back' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'retry' }))
+    expect(await screen.findByRole('heading', { name: 'Mayo' })).toBeInTheDocument()
+  })
+
+  it('un 404 sí dice que no existe', async () => {
+    mocks.getDiscount.mockRejectedValue(Object.assign(new Error('no está'), { response: { status: 404 } }))
+    renderIt()
+    expect(await screen.findByText('discounts.detail.notFound')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'retry' })).toBeNull()
   })
 })

@@ -180,7 +180,7 @@ export default function CommissionOverrideList({
 											</span>
 											{override.excludeFromCommissions && (
 												<Badge variant="destructive" className="text-xs">
-													{t('overrides.excluded')}
+													{t('setup.staff.excluded')}
 												</Badge>
 											)}
 											{!override.active && (
@@ -190,7 +190,7 @@ export default function CommissionOverrideList({
 											)}
 										</div>
 										<div className="flex items-center gap-2 mt-1">
-											{ofreceTasaPorPersona(calcType) && override.customRate !== null && (
+											{ofreceTasaPorPersona(calcType) && !override.excludeFromCommissions && override.customRate !== null && (
 												<span className="text-sm text-muted-foreground">
 													{t('overrides.customRate')}: {formatPercent(override.customRate)}
 												</span>

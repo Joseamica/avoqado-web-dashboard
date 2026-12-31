@@ -250,6 +250,12 @@ export const reservationService = {
     return response.data
   },
 
+  /** hz:02940462:D1: otro lugar en la MISMA clase. Pedir el que ya tiene contesta igual que la primera vez: repetirlo no hace daño. */
+  async changeSpots(venueId: string, id: string, data: { spotIds: string[]; previousSpotIds: string[] }): Promise<{ spotIds: string[] }> {
+    const response = await api.post(`/api/v1/dashboard/venues/${venueId}/reservations/${id}/spots`, data, PLAZO_DE_UN_CAMBIO)
+    return response.data
+  },
+
   async reschedule(venueId: string, id: string, data: RescheduleRequest): Promise<Reservation> {
     const response = await api.post(`/api/v1/dashboard/venues/${venueId}/reservations/${id}/reschedule`, data, PLAZO_DE_UN_CAMBIO)
     return response.data

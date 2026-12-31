@@ -121,6 +121,8 @@ const routeKeyMap: Record<string, string> = {
   counts: 'sidebar:routes.stockCounts',
   transfers: 'sidebar:routes.transfers',
   transferencias: 'sidebar:routes.transfers',
+  // Dinero (hz:42319dbd): la miga decía «Available balance» en el panel en español.
+  'available-balance': 'sidebar:availableBalance',
   // Operacion
   reservations: 'sidebar:routes.reservations',
   waitlist: 'sidebar:routes.waitlist',

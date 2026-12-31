@@ -1,6 +1,5 @@
 {
   "toggle_sidebar": "Toggle sidebar",
-  "tableWord": "Table",
   "tableName": "Table {{number}}",
   "newManualPayment": "New manual payment",
   "search": "Search...",
@@ -301,6 +300,8 @@
     "noSabemosDescripcion_other": "Check them before doing them again. If you don't see them, finish what you're typing and reload."
   },
   "errors": {
+    "languageNotChanged": "We couldn't change the language",
+    "languageNotChangedHint": "Check your internet and try again. If it still doesn't work, reload the page.",
     "unauthorized": "Unauthorized",
     "noPermission": "You don't have permission to perform this action",
     "missingPermission": "You don't have permission to do this. Ask whoever manages the business.",

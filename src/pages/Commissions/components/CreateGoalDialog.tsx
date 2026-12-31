@@ -54,6 +54,7 @@ import { useToast } from '@/hooks/use-toast'
 import type { SalesGoal, SalesGoalPeriod, SalesGoalType } from '@/types/commission'
 import { cn, includesNormalized } from '@/lib/utils'
 import { noSeSupo, type Paso, useEnvioUnico } from '../envioUnico'
+import { motivoParaAviso } from '@/utils/apiError'
 
 const goalSchema = z.object({
 	goal: z.number({ invalid_type_error: 'La meta es requerida' }).min(1, 'La meta debe ser mayor a 0'),
@@ -218,6 +219,7 @@ export default function CreateGoalDialog({
 
 			let created = 0
 			let errors = 0
+			let motivo: string | undefined
 			for (const staffId of targets) {
 				try {
 					await paso(`meta:${staffId ?? 'sede'}`, clave =>
@@ -234,6 +236,7 @@ export default function CreateGoalDialog({
 					// No se supo de ésta: no se espera lo mismo por cada persona que falta. Repetir manda las mismas llaves (hz:fefe1a4f:D4).
 					if (noSeSupo(err)) throw err
 					errors++
+					motivo = motivoParaAviso(err)
 				}
 			}
 
@@ -243,6 +246,7 @@ export default function CreateGoalDialog({
 			if (errors > 0) {
 				toast({
 					title: t('errors.someGoalsFailed', { count: errors }),
+					description: motivo,
 					variant: 'destructive',
 				})
 				throw ALGUNAS_FALLARON

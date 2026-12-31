@@ -77,8 +77,9 @@ export function StorefrontShareCard({ slug }: { slug: string }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-4">
-          <div ref={qrWrap} className="rounded-xl border border-border p-3" style={{ backgroundColor: '#ffffff' }}>
-            <QRCodeCanvas value={qrUrl(url)} size={160} />
+          <div ref={qrWrap} className="overflow-hidden rounded-xl border border-border">
+            {/* Se ve de 184 px, pero el dibujo (lo que se baja) es grande y con su margen blanco: el de 160 salía borroso impreso (hz:15ec4b14:D23). */}
+            <QRCodeCanvas value={qrUrl(url)} size={1024} marginSize={4} style={{ width: 184, height: 184 }} />
           </div>
           <Button type="button" variant="outline" className="cursor-pointer" onClick={downloadQr}>
             <Download className="mr-2 h-4 w-4" />

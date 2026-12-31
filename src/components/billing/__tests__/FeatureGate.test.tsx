@@ -186,7 +186,11 @@ describe('FeatureGate', () => {
     // Ninguna capa del cartel se saca del flujo (con `absolute` el contenedor no crece por ella).
     for (let el: HTMLElement | null = boton; el && el !== contenedor; el = el.parentElement) expect(el).not.toHaveClass('absolute')
     // Las dos capas en la misma celda de una cuadrícula de una columna que no se ensancha con el contenido.
-    expect(contenedor).toHaveClass('grid', 'grid-cols-[minmax(0,1fr)]', 'overflow-hidden')
+    expect(contenedor).toHaveClass('grid', 'grid-cols-[minmax(0,1fr)]', 'overflow-clip')
+    // hz:15ec4b14:D23: arriba y pegado al bajar. Centrado, con un contenido largo quedaba a media página; con `overflow-hidden` no se pega.
+    expect(contenedor).not.toHaveClass('overflow-hidden')
+    expect(capaDelCartel).toHaveClass('items-start')
+    expect(capaDelCartel.firstElementChild).toHaveClass('sticky', 'top-4')
     for (const capa of [teaser, capaDelCartel]) expect(capa).toHaveClass('col-start-1', 'row-start-1')
     expect(teaser).toHaveAttribute('aria-hidden')
   })

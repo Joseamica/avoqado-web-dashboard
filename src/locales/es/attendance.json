@@ -218,6 +218,7 @@
   "break": {
     "label": "Descanso",
     "unfinished": "sin terminar",
+    "noReturn": "sin regreso · no se descontó",
     "add": "Agregar descanso",
     "addTitle": "Agregar un descanso de {{name}}",
     "addDescription": "Para cuando la persona descansó y no lo marcó. Sus horas trabajadas se recalculan y queda escrito que lo agregaste tú.",

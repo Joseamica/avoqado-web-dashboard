@@ -2,7 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation } from '@tanstack/react-query'
 import { ImagePlus, Layers, Plus, Trash2 } from 'lucide-react'
 import { DateTime } from 'luxon'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Cropper from 'react-easy-crop'
 import { type FieldPath, type UseFormReturn, useFieldArray, useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
@@ -54,7 +54,7 @@ interface BundleEditorProps {
   onClose: () => void
   venueId: string
   editPromotion: Promotion | null
-  onSaved: () => void
+  onSaved: (guardada: Promotion) => void
 }
 
 const emptyOption = { productId: '', quantity: 1, chargedQuantity: 1, priceDelta: 0 }
@@ -72,6 +72,8 @@ export function BundleEditor({ open, onClose, venueId, editPromotion, onSaved }:
   })
   const groupsArray = useFieldArray({ control: form.control, name: 'groups' })
   const pricingMode = form.watch('pricingMode')
+  // Una publicada no pasa por borrador: lo que se guarda ya es lo que cobra la caja (hz:15ec4b14:D17).
+  const yaPublicada = editPromotion?.status === 'PUBLISHED'
 
   const {
     uploading, imageUrl, imageForCrop, crop, zoom, setImageForCrop, setCrop, setZoom,
@@ -110,17 +112,28 @@ export function BundleEditor({ open, onClose, venueId, editPromotion, onSaved }:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, editPromotion?.id])
 
+  // Un doble clic mandaba dos altas: `isPending` apaga el botón un render tarde. Como D38 en las pantallas hermanas (hz:0555ee15:D38).
+  const enVuelo = useRef(false)
   const saveMutation = useMutation({
     mutationFn: (payload: UpsertPromotionRequest) =>
       editPromotion
-        ? promotionService.updatePromotion(venueId, editPromotion.id, payload)
+        ? promotionService.updatePromotion(venueId, editPromotion.id, { ...payload, seenUpdatedAt: editPromotion.updatedAt })
         : promotionService.createPromotion(venueId, payload),
-    onSuccess: () => {
+    onSuccess: guardada => {
       toast({ title: editPromotion ? t('bundles.form.savedEdit') : t('bundles.form.savedNew') })
-      onSaved()
+      onSaved(guardada)
     },
     onError: (error: any) => {
-      toast({ title: error?.response?.data?.message ?? t('bundles.form.saveFailed'), variant: 'destructive' })
+      // Una publicada se revisa como al publicar, y sus motivos vienen en `errors`.
+      const { errors, message } = error?.response?.data ?? {}
+      toast({
+        title: errors?.length ? t('bundles.form.saveFailed') : (message ?? t('bundles.form.saveFailed')),
+        description: errors?.join(' '),
+        variant: 'destructive',
+      })
+    },
+    onSettled: () => {
+      enVuelo.current = false
     },
   })
 
@@ -156,6 +169,8 @@ export function BundleEditor({ open, onClose, venueId, editPromotion, onSaved }:
       validFrom: values.validFrom ? DateTime.fromISO(values.validFrom, { zone: venueTz }).startOf('day').toUTC().toISO() : null,
       validUntil: values.validUntil ? DateTime.fromISO(values.validUntil, { zone: venueTz }).endOf('day').toUTC().toISO() : null,
     }
+    if (enVuelo.current) return
+    enVuelo.current = true
     saveMutation.mutate(payload)
   })
 
@@ -164,11 +179,11 @@ export function BundleEditor({ open, onClose, venueId, editPromotion, onSaved }:
       open={open}
       onClose={onClose}
       title={editPromotion ? t('bundles.form.editTitle') : t('bundles.form.createTitle')}
-      subtitle={t('bundles.form.subtitle')}
+      subtitle={yaPublicada ? t('bundles.form.subtitlePublished') : t('bundles.form.subtitle')}
       contentClassName="bg-muted/30"
       actions={
         <Button onClick={onSubmit} disabled={saveMutation.isPending || uploading} data-tour="bundle-save">
-          {saveMutation.isPending ? t('bundles.form.saving') : t('bundles.form.save')}
+          {saveMutation.isPending ? t('bundles.form.saving') : yaPublicada ? t('bundles.form.savePublished') : t('bundles.form.save')}
         </Button>
       }
     >

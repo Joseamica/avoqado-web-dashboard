@@ -457,14 +457,7 @@ function PlanCard({
             return (
               <li key={fk} className="flex items-start gap-2 text-sm">
                 <Check className={cn('mt-0.5 h-4 w-4 shrink-0', ACCENT[tier.accent])} />
-                <span>
-                  {texto}
-                  {fk === 'chatbotBeta' && (
-                    <Badge variant="outline" className="ml-1.5 h-4 px-1 text-[9px]">
-                      Beta
-                    </Badge>
-                  )}
-                </span>
+                <span>{texto}</span>
               </li>
             )
           })}

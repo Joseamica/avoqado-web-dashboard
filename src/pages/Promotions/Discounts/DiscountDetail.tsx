@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useParams } from 'react-router-dom'
 
+import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { PermissionGate } from '@/components/PermissionGate'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -11,6 +12,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useBreadcrumb } from '@/context/BreadcrumbContext'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { detalleNoCargo } from '@/lib/falloDeCarga'
 import { cn } from '@/lib/utils'
 import discountService from '@/services/discount.service'
 import type { Discount } from '@/types/discount'
@@ -99,11 +101,12 @@ export default function DiscountDetail() {
   const { setCustomSegment, clearCustomSegment } = useBreadcrumb()
 
   // Fetch discount data
-  const { data: discount, isLoading } = useQuery({
+  const discountQuery = useQuery({
     queryKey: ['discount', venueId, discountId],
     queryFn: () => discountService.getDiscount(venueId, discountId!),
     enabled: !!venueId && !!discountId,
   })
+  const { data: discount, isLoading } = discountQuery
 
   // Set breadcrumb to show discount name instead of ID
   useEffect(() => {
@@ -165,7 +168,11 @@ export default function DiscountDetail() {
   if (!discount) {
     return (
       <div className="p-4">
-        <p className="text-muted-foreground">{t('discounts.detail.notFound')}</p>
+        {detalleNoCargo(discountQuery) ? (
+          <AvisoDeCarga query={discountQuery} hayDatos={false} />
+        ) : (
+          <p className="text-muted-foreground">{t('discounts.detail.notFound')}</p>
+        )}
         <Button variant="outline" onClick={() => navigate(-1)} className="mt-4">
           <ChevronLeft className="mr-2 h-4 w-4" />
           {tCommon('back')}

@@ -33,6 +33,9 @@ export const quedoEnDuda = (err: unknown): boolean => {
 /** Se venció el plazo o se cortó: la pantalla no dice que falló (hz:fefe1a4f:D4). Un `Error` nuestro, con su propio texto, no entra. */
 export const noSeSupo = (err: unknown) => isAxiosError(err) && quedoEnDuda(err)
 
+/** 409: otra persona lo cambió, o reemplazó la regla, mientras estaba abierto. No se guardó nada. */
+export const yaCambio = (err: unknown) => ['CAMBIO_MIENTRAS_EDITABAS', 'ESQUEMA_YA_INACTIVO'].includes(codigoDelError(err) as string)
+
 const REINTENTOS_EN_CURSO = 3
 const ESPERA_EN_CURSO_MS = 1500
 const esperar = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))

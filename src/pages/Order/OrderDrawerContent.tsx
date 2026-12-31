@@ -1,16 +1,18 @@
 import { ExchangeLinksCard } from '@/pages/Payment/components/ExchangeLinksCard'
+import { Actualizando, AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useBreadcrumb } from '@/context/BreadcrumbContext'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
-import * as orderService from '@/services/order.service'
+import { detalleNoCargo } from '@/lib/falloDeCarga'
 import { Currency } from '@/utils/currency'
+import { fechaEnSuIdioma } from '@/utils/i18n-locale'
 import { formatOrderNumber, getOrderStatusConfig } from '@/utils/orderStatus'
 import { OrderCardRefund } from '@/pages/OnlineOrdering/components/CardRefundSheet'
 import { marcaDelPedido } from '@/pages/OnlineOrdering/lib/marcaDelPedido'
 import { usePedidoEnLinea } from '@/pages/OnlineOrdering/lib/usePedidoEnLinea'
-import { useQuery } from '@tanstack/react-query'
 import { MoreHorizontal, Printer, X } from 'lucide-react'
+import { DateTime } from 'luxon'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { OrderActionsSheet } from './components/OrderActionsSheet'
@@ -21,6 +23,8 @@ import { ItemsSection } from './components/sections/ItemsSection'
 import { StampRewardsSection } from './components/StampRewardsSection'
 import { PaymentsSection, type EstadoDevolucion } from './components/sections/PaymentsSection'
 import { useAccionesDeLaVenta } from './components/useAccionesDeLaVenta'
+import { estaAnulada, suSaldoEsDeuda } from './porCobrar'
+import { useVenta } from './useVenta'
 
 interface Props {
   orderId: string
@@ -28,7 +32,7 @@ interface Props {
 }
 
 export function OrderDrawerContent({ orderId, onClose }: Props) {
-  const { t } = useTranslation('orders')
+  const { t, i18n } = useTranslation('orders')
   const { t: tOnline } = useTranslation('onlineOrdering')
   const { venueId, venue, fullBasePath } = useCurrentVenue()
   const venueTimezone = venue?.timezone || 'America/Mexico_City'
@@ -36,11 +40,8 @@ export function OrderDrawerContent({ orderId, onClose }: Props) {
   const [actionsOpen, setActionsOpen] = useState(false)
   const { hayAlguna: hayAcciones } = useAccionesDeLaVenta()
 
-  const { data: order, isLoading } = useQuery({
-    queryKey: ['order', venueId, orderId],
-    queryFn: () => orderService.getOrder(venueId, orderId),
-    enabled: !!orderId,
-  })
+  const orderQuery = useVenta(venueId, orderId)
+  const { data: order, isLoading } = orderQuery
   // D661 · Ruling 89: la misma lectura del pedido en línea que hace «Devolver» (una sola petición). Tras una reversa del banco el
   // SERVIDOR conserva el asiento del reembolso, pero a la clienta se le debe: lo dice la marca. Ronda 5: de una cuenta en línea, la
   // etiqueta del reembolso espera a esa lectura («Revisando la devolución…»); si falla, dice que no se pudo revisar.
@@ -80,36 +81,45 @@ export function OrderDrawerContent({ orderId, onClose }: Props) {
   if (!order) {
     return (
       <div className="p-8 text-center space-y-3">
-        <p className="text-muted-foreground">{t('detail.notFound', { defaultValue: 'Venta no encontrada' })}</p>
+        {detalleNoCargo(orderQuery) ? (
+          <AvisoDeCarga query={orderQuery} hayDatos={false} />
+        ) : (
+          <p className="text-muted-foreground">{t('detail.notFound', { defaultValue: 'Venta no encontrada' })}</p>
+        )}
         <Button onClick={onClose}>{t('detail.backToOrders', { defaultValue: 'Volver a ventas' })}</Button>
       </div>
     )
   }
 
+  const leidaA = fechaEnSuIdioma(
+    DateTime.fromMillis(orderQuery.dataUpdatedAt, { zone: venueTimezone }),
+    i18n?.language,
+    'd LLL, HH:mm',
+    'LLL d, HH:mm',
+  )
   const statusCfg = getOrderStatusConfig(order.status)
   const paymentStatusCfg = getOrderStatusConfig(order.paymentStatus)
   const hasCustomerLink = Boolean((order.orderCustomers?.length || 0) > 0 || order.customerId)
-  const hasPendingBalance = Number(order.remainingBalance ?? 0) > 0
   // Carril del reembolso (server, 2026-08-18). Ausente = comportamiento de siempre.
   const refundState = order.refundState ?? 'NONE'
   const refundedAmount = Number(order.refundedAmount ?? 0)
   const isRefunded = refundState !== 'NONE'
-  const isPayLaterOrder =
-    hasCustomerLink &&
-    hasPendingBalance &&
-    (order.paymentStatus === 'PENDING' || order.paymentStatus === 'PARTIAL') &&
-    // 🔴 Una venta devuelta NO se persigue para cobrar: el saldo que quedó abierto
-    // es consecuencia del reembolso, no una deuda del cliente. Sin esto la pantalla
-    // decía "Por Cobrar" sobre dinero que el negocio ya regresó.
-    !isRefunded
+  // 🔴 Una venta devuelta NO se persigue para cobrar: el saldo que quedó abierto
+  // es consecuencia del reembolso, no una deuda del cliente. Sin esto la pantalla
+  // decía "Por Cobrar" sobre dinero que el negocio ya regresó.
+  const isPayLaterOrder = hasCustomerLink && suSaldoEsDeuda(order) && !isRefunded
 
   return (
     <div data-print-root className="flex flex-col h-full bg-background">
       {/* Sticky header */}
       <div className="sticky top-0 z-10 flex items-center justify-between px-4 py-3 border-b border-border bg-background" data-print-hide>
-        <Button variant="ghost" size="icon" onClick={onClose} className="rounded-full">
-          <X className="w-5 h-5" />
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="ghost" size="icon" onClick={onClose} className="rounded-full">
+            <X className="w-5 h-5" />
+          </Button>
+          {/* Lo que se ve puede ser de antes mientras se relee: se dice desde el primer segundo, tarde lo que tarde (hz:06682717:D1). */}
+          <Actualizando key={orderId} query={{ ...orderQuery, vieja: orderQuery.isFetching }} />
+        </div>
         <div className="flex items-center gap-1">
           <Button variant="ghost" size="icon" onClick={() => window.print()} className="rounded-full" title={t('drawer.actions.print')}>
             <Printer className="w-5 h-5" />
@@ -128,6 +138,11 @@ export function OrderDrawerContent({ orderId, onClose }: Props) {
         </div>
       </div>
 
+      {/* Fuera de lo que se recorre: en una venta larga, quien ya bajó a «Pagos» no veía que la deuda podía ser de antes. */}
+      <div className="px-6 pt-4 empty:hidden">
+        <AvisoDeCarga key={orderId} query={orderQuery} hayDatos fijo deUnRegistro textoConDatos={t('drawer.stale', { when: leidaA })} />
+      </div>
+
       <div className="flex-1 overflow-y-auto px-6 py-4 space-y-6">
         {/* Title */}
         <div>
@@ -136,9 +151,12 @@ export function OrderDrawerContent({ orderId, onClose }: Props) {
             <Badge variant="outline" className={`${statusCfg.bg} ${statusCfg.color} ${statusCfg.border}`}>
               {t(`detail.statuses.${order.status}`, { defaultValue: order.status })}
             </Badge>
-            <Badge variant="outline" className={`${paymentStatusCfg.bg} ${paymentStatusCfg.color} ${paymentStatusCfg.border}`}>
-              {t(`detail.statuses.${order.paymentStatus}`, { defaultValue: order.paymentStatus })}
-            </Badge>
+            {/* Cancelada sin cobrar: su pago ya no está «Pendiente» de nada. Con dinero de por medio, su estado sí se dice. */}
+            {!(estaAnulada(order) && order.paymentStatus === 'PENDING') && (
+              <Badge variant="outline" className={`${paymentStatusCfg.bg} ${paymentStatusCfg.color} ${paymentStatusCfg.border}`}>
+                {t(`detail.statuses.${order.paymentStatus}`, { defaultValue: order.paymentStatus })}
+              </Badge>
+            )}
             {isPayLaterOrder && (
               <Badge
                 variant="outline"

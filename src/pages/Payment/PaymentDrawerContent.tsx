@@ -23,13 +23,14 @@ import { accessQueryKey } from '@/hooks/access-query-key'
 import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
-import { Currency } from '@/utils/currency'
+import { aCentavos, Currency } from '@/utils/currency'
 import { useIsFetching, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { MoreHorizontal, Send } from 'lucide-react'
 import { DateTime } from 'luxon'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
+import { aBancos, diceSuComision } from './aBancos'
 import { AddCustomerSheet, Customer, CustomerFormSheet } from './CustomerSheets'
 import { casoDelReembolso } from './casoDelReembolso'
 import { IssueRefundSheet } from './IssueRefundSheet'
@@ -232,6 +233,12 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
   const total = amount + tip
   // Redondeo de efectivo (27-nov): fuera de la venta. Se enseña aparte con el efectivo que entró; el reembolso sigue sobre `total`.
   const redondeo = payment.type === 'REFUND' ? 0 : redondeoDe(payment.cashRoundingAmount)
+  const alBanco = aCentavos(aBancos(payment)) || 0 // «|| 0» quita el −0, que se pinta «-$0.00»
+  const esReembolso = payment.type === 'REFUND'
+  const comision = aCentavos(alBanco - total) || 0
+  // Los textos siguen al signo: si la comisión pasa del cobro ($4 con cuota fija de $4), el dinero va al revés. En $0 manda el tipo.
+  const llegaAlBanco = alBanco > 0 || (alBanco === 0 && !esReembolso)
+  const comisionDevuelta = comision > 0 || (comision === 0 && esReembolso)
   const methodLabel = formatMethod(payment.method, t, payment.tenderSystemKind)
   const createdAt = DateTime.fromISO(payment.createdAt, { zone: 'utc' }).setZone(venueTimezone)
   const dateShort = fechaEnSuIdioma(createdAt, i18n?.language, "d 'de' LLL. yyyy HH:mm", 'LLL d, yyyy HH:mm')
@@ -694,6 +701,18 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
                   <div className="flex items-center justify-between font-medium text-foreground">
                     <span>{t('detail.cashReceived', { defaultValue: 'Efectivo' })}</span>
                     <span>{Currency(total + redondeo)}</span>
+                  </div>
+                </>
+              )}
+              {diceSuComision(payment) && (
+                <>
+                  <div className="flex items-center justify-between text-muted-foreground">
+                    <span>{t(comisionDevuelta ? 'detail.cardFeeReturned' : 'detail.cardFee')}</span>
+                    <span>{conSigno(comision)}</span>
+                  </div>
+                  <div className="flex items-center justify-between font-medium text-foreground">
+                    <span>{t(llegaAlBanco ? 'detail.toYourBank' : 'detail.fromYourBank')}</span>
+                    <span>{llegaAlBanco ? Currency(alBanco) : conSigno(alBanco)}</span>
                   </div>
                 </>
               )}

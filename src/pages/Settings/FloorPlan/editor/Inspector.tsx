@@ -195,7 +195,7 @@ function TableFields({ table, areas, allNumbers, dispatch, onRemove, onDuplicate
     if (!n) return t('inspector.numberRequired')
     // Contra lo guardado SIN espacios: un número viejo « 5» no es «otro número» ni choca consigo mismo.
     if (n === saved.current.trim()) return null
-    if (allNumbers.some(x => x.trim() === n)) return t('inspector.numberTaken', { number: tableNumber(t, n) })
+    if (allNumbers.some(x => x.trim() === n)) return t('inspector.numberTaken', { number: tableNumber(n) })
     saved.current = n
     dispatch({ type: 'UPDATE_TABLE', key: table.key, patch: { number: n } })
     return null

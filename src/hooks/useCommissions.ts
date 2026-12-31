@@ -1,4 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import type { AxiosError } from 'axios'
 import { useCurrentVenue } from './use-current-venue'
 import { commissionService } from '@/services/commission.service'
 import type {
@@ -162,7 +163,9 @@ export function useCreateCommissionTier(configId: string) {
 	return useMutation({
 		mutationFn: ({ clave, ...data }: CreateCommissionTierInput & { clave?: string }) =>
 			commissionService.createTier(venueId!, configId, data, clave),
-		onSuccess: () => {
+		// Con un 409 la ventana se cierra y la lista enseña lo que dejó la otra persona; con otro error sigue abierta, y releer borraría lo tecleado.
+		onSettled: (_, error) => {
+			if (error && (error as AxiosError).response?.status !== 409) return
 			queryClient.invalidateQueries({ queryKey: commissionKeys.tiers(venueId, configId) })
 			queryClient.invalidateQueries({ queryKey: commissionKeys.config(venueId, configId) })
 		},
@@ -193,9 +196,10 @@ export function useUpdateCommissionTier(configId: string) {
 	const queryClient = useQueryClient()
 
 	return useMutation({
-		mutationFn: ({ tierId, data }: { tierId: string; data: UpdateCommissionTierInput }) =>
-			commissionService.updateTier(venueId!, tierId, data),
-		onSuccess: () => {
+		mutationFn: ({ tierId, data, clave }: { tierId: string; data: UpdateCommissionTierInput; clave?: string }) =>
+			commissionService.updateTier(venueId!, tierId, data, clave),
+		// También si no se guardó: con un 409 la lista enseña lo que dejó la otra persona.
+		onSettled: () => {
 			queryClient.invalidateQueries({ queryKey: commissionKeys.tiers(venueId, configId) })
 			queryClient.invalidateQueries({ queryKey: commissionKeys.config(venueId, configId) })
 		},
@@ -260,7 +264,9 @@ export function useCreateCommissionOverride(configId: string) {
 	return useMutation({
 		mutationFn: ({ clave, ...data }: CreateCommissionOverrideInput & { clave?: string }) =>
 			commissionService.createOverride(venueId!, configId, data, clave),
-		onSuccess: () => {
+		// Con un 409 la ventana se cierra y la lista enseña lo que dejó la otra persona; con otro error sigue abierta, y releer borraría lo tecleado.
+		onSettled: (_, error) => {
+			if (error && (error as AxiosError).response?.status !== 409) return
 			queryClient.invalidateQueries({ queryKey: commissionKeys.overrides(venueId, configId) })
 			queryClient.invalidateQueries({ queryKey: commissionKeys.config(venueId, configId) })
 		},
@@ -275,9 +281,10 @@ export function useUpdateCommissionOverride(configId: string) {
 	const queryClient = useQueryClient()
 
 	return useMutation({
-		mutationFn: ({ overrideId, data }: { overrideId: string; data: UpdateCommissionOverrideInput }) =>
-			commissionService.updateOverride(venueId!, overrideId, data),
-		onSuccess: () => {
+		mutationFn: ({ overrideId, data, clave }: { overrideId: string; data: UpdateCommissionOverrideInput; clave?: string }) =>
+			commissionService.updateOverride(venueId!, overrideId, data, clave),
+		// También si no se guardó: con un 409 la lista enseña lo que dejó la otra persona.
+		onSettled: () => {
 			queryClient.invalidateQueries({ queryKey: commissionKeys.overrides(venueId, configId) })
 			queryClient.invalidateQueries({ queryKey: commissionKeys.config(venueId, configId) })
 		},

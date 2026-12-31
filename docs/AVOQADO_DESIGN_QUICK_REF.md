@@ -169,10 +169,7 @@ const { t } = useTranslation('namespace')
   "description": "Hello {{name}}"
 }
 
-// Register in src/i18n.ts
-import namespaceEn from './locales/en/namespace.json'
-// ... import es, fr
-i18n.addResourceBundle('en', 'namespace', namespaceEn, true, true)
+// Nothing to register: every src/locales/<lang>/*.json is picked up (scripts/textos-por-idioma.ts)
 ```
 
 ---

@@ -1000,6 +1000,7 @@
       "title_one": "{{count}} reserva usa lugares que quitaste",
       "title_other": "{{count}} reservas usan lugares que quitaste",
       "description": "Todavía no se guarda nada. Si guardas de todas formas, siguen en su clase pero pierden los lugares que quitaste, y Avoqado no les avisa.",
+      "changeFirst": "Para no dejarlas sin lugar, toca su nombre, dales otro con «Cambiar lugar» y luego guarda.",
       "spot_one": "Lugar {{spots}}",
       "spot_other": "Lugares {{spots}}",
       "noName": "Sin nombre",
@@ -1216,7 +1217,7 @@
     },
     "confirmar": {
       "titulo": "¿Encender el IVA por producto?",
-      "cuerpo": "Es el primer producto de tu negocio con un IVA distinto de 16 %. Al guardar, Avoqado revisa tu negocio y enciende el IVA por producto. La contabilidad automática de toda tu negocio (pólizas y cierres de periodo) queda en pausa y hoy no se puede reanudar desde el dashboard. El precio de tus productos no cambia.",
+      "cuerpo": "Es el primer producto de tu negocio con un IVA distinto de 16 %. Al guardar, Avoqado revisa tu negocio y enciende el IVA por producto. La contabilidad automática de todo tu negocio (pólizas y cierres de periodo) queda en pausa y hoy no se puede reanudar desde el dashboard. El precio de tus productos no cambia.",
       "continuar": "Continuar",
       "cancelar": "Cancelar"
     }

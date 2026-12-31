@@ -5,12 +5,13 @@ import ReactDOM from 'react-dom/client'
 import App from './App'
 import ErrorBoundary from './components/ErrorBoundary'
 import { LoadingScreen } from './components/spinner'
-import './i18n'
+import { textosListos } from './i18n'
 import './index.css'
 import './theme.css'
 import { capturarBoletoDeAlta } from './lib/boleto-de-alta-capture'
 import { captureDemoTourParams } from './lib/demo-tour-capture'
 import { capturarLigaDelPlan } from './lib/ligaDelPlan'
+import { bajandoTextos } from './lib/idioma'
 import { reloadForChunkError } from './lib/lazyWithRetry'
 import { initPostHog } from './lib/posthog'
 import { avisarDeGuardados } from './lib/avisosDeGuardado'
@@ -34,8 +35,9 @@ initPostHog()
 
 // Handle Vite preload errors (CSS/JS chunks missing after deploy)
 // Vite emits this event when a dynamic import's preloaded dependency fails to load
+// Si lo que falló son los textos de otro idioma, no: recargar borraría lo que la persona llevaba escrito.
 window.addEventListener('vite:preloadError', () => {
-  reloadForChunkError()
+  if (!bajandoTextos()) reloadForChunkError()
 })
 
 const queryClient = crearQueryClient()
@@ -48,12 +50,13 @@ if (!rootElement) throw new Error('Failed to find the root element')
 
 const root = ReactDOM.createRoot(rootElement)
 
-root.render(
-  <React.StrictMode>
-    <ErrorBoundary>
-      <QueryClientProvider client={queryClient}>
-        {showLoaderPreview ? <LoadingScreen /> : <App />}
-      </QueryClientProvider>
-    </ErrorBoundary>
-  </React.StrictMode>,
+// Mientras bajan los textos se queda la espera de `index.html`.
+void textosListos.then(() =>
+  root.render(
+    <React.StrictMode>
+      <ErrorBoundary>
+        <QueryClientProvider client={queryClient}>{showLoaderPreview ? <LoadingScreen /> : <App />}</QueryClientProvider>
+      </ErrorBoundary>
+    </React.StrictMode>,
+  ),
 )

@@ -161,11 +161,13 @@ describe.each(['UTC', 'Europe/Madrid'])('navegador en %s, negocio en México, 18
         wrapper: envolver,
       })
       expect(camposDeFecha().map(c => c.value)).toEqual(['2026-10-08', '2026-10-31'])
+      fireEvent.change(camposDeFecha()[0], { target: { value: '2026-10-09' } })
+      fireEvent.change(camposDeFecha()[1], { target: { value: '2026-10-30' } })
       fireEvent.click(screen.getByRole('button', { name: 'actions.save' }))
       await waitFor(() => expect(m.editarExcepcion).toHaveBeenCalled())
-      expect(enviado(m.editarExcepcion)?.data).toMatchObject({
-        effectiveFrom: '2026-10-08T06:00:00.000Z',
-        effectiveTo: '2026-11-01T05:59:59.999Z',
+      expect(enviado(m.editarExcepcion)?.data).toEqual({
+        effectiveFrom: '2026-10-09T06:00:00.000Z',
+        effectiveTo: '2026-10-31T05:59:59.999Z',
       })
     })
   })

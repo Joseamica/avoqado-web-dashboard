@@ -1,7 +1,8 @@
 import i18next from 'i18next'
 import { autocapturePropertiesForElement } from 'posthog-js/lib/src/autocapture'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { limpiarEventoDePostHog, OCULTO } from '../posthogPrivacy'
+import { limpiarEventoDePostHog } from '../posthogPrivacy'
+import { OCULTO } from '../paginaLimpia'
 
 // El clic pasa por la función REAL de posthog-js: si una versión nueva manda el dato en otro campo, esto lo dice.
 function clic(html: string, selector: string) {
