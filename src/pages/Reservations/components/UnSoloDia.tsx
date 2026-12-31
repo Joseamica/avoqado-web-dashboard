@@ -1,0 +1,258 @@
+import { useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router-dom'
+import { AlertTriangle, Loader2 } from 'lucide-react'
+
+import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
+import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { useToast } from '@/hooks/use-toast'
+import reservationService from '@/services/reservation.service'
+import type { DaySchedule, ReservationsOutside } from '@/types/reservation'
+import { getIntlLocale } from '@/utils/i18n-locale'
+import { errorDelDia, estaCompleto, juntarSeguidas } from './horarioDelDia'
+import { RangosDelDia } from './RangosDelDia'
+
+interface Dias {
+  from: string
+  to?: string
+}
+
+/**
+ * «Cambio único» (hz:nube0000:na2e9b25): cerrar un día, o unas vacaciones, o ponerle otro horario sin tocar las demás semanas. Lo que se ve
+ * antes de guardar lo contesta el SERVIDOR: las reservas que quedarían fuera. No se cancelan solas.
+ */
+export function UnSoloDia({ activa }: { activa: boolean }) {
+  const { t, i18n } = useTranslation('reservations')
+  const { venueId, venue } = useCurrentVenue()
+  const queryClient = useQueryClient()
+  const { toast } = useToast()
+  const [dias, setDias] = useState({ from: '', to: '' })
+  const [abre, setAbre] = useState(false)
+  const [ranges, setRanges] = useState<DaySchedule['ranges']>([{ open: '09:00', close: '17:00' }])
+  const [porQuitar, setPorQuitar] = useState<Dias | null>(null)
+  /** Lo que contestó el último guardado: si dejó reservas fuera, sigue a la vista hasta que se elige otro día. */
+  const [hecho, setHecho] = useState<(Dias & { outside: ReservationsOutside }) | null>(null)
+
+  const timezone = venue?.timezone ?? 'America/Mexico_City'
+  const locale = getIntlLocale(i18n?.language)
+  const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(new Date())
+  const enLetra = (fecha: string) =>
+    new Date(`${fecha}T12:00:00`).toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })
+  const cuando = ({ from, to }: Dias) =>
+    to && to !== from ? t('availability.fromTo', { from: enLetra(from), to: enLetra(to) }) : enLetra(from)
+
+  const guardadas = useQuery({
+    queryKey: ['reservation-special-dates', venueId],
+    queryFn: () => reservationService.getSpecialDates(venueId),
+    enabled: activa && !!venueId,
+  })
+
+  const error = abre ? errorDelDia(ranges) : null
+  const alReves = !!dias.to && dias.to < dias.from
+  const listo = !!dias.from && dias.from >= hoy && !alReves && !error && (!abre || estaCompleto(ranges))
+  const pedido = { from: dias.from, ...(dias.to && { to: dias.to }), enabled: abre, ranges: abre ? ranges : [] }
+  const vista = useQuery({
+    queryKey: ['reservation-special-dates-preview', venueId, pedido],
+    queryFn: () => reservationService.previewSpecialDates(venueId, pedido),
+    enabled: activa && listo,
+    retry: false,
+    gcTime: 0,
+  })
+  const alQuitar = useQuery({
+    queryKey: ['reservation-special-dates-preview', venueId, 'remove', porQuitar],
+    queryFn: () => reservationService.previewSpecialDates(venueId, { ...porQuitar!, remove: true }),
+    enabled: activa && !!porQuitar,
+    retry: false,
+    gcTime: 0,
+  })
+
+  const mensaje = (err: any): string | undefined => err?.response?.data?.message
+  const alGuardar = {
+    onError: (err: unknown) => toast({ title: mensaje(err) || t('toasts.error'), variant: 'destructive' as const }),
+  }
+  const quedo = (de: Dias, { specialDates, outside }: Awaited<ReturnType<typeof reservationService.setSpecialDates>>) => {
+    toast({ title: t('settings.saved') })
+    queryClient.setQueryData(['reservation-special-dates', venueId], { specialDates })
+    queryClient.invalidateQueries({ queryKey: ['reservation-settings', venueId] })
+    setHecho({ ...de, outside })
+  }
+  const guardar = useMutation({
+    mutationFn: () => reservationService.setSpecialDates(venueId, pedido),
+    onSuccess: resultado => {
+      quedo({ from: dias.from, to: dias.to || undefined }, resultado)
+      setDias({ from: '', to: '' })
+    },
+    ...alGuardar,
+  })
+  const quitar = useMutation({
+    mutationFn: (de: Dias) => reservationService.removeSpecialDates(venueId, de),
+    onSuccess: (resultado, de) => {
+      quedo(de, resultado)
+      setPorQuitar(null)
+    },
+    ...alGuardar,
+  })
+
+  const fuera = (outside: ReservationsOutside | undefined, de: Dias) =>
+    !!outside?.total && <ReservasFuera outside={outside} cuando={cuando(de)} unDia={!de.to || de.to === de.from} timezone={timezone} />
+  // El rechazo de las reglas (dos noches encimadas) se lee antes de guardar; si sólo falló la red, se puede guardar igual.
+  const noSeCuenta = (de: { isError: boolean; error: unknown }) =>
+    de.isError && (
+      <p role="status" className="text-sm text-muted-foreground">
+        {mensaje(de.error) || t('availability.countFailed')}
+      </p>
+    )
+
+  return (
+    <div className="space-y-6">
+      <NoCerrarMientras guarda={guardar.isPending || quitar.isPending} />
+      <div className="space-y-4">
+        <p className="text-sm text-muted-foreground">{t('availability.oneDayNote')}</p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="un-dia-from">{t('availability.day')}</Label>
+            <Input
+              id="un-dia-from"
+              type="date"
+              min={hoy}
+              value={dias.from}
+              onChange={e => {
+                setDias(d => ({ ...d, from: e.target.value }))
+                setHecho(null)
+              }}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="un-dia-to">{t('availability.until')}</Label>
+            <Input
+              id="un-dia-to"
+              type="date"
+              min={dias.from || hoy}
+              value={dias.to}
+              onChange={e => setDias(d => ({ ...d, to: e.target.value }))}
+            />
+          </div>
+        </div>
+        {alReves && <p className="text-sm text-destructive">{t('availability.datesReversed')}</p>}
+
+        <RadioGroup value={abre ? 'open' : 'closed'} onValueChange={v => setAbre(v === 'open')} className="flex flex-wrap gap-x-6 gap-y-3">
+          {(['closed', 'open'] as const).map(v => (
+            <Label key={v} className="flex items-center gap-2 font-normal">
+              <RadioGroupItem value={v} />
+              {t(`availability.${v === 'closed' ? 'closedDay' : 'otherHours'}`)}
+            </Label>
+          ))}
+        </RadioGroup>
+        {abre && (
+          <div className="space-y-2">
+            <RangosDelDia ranges={ranges} onChange={setRanges} error={!!error} />
+            {error && <p className="text-sm text-destructive">{t(`availability.${error}`)}</p>}
+            <p className="text-xs text-muted-foreground">{t('availability.staffNote')}</p>
+          </div>
+        )}
+
+        {listo && fuera(vista.data?.outside, dias)}
+        {listo && noSeCuenta(vista)}
+        {hecho && fuera(hecho.outside, hecho)}
+        <Button
+          onClick={() => guardar.mutate()}
+          disabled={!listo || guardar.isPending || !!mensaje(vista.error)}
+          className="w-full sm:w-auto"
+        >
+          {guardar.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+          {t('availability.saveDay')}
+        </Button>
+      </div>
+
+      <div className="space-y-2">
+        <h3 className="text-sm font-medium">{t('availability.savedDays')}</h3>
+        <AvisoDeCarga query={guardadas} hayDatos={!!guardadas.data} />
+        {guardadas.data?.specialDates.length === 0 && <p className="text-sm text-muted-foreground">{t('availability.noSavedDays')}</p>}
+        <ul className="divide-y divide-border">
+          {juntarSeguidas(guardadas.data?.specialDates ?? []).map(dia => (
+            <li key={dia.from} className="space-y-2 py-2.5">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0 text-sm">
+                  <p className="first-letter:uppercase">{cuando(dia)}</p>
+                  <p className="text-muted-foreground">
+                    {dia.enabled ? dia.ranges.map(r => `${r.open} – ${r.close}`).join(' · ') : t('availability.closedDay')}
+                  </p>
+                </div>
+                {porQuitar?.from !== dia.from && (
+                  <Button variant="ghost" size="sm" onClick={() => setPorQuitar({ from: dia.from, to: dia.to })}>
+                    {t('availability.remove')}
+                  </Button>
+                )}
+              </div>
+              {porQuitar?.from === dia.from && (
+                <div className="space-y-2">
+                  <p className="text-sm">{t('availability.removeNote')}</p>
+                  {fuera(alQuitar.data?.outside, dia)}
+                  {noSeCuenta(alQuitar)}
+                  <div className="flex gap-2">
+                    <Button size="sm" onClick={() => quitar.mutate(porQuitar)} disabled={quitar.isPending}>
+                      {quitar.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                      {t('availability.remove')}
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={() => setPorQuitar(null)} disabled={quitar.isPending}>
+                      {t('availability.keep')}
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  )
+}
+
+function ReservasFuera(props: { outside: ReservationsOutside; cuando: string; unDia: boolean; timezone: string }) {
+  const { outside, cuando, unDia, timezone } = props
+  const { t, i18n } = useTranslation('reservations')
+  const { fullBasePath } = useCurrentVenue()
+  const hora = (iso: string) =>
+    new Date(iso).toLocaleString(getIntlLocale(i18n?.language), {
+      timeZone: timezone,
+      day: 'numeric',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    })
+  const faltan = outside.total - outside.reservations.length
+
+  return (
+    <div
+      role="status"
+      className="rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100"
+    >
+      <div className="flex gap-2">
+        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+        <div className="min-w-0 flex-1 space-y-1">
+          <p>{t(unDia ? 'availability.outsideDay' : 'availability.outsideDays', { count: outside.total, when: cuando })}</p>
+          <details>
+            <summary className="cursor-pointer font-medium">{t('availability.seeReservations')}</summary>
+            <ul className="mt-2 max-h-48 space-y-1 overflow-y-auto">
+              {outside.reservations.map(r => (
+                <li key={r.id}>
+                  <Link to={`${fullBasePath}/reservations/${r.id}`} target="_blank" className="underline underline-offset-2">
+                    {[hora(r.startsAt), r.name, r.service, r.confirmationCode].filter(Boolean).join(' · ')}
+                  </Link>
+                </li>
+              ))}
+              {faltan > 0 && <li>{t('availability.andMore', { count: faltan })}</li>}
+            </ul>
+          </details>
+        </div>
+      </div>
+    </div>
+  )
+}

@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next'
 import { AlertTriangle, Loader2, Plus, X } from 'lucide-react'
 
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
@@ -22,32 +21,13 @@ import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import reservationService from '@/services/reservation.service'
 import type { OperatingHours } from '@/types/reservation'
+import { cierraAlDiaSiguiente, errorDelDia } from './horarioDelDia'
+import { UnSoloDia } from './UnSoloDia'
 
 const DAY_KEYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] as const
 type DayKey = (typeof DAY_KEYS)[number]
 
 const MAX_RANGES = 3
-
-/** Check if two time ranges overlap. Times are "HH:mm" strings. */
-function rangesOverlap(a: { open: string; close: string }, b: { open: string; close: string }): boolean {
-	// Empty values → skip validation
-	if (!a.open || !a.close || !b.open || !b.close) return false
-	return a.open < b.close && b.open < a.close
-}
-
-/** Validate all ranges for a day: no open >= close, no overlaps. Returns error key or null. */
-function validateDayRanges(ranges: { open: string; close: string }[]): string | null {
-	for (const range of ranges) {
-		if (!range.open || !range.close) continue
-		if (range.open >= range.close) return 'invalidTime'
-	}
-	for (let i = 0; i < ranges.length; i++) {
-		for (let j = i + 1; j < ranges.length; j++) {
-			if (rangesOverlap(ranges[i], ranges[j])) return 'overlapping'
-		}
-	}
-	return null
-}
 
 interface EditAvailabilityDialogProps {
 	open: boolean
@@ -61,11 +41,8 @@ export function EditAvailabilityDialog({ open, onOpenChange }: EditAvailabilityD
 	const queryClient = useQueryClient()
 	const { toast } = useToast()
 
-	// «Cambio único» (sólo una fecha) no se ofrece todavía: el SERVIDOR sólo guarda el horario semanal, y la pestaña de
-	// antes editaba ese mismo horario semanal con renglones por fecha. Cerrar «sólo este lunes» cerraba TODOS los lunes y
-	// el negocio dejaba de recibir reservas en línea ese día sin saberlo (encargo 44e957). Vuelve cuando exista una
-	// excepción con fecha en el SERVIDOR.
-	const tab = 'recurring' as const
+	// «Cambio único» guarda un horario con fecha (`UnSoloDia`), nunca el de la semana (encargo 44e957).
+	const [tab, setTab] = useState<'single' | 'recurring'>('recurring')
 	const [hours, setHours] = useState<OperatingHours | null>(null)
 
 	const settingsQuery = useQuery({
@@ -89,7 +66,7 @@ export function EditAvailabilityDialog({ open, onOpenChange }: EditAvailabilityD
 			if (!hours || !hours[day].enabled) {
 				errors[day] = null
 			} else {
-				errors[day] = validateDayRanges(hours[day].ranges)
+				errors[day] = errorDelDia(hours[day].ranges)
 			}
 		}
 		return errors
@@ -167,7 +144,7 @@ export function EditAvailabilityDialog({ open, onOpenChange }: EditAvailabilityD
 		},
 	})
 
-	// Render a single day row (shared between both tabs)
+	// Render a single day row
 	const renderDayRow = (day: DayKey, label: string) => {
 		if (!hours) return null
 		const schedule = hours[day]
@@ -188,7 +165,7 @@ export function EditAvailabilityDialog({ open, onOpenChange }: EditAvailabilityD
 					<div className="flex w-full flex-col gap-1.5 sm:w-auto sm:flex-1">
 						{schedule.enabled ? (
 							schedule.ranges.map((range, index) => (
-								<div key={index} className="flex items-center gap-1.5">
+								<div key={index} className="flex flex-wrap items-center gap-1.5">
 									<TimePicker
 										value={range.open}
 										onChange={time => updateRange(day, index, 'open', time)}
@@ -228,6 +205,11 @@ export function EditAvailabilityDialog({ open, onOpenChange }: EditAvailabilityD
 											<Plus className="h-3.5 w-3.5" />
 										</Button>
 									)}
+									{cierraAlDiaSiguiente(range) && (
+										<span className="basis-full text-xs text-muted-foreground">
+											{t('settings.operatingHours.closesNextDay', { time: range.close })}
+										</span>
+									)}
 								</div>
 							))
 						) : (
@@ -252,7 +234,7 @@ export function EditAvailabilityDialog({ open, onOpenChange }: EditAvailabilityD
 				</DialogHeader>
 
 				{/* Validation error banner — like Square */}
-				{hasAnyError && (
+				{tab === 'recurring' && hasAnyError && (
 					<div className="flex items-center gap-2 px-4 py-2.5 rounded-md bg-destructive text-destructive-foreground text-sm">
 						<AlertTriangle className="h-4 w-4 shrink-0" />
 						{t('availability.invalidTime', { defaultValue: 'Introduce una hora válida' })}
@@ -269,18 +251,13 @@ export function EditAvailabilityDialog({ open, onOpenChange }: EditAvailabilityD
 					)
 				) : (
 					// Cuerpo desplazable: en el teléfono el diálogo crecía más que la pantalla y «Listo» no se alcanzaba.
-					<Tabs value={tab} className="-mx-6 -my-1 min-h-0 flex-1 overflow-y-auto px-6 py-1">
+					<Tabs value={tab} onValueChange={v => setTab(v as typeof tab)} className="-mx-6 -my-1 min-h-0 flex-1 overflow-y-auto px-6 py-1">
 						<TabsList className="w-full items-end justify-start bg-transparent border-b border-border rounded-none p-0 h-auto">
 							<TabsTrigger
 								value="single"
-								disabled
-								title={t('availability.singleChangeSoon')}
-								className="flex-col gap-0.5 rounded-none border-b-2 border-transparent bg-transparent data-[state=active]:bg-transparent data-[state=active]:border-foreground data-[state=active]:shadow-none px-2 pb-2 pt-1 text-sm sm:flex-row sm:gap-2 sm:px-4"
+								className="rounded-none border-b-2 border-transparent bg-transparent data-[state=active]:bg-transparent data-[state=active]:border-foreground data-[state=active]:shadow-none px-2 pb-2 pt-1 text-sm sm:px-4"
 							>
 								{t('availability.singleChange', { defaultValue: 'Cambio único' })}
-								<Badge variant="outline" className="text-[10px] h-4 px-1.5">
-									{t('availability.comingSoon')}
-								</Badge>
 							</TabsTrigger>
 							<TabsTrigger
 								value="recurring"
@@ -289,6 +266,11 @@ export function EditAvailabilityDialog({ open, onOpenChange }: EditAvailabilityD
 								{t('availability.recurringSchedule', { defaultValue: 'Calendario recurrente' })}
 							</TabsTrigger>
 						</TabsList>
+
+						{/* `forceMount`: el día que se estaba eligiendo sigue ahí al ir y volver de la otra pestaña. */}
+						<TabsContent value="single" forceMount className="mt-4 data-[state=inactive]:hidden">
+							<UnSoloDia activa={open && tab === 'single'} />
+						</TabsContent>
 
 						{/* Recurring schedule tab — weekday names */}
 						<TabsContent value="recurring" className="mt-4">
@@ -302,16 +284,18 @@ export function EditAvailabilityDialog({ open, onOpenChange }: EditAvailabilityD
 					</Tabs>
 				)}
 
-				<DialogFooter className="pt-2">
-					<Button
-						onClick={() => saveMutation.mutate()}
-						disabled={saveMutation.isPending || !hours || hasAnyError}
-						className="ml-auto"
-					>
-						{saveMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-						{t('availability.done', { defaultValue: 'Listo' })}
-					</Button>
-				</DialogFooter>
+				{tab === 'recurring' && (
+					<DialogFooter className="pt-2">
+						<Button
+							onClick={() => saveMutation.mutate()}
+							disabled={saveMutation.isPending || !hours || hasAnyError}
+							className="ml-auto"
+						>
+							{saveMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+							{t('availability.done', { defaultValue: 'Listo' })}
+						</Button>
+					</DialogFooter>
+				)}
 			</DialogContent>
 		</Dialog>
 	)

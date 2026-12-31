@@ -1,12 +1,11 @@
 /**
- * Encargo 44e957 (hz:be99f328:D13): «Cambio único» del diálogo de disponibilidad editaba los renglones del día de la
- * semana y al guardar escribía el horario SEMANAL. Cerrar «sólo este lunes» cerraba todos los lunes y el negocio dejaba
- * de recibir reservas en línea ese día sin saberlo. El SERVIDOR no tiene dónde guardar un cambio con fecha, así que la
- * pestaña no se ofrece («Muy pronto») hasta que exista, y lo que sí se edita dice que se repite cada semana.
+ * «Cambio único» (hz:nube0000:na2e9b25). Antes editaba los renglones del día de la semana y al guardar escribía el horario SEMANAL: cerrar
+ * «sólo este lunes» cerraba todos los lunes sin avisar (encargo 44e957). Ahora guarda con fecha, y el horario de la semana no se toca.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter } from 'react-router-dom'
 
 Element.prototype.hasPointerCapture = () => false
 Element.prototype.setPointerCapture = () => {}
@@ -17,13 +16,25 @@ vi.mock('@/hooks/use-current-venue', () => ({
 }))
 const toastSpy = vi.hoisted(() => vi.fn())
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: toastSpy }) }))
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({
+    t: (key: string, o?: { count?: number }) => (o?.count === undefined ? key : `${key}:${o.count}`),
+    i18n: { language: 'es' },
+  }),
+}))
 vi.mock('@/components/ui/time-picker', () => ({
   TimePicker: (p: { value?: string; onChange?: (v: string) => void; disabled?: boolean }) => (
-    <input value={p.value ?? ''} disabled={p.disabled} onChange={e => p.onChange?.(e.target.value)} />
+    <input data-testid="hora" value={p.value ?? ''} disabled={p.disabled} onChange={e => p.onChange?.(e.target.value)} />
   ),
 }))
-const svc = vi.hoisted(() => ({ getSettings: vi.fn(), updateSettings: vi.fn() }))
+const svc = vi.hoisted(() => ({
+  getSettings: vi.fn(),
+  updateSettings: vi.fn(),
+  getSpecialDates: vi.fn(),
+  previewSpecialDates: vi.fn(),
+  setSpecialDates: vi.fn(),
+  removeSpecialDates: vi.fn(),
+}))
 vi.mock('@/services/reservation.service', () => ({ default: svc }))
 
 import { EditAvailabilityDialog } from '../EditAvailabilityDialog'
@@ -31,29 +42,129 @@ import { EditAvailabilityDialog } from '../EditAvailabilityDialog'
 const dia = { enabled: true, ranges: [{ open: '09:00', close: '17:00' }] }
 const HORARIO = { monday: dia, tuesday: dia, wednesday: dia, thursday: dia, friday: dia, saturday: dia, sunday: dia }
 
+const NADIE = { total: 0, reservations: [] }
+const UNA = {
+  total: 1,
+  reservations: [
+    { id: 'r1', confirmationCode: 'RES-1', startsAt: '2099-01-01T18:00:00.000Z', partySize: 1, name: 'Ana', service: 'Corte' },
+  ],
+}
+const cerrado = (date: string) => ({ date, enabled: false, ranges: [] })
+const guardar = () => screen.getByRole('button', { name: 'availability.saveDay' })
+const elegir = (campo: string, value: string) => fireEvent.change(screen.getByLabelText(campo), { target: { value } })
+
 function abrir() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={qc}>
-      <EditAvailabilityDialog open onOpenChange={() => {}} />
+      <MemoryRouter>
+        <EditAvailabilityDialog open onOpenChange={() => {}} />
+      </MemoryRouter>
     </QueryClientProvider>,
   )
 }
 
+async function abrirUnSoloDia() {
+  abrir()
+  fireEvent.mouseDown(await screen.findByRole('tab', { name: 'availability.singleChange' }))
+  await screen.findByText('availability.savedDays')
+}
+
 describe('EditAvailabilityDialog — «Cambio único» no reescribe el horario de todas las semanas', () => {
   beforeEach(() => {
+    vi.clearAllMocks()
     svc.getSettings.mockResolvedValue({ operatingHours: structuredClone(HORARIO) })
     svc.updateSettings.mockResolvedValue({})
+    svc.getSpecialDates.mockResolvedValue({ specialDates: [] })
+    svc.previewSpecialDates.mockResolvedValue({ specialDates: [], outside: NADIE })
+    svc.setSpecialDates.mockResolvedValue({ specialDates: [cerrado('2099-01-01')], outside: NADIE })
+    svc.removeSpecialDates.mockResolvedValue({ specialDates: [], outside: NADIE })
   })
 
-  it('«Cambio único» está en gris con «Muy pronto» y no se puede abrir', async () => {
-    abrir()
-    const pestana = await screen.findByRole('tab', { name: /availability\.singleChange/ })
-    expect(pestana).toBeDisabled()
-    expect(pestana).toHaveTextContent('availability.comingSoon')
-    fireEvent.mouseDown(pestana)
-    fireEvent.click(pestana)
-    expect(screen.getByRole('tab', { name: /availability\.recurringSchedule/ })).toHaveAttribute('data-state', 'active')
+  it('cerrar un día guarda esa fecha y no toca el horario de la semana', async () => {
+    await abrirUnSoloDia()
+    expect(guardar()).toBeDisabled()
+    elegir('availability.day', '2099-01-01')
+    await waitFor(() => expect(guardar()).toBeEnabled())
+    fireEvent.click(guardar())
+    await waitFor(() => expect(svc.setSpecialDates).toHaveBeenCalledWith('v1', { from: '2099-01-01', enabled: false, ranges: [] }))
+    expect(await screen.findByRole('button', { name: 'availability.remove' })).toBeInTheDocument()
+    expect(svc.updateSettings).not.toHaveBeenCalled()
+  })
+
+  it('otro horario: a medio escribir no se guarda, encimado lo dice y de noche sí se puede', async () => {
+    await abrirUnSoloDia()
+    elegir('availability.day', '2099-01-01')
+    fireEvent.click(screen.getByRole('radio', { name: 'availability.otherHours' }))
+    fireEvent.click(screen.getByRole('button', { name: 'settings.operatingHours.addRange' }))
+    expect(guardar()).toBeDisabled()
+    const horas = () => screen.getAllByTestId('hora')
+    fireEvent.change(horas()[2], { target: { value: '16:00' } })
+    fireEvent.change(horas()[3], { target: { value: '20:00' } })
+    expect(screen.getByText('availability.overlapping')).toBeInTheDocument()
+    expect(guardar()).toBeDisabled()
+    fireEvent.change(horas()[2], { target: { value: '18:00' } })
+    fireEvent.change(horas()[3], { target: { value: '02:00' } })
+    expect(screen.getByText('settings.operatingHours.closesNextDay')).toBeInTheDocument()
+    fireEvent.click(guardar())
+    await waitFor(() =>
+      expect(svc.setSpecialDates).toHaveBeenCalledWith('v1', {
+        from: '2099-01-01',
+        enabled: true,
+        ranges: [
+          { open: '09:00', close: '17:00' },
+          { open: '18:00', close: '02:00' },
+        ],
+      }),
+    )
+  })
+
+  it('dice antes de guardar cuántas reservas quedan fuera, y lo sigue diciendo después', async () => {
+    svc.previewSpecialDates.mockResolvedValue({ specialDates: [], outside: UNA })
+    svc.setSpecialDates.mockResolvedValue({ specialDates: [cerrado('2099-01-01')], outside: UNA })
+    await abrirUnSoloDia()
+    elegir('availability.day', '2099-01-01')
+    expect(await screen.findByText('availability.outsideDay:1')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Ana · Corte · RES-1/ })).toHaveAttribute('href', '/venues/test/reservations/r1')
+    fireEvent.click(guardar())
+    await screen.findByRole('button', { name: 'availability.remove' })
+    expect(screen.getByText('availability.outsideDay:1')).toBeInTheDocument()
+  })
+
+  it('si no se pudo contar, lo dice y deja guardar; si el SERVIDOR lo rechaza por sus reglas, enseña su motivo y no deja', async () => {
+    svc.previewSpecialDates.mockRejectedValueOnce(new Error('Network Error'))
+    await abrirUnSoloDia()
+    elegir('availability.day', '2099-01-01')
+    expect(await screen.findByText('availability.countFailed')).toBeInTheDocument()
+    expect(guardar()).toBeEnabled()
+    svc.previewSpecialDates.mockRejectedValueOnce({ response: { data: { message: 'La noche se encima' } } })
+    elegir('availability.day', '2099-01-02')
+    expect(await screen.findByText('La noche se encima')).toBeInTheDocument()
+    expect(guardar()).toBeDisabled()
+  })
+
+  it('si el guardado falla, lo elegido sigue ahí para volver a intentar', async () => {
+    svc.setSpecialDates.mockRejectedValueOnce(new Error('timeout'))
+    await abrirUnSoloDia()
+    elegir('availability.day', '2099-01-01')
+    await waitFor(() => expect(guardar()).toBeEnabled())
+    fireEvent.click(guardar())
+    await waitFor(() => expect(toastSpy).toHaveBeenCalledWith({ title: 'toasts.error', variant: 'destructive' }))
+    expect(screen.getByLabelText('availability.day')).toHaveValue('2099-01-01')
+    expect(guardar()).toBeEnabled()
+  })
+
+  it('unas vacaciones salen en un renglón y se quitan juntas, tras confirmarlo', async () => {
+    svc.getSpecialDates.mockResolvedValue({ specialDates: ['2099-12-31', '2100-01-01', '2100-01-02'].map(cerrado) })
+    await abrirUnSoloDia()
+    const quitar = await screen.findAllByRole('button', { name: 'availability.remove' })
+    expect(quitar).toHaveLength(1)
+    fireEvent.click(quitar[0])
+    expect(svc.removeSpecialDates).not.toHaveBeenCalled()
+    expect(screen.getByText('availability.removeNote')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'availability.remove' }))
+    await waitFor(() => expect(svc.removeSpecialDates).toHaveBeenCalledWith('v1', { from: '2099-12-31', to: '2100-01-02' }))
+    expect(await screen.findByText('availability.noSavedDays')).toBeInTheDocument()
   })
 
   it('abre directo en el horario semanal, que avisa que se repite cada semana', async () => {
@@ -76,5 +187,14 @@ describe('EditAvailabilityDialog — «Cambio único» no reescribe el horario d
     expect(venueId).toBe('v1')
     expect(body.operatingHours.monday.enabled).toBe(false)
     expect(body.operatingHours.tuesday.enabled).toBe(true)
+  })
+
+  it('un negocio que cierra de madrugada también puede guardar su semana', async () => {
+    abrir()
+    await screen.findByText('settings.operatingHours.days.monday')
+    fireEvent.change(screen.getAllByTestId('hora')[1], { target: { value: '02:00' } })
+    expect(screen.getByText('settings.operatingHours.closesNextDay')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'availability.done' }))
+    await waitFor(() => expect(svc.updateSettings).toHaveBeenCalledTimes(1))
   })
 })

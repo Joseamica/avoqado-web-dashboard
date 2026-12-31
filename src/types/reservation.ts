@@ -284,6 +284,30 @@ export interface OperatingHours {
   sunday: DaySchedule
 }
 
+/** Un día con su propio horario, que le gana al de su día de la semana (hz:nube0000:na2e9b25). `date`: «2027-01-01», del negocio. */
+export interface SpecialDate extends DaySchedule {
+  date: string
+}
+
+/** Las reservas activas que quedan fuera del horario de esos días. Nadie las cancela: hay que avisarles. */
+export interface ReservationsOutside {
+  /** El exacto; `reservations` trae a lo más 50. */
+  total: number
+  reservations: Array<{
+    id: string
+    confirmationCode: string
+    startsAt: string
+    partySize: number
+    name: string | null
+    service: string | null
+  }>
+}
+
+export interface SpecialDatesResult {
+  specialDates: SpecialDate[]
+  outside: ReservationsOutside
+}
+
 export interface ReservationSettings {
   scheduling: {
     slotIntervalMin: number
