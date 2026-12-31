@@ -119,6 +119,7 @@
     "empty": "We couldn't load this information. Please try again.",
     "partial": "We couldn't update this information: it may be incomplete or out of date.",
     "forbidden": "You don't have permission to view this information.",
+    "notInPlan": "This isn't included in the business's plan.",
     "notFound": "This record no longer exists.",
     "legacyQr": "We couldn't read all the charges from the previous QR system. This total may be incomplete: please try again."
   },

@@ -14,7 +14,7 @@ type Plan = 'gratis' | 'pro' | 'llegando' | 'fallo' | 'marca blanca'
 const h = vi.hoisted(() => ({
   plan: 'gratis' as Plan,
   contrata: true,
-  negar: 'plan' as 'plan' | 'histórico' | 'permiso' | 'nada',
+  negar: 'plan' as 'plan' | 'prueba vencida' | 'histórico' | 'permiso' | 'nada',
   pedidos: [] as Array<{ url: string; params: Record<string, string> }>,
 }))
 vi.mock('react-i18next', () => ({
@@ -67,7 +67,8 @@ vi.mock('@/api', () => ({
       h.pedidos.push({ url, params })
       const esHoy = new Date(params.endDate).getTime() - new Date(params.startDate).getTime() <= 24 * 3_600_000
       if (h.negar === 'nada' || (h.negar === 'histórico' && esHoy)) return new Promise(() => {})
-      const data = h.negar === 'permiso' ? {} : { subscriptionRequired: true, featureCode: 'ADVANCED_REPORTS' }
+      const porQue = h.negar === 'permiso' ? {} : h.negar === 'prueba vencida' ? { trialExpired: true } : { subscriptionRequired: true }
+      const data = { ...porQue, featureCode: 'ADVANCED_REPORTS' }
       return Promise.reject(Object.assign(new Error('403'), { response: { status: 403, data } }))
     },
   },
@@ -172,7 +173,28 @@ describe.each<[Plan]>([['llegando'], ['fallo'], ['marca blanca']])('sin saber el
   })
 })
 
+it('🔴 una prueba suelta vencida también es del plan: pone el candado', async () => {
+  h.plan = 'fallo'
+  h.negar = 'prueba vencida'
+  abrir(Refunds)
+  expect(await screen.findByTestId('candado')).toBeInTheDocument()
+})
+
 describe('con el plan ya leído', () => {
+  // Se le acabó Pro y el panel todavía no lo relee, o el reloj del aparato está en otro día: el SERVIDOR dice que no y no es de permisos.
+  it.each<[string, ComponentType, Plan]>([
+    ...DE_PRO.map(([n, P]): [string, ComponentType, Plan] => [n, P, 'pro']),
+    ...CON_HOY.flatMap(([n, P]): Array<[string, ComponentType, Plan]> => [
+      [n, P, 'pro'],
+      [n, P, 'gratis'],
+    ]),
+  ])('🔴 si el SERVIDOR dice «no viene en tu plan», %s no culpa a los permisos', async (_, Pantalla, plan) => {
+    h.plan = plan
+    abrir(Pantalla)
+    expect(await screen.findByText('loadFailure.notInPlan')).toBeInTheDocument()
+    expect(screen.queryByText('loadFailure.forbidden')).toBeNull()
+  })
+
   it.each([...DE_PRO, ...CON_HOY])('un 403 que sí es de permisos en %s se dice', async (_, Pantalla) => {
     h.plan = 'pro'
     h.negar = 'permiso'
@@ -192,6 +214,10 @@ describe('con el plan ya leído', () => {
     h.negar = 'nada'
     rerender()
     await waitFor(() => expect(h.pedidos).toHaveLength(2))
+    expect(screen.queryByTestId('candado')).toBeNull()
+    // Y si luego falla una relectura del plan, el «no» de antes no revive.
+    h.plan = 'fallo'
+    rerender()
     expect(screen.queryByTestId('candado')).toBeNull()
   })
 })
