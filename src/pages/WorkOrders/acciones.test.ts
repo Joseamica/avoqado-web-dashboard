@@ -202,6 +202,16 @@ describe('accionesDe · con dinero', () => {
     expect(textos(sin(sinCuenta, 'RECEIVED_BEFORE'))).not.toContain('Recibido antes de usar Avoqado')
   })
 
+  it('«Factura de tu contador»: después de todo lo demás y antes de «Cancelar»', () => {
+    const marcable = {
+      ...conDosAbonos,
+      money: { ...conDosAbonos.money, accounts: [{ ...conDosAbonos.money.accounts[0], canMarkInvoiced: true }] },
+    }
+    expect(textos(marcable)).toEqual([...textos(conDosAbonos).slice(0, -1), 'Factura de tu contador', 'Cancelar encargo'])
+    const sinFacturacion = [{ ...conDosAbonos.money.accounts[0], canMarkInvoiced: false, invoicedOutsideAt: null }]
+    expect(textos({ ...conDosAbonos, money: { ...conDosAbonos.money, accounts: sinFacturacion } })).toEqual(textos(conDosAbonos))
+  })
+
   it('todo lo que ofrece el SERVIDOR sale, también con un cambio pendiente', () => {
     for (const ficha of [conDosAbonos, listoYPagado, listoYDebe])
       for (const cambio of [{}, { pending: CAMBIO }, { draft: CAMBIO }]) {

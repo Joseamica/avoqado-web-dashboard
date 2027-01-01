@@ -367,6 +367,7 @@
       "undoDelivery": "Undo delivery",
       "forgive": "Forgive what's left",
       "receivedBefore": "Received before using Avoqado",
+      "invoicedOutside": "Your accountant's invoice",
       "viewSale": "View sale",
       "viewSaleOf": "View sale {{folio}}"
     },
@@ -442,7 +443,8 @@
         "cancel": "It already has a bill. Cancelling it like this needs the permission to give money back. Ask your manager for it.",
         "refund": "Correcting a payment or giving it back needs the permission to give money back. Ask your manager for it.",
         "forgive": "Forgiving what's left needs the permission to deliver with money owed. Ask your manager for it.",
-        "terminal": "Removing it needs the permission to take payments. Ask your manager for it."
+        "terminal": "Removing it needs the permission to take payments. Ask your manager for it.",
+        "invoice": "Changing it needs the permission to issue invoices. Ask your manager for it."
       },
       "failed": "Your last change to {{folio}} wasn't saved",
       "unsure": "We don't know if your last change to {{folio}} went through",
@@ -639,6 +641,17 @@
         "today": "It counts as a sale today.",
         "rest": "What wasn't a sale yet counts as a sale today.",
         "already": "That sale was already counted: it doesn't change."
+      },
+      "invoicedOutside": {
+        "description": "If your accountant already invoiced it, mark it here so Avoqado doesn't invoice it again.",
+        "marked": "Your accountant already invoiced it",
+        "avoqado": "It already has an Avoqado invoice.",
+        "saving": "Saving…",
+        "mark": "Mark",
+        "unmark": "Remove the mark",
+        "done": "Marked",
+        "undone": "No longer marked",
+        "off": "Changing it needs invoicing turned on."
       }
     },
     "share": {
@@ -841,6 +854,14 @@
       "terminalRemoved": {
         "by": "{{by}} removed it from the terminal",
         "nobody": "It was removed from the terminal"
+      },
+      "invoicedOutside": {
+        "by": "{{by}} marked {{folio}} as invoiced by your accountant",
+        "nobody": "{{folio}} was marked as invoiced by your accountant"
+      },
+      "invoicedOutsideUndone": {
+        "by": "{{by}} removed the mark from {{folio}} as invoiced by your accountant",
+        "nobody": "{{folio}} is no longer marked as invoiced by your accountant"
       }
     }
   },

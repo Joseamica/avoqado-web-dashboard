@@ -13,8 +13,8 @@ const queDecir = (d: Desenlace): Texto | undefined => {
   return ({ 'por-confirmar': 'porConfirmar', cerrado: 'noLlego', 'sin-saber': 'noSabemos' } as const)[d.tipo]
 }
 
-/** Mandarlo otra vez tal cual no lo hace dos veces: lleva su llave o la versión que se vio. Escrito por la persona no cuenta: ahí las comillas llevan `\`. */
-const seRepite = ({ que }: Dicho) => /"(moneyKey|expectedVersion)":/.test(que ?? '')
+/** Mandarlo otra vez tal cual no lo hace dos veces: lleva su llave o la versión que se vio, o dice cómo queda (`outside`). Escrito por la persona no cuenta: ahí las comillas llevan `\`. */
+const seRepite = ({ que }: Dicho) => /"(moneyKey|expectedVersion|outside)":/.test(que ?? '')
 
 let olvidar: (que: string) => void = () => undefined
 /**

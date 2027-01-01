@@ -319,8 +319,8 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
       </Button>
     )
   }
-  // Lo recibido antes casi nunca hace falta: siempre va en «⋯», aunque sea lo único.
-  const [fuerte, segunda] = acciones.filter(a => a.texto !== 'receivedBefore')
+  // Lo recibido antes y la factura del contador casi nunca hacen falta: siempre van en «⋯», aunque sean lo único.
+  const [fuerte, segunda] = acciones.filter(a => a.texto !== 'receivedBefore' && a.texto !== 'invoicedOutside')
   const demas = acciones.filter(a => a !== fuerte && a !== segunda)
   // Cada cuenta pagada ya es una venta: aquí se llega a ella, también cuando no queda nada más que hacer.
   const ventas = can('orders:read') ? (ficha.money?.accounts.filter(c => c.state === 'PAID') ?? []) : []

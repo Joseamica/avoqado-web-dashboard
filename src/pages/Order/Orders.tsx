@@ -751,10 +751,13 @@ export default function Orders() {
           // so normal rows keep their exact previous layout — only delivery-sourced
           // orders (UBER_EATS/RAPPI/DIDI_FOOD/DELIVERY_PLATFORM) show the extra pill.
           return (
-            <div className="flex items-center gap-1.5">
-              {numberEl}
-              <ChannelBadge source={row.original.source} />
-            </div>
+            <>
+              <div className="flex items-center gap-1.5">
+                {numberEl}
+                <ChannelBadge source={row.original.source} />
+              </div>
+              {row.original.invoicedOutsideAt && <p className="min-w-24 text-xs text-muted-foreground">{t('invoicedOutside')}</p>}
+            </>
           )
         },
       },

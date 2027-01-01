@@ -19,6 +19,7 @@ import { CorregirDialog } from './CorregirDialog'
 import type { DeMovimiento } from './Dinero'
 import type { EnDuda } from './EnQueQuedo'
 import { DeshacerEntregaDialog, EntregarDialog } from './EntregarDialog'
+import { FacturaPorFueraDialog } from './FacturaPorFueraDialog'
 import { PerdonarDialog } from './PerdonarDialog'
 import { RecibidoAntesDialog } from './RecibidoAntesDialog'
 import { RegresarDialog } from './RegresarDialog'
@@ -26,7 +27,7 @@ import { CobrarConTerminalDialog, QuitarDeLaTerminalDialog } from './Terminal'
 import { TodaviaLoDebeDialog } from './TodaviaLoDebeDialog'
 
 export type DineroAbierto =
-  | { accion: AccionDeDinero; movimiento?: undefined; alCancelar?: undefined }
+  | { accion: AccionDeDinero | 'INVOICED_OUTSIDE'; movimiento?: undefined; alCancelar?: undefined }
   /** `alCancelar`: se abrió desde «Cancelar», y ahí vuelve. */
   | { accion: DeMovimiento; movimiento: MovimientoVista; alCancelar?: true }
 
@@ -111,6 +112,7 @@ export function VentanasDeDinero({ venueId, abierta, ficha, vieja, lectura, moti
   if (abierta?.accion === 'TERMINAL' && money)
     return <CobrarConTerminalDialog {...deVentana} money={money} onQuitarDeLaTerminal={onQuitarDeLaTerminal} />
   if (abierta?.accion === 'TERMINAL_REMOVE' && money) return <QuitarDeLaTerminalDialog {...deVentana} money={money} />
+  if (abierta?.accion === 'INVOICED_OUTSIDE' && money) return <FacturaPorFueraDialog {...deVentana} money={money} />
 
   // Se quedó a la vista sólo por el permiso. Si el SERVIDOR ya la deja no hay nada que explicar: los que recuerda el panel pueden tener unos minutos.
   const falta =

@@ -236,6 +236,10 @@ export interface DineroVista {
     total: number
     remaining: number
     saleOn: string | null
+    /** Desde cuándo está marcada como «ya la facturó tu contador»: Avoqado no la vuelve a facturar. Un SERVIDOR anterior no lo manda. */
+    invoicedOutsideAt?: string | null
+    /** Esa marca se le puede poner o quitar: hay facturación, permiso, algo que facturar y ninguna factura de Avoqado. */
+    canMarkInvoiced?: boolean
   }[]
   /** Del más nuevo al más viejo. */
   movements: MovimientoVista[]

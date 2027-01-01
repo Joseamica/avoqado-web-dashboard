@@ -57,6 +57,10 @@ export function Historial({ venueId, id }: { venueId: string; id: string }) {
         return con('deliveryUndone')
       case 'WORK_ORDER_TERMINAL_REMOVED':
         return con('terminalRemoved')
+      case 'WORK_ORDER_INVOICED_OUTSIDE':
+        return con('invoicedOutside', { folio: data.folio })
+      case 'WORK_ORDER_INVOICED_OUTSIDE_UNDONE':
+        return con('invoicedOutsideUndone', { folio: data.folio })
       default:
         return t('detail.history.someone')
     }

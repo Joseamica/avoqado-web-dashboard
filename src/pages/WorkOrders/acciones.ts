@@ -23,6 +23,8 @@ export type Accion =
   | SinVersion<'renew' | 'moveDate' | 'edit' | 'newLink' | 'cancel'>
   /** Abre su ventana en `VentanasDeDinero`. */
   | { tipo: 'money'; accion: keyof typeof DE_DINERO; texto: (typeof DE_DINERO)[keyof typeof DE_DINERO] }
+  /** Ésta no viene en `actions`: la dicen sus cuentas. */
+  | { tipo: 'money'; accion: 'INVOICED_OUTSIDE'; texto: 'invoicedOutside' }
 type SinVersion<T extends string> = T extends string ? { tipo: T; texto: T } : never
 
 /** `CANCEL` abre la ventana de siempre, y `TERMINAL_REMOVE` va en su banda. */
@@ -69,9 +71,13 @@ export function accionesDe(ficha: FichaVista, puede: (permiso: string) => boolea
     ...explica,
     // Con algo recibido, se corrige en su renglón de «Dinero».
     ...(ficha.receivedBefore ? [] : deDinero('RECEIVED_BEFORE')),
+    ...(conFacturaPorFuera(money) ? [{ tipo: 'money', accion: 'INVOICED_OUTSIDE', texto: 'invoicedOutside' } as const] : []),
     ...alFinal,
   ]
 }
+
+/** Alguna cuenta se puede marcar como facturada por el contador, o ya lo está. Sin facturación no hay ninguna. */
+export const conFacturaPorFuera = (money: FichaVista['money']) => !!money?.accounts.some(c => c.canMarkInvoiced || c.invoicedOutsideAt)
 
 const estaListo = (items: Pick<FichaVista['items'][number], 'ready'>[]) => items.length > 0 && items.every(p => p.ready)
 

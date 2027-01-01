@@ -367,6 +367,7 @@
       "undoDelivery": "Deshacer entrega",
       "forgive": "Perdonar lo que falta",
       "receivedBefore": "Recibido antes de usar Avoqado",
+      "invoicedOutside": "Factura de tu contador",
       "viewSale": "Ver venta",
       "viewSaleOf": "Ver venta {{folio}}"
     },
@@ -442,7 +443,8 @@
         "cancel": "Ya tiene una cuenta de cobro. Para cancelarlo así hace falta el permiso de devolver. Pídeselo a tu gerente.",
         "refund": "Para corregir o regresar un abono hace falta el permiso de devolver. Pídeselo a tu gerente.",
         "forgive": "Para perdonar lo que falta hace falta el permiso de entregar debiendo. Pídeselo a tu gerente.",
-        "terminal": "Para quitarlo hace falta el permiso de cobrar. Pídeselo a tu gerente."
+        "terminal": "Para quitarlo hace falta el permiso de cobrar. Pídeselo a tu gerente.",
+        "invoice": "Para cambiarla hace falta el permiso de facturar. Pídeselo a tu gerente."
       },
       "failed": "No se guardó lo último que hiciste en {{folio}}",
       "unsure": "No sabemos si quedó lo último que hiciste en {{folio}}",
@@ -639,6 +641,17 @@
         "today": "Cuenta como venta de hoy.",
         "rest": "Lo que todavía no era venta cuenta como venta de hoy.",
         "already": "Esa venta ya se contó: no cambia."
+      },
+      "invoicedOutside": {
+        "description": "Si tu contador ya la facturó, márcala aquí para que Avoqado no la vuelva a facturar.",
+        "marked": "Ya la facturó tu contador",
+        "avoqado": "Ya tiene factura de Avoqado.",
+        "saving": "Guardando…",
+        "mark": "Marcar",
+        "unmark": "Quitar la marca",
+        "done": "Quedó marcada",
+        "undone": "Ya no está marcada",
+        "off": "Para cambiarla hace falta tener prendida la facturación."
       }
     },
     "share": {
@@ -841,6 +854,14 @@
       "terminalRemoved": {
         "by": "{{by}} lo quitó de la terminal",
         "nobody": "Se quitó de la terminal"
+      },
+      "invoicedOutside": {
+        "by": "{{by}} marcó {{folio}} como facturada por tu contador",
+        "nobody": "Se marcó {{folio}} como facturada por tu contador"
+      },
+      "invoicedOutsideUndone": {
+        "by": "{{by}} le quitó a {{folio}} la marca de facturada por tu contador",
+        "nobody": "Se le quitó a {{folio}} la marca de facturada por tu contador"
       }
     }
   },

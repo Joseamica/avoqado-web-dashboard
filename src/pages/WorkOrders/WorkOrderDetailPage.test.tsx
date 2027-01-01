@@ -1810,6 +1810,10 @@ describe('Ficha · el historial', () => {
     [paso('SENT_TO_TERMINAL', null, { amount: 700 }), 'Se mandó a la terminal por $700.00'],
     [paso('TERMINAL_REMOVED', 'María'), 'María lo quitó de la terminal'],
     [paso('TERMINAL_REMOVED', null), 'Se quitó de la terminal'],
+    [paso('INVOICED_OUTSIDE', 'María', { folio: 'E-0142' }), 'María marcó E-0142 como facturada por tu contador'],
+    [paso('INVOICED_OUTSIDE', null, { folio: 'E-0142-2' }), 'Se marcó E-0142-2 como facturada por tu contador'],
+    [paso('INVOICED_OUTSIDE_UNDONE', 'María', { folio: 'E-0142' }), 'María le quitó a E-0142 la marca de facturada por tu contador'],
+    [paso('INVOICED_OUTSIDE_UNDONE', null, { folio: 'E-0142' }), 'Se le quitó a E-0142 la marca de facturada por tu contador'],
     // En texto (un `Decimal` de la base) vale igual; si falta el importe que la frase dice, la genérica y nunca «$0.00».
     [paso('PAYMENT_ADDED', 'María', { amount: '300.50' }), 'María anotó un abono de $300.50'],
     [paso('PAYMENT_ADDED', 'María', { method: 'CASH' }), 'Hubo un cambio en el encargo', 'Efectivo'],

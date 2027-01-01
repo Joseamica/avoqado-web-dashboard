@@ -368,6 +368,7 @@ describe('no sabemos, y repetirlo no lo hace dos veces', () => {
   it.each([
     ['con su llave', ABONO],
     ['con su versión', 'put /antes {"expectedVersion":7,"amount":300}'],
+    ['dice cómo queda', 'put /accounts/o1/invoiced-outside {"outside":true}'],
   ])('🔴 %s: dice que se intente otra vez ahí; al llegar lo mismo ya no queda nada en rojo', async (_, que) => {
     await saberse(duda(que))
     await pasan(10 * 60_000)

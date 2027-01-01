@@ -1172,6 +1172,8 @@ export interface Order extends ConContactoOculto {
   facturada?: boolean
   /** La cancelación de su factura está pedida: sólo el servidor (preguntándole al PAC) sabe si ya se puede volver a facturar. */
   facturaEnCancelacion?: boolean
+  /** La cuenta de un encargo que facturó su contador por fuera. */
+  invoicedOutsideAt?: string | null
   /** Cargos del comercio de un pedido de app (bolsa, envío propio), en pesos; la factura los timbra aparte. Llega como texto. */
   deliveryFeeAmount?: number | string
   /** Cargo por servicio de la cuenta, en pesos; suma al total. */

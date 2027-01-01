@@ -217,6 +217,11 @@ export async function removeFromTerminal(venueId: string, id: string): Promise<F
   return (await api.post(`/api/v1/dashboard/venues/${venueId}/work-orders/${id}/terminal/remove`, {}, config)).data
 }
 
+/** La facturó el contador por fuera, o ya no se dice. Sin versión: gana lo último que se pidió. */
+export async function markInvoicedOutside(venueId: string, id: string, orderId: string, outside: boolean): Promise<FichaVista> {
+  return (await api.put(`/api/v1/dashboard/venues/${venueId}/work-orders/${id}/accounts/${orderId}/invoiced-outside`, { outside })).data
+}
+
 /** Lo recibido antes de usar Avoqado; $0 lo quita. */
 export async function setReceivedBefore(
   venueId: string,

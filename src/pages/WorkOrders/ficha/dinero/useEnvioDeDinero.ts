@@ -74,6 +74,8 @@ function releerElDinero(qc: QueryClient, venueId: string) {
  * `alQuedar` corre aunque la persona ya se haya ido de la ficha: ahí la ventana y la página pueden ya no existir. Un «no», o un «no
  * sabemos», que llega entonces sale como aviso, salvo que ya lo haya dicho el guardado seguro.
  *
+ * `estrenar`: la ventana ya supo en qué quedó lo dudoso y sigue abierta; lo que se mande después es otra cosa.
+ *
  * `congelado` sin `tipo: 'duda'`: entró otra persona en este navegador. No se ofrece repetir, que saldría a su nombre, y `enviar` ya no manda nada.
  */
 export function useEnvioDeDinero({
@@ -177,7 +179,7 @@ export function useEnvioDeDinero({
     alQuedar(ficha)
   }
 
-  return { enviar, enviando, congelado: !!fallo?.congelado, error: fallo?.error ?? null }
+  return { enviar, enviando, congelado: !!fallo?.congelado, error: fallo?.error ?? null, estrenar }
 }
 
 /**

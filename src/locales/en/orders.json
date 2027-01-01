@@ -67,6 +67,7 @@
     "error": "Failed to export orders",
     "noData": "No data to export"
   },
+  "invoicedOutside": "Your accountant already invoiced it",
   "payLater": {
     "badge": "Pay Later",
     "button": "Accounts Receivable",
