@@ -389,6 +389,7 @@ describe('Cobrar con la terminal', () => {
       tocar('Cobrar con la terminal')
       await pasan(50)
       expect(arriba()).toEqual([YA_NO])
+      expect(ventana().getByRole('alert').className).toMatch(/destructive/)
     })
 
     it('actualizaron una mientras tanto: ya se puede', async () => {
@@ -590,6 +591,7 @@ describe('mientras espera en la terminal', () => {
       'la quitaron, anotaron un abono y se canceló',
       () => (ficha = conDinero(ficha, { atTerminal: null, received: 500, remaining: 0 }, { status: 'CANCELLED', actions: [] })),
     ],
+    ['lo pagaron y luego se canceló', () => pagan({ status: 'CANCELLED', actions: [] })],
     [
       'se perdonó lo que faltaba',
       () => (ficha = conDinero(ficha, { atTerminal: null, remaining: 0, forgiven: 700 }, { actions: ['DELIVER'] })),
@@ -793,14 +795,18 @@ describe('el minuto después de dejar de esperar', () => {
     expect(avisos()).toEqual([QUITADO, 'Quedó pagado: $500.00'])
   })
 
-  it('mientras nada cambie, no vuelve a pedir el historial ni las listas; si cambia, sí', async () => {
+  it.each<[string, () => void]>([
+    ['anotan un abono', () => abonan(200)],
+    ['le cambian algo', () => (ficha = { ...ficha, version: 9 })],
+    ['la vuelven a mandar', () => (ficha = conDinero(ficha, { atTerminal: DESDE }))],
+  ])('mientras nada cambie, no vuelve a pedir el historial ni las listas; si %s, sí', async (_, pasa) => {
     await quitarlo()
     qc.setQueryData(workOrderKeys.board('v1'), { columns: [], pageSize: 20 })
     const van = historiales
     await pasan(20_200)
     expect(historiales).toBe(van)
     expect(qc.getQueryState(workOrderKeys.board('v1'))?.isInvalidated).toBe(false)
-    abonan(200)
+    pasa()
     await pasan(5_100)
     expect(historiales).toBe(van + 1)
     expect(qc.getQueryState(workOrderKeys.board('v1'))?.isInvalidated).toBe(true)

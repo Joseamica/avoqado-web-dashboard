@@ -189,7 +189,7 @@ export function useEsperaEnLaTerminal(venueId: string, id: string, pendiente: bo
       if (antes?.fetchStatus !== 'idle') return null // ya la están leyendo
       const ficha = await getWorkOrder(venueId, id, { timeout: PLAZO, deFondo: true, signal }).catch(e => {
         const seDice = ++fallos.current >= 3 || (e as AxiosError).response?.status === 401
-        if (seDice && !signal.aborted && !antes.isInvalidated) marcarViejas(qc, { queryKey })
+        if (seDice && !antes.isInvalidated) marcarViejas(qc, { queryKey })
         throw e
       })
       fallos.current = 0
