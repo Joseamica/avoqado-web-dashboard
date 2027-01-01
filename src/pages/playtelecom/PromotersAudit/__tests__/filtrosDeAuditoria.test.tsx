@@ -101,6 +101,8 @@ it('con una sola tienda se le pide sólo ésa al SERVIDOR, como siempre', async 
   await user.click(filtro.getByRole('button', { name: /Aplicar|apply/i }))
   await waitFor(() => expect(nombres()).toEqual(['Beto']))
   expect(ultimo()).toEqual({ venueId: 'v2' })
+  await user.click(screen.getByText('Beto'))
+  expect(await screen.findByText('Ventas del día')).toBeTruthy()
 })
 
 it('🔴 «Activos» e «Inactivos» juntos son todos', async () => {
@@ -128,6 +130,8 @@ it('🔴 «es después de 29-dic» trae del 30 a hoy, también a quien vendió s
   await elegirFecha(user, /después de|filters.after/, '2026-12-29')
   await waitFor(() => expect(nombres()).toEqual(['Ana', 'Beto', 'Caro', 'Dani', 'Eva']))
   expect(ultimo()).toEqual({ startDate: '2026-12-30', endDate: HOY })
+  await user.click(screen.getByText('Ana'))
+  expect(await screen.findByText('Ventas del periodo')).toBeTruthy() // son varios días: «Ventas del día» mentía
 })
 
 it('«es después de» hoy no trae a nadie', async () => {

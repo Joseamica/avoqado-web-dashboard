@@ -189,6 +189,9 @@ export default function PromotersAuditPage() {
     return {}
   }
 
+  const rango = getDateParams()
+  const variosDias = rango.startDate !== rango.endDate
+
   // Fetch staff attendance data
   const listQuery = useQuery({
     queryKey: ['staff-attendance', venue?.organizationId, dateFilterKey, storeFilter, statusFilter],
@@ -782,7 +785,7 @@ export default function PromotersAuditPage() {
                   )}
                 </Badge>
                 <p className="text-2xl font-bold mt-2">${selectedPromoter.sales.toLocaleString('es-MX')}</p>
-                <p className="text-xs text-muted-foreground">Ventas del día</p>
+                <p className="text-xs text-muted-foreground">{variosDias ? 'Ventas del periodo' : 'Ventas del día'}</p>
               </div>
             </div>
 
