@@ -136,13 +136,16 @@ function Formulario({ venueId, ficha, ajustes, onClose, onGuardada }: Omit<Props
     // Ya no los puede ver: el precio que salía de los costos no baja a $0, se queda como lo estaba viendo.
     if (losVeia) cambiar(e => ({ ...e, pieces: e.pieces.map(p => conPrecioFijo(p, e.ivaTratamiento)) }))
   }
+  // Lo recibido antes, sólo mientras no se haya mandado: después se corrige en la ficha, porque guardarlo aquí dejaría además un cambio idéntico por mandar.
   // Los dos, como al abrir: si mientras tanto entra un abono, el «no» lo dice el SERVIDOR, y aquí se tiene que poder corregir lo escrito.
   const { can } = useAccess()
-  const [puedeLoDeAntes] = useState(() => can('work-orders:refund') && (!ficha || !!ficha.actions?.includes('RECEIVED_BEFORE')))
+  const [puedeLoDeAntes] = useState(
+    () => can('work-orders:refund') && (!ficha || (!ficha.agreed && !ficha.pending && !!ficha.actions?.includes('RECEIVED_BEFORE'))),
+  )
   const [ivaFijo] = useState(() => yaHayAbonos(ficha))
-  const contexto = { ajustes, hoy, veCostos, puedeLoDeAntes, acordado: ficha?.agreed?.total }
-  const { errores: delEscrito, alMandar, total, anticipo, anticipoDeHoy, recibidoAntes, vigencia } = revisar(escrito, contexto)
-  const delPrecio = avisoDelPrecio(total, ficha?.money, puedeLoDeAntes ? recibidoAntes || 0 : (ficha?.receivedBefore ?? 0))
+  const contexto = { ajustes, hoy, veCostos, puedeLoDeAntes }
+  const { errores: delEscrito, alMandar, total, anticipo, anticipoDeHoy, vigencia } = revisar(escrito, contexto)
+  const delPrecio = avisoDelPrecio(total, ficha?.money)
   // Va en vez de «Elige un cliente.»: primero hay que decidir qué pasa con éste.
   const { 'customer-search': _sinElegir, ...losDemas } = delEscrito
   const faltaElAlta: ErrorDeCampo = {

@@ -248,8 +248,8 @@
       "priceAdditional": "An additional bill is opened for the difference.",
       "priceStays": "Until your customer approves it, it stays at {{amount}}.",
       "priceBelowPaid": "You already received {{received}}. Give back {{amount}} before lowering the price.",
-      "priceBelowBefore": "First correct what was received before using Avoqado.",
-      "priceUnderReceived": "You already received {{amount}}: that's more than this total."
+      "priceBelowBefore": "First correct what was received before using Avoqado, on its page, under “Money”.",
+      "pricePaid": "This order is already paid. To charge less, give back the difference under “Money”."
     },
     "errors": {
       "tooLong": "Use up to {{max}} characters. You have {{n}}.",
@@ -286,6 +286,8 @@
       "beforeFailedNotSent": "The quote was saved, but not what you received before using Avoqado. It wasn't sent.",
       "beforeFailedNotApproved": "The quote was saved, but not what you received before using Avoqado. It wasn't approved.",
       "beforeUnknown": "The quote was saved, but we don't know if what you received before using Avoqado was. Tap the same button again: it won't be recorded twice.",
+      "beforeUnknownNotSent": "The quote was saved, but we don't know if what you received before using Avoqado was. It wasn't sent. Tap the same button again: it won't be recorded twice.",
+      "beforeUnknownNotApproved": "The quote was saved, but we don't know if what you received before using Avoqado was. It wasn't approved. Tap the same button again: it won't be recorded twice.",
       "settingsChanged": "One of the details changed in Settings. What you wrote is still here: tap “Use it like that” next to it and save again.",
       "savedNowSend": "It was saved. Check it and tap “Save and send”.",
       "savedNowApprove": "It was saved. Check it and tap “Save and approve”.",

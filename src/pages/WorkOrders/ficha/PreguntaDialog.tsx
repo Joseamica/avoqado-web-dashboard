@@ -59,12 +59,13 @@ export function PreguntaDialog({ accion, ficha, ...ventana }: Props) {
   // Al aprobar manda la fecha de la cotización, aunque después se haya movido.
   const cambiaLaEntrega = agreed && entrega(ficha) !== entrega(nueva)
   const { money, receivedBefore } = ficha
-  /** Con sus cifras de hoy. Negativo es que ya se recibió más que eso: el SERVIDOR no la deja aprobar, y su motivo lo dice él. */
+  /** Con sus cifras de hoy. Negativo, o por un centavo: el SERVIDOR no la deja aprobar, y su motivo lo dice él. */
   const falta = money
     ? aCentavos(money.remaining + nueva.total - money.agreed)
     : receivedBefore
       ? aCentavos(nueva.total - receivedBefore)
       : -1
+  const sePuede = falta >= 0 && falta !== 0.01 && !(money && Math.abs(aCentavos(nueva.total - money.agreed)) === 0.01)
   return (
     <Ventana
       {...ventana}
@@ -80,9 +81,7 @@ export function PreguntaDialog({ accion, ficha, ...ventana }: Props) {
           {cambiaLaEntrega && <li>{t('detail.approve.delivery', { now: entrega(ficha), next: entrega(nueva) })}</li>}
         </ul>
       )}
-      {falta >= 0 && (
-        <p className="text-sm font-medium">{t(`detail.approve.${falta ? 'left' : 'leftNone'}`, { amount: Currency(falta) })}</p>
-      )}
+      {sePuede && <p className="text-sm font-medium">{t(`detail.approve.${falta ? 'left' : 'leftNone'}`, { amount: Currency(falta) })}</p>}
     </Ventana>
   )
 }

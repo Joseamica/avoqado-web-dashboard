@@ -236,15 +236,13 @@ export interface Contexto {
   veCostos: boolean
   /** Se puede anotar lo recibido antes de usar Avoqado. */
   puedeLoDeAntes: boolean
-  /** El total aprobado, si ya lo hay. */
-  acordado?: number
 }
 
 /**
  * Qué está mal, por campo y en el orden de la pantalla, y lo que se manda si no hay nada mal. `alMandar`: lo que se puede guardar (y aprobar), pero el
  * SERVIDOR no deja mandar.
  */
-export function revisar(e: Escrito, { ajustes, hoy, veCostos, puedeLoDeAntes, acordado }: Contexto) {
+export function revisar(e: Escrito, { ajustes, hoy, veCostos, puedeLoDeAntes }: Contexto) {
   const errores: Record<string, ErrorDeCampo> = {}
   const alMandar: Record<string, ErrorDeCampo> = {}
   const texto = (campo: string, valor: string, max: number, falta?: string) => {
@@ -327,9 +325,8 @@ export function revisar(e: Escrito, { ajustes, hoy, veCostos, puedeLoDeAntes, ac
   const depositAmount = importe('depositAmount', anticipo)
   if (depositAmount > total) errores.depositAmount = { texto: 'money.depositTooMuch', falta: total === 0 }
   const recibidoAntes = puedeLoDeAntes && e.receivedBefore.trim() ? importe('receivedBefore', e.receivedBefore) : 0
-  const tope = acordado ?? total
-  if (recibidoAntes > tope)
-    errores.receivedBefore = { texto: 'money.receivedBeforeTooMuch', datos: { amount: Currency(tope) }, falta: tope === 0 }
+  if (recibidoAntes > total)
+    errores.receivedBefore = { texto: 'money.receivedBeforeTooMuch', datos: { amount: Currency(total) }, falta: total === 0 }
 
   const draft: BorradorInput = {
     ivaTratamiento: e.ivaTratamiento,
@@ -345,31 +342,27 @@ export function revisar(e: Escrito, { ajustes, hoy, veCostos, puedeLoDeAntes, ac
 
 /**
  * Qué pasaría con lo recibido si el cliente aprueba este total: sus frases, en orden. Sólo adelanta, mientras se escribe; el «no» es del SERVIDOR. Sin sus
- * cifras, o sin nada recibido, no dice nada. `antes`: lo recibido antes de usar Avoqado, como está escrito.
+ * cifras, o sin nada recibido, no dice nada.
  */
-export function avisoDelPrecio(
-  total: number,
-  money: DineroVista | undefined,
-  antes: number,
-): { texto: string; datos?: Record<string, string> }[] {
-  if (!money || !total || money.received + antes <= 0) return []
+export function avisoDelPrecio(total: number, money: DineroVista | undefined): { texto: string; datos?: Record<string, string> }[] {
+  if (!money || !total) return []
+  const recibido = aCentavos(money.received + money.receivedBefore)
   const sube = aCentavos(total - money.agreed)
-  if (!sube) return []
+  const falta = aCentavos(money.remaining + sube)
+  // El SERVIDOR no deja cambiar el total por un centavo, ni que falte un centavo, y lo dice él.
+  if (!recibido || !sube || Math.abs(sube) === 0.01 || falta === 0.01) return []
   const frase = (texto: string, amount: number) => ({ texto, datos: { amount: Currency(amount) } })
   const sigue = frase('priceStays', money.agreed)
   const abierta = money.accounts.find(a => a.state === 'OPEN')
-  // Una cuenta pagada no se vuelve a escribir: lo que suba va en otra.
-  if (sube > 0)
-    return [!abierta && money.accounts.some(a => a.state === 'PAID') ? { texto: 'priceAdditional' } : frase('priceAdds', sube), sigue]
-
-  const sobra = aCentavos(-sube - (money.remaining + money.receivedBefore - antes))
-  if (sobra <= 0) return [sigue]
-  const recibido = aCentavos(money.received + antes)
-  if (abierta && sobra <= aCentavos(abierta.total - abierta.remaining))
-    return [{ texto: 'priceBelowPaid', datos: { received: Currency(recibido), amount: Currency(sobra) } }]
-  if (!money.received && antes > total) return [{ texto: 'priceBelowBefore' }]
-  // Ya pagado, regresar dinero no dejaría bajarlo: aquí sólo se dice lo que sí se sabe.
-  return recibido > total ? [frase('priceUnderReceived', recibido)] : []
+  const hayPagada = money.accounts.some(a => a.state === 'PAID')
+  // Una cuenta pagada no se vuelve a escribir: lo que suba va en otra, y sólo baja lo que valga la que siga abierta.
+  if (sube > 0) return [!abierta && hayPagada ? { texto: 'priceAdditional' } : frase('priceAdds', sube), sigue]
+  const cabe = -sube <= (abierta?.total ?? 0)
+  if (hayPagada && !cabe) return [{ texto: 'pricePaid' }]
+  if (falta >= 0) return [sigue]
+  if (cabe) return [{ texto: 'priceBelowPaid', datos: { received: Currency(recibido), amount: Currency(-falta) } }]
+  // Con un abono esa cifra ya no se corrige.
+  return money.movements.length ? [] : [{ texto: 'priceBelowBefore' }]
 }
 
 /**

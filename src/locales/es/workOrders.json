@@ -248,8 +248,8 @@
       "priceAdditional": "Se abre un adicional por la diferencia.",
       "priceStays": "Hasta que tu cliente lo apruebe, sigue en {{amount}}.",
       "priceBelowPaid": "Ya recibiste {{received}}. Devuelve {{amount}} antes de bajar el precio.",
-      "priceBelowBefore": "Corrige primero lo recibido antes de usar Avoqado.",
-      "priceUnderReceived": "Ya recibiste {{amount}}: es más que este total."
+      "priceBelowBefore": "Corrige primero lo recibido antes de usar Avoqado, en su ficha, en «Dinero».",
+      "pricePaid": "Este encargo ya está pagado. Para cobrar menos, regresa la diferencia en «Dinero»."
     },
     "errors": {
       "tooLong": "Usa hasta {{max}} caracteres. Llevas {{n}}.",
@@ -286,6 +286,8 @@
       "beforeFailedNotSent": "La cotización se guardó, pero no lo que recibiste antes de usar Avoqado. No se mandó.",
       "beforeFailedNotApproved": "La cotización se guardó, pero no lo que recibiste antes de usar Avoqado. No se aprobó.",
       "beforeUnknown": "La cotización se guardó, pero no sabemos si quedó lo que recibiste antes de usar Avoqado. Toca otra vez el mismo botón: no se anota dos veces.",
+      "beforeUnknownNotSent": "La cotización se guardó, pero no sabemos si quedó lo que recibiste antes de usar Avoqado. No se mandó. Toca otra vez el mismo botón: no se anota dos veces.",
+      "beforeUnknownNotApproved": "La cotización se guardó, pero no sabemos si quedó lo que recibiste antes de usar Avoqado. No se aprobó. Toca otra vez el mismo botón: no se anota dos veces.",
       "settingsChanged": "Un dato de las piezas cambió en Configuración. Lo que escribiste sigue aquí: toca «Usarlo así» junto a ese dato y guarda otra vez.",
       "savedNowSend": "Se guardó. Revisa y toca «Guardar y mandar».",
       "savedNowApprove": "Se guardó. Revisa y toca «Guardar y aprobar».",
