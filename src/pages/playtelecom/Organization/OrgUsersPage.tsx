@@ -113,7 +113,7 @@ const ACTION_MESSAGE_BUILDERS: Record<string, (data: Record<string, unknown> | n
   ROLE_CHANGED: (data, by) => `Rol cambiado de ${data?.oldRole || '?'} a ${data?.newRole || '?'} por ${by}`,
   USER_ACTIVATED: (_data, by) => `Usuario activado por ${by}`,
   USER_DEACTIVATED: (_data, by) => `Usuario desactivado por ${by}`,
-  PASSWORD_RESET: (_data, by) => `Contrasena restablecida por ${by}`,
+  PASSWORD_RESET: (_data, by) => `Contraseña restablecida por ${by}`,
   VENUE_ASSIGNED: (data, by) => `Asignado a ${data?.venueName || 'tienda'} por ${by}`,
   VENUE_REMOVED: (data, by) => `Removido de ${data?.venueName || 'tienda'} por ${by}`,
   PIN_UPDATED: (_data, by) => `PIN cambiado por ${by}`,
@@ -404,7 +404,7 @@ export default function OrgUsersPage() {
     },
     onError: (error: any) => {
       toast({
-        title: t('playtelecom:users.resetPasswordError', { defaultValue: 'Error al restablecer contrasena' }),
+        title: t('playtelecom:users.resetPasswordError', { defaultValue: 'Error al restablecer contraseña' }),
         description: error?.response?.data?.message,
         variant: 'destructive',
       })
@@ -668,7 +668,7 @@ export default function OrgUsersPage() {
   const handleInviteSuccess = useCallback(() => {
     setShowInviteDialog(false)
     queryClient.invalidateQueries({ queryKey: ['org-config', orgId, 'team'] })
-    toast({ title: t('team:invite.success', { defaultValue: 'Invitacion enviada' }) })
+    toast({ title: t('team:invite.success', { defaultValue: 'Invitación enviada' }) })
   }, [orgId, queryClient, toast, t])
 
   const handleVenueToggle = useCallback((venueId: string) => {
@@ -835,9 +835,9 @@ export default function OrgUsersPage() {
       <div className="space-y-4">
         <div className="flex items-center justify-between">
           <PageTitleWithInfo
-            title={t('playtelecom:users.orgTitle', { defaultValue: 'Gestion de Personal' })}
+            title={t('playtelecom:users.orgTitle', { defaultValue: 'Gestión de Personal' })}
             tooltip={t('playtelecom:users.orgTooltip', {
-              defaultValue: 'Administra los roles, tiendas asignadas y PIN de todo el personal de tu organizacion.',
+              defaultValue: 'Administra los roles, tiendas asignadas y PIN de todo el personal de tu organización.',
             })}
           />
           <Button onClick={() => setShowInviteDialog(true)} className="gap-2 cursor-pointer">
@@ -1379,7 +1379,7 @@ export default function OrgUsersPage() {
                   {t('team:invite.sending', { defaultValue: 'Enviando...' })}
                 </>
               ) : (
-                t('team:invite.sendButton', { defaultValue: 'Enviar Invitacion' })
+                t('team:invite.sendButton', { defaultValue: 'Enviar Invitación' })
               )}
             </Button>
           }
