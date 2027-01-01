@@ -66,6 +66,47 @@ export interface PanelAlerts {
   total: number
 }
 
+interface AvisoDeUnDia {
+  venueId: string
+  /** Su día de negocio, `AAAA-MM-DD`. */
+  day: string
+}
+interface AvisoDeCaja extends AvisoDeUnDia {
+  sessionId: string
+  /** Sólo si la sucursal tiene más de una caja. */
+  registerName: string | null
+}
+interface AvisoDeVentas extends AvisoDeUnDia {
+  staffId: string | null
+  staffName: string | null
+  /** Cuántas ventas, o cuántos reembolsos. */
+  count: number
+  amount: number
+  /** Si quien lo ve puede abrir Actividad en esa sucursal. */
+  activity: boolean
+}
+
+/** Lo de ayer que se salió de lo normal, y lo que está agotado (hz:fefe1a4f:D11). */
+export type PanelReviewItem =
+  | (AvisoDeCaja & { type: 'CASH_SHORT_AGAIN'; amount: number; times: number })
+  /** `amount`: en `CASH_SHORT_BY_FLOAT` es el fondo; en los demás, negativo si faltó. */
+  | (AvisoDeCaja & { type: 'CASH_SHORT_BY_FLOAT' | 'CASH_DIFFERENCE'; amount: number })
+  | (AvisoDeCaja & { type: 'CASH_NOT_COUNTED' })
+  /** Una venta puede estar en más de un tipo: `kinds` puede sumar más que `count`. */
+  | (AvisoDeVentas & { type: 'VOIDS'; kinds: Record<'cancelled' | 'voided' | 'comped' | 'discounted', number> })
+  | (AvisoDeVentas & { type: 'REFUNDS' })
+  | { type: 'PRODUCTS_OUT' | 'SUPPLIES_OUT'; venueId: string; count: number }
+
+export interface PanelReview {
+  /** Hasta 100, en el orden en que se enseñan. */
+  items: PanelReviewItem[]
+  total: number
+  /** Lo que no se pudo leer en alguna sucursal: no es «no hubo nada». */
+  unread: ('sales' | 'cash' | 'stock')[]
+  /** Las sucursales cuyo plan no trae esa revisión. */
+  withoutPlan: { sales: string[]; cash: string[] }
+}
+
 /** A qué cuenta se cobró, en pesos. */
 export interface PanelAccounts {
   /** De la que más cobró a la que menos. */
@@ -114,6 +155,8 @@ export interface PanelDeNegocios {
   incomplete: string[]
   /** No viaja si el periodo no es hoy. */
   alerts?: PanelAlerts | null
+  /** Sólo con «Hoy». No viaja con un SERVIDOR anterior. */
+  review?: PanelReview
   topProducts: TopProduct[] | null
   /** No viaja con un SERVIDOR anterior; `null` = no se pudo leer. */
   accounts?: PanelAccounts | null

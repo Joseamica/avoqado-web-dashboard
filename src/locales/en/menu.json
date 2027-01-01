@@ -728,6 +728,9 @@
     },
     "listas": {
       "quitar": "Remove “{{valor}}”"
+    },
+    "filters": {
+      "noOutOfStock": "No out-of-stock products"
     }
   },
   "createMenu": {

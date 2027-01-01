@@ -38,6 +38,8 @@ type DataTableProps<TData> = {
   query: EstadoDeCarga | null
   /** Lo que explicó el SERVIDOR si la consulta dio «sin permiso» (403); sin él, el texto genérico. */
   motivoDelServidor?: string
+  /** Qué decir cuando no hay filas, si «Sin resultados» no basta. */
+  sinResultados?: string
   clickableRow?: (row: TData) => { to: string; state?: Record<string, any> }
   onRowClick?: (row: TData) => void
   pagination?: PaginationState
@@ -105,6 +107,7 @@ function DataTable<TData>({
   isLoading = false,
   query,
   motivoDelServidor,
+  sinResultados,
   clickableRow,
   onRowClick,
   pagination,
@@ -585,7 +588,7 @@ function DataTable<TData>({
           <TableBody>
             <TableRow>
               <TableCell colSpan={allColumns.length} className={`h-10 text-center text-muted-foreground`}>
-                {t('no_results')}
+                {sinResultados ?? t('no_results')}
               </TableCell>
             </TableRow>
           </TableBody>

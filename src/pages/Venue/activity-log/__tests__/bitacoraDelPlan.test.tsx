@@ -22,7 +22,7 @@ vi.mock('@/services/organization.service', () => ({ getOrganizationVenues: vi.fn
 vi.mock('@/services/team.service', () => ({ teamService: { getTeamMembers: vi.fn() } }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
 vi.mock('@/components/billing/FeatureGate', () => ({ FeatureGate: ({ children }: { children: ReactElement }) => children }))
-vi.mock('react-router-dom', () => ({ useParams: () => ({ orgId: 'org-1' }) }))
+vi.mock('react-router-dom', () => ({ useParams: () => ({ orgId: 'org-1' }), useSearchParams: () => [new URLSearchParams(), () => {}] }))
 const negocio = vi.hoisted(() => ({ id: 'v1', timezone: '' }))
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ activeVenue: negocio }) }))
 

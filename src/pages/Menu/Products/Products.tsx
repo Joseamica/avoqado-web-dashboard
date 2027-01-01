@@ -83,6 +83,8 @@ import { esAgrupable, sugerirDesdeNombres, type EstadoAgrupar } from '@/features
 import { Checkbox } from '@/components/ui/checkbox'
 import { useAccess } from '@/hooks/use-access'
 import { umbralDePocoStock } from '@/lib/pocoStock'
+import { productoAgotado, useFiltroAgotados } from '@/lib/agotados'
+import { FiltroAgotados } from '@/components/filters/FiltroAgotados'
 import { mensajeDelServidor4xx, textoDelServidor } from '@/utils/apiError'
 
 // 🔴 `flexRender` pinta cada `cell` como componente: si `columns` cambia, React remonta TODAS las celdas y el foco del teclado cae al
@@ -194,6 +196,7 @@ export default function Products() {
   const [searchParams, setSearchParams] = useSearchParams()
   const [familiaAbierta, setFamiliaAbierta] = useState<string | null>(() => searchParams.get('familia') || null)
   const [expandidas, setExpandidas] = useState<Set<string>>(() => new Set())
+  const { soloAgotados, quitarAgotados } = useFiltroAgotados()
 
   // Agrupar productos que ya existen: modo «elegir» (casillas + barra) → diálogo con vista previa → la familia nueva se abre.
   const { can } = useAccess()
@@ -448,9 +451,10 @@ export default function Products() {
         statusFilter.length > 0,
         inventoryFilter.length > 0,
         stockFilter.length > 0,
+        soloAgotados,
         debouncedSearchTerm !== '',
       ].filter(Boolean).length,
-    [categoryFilter, statusFilter, inventoryFilter, stockFilter, debouncedSearchTerm],
+    [categoryFilter, statusFilter, inventoryFilter, stockFilter, soloAgotados, debouncedSearchTerm],
   )
 
   // ✅ Reset all filters
@@ -461,14 +465,16 @@ export default function Products() {
     setStockFilter([])
     setSearchTerm('')
     setShowLowStockOnly(false)
-  }, [])
+    quitarAgotados()
+  }, [quitarAgotados])
 
   // ✅ STRIPE-STYLE: Filter products based on all active filters
   const filteredProducts = useMemo(() => {
     if (!products) return products
 
     const SERVICE_TYPES = ['APPOINTMENTS_SERVICE', 'CLASS']
-    let result = products.filter(p => !SERVICE_TYPES.includes(p.type))
+    // Agotados no descarta por tipo: el aviso del SERVIDOR tampoco, y los números tienen que coincidir.
+    let result = soloAgotados ? products.filter(productoAgotado) : products.filter(p => !SERVICE_TYPES.includes(p.type))
 
     // Filter by low stock (legacy toggle, kept for alert banner)
     if (showLowStockOnly) {
@@ -511,7 +517,7 @@ export default function Products() {
     }
 
     return result
-  }, [products, showLowStockOnly, lowStockProducts, debouncedSearchTerm, categoryFilter, statusFilter, inventoryFilter, stockFilter])
+  }, [products, soloAgotados, showLowStockOnly, lowStockProducts, debouncedSearchTerm, categoryFilter, statusFilter, inventoryFilter, stockFilter])
 
   // Cada familia es UNA fila («Playera · 8 variantes»). Sin familias es la misma lista, objeto por objeto.
   const filas = useMemo(() => filasConFamilias(filteredProducts ?? []), [filteredProducts])
@@ -714,7 +720,8 @@ export default function Products() {
             <ChevronDeFamilia groupId={familia.groupId} name={familia.name} />
             <span>{familia.name}</span>
             <Badge variant="secondary" className="text-xs">
-              {tV('lista.variantes', { count: familia.variantes.length })}
+              {/* Filtrada, la familia trae sólo sus agotadas: se dice cuántas son, para que sumen lo del aviso. */}
+              {tV(soloAgotados ? 'lista.agotadas' : 'lista.variantes', { count: familia.variantes.length })}
             </Badge>
           </div>
         )
@@ -1002,7 +1009,7 @@ export default function Products() {
         )
       },
     },
-  ], [hasChatbot, t, tCommon, tV, imageErrors, cambiarActivo, fullBasePath, abrirProducto, puedeEditar, puedeBorrar, veCostos])
+  ], [hasChatbot, t, tCommon, tV, imageErrors, cambiarActivo, fullBasePath, abrirProducto, puedeEditar, puedeBorrar, veCostos, soloAgotados])
 
   const variantesDesplegadas = useCallback(
     (fila: FilaProducto) => {
@@ -1216,6 +1223,8 @@ export default function Products() {
           />
         </FilterPill>
 
+        {soloAgotados && <FiltroAgotados onQuitar={quitarAgotados} />}
+
         {/* Reset filters button */}
         {activeFiltersCount > 0 && (
           <Button variant="outline" size="sm" onClick={resetFilters} className="h-8 gap-1.5 rounded-full">
@@ -1239,6 +1248,7 @@ export default function Products() {
         <ElegidosParaAgrupar.Provider value={seleccionParaAgrupar}>
           <DataTable
             query={listQuery}
+            sinResultados={soloAgotados && activeFiltersCount === 1 ? t('products.filters.noOutOfStock') : undefined}
             data={filas}
             rowCount={filas.length}
             columns={filteredColumns}

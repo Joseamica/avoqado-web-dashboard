@@ -72,6 +72,8 @@ function formatosDelPanel(panel: PanelDeNegocios, deOtroDia: boolean, t: TFuncti
     dinero: (n: number, moneda: string) => `${n < 0 ? '-' : ''}${fmtPesos(Math.abs(n))}${conMoneda ? ` ${moneda}` : ''}`,
     numero: (n: number) => n.toLocaleString('es-MX'),
     lista: (nombres: string[]) => new Intl.ListFormat(getIntlLocale(idioma), { type: 'conjunction' }).format(nombres),
+    /** «12 de junio», de un día de negocio. */
+    diaDelMes: (dia: string) => fecha(DateTime.fromISO(dia), "d 'de' LLLL", 'LLLL d'),
     diaComparado: fecha(DateTime.fromISO(period.compareFrom), 'cccc', 'cccc'),
     /** «Actualizado a las 4:02 p. m.», con su día si ya pasó; con varias zonas, de dónde es esa hora. */
     actualizado: () => {

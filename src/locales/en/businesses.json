@@ -83,6 +83,57 @@
     "seeWhich": "See which",
     "unknownVenue": "Another of your locations"
   },
+  "review": {
+    "shortAgain": "{{caja}} came up short {{veces}} times in 14 days: {{importe}} {{cuando}}.",
+    "shortByFloat": "{{caja}} comes up short by the {{importe}} of starting cash. When you close, count the starting cash too.",
+    "short": "{{caja}} closed {{importe}} short on {{dia}}.",
+    "over": "{{caja}} closed {{importe}} over on {{dia}}.",
+    "notCounted": "{{caja}} closed on its own last night, without a count.",
+    "notCountedPast": "{{caja}} closed on its own on {{dia}}, without a count.",
+    "yesterday": "yesterday",
+    "onDay": "on {{dia}}",
+    "register": "Register {{nombre}}",
+    "mainRegister": "$t(shifts:drawer.mainRegister)",
+    "theRegister": "The register",
+    "yourRegister": "Your register",
+    "sales_one": "{{count}} sale",
+    "sales_other": "{{count}} sales",
+    "inSales": "In {{ventas}}: {{tipos}}",
+    "kinds": {
+      "cancelled_one": "canceled",
+      "cancelled_other": "canceled",
+      "voided": "with canceled items",
+      "comped": "comped",
+      "discounted": "discounted"
+    },
+    "refunds_one": "{{count}} refund",
+    "refunds_other": "{{count}} refunds",
+    "withSession": "{{que}} for {{importe}} {{cuando}}, with {{nombre}} signed in.",
+    "sameSession": "{{que}} for {{importe}} {{cuando}} in a single session.",
+    "noSession": "{{que}} for {{importe}} {{cuando}}.",
+    "productsOut_one": "{{cuantos}} product out of stock.",
+    "productsOut_other": "{{cuantos}} products out of stock.",
+    "suppliesOut_one": "{{cuantos}} supply item out of stock.",
+    "suppliesOut_other": "{{cuantos}} supply items out of stock.",
+    "manyProductsOut": "{{cuantas}} locations with products out of stock",
+    "manySuppliesOut": "{{cuantas}} locations with supplies out of stock",
+    "seeShift": "See cash shift",
+    "seeActivity": "See activity",
+    "seeDiscounts": "See discounts",
+    "seeProducts": "See products",
+    "seeSupplies": "See supplies",
+    "seePlans": "See plans",
+    "unread": {
+      "sales": "We couldn't check cancellations or refunds.",
+      "cash": "We couldn't check the cash register.",
+      "stock": "We couldn't check stock levels."
+    },
+    "withoutPlan": {
+      "both": "We don't check cancellations, refunds, out-of-stock products or cash at {{donde}}: that comes with the {{plan}} plan.",
+      "sales": "We don't check cancellations, refunds or out-of-stock products at {{donde}}: that comes with the {{plan}} plan.",
+      "cash": "We don't check cash at {{donde}}: that comes with the {{plan}} plan."
+    }
+  },
   "table": {
     "titleAll": "Your businesses",
     "titleOne": "Your locations",

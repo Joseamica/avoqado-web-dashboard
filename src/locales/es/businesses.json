@@ -83,6 +83,57 @@
     "seeWhich": "Ver cuáles",
     "unknownVenue": "Otra de tus sucursales"
   },
+  "review": {
+    "shortAgain": "{{caja}} salió corta {{veces}} veces en 14 días: {{importe}} {{cuando}}.",
+    "shortByFloat": "{{caja}} sale corta por los {{importe}} del fondo. Al cerrar, cuenta también el fondo.",
+    "short": "{{caja}} cerró con {{importe}} de menos el {{dia}}.",
+    "over": "{{caja}} cerró con {{importe}} de más el {{dia}}.",
+    "notCounted": "{{caja}} de anoche se cerró sola, sin conteo.",
+    "notCountedPast": "{{caja}} del {{dia}} se cerró sola, sin conteo.",
+    "yesterday": "ayer",
+    "onDay": "el {{dia}}",
+    "register": "La caja {{nombre}}",
+    "mainRegister": "La caja principal",
+    "theRegister": "La caja",
+    "yourRegister": "Tu caja",
+    "sales_one": "{{count}} venta",
+    "sales_other": "{{count}} ventas",
+    "inSales": "En {{ventas}}: {{tipos}}",
+    "kinds": {
+      "cancelled_one": "cancelada",
+      "cancelled_other": "canceladas",
+      "voided": "con productos cancelados",
+      "comped": "con cortesía",
+      "discounted": "con descuento"
+    },
+    "refunds_one": "{{count}} reembolso",
+    "refunds_other": "{{count}} reembolsos",
+    "withSession": "{{que}} por {{importe}} {{cuando}}, con la sesión de {{nombre}}.",
+    "sameSession": "{{que}} por {{importe}} {{cuando}}, en una misma sesión.",
+    "noSession": "{{que}} por {{importe}} {{cuando}}.",
+    "productsOut_one": "{{cuantos}} producto agotado.",
+    "productsOut_other": "{{cuantos}} productos agotados.",
+    "suppliesOut_one": "{{cuantos}} insumo agotado.",
+    "suppliesOut_other": "{{cuantos}} insumos agotados.",
+    "manyProductsOut": "{{cuantas}} sucursales con productos agotados",
+    "manySuppliesOut": "{{cuantas}} sucursales con insumos agotados",
+    "seeShift": "Ver corte",
+    "seeActivity": "Ver actividad",
+    "seeDiscounts": "Ver descuentos",
+    "seeProducts": "Ver productos",
+    "seeSupplies": "Ver insumos",
+    "seePlans": "Ver planes",
+    "unread": {
+      "sales": "No pudimos revisar las cancelaciones ni los reembolsos.",
+      "cash": "No pudimos revisar la caja.",
+      "stock": "No pudimos revisar las existencias."
+    },
+    "withoutPlan": {
+      "both": "No revisamos cancelaciones, reembolsos, productos agotados ni caja en {{donde}}: viene en el plan {{plan}}.",
+      "sales": "No revisamos cancelaciones, reembolsos ni productos agotados en {{donde}}: viene en el plan {{plan}}.",
+      "cash": "No revisamos la caja en {{donde}}: viene en el plan {{plan}}."
+    }
+  },
   "table": {
     "titleAll": "Tus negocios",
     "titleOne": "Tus sucursales",

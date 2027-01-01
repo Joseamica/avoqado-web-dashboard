@@ -831,9 +831,9 @@ describe('BusinessPanel', () => {
     await enLista()
     await userEvent.click(tabla().getByRole('link', { name: 'Puerto' }))
     expect(onOpenVenue.mock.calls).toEqual([
-      ['jardin', 'inicio'],
-      ['centro', 'dispositivos'],
-      ['puerto', 'inicio'],
+      ['jardin', 'inicio', undefined],
+      ['centro', 'dispositivos', undefined],
+      ['puerto', 'inicio', undefined],
     ])
     expect(within(renglon('Jardín')).getByText('Sin ventas desde las 11:40 a. m.')).toBeInTheDocument()
   })
