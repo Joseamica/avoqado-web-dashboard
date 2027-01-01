@@ -1288,3 +1288,212 @@ describe('la dirección guarda lo que el dueño estaba viendo', () => {
     expect(document.querySelector('main')!.scrollTop).toBe(700)
   })
 })
+
+describe('quien ve sucursales que no son suyas', () => {
+  const TODO = ['home:read', 'reports:read', 'tpv:read', 'shifts:read', 'activity:read', 'menu:read', 'inventory:read', 'billing:*']
+  const ficha = (v: RenglonDeSucursal, o: object = {}) => ({
+    id: v.venueId,
+    slug: v.slug,
+    organizationId: v.organizationId,
+    timezone,
+    role: 'MANAGER',
+    roleDisplayName: 'Gerente',
+    permissions: TODO,
+    ...o,
+  })
+  const entra = (venues: ReturnType<typeof ficha>[], o: object = {}) => {
+    m.user = { id: 'gina', role: 'MANAGER', zonePanel: { venues: venues.length }, venues, ...o }
+    m.sesion = venues
+  }
+  /** Gerente en las dos de Negocio Norte. */
+  const SOLO_NORTE = { venues: [CENTRO, JARDIN], organizations: [{ id: 'a', name: 'Negocio Norte' }], managed: ['id-centro', 'id-jardin'] }
+  /** Dueña de Negocio Norte y administradora de Puerto. */
+  const DE_LAS_DOS = { managed: ['id-puerto'] }
+  const entraDeLasDos = (enPuerto: object = {}) =>
+    entra(
+      [ficha(CENTRO, { role: 'OWNER' }), ficha(JARDIN, { role: 'OWNER' }), ficha(PUERTO, { roleDisplayName: 'Encargada', ...enPuerto })],
+      {
+        role: 'OWNER',
+        businessPanel: { entry: { kind: 'ORGANIZATION', organizationId: 'a' }, organizations: [{ id: 'a', name: 'Negocio Norte' }] },
+      },
+    )
+
+  it('de un solo negocio: «Todas mis sucursales», y ya se ven, sin un renglón que abrir', async () => {
+    entra([ficha(CENTRO), ficha(JARDIN)])
+    await abrir(SOLO_NORTE)
+    expect(screen.getByRole('heading', { level: 1, name: 'Todas mis sucursales' })).toBeInTheDocument()
+    expect(tabla().queryByRole('tab')).not.toBeInTheDocument()
+    expect(tabla().getByRole('link', { name: 'Centro' })).toHaveAttribute('href', '/venues/centro/home')
+    // Todas son de gerente: no hay de cuáles distinguirlas.
+    expect(tabla().queryByText(/Tu puesto/)).not.toBeInTheDocument()
+  })
+
+  it('de dos negocios: se agrupan, pero no dice que son suyos', async () => {
+    entra([ficha(CENTRO), ficha(PUERTO)])
+    await abrir({ venues: [CENTRO, PUERTO], managed: ['id-centro', 'id-puerto'] })
+    expect(tabla().getByRole('heading', { name: 'Tus sucursales' })).toBeInTheDocument()
+    expect(tabla().getByRole('tab', { name: 'Por negocio' })).toBeInTheDocument()
+  })
+
+  it('dueña de unas y con otro puesto en otras: el renglón de las que no son suyas dice cuál', async () => {
+    entraDeLasDos()
+    await abrir(DE_LAS_DOS)
+    expect(screen.getByRole('heading', { level: 1, name: 'Todas donde trabajo' })).toBeInTheDocument()
+    await enLista()
+    expect(renglon('Puerto')).toHaveTextContent('Negocio Sur · Tu puesto: Encargada')
+    expect(renglon('Centro')).not.toHaveTextContent('Tu puesto')
+  })
+
+  it.each([
+    [1, '1 sucursal más no sale aquí: su plan no incluye verlas juntas.'],
+    [3, '3 sucursales más no salen aquí: su plan no incluye verlas juntas.'],
+  ])('las que su plan no deja ver juntas (%d): lo dice al pie de la tabla, sin liga de compra', async (venues, texto) => {
+    entra([ficha(CENTRO), ficha(JARDIN)])
+    await abrir({ ...SOLO_NORTE, withoutPlan: { venues } })
+    expect(tabla().getByText(texto)).toBeInTheDocument()
+    expect(document.body.innerHTML).not.toContain('settings/billing')
+  })
+
+  describe('una liga sale sólo si su puesto ahí abre esa pantalla', () => {
+    const DE_AYER = { venueId: 'id-puerto', day: '2027-01-14', staffId: 's1', staffName: 'Ana', activity: true }
+    const AVISOS: Partial<PanelDeNegocios> = {
+      ...DE_LAS_DOS,
+      alerts: {
+        items: [
+          sinVentas('id-puerto'),
+          { type: 'TERMINAL_OFFLINE', venueId: 'id-puerto', terminalName: 'Uno', since: '2027-01-15T18:10:00Z' },
+        ],
+        total: 2,
+      },
+      review: {
+        items: [
+          { type: 'CASH_DIFFERENCE', venueId: 'id-puerto', day: '2027-01-14', sessionId: 'c1', registerName: null, amount: -50 },
+          { type: 'VOIDS', ...DE_AYER, count: 2, amount: 90, kinds: { cancelled: 1, voided: 0, comped: 0, discounted: 1 } },
+          { type: 'PRODUCTS_OUT', venueId: 'id-puerto', count: 2 },
+          { type: 'SUPPLIES_OUT', venueId: 'id-puerto', count: 2 },
+        ],
+        total: 4,
+        unread: [],
+        withoutPlan: { sales: [], cash: [] },
+      },
+    }
+    const LIGAS: [string, string][] = [
+      ['home:read', 'Ver sucursal Puerto'],
+      ['tpv:read', 'Ver terminal Puerto'],
+      ['shifts:read', 'Ver corte Puerto'],
+      ['activity:read', 'Ver actividad Puerto'],
+      ['reports:read', 'Ver descuentos Puerto'],
+      ['menu:read', 'Ver productos Puerto'],
+      ['inventory:read', 'Ver insumos Puerto'],
+    ]
+    const ligas = () => {
+      const ver = avisos().queryByRole('button', { name: 'Ver los 6' })
+      if (ver) fireEvent.click(ver)
+      return avisos()
+        .queryAllByRole('link')
+        .map(a => a.textContent)
+    }
+
+    it.each(LIGAS)('sin %s no hay «%s»; las demás siguen', async (permiso, liga) => {
+      entraDeLasDos({ permissions: TODO.filter(p => p !== permiso) })
+      await abrir(AVISOS)
+      const hay = ligas()
+      expect(hay).not.toContain(liga)
+      expect(hay).toHaveLength(LIGAS.length - 1)
+      // El aviso sigue: sólo le falta la liga.
+      expect(avisos().getAllByRole('listitem')).toHaveLength(6)
+    })
+
+    it('un comodín también abre; y en las suyas no se pregunta', async () => {
+      entraDeLasDos({ permissions: ['*:read'] })
+      await abrir(AVISOS)
+      expect(ligas()).toHaveLength(LIGAS.length)
+    })
+
+    it('sin sus permisos no se ofrece ninguna', async () => {
+      entraDeLasDos({ permissions: null })
+      await abrir(AVISOS)
+      expect(ligas()).toEqual([])
+    })
+
+    it('el nombre en la tabla deja de ser liga si no abre el Inicio; el de una suya sigue', async () => {
+      entraDeLasDos({ permissions: ['reports:read'] })
+      await abrir(DE_LAS_DOS)
+      await enLista()
+      expect(tabla().getByText('Puerto')).toBeInTheDocument()
+      expect(tabla().queryByRole('link', { name: 'Puerto' })).not.toBeInTheDocument()
+      expect(tabla().getByRole('link', { name: 'Centro' })).toBeInTheDocument()
+    })
+
+    it('el plan de una que no es suya no se contrata, aunque vea la facturación', async () => {
+      entraDeLasDos()
+      await abrir({ ...DE_LAS_DOS, review: { items: [], total: 0, unread: [], withoutPlan: { sales: ['id-puerto'], cash: [] } } })
+      expect(document.body.innerHTML).not.toContain('settings/billing')
+    })
+  })
+
+  describe('le quitan el permiso con la pantalla abierta', () => {
+    const niega = (code: string) => m.get.mockRejectedValue({ response: { status: 403, data: { code } } })
+    /** Como en la app: el panel vive en /my-businesses y «/» la lleva a su sucursal. */
+    const entrarAlPanel = async (en = '/my-businesses') => {
+      entra([ficha(CENTRO), ficha(JARDIN)])
+      responde(panel(SOLO_NORTE))
+      const cliente = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } })
+      const router = createMemoryRouter(
+        [
+          { path: '/', element: <p>Su sucursal</p> },
+          { path: '/my-businesses', element: <BusinessPanel scope={TODOS} /> },
+        ],
+        { initialEntries: [en] },
+      )
+      render(
+        <QueryClientProvider client={cliente}>
+          <RouterProvider router={router} />
+        </QueryClientProvider>,
+      )
+      await screen.findByRole('region', { name: 'Rendimiento' })
+      return { cliente, router, vuelveALeer: () => act(() => cliente.refetchQueries({ queryKey: ['business-panel'] })) }
+    }
+
+    it('le queda una sola: lo dice sin cifras, y su botón la lleva a su sucursal con la sesión releída', async () => {
+      const { cliente, vuelveALeer } = await entrarAlPanel()
+      niega('SIN_VARIAS_SUCURSALES')
+      await vuelveALeer()
+      expect(await screen.findByRole('alert')).toHaveTextContent('Ya no tienes varias sucursales para ver juntas')
+      expect(document.body.textContent).not.toContain('$')
+      expect(screen.queryByRole('button', { name: 'Reintentar' })).not.toBeInTheDocument()
+
+      const releer = vi.spyOn(cliente, 'refetchQueries')
+      await userEvent.click(screen.getByRole('button', { name: 'Ir a mi sucursal' }))
+      expect(screen.getByText('Su sucursal')).toBeInTheDocument()
+      expect(releer).toHaveBeenCalledWith({ queryKey: ['status'] })
+    })
+
+    it('ya no ve una de las elegidas: lo dice, y «Ver todas las sucursales» enseña las que le quedan', async () => {
+      const { vuelveALeer } = await entrarAlPanel('/my-businesses?venues=id-centro,id-jardin')
+      niega('SUCURSAL_AJENA')
+      await vuelveALeer()
+      expect(await screen.findByRole('alert')).toHaveTextContent('Ya no puedes ver una de esas sucursales')
+      expect(document.body.textContent).not.toContain('$')
+      expect(screen.queryByRole('button', { name: 'Reintentar' })).not.toBeInTheDocument()
+
+      responde(panel(SOLO_NORTE))
+      await userEvent.click(screen.getByRole('button', { name: 'Ver todas las sucursales' }))
+      expect(await screen.findByRole('region', { name: 'Rendimiento' })).toBeInTheDocument()
+      expect(m.get.mock.lastCall![1].params).toEqual({ period: 'today' })
+    })
+  })
+
+  it.each([
+    ['con el panel leído', { venues: 2 }],
+    ['si no se pudo leer', null],
+  ])('antes de la primera respuesta, el día sale de la zona de las que ve juntas, no de donde no ve reportes (%s)', (_, zonePanel) => {
+    vi.setSystemTime(new Date('2027-01-16T09:30:00Z')) // 4:30 a. m. en Cancún; en Ciudad de México todavía es viernes 15
+    const enCancun = [CENTRO, JARDIN].map(v => ficha(v, { timezone: 'America/Cancun' }))
+    const sinReportes = [PUERTO, sucursal('Lago'), sucursal('Muelle')].map(v => ficha(v, { role: 'CASHIER', permissions: ['orders:read'] }))
+    entra([...enCancun, ...sinReportes], { zonePanel })
+    enCamino()
+    montar()
+    expect(screen.getByRole('button', { name: /^Fecha/ })).toHaveTextContent('16 ene')
+  })
+})

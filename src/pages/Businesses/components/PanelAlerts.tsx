@@ -7,7 +7,7 @@ import { Card } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
 import type { PanelAlert, PanelDeNegocios, PanelReviewItem } from '@/services/businessPanel.service'
 import type { FormatosDelPanel } from '../formatosDelPanel'
-import { negocioDe } from '../panelData'
+import { esAjena, negocioDe } from '../panelData'
 import { avisoPorRevisar, ENLACE, enRenglones } from './porRevisar'
 import { SinRevisarPorPlan } from './SinRevisarPorPlan'
 import { VenueLink, type AbrirSucursal } from './VenueLink'
@@ -87,7 +87,13 @@ export function PanelAlerts({
             ' del ',
           ),
       accion: (
-        <VenueLink venue={venue} destino={caja ? 'dispositivos' : 'inicio'} onOpenVenue={onOpenVenue} className={ENLACE}>
+        <VenueLink
+          venue={venue}
+          destino={caja ? 'dispositivos' : 'inicio'}
+          ajena={esAjena(panel, a.venueId)}
+          onOpenVenue={onOpenVenue}
+          className={ENLACE}
+        >
           {t(caja ? 'alerts.seeTerminal' : 'alerts.seeVenue')} <span className="sr-only">{titulo}</span>
           <ArrowRight aria-hidden className="h-3.5 w-3.5" />
         </VenueLink>

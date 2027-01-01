@@ -38,6 +38,10 @@ export function concedidosPorComodin(lista: readonly string[], catalogo: readonl
   return m
 }
 
+/** ¿La lista concede el permiso, por su nombre o por un comodín? La regla de `evaluatePermissionList` del SERVIDOR. */
+export const concede = (lista: readonly string[], permiso: string): boolean =>
+  lista.includes(permiso) || concedidosPorComodin(lista, [permiso]).size > 0
+
 /**
  * «Ver el historial de ventas de todo el equipo» (`orders:read-all`) en un conjunto de permisos: la marca
  * `withoutTeamSalesHistory` del guardado. Dice «este panel conoce el permiso y la casilla quedó APAGADA».

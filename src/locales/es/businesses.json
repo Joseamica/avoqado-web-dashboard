@@ -1,12 +1,18 @@
 {
   "title": {
     "all": "Todos mis negocios",
-    "one": "Todas mis sucursales"
+    "one": "Todas mis sucursales",
+    "work": "Todas donde trabajo"
   },
   "loadFailed": "No se pudo cargar",
   "refreshFailed": "No se pudo actualizar",
   "retry": "Reintentar",
   "retrying": "Cargando…",
+  "denied": {
+    "SIN_VARIAS_SUCURSALES": "Ya no tienes varias sucursales para ver juntas",
+    "SUCURSAL_AJENA": "Ya no puedes ver una de esas sucursales",
+    "goToVenue": "Ir a mi sucursal"
+  },
   "nd": "N/D",
   "header": {
     "open_one": "{{count}} sucursal abierta",
@@ -165,7 +171,10 @@
     "noSalesSince": "Sin ventas desde {{desde}}",
     "minutesAgo": "hace {{count}} min",
     "noMatch": "Ninguna sucursal se llama así",
-    "total": "Total"
+    "total": "Total",
+    "yourRole": "Tu puesto: {{puesto}}",
+    "withoutPlan_one": "{{count}} sucursal más no sale aquí: su plan no incluye verlas juntas.",
+    "withoutPlan_other": "{{count}} sucursales más no salen aquí: su plan no incluye verlas juntas."
   },
   "topProducts": {
     "titleToday": "Productos y servicios más vendidos hoy",

@@ -150,6 +150,10 @@ export interface PanelDeNegocios {
   /** Todas las suyas, también las cerradas: no cambian con las fechas ni con las que se pidan. */
   venueOptions: { venueId: string; name: string; organizationName: string; closed: boolean }[]
   venuesTotal: number
+  /** Las que ve sin ser su dueño. No viaja si todas son suyas. */
+  managed?: string[]
+  /** Cuántas más tendría si el plan de ésas las dejara ver juntas. No es `review.withoutPlan`. */
+  withoutPlan?: { venues: number }
   truncated: boolean
   /** venueIds cuya cifra no se pudo leer. */
   incomplete: string[]

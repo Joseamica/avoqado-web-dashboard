@@ -89,6 +89,9 @@ export function renglonesPorNegocio(panel: PanelDeNegocios): NegocioDelPanel[] {
 export const negocioDe = ({ organizations }: Pick<PanelDeNegocios, 'organizations'>, organizationId: string | undefined): string | null =>
   organizations.length > 1 ? (organizations.find(o => o.id === organizationId)?.name ?? null) : null
 
+/** ¿La ve sin ser su dueño? Lo dice el SERVIDOR. */
+export const esAjena = ({ managed }: Pick<PanelDeNegocios, 'managed'>, venueId: string): boolean => !!managed?.includes(venueId)
+
 /** Las sucursales de esa moneda que no se pudieron leer: su total no las trae. */
 export const faltanDe = (panel: PanelDeNegocios, currency: string): RenglonDeSucursal[] =>
   panel.venues.filter(v => v.currency === currency && panel.incomplete.includes(v.venueId))

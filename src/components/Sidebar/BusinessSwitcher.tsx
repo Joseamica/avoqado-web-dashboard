@@ -9,6 +9,7 @@ import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from '@/c
 import { useAuth } from '@/context/AuthContext'
 import { useMyBusinesses } from '@/hooks/useMyBusinesses'
 import { useOpenVenue } from '@/hooks/useOpenVenue'
+import { tituloDeTodas } from '@/lib/document-title'
 import { cn, includesNormalized } from '@/lib/utils'
 import type { Venue } from '@/types'
 import { VenueStatus } from '@/types/superadmin'
@@ -55,12 +56,16 @@ export function BusinessSwitcher({ children, className, orgId, venueSlug, onVenu
   const entry = user?.businessPanel?.entry
   // Con un solo negocio, «Todas mis sucursales» ya es su renglón.
   const sinRenglon = negocios.length === 1 && entry?.kind === 'ORGANIZATION'
-  const todo =
-    entry?.kind === 'ALL'
-      ? { to: '/my-businesses', name: t('businesses:title.all') }
-      : sinRenglon
-        ? { to: `/organizations/${entry.organizationId}`, name: t('businesses:title.one') }
-        : null // con otro negocio que todavía no vende, contaría las de los dos y abriría sólo uno
+  const suyas = negocios.reduce((n, negocio) => n + negocio.venues.length, 0)
+  const deArriba = [
+    // Con otro negocio que todavía no vende no sale: contaría las de los dos y abriría sólo uno.
+    sinRenglon && { to: `/organizations/${entry.organizationId}`, name: t('businesses:title.one'), count: suyas },
+    (entry?.kind === 'ALL' || user?.zonePanel) && {
+      to: '/my-businesses',
+      name: t(tituloDeTodas(user)),
+      count: user?.zonePanel?.venues ?? suyas,
+    },
+  ].filter(renglon => !!renglon)
   const buscando = texto.trim() !== ''
   const enOrden = [...negocios].sort((a, b) => Number(b.id === orgId) - Number(a.id === orgId))
   const sePliegan = !buscando && negocios.length > 1
@@ -138,7 +143,7 @@ export function BusinessSwitcher({ children, className, orgId, venueSlug, onVenu
             sideOffset={8}
           >
             <Command
-              defaultValue={venueSlug ? `sucursal-${venueSlug}` : pathname === todo?.to ? 'todo' : `negocio-${orgId}`}
+              defaultValue={venueSlug ? `sucursal-${venueSlug}` : deArriba.some(r => r.to === pathname) ? pathname : `negocio-${orgId}`}
               onKeyDown={conFlechas}
               filter={(_, busca, suyas) => (includesNormalized((suyas ?? []).join(' '), busca.trim()) ? 1 : 0)}
             >
@@ -146,25 +151,25 @@ export function BusinessSwitcher({ children, className, orgId, venueSlug, onVenu
               <CommandList className="max-h-[min(70vh,600px)]">
                 <CommandEmpty>{t('businessSwitcher.noResults')}</CommandEmpty>
 
-                {todo && (
+                {deArriba.length > 0 && (
                   <CommandGroup>
-                    <CommandItem
-                      value="todo"
-                      keywords={[todo.name]}
-                      onSelect={() => ir(todo.to)}
-                      aria-current={pathname === todo.to ? 'page' : undefined}
-                      className="cursor-pointer gap-3 py-2"
-                    >
-                      <Cuadro icon={Layers} />
-                      <DosRenglones
-                        titulo={todo.name}
-                        detalle={t('businesses:table.venues', { count: negocios.reduce((n, negocio) => n + negocio.venues.length, 0) })}
-                      />
-                      {pathname === todo.to && <Check aria-hidden />}
-                    </CommandItem>
+                    {deArriba.map(({ to, name, count }) => (
+                      <CommandItem
+                        key={to}
+                        value={to}
+                        keywords={[name]}
+                        onSelect={() => ir(to)}
+                        aria-current={pathname === to ? 'page' : undefined}
+                        className="cursor-pointer gap-3 py-2"
+                      >
+                        <Cuadro icon={Layers} />
+                        <DosRenglones titulo={name} detalle={t('businesses:table.venues', { count })} />
+                        {pathname === to && <Check aria-hidden />}
+                      </CommandItem>
+                    ))}
                   </CommandGroup>
                 )}
-                {todo && !buscando && <CommandSeparator />}
+                {deArriba.length > 0 && !buscando && <CommandSeparator />}
 
                 {enOrden.map(({ id, name, venues }) => {
                   const cuantas = sinRenglon || negocios.length === 1 ? 'todas' : desplegados[id]
