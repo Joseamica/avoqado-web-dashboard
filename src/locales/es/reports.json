@@ -950,7 +950,7 @@
           "projected": "proyectado"
         },
         "merchantLine": "comisión {{fee}} · recibes {{net}}",
-        "note": "Estimado según las reglas de liquidación de cada comercio (días hábiles + festivos). La confirmación real llegará cuando conectemos tu banco. El efectivo no aparece aquí: ya está en tu mano."
+        "note": "Estimado según las reglas de liquidación de cada comercio. La confirmación real llegará cuando conectemos tu banco. El efectivo no aparece aquí: ya está en tu mano."
       },
       "filteredNote": "El estado de cuenta se muestra sin filtros de forma de pago."
     },
@@ -961,7 +961,7 @@
       "weekTotal": "Cae esta semana",
       "merchantLine": "comisión {{commission}} · recibes {{net}}",
       "empty": "Nada cae esta semana.",
-      "note": "Lo que cae en tu banco cada día de esta semana, por fecha de liquidación y de ventas de cualquier día: no es lo mismo que «Llega a tu banco», que es sólo lo del periodo de arriba. Estimado según las reglas de cada comercio (días hábiles + festivos). El efectivo no aparece aquí: ya está en tu mano."
+      "note": "Lo que cae en tu banco cada día de esta semana, por fecha de liquidación y de ventas de cualquier día: no es lo mismo que «Llega a tu banco», que es sólo lo del periodo de arriba. Estimado según las reglas de cada comercio. El efectivo no aparece aquí: ya está en tu mano."
     },
     "channels": {
       "title": "Ventas por canal",

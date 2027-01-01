@@ -71,6 +71,28 @@ export interface PanelAlerts {
   total: number
 }
 
+/** A qué cuenta se cobró, en pesos. */
+export interface PanelAccounts {
+  /** De la que más cobró a la que menos. */
+  accounts: {
+    id: string
+    name: string
+    affiliation: string | null
+    legalName: string | null
+    collected: number
+    transactions: number
+    venueIds: string[]
+  }[]
+  /** Ya con `cashRounding`. */
+  cash: number
+  /** Con signo; informativo, ya va dentro de `cash`. */
+  cashRounding: number
+  online: number
+  other: number
+  total: number
+  foreign: { currency: string; collected: number }[]
+}
+
 export interface PanelDeNegocios {
   asOf: string
   period: {
@@ -98,6 +120,8 @@ export interface PanelDeNegocios {
   /** No viaja si el periodo no es hoy. */
   alerts?: PanelAlerts | null
   topProducts: TopProduct[] | null
+  /** No viaja con un SERVIDOR anterior; `null` = no se pudo leer. */
+  accounts?: PanelAccounts | null
 }
 
 export async function getBusinessPanel(

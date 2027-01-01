@@ -75,7 +75,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
             onClick={handleConfirm}
             className={
               variant === 'destructive'
-                ? 'bg-destructive hover:bg-destructive/90'
+                ? 'bg-destructive text-destructive-foreground hover:bg-destructive/90'
                 : variant === 'warning'
                 ? 'bg-orange-600 hover:bg-orange-700'
                 : ''

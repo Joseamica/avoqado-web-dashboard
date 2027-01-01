@@ -57,6 +57,8 @@ const OrganizationLayout: React.FC<OrganizationLayoutProps> = ({ catalogOnly = f
       'org-categories': 'Categorías',
       'org-messages': 'Mensajes',
       users: 'Usuarios',
+      sales: t('sidebar:playtelecom.sales'),
+      detail: t('sidebar:routes.detail'),
       'celulares-de-promotores': t('celulares.titulo'),
     }
     return routeMap[segment.toLowerCase()] || segment

@@ -64,6 +64,8 @@ describe('GlobalInvoiceSection · la global apagada para un RFC (ola final, punt
     pintar()
     await waitFor(() => expect(screen.queryByTestId('global-apagada')).toBeInTheDocument())
     expect(screen.getByTestId('global-apagada')).toHaveTextContent(g.off.howToTurnOn)
+    // hz:eebc2dd4:D1: con la global apagada es cuando el contador necesita el archivo del mes.
+    expect(screen.getByRole('button', { name: es.paraElContador.boton })).toBeEnabled()
     expect(screen.queryByRole('button', { name: g.trigger })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: g.periods.issue })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: g.excluded.see })).not.toBeInTheDocument()

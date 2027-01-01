@@ -123,5 +123,22 @@
     "sold_other": "{{cantidad}} vendidos",
     "empty": "Todavía no hay productos ni servicios vendidos.",
     "emptyPast": "No se vendieron productos ni servicios."
+  },
+  "accounts": {
+    "titleToday": "A qué cuenta se cobró hoy",
+    "title": "A qué cuenta se cobró",
+    "note": "Con propinas, ya sin los reembolsos y antes de comisiones.",
+    "unread": "No pudimos leer a qué cuenta se cobró.",
+    "empty": "Todavía no queda nada cobrado. Aquí no salen los depósitos de reservas ni los paquetes comprados en línea.",
+    "emptyPast": "No quedó nada cobrado. Aquí no salen los depósitos de reservas ni los paquetes comprados en línea.",
+    "cash": "Efectivo",
+    "online": "En línea",
+    "onlineHelp": "ligas de pago y tienda en línea; sin depósitos de reservas ni paquetes",
+    "other": "Otros",
+    "otherHelp": "transferencias, vales, apps de entrega y tarjetas de otra terminal",
+    "foreign": "En otra moneda",
+    "rest": "Efectivo, en línea y otros",
+    "affiliation": "Afiliación {{numero}}",
+    "seeAll": "Ver las {{count}}"
   }
 }

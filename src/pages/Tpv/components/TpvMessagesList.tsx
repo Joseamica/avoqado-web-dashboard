@@ -634,7 +634,7 @@ export function TpvMessagesList({ venueId }: TpvMessagesListProps) {
               <AlertDialogCancel>Volver</AlertDialogCancel>
               <AlertDialogAction
                 onClick={() => cancelDialogId && cancelMutation.mutate(cancelDialogId)}
-                className="bg-destructive hover:bg-destructive/90"
+                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                 disabled={cancelMutation.isPending}
               >
                 {cancelMutation.isPending ? (

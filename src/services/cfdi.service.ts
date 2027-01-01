@@ -216,6 +216,8 @@ export interface Emisor {
    * NEGOCIO. Sólo cuenta si es el ÚNICO RFC. Default false. Opcional: un servidor anterior no lo manda.
    */
   globalDelNegocio?: boolean
+  /** hz:eebc2dd4:D2: una factura global por cada forma de pago, en vez de una sola. Default false. Opcional: un servidor anterior no lo manda. */
+  globalPorFormaDePago?: boolean
   /**
    * Que el cliente se facture solo con el QR del ticket: el interruptor del NEGOCIO (hz:b0c28cec:D3 y hz:9d7aece9:D2). Vale para lo cobrado
    * sin terminal y para los comercios que nadie ha agregado; sólo cuenta si es el ÚNICO RFC. Default false. Opcional: un servidor anterior no
@@ -246,6 +248,8 @@ export interface UpsertEmisorRequest {
   includeOffTerminalSalesInGlobal?: boolean
   /** hz:9d7aece9:D3: el interruptor del negocio para la factura global. Se manda SÓLO si la persona lo movió, como el del QR. */
   globalDelNegocio?: boolean
+  /** hz:eebc2dd4:D2: una factura global por cada forma de pago. Se manda SÓLO si la persona lo movió. */
+  globalPorFormaDePago?: boolean
   /** El interruptor del negocio para el QR del ticket. Se manda SÓLO si la persona lo movió: así una pestaña vieja no pisa el de otra. */
   autofacturaDelNegocio?: boolean
   /** Opt-in: que el efectivo cuente en los libros fiscales (IVA/ISR/pólizas). */
@@ -324,6 +328,9 @@ export interface Cfdi {
   flow: CfdiFlow
   isGlobal: boolean
   orderId: string | null
+  /** hz:eebc2dd4:D1: el folio y la fecha de la venta. `null` en una global; ausentes con un servidor anterior. */
+  orderNumber?: string | null
+  saleDate?: string | null
   receptorRfc: string
   receptorNombre: string
   serie: string
@@ -373,6 +380,8 @@ export interface Cfdi {
    * (servidor anterior) ⇒ no se sabe y la fila no ofrece «Emitir complementaria».
    */
   complementariaDe?: string | null
+  /** hz:eebc2dd4:D2 (opcional): la clave SAT de la forma de pago, si es la factura global de UNA forma; `null` en la de todas. */
+  globalDeLaForma?: string | null
   /**
    * C3 (opcional: un servidor anterior no lo manda): la nota de crédito que SACÓ un ticket de la factura global para facturarlo aparte
    * («extracción de la global»).
@@ -397,7 +406,8 @@ export interface CfdiListFilters {
   status?: string | string[]
   flow?: CfdiFlow | CfdiFlow[]
   isGlobal?: boolean
-  receptorRfc?: string
+  /** Ticket (folio de la venta), nombre o RFC del cliente, serie-folio o folio fiscal. */
+  search?: string
   from?: string
   to?: string
   page?: number
@@ -566,6 +576,22 @@ interface GlobalCfdiCounts {
   excluidas?: ExcluidasPorMotivo
   /** C1 (Tarea 11): el id de la global principal cuando ESTA es una complementaria. */
   complementariaDe?: string
+  /** hz:eebc2dd4:D2 (opcional): el periodo sale en una factura por forma de pago: cómo quedó cada una. `cfdi` es entonces la primera. */
+  porForma?: ResultadoDeLaForma[]
+  /** Con `porForma`: por qué no salieron las que faltan («Tarjeta de débito: …»). */
+  reasons?: string[]
+}
+
+export interface ResultadoDeLaForma {
+  /** Clave SAT de la forma de pago («04»). */
+  forma: string
+  status: string
+  /** Ya estaba timbrada de antes: no se emitió ahora. */
+  yaTimbrada?: true
+  cfdiId: string | null
+  folio: string | null
+  motivo: string | null
+  timbreEnDuda?: true
 }
 
 /** 201 body — the period's global CFDI was stamped. */
@@ -641,6 +667,22 @@ export interface PeriodoDeLaGlobal {
   timbreEnDuda?: true
   /** hz:9d7aece9:D3 (opcional): cerró antes de prender la global o de agregarle ventas: no sale sola, y el contador pudo ya facturarlas. */
   cerroAntesDePrenderla?: true
+  /** hz:eebc2dd4:D2 (opcionales): cómo sale ESTE periodo (si ya empezó, como empezó; si no, como lo elige hoy el RFC). */
+  modo?: 'UNA' | 'POR_FORMA'
+  /** Una por cada factura del periodo; entonces `cfdiId` y `folio` van en `null`. */
+  porForma?: FormaDeLaGlobal[]
+  /** Ventas que llegaron después y cuya forma de pago no tiene factura en este periodo (claves SAT). */
+  formasNuevas?: CorregidasPendientes & { formas: string[] }
+}
+
+/** hz:eebc2dd4:D2: la factura global de UNA forma de pago de un periodo. */
+export interface FormaDeLaGlobal extends Pick<
+  PeriodoDeLaGlobal,
+  'estado' | 'cfdiId' | 'folio' | 'motivo' | 'corregidasPendientes' | 'complementarias' | 'timbreEnDuda'
+> {
+  forma: string
+  /** INTEGER CENTS. */
+  totalCents: number
 }
 
 /**
@@ -661,6 +703,8 @@ export interface GlobalDeOtraPeriodicidad {
   /** Ronda QA (hermanos, opcional): quedó EN DUDA (el PAC no contestó claro); no es un rechazo. */
   timbreEnDuda?: true
   complementariaDe: string | null
+  /** hz:eebc2dd4:D2 (opcional): de qué forma de pago es, si es la de una sola. */
+  forma?: string | null
 }
 
 /** C1 (T8 + T10): la respuesta de `GET …/global/periodos`. `otrasPeriodicidades.completo: false` ⇒ hay más (a lo más 10 por llamada). */
@@ -707,6 +751,64 @@ export interface GlobalExcluidasPage {
   revisadas: number
 }
 
+/** hz:eebc2dd4:D1: el archivo del mes para el contador que hace la factura global por fuera. Importes en centavos y sin propina. */
+export type TasaDelMes = 'IVA_16' | 'IVA_8' | 'IVA_0' | 'EXENTO' | 'NO_OBJETO'
+export interface ImporteConIva {
+  baseCents: number
+  ivaCents: number
+  totalCents: number
+}
+export interface VentaDelMes {
+  orderId: string
+  folio: string
+  fecha: string
+  forma: string
+  formas: { forma: string; cents: number }[]
+  cobradoCents: number
+  devueltoCents: number
+  estado: 'FACTURADA' | 'EN_GLOBAL' | 'FALTA' | 'REVISAR' | 'DEVUELTA' | 'TARJETA_DE_REGALO'
+  factura?: string
+  iva: ({ tasa: TasaDelMes } & ImporteConIva)[]
+  motivo?: string
+}
+export interface FormaDelMes {
+  forma: string
+  ventas: number
+  faltan: number
+  cobradoCents: number
+  facturadoCents: number
+  faltaCents: number
+  revisarCents: number
+  iva: Partial<Record<TasaDelMes, ImporteConIva>>
+}
+export interface ProductoDelMes {
+  nombre: string | null
+  tasa: TasaDelMes
+  cantidad: number
+  totalCents: number
+}
+type Aparte = { ventas: number; cents: number }
+export interface PaginaDelContador {
+  mes: string
+  desde: string
+  hasta: string
+  corte: string
+  zona: string
+  rfc: string
+  razonSocial: string
+  sucursal: string
+  variosRfc: boolean
+  /** Sólo en la primera página, igual que `porAdelantado`. */
+  total: number | null
+  porAdelantado: { paquetesCents: number; depositosCents: number; otrasMonedas: boolean } | null
+  ventas: VentaDelMes[]
+  resumen: FormaDelMes[]
+  devueltas: Aparte
+  tarjetasDeRegalo: Aparte
+  productos: ProductoDelMes[]
+  siguiente: string | null
+}
+
 /** Qué periodo listar: el de una global que ya existe (por su id, C1-32) o uno reciente (`desde`); sin nada, el último cerrado. */
 export interface GlobalExcluidasQuery {
   principalId?: string
@@ -723,6 +825,16 @@ export interface GlobalComplementariaPreview {
   motivo: string | null
   /** hz:9d7aece9:D3 (opcional): como en `PeriodoDeLaGlobal`. */
   cerroAntesDePrenderla?: true
+  /** hz:eebc2dd4:D2 (opcionales): la forma de pago de la principal, y las del periodo que no tienen factura: salen con el mismo «Emitir». */
+  forma?: string
+  formasSinFactura?: Array<{
+    forma: string
+    ventas: number
+    totalCents: number
+    motivo: string | null
+    /** `ENVIADA`: ya se mandó y el PAC no ha contestado: «Emitir» sólo pregunta por ella. */
+    intento?: 'ENVIADA' | 'POR_PREGUNTAR' | null
+  }>
 }
 
 export type CancelMotivo = '01' | '02' | '03' | '04'
@@ -934,6 +1046,20 @@ export const cfdiService = {
     return (response.data?.data ?? response.data) as GlobalExcluidasPage
   },
 
+  /** hz:eebc2dd4:D1: una página del archivo del mes para el contador. `corte` y `cursor` salen de la anterior. */
+  async getParaElContador(
+    venueId: string,
+    emisorId: string,
+    query: { mes: string; corte?: string; cursor?: string },
+    signal?: AbortSignal,
+  ): Promise<PaginaDelContador> {
+    const response = await api.get(`/api/v1/dashboard/venues/${venueId}/fiscal/emisores/${emisorId}/global/para-el-contador`, {
+      params: query,
+      signal,
+    })
+    return response.data as PaginaDelContador
+  },
+
   /** C1 (Tarea 11): cuántas ventas entrarían a la complementaria de una principal (por su id), y si se puede emitir. */
   async getGlobalComplementariaPreview(venueId: string, emisorId: string, principalId: string): Promise<GlobalComplementariaPreview> {
     const response = await api.get(`/api/v1/dashboard/venues/${venueId}/fiscal/emisores/${emisorId}/global/${principalId}/complementaria`)
@@ -950,16 +1076,17 @@ export const cfdiService = {
   },
 
   // ── CFDI list + actions ────────────────────────────────────────────────
-  async getCfdis(venueId: string, filters: CfdiListFilters = {}): Promise<CfdiListResponse> {
+  async getCfdis(venueId: string, filters: CfdiListFilters = {}, config?: { timeout: number }): Promise<CfdiListResponse> {
     const pedir = (status: string[]) =>
       api.get(`/api/v1/dashboard/venues/${venueId}/cfdi`, {
+        ...config,
         params: {
           // Varios valores van separados por coma: el servidor los acepta así, y no depende de cómo cada
           // cliente HTTP serialice un arreglo en la URL.
           ...(status.length > 0 && { status: status.join(',') }),
           ...(filters.flow && filters.flow.length > 0 && { flow: [filters.flow].flat().join(',') }),
           ...(filters.isGlobal !== undefined && { isGlobal: filters.isGlobal }),
-          ...(filters.receptorRfc && { receptorRfc: filters.receptorRfc }),
+          ...(filters.search && { search: filters.search }),
           ...(filters.from && { from: filters.from }),
           ...(filters.to && { to: filters.to }),
           ...(filters.page && { page: filters.page }),
@@ -984,6 +1111,21 @@ export const cfdiService = {
       page: data?.page ?? filters.page ?? 1,
       pageSize: data?.pageSize ?? filters.pageSize ?? 20,
     }
+  },
+
+  /** Todas las del filtro, para el Excel: página por página, porque el servidor no manda más de 100. */
+  async getTodasLasCfdis(venueId: string, filters: Omit<CfdiListFilters, 'page' | 'pageSize'>): Promise<Cfdi[]> {
+    // Por id: si timbran una entre dos páginas, la lista se recorre y la última de la anterior llega otra vez.
+    const filas = new Map<string, Cfdi>()
+    let total = 0
+    for (let page = 1; page === 1 || (page - 1) * 100 < total; page++) {
+      const r = await cfdiService.getCfdis(venueId, { ...filters, page, pageSize: 100 }, { timeout: 30_000 })
+      for (const f of r.cfdis) filas.set(f.id, f)
+      total = Math.max(total, r.total)
+    }
+    // Mejor repetir que bajar un archivo al que le falta una factura: el contador la declararía dos veces.
+    if (filas.size < total) throw new Error('La lista cambió mientras se exportaba')
+    return [...filas.values()]
   },
 
   async getExtraccionesPendientes(venueId: string): Promise<ExtraccionesPendientes> {

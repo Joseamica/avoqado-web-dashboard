@@ -90,3 +90,34 @@ describe('GlobalInvoiceSection · «Ver cuáles» del botón de hoy (N4)', () =>
     expect(screen.getByTestId('excluidas').textContent).toBe('e1::')
   })
 })
+
+describe('GlobalInvoiceSection · una factura por forma de pago (hz:eebc2dd4:D2)', () => {
+  const pintar = (globalPorFormaDePago?: boolean) => {
+    render(<GlobalInvoiceSection emisores={[{ ...emisor, globalPorFormaDePago }]} live />)
+    fireEvent.click(screen.getByRole('button', { name: g.trigger }))
+  }
+  it.each([
+    ['🔴 prendida', true, /por cada forma de pago/],
+    ['control — apagada', false, /UNA sola factura global/],
+    ['control — servidor anterior', undefined, /UNA sola factura global/],
+  ])('el aviso antes de emitir dice cuántas salen · %s', (_n, opcion, texto) => {
+    pintar(opcion)
+    expect(screen.getByRole('alertdialog')).toHaveTextContent(texto)
+    expect(!!screen.queryByText(new RegExp(g.porForma))).toBe(!!opcion)
+  })
+
+  it('🔴 varias timbradas con ventas fuera ⇒ «Ver cuáles» abre las del periodo, no las de la primera', async () => {
+    m.mutate.mockImplementation((_v: unknown, opts: any) => {
+      opts.onSuccess({
+        excluidas: { EFECTIVO: 2 },
+        cfdi: { id: 'gx', uuid: 'U', serie: 'G', folio: '12', globalPeriod: null, pdfUrl: null },
+        porForma: [{ forma: '01', status: 'STAMPED', cfdiId: 'gx', folio: 'G-12', motivo: null }],
+      })
+      opts.onSettled?.()
+    })
+    pintar(true)
+    fireEvent.click(screen.getByRole('button', { name: g.confirm.confirm }))
+    await pulsarVerCuales(2)
+    expect(screen.getByTestId('excluidas').textContent).toBe('e1::')
+  })
+})

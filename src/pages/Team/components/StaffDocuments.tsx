@@ -260,7 +260,7 @@ export function StaffDocuments({ venueId, staffId }: Props) {
           <AlertDialogFooter>
             <AlertDialogCancel className="cursor-pointer">{t('documents.removeDialog.cancel')}</AlertDialogCancel>
             <AlertDialogAction
-              className="cursor-pointer bg-destructive hover:bg-destructive/90"
+              className="cursor-pointer bg-destructive text-destructive-foreground hover:bg-destructive/90"
               onClick={() => {
                 if (removing) removeMutation.mutate(removing.id)
                 setRemoving(null)

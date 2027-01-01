@@ -343,7 +343,7 @@ function BeneficiariesList({ venueId }: { venueId: string }) {
             <AlertDialogAction
               onClick={() => deleting && deleteMutation.mutate(deleting.id)}
               disabled={deleteMutation.isPending}
-              className="bg-red-600 hover:bg-red-700"
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
               {deleteMutation.isPending ? tCommon('deleting') : tCommon('common.delete')}
             </AlertDialogAction>

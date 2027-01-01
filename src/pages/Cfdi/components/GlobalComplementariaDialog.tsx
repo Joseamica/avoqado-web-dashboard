@@ -19,12 +19,14 @@ import { GlobalExcluidasDialog } from './GlobalExcluidasDialog'
 import {
   AvisoCerroAntes,
   avisoDeError,
+  nombreDeLaForma,
   rangoFiscal,
   sinRevisar,
   textoDelServidor,
   useAvisoDeLaGlobal,
   type Traducir,
 } from './facturaGlobalUi'
+import { Currency } from '@/utils/currency'
 import { useVenueDateTime } from '@/utils/datetime'
 
 export interface GlobalComplementariaDialogProps {
@@ -56,7 +58,9 @@ export function GlobalComplementariaDialog({ emisorId, principalId, onOpenChange
   const nadaPendiente = !!vista && vista.corregidasPendientes.completo && vista.corregidasPendientes.n === 0
   // Ronda 2 (T11): `siguienteLlave: null` = el periodo ya tiene 20 complementarias; el servidor rechazaría la 21.ª.
   const sinCupo = !!vista && vista.siguienteLlave === null
-  const puedeEmitir = !!vista && !vista.motivo && !nadaPendiente && !sinCupo
+  // hz:eebc2dd4:D2: ventas de una forma de pago que no tenía factura salen con este mismo «Emitir», aunque la suya no tenga nada o ya no le quepan más.
+  const otras = vista?.formasSinFactura ?? []
+  const puedeEmitir = !!vista && !vista.motivo && ((!nadaPendiente && !sinCupo) || otras.some(f => !f.motivo))
 
   const cerrar = () => {
     setError(null)
@@ -113,8 +117,36 @@ export function GlobalComplementariaDialog({ emisorId, principalId, onOpenChange
               <dd>{rangoFiscal(vista.periodo.desde, vista.periodo.hasta, i18n.language, venueTimezone)}</dd>
               <dt className="text-muted-foreground">{t('globalInvoice.complementaryDialog.principal')}</dt>
               <dd>{vista.estadoPrincipal === 'TIMBRADA' ? t('globalInvoice.periods.stamped') : t('globalInvoice.periods.cancelled')}</dd>
+              {vista.forma && (
+                <>
+                  <dt className="text-muted-foreground">{t('globalInvoice.complementaryDialog.forma')}</dt>
+                  <dd>{nombreDeLaForma(t, vista.forma)}</dd>
+                </>
+              )}
               <dt className="text-muted-foreground">{t('globalInvoice.complementaryDialog.sales')}</dt>
               <dd>{cuantasEntrarian(t, vista.corregidasPendientes)}</dd>
+              {otras.length > 0 && (
+                <>
+                  <dt className="text-muted-foreground">{t('globalInvoice.complementaryDialog.otrasFormas')}</dt>
+                  <dd className="space-y-1" data-testid="otras-formas">
+                    {otras.map(f => (
+                      <p key={f.forma}>
+                        {f.motivo || f.intento === 'ENVIADA'
+                          ? t(`globalInvoice.complementaryDialog.${f.motivo ? 'otraFormaNo' : 'otraFormaEnDuda'}`, {
+                              forma: nombreDeLaForma(t, f.forma),
+                              motivo: f.motivo,
+                            })
+                          : t('globalInvoice.complementaryDialog.otraForma', {
+                              forma: nombreDeLaForma(t, f.forma),
+                              count: f.ventas,
+                              total: Currency(f.totalCents, true),
+                            })}
+                      </p>
+                    ))}
+                    <p className="text-xs text-muted-foreground">{t('globalInvoice.complementaryDialog.otrasFormasHint')}</p>
+                  </dd>
+                </>
+              )}
             </dl>
           )}
 
