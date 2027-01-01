@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -82,7 +82,7 @@ function abrir(accounts?: PanelAccounts | null, kind: 'today' | 'yesterday' = 't
   )
 }
 
-const tarjeta = () => screen.getByRole('region', { name: /A qué cuenta se cobró|Which account/ })
+const tarjeta = () => screen.getByRole('region', { name: /A qué cuenta se cobró|Collected by account/ })
 const renglones = () => within(tarjeta()).getAllByRole('listitem')
 const textos = () => renglones().map(r => r.textContent)
 
@@ -187,6 +187,63 @@ describe('A qué cuenta se cobró', () => {
     abrir(cuentas({ cash: 40, foreign: [{ currency: 'USD', collected: 12 }] }))
     expect(textos()).toEqual(['Efectivo$40', 'En otra moneda$12 USD'])
     expect(within(tarjeta()).queryByText(/Todavía no/)).not.toBeInTheDocument()
+  })
+
+  const muchas = (n: number) => Array.from({ length: n }, (_, i) => cuenta(`c${i}`, `Cuenta ${i + 1}`, 100 - i))
+  const antes = (a: Node, b: Node) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+  const aparte = () => within(tarjeta()).queryByRole('list', { name: 'Efectivo, en línea y otros' })
+
+  it('el efectivo y lo demás van en su propia lista, y «Ver las N» queda entre las dos', () => {
+    abrir(cuentas({ accounts: muchas(9), cash: 40, foreign: [{ currency: 'USD', collected: 12 }] }))
+    const boton = within(tarjeta()).getByRole('button', { name: 'Ver las 9' })
+    expect(within(tarjeta()).getAllByRole('list')).toHaveLength(2)
+    expect(
+      within(aparte()!)
+        .getAllByRole('listitem')
+        .map(r => r.textContent),
+    ).toEqual(['Efectivo$40', 'En otra moneda$12 USD'])
+    expect(antes(within(tarjeta()).getByText('Cuenta 8'), boton)).toBe(true)
+    expect(antes(boton, aparte()!)).toBe(true)
+    expect(aparte()).toHaveClass('border-t')
+  })
+
+  it('con una sola de las dos listas no queda raya ni espacio de sobra', () => {
+    abrir(cuentas({ cash: 40 }))
+    expect(within(tarjeta()).getAllByRole('list')).toHaveLength(1)
+    expect(aparte()!.className).not.toMatch(/border-t|mt-|pt-/)
+    cleanup()
+    abrir(cuentas({ accounts: muchas(1) }))
+    expect(within(tarjeta()).getAllByRole('list')).toHaveLength(1)
+    expect(aparte()).not.toBeInTheDocument()
+  })
+
+  it('con 8 cuentas exactas no hay botón', () => {
+    abrir(cuentas({ accounts: muchas(8) }))
+    expect(renglones()).toHaveLength(8)
+    expect(within(tarjeta()).queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('de otro día, el título no dice «hoy» y sale su periodo', () => {
+    abrir(cuentas(), 'yesterday')
+    expect(within(tarjeta()).getByRole('heading', { name: 'A qué cuenta se cobró' })).toBeInTheDocument()
+    expect(within(tarjeta()).getByText('Ayer')).toBeInTheDocument()
+  })
+
+  it('la razón social y la sucursal salen juntas', () => {
+    abrir(
+      cuentas({ accounts: [cuenta('a', 'Principal', 2, { legalName: 'Emisora SA' }), cuenta('b', 'Principal', 1, { venueIds: ['v2'] })] }),
+    )
+    expect(textos()).toEqual(['PrincipalEmisora SA · Centro$2', 'PrincipalPuerto$1'])
+  })
+
+  it.each([
+    ['today', 'Collected by account today'],
+    ['yesterday', 'Collected by account'],
+  ] as const)('en inglés (%s) se titula «%s», no como la cuenta de quien pagó', async (kind, titulo) => {
+    await i18n.changeLanguage('en')
+    abrir(null, kind)
+    const region = screen.getByRole('region', { name: titulo })
+    expect(within(region).getByText("We couldn't read the amounts by account.")).toBeInTheDocument()
   })
 
   it.each(['es', 'en'])('en %s no usa palabras de un giro ni promete depósitos', async idioma => {

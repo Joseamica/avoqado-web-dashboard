@@ -137,6 +137,7 @@
     "other": "Otros",
     "otherHelp": "transferencias, vales, apps de entrega y tarjetas de otra terminal",
     "foreign": "En otra moneda",
+    "rest": "Efectivo, en línea y otros",
     "affiliation": "Afiliación {{numero}}",
     "seeAll": "Ver las {{count}}"
   }

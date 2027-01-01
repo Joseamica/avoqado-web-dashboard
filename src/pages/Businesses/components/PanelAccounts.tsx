@@ -4,6 +4,7 @@ import { SummaryQueryBoundary } from '@/components/SummaryQueryBoundary'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { fmtPesos } from '@/lib/fmtPesos'
+import { cn } from '@/lib/utils'
 import type { PanelDeNegocios } from '@/services/businessPanel.service'
 import type { FormatosDelPanel } from '../formatosDelPanel'
 
@@ -89,39 +90,50 @@ export function PanelAccounts({
         {!cuentas.length && !aparte.length && !foraneas.length ? (
           <p className="text-sm text-muted-foreground">{t(f.deHoy ? 'accounts.empty' : 'accounts.emptyPast')}</p>
         ) : (
-          <ul className="divide-y divide-border text-sm">
-            {cuentas.slice(0, todas ? undefined : DE_ENTRADA).map((c, i) => (
-              <li
-                key={c.id}
-                ref={i === DE_ENTRADA ? primeraNueva : undefined}
-                tabIndex={i === DE_ENTRADA ? -1 : undefined}
-                className="py-3 first:pt-0 last:pb-0"
+          <>
+            {cuentas.length > 0 && (
+              <ul className="divide-y divide-border text-sm">
+                {cuentas.slice(0, todas ? undefined : DE_ENTRADA).map((c, i) => (
+                  <li
+                    key={c.id}
+                    ref={i === DE_ENTRADA ? primeraNueva : undefined}
+                    tabIndex={i === DE_ENTRADA ? -1 : undefined}
+                    className="py-3 first:pt-0 last:pb-0"
+                  >
+                    {renglon(c.name, detalle(i), f.dinero(c.collected, 'MXN'))}
+                    {c.collected > 0 && (
+                      <div aria-hidden className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
+                        <div className="h-full rounded-full bg-primary" style={{ width: `${(c.collected / mayor) * 100}%` }} />
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {!todas && cuentas.length > DE_ENTRADA && (
+              <Button variant="outline" className="mt-3 h-10 w-full rounded-full" onClick={() => setTodas(true)}>
+                {t('accounts.seeAll', { count: cuentas.length })}
+              </Button>
+            )}
+            {(aparte.length > 0 || foraneas.length > 0) && (
+              <ul
+                aria-label={t('accounts.rest')}
+                className={cn('divide-y divide-border text-sm', cuentas.length > 0 && 'mt-3 border-t border-border pt-3')}
               >
-                {renglon(c.name, detalle(i), f.dinero(c.collected, 'MXN'))}
-                {c.collected > 0 && (
-                  <div aria-hidden className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
-                    <div className="h-full rounded-full bg-primary" style={{ width: `${(c.collected / mayor) * 100}%` }} />
-                  </div>
-                )}
-              </li>
-            ))}
-            {aparte.map(r => (
-              <li key={r.llave} className="py-3 first:pt-0 last:pb-0">
-                {renglon(t(`accounts.${r.llave}`), r.ayuda, f.dinero(r.importe, 'MXN'))}
-              </li>
-            ))}
-            {foraneas.map(x => (
-              <li key={x.currency} className="py-3 first:pt-0 last:pb-0">
-                {/* Su clave siempre, aunque las sucursales sean todas en pesos. */}
-                {renglon(t('accounts.foreign'), '', `${x.collected < 0 ? '-' : ''}${fmtPesos(Math.abs(x.collected))} ${x.currency}`)}
-              </li>
-            ))}
-          </ul>
-        )}
-        {!todas && cuentas.length > DE_ENTRADA && (
-          <Button variant="outline" className="mt-3 h-10 w-full rounded-full" onClick={() => setTodas(true)}>
-            {t('accounts.seeAll', { count: cuentas.length })}
-          </Button>
+                {aparte.map(r => (
+                  <li key={r.llave} className="py-3 first:pt-0 last:pb-0">
+                    {renglon(t(`accounts.${r.llave}`), r.ayuda, f.dinero(r.importe, 'MXN'))}
+                  </li>
+                ))}
+                {foraneas.map(x => (
+                  <li key={x.currency} className="py-3 first:pt-0 last:pb-0">
+                    {/* Su clave siempre, aunque las sucursales sean todas en pesos. */}
+                    {renglon(t('accounts.foreign'), '', `${x.collected < 0 ? '-' : ''}${fmtPesos(Math.abs(x.collected))} ${x.currency}`)}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
         )}
       </SummaryQueryBoundary>
     </Card>
