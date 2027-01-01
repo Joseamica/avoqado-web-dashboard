@@ -484,6 +484,42 @@ describe('Ventas — Detalle: Excel (prendido)', () => {
   })
 })
 
+describe('Ventas — Detalle: una venta regresada que el promotor volvió a subir', () => {
+  const quieta = venta({ id: 'sv-20', serial: 'ICCID-QUIETA', createdAt: '2026-11-30T20:00:00.000Z' })
+  // Se registró antes que la otra, y se volvió a subir dos días después.
+  const reenviada = venta({
+    id: 'sv-21',
+    serial: 'ICCID-REENVIADA',
+    createdAt: '2026-12-02T15:00:00.000Z',
+    originalCreatedAt: '2026-11-30T16:15:00.000Z',
+  })
+
+  it('Excel: «Fecha» y «Hora» son las de la última subida, la original va al final, y sale ordenado por la fecha de la venta', async () => {
+    renderCon([quieta, reenviada]) // el servidor las manda por la fecha del cobro
+    await screen.findByText('ICCID-QUIETA')
+
+    const rows = await exportarExcel()
+    expect(rows.map(r => [r['#'], r['ID Venta'], r.Fecha, r.Hora, r.Mes, r['Fecha original']])).toEqual([
+      [1, 'sv-21', '2026-12-02', '09:00:00', 'Diciembre 2026', '2026-11-30 10:15:00'],
+      [2, 'sv-20', '2026-11-30', '14:00:00', 'Noviembre 2026', '2026-11-30 14:00:00'],
+    ])
+    expect(Object.keys(rows[0]).at(-1)).toBe('Fecha original') // al final: no recorre las columnas que ya usan
+  })
+
+  it('con un servidor que todavía no manda la fecha original, la columna trae la de la venta', async () => {
+    renderCon([linea])
+    await screen.findByText('ICCID-LINEA')
+    expect((await exportarExcel())[0]['Fecha original']).toBe('2026-10-20 12:00:00')
+  })
+
+  it('en pantalla dice la fecha original sólo en la que se volvió a subir', async () => {
+    renderCon([quieta, reenviada])
+    await screen.findByText('ICCID-QUIETA')
+    expect(within(fila('ICCID-REENVIADA')).getByText(/^Original: .*10:15/)).toBeInTheDocument()
+    expect(within(fila('ICCID-QUIETA')).queryByText(/Original/)).toBeNull()
+  })
+})
+
 describe('Ventas — Detalle: pendientes de la revisión de B2', () => {
   it('un refetch fallido que conserva la respuesta vieja no pone el aviso junto a la columna que funciona', async () => {
     renderCon([linea], { enabled: true, isError: true, refetch: () => {} })

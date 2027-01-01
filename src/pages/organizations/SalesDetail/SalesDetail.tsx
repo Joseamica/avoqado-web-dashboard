@@ -451,6 +451,9 @@ export default function SalesDetail() {
         return
       }
 
+      // El servidor las manda por la fecha del cobro; el archivo va por la de la venta, la más nueva arriba.
+      accumulated.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+
       const rows = accumulated.map((r, idx) => ({
         '#': idx + 1,
         'ID Venta': r.id,
@@ -493,6 +496,10 @@ export default function SalesDetail() {
         'Revisado Por': r.reviewedBy ? `${r.reviewedBy.firstName} ${r.reviewedBy.lastName}`.trim() : '',
         'Fecha Revisión': r.reviewedAt ? DateTime.fromISO(r.reviewedAt, { zone: 'utc' }).setZone(venueTz).toFormat('yyyy-LL-dd HH:mm:ss') : '',
         'Evidencias (count)': r.photos.length,
+        // Al final: no recorre las columnas que el negocio ya usa en sus hojas.
+        'Fecha original': DateTime.fromISO(r.originalCreatedAt ?? r.createdAt, { zone: 'utc' })
+          .setZone(venueTz)
+          .toFormat('yyyy-LL-dd HH:mm:ss'),
       }))
 
       const filename = generateFilename(`ventas-${orgSlug ?? orgId}`, `${fromDateStr}-a-${toDateStr}`)
@@ -837,7 +844,14 @@ export default function SalesDetail() {
                         <span>{receivedFromLabel(row)}</span>
                       )}
                     </td>
-                    <td className="px-3 py-2 whitespace-nowrap">{formatDate(row.createdAt)}</td>
+                    <td className="px-3 py-2 whitespace-nowrap">
+                      {formatDate(row.createdAt)}
+                      {row.originalCreatedAt && (
+                        <p className="text-xs text-muted-foreground">
+                          Original: {formatDate(row.originalCreatedAt)}, {formatTime(row.originalCreatedAt)}
+                        </p>
+                      )}
+                    </td>
                     <td className="px-3 py-2 whitespace-nowrap">{formatTime(row.createdAt)}</td>
                     <td className="px-3 py-2">{row.staff ? `${row.staff.firstName} ${row.staff.lastName}`.trim() : '—'}</td>
                     <td className="px-3 py-2">{row.venue.city ?? '—'}</td>
@@ -1230,6 +1244,11 @@ function SaleCard({
         <div>
           {formatDate(row.createdAt)} · {formatTime(row.createdAt)} · {promoter}
         </div>
+        {row.originalCreatedAt && (
+          <div>
+            Original: {formatDate(row.originalCreatedAt)}, {formatTime(row.originalCreatedAt)}
+          </div>
+        )}
       </div>
 
       {/* Key fields grid */}
