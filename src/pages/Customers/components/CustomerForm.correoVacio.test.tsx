@@ -31,11 +31,12 @@ vi.mock('./PrivacyNoticeModal', () => ({
 
 const mockCreate = vi.fn()
 const mockUpdate = vi.fn()
+const mockCreateGroup = vi.fn()
 vi.mock('@/services/customer.service', () => ({
 	default: {
 		createCustomer: (...a: unknown[]) => mockCreate(...a),
 		updateCustomer: (...a: unknown[]) => mockUpdate(...a),
-		createCustomerGroup: vi.fn(),
+		createCustomerGroup: (...a: unknown[]) => mockCreateGroup(...a),
 	},
 }))
 
@@ -246,6 +247,27 @@ describe('el grupo del cliente da rebaja: moverlo pide su permiso (hz:2eb4740a:D
 		expect(grupo).toBeDisabled()
 		expect(grupo).toHaveTextContent('Empleados')
 		expect(grupo).toHaveAccessibleDescription('form.groupNeedsManager')
+	})
+
+	it('sin el permiso y sin grupo dice «Sin grupo», no que elija uno', () => {
+		m.puede = []
+		pintar(clienteSoloTelefono)
+		expect(screen.getByRole('combobox')).toHaveTextContent('list.filters.noGroup')
+	})
+
+	it('🔴 el grupo que se crea desde la ficha se lee y se guarda sin esperar a que llegue la lista', async () => {
+		m.puede = ['customer-groups:update', 'customer-groups:create']
+		mockCreateGroup.mockReset().mockResolvedValue({ id: 'g9', name: 'Vecinos', color: '#22c55e' })
+		pintar(empleada)
+		fireEvent.keyDown(screen.getByRole('combobox'), { key: 'ArrowDown' })
+		fireEvent.click(await screen.findByText('groups.form.createTitle'))
+		fireEvent.change(await screen.findByPlaceholderText('groups.form.placeholders.name'), { target: { value: 'Vecinos' } })
+		fireEvent.click(screen.getByRole('button', { name: 'groups.form.buttons.create' }))
+
+		await waitFor(() => expect(document.getElementById('customerGroupId')).toHaveTextContent('Vecinos'))
+		enviar()
+		await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1))
+		expect(mockUpdate.mock.calls[0][2].customerGroupId).toBe('g9')
 	})
 
 	it('con el permiso no sale la explicación', () => {

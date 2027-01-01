@@ -1061,7 +1061,7 @@
       "maxUses": "Usos máximos",
       "puestos_Order": "Descuentos que se pusieron",
       "quitados_Order": "Descuentos que se quitaron",
-      "pesos": "Importe",
+      "pesos": "Importe (MXN)",
       "customerIds": "Clientes",
       "total_CustomerGroup": "Cuántos clientes",
       "customerGroup": "Grupo de clientes",

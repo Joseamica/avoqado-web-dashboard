@@ -62,8 +62,8 @@ export default function CustomerForm({ venueId, customer, groups, onSuccess }: C
 	// Fijos desde que se abrió, como los valores del formulario: la ficha se vuelve a leer sola con la edición abierta.
 	// Check both customerGroupId and customerGroup.id (backend might return either)
 	const [grupoAlAbrir] = useState(customer?.customerGroupId || customer?.customerGroup?.id || '')
-	// El suyo siempre se lee, aunque no venga en la lista (sin permiso para verla, o apagado).
-	const [suGrupo] = useState(customer?.customerGroup)
+	// El suyo siempre se lee, aunque no venga en la lista (sin permiso para verla, apagado o recién creado aquí).
+	const [suGrupo, setSuGrupo] = useState(customer?.customerGroup)
 	const grupos = suGrupo && !groups.some(g => g.id === suGrupo.id) ? [suGrupo, ...groups] : groups
 	const [showCreateGroupDialog, setShowCreateGroupDialog] = useState(false)
 	const [newGroupName, setNewGroupName] = useState('')
@@ -134,6 +134,7 @@ export default function CustomerForm({ venueId, customer, groups, onSuccess }: C
 			toast({ title: t('toasts.groupCreateSuccess') })
 			queryClient.invalidateQueries({ queryKey: ['customer-groups', venueId] })
 			// Auto-select the newly created group
+			setSuGrupo(newGroup)
 			setValue('customerGroupId', newGroup.id)
 			setShowCreateGroupDialog(false)
 			// Reset form
@@ -314,7 +315,7 @@ export default function CustomerForm({ venueId, customer, groups, onSuccess }: C
 				<div className="space-y-2">
 					<Label htmlFor="customerGroupId">{t('form.fields.group')}</Label>
 					<Select
-						value={watchedGroupId || ''}
+						value={watchedGroupId || (puedeMoverDeGrupo ? '' : 'none')}
 						disabled={isPending || !puedeMoverDeGrupo}
 						onValueChange={(value) => setValue('customerGroupId', value === 'none' ? '' : value)}
 					>
