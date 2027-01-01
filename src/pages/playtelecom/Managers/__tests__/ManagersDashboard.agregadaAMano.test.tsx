@@ -3,9 +3,12 @@
  * reciente de la persona, así que enseñaba la foto, la ubicación o el depósito de otro tramo como si fueran de ésta: en la que agregó un
  * gerente (hz:47a60776:D3) y en la que marcó la persona sin evidencia (hz:0e225ce4:D1).
  */
-import { render, screen } from '@testing-library/react'
-import { expect, it, vi } from 'vitest'
+import { fireEvent, render, screen } from '@testing-library/react'
+import { beforeEach, expect, it, vi } from 'vitest'
 
+import type { ReactNode } from 'react'
+
+import type { CrossStoreAnomaly } from '@/services/storesAnalysis.service'
 import type { AttendanceEntry } from '../components'
 import ManagersDashboard from '../ManagersDashboard'
 
@@ -59,25 +62,45 @@ const ANA = {
     { ...reciente, ...sinEvidencia, id: 'te-sin-evidencia', clockInTime: '2026-12-18T13:00:00.000Z' },
   ],
 }
-let staff: unknown[] = [ANA]
+let staff: unknown[]
+let avisos: unknown[]
+const pedida = vi.fn()
+beforeEach(() => {
+  staff = [ANA]
+  avisos = []
+  pedida.mockClear()
+})
 
 const sinDatos = () => ({ data: undefined, isError: false, isFetching: false, isPaused: false, error: null, refetch: () => undefined })
 vi.mock('@/hooks/useStoresAnalysis', () => ({
   useStoresOverview: () => sinDatos(),
   useStoresStockSummary: () => sinDatos(),
-  useStoresAnomalies: () => sinDatos(),
+  useStoresAnomalies: () => ({ ...sinDatos(), data: { anomalies: avisos } }),
   useStoresVenues: () => sinDatos(),
   useStoresRevenueVsTarget: () => sinDatos(),
   useStoresStorePerformance: () => sinDatos(),
-  useStoresStaffAttendance: () => ({ ...sinDatos(), data: { staff } }),
+  useStoresStaffAttendance: (opciones: unknown) => {
+    pedida(opciones)
+    return { ...sinDatos(), data: { staff } }
+  },
 }))
 vi.mock('../components', () => ({
-  ManagerKpiCards: () => null,
+  ManagerKpiCards: ({ data, anomalies }: { data: { incidents: { count: unknown }[] }; anomalies: CrossStoreAnomaly[] }) => (
+    <>
+      <p data-testid="deposito">{String(data.incidents[2].count)}</p>
+      <p data-testid="detalle">
+        {anomalies
+          .filter(a => a.type === 'PENDING_DEPOSITS')
+          .map(a => a.id)
+          .join('|')}
+      </p>
+    </>
+  ),
   ManagerCharts: () => null,
   PhotoEvidenceModal: () => null,
   DepositApprovalDialog: () => null,
-  AttendanceLog: ({ entries }: { entries: AttendanceEntry[] }) => (
-    <ul>
+  AttendanceLog: ({ entries, filtradaDesdeArriba }: { entries: AttendanceEntry[]; filtradaDesdeArriba: boolean }) => (
+    <ul data-filtrada={filtradaDesdeArriba}>
       {entries.map(e => (
         <li key={e.id} data-testid={e.id}>
           {[
@@ -98,6 +121,17 @@ vi.mock('../components', () => ({
       ))}
     </ul>
   ),
+}))
+vi.mock('@/components/ui/select', () => ({
+  Select: ({ value, onValueChange, children }: { value: string; onValueChange: (v: string) => void; children: ReactNode }) => (
+    <select value={value} onChange={e => onValueChange(e.target.value)}>
+      {children}
+    </select>
+  ),
+  SelectTrigger: () => null,
+  SelectValue: () => null,
+  SelectContent: ({ children }: { children: ReactNode }) => <>{children}</>,
+  SelectItem: ({ value }: { value: string }) => <option value={value}>{value}</option>,
 }))
 vi.mock('../../Supervisor/CreateStoreGoalDialog', () => ({ default: () => null }))
 vi.mock('@/components/date-range-picker', () => ({ DateRangePicker: () => null }))
@@ -130,4 +164,51 @@ it('una respuesta sin la lista de checadas sigue enseñando la evidencia de la �
   staff = [{ ...ANA, allTimeEntries: undefined }]
   render(<ManagersDashboard />)
   expect(screen.getByTestId('te-reloj').textContent).toBe(`${COMPLETA}|APPROVED|Sin Incidencias`)
+})
+
+it('🔴 «Fuera de Rango» sale sólo en la checada que fue lejos, no en las otras de la persona (hz:56d62e6e:D1)', () => {
+  avisos = [{ id: 'gps-violation-te-reloj', type: 'GPS_VIOLATION', description: 'Ana hizo check-in 7.0km fuera del rango en Tienda' }]
+  render(<ManagersDashboard />)
+  expect(screen.getByTestId('te-reloj').textContent).toContain('Fuera de Rango')
+  expect(screen.getByTestId('te-sin-evidencia').textContent).not.toContain('Fuera de Rango')
+})
+
+it('🔴 el filtro «Estado» enseña las checadas con ese estado y no se lo pide al SERVIDOR, que ahí espera otro (hz:56d62e6e:D2)', () => {
+  staff = [{ ...ANA, allTimeEntries: ANA.allTimeEntries.map(te => (te.id === 'te-mano' ? { ...te, validationStatus: 'APPROVED' } : te)) }]
+  render(<ManagersDashboard />)
+  fireEvent.change(screen.getAllByRole('combobox')[0], { target: { value: 'APPROVED' } })
+  expect(screen.getAllByRole('listitem').map(li => li.dataset.testid)).toEqual(['te-mano'])
+  expect(pedida.mock.calls.every(([o]) => o.status === undefined)).toBe(true)
+  expect(screen.getByRole('list').dataset.filtrada).toBe('true')
+  fireEvent.change(screen.getAllByRole('combobox')[0], { target: { value: 'PENDING' } })
+  expect(screen.getAllByRole('listitem').map(li => li.dataset.testid)).toEqual(['te-reloj', 'te-sin-evidencia'])
+})
+
+it('🔴 «Depósito» marca a quien vendió en efectivo y no subió su recibo; la selfie de salida no cuenta (hz:56d62e6e:D3)', () => {
+  const con = (id: string, cambios: object) => ({ ...reciente, id, ...cambios })
+  staff = [
+    {
+      ...ANA,
+      allTimeEntries: [
+        con('selfie-sin-recibo', { depositPhotoUrl: null }),
+        con('recibo-sin-selfie', { checkOutPhotoUrl: null }),
+        con('sin-efectivo', { depositPhotoUrl: null, checkOutPhotoUrl: null, cashSales: 0 }),
+        con('sin-salida', { depositPhotoUrl: null, clockOutTime: null }),
+        // Salida olvidada: el SERVIDOR la cierra a la hora de la entrada y su efectivo llega en 0; cuenta el del día.
+        con('olvidada', { depositPhotoUrl: null, clockOutTime: reciente.clockInTime, cashSales: 0, salidaOlvidada: true }),
+      ],
+    },
+  ]
+  render(<ManagersDashboard />)
+  expect(screen.getByTestId('deposito').textContent).toBe('2')
+  expect(screen.getByTestId('detalle').textContent).toBe('deposit-selfie-sin-recibo|deposit-olvidada')
+})
+
+it('🔴 los contadores de incidencias no siguen el filtro «Estado»: vacío no quiere decir «OK»', () => {
+  staff = [{ ...ANA, allTimeEntries: [{ ...reciente, depositPhotoUrl: null }] }]
+  render(<ManagersDashboard />)
+  fireEvent.change(screen.getAllByRole('combobox')[0], { target: { value: 'REJECTED' } })
+  expect(screen.queryAllByRole('listitem')).toHaveLength(0)
+  expect(screen.getByTestId('deposito').textContent).toBe('1')
+  expect(screen.getByTestId('detalle').textContent).toBe('deposit-te-reloj')
 })
