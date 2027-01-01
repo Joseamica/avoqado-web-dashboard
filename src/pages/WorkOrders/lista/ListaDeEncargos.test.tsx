@@ -528,10 +528,10 @@ describe('Lista · vacía, sin resultados y con error', () => {
 describe('Lista · «Por cobrar»', () => {
   const debe = (n: number, remaining: number, dueOn: string | null, mas: Partial<RenglonDeLista> = {}) =>
     encargo(n, { status: 'DELIVERED', ready: 1, remaining, dueOn, ...mas })
-  /** El SERVIDOR: los que deben, por vencimiento, y cuánto suman TODOS, no los de la página. `total` los cuenta. */
+  /** El SERVIDOR: los que deben, por vencimiento, y cuánto suman TODOS: hay más páginas, y lo que se ve suma otra cosa. `total` los cuenta. */
   const debiendo = async (_v: string, p: Peticion): Promise<ListaVista> => {
     const r = await contestar(_v, { ...p, view: 'all' })
-    return p.view === 'owed' ? { ...r, owedTotal: p.q ? 3000 : 12500 } : contestar(_v, p)
+    return p.view === 'owed' ? { ...r, owedTotal: p.q ? 3000 : 42500 } : contestar(_v, p)
   }
   beforeEach(() => {
     cuentas = { today: 2, tomorrow: 0, overdue: 5, owed: 3 }
@@ -568,7 +568,7 @@ describe('Lista · «Por cobrar»', () => {
     await screen.findByText('No hay encargos en «Activos»')
     expect(teDeben()).toBeNull()
     fireEvent.click(boton('Por cobrar 3'))
-    expect(await screen.findByText('Te deben $12,500.00')).toBeInTheDocument()
+    expect(await screen.findByText('Te deben $42,500.00')).toBeInTheDocument()
     expect(direccion()).toBe('?view=owed')
     expect(ultimaPedida()).toEqual({ view: 'owed', page: 1, pageSize: 20 })
     buscarDesdeCero('mesa 3')
@@ -580,12 +580,12 @@ describe('Lista · «Por cobrar»', () => {
 
   it('mientras llega otra búsqueda, la cifra de antes no se enseña como si fuera de ésta', async () => {
     pintar('/encargos?view=owed')
-    await screen.findByText('Te deben $12,500.00')
+    await screen.findByText('Te deben $42,500.00')
     const lenta = aplazada<void>()
     srv.listWorkOrders.mockImplementation(async (v, p) => (await lenta.promesa, debiendo(v, p)))
     buscarDesdeCero('mesa 3')
     await waitFor(() => expect(ultimaPedida()?.q).toBe('mesa 3'))
-    expect(screen.getByText('Te deben $12,500.00').closest('[aria-busy="true"]')).not.toBeNull()
+    expect(screen.getByText('Te deben $42,500.00').closest('[aria-busy="true"]')).not.toBeNull()
     lenta.listo()
     expect((await screen.findByText('Te deben $3,000.00')).closest('[aria-busy="true"]')).toBeNull()
   })

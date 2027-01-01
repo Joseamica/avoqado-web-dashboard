@@ -202,3 +202,19 @@ it('las dos bitácoras dicen de cuánto fue el abono de un encargo', async () =>
     unmount()
   }
 })
+
+// «Se perdonaron $300.00» recortado a «Se perdonaron $30…» es otra cifra: el renglón crece en vez de cortarlo.
+it('en la bitácora de la sucursal, el importe de un encargo nunca se corta; los demás títulos siguen en un renglón', async () => {
+  const perdonado = {
+    ...fila,
+    id: 'l2',
+    action: 'WORK_ORDER_FORGIVEN',
+    entity: 'WorkOrder',
+    data: { folio: 'E-1', amount: 300, reason: 'Buen cliente' },
+  }
+  const creado = { ...perdonado, id: 'l3', action: 'WORK_ORDER_CREATED', data: { folio: 'E-1' } }
+  vi.mocked(getVenueActivityLog).mockResolvedValue({ ...respuesta, logs: [perdonado, creado] } as any)
+  pintar(<VenueActivityLog />)
+  expect(await screen.findByText('Se perdonaron $300.00. Motivo: Buen cliente', {}, { timeout: 4000 })).not.toHaveClass('sm:truncate')
+  expect(screen.getByText('Encargo creado')).toHaveClass('sm:truncate')
+})

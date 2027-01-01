@@ -308,6 +308,7 @@ function ActivityRow({ log, personas }: { log: VenueActivityLogEntry; personas?:
   const entityId = formatEntityId(log.entityId)
   const entityLabel = log.entity ? t(`activityLog.entities.${log.entity}`, { defaultValue: log.entity }) : null
 
+  const titulo = tituloDe(log, t)
   const who = quienLoHizo(log, t)
 
   const detailRows = useMemo(
@@ -345,7 +346,8 @@ function ActivityRow({ log, personas }: { log: VenueActivityLogEntry; personas?:
 
         {/* Qué pasó */}
         <div className="min-w-0 flex-1">
-          <p className="break-words text-sm font-medium text-foreground sm:truncate">{tituloDe(log, t)}</p>
+          {/* Un importe cortado («$30…») es otra cifra: el título que lo lleva ocupa los renglones que necesite. */}
+          <p className={cn('break-words text-sm font-medium text-foreground', titulo === actionLabel(log.action, t) && 'sm:truncate')}>{titulo}</p>
           <p className="mt-0.5 truncate text-xs text-muted-foreground">
             {/* En móvil la columna «Quién» no cabe: el nombre viaja aquí para
                 que la fila nunca se quede sin decir quién lo hizo. */}
