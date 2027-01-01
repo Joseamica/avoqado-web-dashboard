@@ -370,7 +370,7 @@ function Formulario({ venueId, ficha, ajustes, onClose, onGuardada }: Omit<Props
                   {TASAS.map(tasa => (
                     <div key={tasa} className="flex items-center gap-2">
                       <RadioGroupItem id={`wq-tax-${tasa}`} value={tasa} />
-                      <Label htmlFor={`wq-tax-${tasa}`} className={cn('font-normal', !ivaFijo && 'cursor-pointer')}>
+                      <Label htmlFor={`wq-tax-${tasa}`} className={cn('font-normal', ivaFijo ? 'text-muted-foreground' : 'cursor-pointer')}>
                         {t(`settings.quote.taxOptions.${tasa}`)}
                       </Label>
                     </div>
