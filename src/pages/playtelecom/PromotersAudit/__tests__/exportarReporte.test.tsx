@@ -102,6 +102,6 @@ it('🔴 el Excel dice de qué día son los datos, no el día en que se bajó', 
   expect(periodoDelReporte({}, hoy)).toBe(hoy)
   expect(periodoDelReporte({ startDate: '2026-12-30', endDate: '2026-12-30' }, hoy)).toBe('2026-12-30')
   expect(periodoDelReporte({ startDate: '2026-12-24', endDate: '2026-12-30' }, hoy)).toBe('2026-12-24 a 2026-12-30')
-  // «antes de» / «después de» mandan una sola fecha, y el SERVIDOR contesta con las ventas y checadas de hoy.
+  // Con una sola fecha el SERVIDOR contesta con las ventas y checadas de hoy.
   expect(periodoDelReporte({ startDate: '2026-12-28' }, hoy)).toBe(hoy)
 })

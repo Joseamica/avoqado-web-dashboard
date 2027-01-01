@@ -14,7 +14,7 @@ describe('D6 · Auditoría de Promotores', () => {
     it('sin checadas pero con ventas del periodo, sí', () => {
       expect(seQuedaConElFiltro(0, 120, true)).toBe(true)
     })
-    it('Codex D6 r1: sin checadas y con ventas que NO son del periodo («antes de»/«después de»: el servidor responde con hoy), no', () => {
+    it('Codex D6 r1: sin checadas y con ventas que NO son del periodo («últimos N»: el servidor manda días completos), no', () => {
       expect(seQuedaConElFiltro(0, 100, false)).toBe(false)
     })
     it('sin checadas ni ventas, no', () => {
@@ -24,7 +24,7 @@ describe('D6 · Auditoría de Promotores', () => {
     it('D4c: sin checadas, ventas del día en $0 (la venta sin internet era de ayer) pero vendió $15 que LLEGARON hoy, sí', () => {
       expect(seQuedaConElFiltro(0, 0, true, 15)).toBe(true)
     })
-    it('D4c: eso no basta si las ventas NO son del periodo («antes de»/«después de»)', () => {
+    it('D4c: eso no basta si las ventas NO son del periodo («últimos N»)', () => {
       expect(seQuedaConElFiltro(0, 0, false, 15)).toBe(false)
     })
     it('D4c (Codex 4c r3/r4): en Cancún, con la checada fuera del día del panel, decide lo mismo que antes: lo que llegó ese día', () => {
@@ -38,13 +38,13 @@ describe('D6 · Auditoría de Promotores', () => {
   })
 
   describe('¿las ventas que manda el servidor son exactamente las del filtro?', () => {
-    it('sí con «el día» y «entre» (el servidor acota por los mismos días)', () => {
+    it('sí con «el día», «entre» y «después de» (el servidor acota por los mismos días)', () => {
       expect(ventasSonDelFiltro('on')).toBe(true)
       expect(ventasSonDelFiltro('between')).toBe(true)
+      expect(ventasSonDelFiltro('after')).toBe(true) // hz:20588f57:D1: ya se pide del día siguiente a hoy
     })
-    it('no con «antes de» / «después de» (una sola fecha: el servidor responde con hoy) ni sin filtro', () => {
+    it('no con «antes de» (una sola fecha: el servidor responde con hoy) ni sin filtro', () => {
       expect(ventasSonDelFiltro('before')).toBe(false)
-      expect(ventasSonDelFiltro('after')).toBe(false)
       expect(ventasSonDelFiltro(undefined)).toBe(false)
     })
     it('Codex D6 r2: no con «últimos N» (el servidor manda días completos aunque el filtro sea «la última hora»)', () => {

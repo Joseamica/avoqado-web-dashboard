@@ -45,6 +45,7 @@ import { AllCheckInsDialog } from './components/AllCheckInsDialog'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useAuth } from '@/context/AuthContext'
+import { DateTime } from 'luxon'
 import { useQuery } from '@tanstack/react-query'
 import api from '@/api'
 import accessService from '@/services/access.service'
@@ -152,8 +153,12 @@ export default function PromotersAuditPage() {
       }
     }
 
-    if ((operator === 'before' || operator === 'after') && dateFilter.value) {
-      return operator === 'before' ? { endDate: dateFilter.value as string } : { startDate: dateFilter.value as string }
+    // Con una sola fecha el SERVIDOR contesta con hoy: se le manda el rango completo, del día siguiente a hoy (hz:20588f57:D1).
+    if (operator === 'after' && dateFilter.value) {
+      return {
+        startDate: DateTime.fromISO(dateFilter.value as string).plus({ days: 1 }).toISODate() ?? undefined,
+        endDate: hoyParaArchivo(venueTimezone),
+      }
     }
 
     if (operator === 'last' && dateFilter.value) {
@@ -195,12 +200,9 @@ export default function PromotersAuditPage() {
       if (dateParams.date) params.append('date', dateParams.date)
       if (dateParams.startDate) params.append('startDate', dateParams.startDate)
       if (dateParams.endDate) params.append('endDate', dateParams.endDate)
-      if (storeFilter.length > 0 && !storeFilter.includes('all')) {
-        params.append('venueId', storeFilter[0]) // For now, support single venue filter
-      }
-      if (statusFilter.length > 0) {
-        params.append('status', statusFilter[0]) // For now, support single status filter
-      }
+      // El SERVIDOR acepta UNA tienda y UN estado. Con varios se piden todos y la tabla deja los elegidos (`filteredData`).
+      if (storeFilter.length === 1 && storeFilter[0] !== 'all') params.append('venueId', storeFilter[0])
+      if (statusFilter.length === 1) params.append('status', statusFilter[0])
 
       const response = await api.get(`/api/v1/dashboard/organizations/${venue.organizationId}/staff/attendance?${params}`)
       return response.data.data
@@ -703,7 +705,7 @@ export default function PromotersAuditPage() {
               }}
             >
               <FilterPill label="Fecha de Auditoría" isActive={!!dateFilter} onClear={() => setDateFilter(null)}>
-                <DateFilterContent title="Fecha de Auditoría" value={dateFilter} onApply={setDateFilter} />
+                <DateFilterContent title="Fecha de Auditoría" value={dateFilter} onApply={setDateFilter} sinAntesDe />
               </FilterPill>
               <FilterPill label="Tienda" isActive={storeFilter.length > 0} onClear={() => setStoreFilter([])}>
                 <CheckboxFilterContent
