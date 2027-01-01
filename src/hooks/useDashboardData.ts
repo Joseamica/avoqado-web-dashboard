@@ -621,11 +621,8 @@ export const useDashboardData = ({
     refunds: cambioDeCifra(ventas?.refunds, compareVentas?.refunds),
   }
 
-  // Contra el PROMEDIO del periodo anterior (antes el Inicio lo pintaba con el total como base); sin cobros no hay promedio.
-  const avgTicketChangePercentage = cambioDeCifra(
-    totalTransactions > 0 ? avgTicket : null,
-    compareTotalTransactions > 0 ? compareAvgTicket : null,
-  )
+  // Contra el PROMEDIO del periodo anterior (antes el Inicio lo pintaba con el total como base); sin ventas no hay promedio.
+  const avgTicketChangePercentage = cambioDeCifra(salesCount > 0 ? avgTicket : null, compareSalesCount > 0 ? compareAvgTicket : null)
 
   // hz:117e7d39:D1: lo que no llegó o no tiene dato es `null` (la tarjeta dice «—»), y sin los dos periodos no hay flecha.
   const ind = estadoDeLectura(indicadoresQuery, indicadoresQuery.data)
@@ -793,6 +790,7 @@ export const useDashboardData = ({
     comparePerformanceByWeekday,
     compareTotalTransactions,
     totalTransactions,
+    salesCount,
     avgTicket,
     transactionsChangePercentage,
     avgTicketChangePercentage,

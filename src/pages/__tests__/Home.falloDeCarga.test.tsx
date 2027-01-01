@@ -398,6 +398,37 @@ describe('Inicio · flechas honestas (hz:117e7d39:D8)', () => {
     expect(within(filaDe('newHome.performance.details.transactions')).getByText('-100%')).toBeInTheDocument()
   })
 
+  describe('🔴 «Venta media» se prende con las ventas, no con los cobros: un encargo se paga en abonos (hz:57ef22f9)', () => {
+    const con = (totalTransactions: number, totalAmount: number, salesCount: number, salesAmount: number) => () =>
+      Promise.resolve({ ...ayer, summary: { ...ayer.summary, totalTransactions, totalAmount, salesCount, salesAmount } })
+    const ventaMedia = () => within(filaDe('newHome.performance.details.avgSale'))
+
+    it('un día con sólo abonos dice «—», sin insignia', async () => {
+      m.actual = con(1, 5000, 0, 0)
+      m.compara = con(2, 800, 2, 800)
+      pintar()
+      await waitFor(() => expect(within(filaDe('newHome.performance.details.transactions')).getByText('-50%')).toBeInTheDocument())
+      expect(ventaMedia().getByText('—')).toBeInTheDocument()
+      expect(ventaMedia().queryByText(/%|comparison\.new|ndLabel/)).toBeNull()
+    })
+
+    it('un día con una venta que se cerró sin cobrar dice su promedio y lo compara', async () => {
+      m.actual = con(0, 0, 1, 500)
+      m.compara = con(2, 800, 2, 800)
+      pintar()
+      await waitFor(() => expect(ventaMedia().getByText('+25%')).toBeInTheDocument())
+      expect(ventaMedia().getByText('$500.00')).toBeInTheDocument()
+    })
+
+    it('si antes sólo entraron abonos, no hay con qué comparar: «N/D»', async () => {
+      m.actual = con(2, 800, 2, 800)
+      m.compara = con(1, 5000, 0, 0)
+      pintar()
+      await waitFor(() => expect(ventaMedia().getByText('newHome.performance.ndLabel')).toBeInTheDocument())
+      expect(ventaMedia().getByText('$400.00')).toBeInTheDocument()
+    })
+  })
+
   it('una recarga de HOY que falla también quita las flechas (Codex r1 #3)', async () => {
     m.actual = () => Promise.resolve(ventas)
     m.compara = () => Promise.resolve(ayer)
