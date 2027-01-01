@@ -339,8 +339,18 @@ describe('Cobrar con la terminal', () => {
     const NO_HAY = 'No hay una terminal que pueda cobrar encargos. Anota el pago con «Anotar abono».'
     const ninguna = (needsUpdate: number, de: FichaVista = listoYDebe) =>
       conDinero(de, { terminal: { any: false, needsUpdate } }, { actions: de.actions!.filter(a => a !== 'TERMINAL') })
-    it.each([0, 1])('🔴 el botón no sale (%s por actualizar), y «Anotar abono» sigue', async cuantas => {
-      await entrar(ninguna(cuantas))
+    it.each([
+      [1, `${ACTUALIZA} 1 terminal necesita actualizarse.`],
+      [2, `${ACTUALIZA} 2 terminales necesitan actualizarse.`],
+    ])('🔴 el botón se queda y dice qué hacer (%s por actualizar)', async (cuantas, dice) => {
+      await abrir(ninguna(cuantas))
+      expect(arriba()).toEqual([dice])
+      expect(screen.getByRole('alertdialog')).not.toHaveAccessibleDescription(/Se cobra completo/)
+      expect(confirmar()).toBeDisabled()
+    })
+
+    it('🔴 sin ninguna por actualizar el botón no sale, y «Anotar abono» sigue', async () => {
+      await entrar(ninguna(0))
       expect(botonesDeDinero()).toContain('Anotar abono')
       expect(botonesDeDinero()).not.toContain('Cobrar con la terminal')
     })
@@ -348,7 +358,6 @@ describe('Cobrar con la terminal', () => {
     it.each([
       [0, NO_HAY],
       [1, `${ACTUALIZA} 1 terminal necesita actualizarse.`],
-      [2, `${ACTUALIZA} 2 terminales necesitan actualizarse.`],
     ])(
       '🔴 deja de servir al mandarla (%s por actualizar): lo dice una vez, con sus palabras, y no se puede repetir',
       async (cuantas, dice) => {
@@ -380,12 +389,21 @@ describe('Cobrar con la terminal', () => {
     })
 
     it('y mientras tanto lo cancelaron: dice que ya no se puede, no que actualice', async () => {
-      await entrar(listoYDebe)
-      ficha = conDinero(ninguna(1), { remaining: 0 }, { status: 'CANCELLED', actions: [] })
+      await entrar(ninguna(1))
+      ficha = conDinero(ficha, { remaining: 0 }, { status: 'CANCELLED', actions: [] })
       tocar('Cobrar con la terminal')
       await pasan(50)
       expect(arriba()).toEqual([YA_NO])
       expect(ventana().getByRole('alert').className).toMatch(/destructive/)
+    })
+
+    it('actualizaron una mientras tanto: ya se puede', async () => {
+      await entrar(ninguna(1))
+      ficha = structuredClone(listoYDebe)
+      tocar('Cobrar con la terminal')
+      await pasan(50)
+      expect(arriba()).toEqual([])
+      expect(confirmar()).toBeEnabled()
     })
   })
 

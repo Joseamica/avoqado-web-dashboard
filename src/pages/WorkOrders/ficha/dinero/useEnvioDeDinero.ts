@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
+import { useAccess } from '@/hooks/use-access'
 import { releerVentasYPagos } from '@/hooks/use-socket-events'
 import { toast } from '@/hooks/use-toast'
 import { releerFicha, useWorkOrderAction, workOrderKeys } from '@/hooks/use-work-orders'
@@ -90,6 +91,7 @@ export function useEnvioDeDinero({
   alQuedar: (ficha: FichaVista) => void
 }) {
   const { t } = useTranslation('workOrders')
+  const { can } = useAccess()
   const qc = useQueryClient()
   const accion = useWorkOrderAction(venueId)
   const { llave, estrenar } = useLlaveDeLaVentana(abierta)
@@ -136,7 +138,7 @@ export function useEnvioDeDinero({
       if (duda || tipo === 'otraOperacion') releerElDinero(qc, venueId) // pudo moverse, o sí se movió
       const texto = duda
         ? t(porVersion ? 'detail.money.unknown.done' : 'detail.money.unknown.recorded')
-        : motivoDelNo(e, t, sigueAqui.current)
+        : motivoDelNo(e, t, sigueAqui.current, can)
       // Los `GUARDADO_*` ya los dijo el guardado seguro. «Intenta otra vez» no va: al irse se perdió la llave.
       if (!sigueAqui.current && !data?.code?.startsWith('GUARDADO_'))
         toast({

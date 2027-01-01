@@ -222,7 +222,7 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
         // Si entró otra persona en este navegador tampoco se sabe, y no se averigua: la lectura ya sería a su nombre.
         noQuedo(
           t(`detail.${cambioLaCuenta(error) ? 'unknown' : 'failed'}.${que}`, conFolio),
-          cambio ? t('detail.changed') : motivoDelNo(error, t, sigueAqui.current),
+          cambio ? t('detail.changed') : motivoDelNo(error, t, sigueAqui.current, can),
         )
         if (cambio && seQueda) setVentana(v => v && { ...v, cambio })
       }

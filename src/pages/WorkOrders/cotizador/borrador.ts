@@ -355,8 +355,8 @@ export function avisoDelPrecio(total: number, money: DineroVista | undefined): {
   const sigue = frase('priceStays', money.agreed)
   const abierta = money.accounts.find(a => a.state === 'OPEN')
   const hayPagada = money.accounts.some(a => a.state === 'PAID')
-  // Una cuenta pagada no se vuelve a escribir: lo que suba va en otra, y sólo baja lo que valga la que siga abierta.
-  if (sube > 0) return [!abierta && hayPagada ? { texto: 'priceAdditional' } : frase('priceAdds', sube), sigue]
+  // Una cuenta cerrada no se vuelve a escribir: lo que suba va en otra, y sólo baja lo que valga la que siga abierta.
+  if (sube > 0) return [!abierta && money.accounts.length ? { texto: 'priceAdditional' } : frase('priceAdds', sube), sigue]
   const cabe = -sube <= (abierta?.total ?? 0)
   if (hayPagada && !cabe && total >= money.receivedBefore) return [{ texto: 'pricePaid' }]
   if (falta >= 0) return [sigue]

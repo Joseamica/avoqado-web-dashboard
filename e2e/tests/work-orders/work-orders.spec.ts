@@ -450,7 +450,7 @@ async function conSuDinero(page: Page, inicial: ConDinero) {
     const que = new URL(pedido.url()).pathname.split('/w1')[1]
     if (que === '/history') return route.fulfill({ json: { events: [], total: 0 } })
     if (pedido.method() === 'POST') {
-      const { moneyKey: _, ...cuerpo } = pedido.postDataJSON()
+      const cuerpo = pedido.postDataJSON()
       hechas.push([que, cuerpo])
       hacer(que, cuerpo)
     }
@@ -462,6 +462,8 @@ async function conSuDinero(page: Page, inicial: ConDinero) {
 for (const ancho of [1280, 375]) {
   test.describe(`el dinero, a ${ancho} px`, () => {
     test.use({ viewport: { width: ancho, height: ancho === 375 ? 740 : 900 } })
+    /** Sin ella, un reintento lo anotaría dos veces. */
+    const moneyKey = expect.any(String)
     const ventana = (page: Page) => page.getByRole('alertdialog')
     const dinero = (page: Page) => page.getByRole('region', { name: 'Dinero' })
     /** Del encabezado o, si no cabe, de «Más acciones». */
@@ -515,10 +517,10 @@ for (const ancho of [1280, 375]) {
       await expect(dinero(page)).toContainText('Pagado completo')
       await expect(dinero(page)).not.toContainText('Debe')
       expect(hechas).toEqual([
-        ['/payments', { amount: 300, method: 'CASH', expectedRemaining: 1000 }],
-        ['/payments/m1/correct', { seenAmount: 300, actualAmount: 500 }],
+        ['/payments', { moneyKey, amount: 300, method: 'CASH', expectedRemaining: 1000 }],
+        ['/payments/m1/correct', { moneyKey, seenAmount: 300, actualAmount: 500 }],
         ['/deliver', { expectedVersion: fichaConDinero.sinCuenta.version, expectedRemaining: 500, dueOn }],
-        ['/payments', { amount: 500, method: 'BANK_TRANSFER', expectedRemaining: 500 }],
+        ['/payments', { moneyKey, amount: 500, method: 'BANK_TRANSFER', expectedRemaining: 500 }],
       ])
     })
 
@@ -541,7 +543,7 @@ for (const ancho of [1280, 375]) {
       await expect(page.getByText('Motivo: Ya no lo quiso')).toBeVisible()
       await expect(dinero(page)).not.toContainText(/Falta|Debe/)
       expect(hechas).toEqual([
-        ['/payments/p1/refund', { seenRefundable: 300, amount: 100, how: 'CASH' }],
+        ['/payments/p1/refund', { moneyKey, seenRefundable: 300, amount: 100, how: 'CASH' }],
         ['/cancel', { expectedVersion: fichaConDinero.conDosAbonos.version, keep: 400, reason: 'Ya no lo quiso' }],
       ])
     })

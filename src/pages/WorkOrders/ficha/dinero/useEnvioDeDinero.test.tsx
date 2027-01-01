@@ -18,7 +18,8 @@ vi.mock('axios', async original => {
 })
 const toast = vi.hoisted(() => vi.fn((_: { title: string; onOpenChange?: (abierto: boolean) => void }) => ({ dismiss: () => undefined })))
 vi.mock('@/hooks/use-toast', () => ({ toast, useToast: () => ({ toast }) }))
-vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true, isLoading: false }) }))
+const sin = vi.hoisted(() => [] as string[])
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => !sin.includes(p), isLoading: false }) }))
 
 import { useWorkOrderDetail, workOrderKeys } from '@/hooks/use-work-orders'
 import { addWorkOrderPayment, cancelWorkOrder, deliverWorkOrder, forgiveWorkOrder, sendToTerminal } from '@/services/workOrder.service'
@@ -138,6 +139,7 @@ beforeEach(async () => {
   vi.useFakeTimers()
   ficha = structuredClone(fichaConDinero.sinCuenta)
   guion = []
+  sin.length = 0
   averigua = true
   hayLecturas = true
   sesion = 'sesion-a'
@@ -379,6 +381,17 @@ it.each<[string, Paso, object]>([
   await abonar()
   await pasan(100)
   expect(ventana().error).toMatchObject(error)
+})
+
+it('🔴 espera en la terminal y no puede quitarlo de ahí: dice qué permiso falta, no «toca «Quitar»»', async () => {
+  sin.push('work-orders:collect')
+  guion = [EN_LA_TERMINAL]
+  const { ventana, abonar } = await abrir()
+  await abonar()
+  await pasan(100)
+  expect(ventana().error?.texto).toBe(
+    'Ya está esperando en la terminal. Para quitarlo hace falta el permiso de cobrar. Pídeselo a tu gerente.',
+  )
 })
 
 describe('entregar, deshacer, perdonar, cancelar y la terminal: con versión', () => {

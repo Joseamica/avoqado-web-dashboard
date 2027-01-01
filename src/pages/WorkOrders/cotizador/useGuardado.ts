@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
 import { useContacto } from '@/components/ContactoOculto'
+import { useAccess } from '@/hooks/use-access'
 import { toast } from '@/hooks/use-toast'
 import { useWorkOrderAction, workOrderKeys } from '@/hooks/use-work-orders'
 import { queSeMando, yaSeSupo } from '@/lib/avisosDeGuardado'
@@ -81,6 +82,7 @@ export function useGuardado({
   puede: (despues: Despues) => boolean
 }) {
   const { t } = useTranslation('workOrders')
+  const { can } = useAccess()
   const { nombre } = useContacto()
   const accion = useWorkOrderAction(venueId)
   const qc = useQueryClient()
@@ -255,7 +257,7 @@ export function useGuardado({
     ver: hoy ?? undefined,
   })
 
-  const motivoDe = (e: unknown) => (sinMotivo(e) ? undefined : motivoDelNo(e, t, vivo.current))
+  const motivoDe = (e: unknown) => (sinMotivo(e) ? undefined : motivoDelNo(e, t, vivo.current, can))
 
   /** Todo lo que se ve y todo lo que se mandaría: también cambia si cambiaron los ajustes. */
   const comoEsta = () => loEscrito(ahora.current) + JSON.stringify(revisar(ahora.current, contexto).draft)

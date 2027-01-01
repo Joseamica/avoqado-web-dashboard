@@ -225,14 +225,35 @@ describe('accionesDe · con dinero', () => {
     expect(quien(enLaTerminal, 'read', 'collect')).toEqual([])
   })
 
-  // El SERVIDOR todavía no distingue «hay que actualizarla» de «esa versión aún no existe»: no se manda a nadie a buscar lo que no hay.
-  it('🔴 ninguna terminal sirve: «Cobrar con la terminal» no sale, haya o no terminales por actualizar', () => {
-    for (const needsUpdate of [0, 1])
-      for (const ficha of [listoYDebe, conDosAbonos]) {
-        const sinTerminal = sin(ficha, 'TERMINAL')
-        const ninguna = { ...sinTerminal, money: { ...ficha.money, terminal: { any: false, needsUpdate } } }
-        expect(textos(ninguna)).toEqual(textos(ficha).filter(a => a !== 'Cobrar con la terminal'))
+  describe('ninguna terminal sirve', () => {
+    const ninguna = (ficha: FichaVista, needsUpdate = 1): FichaVista => ({
+      ...sin(ficha, 'TERMINAL'),
+      money: { ...ficha.money!, terminal: { any: false, needsUpdate } },
+    })
+    it('🔴 con alguna por actualizar, «Cobrar con la terminal» sale para que su ventana lo explique, y nunca es el botón fuerte', () => {
+      for (const ficha of [listoYDebe, conDosAbonos, conCambio(conDosAbonos, { pending: CAMBIO })]) {
+        const salen = textos(ninguna(ficha))
+        expect(salen.filter(a => a === 'Cobrar con la terminal')).toHaveLength(1)
+        expect(salen[0]).toBe(textos(sin(ficha, 'TERMINAL'))[0])
       }
+      expect(dicen(quien(ninguna({ ...conDosAbonos, actions: ['COLLECT'] }), 'read', 'collect'))).toEqual([
+        'Anotar abono',
+        'Cobrar con la terminal',
+      ])
+    })
+    // También mientras no haya una versión que las cobre: no se manda a nadie a buscar lo que no existe.
+    it('🔴 sin ninguna por actualizar, no sale', () => {
+      for (const ficha of [listoYDebe, conDosAbonos]) expect(textos(ninguna(ficha, 0))).toEqual(textos(sin(ficha, 'TERMINAL')))
+    })
+    it.each<[string, FichaVista]>([
+      ['no puede cobrar', sin(conDosAbonos, 'COLLECT')],
+      ['ya no debe', listoYPagado],
+      ['ya se entregó: sale en la terminal por ser fiado', entregadoQueDebe],
+      ['ya espera en la terminal', enLaTerminal],
+      ['se canceló', canceladoConAlgo],
+    ])('no sale si %s', (_, ficha) => {
+      expect(textos(ninguna(ficha))).not.toContain('Cobrar con la terminal')
+    })
   })
 
   it('con sólo `:collect` se cobra y nada de la cotización', () => {

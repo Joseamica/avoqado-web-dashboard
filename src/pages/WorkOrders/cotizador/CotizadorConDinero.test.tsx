@@ -706,12 +706,17 @@ describe('Cambiar el precio con dinero recibido', () => {
   const pagadoConAntes = structuredClone({ ...entregadoQueDebe, status: 'ACCEPTED' as const })
   Object.assign(pagadoConAntes.money, { received: 800, remaining: 0 })
   Object.assign(pagadoConAntes.money.accounts[0], { state: 'PAID', remaining: 0 })
+  /** Valía más: se le regresó lo que abonó y el precio bajó a lo recibido antes. */
+  const enCeros = structuredClone({ ...pagadoConAntes, receivedBefore: 1000 })
+  Object.assign(enCeros.money, { received: 0, receivedBefore: 1000 })
+  Object.assign(enCeros.money.accounts[0], { state: 'VOID', total: 0 })
   const avisos = () => screen.queryByTestId('cotizador-precio')
 
   it.each<[string, FichaVista, string, string[]]>([
     ['sube', conDosAbonos, '3000', ['La diferencia de $2,000.00 se suma a lo que falta.', SIGUE]],
     ['sube, sólo con lo de antes', conAntes, '1500.50', ['La diferencia de $500.50 se suma a lo que falta.', SIGUE]],
     ['sube y ya está pagado', listoYPagado, '3000', ['Se abre un adicional por la diferencia.', SIGUE]],
+    ['sube y su cuenta había quedado en $0', enCeros, '3000', ['Se abre un adicional por la diferencia.', SIGUE]],
     ['sube y ya se le había perdonado algo', perdonado, '3000', ['Se abre un adicional por la diferencia.', SIGUE]],
     [
       'sube otra vez, con el adicional abierto',
@@ -820,7 +825,11 @@ describe('Se guardó, pero no se mandó', () => {
     },
   )
 
-  it('en todo encargo aprobado, aunque no se haya recibido nada', async () => {
+  it.each([
+    ['Está esperando en la terminal. Toca «Quitar» para hacer este cambio.', []],
+    ['Ya está esperando en la terminal. Para quitarlo hace falta el permiso de cobrar. Pídeselo a tu gerente.', ['work-orders:collect']],
+  ])('en todo encargo aprobado, aunque no se haya recibido nada: «%s»', async (dice, leFalta) => {
+    h.sin.push(...leFalta)
     await editar(sinCuenta)
     escribir(precio(), '1200')
     srv.approveWorkOrder.mockRejectedValueOnce(
@@ -832,7 +841,7 @@ describe('Se guardó, pero no se mandó', () => {
     )
     tocar('Guardar y aprobar')
     await enLaFicha()
-    expect((await motivo()).getByText('Está esperando en la terminal. Toca «Quitar» para hacer este cambio.')).toBeInTheDocument()
+    expect((await motivo()).getByText(dice)).toBeInTheDocument()
     expect(toast).not.toHaveBeenCalled()
   })
 

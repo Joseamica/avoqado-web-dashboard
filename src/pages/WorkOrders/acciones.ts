@@ -53,6 +53,9 @@ export function accionesDe(ficha: FichaVista, puede: (permiso: string) => boolea
   const enMarcha = cotiza && status === 'ACCEPTED' && !!money && !money.atTerminal
   const entregar = deDinero('DELIVER', 'DELIVER_OWING')
   const explica = !entregar.length && enMarcha && faltaPermisoDeFiar(ficha, puede) ? [boton('DELIVER_OWING')] : []
+  // Ninguna terminal sirve, pero alguna serviría si se actualiza: su ventana lo dice.
+  if (status === 'ACCEPTED' && actions.includes('COLLECT') && money && !money.terminal.any && money.terminal.needsUpdate > 0)
+    explica.push(boton('TERMINAL'))
   const alFinal = actions.includes('CANCEL') ? [cancelar] : deDinero('CANCEL_WITH_MONEY')
   // Sin un solo cobro no hay nada que devolver, aunque ya tenga cuenta.
   if (!alFinal.length && enMarcha && money.movements.length > 0 && !puede('work-orders:refund')) alFinal.push(boton('CANCEL_WITH_MONEY'))
