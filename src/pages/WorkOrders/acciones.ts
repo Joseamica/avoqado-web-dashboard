@@ -51,7 +51,7 @@ export function accionesDe(ficha: FichaVista, puede: (permiso: string) => boolea
   const enMarcha = cotiza && status === 'ACCEPTED' && !!money && !money.atTerminal
   const entregar = deDinero('DELIVER', 'DELIVER_OWING')
   const explica = !entregar.length && enMarcha && faltaPermisoDeFiar(ficha, puede) ? [boton('DELIVER_OWING')] : []
-  // Lo mismo si lo que falta es una terminal que sirva: su ventana dice que la actualicen.
+  // Lo mismo si lo que falta es una terminal que sirva: su ventana dice qué hacer.
   if (status === 'ACCEPTED' && actions.includes('COLLECT') && money && !money.terminal.any) explica.push(boton('TERMINAL'))
   const alFinal = actions.includes('CANCEL') ? [cancelar] : deDinero('CANCEL_WITH_MONEY')
   if (!alFinal.length && enMarcha && money.accounts.length > 0 && !puede('work-orders:refund')) alFinal.push(boton('CANCEL_WITH_MONEY'))

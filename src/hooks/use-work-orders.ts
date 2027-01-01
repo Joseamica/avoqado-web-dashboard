@@ -4,6 +4,8 @@
  * Sale escondida y lo decide sólo el SERVIDOR: sin `available === true` en `GET /settings` no hay menú, Configuración ni pantallas. Un error, `{}` o
  * cualquier otra cosa cuentan como que no se ofrece.
  */
+import { useRef } from 'react'
+import type { AxiosError } from 'axios'
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useAccess } from '@/hooks/use-access'
 import { conTope, marcarViejas, useApertura, useConVieja } from '@/lib/lecturaVieja'
@@ -172,24 +174,38 @@ export function useWorkOrderDetail(venueId: string | undefined, id: string | und
  * ninguna, y nunca hay dos a la vez: de eso se encarga TanStack.
  *
  * Va en su propia consulta, fuera de `workOrderKeys` para que un guardado no la pida: una lectura de la ficha que falla la deja vieja y enseña su aviso;
- * ésta se calla, y la siguiente lo intenta. Si mientras tanto la ficha cambió por otro lado, o alguien la marcó como vieja, lo leído se tira: puede ser de
- * antes de eso.
+ * ésta se calla, y la siguiente lo intenta. A la tercera seguida, o si la sesión venció, marca vieja la ficha para que lo diga la normal: «Esperando…» no
+ * se queda ahí si ya no se sabe. Si mientras tanto la ficha cambió por otro lado, o alguien la marcó como vieja, lo leído se tira: puede ser de antes de
+ * eso.
  */
-export function useEsperaEnLaTerminal(venueId: string, id: string, espera: boolean) {
+export function useEsperaEnLaTerminal(venueId: string, id: string, pendiente: boolean) {
   const qc = useQueryClient()
   const { queryKey } = lecturaDeLaFicha(venueId, id)
+  const fallos = useRef(0)
   useQuery({
     queryKey: ['work-order-at-terminal', venueId, id],
     queryFn: async ({ signal }) => {
-      const antes = qc.getQueryState(queryKey)
+      const antes = qc.getQueryState<FichaVista>(queryKey)
       if (antes?.fetchStatus !== 'idle') return null // ya la están leyendo
-      const ficha = await getWorkOrder(venueId, id, { timeout: PLAZO, deFondo: true, signal })
+      const ficha = await getWorkOrder(venueId, id, { timeout: PLAZO, deFondo: true, signal }).catch(e => {
+        const seDice = ++fallos.current >= 3 || (e as AxiosError).response?.status === 401
+        if (seDice && !signal.aborted && !antes.isInvalidated) marcarViejas(qc, { queryKey })
+        throw e
+      })
+      fallos.current = 0
       if (qc.getQueryState(queryKey) !== antes) return null
       qc.setQueryData(queryKey, ficha)
-      if (!ficha.money?.atTerminal) marcarLasDemas(qc, venueId)
+      const era = antes.data
+      // Un abono no sube la versión, ni quitarla de la terminal.
+      if (
+        era?.version !== ficha.version ||
+        era.money?.received !== ficha.money?.received ||
+        era.money?.atTerminal?.since !== ficha.money?.atTerminal?.since
+      )
+        marcarLasDemas(qc, venueId)
       return null
     },
-    enabled: espera,
+    enabled: pendiente,
     initialData: null,
     staleTime: 'static', // la primera, a los 5 s
     refetchInterval: 5_000,

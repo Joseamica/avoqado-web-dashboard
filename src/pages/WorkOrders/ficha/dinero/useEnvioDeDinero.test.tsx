@@ -492,7 +492,7 @@ describe('entregar, deshacer, perdonar, cancelar y la terminal: con versión', (
     const desde = ventanaLeyo
     return act(
       () =>
-        void ventana().enviar(() => sendToTerminal('v1', ficha.id, { expectedVersion: desde }), {
+        void ventana().enviar(() => sendToTerminal('v1', ficha.id, { expectedVersion: desde, expectedRemaining: 700 }), {
           desde,
           quedo: f => !!f.money?.atTerminal,
         }),

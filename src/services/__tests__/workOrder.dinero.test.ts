@@ -51,8 +51,12 @@ describe('el dinero de un encargo', () => {
       () => forgiveWorkOrder('v1', 'w1', { expectedVersion: 7, amount: 300, reason: 'Cliente de siempre' }),
       { expectedVersion: 7, amount: 300, reason: 'Cliente de siempre' },
     ],
-    ['post', '/terminal', () => sendToTerminal('v1', 'w1', { expectedVersion: 7 }), { expectedVersion: 7 }],
-    ['post', '/terminal/remove', () => removeFromTerminal('v1', 'w1', { expectedVersion: 7 }), { expectedVersion: 7 }],
+    [
+      'post',
+      '/terminal',
+      () => sendToTerminal('v1', 'w1', { expectedVersion: 7, expectedRemaining: 700 }),
+      { expectedVersion: 7, expectedRemaining: 700 },
+    ],
     ['put', '/received-before', () => setReceivedBefore('v1', 'w1', { expectedVersion: 7, amount: 0 }), { expectedVersion: 7, amount: 0 }],
     [
       'post',
@@ -69,6 +73,16 @@ describe('el dinero de un encargo', () => {
     expect([method, new URL(url!, 'http://x').pathname]).toEqual([metodo, `/api/v1/dashboard/una-vez/venues/v1/work-orders/w1${ruta}`])
     expect(JSON.parse(data)).toEqual(cuerpo)
     expect(AxiosHeaders.from(headers).get('Idempotency-Key')).toMatch(/^envio_/)
+  })
+
+  it('🔴 quitar de la terminal no lleva nada que comprobar: va directo, con plazo, y se puede repetir', async () => {
+    await getWorkOrder('v1', 'w1')
+    salieron.length = 0
+    await removeFromTerminal('v1', 'w1')
+    expect(salieron).toHaveLength(1)
+    expect(new URL(salieron[0].url!, 'http://x').pathname).toBe('/api/v1/dashboard/venues/v1/work-orders/w1/terminal/remove')
+    expect(JSON.parse(salieron[0].data)).toEqual({})
+    expect(salieron[0]).toMatchObject({ method: 'post', repetible: true, timeout: 30_000 })
   })
 
   it('las cajas abiertas se leen con el plazo que diga quien las pide', async () => {

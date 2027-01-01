@@ -154,7 +154,7 @@ export async function deleteWorkOrderPhoto(venueId: string, id: string, photoId:
 
 // ---------- Dinero y entrega ----------
 // Sin `timeout`, `signal` ni otra configuración: con ella saldrían del guardado seguro (`esDeAqui`, `lib/guardadoSeguro.ts`), que es quien averigua si
-// lo que se cortó sí se anotó. Se piden desde `useEnvioDeDinero`.
+// lo que se cortó sí se anotó. Se piden desde `useEnvioDeDinero`. Sólo «quitar de la terminal» va fuera: repetirlo no cambia nada.
 
 export async function getCashRegisters(venueId: string, config?: ConfigDeLectura): Promise<CajasAbiertas> {
   return (await api.get(`/api/v1/dashboard/venues/${venueId}/work-orders/cash-registers`, config)).data
@@ -203,12 +203,18 @@ export async function forgiveWorkOrder(
   return (await api.post(`/api/v1/dashboard/venues/${venueId}/work-orders/${id}/forgive`, input)).data
 }
 
-export async function sendToTerminal(venueId: string, id: string, input: { expectedVersion: number }): Promise<FichaVista> {
+export async function sendToTerminal(
+  venueId: string,
+  id: string,
+  input: { expectedVersion: number; expectedRemaining: number },
+): Promise<FichaVista> {
   return (await api.post(`/api/v1/dashboard/venues/${venueId}/work-orders/${id}/terminal`, input)).data
 }
 
-export async function removeFromTerminal(venueId: string, id: string, input: { expectedVersion: number }): Promise<FichaVista> {
-  return (await api.post(`/api/v1/dashboard/venues/${venueId}/work-orders/${id}/terminal/remove`, input)).data
+/** Contesta la ficha de ahora, también si ya no estaba ahí o si ya se pagó. */
+export async function removeFromTerminal(venueId: string, id: string): Promise<FichaVista> {
+  const config = { repetible: true, timeout: 30_000 }
+  return (await api.post(`/api/v1/dashboard/venues/${venueId}/work-orders/${id}/terminal/remove`, {}, config)).data
 }
 
 /** Lo recibido antes de usar Avoqado; $0 lo quita. */

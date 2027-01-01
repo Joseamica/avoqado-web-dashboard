@@ -14,6 +14,8 @@ interface Props {
   enSuCampo?: boolean
   /** Al releer, ya no se puede hacer. Con texto, es el porqué. */
   yaNo: boolean | string
+  /** Eso no es un problema: no va en rojo. */
+  neutro?: boolean
   /** Si cambió, cómo quedó. */
   ahora?: string
   /** De la que habla la ventana. Si al releer ya no es la que la persona vio al tocar, `ahora` sale sin que tenga que mandar nada. */
@@ -27,7 +29,7 @@ interface Props {
 }
 
 /** Lo que dice arriba una ventana que mueve dinero. Una sola cosa: lo más grave que haya. */
-export function AvisosDeDinero({ envio, vieja, lectura, enSuCampo, yaNo, ahora, cifra, terminal, recuerdo, mandado }: Props) {
+export function AvisosDeDinero({ envio, vieja, lectura, enSuCampo, yaNo, neutro, ahora, cifra, terminal, recuerdo, mandado }: Props) {
   const { t } = useTranslation('workOrders')
   const { enviando, congelado, error } = envio
   const tipo = error?.tipo
@@ -60,7 +62,7 @@ export function AvisosDeDinero({ envio, vieja, lectura, enSuCampo, yaNo, ahora, 
         </p>
       )}
       {dice && (
-        <Alert variant="destructive">
+        <Alert variant={neutro ? 'default' : 'destructive'}>
           <AlertDescription>
             {dice}
             {enTerminal && terminal.onQuitar && (

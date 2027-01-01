@@ -37,7 +37,8 @@ interface Props {
   onEnDuda: (duda: EnDuda | null) => void
   onCerrar: () => void
   onTerminal: () => void
-  onQuitarDeLaTerminal: () => void
+  /** Sin ella, le falta el permiso. */
+  onQuitarDeLaTerminal?: () => void
 }
 
 /** Anotar lo que el cliente pagó en efectivo, por transferencia o con una tarjeta cobrada fuera de Avoqado. Se monta al abrirla. */
@@ -92,7 +93,7 @@ export function AbonoDialog(props: Props) {
     delServidor?.texto ??
     (importeIlegible(importe)
       ? t('quote.errors.amount')
-      : alDia && cuanto !== null && cuanto > falta
+      : alDia && !yaNo && cuanto !== null && cuanto > falta
         ? t('detail.money.payment.amountTooMuch', { amount: Currency(falta) })
         : revisado && !cuanto
           ? t('detail.money.payment.amountMissing')

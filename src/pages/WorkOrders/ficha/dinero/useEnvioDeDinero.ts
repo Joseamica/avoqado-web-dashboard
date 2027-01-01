@@ -13,9 +13,12 @@ import type { FichaVista } from '@/types/workOrder'
 import { fueLaNuestra } from '../../acciones'
 
 type Peticion = (moneyKey: string) => Promise<FichaVista>
-/** Para lo que lleva `expectedVersion` y no llave: ver `fueLaNuestra`. Al cancelar, `cancela: true`; sin él nunca se reconoce. */
+/**
+ * Para lo que no lleva llave: ver `fueLaNuestra`. `desde`: su `expectedVersion`; `null`, si no la lleva y basta con cómo quedó. Al cancelar,
+ * `cancela: true`; sin él nunca se reconoce.
+ */
 interface PorVersion {
-  desde: number
+  desde: number | null
   quedo: (f: FichaVista) => boolean
   cancela?: true
 }
@@ -27,7 +30,7 @@ interface Envio {
 }
 /** Dónde va lo que salió mal. Se decide por código; `texto` es el del SERVIDOR, salvo en una duda. */
 export interface ErrorDeEnvio {
-  tipo: 'duda' | 'cambio' | 'terminal' | 'otraOperacion' | 'importe' | 'forma' | 'caja' | 'fecha' | 'otro'
+  tipo: 'duda' | 'cambio' | 'terminal' | 'sinTerminal' | 'otraOperacion' | 'importe' | 'forma' | 'caja' | 'fecha' | 'otro'
   texto: string
   /** Sólo con `importe`: el que sí cabe. */
   sugerido?: number
@@ -40,6 +43,7 @@ const TIPOS: Partial<Record<string, ErrorDeEnvio['tipo']>> = {
   IDEMPOTENCY_KEY_REUSED: 'otraOperacion',
   WORK_ORDER_CHANGED: 'cambio',
   WORK_ORDER_AT_TERMINAL: 'terminal',
+  WORK_ORDER_NO_TERMINAL: 'sinTerminal',
   WORK_ORDER_AMOUNT: 'importe',
   WORK_ORDER_REGISTER: 'caja',
   WORK_ORDER_DUE_ON: 'fecha',
