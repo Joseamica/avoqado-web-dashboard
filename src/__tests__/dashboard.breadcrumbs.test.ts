@@ -108,6 +108,12 @@ describe('miga de pan · traduccion de las rutas', () => {
     expect(JSON.parse(leer('src/locales/es/sidebar.json').replace(/^\uFEFF/, '')).routes.menumaker).toBe('Productos')
   })
 
+  it('🔴 las pantallas de marca blanca se llaman como en su menú lateral, no «Managers» ni «Sales» (hz:e07ccfdd:D1)', () => {
+    const mapeados = segmentosMapeados()
+    const sinNombre = ['venues', 'managers', 'sales', 'stock', 'stores', 'promoters', 'tpv-config'].filter(s => !mapeados.has(s))
+    expect(sinNombre).toEqual([])
+  })
+
   it('no hay rutas nuevas sin traducir', () => {
     const mapeados = segmentosMapeados()
     const nuevos = [...segmentosDeRutas()].filter(s => !mapeados.has(s) && !DEUDA_CONOCIDA.has(s)).sort()
