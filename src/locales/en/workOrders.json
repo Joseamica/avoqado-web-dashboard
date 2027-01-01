@@ -250,7 +250,7 @@
       "priceStays": "Until your customer approves it, it stays at {{amount}}.",
       "priceBelowPaid": "You already received {{received}}. Give back {{amount}} before lowering the price.",
       "priceBelowBefore": "First correct what was received before using Avoqado, on its page, under “Money”.",
-      "pricePaid": "This order is already paid. To charge less, give back the difference under “Money”."
+      "pricePaid": "This order is already paid, so its price can’t go down. If you’re giving money back, do it under “Money” and discard this change."
     },
     "errors": {
       "tooLong": "Use up to {{max}} characters. You have {{n}}.",

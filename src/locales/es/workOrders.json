@@ -250,7 +250,7 @@
       "priceStays": "Hasta que tu cliente lo apruebe, sigue en {{amount}}.",
       "priceBelowPaid": "Ya recibiste {{received}}. Devuelve {{amount}} antes de bajar el precio.",
       "priceBelowBefore": "Corrige primero lo recibido antes de usar Avoqado, en su ficha, en «Dinero».",
-      "pricePaid": "Este encargo ya está pagado. Para cobrar menos, regresa la diferencia en «Dinero»."
+      "pricePaid": "Este encargo ya está pagado: su precio ya no baja. Si le vas a regresar dinero, hazlo en «Dinero» y quita este cambio."
     },
     "errors": {
       "tooLong": "Usa hasta {{max}} caracteres. Llevas {{n}}.",

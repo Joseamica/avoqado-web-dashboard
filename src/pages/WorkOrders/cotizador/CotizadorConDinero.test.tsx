@@ -701,7 +701,7 @@ function regresado(): FichaVista {
 
 describe('Cambiar el precio con dinero recibido', () => {
   const SIGUE = 'Hasta que tu cliente lo apruebe, sigue en $1,000.00.'
-  const PAGADO = 'Este encargo ya está pagado. Para cobrar menos, regresa la diferencia en «Dinero».'
+  const PAGADO = 'Este encargo ya está pagado: su precio ya no baja. Si le vas a regresar dinero, hazlo en «Dinero» y quita este cambio.'
   const avisos = () => screen.queryByTestId('cotizador-precio')
 
   it.each<[string, FichaVista, string, string[]]>([
