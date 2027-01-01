@@ -629,7 +629,7 @@ export default function SalesDetail() {
       {/* Filters + search bar */}
       <div className="flex items-center gap-2 flex-wrap">
         <div className="flex items-center gap-2 overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0 sm:overflow-visible sm:flex-wrap pb-1 sm:pb-0">
-          <FilterPill label="Status" activeCount={statusFilter.length} onClear={() => setStatusFilter([])}>
+          <FilterPill label="Estado" activeCount={statusFilter.length} onClear={() => setStatusFilter([])}>
             <CheckboxFilterContent
               title="Status de venta"
               options={STATUS_OPTIONS.map(o => ({ value: o.value, label: o.label }))}
@@ -815,7 +815,7 @@ export default function SalesDetail() {
                 <th className="px-3 py-2 text-left">Forma de pago</th>
                 <th className="px-3 py-2 text-right">Monto</th>
                 <th className="px-3 py-2 text-center">Evidencias</th>
-                <th className="px-3 py-2 text-left">Status</th>
+                <th className="px-3 py-2 text-left">Estado</th>
                 <th className="px-3 py-2 text-left">Razón</th>
                 <th className="px-3 py-2 text-right">Acciones</th>
               </tr>

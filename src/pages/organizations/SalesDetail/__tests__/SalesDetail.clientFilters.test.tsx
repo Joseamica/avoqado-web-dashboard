@@ -131,7 +131,7 @@ describe('Ventas — Detalle: el Excel respeta los filtros del navegador', () =>
   it('con dos status elegidos no exporta el tercero', async () => {
     renderCon([pendiente, porRevisar, rechazada])
     await screen.findByText('ICCID-RECH')
-    await aplicarFiltro(/^Status/, ['En revisión por administración', 'Revisar por promotor'])
+    await aplicarFiltro(/^Estado/, ['En revisión por administración', 'Revisar por promotor'])
     await waitFor(() => expect(screen.queryByText('ICCID-RECH')).not.toBeInTheDocument())
 
     await exportarExcel()
