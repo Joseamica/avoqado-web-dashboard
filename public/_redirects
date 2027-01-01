@@ -1,4 +1,4 @@
-# Cloudflare Pages `_redirects` — SIN reglas activas, a propósito.
+# Cloudflare Pages `_redirects`. Sus únicas reglas son las de abajo: las ligas viejas de reservas.
 #
 # Este archivo NO puede redirigir dominios: Cloudflare Pages no soporta reglas por
 # hostname aquí ("Domain-level redirects" está en su lista de no soportado:
@@ -16,3 +16,10 @@
 #   SIN "Include subdomains" (los previews <rama>.avoqado-web-dashboard-4wx.pages.dev
 #   deben seguir sirviendo su build; el servidor los admite en corsOptions.ts).
 #   Receta oficial: https://developers.cloudflare.com/pages/how-to/redirect-to-custom-domain/
+
+# hz:0e9fdf20:D17: las ligas viejas de reservas mandan a la página de verdad (book.avoqado.io, avoqado-booking-widget). Van también con
+# diagonal al final, que Pages toma como otra liga. En local no hay redirección: /book/... da «página no encontrada».
+/book/:negocio/manage/:liga https://book.avoqado.io/:negocio?manage=:liga 302
+/book/:negocio/manage/:liga/ https://book.avoqado.io/:negocio?manage=:liga 302
+/book/:negocio https://book.avoqado.io/:negocio 302
+/book/:negocio/ https://book.avoqado.io/:negocio 302

@@ -44,13 +44,16 @@ function porVentas<T extends { name: string; currency: string; current: Cifras |
   )
 }
 
+/** Cuántas ventas: un abono es un cobro y todavía no una venta (hz:57ef22f9). Un SERVIDOR viejo no las manda: cuentan los cobros. */
+export const ventasDe = (c: Cifras): number => c.salesCount ?? c.transactions
+
 /** Suma en centavos. Con una sola sin leer no hay total: una suma corta mentiría. */
 function sumar(lista: (Cifras | null)[]): Cifras | null {
   if (lista.some(c => !c)) return null
   const centavos = (cifra: (c: Cifras) => number) => lista.reduce((total, c) => total + Math.round(cifra(c) * 100), 0)
   const pesos = (cifra: (c: Cifras) => number) => centavos(cifra) / 100
   const transactions = lista.reduce((total, c) => total + c.transactions, 0)
-  const ventas = lista.reduce((total, c) => total + (c.salesCount ?? c.transactions), 0)
+  const ventas = lista.reduce((total, c) => total + ventasDe(c), 0)
   return {
     netSales: pesos(c => c.netSales),
     grossSales: pesos(c => c.grossSales),
@@ -58,9 +61,10 @@ function sumar(lista: (Cifras | null)[]): Cifras | null {
     refunds: pesos(c => c.refunds),
     unpaid: pesos(c => c.unpaid),
     transactions,
+    salesCount: ventas,
     collected: pesos(c => c.collected),
     // Se divide una sola vez, como el SERVIDOR: con las medias ya redondeadas, la del negocio no cuadraba con la del total.
-    averageSale: ventas ? Math.round(centavos(c => c.collected) / ventas) / 100 : 0,
+    averageSale: ventas ? Math.round(centavos(c => c.salesAmount ?? c.collected) / ventas) / 100 : 0,
   }
 }
 
@@ -88,6 +92,13 @@ export function renglonesPorNegocio(panel: PanelDeNegocios): NegocioDelPanel[] {
 /** El nombre del negocio, si hay más de uno que distinguir. */
 export const negocioDe = ({ organizations }: Pick<PanelDeNegocios, 'organizations'>, organizationId: string | undefined): string | null =>
   organizations.length > 1 ? (organizations.find(o => o.id === organizationId)?.name ?? null) : null
+
+/** ¿Todas las que puede ver son de un negocio? No cambia al filtrar: lo dicen las del filtro, no sólo las que salen. */
+export const deUnSoloNegocio = ({ organizations, venueOptions }: Pick<PanelDeNegocios, 'organizations' | 'venueOptions'>): boolean =>
+  organizations.length < 2 && new Set(venueOptions.map(v => v.organizationName)).size < 2
+
+/** ¿La ve sin ser su dueño? Lo dice el SERVIDOR. */
+export const esAjena = ({ managed }: Pick<PanelDeNegocios, 'managed'>, venueId: string): boolean => !!managed?.includes(venueId)
 
 /** Las sucursales de esa moneda que no se pudieron leer: su total no las trae. */
 export const faltanDe = (panel: PanelDeNegocios, currency: string): RenglonDeSucursal[] =>

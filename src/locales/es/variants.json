@@ -190,7 +190,9 @@
     "activas": "{{count}} de {{total}} activas",
     "editarFamilia": "Editar producto con variantes",
     "editarVariante": "Editar {{name}}",
-    "opcionesGuardadas": "Opciones guardadas"
+    "opcionesGuardadas": "Opciones guardadas",
+    "agotadas_one": "{{count}} agotada",
+    "agotadas_other": "{{count}} agotadas"
   },
   "crecer": {
     "titulo": "Agregar variantes",

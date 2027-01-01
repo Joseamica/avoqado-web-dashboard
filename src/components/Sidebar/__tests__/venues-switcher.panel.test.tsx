@@ -330,3 +330,66 @@ describe('para los demás no cambia nada', () => {
     expect(m.switchVenue).not.toHaveBeenCalled()
   })
 })
+
+// Hoy, 2 de las 5: `zonePanel` lo manda el SERVIDOR a quien ve varias sin ser su dueño, y dice cuántas enseña la pantalla.
+describe('quien lleva varias sucursales sin ser su dueño', () => {
+  const SUYAS = ['Centro', 'Jardín'].map(n => sucursal(n, 'a', { role: 'MANAGER' }))
+  const zonePanel = { venues: 2 }
+
+  it('el selector de siempre gana arriba «Todas mis sucursales», con cuántas, y no ofrece la organización', async () => {
+    montar(undefined, SUYAS, 'MANAGER', { zonePanel })
+    const lista = await abrir()
+    expect(lista.getByPlaceholderText('Buscar sucursales...')).toBeInTheDocument()
+    expect(renglones(lista)[0]).toBe('Todas mis sucursales2 sucursales')
+    expect(renglones(lista)).toHaveLength(3)
+    expect(lista.queryByText('Ir a org')).toBeNull()
+    await userEvent.click(lista.getByRole('option', { name: /Todas mis sucursales/ }))
+    expect(ruta()).toBe('/my-businesses')
+  })
+
+  it.each([
+    ['sin el campo (con una, o con el SERVIDOR anterior) todo sigue igual', {}, 1],
+    ['si no se pudo leer no hay renglón', { zonePanel: null }, 0],
+  ])('%s', async (_, campo, irAOrg) => {
+    montar(undefined, SUYAS, 'MANAGER', campo)
+    const lista = await abrir()
+    expect(renglones(lista)).toHaveLength(2)
+    expect(lista.queryAllByText('Ir a org')).toHaveLength(irAOrg)
+  })
+
+  it('dueño de un negocio y gerente en otro: «Ir a org» sólo en el suyo', async () => {
+    const venues = [CENTRO, sucursal('Jardín'), ...['Muelle', 'Puerto'].map(n => sucursal(n, 'b', { role: 'MANAGER' }))]
+    montar(null, venues, 'OWNER', { zonePanel: { venues: 4 } })
+    const lista = await abrir()
+    expect(renglones(lista)[0]).toBe('Todas mis sucursales4 sucursales')
+    expect(lista.getByText('Negocio Sur')).toBeInTheDocument()
+    expect(lista.getByText('Ir a org').closest('button')).toHaveTextContent('Negocio Norte')
+  })
+
+  const SUYAS_Y_AJENA = [...TODAS.slice(0, 3), sucursal('Esquina', 'c', { role: 'MANAGER' })]
+
+  it('con el selector del dueño, un renglón más: «Todas donde trabajo»; el de su negocio sigue igual', async () => {
+    montar(SOLO_A, SUYAS_Y_AJENA, 'OWNER', { zonePanel: { venues: 4 } })
+    const lista = await abrir()
+    expect(renglones(lista).slice(0, 2)).toEqual(['Todas mis sucursales3 sucursales', 'Todas donde trabajo4 sucursales'])
+    await userEvent.click(lista.getByRole('option', { name: /Todas donde trabajo/ }))
+    expect(ruta()).toBe('/my-businesses')
+  })
+
+  it('si ya tiene «Todos mis negocios» no hay otro renglón: abre lo mismo, y cuenta las que enseña', async () => {
+    montar(ALL, TODAS, 'OWNER', { zonePanel: { venues: 5 } })
+    const lista = await abrir()
+    expect(renglones(lista)[0]).toBe('Todos mis negocios5 sucursales')
+    expect(lista.queryByText(/^Todas/)).toBeNull()
+  })
+
+  it('en inglés', async () => {
+    await i18n.changeLanguage('en')
+    try {
+      montar(undefined, SUYAS, 'MANAGER', { zonePanel })
+      expect(renglones(await abrir())[0]).toBe('All my locations2 locations')
+    } finally {
+      await i18n.changeLanguage('es')
+    }
+  })
+})

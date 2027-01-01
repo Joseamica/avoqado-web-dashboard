@@ -77,6 +77,15 @@ export interface SalesSummaryMetrics {
   reservationDepositsCount?: number
   /** Lo devuelto de depósitos en el rango. */
   reservationDepositsRefunded?: number
+  // Encargos (hz:57ef22f9) — aditivos; sólo en la vista de ventas.
+  /** Abonos de encargos que entraron antes de su venta, con propina y menos lo devuelto (puede ser negativo). NO es venta. */
+  workOrderPayments?: number
+  workOrderPaymentsCount?: number
+  /** Lo devuelto de esos abonos en el rango. */
+  workOrderPaymentsRefunded?: number
+  /** Lo que ya se había recibido de las ventas del rango: abonos de encargos, y lo pagado al reservar. YA restados de `totalCollected`. */
+  workOrderPaymentsApplied?: number
+  reservationPrepaymentsApplied?: number
   /**
    * Redondeo de efectivo (27-nov): lo que el POS redondeó al $0.50 en los cobros en efectivo, pesos con signo, con la misma hora y
    * filtros que los pagos. NO es venta ni entra a `totalCollected`. Un servidor viejo no lo manda.

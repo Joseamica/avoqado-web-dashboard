@@ -1,6 +1,7 @@
 import { AvisoDeCarga, BotonReintentar } from '@/components/AvisoDeCarga'
 import { FeatureGate } from '@/components/billing/FeatureGate'
 import { DateFilterContent, FilterPill, FilterPillBar, SingleSelectFilterContent, type DateFilter } from '@/components/filters'
+import { LeyendaDelCorte } from '@/components/LeyendaDelCorte'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -20,8 +21,10 @@ import {
 import { useVenueDateTime } from '@/utils/datetime'
 import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle, ChevronDown, ChevronLeft, ChevronRight, ScrollText, Search } from 'lucide-react'
+import { DateTime } from 'luxon'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useSearchParams } from 'react-router-dom'
 import { iconFor, TONE_STYLES } from './activity-log/actionDisplay'
 import { accionesQueSeLlaman, actionLabel, actionTone, dateFilterToRange, formatEntityId, groupByDay, toDetailRows, datosDe, detailValueWithPeopleOf, quienLoHizo } from './activity-log/formatActivity'
 
@@ -29,16 +32,37 @@ import { accionesQueSeLlaman, actionLabel, actionTone, dateFilterToRange, format
 
 const PAGE_SIZE = 25
 
+/** Una fecha que no existe se ignora, como si no viniera. */
+const diaDeLaUrl = (valor: string | null) => (/^\d{4}-\d{2}-\d{2}$/.test(valor ?? '') && DateTime.fromISO(valor!).isValid ? valor : null)
+
 function VenueActivityLog() {
   const { t } = useTranslation('organization')
   const { venueId } = useCurrentVenue()
-  const { venueTimezone } = useVenueDateTime()
+  const { venueTimezone, formatCalendarDate } = useVenueDateTime()
 
   const [searchTerm, setSearchTerm] = useState('')
   const [actionFilter, setActionFilter] = useState<string | null>(null)
-  const [staffFilter, setStaffFilter] = useState<string | null>(null)
   const [dateFilter, setDateFilter] = useState<DateFilter | null>(null)
   const [page, setPage] = useState(1)
+  // La persona y el día de negocio los trae puestos el aviso del panel (hz:fefe1a4f:D11). Van en la dirección: «atrás» y recargar los
+  // conservan.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const staffFilter = searchParams.get('persona')
+  const dia = diaDeLaUrl(searchParams.get('dia'))
+  const filtrarPorUrl = (cambio: { persona?: string | null; dia?: null }) => {
+    setPage(1)
+    setSearchParams(
+      previos => {
+        const params = new URLSearchParams(previos)
+        for (const [llave, valor] of Object.entries(cambio)) {
+          if (valor) params.set(llave, valor)
+          else params.delete(llave)
+        }
+        return params
+      },
+      { replace: true },
+    )
+  }
 
   const debouncedSearch = useDebounce(searchTerm, 300)
 
@@ -57,10 +81,10 @@ function VenueActivityLog() {
       pageSize: PAGE_SIZE,
       ...(actionFilter && { action: actionFilter }),
       ...(staffFilter && { staffId: staffFilter }),
-      ...dateRange,
+      ...(dia ? { businessDay: dia } : dateRange),
       ...(debouncedSearch && { search: debouncedSearch, searchActions: accionesQueSeLlaman(debouncedSearch, availableActions, t) }),
     }),
-    [page, actionFilter, staffFilter, dateRange, debouncedSearch, availableActions, t],
+    [page, actionFilter, staffFilter, dia, dateRange, debouncedSearch, availableActions, t],
   )
 
   const bitacora = useQuery<VenueActivityLogResponse>({
@@ -98,6 +122,15 @@ function VenueActivityLog() {
   const logs = useMemo(() => data?.logs ?? [], [data?.logs])
   const pagination = data?.pagination
 
+  // El equipo llega de 100 en 100: si no está ahí, su nombre sale de lo que hizo. El filtro puesto siempre se ve.
+  const puedeLlegar = equipoQuery.isPending || bitacora.isPending || bitacora.isPlaceholderData
+  const autor = logs.find(l => l.staff?.id === staffFilter)?.staff
+  const nombreDeLaPersona =
+    staffFilter &&
+    (staffOptions.find(s => s.value === staffFilter)?.label ||
+      (autor && `${autor.firstName} ${autor.lastName}`.trim()) ||
+      (puedeLlegar ? '…' : t('activityLog.filters.someone')))
+
   // El día se corta en la zona del NEGOCIO, nunca en la del navegador.
   const dayKeyOf = useMemo(() => {
     const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: venueTimezone, year: 'numeric', month: '2-digit', day: '2-digit' })
@@ -110,19 +143,23 @@ function VenueActivityLog() {
   const groups = useMemo(() => groupByDay(logs, dayKeyOf), [logs, dayKeyOf])
 
   const activeFilterCount =
-    (debouncedSearch ? 1 : 0) + (actionFilter ? 1 : 0) + (staffFilter ? 1 : 0) + (dateFilter ? 1 : 0)
+    (debouncedSearch ? 1 : 0) + (actionFilter ? 1 : 0) + (staffFilter ? 1 : 0) + (dateFilter || dia ? 1 : 0)
 
   const resetPage = <T,>(setter: (v: T) => void) => (value: T) => {
     setter(value)
     setPage(1)
   }
 
+  const cambiarFecha = (fecha: DateFilter | null) => {
+    setDateFilter(fecha)
+    filtrarPorUrl({ dia: null })
+  }
+
   const clearAll = () => {
     setSearchTerm('')
     setActionFilter(null)
-    setStaffFilter(null)
     setDateFilter(null)
-    setPage(1)
+    filtrarPorUrl({ persona: null, dia: null })
   }
 
   return (
@@ -172,32 +209,34 @@ function VenueActivityLog() {
 
             <FilterPill
               label={t('activityLog.filters.staff')}
-              activeLabel={staffOptions.find(s => s.value === staffFilter)?.label ?? null}
-              onClear={() => resetPage(setStaffFilter)(null)}
+              activeLabel={nombreDeLaPersona}
+              onClear={() => filtrarPorUrl({ persona: null })}
             >
               <SingleSelectFilterContent
                 title={t('activityLog.filters.staff')}
                 options={staffOptions}
                 fuente={equipoQuery}
                 selectedValue={staffFilter}
-                onSelect={resetPage(setStaffFilter)}
+                onSelect={persona => filtrarPorUrl({ persona })}
                 searchable
               />
             </FilterPill>
 
             <FilterPill
               label={t('activityLog.filters.date')}
+              activeLabel={dia && formatCalendarDate(dia)}
               isActive={!!dateFilter}
-              onClear={() => resetPage(setDateFilter)(null)}
+              onClear={() => cambiarFecha(null)}
             >
               <DateFilterContent
                 title={t('activityLog.filters.date')}
                 value={dateFilter}
-                onApply={resetPage(setDateFilter)}
+                onApply={cambiarFecha}
                 timezone={venueTimezone}
               />
             </FilterPill>
             </FilterPillBar>
+            {dia && <LeyendaDelCorte />}
           </div>
 
           {/* Contenido */}

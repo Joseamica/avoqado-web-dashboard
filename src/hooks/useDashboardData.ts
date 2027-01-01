@@ -486,9 +486,10 @@ export const useDashboardData = ({
 
   // Calculate transaction metrics (for RETAIL and other sectors)
   const totalTransactions = summary ? summary.totalTransactions : filteredPayments.length
-  // «Venta media» divide entre ventas: una pagada en varios cobros es una sola (hz:57ef22f9:D5).
+  // «Venta media» divide lo vendido entre ventas (hz:57ef22f9:D5): una pagada en varios cobros es una sola, y los abonos de un encargo no lo
+  // son todavía. Con un SERVIDOR que no los manda, como antes.
   const salesCount = summary?.salesCount ?? totalTransactions
-  const avgTicket = salesCount > 0 ? totalAmount / salesCount : 0
+  const avgTicket = salesCount > 0 ? (summary?.salesAmount ?? totalAmount) / salesCount : 0
 
   // Calculate tip-related metrics
   const tipStats = useMemo(() => {
@@ -551,7 +552,7 @@ export const useDashboardData = ({
   const compareTotalTransactions = compareSummary ? compareSummary.totalTransactions : comparePayments.length
   const comparePerformanceByWeekday = useMemo(() => compareData?.performanceByWeekday, [compareData?.performanceByWeekday])
   const compareSalesCount = compareSummary?.salesCount ?? compareTotalTransactions
-  const compareAvgTicket = compareSalesCount > 0 ? compareAmount / compareSalesCount : 0
+  const compareAvgTicket = compareSalesCount > 0 ? (compareSummary?.salesAmount ?? compareAmount) / compareSalesCount : 0
 
   const compareTipStats = useMemo(() => {
     if (compareSummary)
@@ -620,11 +621,8 @@ export const useDashboardData = ({
     refunds: cambioDeCifra(ventas?.refunds, compareVentas?.refunds),
   }
 
-  // Contra el PROMEDIO del periodo anterior (antes el Inicio lo pintaba con el total como base); sin cobros no hay promedio.
-  const avgTicketChangePercentage = cambioDeCifra(
-    totalTransactions > 0 ? avgTicket : null,
-    compareTotalTransactions > 0 ? compareAvgTicket : null,
-  )
+  // Contra el PROMEDIO del periodo anterior (antes el Inicio lo pintaba con el total como base); sin ventas no hay promedio.
+  const avgTicketChangePercentage = cambioDeCifra(salesCount > 0 ? avgTicket : null, compareSalesCount > 0 ? compareAvgTicket : null)
 
   // hz:117e7d39:D1: lo que no llegó o no tiene dato es `null` (la tarjeta dice «—»), y sin los dos periodos no hay flecha.
   const ind = estadoDeLectura(indicadoresQuery, indicadoresQuery.data)
@@ -792,6 +790,7 @@ export const useDashboardData = ({
     comparePerformanceByWeekday,
     compareTotalTransactions,
     totalTransactions,
+    salesCount,
     avgTicket,
     transactionsChangePercentage,
     avgTicketChangePercentage,

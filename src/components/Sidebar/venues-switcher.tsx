@@ -16,8 +16,10 @@ import { notifyVenueChange } from '@/services/chatService'
 
 import { Venue, StaffRole, SessionVenue } from '@/types'
 import { getMasterCatalogOrganizationLinks } from '@/features/master-catalog/types'
+import { tituloDeTodas } from '@/lib/document-title'
+import { negociosPropios } from '@/lib/permissions/organizationOwner'
 import { VenueStatus } from '@/types/superadmin'
-import { Building2, ChevronRight, ChevronsUpDown, Plus, AlertTriangle, Ban, XCircle, Check, LibraryBig } from 'lucide-react'
+import { Building2, ChevronRight, ChevronsUpDown, Layers, Plus, AlertTriangle, Ban, XCircle, Check, LibraryBig } from 'lucide-react'
 import { useState, useMemo, useEffect } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { AddVenueDialog } from './add-venue-dialog'
@@ -59,6 +61,7 @@ export function VenuesSwitcher({ venues, defaultVenue }: VenuesSwitcherProps) {
 
   // Check if user can see organization link (OWNER or SUPERADMIN)
   const isSuperadmin = user?.role === StaffRole.SUPERADMIN
+  const propios = negociosPropios(user, venues as Venue[])
 
   // Helper to get suspension status info for a venue
   const getSuspensionInfo = (venue: Venue | SessionVenue) => {
@@ -289,12 +292,38 @@ export function VenuesSwitcher({ venues, defaultVenue }: VenuesSwitcherProps) {
                     {t('venuesSwitcher.noResults')}
                   </CommandEmpty>
 
+                  {user?.zonePanel && (
+                    <>
+                      <CommandGroup>
+                        <CommandItem
+                          value={t(tituloDeTodas(user))}
+                          onSelect={() => {
+                            setPopoverOpen(false)
+                            navigate('/my-businesses')
+                          }}
+                          data-tour="all-my-venues"
+                          className="gap-2.5 py-2.5 cursor-pointer"
+                        >
+                          <Layers className="size-4 shrink-0 text-primary" />
+                          <div className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-medium">{t(tituloDeTodas(user))}</span>
+                            <span className="block truncate text-xs text-muted-foreground">
+                              {t('businesses:table.venues', { count: user.zonePanel.venues })}
+                            </span>
+                          </div>
+                        </CommandItem>
+                      </CommandGroup>
+                      <CommandSeparator className="my-1" />
+                    </>
+                  )}
                   {catalogos}
                   {catalogos && <CommandSeparator className="my-1" />}
 
                   {venueGroups.map((group, groupIndex) => {
                     const showOrgHeader = isSuperadmin || group.venues.length > 1
-                    const isClickableOrg = group.orgId !== 'unknown' && group.orgId !== 'default'
+                    // Quien ve juntas las que no son suyas: la organización sólo la abre su dueño.
+                    const isClickableOrg =
+                      group.orgId !== 'unknown' && group.orgId !== 'default' && (user?.zonePanel === undefined || propios.has(group.orgId))
 
                     return (
                       <div key={group.orgId}>

@@ -107,6 +107,8 @@ export const PLAN_COMPARISON: CategoriaDeComparacion[] = [
     rows: [
       { key: 'dailyReports', values: TODOS },
       { key: 'multiVenueView', values: TODOS },
+      { key: 'reviewAlerts', codes: ['ADVANCED_REPORTS'] },
+      { key: 'managerView', codes: ['ADVANCED_REPORTS'] },
       { key: 'reportsHistory', codes: ['ADVANCED_REPORTS'] },
       { key: 'cashCount', codes: ['CASH_RECONCILIATION'] },
       { key: 'bankReconciliation', codes: ['BANK_RECONCILIATION'] },

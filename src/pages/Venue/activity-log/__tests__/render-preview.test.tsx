@@ -19,6 +19,7 @@ import path from 'path'
 import { describe, expect, it, vi } from 'vitest'
 
 import es from '@/locales/es/organization.json'
+import { MemoryRouter } from 'react-router-dom'
 import VenueActivityLog from '@/pages/Venue/VenueActivityLog'
 
 vi.mock('@/services/venueActivity.service', () => ({
@@ -169,7 +170,9 @@ describe.skipIf(!ENCENDIDA)('vista previa de la bitácora', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const vista = render(
       <QueryClientProvider client={client}>
-        <VenueActivityLog />
+        <MemoryRouter>
+          <VenueActivityLog />
+        </MemoryRouter>
       </QueryClientProvider>,
     )
 

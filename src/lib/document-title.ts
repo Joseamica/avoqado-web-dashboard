@@ -1,3 +1,5 @@
+import type { User } from '@/types'
+
 type TranslateOptions = {
   defaultValue?: string
   [key: string]: unknown
@@ -59,7 +61,19 @@ export const buildDocumentTitle = (pageTitle?: string | null): string => {
   return `${normalizedTitle} | ${APP_NAME}${suffix}`
 }
 
-const resolvePublicTitle = (segments: string[], sidebarT: Translate): string => {
+type QuienEntra = Pick<User, 'businessPanel' | 'zonePanel'> | null
+
+/**
+ * Cómo se llama `/my-businesses` para esta persona (su título, su renglón del selector y la pestaña). El dueño de un negocio ya llama
+ * «Todas mis sucursales» al panel de ése: si además es gerente en otro, aquí son «Todas donde trabajo».
+ */
+export const tituloDeTodas = (user?: QuienEntra): string => {
+  const entrada = user?.businessPanel?.entry
+  if (entrada?.kind === 'ALL' || user?.zonePanel === undefined) return 'businesses:title.all'
+  return entrada ? 'businesses:title.work' : 'businesses:title.one'
+}
+
+const resolvePublicTitle = (segments: string[], sidebarT: Translate, user?: QuienEntra): string => {
   const [root, second] = segments
 
   if (root === 'login') return 'Login'
@@ -68,7 +82,7 @@ const resolvePublicTitle = (segments: string[], sidebarT: Translate): string => 
   if (root === 'privacy') return 'Privacy'
   if (root === 'onboarding') return 'Onboarding'
   if (root === 'invite') return 'Invitation'
-  if (root === 'my-businesses') return sidebarT('businesses:title.all')
+  if (root === 'my-businesses') return sidebarT(tituloDeTodas(user))
   if (root === 'analytics') return sidebarT('analytics', { defaultValue: 'Analytics' })
   if (root === 'venues') return sidebarT('venues', { defaultValue: 'Venues' })
   if (root === 'receipts') return 'Receipt'
@@ -355,7 +369,7 @@ const resolveSuperadminTitle = (segments: string[], sidebarT: Translate): string
   return superadminMap[section] ?? humanizePathSegment(section)
 }
 
-export const resolveRouteDocumentTitle = (pathname: string, translators: RouteTitleTranslators): string => {
+export const resolveRouteDocumentTitle = (pathname: string, translators: RouteTitleTranslators, user?: QuienEntra): string => {
   const segments = getDecodedPathSegments(pathname)
   const [rootSegment] = segments
 
@@ -387,5 +401,5 @@ export const resolveRouteDocumentTitle = (pathname: string, translators: RouteTi
     return resolveVenueTitle(translators, segments.slice(3))
   }
 
-  return resolvePublicTitle(segments, translators.sidebarT)
+  return resolvePublicTitle(segments, translators.sidebarT, user)
 }

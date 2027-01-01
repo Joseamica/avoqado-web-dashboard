@@ -61,6 +61,14 @@ export interface BusinessPanel {
   organizations: { id: string; name: string }[]
 }
 
+/**
+ * Las sucursales que ve juntas en `/my-businesses` quien no es dueño de todas; `venues`, cuántas enseña esa pantalla. Va en
+ * `user.zonePanel`, con las mismas tres formas. Quien sólo es dueño nunca lo recibe.
+ */
+export interface ZonePanel {
+  venues: number
+}
+
 export interface AuthStatusResponse {
   authenticated: boolean
   user: User | null

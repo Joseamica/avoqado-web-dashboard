@@ -207,6 +207,8 @@
         "scale": "Báscula conectada",
         "dailyReports": "Reportes del día",
         "multiVenueView": "Todas tus sucursales juntas",
+        "reviewAlerts": "Avisos de caja, cancelaciones y agotados",
+        "managerView": "Vista para el gerente de varias sucursales",
         "reportsHistory": "Reportes e histórico completo",
         "cashCount": "Conteo de efectivo en cada corte",
         "bankReconciliation": "Conciliación bancaria",

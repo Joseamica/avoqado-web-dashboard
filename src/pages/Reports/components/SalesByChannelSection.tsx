@@ -19,12 +19,21 @@ interface Props {
   conFiltro: boolean
   /** El SERVIDOR avisó que las tablas se leyeron un instante después de la cabecera y ya no cuadran (entró una venta). */
   desfasado?: boolean
+  /** Parte de las ventas ya se había recibido antes (hz:57ef22f9): «Neto cobrado» no la trae, y la sección lo dice. */
+  hayYaRecibido?: boolean
   formatCurrency: (n: number) => string
 }
 
 type Vista = 'channel' | 'orderType'
 
-export function SalesByChannelSection({ byChannel, byOrderType, conFiltro, desfasado = false, formatCurrency }: Props) {
+export function SalesByChannelSection({
+  byChannel,
+  byOrderType,
+  conFiltro,
+  desfasado = false,
+  hayYaRecibido = false,
+  formatCurrency,
+}: Props) {
   const { t } = useTranslation('reports')
   const [vista, setVista] = useState<Vista>('channel')
 
@@ -88,7 +97,10 @@ export function SalesByChannelSection({ byChannel, byOrderType, conFiltro, desfa
         {filas.length === 0 ? (
           <p className="px-1 py-3 text-sm text-muted-foreground">{t('salesSummary.channels.empty')}</p>
         ) : (
-          <Tabla filas={filas} vista={vista} formatCurrency={formatCurrency} />
+          <>
+            <Tabla filas={filas} vista={vista} formatCurrency={formatCurrency} />
+            {hayYaRecibido && <p className="mt-3 text-xs text-muted-foreground">{t('salesSummary.alreadyReceivedNote')}</p>}
+          </>
         )}
       </div>
     </GlassCard>

@@ -51,22 +51,32 @@ interface DrawerSession extends LoQueLlegoDespues {
   actualAmount: number | null
   overShort: number | null
   closingNote: string | null
+  /** `null` = la principal. Ausentes en un SERVIDOR anterior. */
+  cajaId?: string | null
+  cajaNombre?: string
 }
 
 interface DrawerStatus {
   open: DrawerSession | null
   anomalies: Array<{ code: string; sessionIds: string[]; message: string }>
+  /** La regla del aviso (hay otra caja sin archivar). Ausente en un SERVIDOR anterior. */
+  variasCajas?: boolean
 }
 
 interface DrawerSessions {
   sessions: DrawerSession[]
   pagination: { page: number; pageSize: number; total: number; totalPages: number }
+  variasCajas?: boolean
 }
 
 const PAGE_SIZE = 10
 
 /** «Ventas en efectivo» es la venta exacta: el SERVIDOR suma el redondeo en `cashSales` (lo que entró al cajón) y lo manda aparte. */
 const ventasEnEfectivo = (s: DrawerSession) => (s.cashRounding == null ? s.cashSales : s.cashSales - redondeoDe(s.cashRounding))
+
+/** La principal llega con su nombre en español desde el SERVIDOR: el panel pone el suyo, en el idioma de quien mira. */
+const nombreDeLaCaja = (s: DrawerSession, t: (llave: string) => string) =>
+  s.cajaId == null ? t('drawer.mainRegister') : (s.cajaNombre ?? '—')
 
 export function CashDrawerSection() {
   const { t } = useTranslation('shifts')
@@ -125,6 +135,9 @@ export function CashDrawerSection() {
     delAvisoRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
   }, [corteDelAviso])
   const totalPages = history.data?.pagination.totalPages ?? 1
+  // Manda el SERVIDOR. Con uno anterior se deduce: la principal existe siempre, así que una caja extra a la vista = hay más de una.
+  const variasCajas =
+    history.data?.variasCajas ?? status.data?.variasCajas ?? [open, corteDelAviso, ...(history.data?.sessions ?? [])].some(s => !!s?.cajaId)
 
   return (
     <section className="mt-10" data-tour="cash-drawer-section">
@@ -163,7 +176,7 @@ export function CashDrawerSection() {
           <p className="mb-3 text-base font-semibold">{t('drawer.fromNotice')}</p>
           {/* El mismo detalle que una fila del historial (nota del cierre, ventas, redondeo, «Llegó después»). */}
           <div className="overflow-hidden rounded-md border border-input">
-            <TablaDeCortes sessions={[corteDelAviso]} />
+            <TablaDeCortes sessions={[corteDelAviso]} conCaja={variasCajas} />
           </div>
         </div>
       )}
@@ -189,6 +202,7 @@ export function CashDrawerSection() {
           ) : (
             <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-3 lg:grid-cols-6">
               <Item label={t('drawer.openedBy')} value={`${open.openedByName} · ${formatDateTime(open.openedAt)}`} wide />
+              {variasCajas && <Item label={t('drawer.col.register')} value={nombreDeLaCaja(open, t)} />}
               <Item label={t('drawer.device')} value={open.deviceName ?? '—'} />
               <Item label={t('drawer.starting')} value={Currency(open.startingAmount)} />
               <Item label={t('drawer.cashSales')} value={Currency(ventasEnEfectivo(open))} />
@@ -223,7 +237,7 @@ export function CashDrawerSection() {
             <p className="p-4 text-sm text-muted-foreground">{t('drawer.empty')}</p>
           ) : (
             // Una página que quedó sin filas porque su única sesión está en el recuadro de arriba no dice «no hay cajas».
-            sessions.length > 0 && <TablaDeCortes sessions={sessions} />
+            sessions.length > 0 && <TablaDeCortes sessions={sessions} conCaja={variasCajas} />
           )}
           {totalPages > 1 && (
             <div className="flex items-center justify-end gap-2 border-t border-border p-3 text-sm">
@@ -247,10 +261,11 @@ export function CashDrawerSection() {
 }
 
 /** La tabla de cortes del historial; el recuadro del aviso usa la misma, así enseña exactamente lo que enseña una fila. */
-function TablaDeCortes({ sessions }: { sessions: DrawerSession[] }) {
+function TablaDeCortes({ sessions, conCaja }: { sessions: DrawerSession[]; conCaja: boolean }) {
   const { t } = useTranslation('shifts')
   const { formatDateTime } = useVenueDateTime()
   const hayRedondeo = sessions.some(s => redondeoDe(s.cashRounding) !== 0)
+  const columnas = 8 + (hayRedondeo ? 1 : 0) + (conCaja ? 1 : 0)
   const diffBadge = (s: DrawerSession) => {
     if (!s.counted) return <Badge variant="outline">{t('drawer.notCounted')}</Badge>
     const v = s.overShort ?? 0
@@ -267,6 +282,7 @@ function TablaDeCortes({ sessions }: { sessions: DrawerSession[] }) {
       <table className="w-full text-sm">
         <thead className="bg-muted/50 text-left text-muted-foreground">
           <tr>
+            {conCaja && <th className="px-4 py-2 font-medium">{t('drawer.col.register')}</th>}
             <th className="px-4 py-2 font-medium">{t('drawer.col.opened')}</th>
             <th className="px-4 py-2 font-medium">{t('drawer.col.closed')}</th>
             <th className="px-4 py-2 font-medium">{t('drawer.col.by')}</th>
@@ -282,6 +298,7 @@ function TablaDeCortes({ sessions }: { sessions: DrawerSession[] }) {
           {sessions.map(s => (
             <Fragment key={s.id}>
               <tr className="border-t border-border">
+                {conCaja && <td className="px-4 py-2">{nombreDeLaCaja(s, t)}</td>}
                 <td className="px-4 py-2 whitespace-nowrap">{formatDateTime(s.openedAt)}</td>
                 <td className="px-4 py-2 whitespace-nowrap">
                   {s.closedAt ? formatDateTime(s.closedAt) : <Badge variant="secondary">{t('drawer.stillOpen')}</Badge>}
@@ -303,7 +320,7 @@ function TablaDeCortes({ sessions }: { sessions: DrawerSession[] }) {
               {/* La nota que se escribió al cerrar (y desde hz:38821b26:D6, el fondo y el retiro que calculó el POS). */}
               {s.closingNote?.trim() && (
                 <tr>
-                  <td colSpan={hayRedondeo ? 9 : 8} className="px-4 pb-2 text-xs text-muted-foreground">
+                  <td colSpan={columnas} className="px-4 pb-2 text-xs text-muted-foreground">
                     <span className="font-medium">{t('drawer.closingNote')}</span>
                     {': '}
                     <span className="whitespace-pre-wrap break-words">{s.closingNote.trim()}</span>
@@ -313,7 +330,7 @@ function TablaDeCortes({ sessions }: { sessions: DrawerSession[] }) {
               {/* hz:de3ca3e4:D1: el corte de arriba es el firmado; lo que entró después va aparte, debajo. */}
               {s.status === 'CLOSED' && (s.llegoDespues?.length ?? 0) > 0 && (
                 <tr>
-                  <td colSpan={hayRedondeo ? 9 : 8} className="px-4 pb-3">
+                  <td colSpan={columnas} className="px-4 pb-3">
                     <LlegoDespues sessionId={s.id} datos={s} />
                   </td>
                 </tr>

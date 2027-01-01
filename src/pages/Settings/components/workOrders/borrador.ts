@@ -117,6 +117,9 @@ export function revisar(b: Borrador, ajustes: AjustesVista): { errores: Record<s
   const howToPay = texto('howToPay', b.howToPay, 2000)
   // Un número de México lleva 10 dígitos; el de otro país lo revisa el SERVIDOR.
   if (b.contactPhone && !/^\+(?!52)|^\+52\d{10}$/.test(b.contactPhone)) errores.contactPhone = { texto: 'errors.phone' }
+  // Las dos o ninguna; se dice en la que falta.
+  if (!b.satProductKey !== !b.satUnitKey)
+    errores[b.satProductKey ? 'satUnitKey' : 'satProductKey'] = { texto: 'errors.satPair', falta: true }
 
   return {
     errores,

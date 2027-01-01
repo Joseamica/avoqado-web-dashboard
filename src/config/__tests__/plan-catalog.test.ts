@@ -1,7 +1,7 @@
 // src/config/__tests__/plan-catalog.test.ts
 import { describe, it, expect } from 'vitest'
 import { PLAN_TIERS, getTierForFeature, TIER_ORDER } from '../plan-catalog'
-import { beneficiosDelPlan } from '../plan-comparison'
+import { PLAN_COMPARISON, TIERS_COMPARADOS, beneficiosDelPlan, valorDeCelda } from '../plan-comparison'
 import billingEn from '@/locales/en/billing.json'
 import billingEs from '@/locales/es/billing.json'
 import billingFr from '@/locales/fr/billing.json'
@@ -117,5 +117,16 @@ describe('plan-catalog', () => {
       for (const { id } of PLAN_TIERS)
         expect(beneficiosDelPlan(id).flatMap(c => c.beneficios.map(b => b.fila.key))).toContain('multiVenueView')
     })
+  })
+
+  // Lo que se agrega a esa vista desde Pro. El SERVIDOR lo abre con ADVANCED_REPORTS.
+  it.each([
+    ['es', billingEs, 'Avisos de caja, cancelaciones y agotados', 'Vista para el gerente de varias sucursales'],
+    ['en', billingEn, 'Alerts for cash, cancellations and out-of-stock items', 'One view for managers of several locations'],
+  ])('los avisos y la vista del gerente, desde Pro, en %s', (_, { plan }, avisos, vista) => {
+    expect(plan.compare.rows).toMatchObject({ reviewAlerts: avisos, managerView: vista })
+    const dinero = PLAN_COMPARISON.find(c => c.key === 'money')!.rows
+    expect(dinero.map(f => f.key).slice(1, 4)).toEqual(['multiVenueView', 'reviewAlerts', 'managerView'])
+    for (const fila of dinero.slice(2, 4)) expect(TIERS_COMPARADOS.map(t => valorDeCelda(fila, t))).toEqual([false, true, true])
   })
 })

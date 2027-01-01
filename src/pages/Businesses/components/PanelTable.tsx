@@ -5,10 +5,11 @@ import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { useAuth } from '@/context/AuthContext'
 import { cn } from '@/lib/utils'
 import type { Cifras, PanelDeNegocios, RenglonDeSucursal } from '@/services/businessPanel.service'
 import type { FormatosDelPanel } from '../formatosDelPanel'
-import { faltanDe, negocioDe, ordenarYBuscar, porAbrirLlamadas, renglonesPorNegocio, type OrdenDeSucursales } from '../panelData'
+import { esAjena, faltanDe, negocioDe, ordenarYBuscar, porAbrirLlamadas, renglonesPorNegocio, type OrdenDeSucursales } from '../panelData'
 import type { VistaDelPanel } from '../vistaDelPanel'
 import { PanelChange, PanelMissing } from './PanelChange'
 import { NUMERO, PanelRow, TOCABLE } from './PanelRow'
@@ -56,6 +57,7 @@ const Renglones = memo(function Renglones({
   onOpenVenue?: AbrirSucursal
 }) {
   const { t } = useTranslation('businesses')
+  const { user } = useAuth()
   const negocios = agrupada ? renglonesPorNegocio(panel) : []
   const avisos = panel.alerts?.items ?? []
   // Las del aviso agrupado, en su orden: el SERVIDOR sabe cuáles son, y no siempre son las de la última venta más vieja.
@@ -73,25 +75,37 @@ const Renglones = memo(function Renglones({
   }
   const sinCobrar = (c: Cifras | null, moneda: string) => !!c?.unpaid && t('performance.unpaid', { monto: f.dinero(c.unpaid, moneda) })
 
+  // Su puesto sólo distingue algo cuando también hay suyas.
+  const haySuyas = panel.venues.some(v => !esAjena(panel, v.venueId))
+
   const sucursal = (v: RenglonDeSucursal, hija: boolean) => {
     const desde = sinVentasDesde.get(v.venueId)
+    const ajena = esAjena(panel, v.venueId)
+    const puesto = ajena && haySuyas && user?.venues.find(s => s.id === v.venueId)?.roleDisplayName
     return (
       <PanelRow
         key={v.venueId}
         f={f}
         nivel={hija ? 'hija' : 'suelta'}
         nombre={
-          v.state === 'closed' ? (
-            <span>{v.name}</span>
-          ) : (
-            <VenueLink venue={v} destino="inicio" onOpenVenue={onOpenVenue} className={cn(TOCABLE, 'hover:underline')}>
-              {v.name}
-            </VenueLink>
-          )
+          <VenueLink
+            venue={v}
+            destino="inicio"
+            ajena={ajena}
+            sinLiga={<span>{v.name}</span>}
+            onOpenVenue={onOpenVenue}
+            className={cn(TOCABLE, 'hover:underline')}
+          >
+            {v.name}
+          </VenueLink>
         }
         etiqueta={v.state === 'closed' ? t('table.closed') : v.state === 'suspended' ? t('table.suspended') : null}
         aviso={desde && t('table.noSalesSince', { desde: f.desde(desde, v.timezone) })}
-        detalle={[!hija && negocioDe(panel, v.organizationId), sinCobrar(v.current, v.currency)]}
+        detalle={[
+          !hija && negocioDe(panel, v.organizationId),
+          !!puesto && t('table.yourRole', { puesto }),
+          sinCobrar(v.current, v.currency),
+        ]}
         currency={v.currency}
         current={v.current}
         compare={v.compare}
@@ -195,7 +209,7 @@ const Renglones = memo(function Renglones({
                 {current ? f.numero(current.transactions) : '—'}
               </td>
               <td role="cell" className={NUMERO}>
-                {current ? f.dinero(current.averageSale, currency) : '—'}
+                {current ? f.ventaMedia(current, currency) : '—'}
               </td>
               <td role="cell" />
             </tr>
@@ -274,12 +288,18 @@ export function PanelTable({
           onOpenVenue={onOpenVenue}
         />
       </div>
+      {panel.withoutPlan && (
+        <p className="border-t border-border pt-3 text-sm text-muted-foreground">
+          {t('table.withoutPlan', { count: panel.withoutPlan.venues })}
+        </p>
+      )}
     </>
   )
 
   const titulo = (
     <h2 id="panel-negocios" className="font-semibold">
-      {t(porNegocio ? 'table.titleAll' : 'table.titleOne')}
+      {/* `managed` no cambia con el filtro: con una que no es suya, no todos son sus negocios. */}
+      {t(porNegocio && !panel.managed ? 'table.titleAll' : 'table.titleOne')}
     </h2>
   )
   return (

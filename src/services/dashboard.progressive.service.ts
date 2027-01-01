@@ -48,7 +48,10 @@ export interface BasicMetricsData {
   paymentMethodsData: any[]
   /** Sumado en Postgres sobre todo el rango (2026-09-01). Ausente sólo con un server viejo. */
   summary?: {
+    /** Lo cobrado. */
     totalAmount: number
+    /** Lo vendido: los abonos de un encargo cuentan el día en que termina de pagarse. Ausente con un SERVIDOR viejo. */
+    salesAmount?: number
     /** Cobros. */
     totalTransactions: number
     /** Ventas: una pagada en varios cobros cuenta una vez. Ausente con un SERVIDOR viejo. */
