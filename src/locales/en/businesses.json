@@ -123,5 +123,21 @@
     "sold_other": "{{cantidad}} sold",
     "empty": "No products or services sold yet.",
     "emptyPast": "No products or services were sold."
+  },
+  "accounts": {
+    "titleToday": "Which account was charged today",
+    "title": "Which account was charged",
+    "note": "Tips included, refunds already taken out, before fees.",
+    "unread": "We couldn't read which account was charged.",
+    "empty": "No payments yet.",
+    "emptyPast": "There were no payments.",
+    "cash": "Cash",
+    "online": "Online",
+    "onlineHelp": "payment links and online store; booking deposits and packages not included",
+    "other": "Other",
+    "otherHelp": "bank transfers, vouchers, delivery apps and cards from another terminal",
+    "foreign": "In another currency",
+    "affiliation": "Merchant no. {{numero}}",
+    "seeAll": "See all {{count}}"
   }
 }

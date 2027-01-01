@@ -17,6 +17,7 @@ import type { PanelDeNegocios } from '@/services/businessPanel.service'
 import { StaffRole } from '@/types'
 import { zonaValida } from '@/utils/datetime'
 import { getIntlLocale } from '@/utils/i18n-locale'
+import { PanelAccounts } from './components/PanelAccounts'
 import { PanelAlerts } from './components/PanelAlerts'
 import { PanelPerformance } from './components/PanelPerformance'
 import { PanelTable, type ListaDelPanel } from './components/PanelTable'
@@ -282,7 +283,7 @@ function Cuerpo({
       )}
       {/*
         En la computadora son dos columnas y cada una acomoda lo suyo: la primera fila mide lo que Rendimiento, y lo que la derecha mida de
-        más corre junto a la tabla. En el teléfono, uno abajo del otro: los avisos antes que la tabla (también en el HTML) y los productos al final.
+        más corre junto a la tabla. En el teléfono, uno abajo del otro: los avisos antes que la tabla (también en el HTML) y los productos y las cuentas al final.
       */}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.95fr)_minmax(0,1fr)] xl:grid-rows-[auto_1fr] xl:items-start">
         <PanelPerformance panel={panel} f={f} />
@@ -297,8 +298,9 @@ function Cuerpo({
               onVerSinVentas={verSinVentas}
             />
           )}
-          <div className="max-xl:order-last">
+          <div className="flex flex-col gap-4 max-xl:order-last">
             <PanelTopProducts panel={panel} f={f} onRetry={onRetry} reintentando={reintentando} />
+            <PanelAccounts panel={panel} f={f} onRetry={onRetry} reintentando={reintentando} />
           </div>
         </div>
         <PanelTable
