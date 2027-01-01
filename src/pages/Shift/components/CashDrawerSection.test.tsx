@@ -17,6 +17,7 @@ const h = vi.hoisted(() => ({
   avisoTarda: false,
   historialColgado: false,
   paginacion: null as unknown,
+  variasCajas: undefined as boolean | undefined,
 }))
 
 vi.mock('react-i18next', () => ({
@@ -40,8 +41,12 @@ vi.mock('@/api', () => ({
       if (h.historialColgado && !url.endsWith('/cash-drawer/status')) return new Promise(() => {})
       return Promise.resolve({
         data: url.endsWith('/cash-drawer/status')
-          ? { open: h.open, anomalies: [] }
-          : { sessions: h.sessions, pagination: h.paginacion ?? { page: 1, pageSize: 10, total: h.sessions.length, totalPages: 1 } },
+          ? { open: h.open, anomalies: [], variasCajas: h.variasCajas }
+          : {
+              sessions: h.sessions,
+              pagination: h.paginacion ?? { page: 1, pageSize: 10, total: h.sessions.length, totalPages: 1 },
+              variasCajas: h.variasCajas,
+            },
       })
     },
   },
@@ -88,6 +93,7 @@ beforeEach(() => {
   h.sessions = []
   h.siguiente = null
   h.pedidos = []
+  h.variasCajas = undefined
   h.fallaSesion = false
   h.avisoTarda = false
   h.historialColgado = false
@@ -433,5 +439,57 @@ describe('CashDrawerSection · ?sesion= del aviso', () => {
     pintar('/venues/demo/shifts?sesion=..%2Fotra')
     await screen.findByText('drawer.empty')
     expect(h.pedidos.some(p => (p as { params?: { sesionId?: string } }).params?.sesionId)).toBe(false)
+  })
+})
+
+// hz:fefe1a4f:D11: el aviso nombra la caja; el corte también. Manda `variasCajas` del SERVIDOR; sin él (anterior), `cajaId`.
+describe('varias cajas', () => {
+  const principal = (over = {}) => caja({ id: 'p', status: 'CLOSED', cajaId: null, cajaNombre: 'Caja principal', ...over })
+  const barra = (over = {}) => caja({ id: 'b', status: 'CLOSED', cajaId: 'cr1', cajaNombre: 'Barra', ...over })
+
+  it('SERVIDOR anterior, dos cajas a la vista: cada corte dice la suya (la principal, con texto propio del panel)', async () => {
+    h.sessions = [principal(), barra()]
+    pintar()
+    expect(await screen.findByText('Barra')).toBeInTheDocument()
+    expect(screen.getByText('drawer.mainRegister')).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'drawer.col.register' })).toBeInTheDocument()
+  })
+
+  it('una sola caja: igual que hoy', async () => {
+    h.sessions = [principal()]
+    pintar()
+    await screen.findByRole('table')
+    expect(screen.queryByText('drawer.mainRegister')).not.toBeInTheDocument()
+    expect(screen.queryByText('drawer.col.register')).not.toBeInTheDocument()
+  })
+
+  it('`variasCajas: true` y puros cortes de la principal: cada corte dice su caja', async () => {
+    h.variasCajas = true
+    h.sessions = [principal()]
+    pintar()
+    expect(await screen.findByText('drawer.mainRegister')).toBeInTheDocument()
+  })
+
+  it('`variasCajas: false`: ningún corte la dice, aunque uno viejo traiga otra caja', async () => {
+    h.variasCajas = false
+    h.sessions = [principal(), barra()]
+    pintar()
+    await screen.findByRole('table')
+    expect(screen.queryByText('drawer.col.register')).not.toBeInTheDocument()
+  })
+
+  it('«la caja de ahora» dice cuál es', async () => {
+    h.variasCajas = true
+    h.open = caja({ cajaId: null, cajaNombre: 'Caja principal' })
+    pintar()
+    await screen.findByText('drawer.col.register')
+    expect(valorDe('drawer.col.register')).toBe('drawer.mainRegister')
+  })
+
+  it('el recuadro que abre el aviso (`?sesion=`) dice la caja', async () => {
+    h.siguiente = barra()
+    pintar('/venues/demo/shifts?sesion=b')
+    const recuadro = await screen.findByTestId('corte-del-aviso')
+    expect(within(recuadro).getByText('Barra')).toBeInTheDocument()
   })
 })

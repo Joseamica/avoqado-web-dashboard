@@ -3,7 +3,7 @@
  * entrada, su cuenta, sus productos, a qué hora quedó lista y cuánto tardó. Al abrirla salen sus productos, cada uno con su hora.
  * Las duraciones son las del SERVIDOR: aquí nunca se restan horas, y lo que no se sabe es «—», nunca 0.
  */
-import { Fragment, useMemo, useRef, useState } from 'react'
+import { Fragment, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
@@ -23,7 +23,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/context/AuthContext'
 import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
-import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
+import { useReportesAvanzados } from '@/hooks/use-reportes-avanzados'
 import { useDebounce } from '@/hooks/useDebounce'
 import { HORA_DE_CORTE } from '@/lib/diasDeNegocio'
 import { falloDeCarga } from '@/lib/falloDeCarga'
@@ -49,22 +49,24 @@ const ETIQUETA = 'max-md:before:shrink-0 max-md:before:text-muted-foreground max
 /** La llave sin su página: la misma sucursal, fechas, estación y búsqueda. */
 const sinPagina = (llave: readonly unknown[]) => JSON.stringify(llave, (campo, valor) => (campo === 'page' ? undefined : valor))
 
+type PropsDeHistorial = { venueId: string | null | undefined } & ReturnType<typeof useReportesAvanzados>
+
 export default function KitchenHistory() {
   const { venueId } = useCurrentVenue()
+  const { abierto, alFallar, listo } = useReportesAvanzados('KITCHEN_DISPLAY')
   return (
-    <FeatureGate feature="KITCHEN_DISPLAY">
+    <FeatureGate feature="KITCHEN_DISPLAY" cerrado={!abierto}>
       {/* La llave: al cambiar de sucursal no se arrastran su periodo, su estación, su búsqueda ni su página. */}
-      <Historial key={venueId} venueId={venueId} />
+      <Historial key={venueId} venueId={venueId} abierto={abierto} listo={listo} alFallar={alFallar} />
     </FeatureGate>
   )
 }
 
-function Historial({ venueId }: { venueId: string | null | undefined }) {
+function Historial({ venueId, abierto, listo, alFallar }: PropsDeHistorial) {
   const { t, i18n } = useTranslation('reports')
   const { fullBasePath } = useCurrentVenue()
   const { activeVenue } = useAuth()
   const { can } = useAccess()
-  const { hasAccess } = useTierFeatureAccess('KITCHEN_DISPLAY')
   const venueTimezone = activeVenue?.timezone || 'America/Mexico_City'
 
   const [dateRange, setDateRange] = useState(() => getLast7Days(venueTimezone, HORA_DE_CORTE))
@@ -97,7 +99,7 @@ function Historial({ venueId }: { venueId: string | null | undefined }) {
     // 30 s en total, reintentos incluidos.
     queryFn: leerConPlazoTotal(config => fetchKitchenHistory(venueId!, filters, config)),
     // El candado de la ruta deja pintar la página mientras cargan los permisos: sin esto la petición sale antes del «acceso denegado».
-    enabled: !!venueId && can('reports:read') && hasAccess && !demasiadoLargo,
+    enabled: !!venueId && can('reports:read') && abierto && listo && !demasiadoLargo,
     staleTime: 30_000,
     retry: false,
     refetchOnWindowFocus: false,
@@ -106,6 +108,7 @@ function Historial({ venueId }: { venueId: string | null | undefined }) {
     placeholderData: (previo: KitchenHistoryReport | undefined, anterior) =>
       anterior && sinPagina(anterior.queryKey) === sinPagina(queryKey) ? previo : undefined,
   })
+  useLayoutEffect(() => alFallar(query.error), [query.error, alFallar])
   const prohibido = esSinPermiso(query.error)
   const fallo = falloDeCarga(query)
   // Un cero guardado no se da por bueno mientras se vuelve a pedir ni si eso falla. El de quien no tiene pantalla sí: su cartel parpadearía.
@@ -185,11 +188,13 @@ function Historial({ venueId }: { venueId: string | null | undefined }) {
         </div>
       )}
 
-      <AvisoDeCarga
-        query={query}
-        hayDatos={data !== undefined}
-        volverAlInicio={pagina.n > 1 && data === undefined ? () => irAPagina(1) : undefined}
-      />
+      {abierto && (
+        <AvisoDeCarga
+          query={query}
+          hayDatos={data !== undefined}
+          volverAlInicio={pagina.n > 1 && data === undefined ? () => irAPagina(1) : undefined}
+        />
+      )}
 
       {demasiadoLargo && <Vacio>{t('kitchenHistory.empty.rangeTooLong')}</Vacio>}
 

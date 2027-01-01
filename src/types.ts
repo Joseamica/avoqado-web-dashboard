@@ -1918,6 +1918,8 @@ export interface User {
   organizationMemberships?: OrganizationMembership[]
   // Tres casos distintos (sin el campo, `null` y leído): ver `BusinessPanel`.
   businessPanel?: import('@/services/auth.service').BusinessPanel | null
+  // Igual, para quien ve juntas sucursales que no son suyas: ver `ZonePanel`.
+  zonePanel?: import('@/services/auth.service').ZonePanel | null
   wizardVersion?: number | null
   onboardingCompleted?: boolean
   createdAt: string

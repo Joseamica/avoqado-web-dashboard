@@ -10,7 +10,34 @@ import * as authService from '@/services/auth.service'
 import type { ImpersonationState } from '@/services/impersonation.service'
 import type { Venue } from '@/types'
 
-export type DestinoEnSucursal = 'inicio' | 'dispositivos'
+/** Las páginas de una sucursal que se abren desde fuera de ella. Es la única tabla: la leen la liga y el toque. */
+const PAGINA = {
+  inicio: 'home',
+  dispositivos: 'devices',
+  caja: 'shifts',
+  actividad: 'settings/activity-log',
+  descuentos: 'reports/discounts',
+  productos: 'menumaker/products',
+  insumos: 'inventory/ingredients',
+  planes: 'settings/billing/subscriptions',
+}
+export type DestinoEnSucursal = keyof typeof PAGINA
+/** Lo que pide esa página (`venueRoutes.tsx`) a quien no es dueño de la sucursal. `null`: no se le ofrece; el plan lo contrata el dueño. */
+export const PERMISO_DEL_DESTINO: Record<DestinoEnSucursal, string | null> = {
+  inicio: 'home:read',
+  dispositivos: 'tpv:read',
+  caja: 'shifts:read',
+  actividad: 'activity:read',
+  descuentos: 'reports:read',
+  productos: 'menu:read',
+  insumos: 'inventory:read',
+  planes: null,
+}
+/** Lo que esa página abre ya filtrado: va en la dirección. */
+export type FiltrosDelDestino = Record<string, string>
+
+export const rutaEnSucursal = (base: string, destino: DestinoEnSucursal, filtros?: FiltrosDelDestino) =>
+  `${base}/${PAGINA[destino]}${filtros ? `?${new URLSearchParams(filtros)}` : ''}`
 
 /** Una tras otra: si toca dos sucursales seguidas con la red lenta, la sesión se queda en la última. */
 let cambioEnCurso: Promise<unknown> = Promise.resolve()
@@ -73,7 +100,7 @@ export function useOpenVenue() {
       })
   }
 
-  return (slug: string, destino: DestinoEnSucursal = 'inicio') => {
+  return (slug: string, destino: DestinoEnSucursal = 'inicio', filtros?: FiltrosDelDestino) => {
     const venue = getVenueBySlug(slug)
     if (!venue) {
       // El panel ya la trae y la sesión no (recién creada): si navega, el AuthContext la manda a OTRA sucursal.
@@ -81,7 +108,7 @@ export function useOpenVenue() {
       void queryClient.refetchQueries({ queryKey: authService.AUTH_STATUS_QUERY_KEY })
       return
     }
-    navigate(`${getVenueBasePath(venue)}/${destino === 'dispositivos' ? 'devices' : 'home'}`)
+    navigate(rutaEnSucursal(getVenueBasePath(venue), destino, filtros))
     cambiarSesion(venue)
   }
 }

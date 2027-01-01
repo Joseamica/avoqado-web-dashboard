@@ -309,7 +309,6 @@ export interface CreateCommissionConfigInput {
   effectiveFrom?: string
   effectiveTo?: string | null
   priority?: number
-  aggregationPeriod?: TierPeriod // Period for grouping commissions into summaries (payroll alignment)
   tiers?: CreateCommissionTierInput[] // Con TIERED, los niveles en la MISMA llamada (formato de /tiers/batch): una sola transacción
   overrides?: CreateCommissionOverrideInput[] // Las excepciones con que nace, también en la MISMA llamada (hz:15ec4b14:D15)
 }
@@ -337,7 +336,6 @@ export interface UpdateCommissionConfigInput {
   effectiveTo?: string | null
   priority?: number
   active?: boolean
-  aggregationPeriod?: TierPeriod // Period for grouping commissions into summaries (payroll alignment)
 }
 
 export interface CreateCommissionTierInput {
@@ -515,33 +513,4 @@ export interface UpdateSalesGoalInput {
   goalType?: SalesGoalType
   period?: SalesGoalPeriod
   active?: boolean
-}
-
-// ============================================
-// Org Payout Config Types
-// ============================================
-
-export interface OrgPayoutConfig {
-  id: string
-  organizationId: string
-  aggregationPeriod: string
-  requireApproval: boolean
-  paymentMethods: string[]
-  createdAt: string
-  updatedAt: string
-}
-
-export interface OrgPayoutConfigInput {
-  aggregationPeriod?: string
-  requireApproval?: boolean
-  paymentMethods?: string[]
-}
-
-export interface ResolvedPayoutConfig {
-  config: {
-    aggregationPeriod: string
-    requireApproval: boolean
-    paymentMethods: string[]
-  }
-  source: 'venue' | 'organization'
 }

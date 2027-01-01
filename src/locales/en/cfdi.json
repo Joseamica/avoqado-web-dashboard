@@ -29,7 +29,12 @@
       "enSuFicha": "{{count}} have it written on their own product page, which wins over the category; change it under «Configure Inventory» › «Tax data (CFDI)» on each one or, for a variant (a size, a color), with «Open» and its family’s name:",
       "enSuFicha_one": "1 has it written on its own product page, which wins over the category; change it under «Configure Inventory» › «Tax data (CFDI)» on its page or, for a variant (a size, a color), with «Open» and its family’s name:",
       "yOtros": "and others."
-    }
+    },
+    "ticket": "Receipt #{{ticket}}",
+    "nadaEnEstosFiltros": "No invoices match “{{busqueda}}” in these dates and filters.",
+    "nadaEnTodo": "No invoices match “{{busqueda}}”. If it is a sale’s receipt, also search by the customer’s name or RFC before treating it as not invoiced.",
+    "buscarEnTodo": "Search all dates",
+    "fechasDeLaFactura": "Dates are the invoice’s. To see which sales of a month already have an invoice, export the sales history with the “Customer invoice” column."
   },
   "columns": {
     "folio": "Series-Folio",
@@ -71,10 +76,10 @@
     "status": "Status",
     "flow": "Flow",
     "dateRange": "Date range",
-    "receptorRfc": "Recipient RFC",
-    "receptorRfcPlaceholder": "Search by RFC...",
     "reset": "Clear filters",
-    "filterBy": "Filter by: {{field}}"
+    "filterBy": "Filter by: {{field}}",
+    "search": "Search invoices",
+    "searchPlaceholder": "Receipt, customer, RFC or folio…"
   },
   "actions": {
     "downloadXml": "Download XML",
@@ -264,6 +269,7 @@
       "title": "Your invoice is being processed",
       "subtitle": "Open this receipt again in a few minutes to download it."
     },
+    "orderNotPaid": "You can request your invoice once the custom order is paid in full.",
     "cancelPending": "The cancellation of this invoice is pending with the SAT; meanwhile it remains valid.",
     "pagadoEnApp": {
       "intermediario": "You paid in {{app}}: your invoice uses payment method 31 \"Payment intermediary\", because {{app}} doesn't say whether it was credit or debit. If you want it to show your card, ask the business before invoicing and show them your {{app}} receipt.",
@@ -314,6 +320,12 @@
     "defaultUsoCfdi": "Default CFDI use",
     "defaultUsoCfdiPlaceholder": "G03",
     "globalPeriodicity": "Global invoice periodicity",
+    "globalPorFormaDePago": "How is your global invoice issued?",
+    "globalUna": "A single invoice",
+    "globalPorForma": "One per payment method",
+    "globalUnaHint": "The period's sales go together into one invoice, with the payment method you charged the most with.",
+    "globalPorFormaHint": "You get one invoice for credit, one for debit, one for bank transfer… only for those that had sales. A sale paid with two methods goes into the one that covered more. Cash is only included if you turn on “Invoice cash sales”.",
+    "globalPorFormaCambio": "It applies from the next global invoice, including the current period's; the ones already being issued do not change. Check with your accountant first.",
     "save": "Save issuer",
     "cancel": "Cancel",
     "invoiceCashSales": "Invoice cash sales",
@@ -332,7 +344,12 @@
     "autofacturaDelNegocioNuevos": "Not added today: {{nombres}}.",
     "autofacturaVariosRfcNuevos": "Sales charged with {{nombres}} can't be invoiced either until you choose their RFC in \"Merchants\".",
     "autofacturaVariosRfc": "Your business has several RFCs: sales charged without a terminal can't be invoiced with the receipt QR, because it is not known which RFC they belong to.",
-    "saveError": "The issuer could not be saved. Check the data and try again."
+    "saveError": "The issuer could not be saved. Check the data and try again.",
+    "globalDelNegocio": "Include in the global invoice the terminals and channels you haven't added",
+    "globalDelNegocioHint": "Off by default. When on, whatever you charge with a terminal or channel you haven't added in \"Merchants\", including the ones you set up later, goes into your global invoice on its own. The ones you added have their own \"Include in global\".",
+    "globalAgregadosFuera": "Added ones that don't go in today: {{nombres}}.",
+    "globalVariosRfc": "Your business has several RFCs: each terminal or channel goes into its own RFC's global invoice once you add it in \"Merchants\".",
+    "globalPrender": "If your accountant already issues your global invoice, don't turn this on: those sales would be reported twice to the SAT. It counts from the current period; periods that already closed are not issued on their own."
   },
   "periodicity": {
     "DIARIO": "Daily",
@@ -380,7 +397,13 @@
       "title": "Let Avoqado issue your global invoice?",
       "description": "With this on, Avoqado will automatically issue a global invoice, on the issuer's schedule, to the General Public for this merchant's sales that no customer invoiced. If your accountant already issues that global invoice, do NOT enable this — you'd be reporting the same income twice to the SAT. Enable only if you want Avoqado to handle the global.",
       "confirm": "Yes, let Avoqado issue it",
-      "cancel": "Cancel"
+      "cancel": "Cancel",
+      "alsoRest": "Also include the terminals and channels you set up later.",
+      "alsoRestNamed": "Also include the terminals and channels you haven't added, and the ones you set up later. Not added today: {{nombres}}.",
+      "startsWith": "It counts from the current period ({{period}}): that invoice is issued on its own when the period ends. Periods that already closed are not issued on their own.",
+      "startsWithCurrent": "It counts from the current period: that invoice is issued on its own when the period ends. Periods that already closed are not issued on their own.",
+      "withoutCsd": "Your RFC doesn't have a valid CSD: Avoqado won't issue the global invoice until you upload it. Periods that already closed are not issued on their own.",
+      "invoicingOff": "This merchant has \"Invoicing enabled\" turned off: while it stays that way, its sales don't go into the global invoice."
     },
     "includeInAccounting": "In accounting",
     "unlinked": {
@@ -390,7 +413,12 @@
       "sameAsBusiness": "These sales use your business settings: the ones on your RFC, same as sales charged without a terminal.",
       "severalRfc": "Your business has several RFCs and we don't know which one to invoice these sales with, so they can't be invoiced yet.",
       "notInGlobal": "If you use Avoqado's global invoice, these sales don't go into it until you add the merchant and turn on \"Include in global\".",
-      "addBelow": "To invoice them, add the merchant below and choose its RFC. Then turn on its \"Self-service invoicing\" if you want the receipt to offer the QR."
+      "addBelow": "To invoice them, add the merchant below and choose its RFC. Then turn on its \"Self-service invoicing\" if you want the receipt to offer the QR.",
+      "inGlobal": "They also go into Avoqado's global invoice.",
+      "inGlobalWithoutCsd": "They will also go into Avoqado's global invoice once your RFC has a valid CSD.",
+      "globalWithoutThem": "Avoqado's global invoice is on, but sales charged with these don't go in.",
+      "includeButton": "Include them in the global invoice",
+      "globalOff": "They don't go into Avoqado's global invoice. If your accountant issues it separately, leave it like this."
     },
     "own": {
       "badge": "Own settings",
@@ -403,6 +431,16 @@
       "global": "Its sales stop going into Avoqado's global invoice, including the ones you already charged and nobody has invoiced.",
       "accounting": "Its sales count in your accounting again.",
       "confirm": "Yes, same as my business",
+      "cancel": "Cancel",
+      "globalOn": "Its sales start going into Avoqado's global invoice, because your RFC has it on."
+    },
+    "leaveGlobal": {
+      "title": "Take \"{{nombre}}\" out of your global invoice?",
+      "description": "Its sales stop going into Avoqado's global invoice, including the ones you already charged and nobody has invoiced.",
+      "alsoRest": "Also take out the terminals and channels you set up later. Check this if Avoqado will no longer make your global invoice.",
+      "alsoRestNamed": "Also take out the terminals and channels you haven't added, and the ones you set up later. Not added today: {{nombres}}. Check this if Avoqado will no longer make your global invoice.",
+      "offTerminalStays": "Sales charged outside the terminal (cash, transfer, vouchers) keep going in: turn that off by editing your RFC.",
+      "confirm": "Yes, take out",
       "cancel": "Cancel"
     }
   },
@@ -418,11 +456,12 @@
       "title": "Generate global invoice",
       "description": "ONE single global invoice will be stamped to \"Público en General\" for the closed period based on the {{periodicity}} periodicity of {{emisor}}. This action cannot be undone.",
       "confirm": "Yes, generate",
-      "cancel": "Cancel"
+      "cancel": "Cancel",
+      "descriptionPorForma": "One global invoice to \"Público en General\" will be stamped for each payment method (credit, debit, cash…) of the closed period according to the periodicity ({{periodicity}}) of {{emisor}}. The ones already issued are not issued again. This action can't be undone."
     },
     "toast": {
       "stampedTitle": "Global invoice stamped · {{folio}}",
-      "stampedDescription": "Period {{period}}",
+      "stampedDescription": "Period {{period}}.",
       "openPdf": "View PDF",
       "nothingTitle": "Nothing to invoice",
       "csdInactiveTitle": "CSD inactive",
@@ -435,12 +474,16 @@
       "genericTitle": "Could not generate the global invoice",
       "uncertainTitle": "We don't know whether the global invoice was issued",
       "uncertainDescription": "We did not get the server's answer; it may or may not have been issued. Wait a minute and open this screen again to see how it ended before trying again.",
-      "alreadyStampedTitle": "This global invoice was already stamped · {{folio}}"
+      "alreadyStampedTitle": "This global invoice was already stamped · {{folio}}",
+      "porFormaTitle": "{{count}} global invoices stamped",
+      "porFormaTitle_one": "1 global invoice stamped",
+      "porFormaFaltan": "{{timbradas}} of {{total}} global invoices were stamped",
+      "porFormaYaEstaban": "These global invoices were already stamped"
     },
     "off": {
       "title": "Avoqado's global invoice is off for this RFC",
-      "description": "No merchant of this RFC is included in the global invoice, and neither are the sales charged outside the terminal. If your accountant issues the global invoice separately, leave it like this.",
-      "howToTurnOn": "For Avoqado to issue it, in \"Merchants\" turn on \"Include in global\" (with \"Invoicing enabled\") on the merchant you want; or, if your business has a single RFC, edit this RFC and turn on \"Include in the global invoice the sales charged outside the terminal\"."
+      "description": "No sales of this RFC are included in the global invoice. If your accountant issues the global invoice separately, leave it like this.",
+      "howToTurnOn": "For Avoqado to issue it, in \"Merchants\" turn on \"Include in global\" (with \"Invoicing enabled\") on the merchant you want; or, if your business has a single RFC, edit this RFC and turn on \"Include in the global invoice the terminals and channels you haven't added\" or \"Include in the global invoice the sales charged outside the terminal\"."
     },
     "excluded": {
       "summary": "{{count}} sales from the period were left out of the global invoice.",
@@ -475,6 +518,7 @@
         "SIN_IMPORTE": "no amount",
         "NO_CUADRA": "does not match what was charged",
         "CORREGIDA_DESPUES": "fixed after stamping",
+        "FACTURADA_POR_FUERA": "your accountant already invoiced it",
         "YA_EXTRAIDO": "already in an extraction note",
         "DEVUELTA": "fully refunded",
         "OTRO": "other reason",
@@ -490,7 +534,7 @@
       "missing": "No global invoice",
       "cancelled": "Cancelled",
       "issue": "Issue",
-      "issueLate": "This period is already closed: the invoice will be issued late.",
+      "issueLate": "This period is already closed: it goes out late.",
       "complementary": "Issue complementary",
       "complementaryCount": "Issue complementary ({{count}})",
       "complementaryAtLeast": "Issue complementary (at least {{count}})",
@@ -517,7 +561,17 @@
         },
         "complementaria": "It is a complementary global invoice: it is issued from the invoice list.",
         "more": "There are more; ask support for them."
-      }
+      },
+      "current": "Current period: {{period}}. Its global invoice is issued on its own when it ends.",
+      "closedBefore": "The period {{period}} closed before you turned on your global invoice, changed which sales go in, or renewed your CSD. If your accountant already invoiced those sales, don't issue it: they would be reported twice.",
+      "closedBeforeUnknown": "We couldn't check whether this period closed before you turned on your global invoice. If your accountant already invoiced those sales, don't generate it: they would be reported twice.",
+      "weekOfTwoMonths": "Your global invoice is weekly and this week started in {{month}} ({{from}}). If your accountant already issued that month's global invoice, turn this on on {{next}} and ask them to invoice through the day before; otherwise those days would be reported twice.",
+      "weekOfTwoMonthsOn": "This week started in {{month}} ({{from}}). If your accountant already issued that month's global invoice, those days would be reported twice: turn your global invoice off, turn it back on on {{next}}, and ask them to invoice through the day before.",
+      "porFormaTimbradas": "{{timbradas}} of {{total}} stamped",
+      "confirmDescriptionPorForma": "One global invoice to «Público en General» will be stamped for each payment method (credit, debit, cash…) with the sales that are not in any invoice yet. The ones already issued are not issued again. This action can't be undone.",
+      "formasNuevas": "{{formas}}: {{count}} sales arrived later and have no invoice yet. They go out when you click \"Issue\".",
+      "formasNuevas_one": "{{formas}}: 1 sale arrived later and has no invoice yet. It goes out when you click \"Issue\".",
+      "formasNuevasAlMenos": "{{formas}}: at least {{count}} sales arrived later and have no invoice yet. They go out when you click \"Issue\"."
     },
     "complementaryDialog": {
       "title": "Complementary global invoice",
@@ -537,7 +591,39 @@
       "loading": "Reviewing the period…",
       "close": "Close",
       "loadError": "The period could not be reviewed. Try again in a moment.",
-      "limitReached": "This period already has 20 complementary global invoices; ask support for help."
+      "limitReached": "This period already has 20 complementary global invoices; ask support for help.",
+      "forma": "Payment method",
+      "otrasFormas": "Other payment methods",
+      "otraForma": "{{forma}}: {{count}} sales for {{total}}",
+      "otraForma_one": "{{forma}}: 1 sale for {{total}}",
+      "otraFormaNo": "{{forma}}: {{motivo}}",
+      "otraFormaEnDuda": "{{forma}}: already sent, waiting for the PAC's answer. We only ask about it; no other one is sent.",
+      "otrasFormasHint": "These are sales with a payment method that had no invoice in this period: each one goes into its own."
+    },
+    "porForma": "One per payment method",
+    "forms": {
+      "01": "Cash",
+      "02": "Check",
+      "03": "Electronic transfer",
+      "04": "Credit card",
+      "05": "Electronic wallet (voucher card)",
+      "06": "Electronic money",
+      "08": "Paper meal vouchers",
+      "12": "Payment in kind",
+      "13": "Payment by subrogation",
+      "14": "Payment by consignment",
+      "15": "Debt forgiveness",
+      "17": "Offsetting",
+      "23": "Novation",
+      "24": "Merger of debts",
+      "25": "Debt remission",
+      "26": "Prescription or expiration",
+      "27": "To the creditor's satisfaction",
+      "28": "Debit card",
+      "29": "Services card",
+      "30": "Application of advances",
+      "31": "Payment intermediary",
+      "otra": "SAT payment method {{forma}}"
     }
   },
   "satKeys": {
@@ -792,5 +878,128 @@
       "28": "Debit card",
       "31": "Payment intermediary"
     }
+  },
+  "excel": {
+    "boton": "Export",
+    "error": "The export failed. Try again.",
+    "columnas": {
+      "ticket": "Receipt",
+      "folioVenta": "Sale number",
+      "fechaVenta": "Sale date",
+      "tipo": "Type",
+      "estatus": "Status",
+      "factura": "Invoice",
+      "sustituidaPor": "Replaced by",
+      "uuid": "Fiscal folio (UUID)",
+      "fechaFactura": "Invoice date",
+      "rfc": "RFC",
+      "receptor": "Customer",
+      "subtotal": "Subtotal",
+      "impuestos": "Taxes",
+      "total": "Total"
+    },
+    "tipos": {
+      "factura": "Invoice",
+      "notaDeCredito": "Credit note",
+      "extraccion": "Removed from the global invoice",
+      "global": "Global invoice"
+    }
+  },
+  "paraElContador": {
+    "boton": "Download for my accountant",
+    "pista": "Does your accountant issue the global invoice? Download what is left to invoice this month, by payment method and with its VAT.",
+    "titulo": "Download for my accountant",
+    "descripcion": "An Excel with what is left to invoice for {{rfc}}, by payment method and with its VAT; every sale with its ticket, and the products sold.",
+    "mes": "Month",
+    "mesEnCurso": "This month is not over yet: download it again when it ends. Anything you sell later will be missing, and sales without an invoice today can still be invoiced.",
+    "descargar": "Download Excel",
+    "preparando": "Preparing…",
+    "avance": "{{listas}} of {{total}} sales",
+    "listo": "The Excel for {{mes}} was downloaded.",
+    "hayPorRevisar_one": "1 sale is on the “To check” sheet: your accountant should not add it without looking.",
+    "vacio": "There are no paid sales in {{mes}}.",
+    "error": "The file could not be prepared. Check your connection and try again.",
+    "archivo": {
+      "nombre": "For my accountant",
+      "hojas": {
+        "resumen": "Summary",
+        "ventas": "Sales",
+        "productos": "Products",
+        "revisar": "To check"
+      },
+      "titulo": "{{mes}} sales for the global invoice",
+      "rfc": "RFC",
+      "sucursal": "Location",
+      "soloSucursal": "{{nombre}} (this location only)",
+      "sacado": "Downloaded on",
+      "mesEnCurso": "The month is not over yet: anything sold after this date is missing, and sales without an invoice today can still be invoiced. This is not the final file.",
+      "forma": "Payment method",
+      "ventas": "Sales",
+      "cobrado": "Collected",
+      "facturado": "Already invoiced",
+      "ventasFaltan": "Sales without invoice",
+      "falta": "Left to invoice",
+      "porRevisar": "To check",
+      "total": "Total",
+      "base": "Base {{tasa}}",
+      "iva": "VAT {{tasa}}",
+      "importe": "{{tasa}}",
+      "tasas": {
+        "IVA_16": "16 %",
+        "IVA_8": "8 %",
+        "IVA_0": "0 % rate",
+        "EXENTO": "Exempt",
+        "NO_OBJETO": "Not subject to VAT"
+      },
+      "devueltas": "Fully refunded (not invoiced)",
+      "regalo": "Gift cards sold (invoiced when used)",
+      "paquetes": "Packages paid online (not included)",
+      "depositos": "Booking deposits paid online (separate; once used, their sale is on “To check”)",
+      "otrasMonedas": "There were also packages paid online in another currency (not included).",
+      "adelantadoVariosRfc": "What was paid online is for the whole location: we cannot tell which RFC it belongs to.",
+      "ticket": "Ticket",
+      "folio": "Sale number",
+      "fecha": "Payment date",
+      "estado": "Status",
+      "factura": "Invoice",
+      "pagoCon": "Paid with",
+      "estados": {
+        "FACTURADA": "Already invoiced",
+        "EN_GLOBAL": "In the Avoqado global invoice",
+        "FALTA": "Left to invoice",
+        "REVISAR": "To check",
+        "DEVUELTA": "Fully refunded",
+        "TARJETA_DE_REGALO": "Gift card"
+      },
+      "producto": "Product",
+      "cantidad": "Quantity",
+      "tasa": "VAT",
+      "sinDesglose": "No product detail",
+      "devuelto": "Refunded",
+      "motivo": "Why",
+      "notas": {
+        "suma": "Collected = already invoiced + left to invoice + to check. Amounts include VAT and exclude tips.",
+        "mes": "Each sale belongs to the month of its last payment. A sale paid two ways counts whole in the method with the most money.",
+        "abiertas": "Orders that still owe money do not appear, even if they have partial payments.",
+        "despues": "If a sale in this file is invoiced to a customer after this date, download it again before issuing the global invoice (or tell your accountant if it was already issued): otherwise it is declared twice.",
+        "facturado": "“Already invoiced” is what was collected on those sales. If there was a refund, the invoice may be for less: check “Refunded” on the Sales sheet and the XML.",
+        "devoluciones": "Refunds appear in the month of their sale, not the month of the refund."
+      },
+      "formas": {
+        "12": "Payment in kind",
+        "13": "Payment by subrogation",
+        "14": "Payment by consignment",
+        "15": "Debt forgiveness",
+        "17": "Offset",
+        "23": "Novation",
+        "24": "Merger",
+        "25": "Debt remission",
+        "26": "Expiration",
+        "27": "To the creditor's satisfaction",
+        "30": "Applied advance",
+        "99": "To be defined"
+      }
+    },
+    "hayPorRevisar_other": "{{count}} sales are on the “To check” sheet: your accountant should not add them without looking."
   }
 }

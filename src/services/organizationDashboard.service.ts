@@ -101,6 +101,8 @@ export interface ManagerInfo {
   storeCount: number
   activeStores: number
   todaySales: number
+  /** Sus tiendas con la venta de hoy de cada una. Un SERVIDOR anterior a hz:20588f57:D2 no las manda. */
+  stores?: Array<{ id: string; todaySales: number }>
 }
 
 export interface ManagersResponse {
@@ -113,7 +115,6 @@ export interface ManagerDashboard {
     name: string
     email: string
     phone: string | null
-    photoUrl: string | null
   }
   stores: Array<{
     id: string
@@ -121,16 +122,13 @@ export interface ManagerDashboard {
     todaySales: number
     weekSales: number
     activePromoters: number
-    totalPromoters: number
-    performance: number
+    promoterCount: number
   }>
-  metrics: {
-    totalSalesToday: number
-    totalSalesWeek: number
-    totalSalesMonth: number
-    avgStorePerformance: number
-    totalPromoters: number
-    activePromoters: number
+  // El SERVIDOR también manda `avgGoalProgress` y `goalProgress` por tienda. No se usan a propósito: nadie puede fijar esa meta, y sin
+  // ella los calcula contra $50,000 inventados (hz:172a60d9:D3).
+  aggregateMetrics: {
+    promotersActive: number
+    promotersTotal: number
   }
 }
 

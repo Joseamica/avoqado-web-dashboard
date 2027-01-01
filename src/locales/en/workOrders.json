@@ -92,7 +92,8 @@
       "tooLong": "Use up to {{max}} characters. You have {{n}}.",
       "percent": "Write a number from 0 to {{max}}, with up to 2 decimals.",
       "days": "Write a whole number from 1 to {{max}}.",
-      "phone": "Write a 10-digit phone number."
+      "phone": "Write a 10-digit phone number.",
+      "satPair": "Set both the SAT product key and the SAT unit key, or leave both empty."
     },
     "moveUp": "Move “{{name}}” up",
     "moveDown": "Move “{{name}}” down",

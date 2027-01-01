@@ -16,7 +16,17 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { useEmitGlobalComplementaria, useGlobalComplementariaPreview } from '@/hooks/use-cfdi'
 import type { CorregidasPendientes } from '@/services/cfdi.service'
 import { GlobalExcluidasDialog } from './GlobalExcluidasDialog'
-import { avisoDeError, rangoFiscal, textoDelServidor, useAvisoDeLaGlobal, type Traducir } from './facturaGlobalUi'
+import {
+  AvisoCerroAntes,
+  avisoDeError,
+  nombreDeLaForma,
+  rangoFiscal,
+  sinRevisar,
+  textoDelServidor,
+  useAvisoDeLaGlobal,
+  type Traducir,
+} from './facturaGlobalUi'
+import { Currency } from '@/utils/currency'
 import { useVenueDateTime } from '@/utils/datetime'
 
 export interface GlobalComplementariaDialogProps {
@@ -48,7 +58,9 @@ export function GlobalComplementariaDialog({ emisorId, principalId, onOpenChange
   const nadaPendiente = !!vista && vista.corregidasPendientes.completo && vista.corregidasPendientes.n === 0
   // Ronda 2 (T11): `siguienteLlave: null` = el periodo ya tiene 20 complementarias; el servidor rechazaría la 21.ª.
   const sinCupo = !!vista && vista.siguienteLlave === null
-  const puedeEmitir = !!vista && !vista.motivo && !nadaPendiente && !sinCupo
+  // hz:eebc2dd4:D2: ventas de una forma de pago que no tenía factura salen con este mismo «Emitir», aunque la suya no tenga nada o ya no le quepan más.
+  const otras = vista?.formasSinFactura ?? []
+  const puedeEmitir = !!vista && !vista.motivo && ((!nadaPendiente && !sinCupo) || otras.some(f => !f.motivo))
 
   const cerrar = () => {
     setError(null)
@@ -90,7 +102,10 @@ export function GlobalComplementariaDialog({ emisorId, principalId, onOpenChange
           )}
 
           {falloDeCarga(preview) && (
-            <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
+            <div
+              role="alert"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
+            >
               <span>{textoDelServidor(preview.error) ?? t('globalInvoice.complementaryDialog.loadError')}</span>
               <BotonReintentar query={preview} />
             </div>
@@ -102,8 +117,36 @@ export function GlobalComplementariaDialog({ emisorId, principalId, onOpenChange
               <dd>{rangoFiscal(vista.periodo.desde, vista.periodo.hasta, i18n.language, venueTimezone)}</dd>
               <dt className="text-muted-foreground">{t('globalInvoice.complementaryDialog.principal')}</dt>
               <dd>{vista.estadoPrincipal === 'TIMBRADA' ? t('globalInvoice.periods.stamped') : t('globalInvoice.periods.cancelled')}</dd>
+              {vista.forma && (
+                <>
+                  <dt className="text-muted-foreground">{t('globalInvoice.complementaryDialog.forma')}</dt>
+                  <dd>{nombreDeLaForma(t, vista.forma)}</dd>
+                </>
+              )}
               <dt className="text-muted-foreground">{t('globalInvoice.complementaryDialog.sales')}</dt>
               <dd>{cuantasEntrarian(t, vista.corregidasPendientes)}</dd>
+              {otras.length > 0 && (
+                <>
+                  <dt className="text-muted-foreground">{t('globalInvoice.complementaryDialog.otrasFormas')}</dt>
+                  <dd className="space-y-1" data-testid="otras-formas">
+                    {otras.map(f => (
+                      <p key={f.forma}>
+                        {f.motivo || f.intento === 'ENVIADA'
+                          ? t(`globalInvoice.complementaryDialog.${f.motivo ? 'otraFormaNo' : 'otraFormaEnDuda'}`, {
+                              forma: nombreDeLaForma(t, f.forma),
+                              motivo: f.motivo,
+                            })
+                          : t('globalInvoice.complementaryDialog.otraForma', {
+                              forma: nombreDeLaForma(t, f.forma),
+                              count: f.ventas,
+                              total: Currency(f.totalCents, true),
+                            })}
+                      </p>
+                    ))}
+                    <p className="text-xs text-muted-foreground">{t('globalInvoice.complementaryDialog.otrasFormasHint')}</p>
+                  </dd>
+                </>
+              )}
             </dl>
           )}
 
@@ -118,6 +161,13 @@ export function GlobalComplementariaDialog({ emisorId, principalId, onOpenChange
               {vista.motivo}
             </p>
           )}
+
+          {puedeEmitir &&
+            (vista.cerroAntesDePrenderla ? (
+              <AvisoCerroAntes periodo={rangoFiscal(vista.periodo.desde, vista.periodo.hasta, i18n.language, venueTimezone)} />
+            ) : (
+              sinRevisar(preview) && <AvisoCerroAntes />
+            ))}
 
           {puedeEmitir && <p className="text-xs text-muted-foreground">{t('globalInvoice.complementaryDialog.irreversible')}</p>}
 
@@ -146,8 +196,8 @@ export function GlobalComplementariaDialog({ emisorId, principalId, onOpenChange
                 {puedeEmitir ? t('globalInvoice.complementaryDialog.cancel') : t('globalInvoice.complementaryDialog.close')}
               </Button>
               {puedeEmitir && (
-                <Button disabled={emitir.isPending} onClick={onEmitir}>
-                  {emitir.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                <Button disabled={emitir.isPending || preview.isFetching} onClick={onEmitir}>
+                  {(emitir.isPending || preview.isFetching) && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                   {emitir.isPending ? t('globalInvoice.complementaryDialog.issuing') : t('globalInvoice.complementaryDialog.issue')}
                 </Button>
               )}

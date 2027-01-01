@@ -170,7 +170,7 @@ test.describe('Consolidated modifier group editor', () => {
     await page.getByRole('button', { name: /Guardar|Save/i }).first().click()
 
     await expect.poll(() => capture.modifierPuts.length, { timeout: 10_000 }).toBeGreaterThan(0)
-    expect(capture.modifierPuts[0]).toMatchObject({ name: 'Gel', price: 65 })
+    expect(capture.modifierPuts[0]).toEqual({ price: 65 }) // sólo lo que cambió (hz:8095744c:D15)
   })
 
   test('removing a modifier asks for confirmation and archives it, never DELETE', async ({ page }) => {

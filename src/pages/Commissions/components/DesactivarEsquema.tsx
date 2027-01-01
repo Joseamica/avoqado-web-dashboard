@@ -15,6 +15,7 @@ import { PermissionGate } from '@/components/PermissionGate'
 import { useUpdateCommissionConfig } from '@/hooks/useCommissions'
 import { useToast } from '@/hooks/use-toast'
 import type { CommissionConfig } from '@/types/commission'
+import { fechaEnLaSede, useZonaDeLaSede, vigenciaDe } from '../fechasDeVigencia'
 import { AvisoAlReactivar } from './AvisoDeSolapes'
 
 interface DesactivarEsquemaProps {
@@ -30,7 +31,8 @@ interface DesactivarEsquemaProps {
  * esquema que ya calculó comisiones: deja de calcular desde ahora y lo ya calculado se queda igual. Manda sólo `active`.
  */
 export default function DesactivarEsquema({ config, variante = 'boton', onHecho }: DesactivarEsquemaProps) {
-  const { t } = useTranslation('commissions')
+  const { t, i18n } = useTranslation('commissions')
+  const zona = useZonaDeLaSede()
   const { toast } = useToast()
   const delNegocio = config.venueId === null
   const actualizar = useUpdateCommissionConfig(delNegocio)
@@ -38,13 +40,17 @@ export default function DesactivarEsquema({ config, variante = 'boton', onHecho 
   const enVuelo = useRef(false)
   const desactivar = config.active
   const prefijo = desactivar ? 'config.deactivate' : 'config.reactivate'
+  // Reactivar una fuera de sus fechas no la pone a pagar: ni la ventana ni el aviso lo prometen.
+  const vigencia = desactivar ? 'vigente' : vigenciaDe(config)
+  const sufijo = { vigente: '', vencida: 'Expired', programada: 'Scheduled' }[vigencia]
+  const textos = { name: config.name, ...(vigencia === 'programada' && { fecha: fechaEnLaSede(config.effectiveFrom, zona, i18n.language) }) }
 
   const confirmar = async () => {
     if (enVuelo.current) return
     enVuelo.current = true
     try {
       await actualizar.mutateAsync({ configId: config.id, data: { active: !desactivar } })
-      toast({ title: t(desactivar ? 'config.deactivated' : 'config.reactivated', { name: config.name }) })
+      toast({ title: t(desactivar ? 'config.deactivated' : `config.reactivated${sufijo}`, textos) })
       setAbierto(false)
       onHecho?.()
     } catch (error: any) {
@@ -85,9 +91,9 @@ export default function DesactivarEsquema({ config, variante = 'boton', onHecho 
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t(`${prefijo}Title`, { name: config.name })}</AlertDialogTitle>
-            <AlertDialogDescription>{t(`${prefijo}Desc`)}</AlertDialogDescription>
+            <AlertDialogDescription>{t(`${prefijo}${sufijo || 'Desc'}`, textos)}</AlertDialogDescription>
             {/* Reactivar puede hacer que paguen dos: se dice con cuáles choca y cuál paga (ft-graves, D-REACTIVAR) */}
-            {!desactivar && abierto && <AvisoAlReactivar config={config} />}
+            {!desactivar && vigencia !== 'vencida' && abierto && <AvisoAlReactivar config={config} />}
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={actualizar.isPending}>{t('actions.cancel')}</AlertDialogCancel>

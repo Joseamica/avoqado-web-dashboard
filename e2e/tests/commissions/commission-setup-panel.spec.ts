@@ -108,7 +108,7 @@ test.describe('Commission Setup Panel', () => {
     ).toBeVisible({ timeout: 10_000 })
   })
 
-  test('2 — Clicking create opens FullScreenModal with 9 setup cards', async ({ page }) => {
+  test('2 — Clicking create opens FullScreenModal with 8 setup cards', async ({ page }) => {
     await setupFullMocks(page)
     await navigateToConfigTab(page)
     await openSetupPanel(page)
@@ -119,7 +119,6 @@ test.describe('Commission Setup Panel', () => {
       'Staff',
       'Calculation Base',
       'Categories',
-      'Summary Period',
       'Tiered Commission',
       'Rates by Role',
       'Commission Limits',
@@ -353,7 +352,7 @@ test.describe('Commission Setup Panel', () => {
     expect(capturedBody!.calcType).toBe('PERCENTAGE')
     expect(capturedBody!.defaultRate).toBeCloseTo(0.03, 4)
     expect(capturedBody!.recipient).toBe('SERVER')
-    expect(capturedBody!.aggregationPeriod).toBe('MONTHLY')
+    expect(capturedBody).not.toHaveProperty('aggregationPeriod')
     expect(capturedBody!.includeTax).toBe(false)
     expect(capturedBody!.includeTips).toBe(false)
     expect(capturedBody!.includeDiscount).toBe(false)

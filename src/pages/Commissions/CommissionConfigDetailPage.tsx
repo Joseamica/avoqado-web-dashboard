@@ -60,6 +60,7 @@ import CommissionTierList from './components/CommissionTierList'
 import CommissionOverrideList from './components/CommissionOverrideList'
 import EditConfigDialog from './components/EditConfigDialog'
 import DesactivarEsquema from './components/DesactivarEsquema'
+import EstadoDeComision from './components/EstadoDeComision'
 import AvisoDelNegocio from './components/AvisoDelNegocio'
 import { fechaEnLaSede, useZonaDeLaSede } from './fechasDeVigencia'
 
@@ -247,9 +248,7 @@ export default function CommissionConfigDetailPage() {
 						<div>
 							<h1 className="text-2xl font-bold">{config.name}</h1>
 							<div className="flex items-center gap-2 mt-0.5">
-								<Badge variant={config.active ? 'default' : 'secondary'} className="text-xs">
-									{config.active ? t('config.active') : t('config.inactive')}
-								</Badge>
+								<EstadoDeComision config={config} />
 								<span className="text-sm text-muted-foreground">
 									{t('calcTypes.' + config.calcType)}
 								</span>

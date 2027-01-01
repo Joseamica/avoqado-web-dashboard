@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useBusinessPanel, type PanelQuery, type PanelScope } from '../useBusinessPanel'
 
-const m = vi.hoisted(() => ({ get: vi.fn(), user: { id: 'ana' } }))
+const m = vi.hoisted(() => ({ get: vi.fn(), user: { id: 'ana' } as object }))
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: m.user }) }))
 vi.mock('@/api', async original => ({ ...(await original<object>()), default: { get: (...a: unknown[]) => m.get(...a) } }))
 
@@ -32,6 +32,7 @@ function montar(scope: PanelScope = TODOS, query: PanelQuery = HOY) {
 }
 
 afterEach(() => {
+  m.user = { id: 'ana' }
   cleanup() // antes de volver a estar en línea: si no, pide otra vez y su reintento cae en la prueba siguiente
   onlineManager.setOnline(true)
   focusManager.setFocused(undefined)
@@ -310,5 +311,48 @@ describe('useBusinessPanel', () => {
     await llega(respuesta('b'))
     await pasan(1)
     expect(result.current).toMatchObject({ panel: { asOf: 'b' } })
+  })
+
+  describe('un 403 que dice por qué, para quien ve sucursales que no son suyas', () => {
+    const negado = (code: string) => Object.assign(new Error('403'), { response: { status: 403, data: { code } } })
+
+    it.each(['SIN_VARIAS_SUCURSALES', 'SUCURSAL_AJENA'])(
+      '%s: sin cifras y con su razón, también mientras se vuelve a preguntar',
+      async code => {
+        m.user = { id: 'gina', zonePanel: { venues: 2 } }
+        m.get.mockResolvedValueOnce(respuesta('a'))
+        const { result, rerender } = montar()
+        await waitFor(() => expect(result.current).toMatchObject({ estado: 'listo', negado: null }))
+
+        m.get.mockRejectedValueOnce(negado(code))
+        act(() => result.current.reintentar())
+        await waitFor(() => expect(result.current).toMatchObject({ panel: null, estado: 'caido', negado: code }))
+
+        const { llega } = enCamino()
+        act(() => result.current.reintentar())
+        await waitFor(() => expect(result.current.reintentando).toBe(true))
+        expect(result.current).toMatchObject({ panel: null, estado: 'caido', negado: code })
+        await llega(respuesta('b')) // le regresaron el permiso
+        await waitFor(() => expect(result.current).toMatchObject({ panel: { asOf: 'b' }, estado: 'listo', negado: null }))
+
+        // La razón es de lo que se pidió: con otras fechas no se arrastra.
+        m.get.mockRejectedValueOnce(negado(code))
+        act(() => result.current.reintentar())
+        await waitFor(() => expect(result.current.negado).toBe(code))
+        enCamino()
+        rerender({ scope: TODOS, query: AYER })
+        expect(result.current).toMatchObject({ panel: null, estado: 'cargando', negado: null })
+      },
+    )
+
+    it.each([
+      ['al dueño, que no ve ninguna ajena, le contesta como siempre', { id: 'ana' }, 'SUCURSAL_AJENA'],
+      ['una razón que este panel no conoce es un 403 cualquiera', { id: 'gina', zonePanel: { venues: 2 } }, 'OTRA'],
+    ])('%s', async (_, user, code) => {
+      m.user = user
+      m.get.mockRejectedValue(negado(code))
+      const { result } = montar()
+      await waitFor(() => expect(result.current).toMatchObject({ panel: null, estado: 'caido', negado: null }))
+    })
   })
 })

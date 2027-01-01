@@ -235,7 +235,7 @@ const casos: Caso[] = [
     params: ORG,
     caida: /managers\/m1/,
     rutas: [
-      [/managers\/m1/, { data: { manager: { id: 'm1', name: 'Ana', email: 'ana@x.mx' }, metrics: { totalPromoters: 0, avgStorePerformance: 0 }, stores: [] } }],
+      [/managers\/m1/, { data: { manager: { id: 'm1', name: 'Ana', email: 'ana@x.mx' }, aggregateMetrics: { promotersActive: 0, promotersTotal: 0 }, stores: [] } }],
       [/organizations\/o1\/managers$/, { data: { managers: [{ id: 'm1', name: 'Ana', storeCount: 0, activeStores: 0, todaySales: 0 }] } }],
     ],
     vacio: 'playtelecom:managers.noStores',

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { DateTime } from 'luxon'
-import { Navigate } from 'react-router-dom'
+import { Navigate, useNavigate } from 'react-router-dom'
 import { diasEnteros, fechaDelNegocio } from '@/components/fechasDelSelector'
 import { HomeDatePicker, type PresetId } from '@/components/home/HomeDatePicker'
 import { LeyendaDelCorte } from '@/components/LeyendaDelCorte'
@@ -11,12 +12,17 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAuth } from '@/context/AuthContext'
 import { useBusinessPanel, type PanelScope } from '@/hooks/useBusinessPanel'
 import { HORA_DE_CORTE } from '@/lib/diasDeNegocio'
+import { tituloDeTodas } from '@/lib/document-title'
+import { conTope } from '@/lib/lecturaVieja'
+import { concede } from '@/lib/permissions/comodines'
 import { negociosPropios } from '@/lib/permissions/organizationOwner'
 import { cn } from '@/lib/utils'
+import { AUTH_STATUS_QUERY_KEY } from '@/services/auth.service'
 import type { PanelDeNegocios } from '@/services/businessPanel.service'
 import { StaffRole } from '@/types'
 import { zonaValida } from '@/utils/datetime'
 import { getIntlLocale } from '@/utils/i18n-locale'
+import { PanelAccounts } from './components/PanelAccounts'
 import { PanelAlerts } from './components/PanelAlerts'
 import { PanelPerformance } from './components/PanelPerformance'
 import { PanelTable, type ListaDelPanel } from './components/PanelTable'
@@ -24,6 +30,7 @@ import { PanelTopProducts } from './components/PanelTopProducts'
 import { PanelVenueFilter } from './components/PanelVenueFilter'
 import type { AbrirSucursal } from './components/VenueLink'
 import { useFormatosDelPanel, zonaDeLaMayoria } from './formatosDelPanel'
+import { deUnSoloNegocio } from './panelData'
 import { MAX_DIAS, useVistaDelPanel, type VistaDelPanel } from './vistaDelPanel'
 
 interface Props {
@@ -42,13 +49,39 @@ export function BusinessPanel(props: Props) {
   return <Panel key={`${user?.id}:${props.scope.kind === 'ORGANIZATION' ? props.scope.organizationId : 'ALL'}`} {...props} />
 }
 
+/**
+ * «/» abre la suya. La sesión todavía trae la que le quitaron, y si era la última que usó abriría ésa: primero se vuelve a leer. Si no se
+ * puede, va igual.
+ */
+function IrASuSucursal() {
+  const { t } = useTranslation('businesses')
+  const queryClient = useQueryClient()
+  const navigate = useNavigate()
+  const releer = useMutation({ mutationFn: () => conTope(queryClient.refetchQueries({ queryKey: AUTH_STATUS_QUERY_KEY })) })
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      data-tour="businesses-go-to-venue"
+      disabled={releer.isPending}
+      // Si la sesión nueva ya la sacó de aquí, este aviso no llega y no la mueve otra vez.
+      onClick={() => releer.mutate(undefined, { onSettled: () => navigate('/') })}
+    >
+      {t('denied.goToVenue')}
+    </Button>
+  )
+}
+
 function Panel({ scope, onOpenVenue }: Props) {
   const { t, i18n } = useTranslation('businesses')
   const { user, allVenues } = useAuth()
-  // Donde es dueño, según la sesión; el SUPERADMIN, en todas.
+  // Donde es dueño, según la sesión; el SUPERADMIN, en todas, y quien ve juntas otras que no son suyas, también donde ve los reportes.
   const propios = negociosPropios(user, allVenues)
+  const conReportes =
+    user?.zonePanel === undefined ? [] : user.venues.filter(v => concede(v.permissions ?? [], 'reports:read')).map(v => v.id)
   const enSesion = allVenues
-    .filter(v => user?.role === StaffRole.SUPERADMIN || propios.has(v.organizationId))
+    .filter(v => user?.role === StaffRole.SUPERADMIN || propios.has(v.organizationId) || conReportes.includes(v.id))
     .filter(v => scope.kind === 'ALL' || v.organizationId === scope.organizationId)
   const [vista, escribirVista] = useVistaDelPanel(enSesion.map(v => v.timezone))
   // Lo que pide «Ver cuáles»: las del aviso, arriba y con su hora. Dura hasta que se cambia el orden o la fecha.
@@ -62,7 +95,7 @@ function Panel({ scope, onOpenVenue }: Props) {
   )
 
   const { period, from, to, venueIds } = vista
-  const { panel, estado, actualizando, noSeActualizo, sinRuta, reintentar, reintentando } = useBusinessPanel(scope, vista)
+  const { panel, estado, negado, actualizando, noSeActualizo, sinRuta, reintentar, reintentando } = useBusinessPanel(scope, vista)
 
   // La zona con que el SERVIDOR calculó las fechas: cuenta también las cerradas, que no siempre se ven.
   const zona = panel?.period.timezone ?? zonaValida(zonaDeLaMayoria(enSesion))
@@ -100,7 +133,7 @@ function Panel({ scope, onOpenVenue }: Props) {
   }
 
   const titulo = () => {
-    if (scope.kind === 'ALL') return t('title.all')
+    if (scope.kind === 'ALL') return t(tituloDeTodas(user))
     const suyos = user?.businessPanel
     // Sólo tiene ése: no hay de cuál distinguirlo. Con otro que todavía no vende, la entrada también es de uno solo.
     if (suyos?.entry?.kind === 'ORGANIZATION' && suyos.organizations.length < 2) return t('title.one')
@@ -143,15 +176,19 @@ function Panel({ scope, onOpenVenue }: Props) {
         <SummaryQueryBoundary
           isLoading={estado === 'cargando'}
           isError={estado === 'caido'}
-          message={t('loadFailed')}
+          message={t(negado ? `denied.${negado}` : 'loadFailed')}
           retryLabel={t('retry')}
-          onRetry={reintentar}
+          onRetry={negado ? undefined : reintentar}
           // Con una que no es suya el SERVIDOR no contesta ninguna. Nada se quita solo: «Todas» es otra suma, y lo decide el dueño.
           otraSalida={
-            venueIds && (
-              <Button type="button" variant="outline" size="sm" onClick={() => cambiarVista({ venueIds: undefined })}>
-                {t('venues.seeAll')}
-              </Button>
+            negado === 'SIN_VARIAS_SUCURSALES' ? (
+              <IrASuSucursal />
+            ) : (
+              venueIds && (
+                <Button type="button" variant="outline" size="sm" onClick={() => cambiarVista({ venueIds: undefined })}>
+                  {t('venues.seeAll')}
+                </Button>
+              )
             )
           }
         >
@@ -164,7 +201,8 @@ function Panel({ scope, onOpenVenue }: Props) {
               <Cuerpo
                 panel={panel}
                 deOtroDia={deOtroDia}
-                porNegocio={scope.kind === 'ALL'}
+                // Quien lleva varias de un solo negocio las ve de entrada, no detrás de un renglón cerrado.
+                porNegocio={scope.kind === 'ALL' && !(panel.managed && deUnSoloNegocio(panel))}
                 vista={vista}
                 onVista={cambiarVista}
                 avisadasArriba={avisadasArriba}
@@ -282,7 +320,7 @@ function Cuerpo({
       )}
       {/*
         En la computadora son dos columnas y cada una acomoda lo suyo: la primera fila mide lo que Rendimiento, y lo que la derecha mida de
-        más corre junto a la tabla. En el teléfono, uno abajo del otro: los avisos antes que la tabla (también en el HTML) y los productos al final.
+        más corre junto a la tabla. En el teléfono, uno abajo del otro: los avisos antes que la tabla (también en el HTML) y los productos y las cuentas al final.
       */}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.95fr)_minmax(0,1fr)] xl:grid-rows-[auto_1fr] xl:items-start">
         <PanelPerformance panel={panel} f={f} />
@@ -297,8 +335,9 @@ function Cuerpo({
               onVerSinVentas={verSinVentas}
             />
           )}
-          <div className="max-xl:order-last">
+          <div className="flex flex-col gap-4 max-xl:order-last">
             <PanelTopProducts panel={panel} f={f} onRetry={onRetry} reintentando={reintentando} />
+            <PanelAccounts panel={panel} f={f} onRetry={onRetry} reintentando={reintentando} />
           </div>
         </div>
         <PanelTable

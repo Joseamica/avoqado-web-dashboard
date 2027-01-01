@@ -108,6 +108,12 @@ describe('miga de pan · traduccion de las rutas', () => {
     expect(JSON.parse(leer('src/locales/es/sidebar.json').replace(/^\uFEFF/, '')).routes.menumaker).toBe('Productos')
   })
 
+  it('🔴 las pantallas de marca blanca se llaman como en su menú lateral, no «Managers» ni «Sales» (hz:e07ccfdd:D1)', () => {
+    const mapeados = segmentosMapeados()
+    const sinNombre = ['venues', 'managers', 'sales', 'stock', 'stores', 'promoters', 'tpv-config'].filter(s => !mapeados.has(s))
+    expect(sinNombre).toEqual([])
+  })
+
   it('no hay rutas nuevas sin traducir', () => {
     const mapeados = segmentosMapeados()
     const nuevos = [...segmentosDeRutas()].filter(s => !mapeados.has(s) && !DEUDA_CONOCIDA.has(s)).sort()
@@ -148,4 +154,15 @@ describe('miga de pan · traduccion de las rutas', () => {
     }
     expect(faltantes, `Claves de i18n usadas por la miga de pan que no existen:\n  ${faltantes.join('\n  ')}`).toEqual([])
   })
+})
+
+describe('ruta de arriba · pantallas de la organización', () => {
+  it.each(['src/pages/Organization/OrganizationLayout.tsx', 'src/pages/organizations/WLOrganizationLayout.tsx'])(
+    '%s: «Ventas › Detalle», no «Sales › Detail» (hz:62da8f7d:D1)',
+    archivo => {
+      const mapa = leer(archivo).split('const routeMap')[1].split('\n    }')[0]
+      expect(mapa).toContain("sales: t('sidebar:playtelecom.sales')")
+      expect(mapa).toContain("detail: t('sidebar:routes.detail')")
+    },
+  )
 })

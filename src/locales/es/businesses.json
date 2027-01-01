@@ -1,12 +1,18 @@
 {
   "title": {
     "all": "Todos mis negocios",
-    "one": "Todas mis sucursales"
+    "one": "Todas mis sucursales",
+    "work": "Todas donde trabajo"
   },
   "loadFailed": "No se pudo cargar",
   "refreshFailed": "No se pudo actualizar",
   "retry": "Reintentar",
   "retrying": "Cargando…",
+  "denied": {
+    "SIN_VARIAS_SUCURSALES": "Ya no tienes varias sucursales para ver juntas",
+    "SUCURSAL_AJENA": "Ya no puedes ver una de esas sucursales",
+    "goToVenue": "Ir a mi sucursal"
+  },
   "nd": "N/D",
   "header": {
     "open_one": "{{count}} sucursal abierta",
@@ -71,6 +77,8 @@
     "allGoodPast": "El {{dia}} todo estaba en orden.",
     "allGoodRead": "Sin avisos en las sucursales que sí se leyeron.",
     "allGoodReadPast": "El {{dia}} no había avisos en las sucursales que sí se leyeron.",
+    "allGoodSeen": "Sin avisos en lo que puedes ver.",
+    "allGoodSeenPast": "El {{dia}} no había avisos en lo que puedes ver.",
     "seeAll": "Ver los {{count}}",
     "shown": "Se muestran {{mostrados}} de {{total}} avisos.",
     "noSales": "No nos ha llegado ninguna venta hecha después de {{desde}} El {{dia}} pasado, en ese rato, llevaba {{esperadas}}.",
@@ -82,6 +90,57 @@
     "seeTerminal": "Ver terminal",
     "seeWhich": "Ver cuáles",
     "unknownVenue": "Otra de tus sucursales"
+  },
+  "review": {
+    "shortAgain": "{{caja}} salió corta {{veces}} veces en 14 días: {{importe}} {{cuando}}.",
+    "shortByFloat": "{{caja}} sale corta por los {{importe}} del fondo. Al cerrar, cuenta también el fondo.",
+    "short": "{{caja}} cerró con {{importe}} de menos el {{dia}}.",
+    "over": "{{caja}} cerró con {{importe}} de más el {{dia}}.",
+    "notCounted": "{{caja}} de anoche se cerró sola, sin conteo.",
+    "notCountedPast": "{{caja}} del {{dia}} se cerró sola, sin conteo.",
+    "yesterday": "ayer",
+    "onDay": "el {{dia}}",
+    "register": "La caja {{nombre}}",
+    "mainRegister": "La caja principal",
+    "theRegister": "La caja",
+    "yourRegister": "Tu caja",
+    "sales_one": "{{count}} venta",
+    "sales_other": "{{count}} ventas",
+    "inSales": "En {{ventas}}: {{tipos}}",
+    "kinds": {
+      "cancelled_one": "cancelada",
+      "cancelled_other": "canceladas",
+      "voided": "con productos cancelados",
+      "comped": "con cortesía",
+      "discounted": "con descuento"
+    },
+    "refunds_one": "{{count}} reembolso",
+    "refunds_other": "{{count}} reembolsos",
+    "withSession": "{{que}} por {{importe}} {{cuando}}, con la sesión de {{nombre}}.",
+    "sameSession": "{{que}} por {{importe}} {{cuando}}, en una misma sesión.",
+    "noSession": "{{que}} por {{importe}} {{cuando}}.",
+    "productsOut_one": "{{cuantos}} producto agotado.",
+    "productsOut_other": "{{cuantos}} productos agotados.",
+    "suppliesOut_one": "{{cuantos}} insumo agotado.",
+    "suppliesOut_other": "{{cuantos}} insumos agotados.",
+    "manyProductsOut": "{{cuantas}} sucursales con productos agotados",
+    "manySuppliesOut": "{{cuantas}} sucursales con insumos agotados",
+    "seeShift": "Ver corte",
+    "seeActivity": "Ver actividad",
+    "seeDiscounts": "Ver descuentos",
+    "seeProducts": "Ver productos",
+    "seeSupplies": "Ver insumos",
+    "seePlans": "Ver planes",
+    "unread": {
+      "sales": "No pudimos revisar las cancelaciones ni los reembolsos.",
+      "cash": "No pudimos revisar la caja.",
+      "stock": "No pudimos revisar las existencias."
+    },
+    "withoutPlan": {
+      "both": "No revisamos cancelaciones, reembolsos, productos agotados ni caja en {{donde}}: viene en el plan {{plan}}.",
+      "sales": "No revisamos cancelaciones, reembolsos ni productos agotados en {{donde}}: viene en el plan {{plan}}.",
+      "cash": "No revisamos la caja en {{donde}}: viene en el plan {{plan}}."
+    }
   },
   "table": {
     "titleAll": "Tus negocios",
@@ -114,7 +173,10 @@
     "noSalesSince": "Sin ventas desde {{desde}}",
     "minutesAgo": "hace {{count}} min",
     "noMatch": "Ninguna sucursal se llama así",
-    "total": "Total"
+    "total": "Total",
+    "yourRole": "Tu puesto: {{puesto}}",
+    "withoutPlan_one": "{{count}} sucursal más no sale aquí: su plan no incluye verlas juntas.",
+    "withoutPlan_other": "{{count}} sucursales más no salen aquí: su plan no incluye verlas juntas."
   },
   "topProducts": {
     "titleToday": "Productos y servicios más vendidos hoy",
@@ -123,5 +185,22 @@
     "sold_other": "{{cantidad}} vendidos",
     "empty": "Todavía no hay productos ni servicios vendidos.",
     "emptyPast": "No se vendieron productos ni servicios."
+  },
+  "accounts": {
+    "titleToday": "A qué cuenta se cobró hoy",
+    "title": "A qué cuenta se cobró",
+    "note": "Con propinas, ya sin los reembolsos y antes de comisiones.",
+    "unread": "No pudimos leer a qué cuenta se cobró.",
+    "empty": "Todavía no queda nada cobrado. Aquí no salen los depósitos de reservas ni los paquetes comprados en línea.",
+    "emptyPast": "No quedó nada cobrado. Aquí no salen los depósitos de reservas ni los paquetes comprados en línea.",
+    "cash": "Efectivo",
+    "online": "En línea",
+    "onlineHelp": "ligas de pago y tienda en línea; sin depósitos de reservas ni paquetes",
+    "other": "Otros",
+    "otherHelp": "transferencias, vales, apps de entrega y tarjetas de otra terminal",
+    "foreign": "En otra moneda",
+    "rest": "Efectivo, en línea y otros",
+    "affiliation": "Afiliación {{numero}}",
+    "seeAll": "Ver las {{count}}"
   }
 }

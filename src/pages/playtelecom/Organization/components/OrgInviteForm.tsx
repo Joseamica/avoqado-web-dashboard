@@ -44,7 +44,7 @@ const createOrgInviteSchema = (inviteType: InviteType) =>
     pin: z
       .string()
       .optional()
-      .refine(val => !val || /^\d{4,6}$/.test(val), { message: 'El PIN debe tener 4-6 digitos' }),
+      .refine(val => !val || /^\d{4,6}$/.test(val), { message: 'El PIN debe tener 4-6 dígitos' }),
   })
 
 type OrgInviteFormData = z.infer<ReturnType<typeof createOrgInviteSchema>>
@@ -146,7 +146,7 @@ const OrgInviteForm = forwardRef<OrgInviteFormRef, OrgInviteFormProps>(({ orgId,
       onSuccess()
     },
     onError: (error: any) => {
-      const msg = error?.response?.data?.message || t('team:invite.error', { defaultValue: 'Error al enviar la invitacion' })
+      const msg = error?.response?.data?.message || t('team:invite.error', { defaultValue: 'Error al enviar la invitación' })
       toast({ title: msg, variant: 'destructive' })
     },
   })
@@ -187,7 +187,7 @@ const OrgInviteForm = forwardRef<OrgInviteFormRef, OrgInviteFormProps>(({ orgId,
       <div className="space-y-3">
         <div className="flex items-center gap-2">
           <UserPlus className="w-4 h-4 text-muted-foreground" />
-          <h4 className="text-sm font-medium">{t('team:invite.typeTitle', { defaultValue: 'Tipo de invitacion' })}</h4>
+          <h4 className="text-sm font-medium">{t('team:invite.typeTitle', { defaultValue: 'Tipo de invitación' })}</h4>
         </div>
         <div className="grid grid-cols-2 gap-3">
           <button
@@ -204,7 +204,7 @@ const OrgInviteForm = forwardRef<OrgInviteFormRef, OrgInviteFormProps>(({ orgId,
             <p className="text-sm font-medium">{t('team:invite.withEmail', { defaultValue: 'Con correo' })}</p>
             <p className="text-xs text-muted-foreground mt-0.5">
               {t('team:invite.withEmailDesc', {
-                defaultValue: 'El usuario recibira un correo de invitacion',
+                defaultValue: 'El usuario recibirá un correo de invitación',
               })}
             </p>
           </button>
@@ -233,13 +233,13 @@ const OrgInviteForm = forwardRef<OrgInviteFormRef, OrgInviteFormProps>(({ orgId,
       <div className="rounded-2xl border border-border/50 bg-card p-6 space-y-4">
         <div className="flex items-center gap-2 mb-2">
           <UserPlus className="w-4 h-4 text-muted-foreground" />
-          <h4 className="text-sm font-medium">{t('team:invite.basicInfo', { defaultValue: 'Informacion basica' })}</h4>
+          <h4 className="text-sm font-medium">{t('team:invite.basicInfo', { defaultValue: 'Información básica' })}</h4>
         </div>
 
         {inviteType === 'email' && (
           <div className="space-y-1.5">
             <Label htmlFor="org-invite-email" className="text-sm">
-              {t('team:invite.email', { defaultValue: 'Correo electronico' })}
+              {t('team:invite.email', { defaultValue: 'Correo electrónico' })}
             </Label>
             <Input id="org-invite-email" type="email" placeholder="correo@ejemplo.com" className="h-12 text-base" {...register('email')} />
             {errors.email && <p className="text-xs text-destructive">{errors.email.message}</p>}
@@ -364,7 +364,7 @@ const OrgInviteForm = forwardRef<OrgInviteFormRef, OrgInviteFormProps>(({ orgId,
               pattern="[0-9]*"
               maxLength={6}
               placeholder={t('playtelecom:users.pinPlaceholder', {
-                defaultValue: 'Ingresa PIN (4-6 digitos)',
+                defaultValue: 'Ingresa PIN (4-6 dígitos)',
               })}
               value={pin}
               onChange={e => {
@@ -385,14 +385,14 @@ const OrgInviteForm = forwardRef<OrgInviteFormRef, OrgInviteFormProps>(({ orgId,
           </div>
           <p className="text-xs text-muted-foreground">
             {t('playtelecom:users.pinDescription', {
-              defaultValue: 'PIN para inicio de sesion rapido en el TPV',
+              defaultValue: 'PIN para inicio de sesión rápido en el TPV',
             })}
           </p>
         </div>
         {pin && !/^\d{4,6}$/.test(pin) && pin.length > 0 && (
           <p className="text-xs text-destructive">
             {t('team:invite.pinFormatError', {
-              defaultValue: 'El PIN debe tener entre 4 y 6 digitos',
+              defaultValue: 'El PIN debe tener entre 4 y 6 dígitos',
             })}
           </p>
         )}

@@ -26,20 +26,31 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { useDebounce } from '@/hooks/useDebounce'
-import { Search, X, Download, CheckCircle2, XCircle, Clock } from 'lucide-react'
+import { Search, X, Download, CheckCircle2, XCircle, Clock, Loader2 } from 'lucide-react'
 import { cn, includesNormalized } from '@/lib/utils'
 import type { ColumnDef } from '@tanstack/react-table'
 import { PromoterLocationModal } from './components/PromoterLocationModal'
 import { PromoterCharts } from './components/PromoterCharts'
 import { DepositValidation } from './components/DepositValidation'
-import { depositoEsperado, diaDelNegocio, diaEnElFiltro, seQuedaConElFiltro, ventasSonDelFiltro } from './auditoriaDePromotores'
+import {
+  depositoEsperado,
+  diaDelNegocio,
+  diaEnElFiltro,
+  filasDelReporte,
+  periodoDelReporte,
+  seQuedaConElFiltro,
+  ventasSonDelFiltro,
+} from './auditoriaDePromotores'
 import { AllCheckInsDialog } from './components/AllCheckInsDialog'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useAuth } from '@/context/AuthContext'
+import { DateTime } from 'luxon'
 import { useQuery } from '@tanstack/react-query'
 import api from '@/api'
 import accessService from '@/services/access.service'
+import { useToast } from '@/hooks/use-toast'
+import { hoyParaArchivo } from '@/lib/diasDeNegocio'
 
 // Types
 interface TimeEntryData {
@@ -142,8 +153,12 @@ export default function PromotersAuditPage() {
       }
     }
 
-    if ((operator === 'before' || operator === 'after') && dateFilter.value) {
-      return operator === 'before' ? { endDate: dateFilter.value as string } : { startDate: dateFilter.value as string }
+    // Con una sola fecha el SERVIDOR contesta con hoy: se le manda el rango completo, del día siguiente a hoy (hz:20588f57:D1).
+    if (operator === 'after' && dateFilter.value) {
+      return {
+        startDate: DateTime.fromISO(dateFilter.value as string).plus({ days: 1 }).toISODate() ?? undefined,
+        endDate: hoyParaArchivo(venueTimezone),
+      }
     }
 
     if (operator === 'last' && dateFilter.value) {
@@ -174,6 +189,9 @@ export default function PromotersAuditPage() {
     return {}
   }
 
+  const rango = getDateParams()
+  const variosDias = rango.startDate !== rango.endDate
+
   // Fetch staff attendance data
   const listQuery = useQuery({
     queryKey: ['staff-attendance', venue?.organizationId, dateFilterKey, storeFilter, statusFilter],
@@ -185,12 +203,9 @@ export default function PromotersAuditPage() {
       if (dateParams.date) params.append('date', dateParams.date)
       if (dateParams.startDate) params.append('startDate', dateParams.startDate)
       if (dateParams.endDate) params.append('endDate', dateParams.endDate)
-      if (storeFilter.length > 0 && !storeFilter.includes('all')) {
-        params.append('venueId', storeFilter[0]) // For now, support single venue filter
-      }
-      if (statusFilter.length > 0) {
-        params.append('status', statusFilter[0]) // For now, support single status filter
-      }
+      // El SERVIDOR acepta UNA tienda y UN estado. Con varios se piden todos y la tabla deja los elegidos (`filteredData`).
+      if (storeFilter.length === 1 && storeFilter[0] !== 'all') params.append('venueId', storeFilter[0])
+      if (statusFilter.length === 1) params.append('status', statusFilter[0])
 
       const response = await api.get(`/api/v1/dashboard/organizations/${venue.organizationId}/staff/attendance?${params}`)
       return response.data.data
@@ -422,6 +437,21 @@ export default function PromotersAuditPage() {
     })
   }, [dateFilteredPromoters, storeFilter, statusFilter, salesFilter, shiftFilter, debouncedSearchTerm])
 
+  const { toast } = useToast()
+  const [exportando, setExportando] = useState(false)
+  const exportar = async () => {
+    setExportando(true)
+    try {
+      const { exportToExcel } = await import('@/utils/export') // pesa: sólo se baja al exportar
+      const periodo = periodoDelReporte(getDateParams(), hoyParaArchivo(venueTimezone))
+      await exportToExcel(filasDelReporte(periodo, filteredData), `auditoria-promotores-${periodo.replace(/ /g, '-')}`, 'Promotores')
+    } catch {
+      toast({ title: 'No se pudo bajar el reporte. Inténtalo de nuevo.', variant: 'destructive' })
+    } finally {
+      setExportando(false)
+    }
+  }
+
   // Columns
   const columns = useMemo<ColumnDef<PromoterRow>[]>(
     () => [
@@ -583,14 +613,19 @@ export default function PromotersAuditPage() {
   return (
     <div className="flex flex-col h-full p-6 space-y-6 overflow-y-auto">
       {/* Header */}
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Auditoría de Promotores</h1>
           <p className="text-sm text-muted-foreground">Monitoreo de asistencia, ventas y ubicación GPS</p>
         </div>
 
-        <Button variant="outline" className="gap-2 h-9 shrink-0">
-          <Download className="w-4 h-4" />
+        <Button
+          variant="outline"
+          className="gap-2 h-9 shrink-0 w-full sm:w-auto"
+          onClick={exportar}
+          disabled={exportando || listQuery.isFetching || filteredData.length === 0}
+        >
+          {exportando ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
           Exportar Reporte
         </Button>
       </div>
@@ -673,7 +708,7 @@ export default function PromotersAuditPage() {
               }}
             >
               <FilterPill label="Fecha de Auditoría" isActive={!!dateFilter} onClear={() => setDateFilter(null)}>
-                <DateFilterContent title="Fecha de Auditoría" value={dateFilter} onApply={setDateFilter} />
+                <DateFilterContent title="Fecha de Auditoría" value={dateFilter} onApply={setDateFilter} sinAntesDe />
               </FilterPill>
               <FilterPill label="Tienda" isActive={storeFilter.length > 0} onClear={() => setStoreFilter([])}>
                 <CheckboxFilterContent
@@ -750,7 +785,7 @@ export default function PromotersAuditPage() {
                   )}
                 </Badge>
                 <p className="text-2xl font-bold mt-2">${selectedPromoter.sales.toLocaleString('es-MX')}</p>
-                <p className="text-xs text-muted-foreground">Ventas del día</p>
+                <p className="text-xs text-muted-foreground">{variosDias ? 'Ventas del periodo' : 'Ventas del día'}</p>
               </div>
             </div>
 

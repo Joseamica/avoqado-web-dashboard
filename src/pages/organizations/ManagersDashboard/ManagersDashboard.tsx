@@ -58,9 +58,17 @@ export function ManagersDashboard() {
   const summaryStats = useMemo(() => {
     const totalManagers = managers.length
     const activeManagers = managers.filter(m => m.activeStores > 0).length
-    const totalStores = managers.reduce((acc, m) => acc + m.storeCount, 0)
-    const totalSales = managers.reduce((acc, m) => acc + m.todaySales, 0)
-    return { totalManagers, activeManagers, totalStores, totalSales }
+    // Por tienda y no por gerente: la que tiene dos gerentes se cuenta una vez. Si el SERVIDOR aún no manda las tiendas, `null` («—»).
+    if (managers.some(m => !m.stores)) return { totalManagers, activeManagers, totalStores: null, activeStores: null, totalSales: null }
+    const ventaPorTienda = new Map(managers.flatMap(m => m.stores ?? []).map(s => [s.id, s.todaySales]))
+    const ventas = [...ventaPorTienda.values()]
+    return {
+      totalManagers,
+      activeManagers,
+      totalStores: ventas.length,
+      activeStores: ventas.filter(v => v > 0).length,
+      totalSales: ventas.reduce((acc, v) => acc + v, 0),
+    }
   }, [managers])
 
   // Loading state
@@ -169,9 +177,11 @@ export function ManagersDashboard() {
                   ? new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', minimumFractionDigits: 0 }).format(
                       selectedManager.todaySales,
                     )
-                  : new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', minimumFractionDigits: 0 }).format(
-                      summaryStats.totalSales,
-                    )}
+                  : summaryStats.totalSales === null
+                    ? '—'
+                    : new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', minimumFractionDigits: 0 }).format(
+                        summaryStats.totalSales,
+                      )}
               </p>
             </div>
           </div>
@@ -186,7 +196,7 @@ export function ManagersDashboard() {
               <p className="text-sm text-muted-foreground">
                 {t('playtelecom:managers.storesManaged', { defaultValue: 'Tiendas Gestionadas' })}
               </p>
-              <p className="text-2xl font-bold">{selectedManager ? selectedManager.storeCount : summaryStats.totalStores}</p>
+              <p className="text-2xl font-bold">{selectedManager ? selectedManager.storeCount : (summaryStats.totalStores ?? '—')}</p>
             </div>
           </div>
         </GlassCard>
@@ -198,7 +208,7 @@ export function ManagersDashboard() {
             </div>
             <div>
               <p className="text-sm text-muted-foreground">{t('playtelecom:managers.activeStores', { defaultValue: 'Tiendas Activas' })}</p>
-              <p className="text-2xl font-bold">{selectedManager ? selectedManager.activeStores : summaryStats.activeManagers}</p>
+              <p className="text-2xl font-bold">{selectedManager ? selectedManager.activeStores : (summaryStats.activeStores ?? '—')}</p>
             </div>
           </div>
         </GlassCard>
@@ -212,17 +222,9 @@ export function ManagersDashboard() {
         <GlassCard className="p-6">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="flex items-center gap-4">
-              {managerDashboard.manager.photoUrl ? (
-                <img
-                  src={managerDashboard.manager.photoUrl}
-                  alt={managerDashboard.manager.name}
-                  className="w-16 h-16 rounded-full object-cover"
-                />
-              ) : (
-                <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center">
-                  <User className="w-8 h-8 text-primary" />
-                </div>
-              )}
+              <div className="w-16 h-16 shrink-0 rounded-full bg-primary/10 flex items-center justify-center">
+                <User className="w-8 h-8 text-primary" />
+              </div>
               <div>
                 <div className="flex items-center gap-2">
                   <h2 className="text-xl font-bold">{managerDashboard.manager.name}</h2>
@@ -230,8 +232,8 @@ export function ManagersDashboard() {
                     {selectedManager.activeStores > 0 ? 'Activo' : 'Inactivo'}
                   </Badge>
                 </div>
-                <p className="text-muted-foreground">{selectedManager.storeCount} tiendas asignadas</p>
-                <div className="flex items-center gap-4 mt-2 text-sm text-muted-foreground">
+                <p className="text-muted-foreground">{selectedManager.storeCount} {selectedManager.storeCount === 1 ? 'tienda asignada' : 'tiendas asignadas'}</p>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2 text-sm text-muted-foreground">
                   <span className="flex items-center gap-1">
                     <Mail className="w-3.5 h-3.5" />
                     {correoParaMostrar(managerDashboard.manager.email)}
@@ -245,17 +247,11 @@ export function ManagersDashboard() {
                 </div>
               </div>
             </div>
-            <div className="flex items-center gap-6">
-              <div className="text-center">
-                <p className="text-2xl font-bold">{managerDashboard.metrics.totalPromoters}</p>
-                <p className="text-xs text-muted-foreground">Promotores</p>
-              </div>
-              <div className="text-center">
-                <p className="text-2xl font-bold text-green-600 dark:text-green-400">
-                  {Math.round(managerDashboard.metrics.avgStorePerformance)}%
-                </p>
-                <p className="text-xs text-muted-foreground">Desempeño</p>
-              </div>
+            <div className="text-center">
+              <p className="text-2xl font-bold">
+                {managerDashboard.aggregateMetrics.promotersActive}/{managerDashboard.aggregateMetrics.promotersTotal}
+              </p>
+              <p className="text-xs text-muted-foreground">Promotores activos</p>
             </div>
           </div>
         </GlassCard>
@@ -273,15 +269,9 @@ export function ManagersDashboard() {
                 <Skeleton className="h-4 w-64" />
               </div>
             </div>
-            <div className="flex items-center gap-6">
-              <div className="text-center">
-                <Skeleton className="h-8 w-12 mx-auto mb-1" />
-                <Skeleton className="h-3 w-16" />
-              </div>
-              <div className="text-center">
-                <Skeleton className="h-8 w-12 mx-auto mb-1" />
-                <Skeleton className="h-3 w-16" />
-              </div>
+            <div className="text-center">
+              <Skeleton className="h-8 w-12 mx-auto mb-1" />
+              <Skeleton className="h-3 w-16" />
             </div>
           </div>
         </GlassCard>

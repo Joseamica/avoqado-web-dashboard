@@ -39,7 +39,7 @@ LATAM **Propuesta de valor:** POS, pagos, inventario, CRM, analytics, reservacio
 | **Modo Kiosko**               | Self-service para pedidos sin mesero (UI completa con screens dedicados)             | Produccion |
 | **SDK de Checkout**           | SDK para integrar pagos en sitios web de terceros (API keys, tokenizacion, webhooks) | Produccion |
 | **Dashboard White-Label**     | Dashboards personalizados con marca del cliente, rutas independientes                | Produccion |
-| **Pagina de Booking Publica** | Reservaciones online sin login (/book/:venueSlug)                                    | Produccion |
+| **Pagina de Booking Publica** | Reservaciones online sin login (book.avoqado.io/:venueSlug)                          | Produccion |
 | **Viewer de Recibos**         | Recibos digitales accesibles via link publico                                        | Produccion |
 | **Portal de Clientes**        | Registro, login, historial de ordenes, credit packs para clientes finales            | Produccion |
 | **Menu QR**                   | Menu digital accesible via QR (en desarrollo)                                        | Beta       |
@@ -578,8 +578,8 @@ Panel global para gestionar TODA la plataforma:
 
 ### 4.25 Features Publicas (Sin Login)
 
-1. Pagina de booking publica (/book/:venueSlug)
-2. Gestion de reservacion (/book/:venueSlug/manage/:cancelSecret)
+1. Pagina de booking publica (book.avoqado.io/:venueSlug)
+2. Gestion de reservacion (book.avoqado.io/:venueSlug?manage=:cancelSecret)
 3. Viewer de recibos digitales (/receipts/public/:accessKey)
 4. Review desde recibo (dejar review directamente desde recibo digital)
 5. Credit Packs publicos (ver, consultar balance, comprar)

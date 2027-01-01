@@ -23,7 +23,7 @@ export function cambiosDelReemplazo(
   original: CommissionConfig,
   cambio: CambioDeTasa,
   ahora = new Date(),
-): Omit<UpdateCommissionConfigInput, 'active' | 'aggregationPeriod'> {
+): Omit<UpdateCommissionConfigInput, 'active'> {
   // Un fin ya vencido haría que el nuevo nazca vencido (el servidor lo rechaza): se quita; uno futuro se conserva.
   const fin = original.effectiveTo && new Date(original.effectiveTo) > ahora ? original.effectiveTo : null
   return {

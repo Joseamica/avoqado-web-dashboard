@@ -9,8 +9,9 @@ import { DateTime } from 'luxon'
 import { useTranslation } from 'react-i18next'
 import { ToastAction } from '@/components/ui/toast'
 import { useToast } from '@/hooks/use-toast'
-import type { CorregidasPendientes, GlobalCfdiAlreadyStamped, GlobalCfdiResult, GlobalPeriod } from '@/services/cfdi.service'
+import type { CorregidasPendientes, Emisor, GlobalCfdiAlreadyStamped, GlobalCfdiResult, GlobalPeriod } from '@/services/cfdi.service'
 import { textoDelServidor } from '@/utils/apiError'
+import { useVenueDateTime } from '@/utils/datetime'
 import { getIntlLocale } from '@/utils/i18n-locale'
 import { DURACION_AVISO_LARGO_MS } from './issueCfdiErrors'
 
@@ -49,6 +50,57 @@ export function rangoFiscal(desde: string, hasta: string, idioma?: string, zona?
   const dia = (d: DateTime) => d.toLocaleString(DateTime.DATE_MED)
   if (!fin.isValid || inicio.hasSame(fin, 'day')) return dia(inicio)
   return `${dia(inicio)} – ${dia(fin)}`
+}
+
+/** El SERVIDOR no pasa un sello a «vencido»: se queda `ACTIVE` con su fecha. Sin esto la pantalla prometía una factura que el PAC rechaza. */
+export const selloVigente = (emisor?: Pick<Emisor, 'csdStatus'> & Partial<Pick<Emisor, 'csdExpiresAt'>>): boolean =>
+  emisor?.csdStatus === 'ACTIVE' && !(emisor.csdExpiresAt && new Date(emisor.csdExpiresAt) <= new Date())
+
+/** «Tarjeta de crédito» a partir de la clave SAT; una que la pantalla no conoce sale con su clave. */
+export function nombreDeLaForma(t: Traducir, forma: string): string {
+  const clave = `globalInvoice.forms.${forma}`
+  const nombre = t(clave)
+  return nombre === clave ? t('globalInvoice.forms.otra', { forma }) : nombre
+}
+
+const AMBAR = 'rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-foreground'
+
+/** La consulta que decide el aviso de abajo falló, o espera en pausa a que vuelva el internet: lo que hay en pantalla puede ser viejo. */
+export const sinRevisar = (consulta: { isError: boolean; isPaused: boolean }): boolean => consulta.isError || consulta.isPaused
+
+/**
+ * hz:9d7aece9:D3: antes de timbrar a mano un periodo que cerró sin la global de hoy: el contador pudo ya declarar esas ventas. Sin `periodo`,
+ * no se pudo revisar si es el caso, y se avisa igual.
+ */
+export function AvisoCerroAntes({ periodo }: { periodo?: string }) {
+  const { t } = useTranslation('cfdi')
+  return (
+    <p role="alert" className={AMBAR}>
+      {periodo ? t('globalInvoice.periods.closedBefore', { period: periodo }) : t('globalInvoice.periods.closedBeforeUnknown')}
+    </p>
+  )
+}
+
+/**
+ * hz:9d7aece9:D3: al prender la global, la semana en curso puede traer días de un mes que ya terminó, y el contador casi siempre lo factura por
+ * mes: esos días saldrían dos veces. (La bimestral también cruza, pero ese régimen declara por bimestre.) La semana va de lunes a domingo,
+ * como la corta el SERVIDOR. `yaPrendida`: el panel, durante esa semana, cuando el SERVIDOR lo dice.
+ */
+export function AvisoSemanaDeDosMeses({ periodicidad, yaPrendida }: { periodicidad?: Emisor['globalPeriodicity']; yaPrendida?: boolean }) {
+  const { t, i18n } = useTranslation('cfdi')
+  const { venueTimezone } = useVenueDateTime()
+  const hoy = DateTime.now().setZone(zonaDelCorte(venueTimezone)).setLocale(getIntlLocale(i18n.language))
+  const lunes = hoy.startOf('week')
+  if (periodicidad !== 'SEMANAL' || lunes.hasSame(hoy, 'month')) return null
+  return (
+    <p role="status" className={AMBAR}>
+      {t(`globalInvoice.periods.${yaPrendida ? 'weekOfTwoMonthsOn' : 'weekOfTwoMonths'}`, {
+        month: lunes.toFormat('LLLL'),
+        from: lunes.toLocaleString(DateTime.DATE_MED),
+        next: lunes.plus({ weeks: 1 }).toLocaleString(DateTime.DATE_MED),
+      })}
+    </p>
+  )
 }
 
 /**
@@ -161,7 +213,7 @@ const juntar = (...partes: Array<string | null | undefined>) => partes.filter(Bo
 /**
  * El aviso de cada desenlace de un disparo (el botón de hoy, «Emitir» de un periodo, la complementaria). `periodo` = el periodo ya
  * escrito (el panel lo manda en la zona fiscal; sin él, el `meses/año` que devuelve el servidor). `nota` se agrega a la descripción
- * (p. ej. «se emitirá tarde»). Si quedaron ventas fuera —también en un 422, que es cuando más hace falta (M8)— y hay a dónde llevar a la
+ * (p. ej. «sale con retraso»). Si quedaron ventas fuera —también en un 422, que es cuando más hace falta (M8)— y hay a dónde llevar a la
  * persona, un segundo aviso lo dice con «Ver cuáles».
  */
 export function useAvisoDeLaGlobal() {
@@ -191,6 +243,25 @@ export function useAvisoDeLaGlobal() {
           {t('globalInvoice.toast.openPdf')}
         </ToastAction>
       ) : undefined
+    // hz:eebc2dd4:D2: una factura por forma de pago: cuántas salieron ahora, cuáles, y si falta alguna, por qué.
+    if ('porForma' in result && result.porForma?.length) {
+      const { porForma, reasons } = result
+      const nuevas = porForma.filter(f => f.status === 'STAMPED' && !f.yaTimbrada)
+      const timbradas = porForma.filter(f => f.status === 'STAMPED').length
+      const cuales = nuevas.map(f => [nombreDeLaForma(t, f.forma), f.folio].filter(Boolean).join(' ')).join(' · ')
+      const periodo = opts.periodo ? t('globalInvoice.toast.stampedDescription', { period: opts.periodo }) : null
+      toast({
+        title: reasons?.length
+          ? t('globalInvoice.toast.porFormaFaltan', { timbradas, total: porForma.length })
+          : nuevas.length
+            ? t('globalInvoice.toast.porFormaTitle', { count: nuevas.length })
+            : t('globalInvoice.toast.porFormaYaEstaban'),
+        description: juntar(cuales && `${cuales}.`, reasons?.join(' '), periodo, opts.nota),
+        ...(reasons?.length && { variant: 'warning' as const, duration: DURACION_AVISO_LARGO_MS }),
+      })
+      avisarExcluidas(result, opts.onVerExcluidas)
+      return
+    }
     // Ronda 2 (T11 m4): una llave YA timbrada (otro clic o el job llegaron antes) trae `cfdi` como la recién timbrada, así que se mira
     // PRIMERO: no se emitió nada ahora, y el aviso lo dice con el texto del servidor.
     if (yaEstabaTimbrada(result)) {

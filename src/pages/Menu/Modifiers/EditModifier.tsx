@@ -14,6 +14,8 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import { useUnitTranslation } from '@/hooks/use-unit-translation'
+import { esRespuestaDudosa } from '@/lib/respuestaDudosa'
+import { loSuyo } from '@/lib/soloLoQueCambio'
 import { updateModifier } from '@/services/menu.service'
 import { salesByItemKeys } from '@/services/reports/salesByItem.service'
 import { rawMaterialsApi, type RawMaterial } from '@/services/inventory.service'
@@ -198,17 +200,24 @@ export default function EditModifier({
   // Un guardado que contesta error pudo entrar: desde ahí `initialValues` ya no dice qué hay en la base, y lo que sólo viaja si cambió
   // (inventario, platillo ligado y veces) viaja siempre.
   const guardadoEnDuda = useRef(false)
+  // Lo mismo, dato por dato, con el nombre, el precio, el SKU, la duración y si está activo.
+  const enDuda = useRef(new Set<string>())
 
   // Mutation for updating the modifier
   const updateModifierMutation = useMutation<unknown, Error, FormValues>({
     mutationFn: async formValues => {
-      const payload: any = {
-        name: formValues.name,
-        price: formValues.price,
+      // hz:8095744c:D15: sólo lo que cambió. Corregir el nombre regresaba el precio que otra persona acababa de poner.
+      const datosDe = (v: { name: string; price: number; sku?: string | null; durationMin?: number | null; active: boolean }) => ({
+        name: v.name,
+        price: v.price,
         // `null` (no ausente) para poder borrarlo: un `sku` ausente deja el que ya tenía.
-        sku: normalizeModifierSku(formValues.sku),
-        durationMin: formValues.durationMin,
-        active: formValues.active,
+        sku: normalizeModifierSku(v.sku),
+        durationMin: v.durationMin ?? null,
+        active: v.active,
+      })
+      const datos = loSuyo(datosDe(initialValues), datosDe(formValues), enDuda.current)
+      const payload: any = {
+        ...datos,
         // Sólo si el grupo deja repetir y se CAMBIÓ (Codex r2 #3): guardar el precio no restaura un tope viejo.
         ...(permiteRepetir && (guardadoEnDuda.current || formValues.maxQuantity !== (initialValues.maxQuantity ?? null))
           ? { maxQuantity: formValues.maxQuantity }
@@ -247,7 +256,12 @@ export default function EditModifier({
       }
 
       if (inventoryChanged || payload.linkedProductId !== undefined || payload.maxQuantity !== undefined) guardadoEnDuda.current = true
-      return await updateModifier(venueId, modifierGroupId, modifierId, payload)
+      try {
+        return await updateModifier(venueId, modifierGroupId, modifierId, payload)
+      } catch (error) {
+        if (esRespuestaDudosa(error)) Object.keys(datos).forEach(campo => enDuda.current.add(campo))
+        throw error
+      }
     },
     onSuccess: () => {
       toast({

@@ -13,11 +13,9 @@ vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
 vi.mock('@/services/organization.service', () => ({ getOrganization: vi.fn(async () => ({ id: 'org-1', name: 'Org Uno' })), updateOrganization: vi.fn() }))
 vi.mock('@/pages/Commissions/components/wizard', () => ({ CreateCommissionWizard: () => null }))
 
-const m = vi.hoisted(() => ({ acceso: vi.fn(), reglas: vi.fn(), pagos: vi.fn(), guardarPagos: vi.fn() }))
+const m = vi.hoisted(() => ({ acceso: vi.fn(), reglas: vi.fn() }))
 vi.mock('@/services/access.service', () => ({ default: { getAccess: m.acceso } }))
-vi.mock('@/services/commission.service', () => ({
-  commissionService: { getOrgConfigs: m.reglas, getOrgPayoutConfig: m.pagos, upsertOrgPayoutConfig: m.guardarPagos },
-}))
+vi.mock('@/services/commission.service', () => ({ commissionService: { getOrgConfigs: m.reglas } }))
 
 import { AuthContext } from '@/context/AuthContext'
 import OrganizationSettings from '@/pages/Organization/OrganizationSettings'
@@ -51,7 +49,6 @@ beforeEach(() => {
   vi.clearAllMocks()
   m.acceso.mockResolvedValue({ role: 'OWNER', corePermissions: ['commissions:*'] })
   m.reglas.mockResolvedValue([REGLA])
-  m.pagos.mockResolvedValue(null)
 })
 
 describe('pestaña Comisiones de la organización', () => {
@@ -62,8 +59,7 @@ describe('pestaña Comisiones de la organización', () => {
   ])('🔴 %s: enseña las comisiones de ESTA organización', async (_caso, activa, esperada) => {
     await abrirComisiones(activa)
     expect(await screen.findByText('Estilistas')).toBeInTheDocument()
-    expect(screen.getByText('orgPayout.title')).toBeInTheDocument()
-    for (const llamada of [m.acceso, m.reglas, m.pagos]) expect(llamada.mock.calls.map(c => c[0])).toEqual([esperada])
+    for (const llamada of [m.acceso, m.reglas]) expect(llamada.mock.calls.map(c => c[0])).toEqual([esperada])
   })
 
   it('🔴 al regresar de una comisión del negocio abre esta pestaña, no «General» (hz:db4e970e:D2)', async () => {
@@ -85,23 +81,17 @@ describe('pestaña Comisiones de la organización', () => {
     expect(screen.queryByText('orgConfig.empty')).toBeNull()
   })
 
-  it('🔴 al pasar directo a otra organización ya visitada, el formulario no guarda lo de la anterior (Codex r1-8)', async () => {
-    const pagos = {
-      'sede-norte': { aggregationPeriod: 'MONTHLY', requireApproval: true, paymentMethods: ['CASH', 'BANK_TRANSFER'] },
-      'sede-ajena': { aggregationPeriod: 'WEEKLY', requireApproval: false, paymentMethods: ['CASH', 'BANK_TRANSFER'] },
-    }
-    m.pagos.mockImplementation(async (sede: keyof typeof pagos) => pagos[sede])
-    m.guardarPagos.mockResolvedValue({})
+  it('🔴 al pasar directo a otra organización ya visitada, la comisión que se estaba creando en la anterior no se queda abierta', async () => {
     await abrirComisiones(null)
-    await screen.findByText('orgPayout.title')
-    for (const org of ['org-2', 'org-1', 'org-2']) {
+    for (const org of ['org-1', 'org-2', 'org-1']) {
       fireEvent.click(screen.getByText(`Ir a ${org}`))
-      await waitFor(() => expect(screen.getByText('orgPayout.title')).toBeInTheDocument())
+      expect(await screen.findByText('Estilistas')).toBeInTheDocument()
     }
-    fireEvent.click(screen.getByText('orgPayout.methods.CASH'))
-    fireEvent.click(screen.getByRole('button', { name: 'orgPayout.save' }))
-    await waitFor(() => expect(m.guardarPagos).toHaveBeenCalled())
-    expect(m.guardarPagos.mock.calls[0]).toEqual(['sede-ajena', { ...pagos['sede-ajena'], paymentMethods: ['BANK_TRANSFER'] }])
+    fireEvent.click(screen.getByRole('button', { name: 'config.create' }))
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    fireEvent.click(screen.getByText('Ir a org-2'))
+    expect(await screen.findByText('Estilistas')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('sin permiso, lo explica', async () => {

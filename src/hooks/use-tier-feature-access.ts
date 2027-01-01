@@ -21,9 +21,43 @@ export interface TierFeatureAccess {
    * como hoy, con `requiredTier`); `null` = ningún plan la trae. Manda sobre `requiredTier` para el nombre del cartel.
    */
   requiredPlan?: PlanQueAbreLaFuncion | null
-  /** `hasAccess` lo contestó la marca blanca (sus funciones prendidas), no el plan. */
+  /** El negocio es de marca blanca: `hasAccess` pasa primero por sus interruptores (`INTERRUPTOR_DE`, `LAS_NOMBRA_LA_MARCA`) y luego por el plan. */
   porMarcaBlanca?: boolean
 }
+
+/**
+ * La marca blanca prende pantallas enteras con sus propios códigos y no conoce los del plan: sin esta tabla, Descuentos o Reservaciones
+ * salían siempre con candado aunque el SERVIDOR las permitiera (hz:9b2c2411:D2). Con uno de éstos prendido para el puesto, decide el plan.
+ */
+const INTERRUPTOR_DE: Record<string, string[]> = {
+  PROMOTIONS: ['AVOQADO_PROMOTIONS'],
+  RESERVATIONS: ['AVOQADO_RESERVATIONS'],
+  LOYALTY_PROGRAM: ['AVOQADO_LOYALTY'],
+  COMMISSIONS: ['AVOQADO_COMMISSIONS'],
+  INVENTORY_TRACKING: ['AVOQADO_INVENTORY'],
+  AUTO_REORDER: ['AVOQADO_INVENTORY'],
+  // «Saldo disponible» también es `ADVANCED_REPORTS` en el plan, pero se prende aparte: sus pantallas dicen `AVOQADO_BALANCE`.
+  ADVANCED_REPORTS: ['AVOQADO_REPORTS'],
+  // Sus pantallas (plano, cobros por servicio, tiempos) viven en Configuración.
+  TABLE_SERVICE: ['AVOQADO_SETTINGS'],
+}
+/**
+ * Las que la marca blanca prende con el MISMO código del plan (`PERMISSION_TO_FEATURE_MAP` del SERVIDOR y `FEATURE_REGISTRY`), y las
+ * tres que están fuera de ella a propósito (GIFT_CARDS, SERVICE_PAY y ONLINE_ORDERING, ver el menú): sólo decide ella. Una función que no está aquí ni en
+ * `INTERRUPTOR_DE` no se puede prender ahí, así que la decide el plan, como en el SERVIDOR (hz:8b989ab1:D1).
+ */
+const LAS_NOMBRA_LA_MARCA = new Set([
+  'UPSELL',
+  'DELIVERY_CHANNELS',
+  'AGGREGATOR_PASSES',
+  'REFERRAL_PROGRAM',
+  'CFDI',
+  'VENUE_AUDIT_LOG',
+  'SERIALIZED_INVENTORY',
+  'GIFT_CARDS',
+  'SERVICE_PAY',
+  'ONLINE_ORDERING',
+])
 
 /** Un peldaño de la escalera de planes del SERVIDOR (planes libres). */
 export type PlanQueAbreLaFuncion = { id: string; nombre: string; rango: number }
@@ -33,7 +67,8 @@ export type PlanQueAbreLaFuncion = { id: string; nombre: string; rango: number }
  * active features once, and returns a `hasFeatureAccess(code)` checker. Mirrors the backend
  * `venueHasFeatureAccess`. Path order (first match wins):
  *   1. superadmin → always true
- *   2. white-label → delegate to the feature toggle (canFeature)
+ *   2. white-label → a feature with its own toggle needs it on for this role (`INTERRUPTOR_DE`), and the ones the brand names itself are
+ *      decided by the toggle alone (`LAS_NOMBRA_LA_MARCA`); everything else falls through to the plan, like the backend
  *   3. fail-open: plan-tier signal not yet/ever determinable (loading OR request failed) → true
  *      (a UX-only gate must never hard-block on unknowable entitlement; backend is source of truth)
  *   4. exempt venue (grandfathered legacy OR demo) → true for EVERY feature — exempt from ALL tier
@@ -58,7 +93,8 @@ export const planTierQueryKey = (venueId: string | undefined) => ['venueFeatures
 
 export function useVenueTier(): {
   venueTier: TierId
-  hasFeatureAccess: (feature: string) => boolean
+  /** `interruptor`: el de la marca blanca para ESTA pantalla, si no es el de su función (`INTERRUPTOR_DE`). */
+  hasFeatureAccess: (feature: string, interruptor?: string) => boolean
   /** Planes libres: el plan que abre la función (ver `TierFeatureAccess.requiredPlan`). */
   planDeLaFuncion: (feature: string) => PlanQueAbreLaFuncion | null | undefined
   /** Planes libres: la escalera del SERVIDOR (los planes a la venta y el del negocio), o `undefined` sin una v2. */
@@ -80,7 +116,7 @@ export function useVenueTier(): {
   // `venueIsExemptFromPlanGating` bypass (same signal the KYC bypass uses).
   // A paywall inside the live demo kills the "pruébalo todo" promise.
   const isDemoVenue = isDemoVenueStatus(venue?.status)
-  const gateEnabled = !!venueId && !isSuperadmin && !isWhiteLabelEnabled && !isDemoVenue
+  const gateEnabled = !!venueId && !isSuperadmin && !isDemoVenue
 
   // Plan-tier gating signal (tier + grandfathered/exempt), readable by EVERY venue role via
   // `features:read`. This is the gate's source of truth: GET /plan is ADMIN/OWNER-only
@@ -144,10 +180,14 @@ export function useVenueTier(): {
   const isResolved = Boolean(venueId) && (!gateEnabled || planResolved)
 
   const hasFeatureAccess = useCallback(
-    (feature: string): boolean => {
+    (feature: string, interruptor?: string): boolean => {
       if (isSuperadmin) return true
       if (isDemoVenue) return true // demo venue: todo abierto (espejo del backend)
-      if (isWhiteLabelEnabled) return canFeature(feature)
+      if (isWhiteLabelEnabled) {
+        const interruptores = interruptor ? [interruptor] : INTERRUPTOR_DE[feature]
+        if (interruptores && !interruptores.some(canFeature)) return false
+        if (!interruptores && LAS_NOMBRA_LA_MARCA.has(feature)) return canFeature(feature)
+      }
       // Fail-open when the plan-tier signal can't be POSITIVELY determined — it is undefined while
       // the first load is in flight AND if the request ever failed. A UX-only gate must NEVER
       // hard-block on unknowable entitlement (the backend is the source of truth and enforces the
@@ -254,7 +294,7 @@ export function useVenuePlanTier(
 }
 
 /** Single-feature convenience wrapper around {@link useVenueTier}. */
-export function useTierFeatureAccess(feature: string, requiredTierOverride?: TierId): TierFeatureAccess {
+export function useTierFeatureAccess(feature: string, requiredTierOverride?: TierId, interruptor?: string): TierFeatureAccess {
   const { hasFeatureAccess, planDeLaFuncion, isLoading, isResolved, porMarcaBlanca } = useVenueTier()
   const planQueAbre = usePlanQueAbre()
   // Con un tier forzado por quien llama, el cartel es el de ese tier (como hoy).
@@ -263,5 +303,5 @@ export function useTierFeatureAccess(feature: string, requiredTierOverride?: Tie
     () => (requiredPlan === null ? null : (requiredTierOverride ?? planQueAbre(feature))),
     [requiredPlan, requiredTierOverride, feature, planQueAbre],
   )
-  return { hasAccess: hasFeatureAccess(feature), requiredTier, requiredPlan, isLoading, isResolved, porMarcaBlanca }
+  return { hasAccess: hasFeatureAccess(feature, interruptor), requiredTier, requiredPlan, isLoading, isResolved, porMarcaBlanca }
 }

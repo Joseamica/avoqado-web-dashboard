@@ -826,5 +826,9 @@
   "costsGranted": {
     "title": "Ya puedes ver los costos",
     "description": "Recarga la página para verlos. Si estás capturando algo, guárdalo antes."
+  },
+  "existencia": {
+    "label": "Existencias",
+    "agotados": "Agotados"
   }
 }

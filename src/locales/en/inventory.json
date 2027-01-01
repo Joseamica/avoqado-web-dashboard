@@ -175,7 +175,8 @@
       "min": "Min",
       "max": "Max",
       "selected": "selected",
-      "searchActive": "Search active"
+      "searchActive": "Search active",
+      "noOutOfStock": "No out-of-stock ingredients"
     },
     "movements": {
       "title": "Stock Movements",

@@ -826,5 +826,9 @@
   "costsGranted": {
     "title": "You can now see costs",
     "description": "Reload the page to see them. If you are entering something, save it first."
+  },
+  "existencia": {
+    "label": "Stock",
+    "agotados": "Ran out"
   }
 }

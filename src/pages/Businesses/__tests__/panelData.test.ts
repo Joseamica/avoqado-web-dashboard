@@ -64,6 +64,7 @@ describe('renglonesPorNegocio', () => {
       refunds: 0.3,
       unpaid: 0.3,
       transactions: 2,
+      salesCount: 2,
       averageSale: 0.15,
       collected: 0.3,
     })
@@ -86,6 +87,17 @@ describe('renglonesPorNegocio', () => {
       )[0].current.averageSale
     expect(media({ salesCount: 1 }, { salesCount: 1 })).toBe(750)
     expect(media({}, {})).toBe(500)
+  })
+
+  it('🔴 con abonos de encargos divide lo vendido, no lo cobrado (hz:57ef22f9)', () => {
+    // Uno: sólo un abono de $5,000. Dos: una venta de $500. Tres: se liquidó un encargo de $1,000 del que hoy entraron $700.
+    const uno = cifras(0, { transactions: 1, salesCount: 0, averageSale: 0, collected: 5000, salesAmount: 0 })
+    const dos = cifras(500, { salesCount: 1, salesAmount: 500 })
+    const tres = cifras(1000, { salesCount: 1, averageSale: 1000, collected: 700, salesAmount: 1000 })
+    const mediaDe = (...suyas: Cifras[]) =>
+      renglonesPorNegocio(panel(suyas.map((current, i) => sucursal(`S${i}`, { current }))))[0].current.averageSale
+    expect(mediaDe(uno, dos, tres)).toBe(750)
+    expect(mediaDe(uno)).toBe(0)
   })
 
   it('la venta media de un negocio es lo cobrado entre sus ventas, no el promedio de las medias', () => {

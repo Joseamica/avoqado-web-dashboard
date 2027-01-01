@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'react-router-dom'
+import { useAuth } from '@/context/AuthContext'
 import { buildDocumentTitle, resolveRouteDocumentTitle } from '@/lib/document-title'
 import { applyFaviconHref, resolveFaviconHref } from '@/lib/favicon'
 import { DocumentTitleContext, type DocumentTitleContextValue } from './document-title-context'
@@ -16,6 +17,7 @@ type DocumentTitleProviderProps = {
 
 export function DocumentTitleProvider({ children }: DocumentTitleProviderProps) {
   const location = useLocation()
+  const { user } = useAuth()
   const { t: sidebarT } = useTranslation('sidebar')
   const { t: organizationT } = useTranslation('organization')
   const { t: commonT } = useTranslation('common')
@@ -45,13 +47,17 @@ export function DocumentTitleProvider({ children }: DocumentTitleProviderProps) 
 
   const routeTitle = useMemo(
     () =>
-      resolveRouteDocumentTitle(location.pathname, {
-        sidebarT,
-        organizationT,
-        commonT,
-        menuT,
-      }),
-    [location.pathname, sidebarT, organizationT, commonT, menuT],
+      resolveRouteDocumentTitle(
+        location.pathname,
+        {
+          sidebarT,
+          organizationT,
+          commonT,
+          menuT,
+        },
+        user,
+      ),
+    [location.pathname, sidebarT, organizationT, commonT, menuT, user],
   )
 
   const activeTitle = pageTitleEntry?.title ?? routeTitle

@@ -18,7 +18,8 @@
     "waiter": "Waiter",
     "status": "Status",
     "tip": "Tip",
-    "total": "Total"
+    "total": "Total",
+    "customerInvoice": "Customer invoice"
   },
   "productsDialog": {
     "title": "Products for order {{number}}",

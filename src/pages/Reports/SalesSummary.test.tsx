@@ -9,6 +9,9 @@ import type { SalesSummaryResponse } from '@/services/reports/salesSummary.servi
 const h = vi.hoisted(() => ({
   response: null as unknown,
   access: true,
+  /** Marca blanca: su interruptor de «Saldo disponible» para este puesto. */
+  saldo: true,
+  exporte: null as Record<string, unknown> | null,
   merchants: [] as unknown[],
   statementProps: null as Record<string, unknown> | null,
   timezone: 'America/Mexico_City',
@@ -43,7 +46,11 @@ vi.mock('./components/CancelacionesDelPeriodo', () => ({
 }))
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ activeVenue: { timezone: h.timezone } }) }))
 vi.mock('@/hooks/use-tier-feature-access', () => ({
-  useTierFeatureAccess: () => ({ hasAccess: h.access, isLoading: false, isResolved: true }),
+  useTierFeatureAccess: (_f: string, _t?: string, interruptor?: string) => ({
+    hasAccess: h.access && (interruptor !== 'AVOQADO_BALANCE' || h.saldo),
+    isLoading: false,
+    isResolved: true,
+  }),
   planTierQueryKey: (v: string | undefined) => ['venueFeatures', v, 'planTier'],
 }))
 vi.mock('@/services/reports/salesSummary.service', async importOriginal => ({
@@ -59,7 +66,12 @@ vi.mock('@/services/paymentProvider.service', () => ({
   getVenueMerchantAccountsByVenueId: () => Promise.resolve(h.merchants),
   getVenueSettlementInfo: () => Promise.resolve(h.settlement),
 }))
-vi.mock('@/pages/Reports/components/SalesSummaryExportDialog', () => ({ SalesSummaryExportDialog: () => null }))
+vi.mock('@/pages/Reports/components/SalesSummaryExportDialog', () => ({
+  SalesSummaryExportDialog: (props: Record<string, unknown>) => {
+    h.exporte = props
+    return null
+  },
+}))
 // La tabla tiene su propia prueba: aquí sólo se mira si se le avisa que hay algo ya recibido.
 vi.mock('./components/PeriodBreakdownTable', () => ({
   PeriodBreakdownTable: ({ hayYaRecibido }: { hayYaRecibido?: boolean }) => <div data-testid="por-periodo">{String(hayYaRecibido)}</div>,
@@ -70,7 +82,7 @@ vi.mock('./statement/StatementSection', () => ({
     return <div data-testid="estado-de-cuenta" />
   },
 }))
-vi.mock('@/components/settlement/SettlementWeekStrip', () => ({ SettlementWeekStrip: () => null }))
+vi.mock('@/components/settlement/SettlementWeekStrip', () => ({ SettlementWeekStrip: () => <div data-testid="semana-de-depositos" /> }))
 // El FeatureGate real pinta sus hijos borrosos y con `aria-hidden`: aquí se marca dónde quedan, para ver qué se lee y qué no.
 vi.mock('@/components/billing/FeatureGate', () => ({
   FeatureGate: ({ children }: { children: ReactNode }) => <div data-testid="feature-gate">{children}</div>,
@@ -156,6 +168,7 @@ const antes = (a: HTMLElement, b: HTMLElement) => !!(a.compareDocumentPosition(b
 
 beforeEach(() => {
   h.access = true
+  h.saldo = true
   h.merchants = []
   h.response = respuesta()
   h.pedidos = []
@@ -427,6 +440,25 @@ describe('SalesSummary · estado del periodo (carril C)', () => {
     pintar()
     await screen.findByTestId('estado-de-cuenta')
     expect(h.statementProps?.destinations).toEqual(destinos)
+  })
+
+  // hz:8b989ab1:D3: el administrador veía cuánto cae al banco cada día aunque la marca guardara «Saldo disponible» para el dueño.
+  it('🔴 marca blanca sin «Saldo disponible» para el puesto: ni estado del periodo ni semana de depósitos; sí las formas de pago', async () => {
+    h.saldo = false
+    pintar()
+    expect(await screen.findByText('salesSummary.sections.paymentMethods')).toBeInTheDocument()
+    expect(screen.queryByTestId('estado-de-cuenta')).toBeNull()
+    expect(screen.queryByTestId('semana-de-depositos')).toBeNull()
+    expect(h.pedidos.map(p => p.includeSettlementProjection)).toEqual([false])
+    expect(h.exporte).toMatchObject({ conDepositos: false })
+  })
+
+  it('con «Saldo disponible» (y en un negocio normal) sale todo como siempre', async () => {
+    pintar()
+    expect(await screen.findByTestId('estado-de-cuenta')).toBeInTheDocument()
+    expect(screen.getByTestId('semana-de-depositos')).toBeInTheDocument()
+    expect(h.pedidos.map(p => p.includeSettlementProjection)).toEqual([true])
+    expect(h.exporte).toMatchObject({ conDepositos: true })
   })
 })
 
@@ -1396,6 +1428,17 @@ describe('SalesSummary · comparar con otro periodo (carril F2, hz:fefa11b6:D7)'
     expect(montoDe('salesSummary.rows.alreadyReceived')).toBe('$0.00')
     // Los textos siguen al renglón, también cuando sale sólo por el otro periodo.
     expect(screen.getByText('salesSummary.netProfitCaptionWithReceived')).toBeInTheDocument()
+  })
+
+  it('🔴 la nota de «Ventas por canal» habla de ESTE periodo, que es el que enseña: no sale por lo que recibió el otro (hz:57ef22f9)', async () => {
+    const canal = { key: 'COUNTER', ...SUMMARY, tenderCommissions: 0, orderCount: 1, refundCount: 0 } as const
+    const comparada = conComparacion(ok({ workOrderPaymentsApplied: 200 }, {}))
+    h.response = (f: Record<string, unknown>) => ({ ...comparada(f), byChannel: [canal], byOrderType: [] })
+    pintar()
+    await tarjetaDelTotal()
+    await elegir('previous_period')
+    await screen.findByText('salesSummary.rows.alreadyReceived')
+    expect(screen.queryByText('salesSummary.alreadyReceivedNote')).not.toBeInTheDocument()
   })
 
   it('🔴 plan Gratis: la píldora va con candado, sin menú, y la petición nunca lleva compareTo', async () => {

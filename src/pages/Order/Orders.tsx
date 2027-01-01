@@ -41,6 +41,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { ManualPaymentDialog } from '@/components/ManualPaymentDialog/ManualPaymentDialog'
 import { useAuth } from '@/context/AuthContext'
 import { useAccess } from '@/hooks/use-access'
+import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { estaEnPausa, releerVentasYPagos, useSocketEvents } from '@/hooks/use-socket-events'
 import { useUltimos12Meses } from '@/hooks/useUltimos12Meses'
@@ -231,6 +232,9 @@ export default function Orders() {
   // Los mismos permisos que piden esas páginas: sin ellos llevaban a «Acceso denegado» (hz:828283a6:D9).
   const puedeVerPorCobrar = can('tpv-reports:pay-later-aging')
   const puedeVerClientes = can('customers:read')
+  // Los dos candados del SERVIDOR para esa columna del archivo (`puedeVerFacturas`).
+  const { hasAccess: conFacturacion } = useTierFeatureAccess('CFDI')
+  const puedeVerFacturas = can('cfdi:view') && conFacturacion
   // tipAmount/total widened to allow `undefined` so the inline edit inputs
   // can be cleared (the previous `parseFloat(...) || 0` fallback locked the
   // field to 0 on every keystroke). We coerce back to a number at submit.
@@ -1102,9 +1106,10 @@ export default function Orders() {
       { id: 'productsCount', label: t('columns.products', { defaultValue: 'Productos' }), defaultSelected: false },
       { id: 'tipAmount', label: t('columns.tip'), defaultSelected: true },
       { id: 'total', label: t('columns.total'), defaultSelected: true },
+      ...(puedeVerFacturas ? [{ id: 'factura', label: t('columns.customerInvoice'), defaultSelected: true }] : []),
       { id: 'orderId', label: 'ID', defaultSelected: false },
     ],
-    [t, term],
+    [t, term, puedeVerFacturas],
   )
 
   // Filters forwarded to the export endpoint — mirrors the listing query params.

@@ -18,7 +18,7 @@ vi.mock('react-i18next', () => ({
 const m = vi.hoisted(() => ({ toast: vi.fn() }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: m.toast }) }))
 
-import { avisoDeError, rangoFiscal, totalExcluidas, useAvisoDeLaGlobal } from '../facturaGlobalUi'
+import { avisoDeError, listaDeMotivos, rangoFiscal, totalExcluidas, useAvisoDeLaGlobal } from '../facturaGlobalUi'
 import { DURACION_AVISO_LARGO_MS } from '../issueCfdiErrors'
 
 const g = es.globalInvoice
@@ -34,6 +34,10 @@ const timbrada = {
 }
 const conError = (status: number | undefined, data?: unknown) =>
   status ? { response: { status, data }, message: `Request failed with status code ${status}` } : { message: 'Network Error' }
+
+it('las ventas que ya facturó el contador salen con su motivo, no como «otro motivo»', () => {
+  expect(listaDeMotivos(traducir, { EFECTIVO: 2, FACTURADA_POR_FUERA: 1 })).toBe('cobro en efectivo (2), ya la facturó tu contador (1)')
+})
 
 describe('avisoDeError (I4, I5)', () => {
   it('control — I5: el 409 del sello digital sigue siendo «CSD inactivo» con el texto del servidor', () => {
@@ -215,5 +219,47 @@ describe('useAvisoDeLaGlobal — C2-pulido · G5: en duda es espera, no error', 
     expect(m.toast.mock.calls[0][0]).toMatchObject({ variant: 'warning', duration: DURACION_AVISO_LARGO_MS })
     aviso().avisarError(conError(502, { error: 'El PAC rechazó el timbrado de la factura global', message: 'RFC inválido' }))
     expect(m.toast.mock.calls[1][0]).not.toHaveProperty('duration')
+  })
+})
+
+describe('avisarResultado con una factura por forma de pago (hz:eebc2dd4:D2)', () => {
+  const de = (forma: string, over = {}) => ({ forma, status: 'STAMPED', cfdiId: `g-${forma}`, folio: `G-${forma}`, motivo: null, ...over })
+  const avisar = (porForma: ReturnType<typeof de>[], extra = {}) => {
+    renderHook(() => useAvisoDeLaGlobal()).result.current.avisarResultado(
+      { ...timbrada, porForma, ...extra },
+      { periodo: '1 – 31 ene 2027' },
+    )
+    expect(m.toast).toHaveBeenCalledTimes(1)
+    return m.toast.mock.calls[0][0]
+  }
+
+  it('🔴 todas salieron: cuántas y cuáles, con su folio y su periodo; nunca «Factura global timbrada · G-12» como si fuera una', () => {
+    const a = avisar([de('01'), de('04'), de('28')])
+    expect(a.title).toBe('3 facturas globales timbradas')
+    expect(a.description).toContain('Efectivo G-01 · Tarjeta de crédito G-04 · Tarjeta de débito G-28')
+    expect(a.description).toContain('1 – 31 ene 2027')
+    expect(a.variant).toBeUndefined()
+  })
+
+  it('🔴 falta una: lo dice en el título y con su motivo, en ámbar; nunca como si todo hubiera salido', () => {
+    const a = avisar([de('01'), de('28', { status: 'STAMP_FAILED', folio: null, motivo: 'x' })], { reasons: ['Tarjeta de débito: x.'] })
+    expect(a.title).toBe('Se timbraron 1 de 2 facturas globales')
+    expect(a.description).toContain('Efectivo G-01')
+    expect(a.description).toContain('Tarjeta de débito: x.')
+    expect(a.description).not.toContain('G-28')
+    expect(a).toMatchObject({ variant: 'warning', duration: DURACION_AVISO_LARGO_MS })
+  })
+
+  it('🔴 retomar la que faltaba: sólo cuenta y nombra la que salió AHORA', () => {
+    const a = avisar([de('01', { yaTimbrada: true }), de('28')])
+    expect(a.title).toBe('1 facturas globales timbradas')
+    expect(a.description).toContain('Tarjeta de débito G-28')
+    expect(a.description).not.toContain('G-01')
+  })
+
+  it('🔴 todas estaban ya timbradas: lo dice, sin inventar que se emitió algo', () => {
+    const a = avisar([de('01', { yaTimbrada: true }), de('28', { yaTimbrada: true })])
+    expect(a.title).toBe(g.toast.porFormaYaEstaban)
+    expect(a.description).not.toContain('G-01')
   })
 })

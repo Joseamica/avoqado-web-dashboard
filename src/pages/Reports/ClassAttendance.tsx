@@ -2,7 +2,7 @@
  * Reporte «Asistencia a clases» (hz:99e19f75:D4): arriba, las cifras del periodo; abajo, cada clase que ya empezó con cuántas personas
  * estaban inscritas, cuántas llegaron, cuántas no se presentaron y a cuántas nadie les marcó nada. «Inscrito» no es «llegó».
  */
-import { useMemo, useState } from 'react'
+import { useLayoutEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { CalendarCheck, ChevronLeft, ChevronRight, Download, Loader2 } from 'lucide-react'
@@ -20,7 +20,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/context/AuthContext'
 import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
-import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
+import { useReportesAvanzados } from '@/hooks/use-reportes-avanzados'
 import { useToast } from '@/hooks/use-toast'
 import { HORA_DE_CORTE } from '@/lib/diasDeNegocio'
 import { falloDeCarga } from '@/lib/falloDeCarga'
@@ -49,21 +49,23 @@ type Opcion = { id: string; name: string }
 /** La llave sin su página: la misma sucursal, fechas y filtros. */
 const sinPagina = (llave: readonly unknown[]) => JSON.stringify(llave, (campo, valor) => (campo === 'page' ? undefined : valor))
 
+type PropsDeAsistencia = { venueId: string | null | undefined } & ReturnType<typeof useReportesAvanzados>
+
 export default function ClassAttendance() {
   const { venueId } = useCurrentVenue()
+  const { abierto, alFallar, listo } = useReportesAvanzados('RESERVATIONS')
   return (
-    <FeatureGate feature="RESERVATIONS">
+    <FeatureGate feature="RESERVATIONS" cerrado={!abierto}>
       {/* La llave: al cambiar de sucursal no se arrastran su periodo, sus filtros ni su página. */}
-      <Asistencia key={venueId} venueId={venueId} />
+      <Asistencia key={venueId} venueId={venueId} abierto={abierto} listo={listo} alFallar={alFallar} />
     </FeatureGate>
   )
 }
 
-function Asistencia({ venueId }: { venueId: string | null | undefined }) {
+function Asistencia({ venueId, abierto, listo, alFallar }: PropsDeAsistencia) {
   const { t, i18n } = useTranslation('reports')
   const { activeVenue } = useAuth()
   const { can } = useAccess()
-  const { hasAccess } = useTierFeatureAccess('RESERVATIONS')
   const { toast } = useToast()
   const { formatDateTime } = useVenueDateTime()
 
@@ -89,7 +91,7 @@ function Asistencia({ venueId }: { venueId: string | null | undefined }) {
     queryKey,
     // 30 s en total, reintentos incluidos.
     queryFn: leerConPlazoTotal(config => fetchClassAttendance(venueId!, pedido, config)),
-    enabled: !!venueId && can('reports:read') && hasAccess && !demasiadoLargo,
+    enabled: !!venueId && can('reports:read') && abierto && listo && !demasiadoLargo,
     staleTime: 30_000,
     retry: false,
     refetchOnWindowFocus: false,
@@ -97,6 +99,7 @@ function Asistencia({ venueId }: { venueId: string | null | undefined }) {
     placeholderData: (previo: ClassAttendanceReport | undefined, anterior) =>
       anterior && sinPagina(anterior.queryKey) === sinPagina(queryKey) ? previo : undefined,
   })
+  useLayoutEffect(() => alFallar(query.error), [query.error, alFallar])
   const prohibido = esSinPermiso(query.error)
   // Sin red, la página anterior no es la respuesta de la que se pidió.
   const data = prohibido || demasiadoLargo || (query.isPaused && query.isPlaceholderData) ? undefined : query.data
@@ -180,11 +183,13 @@ function Asistencia({ venueId }: { venueId: string | null | undefined }) {
         </div>
       )}
 
-      <AvisoDeCarga
-        query={query}
-        hayDatos={data !== undefined}
-        volverAlInicio={pagina > 1 && data === undefined ? () => setPagina(1) : undefined}
-      />
+      {abierto && (
+        <AvisoDeCarga
+          query={query}
+          hayDatos={data !== undefined}
+          volverAlInicio={pagina > 1 && data === undefined ? () => setPagina(1) : undefined}
+        />
+      )}
 
       {demasiadoLargo && <Vacio>{t('classAttendance.empty.rangeTooLong')}</Vacio>}
 

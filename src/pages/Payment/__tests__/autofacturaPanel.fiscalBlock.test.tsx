@@ -8,6 +8,8 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (k: string) => k }),
 }))
 
+import en from '@/locales/en/cfdi.json'
+import es from '@/locales/es/cfdi.json'
 import { AutofacturaPanel } from '../AutofacturaPanel'
 
 // B3a ronda final F3 (Codex final #3) y ajuste 4: el motivo que el servidor calcula para 2 × $1.04 con IVA aparte ($0.17 de IVA cada
@@ -111,5 +113,20 @@ describe('AutofacturaPanel — C2-pulido · G1: la factura de la venta en duda',
     mount()
     expect(await screen.findByText('autofactura.alreadyInvoiced')).toBeInTheDocument()
     expect(screen.queryByText('autofactura.stampInDoubt.title')).not.toBeInTheDocument()
+  })
+})
+
+// Encargos: el recibo de un abono, antes de que el encargo quede pagado. También es una espera: después sí se factura.
+describe('AutofacturaPanel: el encargo que todavía no se paga completo', () => {
+  it('dice cuándo la podrá pedir, sin el botón de facturar', async () => {
+    get.mockReset().mockResolvedValue({
+      data: { cfdi: null, autofacturaAvailable: false, autofacturaUnavailable: { kind: 'ENCARGO_SIN_PAGAR' } },
+    })
+    const { container } = mount()
+    expect(await screen.findByText('autofactura.orderNotPaid')).toBeInTheDocument()
+    expect(container.querySelector('[data-tour="autofactura-order-not-paid"] .text-amber-500')).not.toBeNull()
+    expect(screen.queryByText('autofactura.cta.button')).not.toBeInTheDocument()
+    expect(es.autofactura.orderNotPaid).toBe('Podrás pedir tu factura cuando el encargo quede pagado completo.')
+    expect(en.autofactura.orderNotPaid).toBe('You can request your invoice once the custom order is paid in full.')
   })
 })

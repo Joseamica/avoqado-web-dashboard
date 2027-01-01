@@ -33,7 +33,7 @@ vi.mock('@/services/organization.service', () => ({ getOrganizationVenues: vi.fn
 vi.mock('@/services/team.service', () => ({ teamService: { getTeamMembers: vi.fn() } }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
 vi.mock('@/components/billing/FeatureGate', () => ({ FeatureGate: ({ children }: { children: ReactElement }) => children }))
-vi.mock('react-router-dom', () => ({ useParams: () => ({ orgId: 'org-1' }) }))
+vi.mock('react-router-dom', () => ({ useParams: () => ({ orgId: 'org-1' }), useSearchParams: () => [new URLSearchParams(), () => {}] }))
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ activeVenue: { id: 'v1', timezone: 'America/Mexico_City' } }) }))
 
 // `t` REAL contra el español: una llave que faltara saldría cruda y se notaría.
