@@ -1,12 +1,18 @@
 {
   "title": {
     "all": "Todos mis negocios",
-    "one": "Todas mis sucursales"
+    "one": "Todas mis sucursales",
+    "work": "Todas donde trabajo"
   },
   "loadFailed": "No se pudo cargar",
   "refreshFailed": "No se pudo actualizar",
   "retry": "Reintentar",
   "retrying": "Cargando…",
+  "denied": {
+    "SIN_VARIAS_SUCURSALES": "Ya no tienes varias sucursales para ver juntas",
+    "SUCURSAL_AJENA": "Ya no puedes ver una de esas sucursales",
+    "goToVenue": "Ir a mi sucursal"
+  },
   "nd": "N/D",
   "header": {
     "open_one": "{{count}} sucursal abierta",
@@ -71,6 +77,8 @@
     "allGoodPast": "El {{dia}} todo estaba en orden.",
     "allGoodRead": "Sin avisos en las sucursales que sí se leyeron.",
     "allGoodReadPast": "El {{dia}} no había avisos en las sucursales que sí se leyeron.",
+    "allGoodSeen": "Sin avisos en lo que puedes ver.",
+    "allGoodSeenPast": "El {{dia}} no había avisos en lo que puedes ver.",
     "seeAll": "Ver los {{count}}",
     "shown": "Se muestran {{mostrados}} de {{total}} avisos.",
     "noSales": "No nos ha llegado ninguna venta hecha después de {{desde}} El {{dia}} pasado, en ese rato, llevaba {{esperadas}}.",
@@ -165,7 +173,10 @@
     "noSalesSince": "Sin ventas desde {{desde}}",
     "minutesAgo": "hace {{count}} min",
     "noMatch": "Ninguna sucursal se llama así",
-    "total": "Total"
+    "total": "Total",
+    "yourRole": "Tu puesto: {{puesto}}",
+    "withoutPlan_one": "{{count}} sucursal más no sale aquí: su plan no incluye verlas juntas.",
+    "withoutPlan_other": "{{count}} sucursales más no salen aquí: su plan no incluye verlas juntas."
   },
   "topProducts": {
     "titleToday": "Productos y servicios más vendidos hoy",

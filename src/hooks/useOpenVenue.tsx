@@ -22,6 +22,17 @@ const PAGINA = {
   planes: 'settings/billing/subscriptions',
 }
 export type DestinoEnSucursal = keyof typeof PAGINA
+/** Lo que pide esa página (`venueRoutes.tsx`) a quien no es dueño de la sucursal. `null`: no se le ofrece; el plan lo contrata el dueño. */
+export const PERMISO_DEL_DESTINO: Record<DestinoEnSucursal, string | null> = {
+  inicio: 'home:read',
+  dispositivos: 'tpv:read',
+  caja: 'shifts:read',
+  actividad: 'activity:read',
+  descuentos: 'reports:read',
+  productos: 'menu:read',
+  insumos: 'inventory:read',
+  planes: null,
+}
 /** Lo que esa página abre ya filtrado: va en la dirección. */
 export type FiltrosDelDestino = Record<string, string>
 

@@ -1,12 +1,18 @@
 {
   "title": {
     "all": "All my businesses",
-    "one": "All my locations"
+    "one": "All my locations",
+    "work": "All locations where I work"
   },
   "loadFailed": "Couldn't load",
   "refreshFailed": "Couldn't update",
   "retry": "Retry",
   "retrying": "Loading…",
+  "denied": {
+    "SIN_VARIAS_SUCURSALES": "You no longer have several locations to see together",
+    "SUCURSAL_AJENA": "You can no longer see one of those locations",
+    "goToVenue": "Go to my location"
+  },
   "nd": "N/A",
   "header": {
     "open_one": "{{count}} open location",
@@ -71,6 +77,8 @@
     "allGoodPast": "Everything was fine on {{dia}}.",
     "allGoodRead": "No alerts at the locations we could read.",
     "allGoodReadPast": "On {{dia}} there were no alerts at the locations we could read.",
+    "allGoodSeen": "No alerts in what you can see.",
+    "allGoodSeenPast": "On {{dia}} there were no alerts in what you can see.",
     "seeAll": "See all {{count}}",
     "shown": "Showing {{mostrados}} of {{total}} alerts.",
     "noSales": "No sales made after {{desde}} have reached us. Last {{dia}}, over the same stretch, it had {{esperadas}}.",
@@ -165,7 +173,10 @@
     "noSalesSince": "No sales since {{desde}}",
     "minutesAgo": "{{count}} min ago",
     "noMatch": "No location has that name",
-    "total": "Total"
+    "total": "Total",
+    "yourRole": "Your role: {{puesto}}",
+    "withoutPlan_one": "{{count}} more location isn't shown here: its plan doesn't include seeing them together.",
+    "withoutPlan_other": "{{count}} more locations aren't shown here: their plan doesn't include seeing them together."
   },
   "topProducts": {
     "titleToday": "Top-selling products and services today",

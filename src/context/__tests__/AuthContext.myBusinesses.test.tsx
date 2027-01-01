@@ -486,3 +486,71 @@ describe('abrir una sucursal desde ahí', () => {
     expect(h.getAuthStatus.mock.calls.length).toBe(antes + 1)
   })
 })
+
+describe('/my-businesses para quien lleva varias sin ser su dueño', () => {
+  const deGerente = VENUES.slice(0, 2).map(v => ({ ...v, role: 'MANAGER' }))
+  const gerente = (campo: object) => sesion({ venues: deGerente, ...campo }, 'MANAGER')
+  const pestana = (user: object) => {
+    const t = (llave: string) => i18n.t(llave)
+    return resolveRouteDocumentTitle('/my-businesses', { sidebarT: t, organizationT: t, commonT: t, menuT: t } as never, user as never)
+  }
+  const renglonesDelMenu = (nombre: string) =>
+    within(screen.getByRole('navigation', { name: nombre }))
+      .getAllByRole('link')
+      .map(l => l.textContent)
+
+  it('entra a su sucursal; en /my-businesses se queda, y todo dice «Todas mis sucursales»', async () => {
+    const deZona = gerente({ zonePanel: { venues: 2 } })
+    h.getAuthStatus.mockResolvedValue(deZona)
+    const router = pintar(['/'])
+    await screen.findByText(/activa: centro/)
+    await act(() => router.navigate('/my-businesses'))
+    await reposa()
+    expect(router.state.location.pathname).toBe('/my-businesses')
+    expect(screen.getByText(/PANEL ALL/)).toBeInTheDocument()
+
+    // No es dueño de ningún negocio: en el menú no hay ninguno, y el selector cuenta sus sucursales.
+    expect(renglonesDelMenu('Todas mis sucursales')).toEqual(['Inicio'])
+    const boton = screen.getByRole('button', { name: /Todas mis sucursales/ })
+    expect(boton).toHaveTextContent(/^Todas mis sucursales2 sucursales$/)
+    await userEvent.click(boton)
+    const lista = within(await screen.findByRole('dialog'))
+    expect(lista.getAllByRole('option').map(o => o.textContent)).toEqual(['Todas mis sucursales2 sucursales', 'Centro', 'Lago'])
+    expect(lista.getByRole('option', { name: /Todas mis sucursales/ })).toHaveAttribute('aria-current', 'page')
+    expect(pestana(deZona.user)).toBe('Todas mis sucursales')
+  })
+
+  it('sin el campo regresa a su sucursal, como hoy', async () => {
+    h.getAuthStatus.mockResolvedValue(gerente({}))
+    const router = pintar(['/my-businesses'])
+    await waitFor(() => expect(router.state.location.pathname).toBe('/venues/centro/home'))
+  })
+
+  it('si llegó null se queda, no dice «0 negocios · 0 sucursales» y lo vuelve a pedir', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    h.getAuthStatus.mockResolvedValue(gerente({ zonePanel: null }))
+    const router = await desdeCentro()
+    await reposa()
+    expect(router.state.location.pathname).toBe('/my-businesses')
+    expect(screen.getByRole('button', { name: /Todas mis sucursales/ })).not.toHaveTextContent('0')
+
+    const antes = h.getAuthStatus.mock.calls.length
+    h.getAuthStatus.mockResolvedValue(gerente({ zonePanel: { venues: 2 } }))
+    await act(() => vi.advanceTimersByTimeAsync(31_000))
+    expect(h.getAuthStatus.mock.calls.length).toBe(antes + 1)
+    await act(() => vi.advanceTimersByTimeAsync(120_000))
+    expect(h.getAuthStatus.mock.calls.length).toBe(antes + 1)
+  })
+
+  it('dueño de un negocio y gerente en otro: «Todas donde trabajo», y en el menú sólo el suyo', async () => {
+    const venues = [...VENUES.slice(0, 2), { ...VENUES[2], role: 'MANAGER' }]
+    const businessPanel = { entry: { kind: 'ORGANIZATION', organizationId: 'a' }, organizations: [{ id: 'a', name: 'Negocio Norte' }] }
+    const deLosDos = sesion({ venues, businessPanel, zonePanel: { venues: 3 } })
+    h.getAuthStatus.mockResolvedValue(deLosDos)
+    pintar(['/my-businesses'])
+    expect(await screen.findByText(/PANEL ALL/)).toBeInTheDocument()
+    expect(renglonesDelMenu('Todas donde trabajo')).toEqual(['Inicio', 'Negocio Norte'])
+    expect(screen.getByRole('button', { name: /Todas donde trabajo/ })).toHaveTextContent('3 sucursales')
+    expect(pestana(deLosDos.user)).toBe('Todas donde trabajo')
+  })
+})

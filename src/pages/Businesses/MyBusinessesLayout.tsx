@@ -26,9 +26,10 @@ import {
 import { useAuth } from '@/context/AuthContext'
 import { useMyBusinesses } from '@/hooks/useMyBusinesses'
 import { useOpenVenue } from '@/hooks/useOpenVenue'
+import { tituloDeTodas } from '@/lib/document-title'
 import { BusinessPanel } from './BusinessPanel'
 
-/** «Todos mis negocios»: su menú y su panel, para quien tiene sucursales en dos negocios o más. */
+/** «Todos mis negocios»: su menú y su panel, para quien tiene sucursales en dos negocios o más, y para quien lleva varias sin ser su dueño. */
 export default function MyBusinessesLayout() {
   const { t } = useTranslation(['sidebar', 'organization', 'businesses'])
   const { user } = useAuth()
@@ -38,10 +39,18 @@ export default function MyBusinessesLayout() {
   // ProtectedRoute pinta antes de saber quién es: sin esto, recargar aquí la sacaría.
   if (!user) return <LoadingScreen />
   // `null` = el SERVIDOR no pudo leerlo: se queda, y el AuthContext lo vuelve a pedir.
-  if (user.businessPanel !== null && user.businessPanel?.entry?.kind !== 'ALL') return <Navigate to="/" replace />
+  if (user.businessPanel !== null && user.businessPanel?.entry?.kind !== 'ALL' && user.zonePanel === undefined) {
+    return <Navigate to="/" replace />
+  }
 
-  const titulo = t('businesses:title.all')
-  const sucursales = negocios.reduce((n, negocio) => n + negocio.venues.length, 0)
+  const titulo = t(tituloDeTodas(user))
+  const sucursales = (count: number) => t('businesses:table.venues', { count })
+  const cuantas = () => {
+    if (user.zonePanel) return sucursales(user.zonePanel.venues)
+    if (!negocios.length) return ''
+    const suyas = negocios.reduce((n, negocio) => n + negocio.venues.length, 0)
+    return `${t('sidebar:businessSwitcher.businesses', { count: negocios.length })} · ${sucursales(suyas)}`
+  }
   const menu = [
     { to: '/my-businesses', name: t('organization:sidebar.dashboard'), icon: Home },
     ...negocios.map(({ id, name }) => ({ to: `/organizations/${id}`, name, icon: Store })),
@@ -51,11 +60,7 @@ export default function MyBusinessesLayout() {
       <Sidebar collapsible="icon" variant="inset">
         <SidebarHeader>
           <BusinessSwitcher>
-            <SwitcherPlace
-              icon={Layers}
-              title={titulo}
-              subtitle={`${t('sidebar:businessSwitcher.businesses', { count: negocios.length })} · ${t('businesses:table.venues', { count: sucursales })}`}
-            />
+            <SwitcherPlace icon={Layers} title={titulo} subtitle={cuantas()} />
           </BusinessSwitcher>
         </SidebarHeader>
         <SidebarContent>

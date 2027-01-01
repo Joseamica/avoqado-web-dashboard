@@ -393,6 +393,33 @@ describe('tres sucursales o más con lo mismo agotado', () => {
 })
 
 describe('lo que no se revisó', () => {
+  describe('si su puesto no ve todo lo que se revisa (`alertsLimited`)', () => {
+    const SIN_AVISOS = { alerts: { items: [], total: 0 }, review: revision([]) }
+
+    it.each([
+      ['hoy', false, {}, 'Sin avisos en lo que puedes ver.'],
+      ['de otro día', true, {}, 'El vie 15 ene no había avisos en lo que puedes ver.'],
+      ['con alguna sucursal sin leer', false, { incomplete: ['id-norte'] }, 'Sin avisos en lo que puedes ver.'],
+    ])('sin avisos no dice que todo está en orden: %s', (_, deOtroDia, o, texto) => {
+      abrir({ ...SIN_AVISOS, ...o, alertsLimited: true }, { deOtroDia })
+      expect(screen.getByText(texto)).toBeInTheDocument()
+      expect(screen.queryByText(/en orden|sí se leyeron/)).not.toBeInTheDocument()
+    })
+
+    it('con avisos, o con algo sin leer, no cambia nada', () => {
+      abrir({ review: revision([reembolsos()], { unread: ['cash'] }), alertsLimited: true })
+      expect(screen.getAllByRole('listitem')).toHaveLength(1)
+      expect(screen.getByText('No pudimos revisar la caja.')).toBeInTheDocument()
+      expect(screen.queryByText(/lo que puedes ver/)).not.toBeInTheDocument()
+    })
+
+    it('en inglés', async () => {
+      await i18n.changeLanguage('en')
+      abrir({ ...SIN_AVISOS, alertsLimited: true })
+      expect(screen.getByText('No alerts in what you can see.')).toBeInTheDocument()
+    })
+  })
+
   it('si no se pudo leer, lo dice con «Reintentar» y nunca «Todo en orden»', async () => {
     abrir({ review: revision([], { unread: ['cash'] }) })
     expect(screen.getByText('No pudimos revisar la caja.')).toBeInTheDocument()

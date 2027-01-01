@@ -7,7 +7,7 @@ import { Card } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
 import type { PanelAlert, PanelDeNegocios, PanelReviewItem } from '@/services/businessPanel.service'
 import type { FormatosDelPanel } from '../formatosDelPanel'
-import { negocioDe } from '../panelData'
+import { esAjena, negocioDe } from '../panelData'
 import { avisoPorRevisar, ENLACE, enRenglones } from './porRevisar'
 import { SinRevisarPorPlan } from './SinRevisarPorPlan'
 import { VenueLink, type AbrirSucursal } from './VenueLink'
@@ -87,7 +87,13 @@ export function PanelAlerts({
             ' del ',
           ),
       accion: (
-        <VenueLink venue={venue} destino={caja ? 'dispositivos' : 'inicio'} onOpenVenue={onOpenVenue} className={ENLACE}>
+        <VenueLink
+          venue={venue}
+          destino={caja ? 'dispositivos' : 'inicio'}
+          ajena={esAjena(panel, a.venueId)}
+          onOpenVenue={onOpenVenue}
+          className={ENLACE}
+        >
           {t(caja ? 'alerts.seeTerminal' : 'alerts.seeVenue')} <span className="sr-only">{titulo}</span>
           <ArrowRight aria-hidden className="h-3.5 w-3.5" />
         </VenueLink>
@@ -136,9 +142,11 @@ export function PanelAlerts({
       {alerts && !sinLeer.length && !total && (
         <p className="flex items-center gap-2 text-sm">
           <CircleCheck aria-hidden className="h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-          {panel.incomplete.length || panel.truncated
-            ? t(f.deHoy ? 'alerts.allGoodRead' : 'alerts.allGoodReadPast', { dia: f.periodo })
-            : t(f.deHoy ? 'alerts.allGood' : 'alerts.allGoodPast', { dia: f.periodo })}
+          {panel.alertsLimited
+            ? t(f.deHoy ? 'alerts.allGoodSeen' : 'alerts.allGoodSeenPast', { dia: f.periodo })
+            : panel.incomplete.length || panel.truncated
+              ? t(f.deHoy ? 'alerts.allGoodRead' : 'alerts.allGoodReadPast', { dia: f.periodo })
+              : t(f.deHoy ? 'alerts.allGood' : 'alerts.allGoodPast', { dia: f.periodo })}
         </p>
       )}
       {visibles.length > 0 && (

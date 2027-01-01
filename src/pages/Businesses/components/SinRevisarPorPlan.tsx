@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useNombresDelPlan, usePlanDeFuncion } from '@/hooks/usePlanOffer'
 import { cn } from '@/lib/utils'
 import type { PanelDeNegocios, PanelReview } from '@/services/businessPanel.service'
+import { esAjena } from '../panelData'
 import { ENLACE } from './porRevisar'
 import { VenueLink, type AbrirSucursal } from './VenueLink'
 
@@ -35,7 +36,13 @@ export function SinRevisarPorPlan({
     return (
       <div key={que} className="mt-3 flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground">
         <p>{t(`review.withoutPlan.${que}`, { donde, plan: nombreDelPlan(plan) })}</p>
-        <VenueLink venue={primera} destino="planes" onOpenVenue={onOpenVenue} className={cn(ENLACE, 'text-foreground')}>
+        <VenueLink
+          venue={primera}
+          destino="planes"
+          ajena={esAjena(panel, ids[0])}
+          onOpenVenue={onOpenVenue}
+          className={cn(ENLACE, 'text-foreground')}
+        >
           {t('review.seePlans')} <span className="sr-only">{primera?.name}</span>
           <ArrowRight aria-hidden className="h-3.5 w-3.5" />
         </VenueLink>

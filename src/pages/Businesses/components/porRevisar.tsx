@@ -5,7 +5,7 @@ import type { DestinoEnSucursal, FiltrosDelDestino } from '@/hooks/useOpenVenue'
 import { cn } from '@/lib/utils'
 import type { PanelDeNegocios, PanelReviewItem } from '@/services/businessPanel.service'
 import type { FormatosDelPanel } from '../formatosDelPanel'
-import { negocioDe } from '../panelData'
+import { esAjena, negocioDe } from '../panelData'
 import { VenueLink, type AbrirSucursal } from './VenueLink'
 
 export const ENLACE =
@@ -144,7 +144,15 @@ export function avisoPorRevisar(a: PanelReviewItem | Agotados[], { panel, f, t, 
     accion: (
       <div className="flex flex-wrap gap-x-4">
         {destinos(a).map(d => (
-          <VenueLink key={d.a} venue={venue} destino={d.a} filtros={d.filtros} onOpenVenue={onOpenVenue} className={ENLACE}>
+          <VenueLink
+            key={d.a}
+            venue={venue}
+            destino={d.a}
+            filtros={d.filtros}
+            ajena={esAjena(panel, a.venueId)}
+            onOpenVenue={onOpenVenue}
+            className={ENLACE}
+          >
             {t(d.texto)} <span className="sr-only">{titulo}</span>
             <ArrowRight aria-hidden className="h-3.5 w-3.5" />
           </VenueLink>
