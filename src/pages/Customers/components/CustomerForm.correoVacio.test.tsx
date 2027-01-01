@@ -154,6 +154,16 @@ describe('hz:2d85d6fc:D15 · el primer clic en «Crear Cliente»', () => {
 		await waitFor(() => expect(screen.getByRole('button', { name: 'form.buttons.create' })).toBeEnabled())
 	})
 
+	it('🔴 al pasar por el correo vacío y escribir el teléfono, ya no pide «un correo o un teléfono»', async () => {
+		pintar()
+		teclear('firstName', 'Rosa')
+		teclear('lastName', 'Lirio')
+		fireEvent.blur(document.getElementById('email')!)
+		expect(await screen.findByText('form.validation.emailOrPhoneRequired')).toBeInTheDocument()
+		teclear('phone', '5544102263')
+		await waitFor(() => expect(screen.queryByText('form.validation.emailOrPhoneRequired')).toBeNull())
+	})
+
 	it('un correo a medio escribir no se marca mal hasta salir del campo', async () => {
 		pintar()
 		teclear('email', 'rosa@')

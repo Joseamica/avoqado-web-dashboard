@@ -104,6 +104,7 @@ export default function CustomerForm({ venueId, customer, groups, onSuccess }: C
 		handleSubmit,
 		setValue,
 		watch,
+		trigger,
 		formState: { errors, isValid },
 	} = useForm<CustomerFormData>({
 		resolver: zodResolver(createCustomerSchema(t, customer)),
@@ -290,7 +291,8 @@ export default function CustomerForm({ venueId, customer, groups, onSuccess }: C
 					id="phone"
 					type="tel"
 					placeholder={oculto?.telefono ? tCommon('contactoOculto.telefono') : t('form.placeholders.phone')}
-					{...register('phone')}
+					// «Pon al menos un correo o un teléfono» sale en el correo: se quita al escribir el teléfono, no al salir (movía el botón a medio clic).
+					{...register('phone', { onChange: () => errors.email && trigger('email') })}
 					disabled={oculto?.telefono}
 					aria-describedby={oculto?.telefono ? 'phone-oculto' : undefined}
 				/>
