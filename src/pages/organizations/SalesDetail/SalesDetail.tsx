@@ -414,10 +414,21 @@ export default function SalesDetail() {
       let pageNumber = 1
       let totalPages = 1
       let totalCount = 0
+      let restarts = 0
 
       // First request seeds totalPages / totalCount
       while (pageNumber <= totalPages) {
         const resp = await listOrgSaleVerifications(orgId, { ...baseParams, pageNumber })
+        // A sale left the period while we were reading it (sent back and submitted again): the rest moved up one
+        // place, so the next page would skip somebody else's sale. Start over instead of downloading a short file.
+        if (resp.pagination.totalCount < totalCount) {
+          if (++restarts > 3) throw new Error('Las ventas cambiaron mientras se descargaban. Vuelve a exportar.')
+          fetched.length = 0
+          pageNumber = 1
+          totalPages = 1
+          totalCount = 0
+          continue
+        }
         fetched.push(...resp.data)
         totalPages = resp.pagination.totalPages
         totalCount = resp.pagination.totalCount
