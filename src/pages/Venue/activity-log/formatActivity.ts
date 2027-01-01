@@ -367,6 +367,26 @@ export function datosDe({ action, data }: { action: string; data?: unknown }, t:
   )
 }
 
+/** El detalle de un movimiento, igual en la pantalla y en su Excel. */
+export function detalleDelMovimiento(
+  log: { action: string; entity?: string | null; data?: unknown },
+  t: (key: string, opts?: Record<string, unknown>) => string,
+  personas: Record<string, string> | undefined,
+  formatDateTime: (iso: string) => string,
+): DetailRow[] {
+  return toDetailRows(
+    datosDe(log, t),
+    key => {
+      const full = `activityLog.detailKeys.${key}`
+      // La misma clave quiere decir otra cosa en otra entidad (`tier` de un plan o de un referido): `clave_Entidad`, si existe.
+      const translated = t(full, { context: log.entity })
+      return translated === full ? null : translated
+    },
+    word => t(`activityLog.words.${word}`),
+    detailValueWithPeopleOf(t, personas, formatDateTime, log.entity),
+  )
+}
+
 /**
  * El texto de una acción, igual en la bitácora del negocio y en la de la organización: su llave i18n o, si no
  * tiene, el respaldo sin MAYÚSCULAS ("PERMISSION DENIED" → "Permission denied").

@@ -756,12 +756,20 @@
     "system": "Sistema",
     "systemHint": "Lo hizo el sistema, no una persona",
     "customer": "Cliente",
+    "export": {
+      "button": "Exportar",
+      "progress": "Preparando {{leidos}} de {{total}}…",
+      "error": "No se pudo exportar. Inténtalo otra vez.",
+      "tooMany": "Son demasiados movimientos para un archivo",
+      "tooManyHint": "Hay {{total}} y caben {{max}}. Elige menos días en «Fecha» y vuelve a exportar."
+    },
     "columns": {
       "action": "Acción",
       "entity": "Sobre qué",
       "performedBy": "Quién",
       "venue": "Sucursal",
       "date": "Cuándo",
+      "which": "Cuál",
       "details": "Detalles"
     },
     "filters": {
