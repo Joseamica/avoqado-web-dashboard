@@ -188,17 +188,15 @@ export function ManagersDashboard() {
     const hora = (iso: string) => new Date(iso).toLocaleTimeString('es-MX', timeOpts).toUpperCase()
 
     const buildRow = (
-      persona: (typeof attendanceData.staff)[number],
+      entry: (typeof attendanceData.staff)[number],
       te: { agregadaAMano?: boolean; id?: string; clockInTime: string | null; clockOutTime: string | null; checkInPhotoUrl?: string | null; facadePhotoUrl?: string | null; checkOutPhotoUrl?: string | null; depositPhotoUrl?: string | null; clockInLocation?: { lat: number; lng: number } | null; clockOutLocation?: { lat: number; lng: number } | null; validationStatus?: string; cashSales?: number; isLate?: boolean; salidaOlvidada?: boolean; notaSalidaOlvidada?: string | null; comida?: ComidaDelTurno | null },
     ): AttendanceEntry => {
-      // La que agregó un gerente no trae foto ni ubicación: no se le presta la de otra checada de esa persona (hz:47a60776:D3).
-      const entry = te.agregadaAMano
-        ? { ...persona, checkInPhotoUrl: null, facadePhotoUrl: null, checkOutPhotoUrl: null, depositPhotoUrl: null, checkInLocation: null, checkOutLocation: null }
-        : persona
+      // Foto, ubicación y depósito salen sólo de `te`: los de `entry` son de la checada más reciente de la persona, y prestarlos
+      // enseñaba evidencia de otro tramo (hz:47a60776:D3, hz:0e225ce4:D1).
       const clockInDate = new Date(te.clockInTime!)
       const isLate = te.isLate ?? false
-      const hasGps = !!(te.clockInLocation ?? entry.checkInLocation)
-      const hasPhoto = !!(te.checkInPhotoUrl ?? entry.checkInPhotoUrl)
+      const hasGps = !!te.clockInLocation
+      const hasPhoto = !!te.checkInPhotoUrl
       // Check if this promoter has a GPS_VIOLATION anomaly from the backend
       const hasGpsViolation = [...gpsViolationNames].some(desc => desc.includes(entry.name))
       const incidents: AttendanceEntry['incidents'] = []
@@ -224,15 +222,15 @@ export function ManagersDashboard() {
         clockOut: te.clockOutTime
           ? new Date(te.clockOutTime).toLocaleTimeString('es-MX', timeOpts).toUpperCase()
           : null,
-        clockInPhotoUrl: (te.checkInPhotoUrl as string) ?? entry.checkInPhotoUrl,
-        facadePhotoUrl: (te.facadePhotoUrl as string) ?? (entry as any).facadePhotoUrl ?? null,
-        clockOutPhotoUrl: (te.checkOutPhotoUrl as string) ?? entry.checkOutPhotoUrl,
-        checkOutPhotoUrl: (te.checkOutPhotoUrl as string) ?? entry.checkOutPhotoUrl,
-        depositPhotoUrl: (te.depositPhotoUrl as string) ?? (entry as any).depositPhotoUrl ?? null,
-        clockInLat: (te.clockInLocation ?? entry.checkInLocation)?.lat ?? null,
-        clockInLon: (te.clockInLocation ?? entry.checkInLocation)?.lng ?? null,
-        clockOutLat: (te.clockOutLocation ?? entry.checkOutLocation)?.lat ?? null,
-        clockOutLon: (te.clockOutLocation ?? entry.checkOutLocation)?.lng ?? null,
+        clockInPhotoUrl: te.checkInPhotoUrl ?? null,
+        facadePhotoUrl: te.facadePhotoUrl ?? null,
+        clockOutPhotoUrl: te.checkOutPhotoUrl ?? null,
+        checkOutPhotoUrl: te.checkOutPhotoUrl ?? null,
+        depositPhotoUrl: te.depositPhotoUrl ?? null,
+        clockInLat: te.clockInLocation?.lat ?? null,
+        clockInLon: te.clockInLocation?.lng ?? null,
+        clockOutLat: te.clockOutLocation?.lat ?? null,
+        clockOutLon: te.clockOutLocation?.lng ?? null,
         validationStatus: ((te.validationStatus ?? entry.validationStatus ?? 'PENDING') as 'PENDING' | 'APPROVED' | 'REJECTED'),
         sales: entry.sales ?? 0,
         cashSales: te.cashSales ?? (entry as any).cashSales ?? 0,
@@ -286,7 +284,9 @@ export function ManagersDashboard() {
           clockInTime: entry.checkInTime,
           clockOutTime: entry.checkOutTime,
           checkInPhotoUrl: entry.checkInPhotoUrl,
+          facadePhotoUrl: (entry as any).facadePhotoUrl,
           checkOutPhotoUrl: entry.checkOutPhotoUrl,
+          depositPhotoUrl: (entry as any).depositPhotoUrl,
           clockInLocation: entry.checkInLocation,
           clockOutLocation: entry.checkOutLocation,
           validationStatus: entry.validationStatus,
