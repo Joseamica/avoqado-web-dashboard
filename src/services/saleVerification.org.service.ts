@@ -154,7 +154,10 @@ export interface OrgSaleRow {
   reviewedAt: string | null
   reviewNotes: string | null
   rejectionReasons: SaleVerificationRejectionReason[]
+  /** La fecha de la venta: si se regresó y el promotor la volvió a subir, la de esa última subida. */
   createdAt: string
+  /** La primera fecha, sólo si se volvió a subir. */
+  originalCreatedAt?: string | null
   updatedAt: string
   venue: OrgSaleVenue
   staff: OrgSaleStaff | null

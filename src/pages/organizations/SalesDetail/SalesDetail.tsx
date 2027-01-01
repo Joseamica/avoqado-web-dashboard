@@ -414,10 +414,21 @@ export default function SalesDetail() {
       let pageNumber = 1
       let totalPages = 1
       let totalCount = 0
+      let restarts = 0
 
       // First request seeds totalPages / totalCount
       while (pageNumber <= totalPages) {
         const resp = await listOrgSaleVerifications(orgId, { ...baseParams, pageNumber })
+        // A sale left the period while we were reading it (sent back and submitted again): the rest moved up one
+        // place, so the next page would skip somebody else's sale. Start over instead of downloading a short file.
+        if (resp.pagination.totalCount < totalCount) {
+          if (++restarts > 3) throw new Error('Las ventas cambiaron mientras se descargaban. Vuelve a exportar.')
+          fetched.length = 0
+          pageNumber = 1
+          totalPages = 1
+          totalCount = 0
+          continue
+        }
         fetched.push(...resp.data)
         totalPages = resp.pagination.totalPages
         totalCount = resp.pagination.totalCount
@@ -450,6 +461,9 @@ export default function SalesDetail() {
         })
         return
       }
+
+      // El servidor las manda por la fecha del cobro; el archivo va por la de la venta, la más nueva arriba.
+      accumulated.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
 
       const rows = accumulated.map((r, idx) => ({
         '#': idx + 1,
@@ -493,6 +507,10 @@ export default function SalesDetail() {
         'Revisado Por': r.reviewedBy ? `${r.reviewedBy.firstName} ${r.reviewedBy.lastName}`.trim() : '',
         'Fecha Revisión': r.reviewedAt ? DateTime.fromISO(r.reviewedAt, { zone: 'utc' }).setZone(venueTz).toFormat('yyyy-LL-dd HH:mm:ss') : '',
         'Evidencias (count)': r.photos.length,
+        // Al final: no recorre las columnas que el negocio ya usa en sus hojas.
+        'Fecha original': DateTime.fromISO(r.originalCreatedAt ?? r.createdAt, { zone: 'utc' })
+          .setZone(venueTz)
+          .toFormat('yyyy-LL-dd HH:mm:ss'),
       }))
 
       const filename = generateFilename(`ventas-${orgSlug ?? orgId}`, `${fromDateStr}-a-${toDateStr}`)
@@ -611,7 +629,7 @@ export default function SalesDetail() {
       {/* Filters + search bar */}
       <div className="flex items-center gap-2 flex-wrap">
         <div className="flex items-center gap-2 overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0 sm:overflow-visible sm:flex-wrap pb-1 sm:pb-0">
-          <FilterPill label="Status" activeCount={statusFilter.length} onClear={() => setStatusFilter([])}>
+          <FilterPill label="Estado" activeCount={statusFilter.length} onClear={() => setStatusFilter([])}>
             <CheckboxFilterContent
               title="Status de venta"
               options={STATUS_OPTIONS.map(o => ({ value: o.value, label: o.label }))}
@@ -797,7 +815,7 @@ export default function SalesDetail() {
                 <th className="px-3 py-2 text-left">Forma de pago</th>
                 <th className="px-3 py-2 text-right">Monto</th>
                 <th className="px-3 py-2 text-center">Evidencias</th>
-                <th className="px-3 py-2 text-left">Status</th>
+                <th className="px-3 py-2 text-left">Estado</th>
                 <th className="px-3 py-2 text-left">Razón</th>
                 <th className="px-3 py-2 text-right">Acciones</th>
               </tr>
@@ -837,7 +855,14 @@ export default function SalesDetail() {
                         <span>{receivedFromLabel(row)}</span>
                       )}
                     </td>
-                    <td className="px-3 py-2 whitespace-nowrap">{formatDate(row.createdAt)}</td>
+                    <td className="px-3 py-2 whitespace-nowrap">
+                      {formatDate(row.createdAt)}
+                      {row.originalCreatedAt && (
+                        <p className="text-xs text-muted-foreground">
+                          Original: {formatDate(row.originalCreatedAt)}, {formatTime(row.originalCreatedAt)}
+                        </p>
+                      )}
+                    </td>
                     <td className="px-3 py-2 whitespace-nowrap">{formatTime(row.createdAt)}</td>
                     <td className="px-3 py-2">{row.staff ? `${row.staff.firstName} ${row.staff.lastName}`.trim() : '—'}</td>
                     <td className="px-3 py-2">{row.venue.city ?? '—'}</td>
@@ -1230,6 +1255,11 @@ function SaleCard({
         <div>
           {formatDate(row.createdAt)} · {formatTime(row.createdAt)} · {promoter}
         </div>
+        {row.originalCreatedAt && (
+          <div>
+            Original: {formatDate(row.originalCreatedAt)}, {formatTime(row.originalCreatedAt)}
+          </div>
+        )}
       </div>
 
       {/* Key fields grid */}

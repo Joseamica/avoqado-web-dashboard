@@ -190,7 +190,7 @@ export function ManagersDashboard() {
 
     const buildRow = (
       entry: (typeof attendanceData.staff)[number],
-      te: { agregadaAMano?: boolean; id?: string; clockInTime: string | null; clockOutTime: string | null; checkInPhotoUrl?: string | null; facadePhotoUrl?: string | null; checkOutPhotoUrl?: string | null; depositPhotoUrl?: string | null; clockInLocation?: { lat: number; lng: number } | null; clockOutLocation?: { lat: number; lng: number } | null; validationStatus?: string; cashSales?: number; isLate?: boolean; salidaOlvidada?: boolean; notaSalidaOlvidada?: string | null; comida?: ComidaDelTurno | null },
+      te: { agregadaAMano?: boolean; id?: string; clockInTime: string | null; clockOutTime: string | null; checkInPhotoUrl?: string | null; facadePhotoUrl?: string | null; checkOutPhotoUrl?: string | null; depositPhotoUrl?: string | null; clockInLocation?: { lat: number; lng: number } | null; clockOutLocation?: { lat: number; lng: number } | null; validationStatus?: string; cashSales?: number; isLate?: boolean; fueraDeRango?: boolean; salidaOlvidada?: boolean; notaSalidaOlvidada?: string | null; comida?: ComidaDelTurno | null },
     ): AttendanceEntry => {
       // Foto, ubicación y depósito salen sólo de `te`: los de `entry` son de la checada más reciente de la persona, y prestarlos
       // enseñaba evidencia de otro tramo (hz:47a60776:D3, hz:0e225ce4:D1).
@@ -199,7 +199,8 @@ export function ManagersDashboard() {
       const hasGps = !!te.clockInLocation
       const hasPhoto = !!te.checkInPhotoUrl
       const teId = te.id || entry.timeEntryId || entry.id
-      const hasGpsViolation = gpsViolationIds.has(`gps-violation-${teId}`)
+      // Los avisos sólo traen las de hoy: la checada lo dice de cualquier día (hz:56d62e6e:D4). Sin ese campo, SERVIDOR viejo.
+      const hasGpsViolation = te.fueraDeRango ?? gpsViolationIds.has(`gps-violation-${teId}`)
       const incidents: AttendanceEntry['incidents'] = []
       if (isLate) incidents.push({ label: 'Retardo', severity: 'critical' })
       if (te.agregadaAMano) incidents.push({ label: 'Agregada a mano', severity: 'warning' })
@@ -268,6 +269,7 @@ export function ManagersDashboard() {
           validationStatus?: string
           cashSales?: number
           isLate?: boolean
+          fueraDeRango?: boolean
           salidaOlvidada?: boolean
           agregadaAMano?: boolean
           notaSalidaOlvidada?: string | null

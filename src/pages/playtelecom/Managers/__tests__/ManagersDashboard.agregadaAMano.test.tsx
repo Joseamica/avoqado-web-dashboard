@@ -173,6 +173,13 @@ it('🔴 «Fuera de Rango» sale sólo en la checada que fue lejos, no en las ot
   expect(screen.getByTestId('te-sin-evidencia').textContent).not.toContain('Fuera de Rango')
 })
 
+it('🔴 «Fuera de Rango» sale también en un día pasado: lo dice la checada, aunque los avisos de hoy no la traigan (hz:56d62e6e:D4)', () => {
+  staff = [{ ...ANA, allTimeEntries: ANA.allTimeEntries.map(te => ({ ...te, fueraDeRango: te.id === 'te-reloj' })) }]
+  render(<ManagersDashboard />)
+  expect(screen.getByTestId('te-reloj').textContent).toBe(`${COMPLETA}|PENDING|Fuera de Rango`)
+  expect(screen.getByTestId('te-sin-evidencia').textContent).toBe('|||||||||0|PENDING|Sin GPS|Sin Foto')
+})
+
 it('🔴 el filtro «Estado» enseña las checadas con ese estado y no se lo pide al SERVIDOR, que ahí espera otro (hz:56d62e6e:D2)', () => {
   staff = [{ ...ANA, allTimeEntries: ANA.allTimeEntries.map(te => (te.id === 'te-mano' ? { ...te, validationStatus: 'APPROVED' } : te)) }]
   render(<ManagersDashboard />)

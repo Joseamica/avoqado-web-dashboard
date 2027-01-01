@@ -903,7 +903,7 @@ export default function TeamId() {
                   setShowHardDeleteDialog(false)
                 }}
                 disabled={hardDeleteMutation.isPending}
-                className="bg-destructive hover:bg-destructive/90"
+                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               >
                 {hardDeleteMutation.isPending ? t('dialogs.hardDeleting') : t('dialogs.hardDeleteConfirm')}
               </AlertDialogAction>
