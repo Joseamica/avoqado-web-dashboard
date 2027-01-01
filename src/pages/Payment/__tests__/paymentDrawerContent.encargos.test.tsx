@@ -105,11 +105,12 @@ describe('Detalle del cobro · de un encargo', () => {
     expect(await opciones()).not.toContain('Emitir reembolso')
   })
 
-  it('quien no puede ver encargos lee de cuál es, sin liga; y tampoco lo reembolsa aquí', async () => {
+  it('quien no puede ver encargos lee de cuál es, sin liga, y dónde se devuelve', async () => {
     m.sin = ['work-orders:read']
     await abrir()
     expect(screen.getByText('Encargo E-0142')).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Encargo E-0142' })).toBeNull()
-    expect(await opciones()).toEqual(['Añadir cliente', 'Adjuntar un contrato'])
+    expect(await opciones()).toEqual(['Se devuelve en su encargo', 'Añadir cliente', 'Adjuntar un contrato'])
+    expect(screen.getByRole('menuitem', { name: 'Se devuelve en su encargo' })).toHaveAttribute('aria-disabled', 'true')
   })
 })

@@ -70,7 +70,10 @@ export function useWorkOrderSettings(venueId: string | undefined) {
  * que hay que poder terminar aunque se haya apagado. Comparte la lectura con la pantalla de ajustes: al guardar, el menú cambia sin recargar.
  * Va de fondo: nadie la pidió, así que un corte ahí ni se repite ni prende «Servidor no disponible». La pantalla de ajustes lee por su cuenta.
  */
-export function useEncargosEnElMenu(venueId: string | undefined): { ofrecidos: boolean; enElMenu: boolean } {
+export function useEncargosEnElMenu(
+  venueId: string | undefined,
+  alMontar?: { refetchOnMount: boolean; retryOnMount: boolean },
+): { ofrecidos: boolean; enElMenu: boolean } {
   const { enabled } = useLectura(venueId)
   const { data } = useQuery({
     queryKey: workOrderKeys.settings(venueId),
@@ -79,6 +82,7 @@ export function useEncargosEnElMenu(venueId: string | undefined): { ofrecidos: b
     staleTime: 5 * 60_000,
     retry: false,
     refetchOnWindowFocus: false,
+    ...alMontar,
   })
   if (data?.available !== true) return { ofrecidos: false, enElMenu: false }
   return { ofrecidos: true, enElMenu: data.enabled === true || data.hasLive === true }

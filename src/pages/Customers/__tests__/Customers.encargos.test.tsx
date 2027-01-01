@@ -123,14 +123,14 @@ describe('Clientes · «Liquidar Saldo» y los encargos', () => {
     const { ventana, cifras } = await abrirLiquidar()
     expect(cifras).toEqual(['1', '$500.05'])
     await userEvent.click(ventana.getByRole('link', { name: FRASE }))
-    expect(donde()).toBe('/venues/demo/work-orders?view=all&q=525500000000')
+    expect(donde()).toBe('/venues/demo/work-orders?view=owed&q=525500000000')
   })
 
   it('si sólo debe encargos no hay nada que liquidar: queda la frase, que lleva a los suyos', async () => {
     const donde = await pintar(SOLO_ENCARGOS)
     expect(opciones()).toEqual(['Editar', FRASE, 'Eliminar'])
     await userEvent.click(screen.getByRole('menuitem', { name: FRASE }))
-    expect(donde()).toBe('/venues/demo/work-orders?view=all&q=525500000000')
+    expect(donde()).toBe('/venues/demo/work-orders?view=owed&q=525500000000')
   })
 
   it.each([
@@ -139,7 +139,7 @@ describe('Clientes · «Liquidar Saldo» y los encargos', () => {
   ])('%s, se buscan por su nombre', async (_caso, mas) => {
     const donde = await pintar({ ...SOLO_ENCARGOS, ...mas })
     await userEvent.click(screen.getByRole('menuitem', { name: FRASE }))
-    expect(donde()).toBe('/venues/demo/work-orders?view=all&q=Cliente+De+Prueba')
+    expect(donde()).toBe('/venues/demo/work-orders?view=owed&q=Cliente+De+Prueba')
   })
 
   it('quien no puede ver encargos lee la frase, sin una liga que no le abriría', async () => {
@@ -157,12 +157,12 @@ describe('Clientes · «Liquidar Saldo» y los encargos', () => {
     await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: expect.stringContaining('$500.10') })))
   })
 
-  it('🔴 si al liquidar ya sólo quedaban encargos, no dice que se liquidó nada', async () => {
+  it('🔴 si al liquidar ya sólo quedaban encargos, dice que no quedaba nada por liquidar, y luego lo que debe', async () => {
     srv.settleBalance.mockResolvedValue({ settledOrderCount: 0, settledAmount: 0, message: '', ...DE_ENCARGOS })
     await pintar()
     const { ventana } = await abrirLiquidar()
     await userEvent.click(ventana.getByRole('button', { name: 'Liquidar Saldo' }))
-    await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: FRASE }))
+    await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: 'Ya no quedaba nada por liquidar', description: FRASE }))
     expect(toast).toHaveBeenCalledTimes(1)
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })

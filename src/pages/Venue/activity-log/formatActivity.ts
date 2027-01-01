@@ -379,6 +379,7 @@ export function tituloDe(
 /**
  * Las acciones de la lista cuyo nombre EN PANTALLA contiene lo tecleado, para mandarlas con la búsqueda: el SERVIDOR sólo conoce las claves
  * en inglés, y «precio anterior» no encontraba «Precio anterior respetado» (hz:a9657299:D5). Sin acentos ni mayúsculas.
+ * La que mueve el dinero de un encargo se lee con otra frase (`tituloDe`), y también se busca por ella, sin su cifra: aquí todavía no se sabe.
  */
 export function accionesQueSeLlaman(
   search: string,
@@ -387,7 +388,12 @@ export function accionesQueSeLlaman(
 ): string | undefined {
   const texto = search.trim()
   if (!texto) return undefined
-  return (actions ?? []).filter(action => includesNormalized(actionLabel(action, t), texto)).join(',') || undefined
+  const seLee = (action: string) => {
+    const paso = pasoConDinero(action, { amount: 1, keep: 1, before: 1, after: 1 })
+    const sinCifra = { amount: '', before: '', after: '', reason: '' }
+    return [actionLabel(action, t), ...(paso ? [t(`workOrders:detail.history.${paso[0]}.nobody`, sinCifra)] : [])]
+  }
+  return (actions ?? []).filter(action => seLee(action).some(x => includesNormalized(x, texto))).join(',') || undefined
 }
 
 // ── Filtro de fecha (pill de Stripe) → rango que entiende el servidor ─────────

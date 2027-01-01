@@ -1,7 +1,7 @@
 // El dinero de un encargo en la bitácora: el título dice cuánto, con la frase de su historial, y el detalle se lee en pesos y sin códigos.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import i18n from '@/i18n'
-import { actionLabel, actionTone, datosDe, detailValueOf, tituloDe, toDetailRows } from '../formatActivity'
+import { accionesQueSeLlaman, actionLabel, actionTone, datosDe, detailValueOf, tituloDe, toDetailRows } from '../formatActivity'
 
 const t = (k: string, o?: Record<string, unknown>) => i18n.t(k, { ns: 'organization', ...o }) as string
 const titulo = (action: string, data?: unknown) => tituloDe({ action: `WORK_ORDER_${action}`, data }, t)
@@ -72,6 +72,16 @@ describe('bitácora: el dinero de un encargo', () => {
   it('lo que no es dinero, y los importes de otras acciones, salen como siempre', () => {
     expect(detalle('QUOTE_SENT', { quoteNumber: 2 })).toEqual(['Versión: 2'])
     expect(datosDe({ action: 'PAYMENT_REFUNDED', data: { amount: 500 } }, t)).toEqual({ amount: 500 })
+  })
+
+  it('el buscador la encuentra por lo que se lee en su renglón, por su nombre, y nunca por una cifra que no conoce', () => {
+    const acciones = ['WORK_ORDER_PAYMENT_ADDED', 'WORK_ORDER_FORGIVEN', 'WORK_ORDER_CREATED', 'PAYMENT_REFUNDED']
+    const busca = (texto: string) => accionesQueSeLlaman(texto, acciones, t)
+    expect(busca('anotó un abono')).toBe('WORK_ORDER_PAYMENT_ADDED')
+    expect(busca('SE PERDONARON')).toBe('WORK_ORDER_FORGIVEN')
+    expect(busca('abono anotado')).toBe('WORK_ORDER_PAYMENT_ADDED')
+    expect(busca('encargo creado')).toBe('WORK_ORDER_CREATED')
+    for (const cifra of ['1', '0.00', '$', '{{']) expect(busca(cifra)).toBeUndefined()
   })
 
   it('perdonar y corregir un abono resaltan, como lo que un dueño viene a revisar', () => {

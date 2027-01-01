@@ -316,6 +316,7 @@
     "notesHelp": "Agrega detalles sobre cómo se recibió el pago",
     "confirm": "Liquidar Saldo",
     "successTitle": "Saldo Liquidado",
+    "nothingLeft": "Ya no quedaba nada por liquidar",
     "workOrders": "Debe {{amount}} de encargos: se cobra en cada encargo.",
     "successDescription": "Se liquidaron {{count}} orden(es) por un total de {{amount}}"
   },

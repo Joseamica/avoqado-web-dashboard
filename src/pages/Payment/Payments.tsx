@@ -133,7 +133,7 @@ export default function Payments() {
   const { term } = useTerminology() // «Mesero» en un restaurante, «Vendedor» en una tienda, «Especialista» en un salón
   const { toast } = useToast()
   const { venueId } = useCurrentVenue()
-  const { enElMenu } = useEncargosEnElMenu(venueId)
+  const { enElMenu } = useEncargosEnElMenu(venueId, { refetchOnMount: false, retryOnMount: false }) // el menú ya los leyó
   const { can } = useAccess()
   const canCreateManualPayment = can('payment:create-manual')
   // Single-step: button opens the full ManualPaymentDialog which includes an

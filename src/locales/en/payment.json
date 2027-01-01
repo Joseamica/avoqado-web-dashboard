@@ -403,6 +403,7 @@
       "export": "Export",
       "paymentIdLabel": "Payment ID",
       "viewWorkOrder": "View custom order",
+      "refundInWorkOrder": "Refunded from its custom order",
       "issueRefund": "Issue refund",
       "editCustomer": "Edit customer",
       "addCustomer": "Add customer",

@@ -416,12 +416,15 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
                 {t('detail.actions.issueRefund', { defaultValue: 'Emitir reembolso' })}
               </DropdownMenuItem>
             )}
-            {/* El abono de un encargo se devuelve en su ficha, que pregunta si vuelve a deberse. */}
-            {payment.workOrder && can('work-orders:read') && (
-              <DropdownMenuItem asChild>
-                <Link to={`${fullBasePath}/work-orders/${payment.workOrder.id}`}>{t('detail.actions.viewWorkOrder')}</Link>
-              </DropdownMenuItem>
-            )}
+            {/* El abono de un encargo se devuelve en su ficha, que pregunta si vuelve a deberse. Quien no la puede abrir lee dónde es. */}
+            {payment.workOrder &&
+              (can('work-orders:read') ? (
+                <DropdownMenuItem asChild>
+                  <Link to={`${fullBasePath}/work-orders/${payment.workOrder.id}`}>{t('detail.actions.viewWorkOrder')}</Link>
+                </DropdownMenuItem>
+              ) : (
+                <DropdownMenuItem disabled>{t('detail.actions.refundInWorkOrder')}</DropdownMenuItem>
+              ))}
             {linkedCustomer ? (
               <DropdownMenuItem onClick={() => abrirFichaDelCliente(linkedCustomer)}>
                 {t('detail.actions.editCustomer', { defaultValue: 'Editar cliente' })}

@@ -403,6 +403,7 @@
       "export": "Exportar",
       "paymentIdLabel": "ID de Pago",
       "viewWorkOrder": "Ver encargo",
+      "refundInWorkOrder": "Se devuelve en su encargo",
       "issueRefund": "Emitir reembolso",
       "editCustomer": "Editar cliente",
       "addCustomer": "Añadir cliente",

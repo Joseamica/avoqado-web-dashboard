@@ -53,10 +53,10 @@ const porLiquidar = (c: Customer) => ({
 	amount: Math.round(((c.pendingBalance || 0) - (c.pendingInWorkOrders?.amount ?? 0)) * 100) / 100,
 })
 
-/** Sus encargos: los busca por su teléfono, que no cambia como el nombre. En «Todos», porque también debe el que sigue en el taller. */
+/** Sus encargos: los busca por su teléfono, que no cambia como el nombre. En «Por cobrar»: lo que sigue en el taller no cuenta en su saldo. */
 const busquedaDeSusEncargos = (c: Customer) => {
 	const telefono = c.phone?.replace(/\D/g, '') ?? ''
-	return new URLSearchParams({ view: 'all', q: telefono.length >= 10 ? telefono : nombreCompleto(c) })
+	return new URLSearchParams({ view: 'owed', q: telefono.length >= 10 ? telefono : nombreCompleto(c) })
 }
 
 export default function Customers() {
@@ -143,7 +143,7 @@ export default function Customers() {
 		onSuccess: (data) => {
 			toast(
 				data.settledOrderCount === 0 && data.pendingInWorkOrders?.count
-					? { title: fraseDeEncargos(data) }
+					? { title: t('settleBalance.nothingLeft'), description: fraseDeEncargos(data) }
 					: {
 							title: t('settleBalance.successTitle'),
 							description: t('settleBalance.successDescription', {

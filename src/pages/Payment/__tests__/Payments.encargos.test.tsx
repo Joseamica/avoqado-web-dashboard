@@ -12,12 +12,17 @@ import payment from '@/locales/es/payment.json'
 const m = vi.hoisted(() => ({
   cobros: [] as object[],
   ajustes: {} as unknown,
+  lecturas: 0,
   sin: [] as string[],
   venue: { id: 'v1', name: 'Un negocio', slug: 'demo', timezone: 'America/Mexico_City', currency: 'MXN', features: [], modules: [] },
 }))
 vi.mock('@/api', () => {
   const get = async (url: string) => {
-    if (url.endsWith('/work-orders/settings')) return { data: m.ajustes }
+    if (url.endsWith('/work-orders/settings')) {
+      m.lecturas++
+      if (m.ajustes instanceof Error) throw m.ajustes
+      return { data: m.ajustes }
+    }
     if (url.endsWith('/payments/summary')) return { data: { data: { groups: [], filteredGroups: [], total: 2, filteredTotal: 2 } } }
     if (url.endsWith('/payments/filter-options'))
       return { data: { data: { merchantAccounts: [], methods: [], sources: [], waiters: [], cardBrands: [], devices: [] } } }
@@ -121,6 +126,7 @@ beforeEach(() => {
   cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   m.sin = []
   m.ajustes = { available: true, enabled: true, hasLive: false }
+  m.lecturas = 0
 })
 
 describe('Pagos · el renglón de un abono', () => {
@@ -175,5 +181,24 @@ describe('Pagos · la descarga', () => {
   it.each([false, true])('con encargos, la columna se puede pedir; de fábrica no va (ya venía de Encargos: %s)', async yaLoSabia => {
     if (yaLoSabia) cliente.setQueryData(workOrderKeys.settings('v1'), m.ajustes)
     expect(await columnas()).not.toBeChecked()
+  })
+})
+
+describe('Pagos · los ajustes de encargos', () => {
+  const llave = workOrderKeys.settings('v1')
+  it('si el menú no los ha leído, los lee', async () => {
+    await pintar(cobro('p1'))
+    expect(m.lecturas).toBe(1)
+  })
+  it('lo que el menú ya sabe no se vuelve a pedir, aunque sea de hace rato', async () => {
+    cliente.setQueryData(llave, m.ajustes, { updatedAt: 1 })
+    await pintar(cobro('p1'))
+    expect(m.lecturas).toBe(0)
+  })
+  it('si al menú le falló, abrir Pagos no insiste', async () => {
+    m.ajustes = new Error('sin red')
+    await cliente.prefetchQuery({ queryKey: llave, queryFn: () => Promise.reject(m.ajustes) })
+    await pintar(cobro('p1'))
+    expect(m.lecturas).toBe(0)
   })
 })
