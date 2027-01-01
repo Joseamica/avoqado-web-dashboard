@@ -7,7 +7,7 @@ import common from '@/locales/es/common.json'
 import payment from '@/locales/es/payment.json'
 import workOrders from '@/locales/es/workOrders.json'
 import type { FichaVista, MovimientoVista } from '@/types/workOrder'
-import { fichaConDinero } from '../../__fixtures__/fichaConDinero'
+import { fichaConDinero, fichaReal } from '../../__fixtures__/fichaConDinero'
 
 const h = vi.hoisted(() => ({ sin: [] as string[] }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => !h.sin.includes(p), isLoading: false }) }))
@@ -165,6 +165,26 @@ describe('Dinero · las cifras', () => {
     const { container } = pintar({ ...porAprobar, receivedBefore: undefined })
     expect(container).toBeEmptyDOMElement()
   })
+})
+
+it('🔴 lo que contesta el SERVIDOR de verdad se lee completo', () => {
+  pintar(fichaReal)
+  expect(cifras()).toEqual({
+    Acordado: '$1,500.00',
+    'Recibido antes de usar Avoqado': '$200.00',
+    Recibido: '$700.00',
+    Falta: '$600.00',
+  })
+  expect(bloque()).toHaveTextContent('Falta $100.00 del anticipo')
+  const dicen = [
+    'Regresado · Transferencia Bancaria−$100.00',
+    'Transferencia Bancaria$300.00',
+    'Corrección · Efectivo$200.00',
+    'Efectivo$300.00',
+  ]
+  expect(movimientos()).toHaveLength(4)
+  movimientos().forEach((m, i) => expect(m.textContent?.startsWith(dicen[i]), m.textContent!).toBe(true))
+  expect(bloque()).not.toHaveTextContent(/undefined|null|NaN/)
 })
 
 describe('Dinero · los movimientos', () => {

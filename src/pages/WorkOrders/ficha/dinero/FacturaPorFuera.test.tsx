@@ -1,6 +1,6 @@
 // «Ya la facturó tu contador», desde la ficha completa: la página, `api.ts`, el guardado seguro y TanStack son los de verdad. Sólo se finge la red, con un
 // SERVIDOR chico que cumple el contrato. Se comprueba lo que la persona ve y lo que sale. Textos reales de es/.
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AxiosError, AxiosHeaders, type InternalAxiosRequestConfig } from 'axios'
 import i18next from 'i18next'
@@ -227,7 +227,7 @@ describe('La ventana', () => {
   it('una cuenta, un interruptor: dice qué hace, de cuál y de cuánto; abrirla no marca nada', async () => {
     await abrir()
     expect(screen.getByRole('alertdialog')).toHaveAccessibleDescription(
-      'Si tu contador ya la facturó, márcala aquí para que Avoqado no la vuelva a facturar.',
+      'Si tu contador ya la facturó, márcala aquí para que Avoqado no la vuelva a facturar. Vale por la cuenta completa.',
     )
     expect(de('E-0142')).toHaveAccessibleName('E-0142 · $1,000.00')
     expect(estado()).toEqual([[false, true]])
@@ -496,6 +496,20 @@ describe('Quien no la puede cambiar', () => {
     fireEvent.click(de('E-0142'))
     await pasan(50)
     expect(escrituras).toEqual([])
+  })
+
+  it.each<[string, Partial<Cuenta>]>([
+    ['quedó en $0', { state: 'PAID', total: 0 }],
+    ['se anuló', { state: 'VOID', total: 0 }],
+  ])('🔴 la marcada %s y la otra ya tiene la de Avoqado: no es por permiso ni por facturación, y no lo dice', async (_, marcada) => {
+    for (const falta of [[], ['cfdi:issue']]) {
+      sin.splice(0, sin.length, ...falta)
+      qc.clear()
+      cleanup()
+      await abrir(con(conAdicional, { ...NO_SE_PUEDE, invoicedOutsideAt: MARCADA, ...marcada }, NO_SE_PUEDE))
+      expect(de('E-0142')).toHaveAccessibleDescription('Ya la facturó tu contador')
+      expect(screen.getByRole('alertdialog').textContent).not.toMatch(/hace falta/)
+    }
   })
 
   it('a quien sí puede no se le dice nada de permisos', async () => {

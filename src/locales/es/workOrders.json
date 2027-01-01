@@ -250,6 +250,7 @@
       "priceStays": "Hasta que tu cliente lo apruebe, sigue en {{amount}}.",
       "priceBelowPaid": "Ya recibiste {{received}}. Devuelve {{amount}} antes de bajar el precio.",
       "priceBelowBefore": "Corrige primero lo recibido antes de usar Avoqado, en su ficha, en «Dinero».",
+      "priceNotBelowBefore": "El precio no puede ser menor que los {{amount}} que recibiste antes de usar Avoqado.",
       "pricePaid": "Este encargo ya está pagado: su precio ya no baja. Si le vas a regresar dinero, hazlo en «Dinero» y quita este cambio."
     },
     "errors": {
@@ -441,11 +442,19 @@
       "needsPermission": {
         "title": "Hace falta un permiso",
         "deliver": "Faltan {{amount}}. Para entregarlo así hace falta el permiso de entregar debiendo. Pídeselo a tu gerente.",
-        "cancel": "Ya tiene una cuenta de cobro. Para cancelarlo así hace falta el permiso de devolver. Pídeselo a tu gerente.",
+        "cancel": "Ya tiene abonos. Para cancelarlo así hace falta el permiso de devolver. Pídeselo a tu gerente.",
         "refund": "Para corregir o regresar un abono hace falta el permiso de devolver. Pídeselo a tu gerente.",
         "forgive": "Para perdonar lo que falta hace falta el permiso de entregar debiendo. Pídeselo a tu gerente.",
         "terminal": "Para quitarlo hace falta el permiso de cobrar. Pídeselo a tu gerente.",
-        "invoice": "Para cambiarla hace falta el permiso de facturar. Pídeselo a tu gerente."
+        "invoice": "Para cambiarla hace falta el permiso de facturar. Pídeselo a tu gerente.",
+        "other": "Para esto hace falta el permiso de {{name}}. Pídeselo a tu gerente.",
+        "names": {
+          "manage": "administrar encargos",
+          "collect": "cobrar",
+          "refund": "devolver",
+          "credit": "entregar debiendo",
+          "issue": "facturar"
+        }
       },
       "failed": "No se guardó lo último que hiciste en {{folio}}",
       "unsure": "No sabemos si quedó lo último que hiciste en {{folio}}",
@@ -644,7 +653,7 @@
         "already": "Esa venta ya se contó: no cambia."
       },
       "invoicedOutside": {
-        "description": "Si tu contador ya la facturó, márcala aquí para que Avoqado no la vuelva a facturar.",
+        "description": "Si tu contador ya la facturó, márcala aquí para que Avoqado no la vuelva a facturar. Vale por la cuenta completa.",
         "marked": "Ya la facturó tu contador",
         "avoqado": "Ya tiene factura de Avoqado.",
         "saving": "Guardando…",

@@ -339,20 +339,16 @@ describe('Cobrar con la terminal', () => {
     const NO_HAY = 'No hay una terminal que pueda cobrar encargos. Anota el pago con «Anotar abono».'
     const ninguna = (needsUpdate: number, de: FichaVista = listoYDebe) =>
       conDinero(de, { terminal: { any: false, needsUpdate } }, { actions: de.actions!.filter(a => a !== 'TERMINAL') })
-    it.each([
-      [0, NO_HAY],
-      [1, `${ACTUALIZA} 1 terminal necesita actualizarse.`],
-      [2, `${ACTUALIZA} 2 terminales necesitan actualizarse.`],
-    ])('el botón se queda y dice qué hacer (%s por actualizar)', async (cuantas, dice) => {
-      await abrir(ninguna(cuantas))
-      expect(arriba()).toEqual([dice])
-      expect(screen.getByRole('alertdialog')).not.toHaveAccessibleDescription(/Se cobra completo/)
-      expect(confirmar()).toBeDisabled()
+    it.each([0, 1])('🔴 el botón no sale (%s por actualizar), y «Anotar abono» sigue', async cuantas => {
+      await entrar(ninguna(cuantas))
+      expect(botonesDeDinero()).toContain('Anotar abono')
+      expect(botonesDeDinero()).not.toContain('Cobrar con la terminal')
     })
 
     it.each([
       [0, NO_HAY],
       [1, `${ACTUALIZA} 1 terminal necesita actualizarse.`],
+      [2, `${ACTUALIZA} 2 terminales necesitan actualizarse.`],
     ])(
       '🔴 deja de servir al mandarla (%s por actualizar): lo dice una vez, con sus palabras, y no se puede repetir',
       async (cuantas, dice) => {
@@ -384,21 +380,12 @@ describe('Cobrar con la terminal', () => {
     })
 
     it('y mientras tanto lo cancelaron: dice que ya no se puede, no que actualice', async () => {
-      await entrar(ninguna(1))
-      ficha = conDinero(ficha, { remaining: 0 }, { status: 'CANCELLED', actions: [] })
+      await entrar(listoYDebe)
+      ficha = conDinero(ninguna(1), { remaining: 0 }, { status: 'CANCELLED', actions: [] })
       tocar('Cobrar con la terminal')
       await pasan(50)
       expect(arriba()).toEqual([YA_NO])
       expect(ventana().getByRole('alert').className).toMatch(/destructive/)
-    })
-
-    it('actualizaron una mientras tanto: ya se puede', async () => {
-      await entrar(ninguna(1))
-      ficha = structuredClone(listoYDebe)
-      tocar('Cobrar con la terminal')
-      await pasan(50)
-      expect(arriba()).toEqual([])
-      expect(confirmar()).toBeEnabled()
     })
   })
 
@@ -971,7 +958,11 @@ describe('quien no puede quitarlo de la terminal', () => {
 })
 
 describe('el SERVIDOR lo niega porque espera en la terminal', () => {
-  const NO: Paso = { status: 409, code: 'WORK_ORDER_AT_TERMINAL', message: 'Está esperando en la terminal. Quítalo de ahí primero.' }
+  const NO: Paso = {
+    status: 409,
+    code: 'WORK_ORDER_AT_TERMINAL',
+    message: 'Este encargo está esperando en la terminal. En Encargos, toca «Quitar» para cambiar lo recibido antes.',
+  }
   const guardar = async () => {
     await entrar(sinCuenta)
     tocar('Recibido antes de usar Avoqado')
@@ -979,11 +970,11 @@ describe('el SERVIDOR lo niega porque espera en la terminal', () => {
     fireEvent.change(ventana().getByRole('textbox'), { target: { value: '200' } })
     guion = [NO]
   }
-  it('🔴 lo dice con sus palabras y «Quitar»', async () => {
+  it('🔴 lo dice sin su «En Encargos», que aquí sobra, y con «Quitar»', async () => {
     await guardar()
     mandado()
     await mandar()
-    expect(arriba()).toEqual(['Está esperando en la terminal. Quítalo de ahí primero.Quitar'])
+    expect(arriba()).toEqual(['Está esperando en la terminal. Toca «Quitar» para hacer este cambio.Quitar'])
     expect(confirmar()).toBeDisabled()
   })
   it('🔴 y al releer ya no espera: dice que cambió, no se queda callado', async () => {

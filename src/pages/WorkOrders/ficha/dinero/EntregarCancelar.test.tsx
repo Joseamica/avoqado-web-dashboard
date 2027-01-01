@@ -42,7 +42,7 @@ const {
 
 // ---------- El SERVIDOR chico ----------
 /** Qué pasa con cada escritura, en orden; sin guion, sale bien. `pierde`: la hace y su respuesta no llega. Un objeto: eso contesta, sin hacer nada. */
-type Paso = 'bien' | 'pierde' | 'no-llega' | { status: number; code?: string; message: string }
+type Paso = 'bien' | 'pierde' | 'no-llega' | { status: number; code?: string; required?: string; message: string }
 let ficha: FichaVista
 let guion: Paso[]
 /** Lo que tarda cada respuesta. */
@@ -603,6 +603,14 @@ describe('Perdonar lo que falta', () => {
   ])('🔴 %s', async (_, de, texto) => {
     await abrir('Perdonar lo que falta', de)
     expect(dice()).toHaveAccessibleDescription(texto)
+  })
+  it('🔴 le acaban de quitar el permiso: dice cuál le falta, en español, y el motivo sigue', async () => {
+    await abrir('Perdonar lo que falta', listoYDebe)
+    escribirMotivo('Salió con un detalle')
+    guion = [{ status: 403, required: 'work-orders:credit', message: "Permission 'work-orders:credit' required" }]
+    await mandar()
+    expect(arriba()).toEqual(['Para esto hace falta el permiso de entregar debiendo. Pídeselo a tu gerente.'])
+    expect(motivo()).toHaveValue('Salió con un detalle')
   })
   it('🔴 cambió: la cifra nueva arriba, el motivo sigue y se perdona lo de ahora', async () => {
     await abrir('Perdonar lo que falta', listoYDebe)

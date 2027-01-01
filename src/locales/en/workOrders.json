@@ -250,6 +250,7 @@
       "priceStays": "Until your customer approves it, it stays at {{amount}}.",
       "priceBelowPaid": "You already received {{received}}. Give back {{amount}} before lowering the price.",
       "priceBelowBefore": "First correct what was received before using Avoqado, on its page, under “Money”.",
+      "priceNotBelowBefore": "The price can’t be lower than the {{amount}} you received before using Avoqado.",
       "pricePaid": "This order is already paid, so its price can’t go down. If you’re giving money back, do it under “Money” and discard this change."
     },
     "errors": {
@@ -441,11 +442,19 @@
       "needsPermission": {
         "title": "A permission is needed",
         "deliver": "{{amount}} left to pay. Delivering it like this needs the permission to deliver with money owed. Ask your manager for it.",
-        "cancel": "It already has a bill. Cancelling it like this needs the permission to give money back. Ask your manager for it.",
+        "cancel": "It already has payments. Cancelling it like this needs the permission to give money back. Ask your manager for it.",
         "refund": "Correcting a payment or giving it back needs the permission to give money back. Ask your manager for it.",
         "forgive": "Forgiving what's left needs the permission to deliver with money owed. Ask your manager for it.",
         "terminal": "Removing it needs the permission to take payments. Ask your manager for it.",
-        "invoice": "Changing it needs the permission to issue invoices. Ask your manager for it."
+        "invoice": "Changing it needs the permission to issue invoices. Ask your manager for it.",
+        "other": "This needs the permission to {{name}}. Ask your manager for it.",
+        "names": {
+          "manage": "manage custom orders",
+          "collect": "take payments",
+          "refund": "give money back",
+          "credit": "deliver with money owed",
+          "issue": "issue invoices"
+        }
       },
       "failed": "Your last change to {{folio}} wasn't saved",
       "unsure": "We don't know if your last change to {{folio}} went through",
@@ -644,7 +653,7 @@
         "already": "That sale was already counted: it doesn't change."
       },
       "invoicedOutside": {
-        "description": "If your accountant already invoiced it, mark it here so Avoqado doesn't invoice it again.",
+        "description": "If your accountant already invoiced it, mark it here so Avoqado doesn't invoice it again. It covers the whole bill.",
         "marked": "Your accountant already invoiced it",
         "avoqado": "It already has an Avoqado invoice.",
         "saving": "Saving…",

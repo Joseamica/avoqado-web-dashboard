@@ -358,11 +358,11 @@ export function avisoDelPrecio(total: number, money: DineroVista | undefined): {
   // Una cuenta pagada no se vuelve a escribir: lo que suba va en otra, y sólo baja lo que valga la que siga abierta.
   if (sube > 0) return [!abierta && hayPagada ? { texto: 'priceAdditional' } : frase('priceAdds', sube), sigue]
   const cabe = -sube <= (abierta?.total ?? 0)
-  if (hayPagada && !cabe) return [{ texto: 'pricePaid' }]
+  if (hayPagada && !cabe && total >= money.receivedBefore) return [{ texto: 'pricePaid' }]
   if (falta >= 0) return [sigue]
   if (cabe) return [{ texto: 'priceBelowPaid', datos: { received: Currency(recibido), amount: Currency(-falta) } }]
   // Con un abono esa cifra ya no se corrige.
-  return money.movements.length ? [] : [{ texto: 'priceBelowBefore' }]
+  return [money.movements.length ? frase('priceNotBelowBefore', money.receivedBefore) : { texto: 'priceBelowBefore' }]
 }
 
 /**

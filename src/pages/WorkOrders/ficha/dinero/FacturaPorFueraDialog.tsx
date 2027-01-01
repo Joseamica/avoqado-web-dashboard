@@ -127,7 +127,8 @@ export function FacturaPorFueraDialog({ venueId, ficha, money, vieja, lectura, o
             )
           })}
         </ul>
-        {hay && !sePuede && (
+        {/* Sólo si hay una marcada que se podría quitar: a la que quedó en $0 no le falta ni el permiso ni la facturación. */}
+        {!sePuede && cuentas.some(c => c.invoicedOutsideAt && c.total > 0 && c.state !== 'VOID') && (
           <p className="text-sm text-muted-foreground">
             {t(can('cfdi:issue') ? 'detail.money.invoicedOutside.off' : 'detail.money.needsPermission.invoice')}
           </p>

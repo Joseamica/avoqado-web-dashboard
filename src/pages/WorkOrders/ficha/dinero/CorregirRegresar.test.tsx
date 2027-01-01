@@ -76,12 +76,16 @@ function mover(m: Partial<MovimientoVista> & Pick<MovimientoVista, 'kind' | 'amo
   const entra = m.kind === 'PAYMENT' ? m.amount : -m.amount
   const abierta = money!.accounts.some(a => a.orderId === original.orderId && a.state === 'OPEN')
   const vuelve = m.kind === 'REFUND' && (abierta || !!m.correction)
+  // Una corrección de más sale entera de uno solo de sus cobros: el último que se anotó y le alcance.
+  const suyo = (o: MovimientoVista) => o.kind === 'PAYMENT' && (o.id === original.id || o.of === original.id) && o.refundable >= m.amount
+  const sale = m.kind !== 'REFUND' ? undefined : m.correction ? money!.movements.find(suyo) : original
   const nuevo: MovimientoVista = {
     ...original,
     id: `nuevo-${money!.movements.length}`,
     at: new Date().toISOString(),
     tip: 0,
     by: 'Ana',
+    manual: m.kind === 'PAYMENT',
     correction: false,
     of: original.of ?? original.id,
     enteredAmount: m.amount,
@@ -102,15 +106,11 @@ function mover(m: Partial<MovimientoVista> & Pick<MovimientoVista, 'kind' | 'amo
       ...(dueOn ? { dueOn: dueOn as string } : undefined),
       movements: [
         nuevo,
-        ...money!.movements.map(o =>
-          o.id !== original.id
-            ? o
-            : {
-                ...o,
-                refundable: o.refundable - (m.kind === 'REFUND' ? m.amount + (m.tip ?? 0) : 0),
-                enteredAmount: o.enteredAmount + (m.correction ? entra : 0),
-              },
-        ),
+        ...money!.movements.map(o => ({
+          ...o,
+          refundable: o.refundable - (o.id === sale?.id ? m.amount + (m.tip ?? 0) : 0),
+          enteredAmount: o.enteredAmount + (o.id === original.id && m.correction ? entra : 0),
+        })),
       ],
     },
   }
@@ -1281,14 +1281,31 @@ it('🔴 de $300 a $500 y luego a $400: las dos correcciones son del original', 
   expect(importe()).toHaveValue('400')
 })
 
+const LA_CORRECCION = /Corrección · Efectivo, \$200\.00/
+it.each([
+  ['del abono original, los $300 enteros', EFECTIVO_300, 300],
+  ['de la corrección de $200, sólo los $100 que le quedan', LA_CORRECCION, 100],
+])('🔴 $300 que eran $500 y al final $400: se puede regresar, %s', async (_, cual, queda) => {
+  const TODO = `$${queda}.00`
+  await abrir('Le regreso dinero', corregidoDosVeces, cual)
+  fireEvent.click(como('Efectivo'))
+  escribir(String(queda + 1))
+  await mandar()
+  expect(ventana().getByText(`De este abono puedes regresar ${TODO} o menos.`)).toBeInTheDocument()
+  expect(escrituras).toEqual([])
+  fireEvent.click(boton(`Todo: ${TODO}`))
+  await mandar()
+  expect(escrituras.map(e => e.cuerpo)).toEqual([expect.objectContaining({ seenRefundable: queda, amount: queda })])
+  expect(screen.queryByRole('alertdialog')).toBeNull()
+})
+
 it('🔴 regresar lo que se anotó al corregir: la devolución nombra al original, y es la mía', async () => {
-  const LA_CORRECCION = /Corrección · Efectivo, \$200\.00/
   await entrar(corregidoDosVeces)
   fireEvent.keyDown(within(dinero()).getByRole('button', { name: LA_CORRECCION }), { key: 'Enter' })
   expect(screen.queryByRole('menuitem', { name: 'Lo anoté mal' })).toBeNull() // a una corrección no se le corrige
   fireEvent.click(screen.getByRole('menuitem', { name: 'Le regreso dinero' }))
   await pasan(50)
-  escribir('150')
+  escribir('75')
   fireEvent.click(como('Efectivo'))
   averigua = false
   guion = ['pierde']
@@ -1297,7 +1314,7 @@ it('🔴 regresar lo que se anotó al corregir: la devolución nombra al origina
   await pasan(50)
   tocar('Le regreso dinero', LA_CORRECCION)
   await pasan(50)
-  expect(ventana().getByText('Se regresaron $150.00 a las 5:12 p.m. · Ana.')).toBeInTheDocument()
+  expect(ventana().getByText('Se regresaron $75.00 a las 5:12 p.m. · Ana.')).toBeInTheDocument()
   expect(ventana().queryByText(/no aparece/)).toBeNull()
 })
 
@@ -1413,8 +1430,12 @@ describe.each<[Que, FichaVista, RegExp, () => void]>([
   ['Le regreso dinero', listoYDebe, EFECTIVO_300, () => (escribir('100'), fireEvent.click(como('Transferencia Bancaria')))],
   ['Todavía lo debe', pagadoConDevolucion, REGRESADO, () => {}],
 ])('«%s» · lo mandaron a la terminal', (que, de, cual, llenar) => {
-  const message = 'Está esperando en la terminal. Quítalo de ahí primero.'
-  const NO = { status: 409, code: 'WORK_ORDER_AT_TERMINAL', message }
+  const ESPERA = 'Está esperando en la terminal. Toca «Quitar» para hacer este cambio.Quitar'
+  const NO = {
+    status: 409,
+    code: 'WORK_ORDER_AT_TERMINAL',
+    message: 'Este encargo está esperando en la terminal. En Encargos, toca «Quitar» para regresar dinero.',
+  }
   const aLaTerminal = () => {
     const nada = { correctable: false, refundWays: [], stillOwedAvailable: false }
     const movements = ficha.money!.movements.map(m => ({ ...m, ...nada }))
@@ -1422,13 +1443,13 @@ describe.each<[Que, FichaVista, RegExp, () => void]>([
     ficha = { ...ficha, version: 8, actions: ['TERMINAL_REMOVE'], money: { ...ficha.money!, atTerminal, movements } }
   }
 
-  it('🔴 al mandar: el motivo del SERVIDOR con «Quitar», que cierra ésta y pide la suya', async () => {
+  it('🔴 al mandar: lo dice sin su «En Encargos», que aquí sobra, y «Quitar» cierra ésta y pide la suya', async () => {
     await abrir(que, de, cual)
     llenar()
     aLaTerminal()
     guion = [NO]
     await mandar()
-    expect(arriba()).toEqual([`${message}Quitar`])
+    expect(arriba()).toEqual([ESPERA])
     expect(confirmar()).toBeDisabled()
     fireEvent.click(boton('Quitar'))
     await pasan(50)
@@ -1440,7 +1461,7 @@ describe.each<[Que, FichaVista, RegExp, () => void]>([
     aLaTerminal()
     tocar(que, cual)
     await pasan(50)
-    expect(arriba()).toEqual(['Está esperando en la terminal. Toca «Quitar» para hacer este cambio.Quitar'])
+    expect(arriba()).toEqual([ESPERA])
     expect(confirmar()).toBeDisabled()
   })
 
@@ -1450,7 +1471,7 @@ describe.each<[Que, FichaVista, RegExp, () => void]>([
     guion = [NO]
     hayLecturas = false
     await mandar(10_000)
-    expect(arriba()).toContain(`${message}Quitar`)
+    expect(arriba()).toContain(ESPERA)
     expect(boton('Quitar')).toBeDisabled()
   })
 

@@ -58,8 +58,9 @@ const CAMBIO = { status: 409, code: 'WORK_ORDER_CHANGED', message: 'Este encargo
 const EN_TERMINAL = {
   status: 409,
   code: 'WORK_ORDER_AT_TERMINAL',
-  message: 'Está esperando en la terminal. Toca «Quitar» para anotar un abono.',
+  message: 'Este encargo está esperando en la terminal. En Encargos, toca «Quitar» para anotar un abono.',
 }
+const ESTA_EN_LA_TERMINAL = 'Está esperando en la terminal. Toca «Quitar» para anotar un abono.'
 const abono = (id: string, amount: number, at: string, mas: Partial<MovimientoVista> = {}): MovimientoVista => ({
   ...conDosAbonos.money.movements[1],
   id,
@@ -646,7 +647,7 @@ describe('Anotar abono · cuando dice que no', () => {
       money: { ...ficha.money!, atTerminal: { since: '2027-01-10T23:12:00.000Z' } },
     }
     await mandar()
-    expect(arriba()).toEqual([expect.stringContaining(EN_TERMINAL.message)])
+    expect(arriba()).toEqual([`${ESTA_EN_LA_TERMINAL}Quitar`])
     expect(boton('Anotar abono')).toBeDisabled()
     fireEvent.click(boton('Quitar'))
     await pasan(50)
@@ -663,7 +664,7 @@ describe('Anotar abono · cuando dice que no', () => {
     }
     tocarAbono()
     await pasan(50)
-    expect(arriba()).toEqual([`${EN_TERMINAL.message}Quitar`])
+    expect(arriba()).toEqual([`${ESTA_EN_LA_TERMINAL}Quitar`])
     expect(escrituras).toEqual([])
   })
 

@@ -1,10 +1,12 @@
 // Que la muestra no mienta: con algo que el SERVIDOR nunca contesta, las pruebas de las ventanas pasarían y la pantalla de verdad no.
 import { expect, it } from 'vitest'
-import { fichaConDinero } from './fichaConDinero'
+import { fichaConDinero, fichaReal } from './fichaConDinero'
 
 const pesos = (n: number) => Math.round(n * 100) / 100
 const suma = (importes: number[]) => pesos(importes.reduce((s, n) => s + n, 0))
-const { porAprobar, ...conMoney } = fichaConDinero
+const { porAprobar, ...muestras } = fichaConDinero
+/** La de verdad pasa por las mismas reglas: si no las cumple, son las reglas las que mienten. */
+const conMoney = { ...muestras, fichaReal }
 
 it.each(Object.entries(conMoney))('%s: sus cifras cuadran', (_, ficha) => {
   const { status, agreed, receivedBefore, actions } = ficha
@@ -55,12 +57,12 @@ it.each(Object.entries(conMoney))('%s: cada movimiento permite sólo lo que el S
     expect(x.amount, x.id).toBeGreaterThan(0)
     if (x.method.endsWith('_CARD')) expect(['SAME', undefined], x.id).toContain(x.refundWays.join() || undefined)
     if (x.tip) expect(x.manual, x.id).toBe(false)
-    if (!x.manual) {
-      expect(x.correctable, x.id).toBe(false)
-      expect(suCuenta!.state, x.id).toBe('PAID') // la terminal cobra todo lo que falta
+    if (!x.manual) expect(x.correctable, x.id).toBe(false)
+    if (x.kind === 'REFUND') expect(x, x.id).toMatchObject({ manual: false, refundable: 0, refundWays: [], correctable: false })
+    else {
+      expect(x.reopened, x.id).toBe(false)
+      if (!x.manual) expect(suCuenta!.state, x.id).toBe('PAID') // la terminal cobra todo lo que falta
     }
-    if (x.kind === 'REFUND') expect(x, x.id).toMatchObject({ refundable: 0, refundWays: [], correctable: false })
-    else expect(x.reopened, x.id).toBe(false)
     if (x.stillOwedAvailable) expect(x, x.id).toMatchObject({ kind: 'REFUND', reopened: false, correction: false })
     if (status === 'CANCELLED') expect(x, x.id).toMatchObject({ correctable: false, stillOwedAvailable: false })
     if (atTerminal) expect(x, x.id).toMatchObject({ refundWays: [], correctable: false, stillOwedAvailable: false })

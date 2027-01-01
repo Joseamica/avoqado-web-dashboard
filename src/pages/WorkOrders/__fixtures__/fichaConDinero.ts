@@ -1,5 +1,24 @@
 /** Un encargo con dinero en cada situación, para las pruebas de sus ventanas: como lo lee quien tiene todos los permisos. Escrita del contrato del SERVIDOR. */
 import type { CotizacionVista, DineroVista, FichaVista, MovimientoVista } from '@/types/workOrder'
+import ficha from './ficha.json' with { type: 'json' } // así también la lee Playwright
+
+type Ancha<T> = T extends string
+  ? string
+  : T extends number
+    ? number
+    : T extends boolean
+      ? boolean
+      : T extends (infer U)[]
+        ? Ancha<U>[]
+        : T extends object
+          ? { [K in keyof T]: Ancha<T[K]> }
+          : T
+/**
+ * Una que contestó el SERVIDOR de verdad: `tests/__fixtures__/encargos/ficha.json` de avoqado-server, que escribe su `dinero.integration.test.ts`. Se
+ * copia, no se edita. Si cambia el contrato, esta línea no compila.
+ */
+const contestada: Ancha<FichaVista> = ficha
+export const fichaReal = contestada as FichaVista
 
 const aprobada = (total: number): CotizacionVista => ({
   number: 1,
@@ -50,7 +69,10 @@ const movimiento = (id: string, amount: number, mas: Partial<MovimientoVista> = 
   ...mas,
 })
 const regreso = (id: string, of: string, amount: number, mas: Partial<MovimientoVista> = {}) =>
-  movimiento(id, amount, { kind: 'REFUND', of, at: '2027-01-10T17:30:00.000Z', refundable: 0, refundWays: [], correctable: false, ...mas })
+  movimiento(id, amount, {
+    ...{ kind: 'REFUND', of, at: '2027-01-10T17:30:00.000Z', manual: false, refundable: 0, refundWays: [], correctable: false },
+    ...mas,
+  })
 
 const cuenta = (total: number, remaining: number, mas: Partial<DineroVista['accounts'][number]> = {}): DineroVista['accounts'][number] => ({
   orderId: 'o1',
@@ -180,7 +202,10 @@ export const fichaConDinero = {
     },
     ['COLLECT', 'TERMINAL', 'DELIVER_OWING', 'FORGIVE', 'CANCEL_WITH_MONEY'],
   ),
-  /** $300 que eran $500 y al final $400: las dos correcciones apuntan al abono original. */
+  /**
+   * $300 que eran $500 y al final $400, como lo contesta el SERVIDOR (`dinero.integration.test.ts`, «$300 → $500 → $400»): las dos correcciones apuntan
+   * al abono original, pero los $100 salen de la de $200, que fue lo último que se anotó.
+   */
   corregidoDosVeces: encargo(
     {
       agreed: 1000,
@@ -189,8 +214,8 @@ export const fichaConDinero = {
       accounts: [cuenta(1000, 600)],
       movements: [
         regreso('r1', 'p1', 100, { correction: true, reopened: true }),
-        movimiento('p2', 200, { correction: true, of: 'p1', correctable: false, at: '2027-01-10T16:00:00.000Z' }),
-        movimiento('p1', 300, { enteredAmount: 400, refundable: 200 }),
+        movimiento('p2', 200, { correction: true, of: 'p1', correctable: false, refundable: 100, at: '2027-01-10T16:00:00.000Z' }),
+        movimiento('p1', 300, { enteredAmount: 400 }),
       ],
     },
     ['COLLECT', 'TERMINAL', 'DELIVER_OWING', 'FORGIVE', 'CANCEL_WITH_MONEY'],

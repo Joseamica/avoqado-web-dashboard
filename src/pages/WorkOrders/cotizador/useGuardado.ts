@@ -10,7 +10,6 @@ import { toast } from '@/hooks/use-toast'
 import { useWorkOrderAction, workOrderKeys } from '@/hooks/use-work-orders'
 import { queSeMando, yaSeSupo } from '@/lib/avisosDeGuardado'
 import { conTope, marcarViejas } from '@/lib/lecturaVieja'
-import { motivoDelError } from '@/lib/motivoDelError'
 import { cambioLaCuenta, sinRespuestaClara } from '@/lib/sinRespuestaClara'
 import {
   approveWorkOrder,
@@ -24,6 +23,7 @@ import {
 } from '@/services/workOrder.service'
 import type { FichaVista } from '@/types/workOrder'
 import { fueLaNuestra, pasoDe } from '../acciones'
+import { motivoDelNo } from '../motivoDelNo'
 import { esLoMismo, loEscrito, revisar, uuid, type Contexto, type Escrito, type FotoEscrita } from './borrador'
 
 /** Lo que sigue a guardar. */
@@ -45,8 +45,8 @@ export const preparando = (e: Escrito) => e.pieces.some(p => p.photos.some(f => 
 const codigoDe = (e: unknown) => (e as { response?: { data?: { code?: string } } }).response?.data?.code
 /** Pudo entrar. */
 const quienSabe = (e: unknown) => !(e instanceof Cambio) && sinRespuestaClara(e)
-/** Lo que trae escrito el error. De una duda no dice nada útil, salvo si entró otra persona en este navegador. */
-const motivoDe = (e: unknown) => (e instanceof Cambio || (quienSabe(e) && !cambioLaCuenta(e)) ? undefined : motivoDelError(e))
+/** De una duda, lo que trae escrito el error no dice nada útil, salvo si entró otra persona en este navegador. */
+const sinMotivo = (e: unknown) => e instanceof Cambio || (quienSabe(e) && !cambioLaCuenta(e))
 
 /** Un estado con su valor de este instante: lo que corre entre respuestas no puede leer el del último render. */
 export function useAlDia<T extends object | null>(inicial: () => T) {
@@ -254,6 +254,8 @@ export function useGuardado({
     detalle: [hoy && laGuardada.current && pasoDe(laGuardada.current, hoy, t), t('quote.problems.changedHint')].filter(Boolean).join(' '),
     ver: hoy ?? undefined,
   })
+
+  const motivoDe = (e: unknown) => (sinMotivo(e) ? undefined : motivoDelNo(e, t, vivo.current))
 
   /** Todo lo que se ve y todo lo que se mandaría: también cambia si cambiaron los ajustes. */
   const comoEsta = () => loEscrito(ahora.current) + JSON.stringify(revisar(ahora.current, contexto).draft)

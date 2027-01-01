@@ -41,9 +41,7 @@ export function AvisosDeDinero({ envio, vieja, lectura, enSuCampo, yaNo, neutro,
   const dice = enTerminal
     ? !terminal.onQuitar
       ? `${t('detail.money.terminal.already')} ${t('detail.money.needsPermission.terminal')}`
-      : deLaTerminal
-        ? error!.texto
-        : (terminal.texto ?? t('detail.money.atTerminal'))
+      : (terminal.texto ?? t('detail.money.atTerminal'))
     : tipo && !cambio && !enSuCampo
       ? error!.texto
       : yaNo

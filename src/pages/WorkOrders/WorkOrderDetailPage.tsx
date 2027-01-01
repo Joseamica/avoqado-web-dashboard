@@ -16,7 +16,6 @@ import { useToast } from '@/hooks/use-toast'
 import { useWorkOrderAction, useWorkOrderDetail, useWorkOrderSettings, workOrderKeys } from '@/hooks/use-work-orders'
 import { esNoEncontrado } from '@/lib/falloDeCarga'
 import { conTope, marcarViejas } from '@/lib/lecturaVieja'
-import { motivoDelError } from '@/lib/motivoDelError'
 import { cambioLaCuenta, sinRespuestaClara } from '@/lib/sinRespuestaClara'
 import {
   approveWorkOrder,
@@ -43,6 +42,7 @@ import { Historial } from './ficha/Historial'
 import { MandarDialog } from './ficha/MandarDialog'
 import { Piezas } from './ficha/Piezas'
 import { PreguntaDialog } from './ficha/PreguntaDialog'
+import { motivoDelNo } from './motivoDelNo'
 import { useDias } from './useDias'
 
 /** La ficha de un encargo. Se abre aunque la función esté apagada en la sucursal: lo que ya existe se termina. */
@@ -222,7 +222,7 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
         // Si entró otra persona en este navegador tampoco se sabe, y no se averigua: la lectura ya sería a su nombre.
         noQuedo(
           t(`detail.${cambioLaCuenta(error) ? 'unknown' : 'failed'}.${que}`, conFolio),
-          cambio ? t('detail.changed') : motivoDelError(error),
+          cambio ? t('detail.changed') : motivoDelNo(error, t, sigueAqui.current),
         )
         if (cambio && seQueda) setVentana(v => v && { ...v, cambio })
       }

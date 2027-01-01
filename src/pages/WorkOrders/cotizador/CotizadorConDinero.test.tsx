@@ -702,6 +702,10 @@ function regresado(): FichaVista {
 describe('Cambiar el precio con dinero recibido', () => {
   const SIGUE = 'Hasta que tu cliente lo apruebe, sigue en $1,000.00.'
   const PAGADO = 'Este encargo ya está pagado: su precio ya no baja. Si le vas a regresar dinero, hazlo en «Dinero» y quita este cambio.'
+  const NO_MENOR = 'El precio no puede ser menor que los $200.00 que recibiste antes de usar Avoqado.'
+  const pagadoConAntes = structuredClone({ ...entregadoQueDebe, status: 'ACCEPTED' as const })
+  Object.assign(pagadoConAntes.money, { received: 800, remaining: 0 })
+  Object.assign(pagadoConAntes.money.accounts[0], { state: 'PAID', remaining: 0 })
   const avisos = () => screen.queryByTestId('cotizador-precio')
 
   it.each<[string, FichaVista, string, string[]]>([
@@ -730,6 +734,10 @@ describe('Cambiar el precio con dinero recibido', () => {
       '150',
       ['Corrige primero lo recibido antes de usar Avoqado, en su ficha, en «Dinero».'],
     ],
+    // Con un abono, lo de antes ya no se corrige: «Corrige primero…» mandaría a hacer algo que no se puede.
+    ['baja de lo que se había recibido antes, ya con un abono', { ...entregadoQueDebe, status: 'ACCEPTED' }, '150', [NO_MENOR]],
+    ['baja de lo que se había recibido antes, y lo demás ya está pagado', pagadoConAntes, '150', [NO_MENOR]],
+    ['baja justo a lo que se había recibido antes, y lo demás ya está pagado', pagadoConAntes, '200', [PAGADO]],
     ['baja y ya está pagado', listoYPagado, '800', [PAGADO]],
     ['baja y ya está pagado, perdonando una parte', perdonado, '900', [PAGADO]],
     ['baja justo lo que vale el adicional', conAdicional, '1000', ['Ya recibiste $1,200.00. Devuelve $200.00 antes de bajar el precio.']],
@@ -751,7 +759,6 @@ describe('Cambiar el precio con dinero recibido', () => {
     ['sube $0.01', conDosAbonos, '1000.01'],
     ['baja $0.01', conDosAbonos, '999.99'],
     ['faltaría $0.01', conDosAbonos, '500.01'],
-    ['abono y lo de antes, y baja hasta de eso: no alcanza para saber cuánto devolver', { ...entregadoQueDebe, status: 'ACCEPTED' }, '150'],
   ])('🔴 %s: no dice nada', async (_caso, ficha, total) => {
     await editar(ficha)
     escribir(precio(), total)
@@ -816,10 +823,16 @@ describe('Se guardó, pero no se mandó', () => {
   it('en todo encargo aprobado, aunque no se haya recibido nada', async () => {
     await editar(sinCuenta)
     escribir(precio(), '1200')
-    srv.sendWorkOrder.mockRejectedValueOnce(rechazo(409, 'WORK_ORDER_AT_TERMINAL', 'Está esperando en la terminal.'))
-    tocar('Guardar y mandar')
+    srv.approveWorkOrder.mockRejectedValueOnce(
+      rechazo(
+        409,
+        'WORK_ORDER_AT_TERMINAL',
+        'Este encargo está esperando en la terminal. En Encargos, toca «Quitar» para aprobar el cambio.',
+      ),
+    )
+    tocar('Guardar y aprobar')
     await enLaFicha()
-    expect((await motivo()).getByText('Está esperando en la terminal.')).toBeInTheDocument()
+    expect((await motivo()).getByText('Está esperando en la terminal. Toca «Quitar» para hacer este cambio.')).toBeInTheDocument()
     expect(toast).not.toHaveBeenCalled()
   })
 

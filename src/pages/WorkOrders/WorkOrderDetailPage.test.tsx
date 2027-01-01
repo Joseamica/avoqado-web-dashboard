@@ -1109,6 +1109,25 @@ describe('Ficha · cancelar', () => {
     expect((await abrirCancelar()).queryByText(/Antes de usar Avoqado/)).toBeNull()
   })
 
+  it.each([
+    [
+      'lo acaban de mandar a la terminal',
+      rechazo(409, 'WORK_ORDER_AT_TERMINAL', 'Este encargo está esperando en la terminal. En Encargos, toca «Quitar» para cancelar.'),
+      'Está esperando en la terminal. Toca «Quitar» para hacer este cambio.',
+    ],
+    [
+      'le acaban de quitar el permiso',
+      { response: { status: 403, data: { required: 'work-orders:manage', message: "Permission 'work-orders:manage' required" } } },
+      'Para esto hace falta el permiso de administrar encargos. Pídeselo a tu gerente.',
+    ],
+  ])('🔴 %s: lo dice como se lee desde la ficha', async (_, no, texto) => {
+    const ventana = await abrirCancelar()
+    fireEvent.change(motivo(ventana), { target: { value: 'Ya no lo quiso' } })
+    srv.cancelWorkOrder.mockRejectedValueOnce(no)
+    confirmar(ventana)
+    expect(await ventana.findByText(texto)).toBeInTheDocument()
+  })
+
   it('ya lo había cancelado alguien más: el motivo del SERVIDOR, y no se ofrece otra vez', async () => {
     const ventana = await abrirCancelar()
     fireEvent.change(motivo(ventana), { target: { value: 'Ya no lo quiso' } })
@@ -1715,7 +1734,7 @@ describe('Ficha · con dinero', () => {
       h.sin = ['work-orders:refund']
       await abrir(sin(conDosAbonos, 'CANCEL_WITH_MONEY'))
       await deLasDemas('Cancelar encargo')
-      await explica('Ya tiene una cuenta de cobro. Para cancelarlo así hace falta el permiso de devolver. Pídeselo a tu gerente.')
+      await explica('Ya tiene abonos. Para cancelarlo así hace falta el permiso de devolver. Pídeselo a tu gerente.')
       expect(srv.cancelWorkOrder).not.toHaveBeenCalled()
     })
     it.each([

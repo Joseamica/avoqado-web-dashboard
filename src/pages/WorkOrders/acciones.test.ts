@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import workOrders from '@/locales/es/workOrders.json'
 import type { CotizacionVista, FichaVista } from '@/types/workOrder'
-import { fichaConDinero } from './__fixtures__/fichaConDinero'
+import { fichaConDinero, fichaReal } from './__fixtures__/fichaConDinero'
 import { accionesDe, estadoDe, fueLaNuestra, type Accion } from './acciones'
 
 const version = (number: number, mas: Partial<CotizacionVista> = {}) => ({ number, expired: false, ...mas }) as CotizacionVista
@@ -213,10 +213,10 @@ describe('accionesDe · con dinero', () => {
   })
 
   it('todo lo que ofrece el SERVIDOR sale, también con un cambio pendiente', () => {
-    for (const ficha of [conDosAbonos, listoYPagado, listoYDebe])
+    for (const ficha of [conDosAbonos, listoYPagado, listoYDebe, fichaReal])
       for (const cambio of [{}, { pending: CAMBIO }, { draft: CAMBIO }]) {
         const acciones = accionesDe({ ...ficha, ...cambio }, puede).flatMap(a => (a.tipo === 'money' ? [a.accion as string] : []))
-        expect(acciones.sort()).toEqual([...ficha.actions].sort())
+        expect(acciones.sort()).toEqual([...ficha.actions!].sort())
       }
   })
 
@@ -225,31 +225,14 @@ describe('accionesDe · con dinero', () => {
     expect(quien(enLaTerminal, 'read', 'collect')).toEqual([])
   })
 
-  describe('ninguna terminal sirve', () => {
-    const ninguna = (ficha: FichaVista): FichaVista => ({
-      ...sin(ficha, 'TERMINAL'),
-      money: { ...ficha.money!, terminal: { any: false, needsUpdate: 1 } },
-    })
-    it('«Cobrar con la terminal» se queda para que su ventana lo explique, y nunca es el botón fuerte', () => {
-      for (const ficha of [listoYDebe, conDosAbonos, conCambio(conDosAbonos, { pending: CAMBIO })]) {
-        const salen = textos(ninguna(ficha))
-        expect(salen.filter(a => a === 'Cobrar con la terminal')).toHaveLength(1)
-        expect(salen[0]).toBe(textos(sin(ficha, 'TERMINAL'))[0])
+  // El SERVIDOR todavía no distingue «hay que actualizarla» de «esa versión aún no existe»: no se manda a nadie a buscar lo que no hay.
+  it('🔴 ninguna terminal sirve: «Cobrar con la terminal» no sale, haya o no terminales por actualizar', () => {
+    for (const needsUpdate of [0, 1])
+      for (const ficha of [listoYDebe, conDosAbonos]) {
+        const sinTerminal = sin(ficha, 'TERMINAL')
+        const ninguna = { ...sinTerminal, money: { ...ficha.money, terminal: { any: false, needsUpdate } } }
+        expect(textos(ninguna)).toEqual(textos(ficha).filter(a => a !== 'Cobrar con la terminal'))
       }
-      expect(dicen(quien(ninguna({ ...conDosAbonos, actions: ['COLLECT'] }), 'read', 'collect'))).toEqual([
-        'Anotar abono',
-        'Cobrar con la terminal',
-      ])
-    })
-    it.each<[string, FichaVista]>([
-      ['no puede cobrar', sin(conDosAbonos, 'COLLECT')],
-      ['ya no debe', listoYPagado],
-      ['ya se entregó: sale en la terminal por ser fiado', entregadoQueDebe],
-      ['ya espera en la terminal', enLaTerminal],
-      ['se canceló', canceladoConAlgo],
-    ])('no sale si %s', (_, ficha) => {
-      expect(textos(ninguna(ficha))).not.toContain('Cobrar con la terminal')
-    })
   })
 
   it('con sólo `:collect` se cobra y nada de la cotización', () => {
@@ -263,6 +246,13 @@ describe('accionesDe · con dinero', () => {
     expect(ultima(accionesDe(porAprobar, puede))).toEqual({ tipo: 'cancel', texto: 'cancel' })
     expect(ultima(accionesDe(sinCuenta, puede))).toEqual({ tipo: 'cancel', texto: 'cancel' })
     expect(ultima(accionesDe(conDosAbonos, puede))).toEqual({ tipo: 'money', accion: 'CANCEL_WITH_MONEY', texto: 'cancel' })
+  })
+
+  it('🔴 con cuenta y sin un solo cobro, la ventana de hoy, también sin `:refund`: no hay nada que devolver', () => {
+    const sinCobros = { ...sinCuenta, money: { ...sinCuenta.money, accounts: [{ ...conDosAbonos.money.accounts[0], remaining: 1000 }] } }
+    expect(ultima(quien(sinCobros, 'read', 'manage', 'collect', 'credit'))).toEqual({ tipo: 'cancel', texto: 'cancel' })
+    // Cambió mientras tanto y ya no la ofrece: el permiso de devolver no es la razón.
+    expect(dicen(quien(sin(sinCobros, 'CANCEL'), 'read', 'manage'))).not.toContain('Cancelar encargo')
   })
 
   describe('lo que falta por permiso se queda, para que su ventana lo explique', () => {
@@ -303,7 +293,7 @@ describe('accionesDe · con dinero', () => {
       expect(dicen(quien(ficha, ...permisos))).not.toContain('Entregar')
     })
 
-    it('«Cancelar» con cuenta, sin `:refund`', () => {
+    it('«Cancelar» con cobros, sin `:refund`', () => {
       expect(ultima(quien(sinDevolver, ...menos('refund')))).toEqual({ tipo: 'money', accion: 'CANCEL_WITH_MONEY', texto: 'cancel' })
     })
     it.each<[string, FichaVista, string[]]>([

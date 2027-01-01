@@ -28,7 +28,7 @@ import { useEnvioDeDinero } from './useEnvioDeDinero'
 
 // ---------- El SERVIDOR chico ----------
 /** Qué pasa con cada escritura, en orden; sin guion, sale bien. `pierde`: la hace y su respuesta no llega. Un objeto: eso contesta, sin hacer nada. */
-type Paso = 'bien' | 'pierde' | 'no-llega' | { status: number; code?: string; message?: string; details?: object }
+type Paso = 'bien' | 'pierde' | 'no-llega' | { status: number; code?: string; required?: string; message?: string; details?: object }
 let ficha: FichaVista
 let guion: Paso[]
 /** ¿El guardado seguro logra saber en qué quedó? */
@@ -335,7 +335,6 @@ describe('abonar, regresar y corregir: con llave', () => {
 it.each([
   [409, 'IDEMPOTENCY_KEY_REUSED', 'otraOperacion'],
   [409, 'WORK_ORDER_CHANGED', 'cambio'],
-  [409, 'WORK_ORDER_AT_TERMINAL', 'terminal'],
   [400, 'WORK_ORDER_AMOUNT', 'importe'],
   [400, 'WORK_ORDER_REGISTER', 'caja'],
   [400, 'WORK_ORDER_DUE_ON', 'fecha'],
@@ -351,6 +350,35 @@ it.each([
   expect(ventana()).toMatchObject({ enviando: false, congelado: false })
   expect(ventana().error).toEqual({ tipo, texto: `Texto de ${code}`, sugerido: undefined })
   expect(alQuedar).not.toHaveBeenCalled()
+})
+
+const EN_LA_TERMINAL = {
+  status: 409,
+  code: 'WORK_ORDER_AT_TERMINAL',
+  message: 'Este encargo está esperando en la terminal. En Encargos, toca «Quitar» para anotar un abono.',
+}
+it.each<[string, Paso, object]>([
+  [
+    'espera en la terminal: su «En Encargos» sobra, porque ya está ahí',
+    EN_LA_TERMINAL,
+    { tipo: 'terminal', texto: 'Está esperando en la terminal. Toca «Quitar» para hacer este cambio.' },
+  ],
+  [
+    'le falta el permiso: dice cuál, en español',
+    { status: 403, required: 'work-orders:credit', message: "Permission 'work-orders:credit' required" },
+    { tipo: 'otro', texto: 'Para esto hace falta el permiso de entregar debiendo. Pídeselo a tu gerente.' },
+  ],
+  [
+    'un permiso que aquí no se conoce: el aviso de siempre del panel',
+    { status: 403, required: 'otro:permiso', message: "Permission 'otro:permiso' required" },
+    { tipo: 'otro', texto: 'No tienes permiso para hacer esto. Pídeselo a quien administra el negocio.' },
+  ],
+])('🔴 %s', async (_, no, error) => {
+  guion = [no]
+  const { ventana, abonar } = await abrir()
+  await abonar()
+  await pasan(100)
+  expect(ventana().error).toMatchObject(error)
 })
 
 describe('entregar, deshacer, perdonar, cancelar y la terminal: con versión', () => {
@@ -569,11 +597,11 @@ describe('la persona se fue de la ficha a medio envío', () => {
   }
 
   it('🔴 un «no» se le dice donde esté, con el folio: si no, creería que quedó', async () => {
-    await irse({ status: 409, code: 'WORK_ORDER_AT_TERMINAL', message: 'Está esperando en la terminal.' })
+    await irse(EN_LA_TERMINAL)
     expect(avisos()).toEqual([
       {
         title: 'No se guardó lo último que hiciste en E-0142',
-        description: 'Está esperando en la terminal.',
+        description: EN_LA_TERMINAL.message, // ya no está en la ficha: ahí sí hace falta decirle dónde
         variant: 'destructive',
         duration: 10_000,
       },
@@ -633,11 +661,11 @@ describe('la persona se fue de la ficha a medio envío', () => {
   })
 
   it('con la ficha a la vista lo dice la ventana, sin otro aviso', async () => {
-    guion = [{ status: 409, code: 'WORK_ORDER_AT_TERMINAL', message: 'Está esperando en la terminal.' }]
+    guion = [EN_LA_TERMINAL]
     const { abonar, dice } = await abrir()
     await abonar()
     await pasan(100)
-    expect(dice()).toBe('Está esperando en la terminal.')
+    expect(dice()).toBe('Está esperando en la terminal. Toca «Quitar» para hacer este cambio.')
     expect(toast).not.toHaveBeenCalled()
   })
 })

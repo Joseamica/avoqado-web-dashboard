@@ -7,10 +7,10 @@ import { releerFicha, useWorkOrderAction, workOrderKeys } from '@/hooks/use-work
 import { queSeMando, yaSeSupo } from '@/lib/avisosDeGuardado'
 import { marcarViejas } from '@/lib/lecturaVieja'
 import { RATO_DEL_DOBLE_CLIC_MS, useCandado, useLlaveDeLaVentana } from '@/lib/llaveDeEnvio'
-import { motivoDelError } from '@/lib/motivoDelError'
 import { cambioLaCuenta, sinRespuestaClara } from '@/lib/sinRespuestaClara'
 import type { FichaVista } from '@/types/workOrder'
 import { fueLaNuestra } from '../../acciones'
+import { motivoDelNo } from '../../motivoDelNo'
 
 type Peticion = (moneyKey: string) => Promise<FichaVista>
 /**
@@ -28,7 +28,7 @@ interface Envio {
   porVersion?: PorVersion
   desde: Date
 }
-/** Dónde va lo que salió mal. Se decide por código; `texto` es el del SERVIDOR, salvo en una duda. */
+/** Dónde va lo que salió mal. Se decide por código; `texto` es el del SERVIDOR (`motivoDelNo`), salvo en una duda. */
 export interface ErrorDeEnvio {
   tipo: 'duda' | 'cambio' | 'terminal' | 'sinTerminal' | 'otraOperacion' | 'importe' | 'forma' | 'caja' | 'fecha' | 'otro'
   texto: string
@@ -134,7 +134,9 @@ export function useEnvioDeDinero({
       if (yaEnDuda && !duda) yaSeSupo(que)
       const tipo = duda ? 'duda' : (TIPOS[data?.code ?? ''] ?? 'otro')
       if (duda || tipo === 'otraOperacion') releerElDinero(qc, venueId) // pudo moverse, o sí se movió
-      const texto = duda ? t(porVersion ? 'detail.money.unknown.done' : 'detail.money.unknown.recorded') : motivoDelError(e)
+      const texto = duda
+        ? t(porVersion ? 'detail.money.unknown.done' : 'detail.money.unknown.recorded')
+        : motivoDelNo(e, t, sigueAqui.current)
       // Los `GUARDADO_*` ya los dijo el guardado seguro. «Intenta otra vez» no va: al irse se perdió la llave.
       if (!sigueAqui.current && !data?.code?.startsWith('GUARDADO_'))
         toast({
