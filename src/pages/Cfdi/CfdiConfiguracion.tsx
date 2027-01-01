@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
-import { FileText, Loader2, Plus, ShieldCheck, Store, Upload } from 'lucide-react'
+import { Download, FileText, Loader2, Plus, ShieldCheck, Store, Upload } from 'lucide-react'
 
 import {
   AlertDialog,
@@ -34,6 +34,7 @@ import { FeatureGate } from '@/components/billing/FeatureGate'
 import { paymentProviderAPI } from '@/services/paymentProvider.service'
 import { ecommerceMerchantAPI } from '@/services/ecommerceMerchant.service'
 import type { ComercioSinLigar, CsdStatus, Emisor, MerchantConfig } from '@/services/cfdi.service'
+import { ArchivoDelContadorDialog } from './components/ArchivoDelContadorDialog'
 import { ComerciosSinLigar } from './components/ComerciosSinLigar'
 import { EmisorFormModal } from './components/EmisorFormModal'
 import { GlobalComplementariaDialog } from './components/GlobalComplementariaDialog'
@@ -92,6 +93,9 @@ export function GlobalInvoiceSection({ emisores, live }: { emisores: Emisor[]; l
   const [excluidas, setExcluidas] = useState<{ emisorId: string; principalId?: string } | null>(null)
   const [complementaria, setComplementaria] = useState<{ emisorId: string; principalId: string } | null>(null)
 
+  // hz:eebc2dd4:D1: el RFC del que se baja el archivo del mes para el contador.
+  const [paraElContador, setParaElContador] = useState<Emisor | null>(null)
+
   // The emisor whose confirmation dialog is open (null = closed), plus the
   // emisor id currently being stamped so we only spin the clicked button.
   const [confirmEmisor, setConfirmEmisor] = useState<Emisor | null>(null)
@@ -102,6 +106,8 @@ export function GlobalInvoiceSection({ emisores, live }: { emisores: Emisor[]; l
     alAbrir: true,
   })
   const ultimo = recientes.data?.periodos[0]
+  // hz:eebc2dd4:D2: el modo de ESE periodo (el que ya empezó conserva el suyo); sin la lista, lo que elige hoy el RFC.
+  const porForma = ultimo?.modo ? ultimo.modo === 'POR_FORMA' : confirmEmisor?.globalPorFormaDePago === true
 
   const runTrigger = (emisor: Emisor) => {
     setPendingId(emisor.id)
@@ -113,7 +119,11 @@ export function GlobalInvoiceSection({ emisores, live }: { emisores: Emisor[]; l
             // Timbrada ⇒ por el id de la global (su periodo guardado, C1-32); sin global ⇒ el último periodo cerrado, el mismo que
             // usó este botón.
             onVerExcluidas: () =>
-              setExcluidas({ emisorId: emisor.id, ...('cfdi' in result && result.cfdi ? { principalId: result.cfdi.id } : {}) }),
+              setExcluidas({
+                emisorId: emisor.id,
+                // Una por forma de pago ⇒ las del periodo entero, no las de una de ellas.
+                ...('cfdi' in result && result.cfdi && !result.porForma ? { principalId: result.cfdi.id } : {}),
+              }),
           }),
         // M8 (ronda 1): un 422 también trae los conteos; «Ver cuáles» del último periodo cerrado, el que usó este botón.
         onError: err => avisarError(err, { onVerExcluidas: () => setExcluidas({ emisorId: emisor.id }) }),
@@ -151,6 +161,7 @@ export function GlobalInvoiceSection({ emisores, live }: { emisores: Emisor[]; l
                 <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                   <span>
                     {t('globalInvoice.periodicityLabel')}: {t(`periodicity.${emisor.globalPeriodicity}`)}
+                    {emisor.globalPorFormaDePago && ` · ${t('globalInvoice.porForma')}`}
                   </span>
                 </div>
 
@@ -183,6 +194,15 @@ export function GlobalInvoiceSection({ emisores, live }: { emisores: Emisor[]; l
                 </SalvoGlobalApagada>
 
                 {live && <GlobalPeriodosPanel emisor={emisor} />}
+
+                {/* Con la global de Avoqado apagada es justo cuando hace falta: por eso no depende de ella ni del sello. */}
+                <div className="space-y-2 border-t border-border pt-4">
+                  <p className="text-sm text-muted-foreground">{t('paraElContador.pista')}</p>
+                  <Button variant="outline" size="sm" onClick={() => setParaElContador(emisor)}>
+                    <Download className="mr-2 h-4 w-4" />
+                    {t('paraElContador.boton')}
+                  </Button>
+                </div>
               </div>
             )
           })}
@@ -195,7 +215,7 @@ export function GlobalInvoiceSection({ emisores, live }: { emisores: Emisor[]; l
             <AlertDialogTitle>{t('globalInvoice.confirm.title')}</AlertDialogTitle>
             <AlertDialogDescription>
               {confirmEmisor
-                ? t('globalInvoice.confirm.description', {
+                ? t(`globalInvoice.confirm.${porForma ? 'descriptionPorForma' : 'description'}`, {
                     periodicity: t(`periodicity.${confirmEmisor.globalPeriodicity}`),
                     emisor: confirmEmisor.legalName,
                   })
@@ -227,6 +247,7 @@ export function GlobalInvoiceSection({ emisores, live }: { emisores: Emisor[]; l
 
       {live && (
         <>
+          {paraElContador && <ArchivoDelContadorDialog emisor={paraElContador} onClose={() => setParaElContador(null)} />}
           <GlobalExcluidasDialog
             emisorId={excluidas?.emisorId ?? null}
             principalId={excluidas?.principalId}

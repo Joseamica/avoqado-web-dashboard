@@ -1,4 +1,5 @@
 import { NotificationChannel, NotificationPriority, NotificationType } from '@/services/notification.service'
+import { StaffRole } from '@/types'
 
 /**
  * Notification Category Configuration
@@ -16,6 +17,8 @@ export interface NotificationTypeMetadata {
    * interruptores generales). Ausente = todos, como siempre.
    */
   availableChannels?: NotificationChannel[]
+  /** Si viene, el aviso sólo se ofrece a estos puestos (el de la sucursal que se está viendo). Ausente = a todos. */
+  roles?: StaffRole[]
   description: string
 }
 
@@ -316,11 +319,16 @@ export const notificationCategories: NotificationCategory[] = [
     types: [
       {
         type: NotificationType.DAILY_SALES_SUMMARY,
+        // Apagado sólo cuando el SERVIDOR no manda fila (uno anterior, donde el correo de verdad está apagado):
+        // si la manda, ya viene resuelta para la sucursal y manda ella.
         defaultEnabled: false,
         defaultChannels: [NotificationChannel.EMAIL],
         defaultPriority: NotificationPriority.NORMAL,
         canDisable: true,
-        description: "Nightly email with a summary of the day's sales",
+        availableChannels: [NotificationChannel.EMAIL],
+        // A otro puesto no le llega aunque lo prenda.
+        roles: [StaffRole.OWNER, StaffRole.ADMIN],
+        description: "Morning email with yesterday's sales",
       },
       {
         type: NotificationType.EXPORT_READY,

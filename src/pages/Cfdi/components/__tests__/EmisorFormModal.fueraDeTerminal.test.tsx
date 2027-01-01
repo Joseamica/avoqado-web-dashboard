@@ -178,3 +178,59 @@ describe('EmisorFormModal · las terminales que nadie ha agregado en la factura 
     await waitFor(() => expect(delNegocio()).toHaveFocus())
   })
 })
+
+describe('EmisorFormModal · una factura global, o una por forma de pago (hz:eebc2dd4:D2)', () => {
+  const elegir = () => screen.getByRole('combobox', { name: 'globalPorFormaDePago' })
+
+  it('🔴 con un servidor que no manda el campo no sale: la guardaría sin avisar que no quedó', () => {
+    const { rerender } = render(<EmisorFormModal open emisor={emisor()} onClose={() => {}} />)
+    expect(screen.queryByRole('combobox', { name: 'globalPorFormaDePago' })).not.toBeInTheDocument()
+    rerender(<EmisorFormModal open emisor={null} onClose={() => {}} />) // el RFC nuevo: se elige después, en «Editar»
+    expect(screen.queryByRole('combobox', { name: 'globalPorFormaDePago' })).not.toBeInTheDocument()
+  })
+
+  it('🔴 de fábrica es una sola; elegir la otra lo explica y manda `true`', async () => {
+    render(<EmisorFormModal open emisor={emisor({ globalPorFormaDePago: false })} onClose={() => {}} />)
+    expect(elegir()).toHaveValue('UNA')
+    expect(screen.getByText(f.globalUnaHint)).toBeInTheDocument()
+    expect(screen.queryByText(f.globalPorFormaCambio)).not.toBeInTheDocument()
+    fireEvent.change(elegir(), { target: { value: 'POR_FORMA' } })
+    expect(screen.getByText(f.globalPorFormaHint)).toBeInTheDocument()
+    expect(screen.getByText(f.globalPorFormaCambio)).toBeInTheDocument()
+    guardar()
+    await waitFor(() => expect(m.mutate).toHaveBeenCalled())
+    expect(m.mutate.mock.calls[0][0].data.globalPorFormaDePago).toBe(true)
+  })
+
+  it('🔴 prendida se ve prendida; regresarla manda `false`', async () => {
+    render(<EmisorFormModal open emisor={emisor({ globalPorFormaDePago: true })} onClose={() => {}} />)
+    expect(elegir()).toHaveValue('POR_FORMA')
+    fireEvent.change(elegir(), { target: { value: 'UNA' } })
+    guardar()
+    await waitFor(() => expect(m.mutate).toHaveBeenCalled())
+    expect(m.mutate.mock.calls[0][0].data.globalPorFormaDePago).toBe(false)
+  })
+
+  it.each([undefined, true])(
+    '🔴 guardar otra cosa sin tocarla no la manda: una pantalla vieja no la pisa (guardada: %s)',
+    async globalPorFormaDePago => {
+      render(<EmisorFormModal open emisor={emisor({ globalPorFormaDePago })} onClose={() => {}} />)
+      fireEvent.click(interruptor())
+      guardar()
+      await waitFor(() => expect(m.mutate).toHaveBeenCalled())
+      expect(m.mutate.mock.calls[0][0].data).not.toHaveProperty('globalPorFormaDePago')
+    },
+  )
+
+  it('los textos nuevos existen en inglés', () => {
+    for (const k of [
+      'globalPorFormaDePago',
+      'globalUna',
+      'globalPorForma',
+      'globalUnaHint',
+      'globalPorFormaHint',
+      'globalPorFormaCambio',
+    ] as const)
+      expect(en.emisorForm[k]).toBeTruthy()
+  })
+})
