@@ -45,6 +45,8 @@ const WLOrganizationLayout: React.FC = () => {
       settings: t('organization:breadcrumb.settings'),
       'service-courses': t('serviceCourses:title'),
       'activity-log': t('organization:breadcrumb.activityLog'),
+      sales: t('sidebar:playtelecom.sales'),
+      detail: t('sidebar:routes.detail'),
     }
     return routeMap[segment.toLowerCase()] || segment
   }

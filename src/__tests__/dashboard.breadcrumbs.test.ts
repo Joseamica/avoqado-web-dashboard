@@ -149,3 +149,14 @@ describe('miga de pan · traduccion de las rutas', () => {
     expect(faltantes, `Claves de i18n usadas por la miga de pan que no existen:\n  ${faltantes.join('\n  ')}`).toEqual([])
   })
 })
+
+describe('ruta de arriba · pantallas de la organización', () => {
+  it.each(['src/pages/Organization/OrganizationLayout.tsx', 'src/pages/organizations/WLOrganizationLayout.tsx'])(
+    '%s: «Ventas › Detalle», no «Sales › Detail» (hz:62da8f7d:D1)',
+    archivo => {
+      const mapa = leer(archivo).split('const routeMap')[1].split('\n    }')[0]
+      expect(mapa).toContain("sales: t('sidebar:playtelecom.sales')")
+      expect(mapa).toContain("detail: t('sidebar:routes.detail')")
+    },
+  )
+})
