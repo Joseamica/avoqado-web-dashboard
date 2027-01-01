@@ -63,10 +63,11 @@ function frase(a: PanelReviewItem, moneda: string, f: FormatosDelPanel, t: TFunc
     que = seEnciman ? t('review.inSales', { ventas: t('review.sales', { count: a.count }), tipos: lista }) : lista
   }
   const sinNombre = a.type === 'VOIDS' ? 'review.sameSession' : 'review.noSession'
-  return t(a.staffName ? 'review.withSession' : sinNombre, { que, importe, nombre: a.staffName, cuando })
+  // Un nombre como «Luis P.» ya trae su punto.
+  return t(a.staffName ? 'review.withSession' : sinNombre, { que, importe, nombre: a.staffName, cuando }).replace(/\.\.$/, '.')
 }
 
-/** A dónde se va a revisar. Actividad no trae los descuentos de mostrador: esos salen en su reporte. */
+/** A dónde se va a revisar. Actividad no trae los descuentos de mostrador ni las cortesías dadas como descuento: salen en su reporte. */
 function destinos(a: PanelReviewItem): { a: DestinoEnSucursal; filtros?: FiltrosDelDestino; texto: string }[] {
   if (esAgotados(a)) {
     const producto = a.type === 'PRODUCTS_OUT'
@@ -89,7 +90,7 @@ function destinos(a: PanelReviewItem): { a: DestinoEnSucursal; filtros?: Filtros
   const { discounted, cancelled, voided, comped } = a.kinds
   return [
     ...(cancelled + voided + comped > 0 ? [actividad] : []),
-    ...(discounted > 0 ? [{ a: 'descuentos' as const, texto: 'review.seeDiscounts' }] : []),
+    ...(discounted + comped > 0 ? [{ a: 'descuentos' as const, texto: 'review.seeDiscounts' }] : []),
   ]
 }
 

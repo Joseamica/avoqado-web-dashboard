@@ -165,8 +165,8 @@ describe('cada aviso, con su texto y su liga', () => {
       'Ver corte Centro',
       EL_CORTE,
     ],
-    ['cancelaciones', cancelaciones({}), '5 ventas canceladas por $1,240 con la sesión de Luis P. ayer.', 'Ver actividad Centro', BITACORA],
-    ['reembolsos', reembolsos(), '3 reembolsos por $900 con la sesión de Luis P. ayer.', 'Ver actividad Centro', BITACORA],
+    ['cancelaciones', cancelaciones({}), '5 ventas canceladas por $1,240 ayer, con la sesión de Luis P.', 'Ver actividad Centro', BITACORA],
+    ['reembolsos', reembolsos(), '3 reembolsos por $900 ayer, con la sesión de Luis P.', 'Ver actividad Centro', BITACORA],
     [
       'productos agotados',
       agotados('centro', 1),
@@ -193,19 +193,24 @@ describe('cada aviso, con su texto y su liga', () => {
     [
       'de varios tipos, una venta cada uno',
       { kinds: { ...SIN_NINGUNA, cancelled: 1, discounted: 4 } },
-      '1 venta cancelada y 4 con descuento por $1,240 con la sesión de Luis P. ayer.',
+      '1 venta cancelada y 4 con descuento por $1,240 ayer, con la sesión de Luis P.',
     ],
     [
       'la misma venta en dos tipos: primero cuántas ventas son',
       { kinds: { ...SIN_NINGUNA, cancelled: 5, discounted: 5 } },
-      'En 5 ventas: 5 canceladas y 5 con descuento por $1,240 con la sesión de Luis P. ayer.',
+      'En 5 ventas: 5 canceladas y 5 con descuento por $1,240 ayer, con la sesión de Luis P.',
     ],
     [
       'una sola venta en los cuatro tipos',
       { count: 1, kinds: { cancelled: 1, voided: 1, comped: 1, discounted: 1 } },
-      'En 1 venta: 1 cancelada, 1 con productos cancelados, 1 con cortesía y 1 con descuento por $1,240 con la sesión de Luis P. ayer.',
+      'En 1 venta: 1 cancelada, 1 con productos cancelados, 1 con cortesía y 1 con descuento por $1,240 ayer, con la sesión de Luis P.',
     ],
-    ['sin nombre', { staffId: null, staffName: null }, '5 ventas canceladas por $1,240 en una misma sesión ayer.'],
+    [
+      'de alguien cuyo nombre no trae punto',
+      { staffName: 'Luis Prueba' },
+      '5 ventas canceladas por $1,240 ayer, con la sesión de Luis Prueba.',
+    ],
+    ['sin nombre', { staffId: null, staffName: null }, '5 ventas canceladas por $1,240 ayer, en una misma sesión.'],
   ])('cancelaciones %s', (_, o, texto) => {
     revisar(cancelaciones(o))
     expect(screen.getByText(texto)).toBeInTheDocument()
@@ -213,6 +218,14 @@ describe('cada aviso, con su texto y su liga', () => {
 
   it('con descuentos, además «Ver descuentos»: los de mostrador no están en Actividad', () => {
     revisar(cancelaciones({ kinds: { ...SIN_NINGUNA, cancelled: 1, discounted: 4 } }))
+    expect(ligas()).toEqual([
+      ['Ver actividad Centro', BITACORA],
+      ['Ver descuentos Centro', '/venues/centro/reports/discounts'],
+    ])
+  })
+
+  it('una cortesía también puede ser un descuento, y ésa no deja renglón en Actividad: salen las dos ligas', () => {
+    revisar(cancelaciones({ kinds: { ...SIN_NINGUNA, comped: 5 } }))
     expect(ligas()).toEqual([
       ['Ver actividad Centro', BITACORA],
       ['Ver descuentos Centro', '/venues/centro/reports/discounts'],
@@ -232,7 +245,7 @@ describe('cada aviso, con su texto y su liga', () => {
 
   it('a quien no puede ver Actividad no se le ofrece', () => {
     revisar(cancelaciones({ activity: false, kinds: { ...SIN_NINGUNA, discounted: 5 } }), reembolsos({ activity: false }))
-    expect(screen.getByText('5 ventas con descuento por $1,240 con la sesión de Luis P. ayer.')).toBeInTheDocument()
+    expect(screen.getByText('5 ventas con descuento por $1,240 ayer, con la sesión de Luis P.')).toBeInTheDocument()
     expect(ligas()).toEqual([])
   })
 
@@ -258,7 +271,7 @@ describe('cada aviso, con su texto y su liga', () => {
       },
       { deOtroDia: true },
     )
-    expect(screen.getByText('5 ventas canceladas por $1,240 con la sesión de Luis P. el 14 de enero.')).toBeInTheDocument()
+    expect(screen.getByText('5 ventas canceladas por $1,240 el 14 de enero, con la sesión de Luis P.')).toBeInTheDocument()
     expect(screen.getByText('1 reembolso por $900 el 14 de enero.')).toBeInTheDocument()
     expect(screen.getByText('La caja salió corta 3 veces en 14 días: $180 el 14 de enero.')).toBeInTheDocument()
     expect(screen.getByText('La caja del 14 de enero se cerró sola, sin conteo.')).toBeInTheDocument()
