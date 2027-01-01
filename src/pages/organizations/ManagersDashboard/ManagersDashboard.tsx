@@ -222,7 +222,7 @@ export function ManagersDashboard() {
                     {selectedManager.activeStores > 0 ? 'Activo' : 'Inactivo'}
                   </Badge>
                 </div>
-                <p className="text-muted-foreground">{selectedManager.storeCount} tiendas asignadas</p>
+                <p className="text-muted-foreground">{selectedManager.storeCount} {selectedManager.storeCount === 1 ? 'tienda asignada' : 'tiendas asignadas'}</p>
                 <div className="flex items-center gap-4 mt-2 text-sm text-muted-foreground">
                   <span className="flex items-center gap-1">
                     <Mail className="w-3.5 h-3.5" />

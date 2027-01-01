@@ -16,7 +16,9 @@ vi.mock('@/context/AuthContext', async original => ({
   useAuth: () => ({ checkModuleAccess: () => true, activeVenue: null, staffInfo: null, user: null, isLoading: false }),
 }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ canFeature: () => true, isLoading: false, role: sesion.role }) }))
-vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueSlug: 'centro', venue: { slug: 'centro' }, isLoading: false }) }))
+vi.mock('@/hooks/use-current-venue', () => ({
+  useCurrentVenue: () => ({ venueSlug: 'centro', venue: { slug: 'centro' }, isLoading: false }),
+}))
 
 type Ruta = { direccion: string; guardias: ReactNode[] }
 const PANTALLAS: unknown[] = [PlayTelecomCommandCenter, PlayTelecomStores]
@@ -60,6 +62,11 @@ describe('pantallas de toda la cadena', () => {
       '/wl/venues/:slug/command-center',
       '/wl/venues/:slug/stores',
     ])
+  })
+
+  it.each(rutas.map(r => [r.direccion, r] as const))('🔴 %s pide un puesto o la función de la marca blanca', (_d, { guardias }) => {
+    const pide = guardias.map(g => (g as { props: { allowedRoles?: unknown[]; featureCode?: string } }).props)
+    expect(pide.some(p => p.allowedRoles?.length || p.featureCode)).toBe(true)
   })
 
   // `/venues/:slug/command-center` pide la función de la marca blanca, que ya trae sus puestos; aquí se simula prendida para todos.

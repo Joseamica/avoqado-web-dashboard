@@ -37,6 +37,7 @@ import {
   diaDelNegocio,
   diaEnElFiltro,
   filasDelReporte,
+  periodoDelReporte,
   seQuedaConElFiltro,
   ventasSonDelFiltro,
 } from './auditoriaDePromotores'
@@ -437,7 +438,8 @@ export default function PromotersAuditPage() {
     setExportando(true)
     try {
       const { exportToExcel } = await import('@/utils/export') // pesa: sólo se baja al exportar
-      await exportToExcel(filasDelReporte(filteredData), `auditoria-promotores-${hoyParaArchivo(venueTimezone)}`, 'Promotores')
+      const periodo = periodoDelReporte(getDateParams(), hoyParaArchivo(venueTimezone))
+      await exportToExcel(filasDelReporte(periodo, filteredData), `auditoria-promotores-${periodo.replaceAll(' ', '-')}`, 'Promotores')
     } catch {
       toast({ title: 'No se pudo bajar el reporte. Inténtalo de nuevo.', variant: 'destructive' })
     } finally {

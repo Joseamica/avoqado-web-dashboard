@@ -14,6 +14,7 @@ vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ activeVenue: { timez
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venue: { id: 'v1', organizationId: 'o1' } }) }))
 
 import PromotersAuditPage from '../PromotersAuditPage'
+import { periodoDelReporte } from '../auditoriaDePromotores'
 
 const persona = (name: string, extra: object = {}) => ({
   id: name,
@@ -49,8 +50,10 @@ it('🔴 «Exportar Reporte» baja el Excel con lo que enseña la tabla', async 
   fireEvent.click(boton())
   await waitFor(() => expect(exportToExcel).toHaveBeenCalledTimes(1))
   const [filas, archivo, hoja] = exportToExcel.mock.calls[0]
+  const hoy = expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/)
   expect(filas).toEqual([
     {
+      Fecha: hoy,
       Estado: 'Activo',
       Promotor: 'Beto Lara',
       Tienda: 'Centro',
@@ -59,7 +62,16 @@ it('🔴 «Exportar Reporte» baja el Excel con lo que enseña la tabla', async 
       Venta: 350,
       'Descanso (minutos)': 20,
     },
-    { Estado: 'Inactivo', Promotor: 'Ana Ruiz', Tienda: 'Centro', 'Check-in': '', 'Check-out': '', Venta: 0, 'Descanso (minutos)': 0 },
+    {
+      Fecha: hoy,
+      Estado: 'Inactivo',
+      Promotor: 'Ana Ruiz',
+      Tienda: 'Centro',
+      'Check-in': '',
+      'Check-out': '',
+      Venta: 0,
+      'Descanso (minutos)': 0,
+    },
   ])
   expect(archivo).toMatch(/^auditoria-promotores-\d{4}-\d{2}-\d{2}$/)
   expect(hoja).toBe('Promotores')
@@ -83,4 +95,13 @@ it('sin nadie en la tabla no hay nada que bajar', async () => {
   red.staff = []
   abrir()
   await waitFor(() => expect(boton()).toBeDisabled())
+})
+
+it('🔴 el Excel dice de qué día son los datos, no el día en que se bajó', () => {
+  const hoy = '2026-12-31'
+  expect(periodoDelReporte({}, hoy)).toBe(hoy)
+  expect(periodoDelReporte({ startDate: '2026-12-30', endDate: '2026-12-30' }, hoy)).toBe('2026-12-30')
+  expect(periodoDelReporte({ startDate: '2026-12-24', endDate: '2026-12-30' }, hoy)).toBe('2026-12-24 a 2026-12-30')
+  // «antes de» / «después de» mandan una sola fecha, y el SERVIDOR contesta con las ventas y checadas de hoy.
+  expect(periodoDelReporte({ startDate: '2026-12-28' }, hoy)).toBe(hoy)
 })
