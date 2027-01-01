@@ -834,7 +834,7 @@ export default function CommandCenter() {
               maxHeight="h-64"
               showTimestamps={false}
               onViewAll={() => setActivityDialogOpen(true)}
-              viewAllLabel={t('commandCenter.activity.viewMore', { defaultValue: 'Ver mas' })}
+              viewAllLabel={t('commandCenter.activity.viewMore', { defaultValue: 'Ver más' })}
             />
           )}
         </GlassCard>
