@@ -77,6 +77,8 @@
     "allGoodPast": "Everything was fine on {{dia}}.",
     "allGoodRead": "No alerts at the locations we could read.",
     "allGoodReadPast": "On {{dia}} there were no alerts at the locations we could read.",
+    "allGoodSeen": "No alerts in what you can see.",
+    "allGoodSeenPast": "On {{dia}} there were no alerts in what you can see.",
     "seeAll": "See all {{count}}",
     "shown": "Showing {{mostrados}} of {{total}} alerts.",
     "noSales": "No sales made after {{desde}} have reached us. Last {{dia}}, over the same stretch, it had {{esperadas}}.",

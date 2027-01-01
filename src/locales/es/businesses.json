@@ -77,6 +77,8 @@
     "allGoodPast": "El {{dia}} todo estaba en orden.",
     "allGoodRead": "Sin avisos en las sucursales que sí se leyeron.",
     "allGoodReadPast": "El {{dia}} no había avisos en las sucursales que sí se leyeron.",
+    "allGoodSeen": "Sin avisos en lo que puedes ver.",
+    "allGoodSeenPast": "El {{dia}} no había avisos en lo que puedes ver.",
     "seeAll": "Ver los {{count}}",
     "shown": "Se muestran {{mostrados}} de {{total}} avisos.",
     "noSales": "No nos ha llegado ninguna venta hecha después de {{desde}} El {{dia}} pasado, en ese rato, llevaba {{esperadas}}.",

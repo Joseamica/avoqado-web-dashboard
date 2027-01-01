@@ -142,9 +142,11 @@ export function PanelAlerts({
       {alerts && !sinLeer.length && !total && (
         <p className="flex items-center gap-2 text-sm">
           <CircleCheck aria-hidden className="h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-          {panel.incomplete.length || panel.truncated
-            ? t(f.deHoy ? 'alerts.allGoodRead' : 'alerts.allGoodReadPast', { dia: f.periodo })
-            : t(f.deHoy ? 'alerts.allGood' : 'alerts.allGoodPast', { dia: f.periodo })}
+          {panel.alertsLimited
+            ? t(f.deHoy ? 'alerts.allGoodSeen' : 'alerts.allGoodSeenPast', { dia: f.periodo })
+            : panel.incomplete.length || panel.truncated
+              ? t(f.deHoy ? 'alerts.allGoodRead' : 'alerts.allGoodReadPast', { dia: f.periodo })
+              : t(f.deHoy ? 'alerts.allGood' : 'alerts.allGoodPast', { dia: f.periodo })}
         </p>
       )}
       {visibles.length > 0 && (

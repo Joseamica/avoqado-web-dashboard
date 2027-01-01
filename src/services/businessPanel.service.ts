@@ -161,6 +161,8 @@ export interface PanelDeNegocios {
   alerts?: PanelAlerts | null
   /** Sólo con «Hoy». No viaja con un SERVIDOR anterior. */
   review?: PanelReview
+  /** Su puesto no ve todo lo que se revisa (caja, existencias o terminales) en alguna que no es suya. Sólo viaja si es cierto. */
+  alertsLimited?: true
   topProducts: TopProduct[] | null
   /** No viaja con un SERVIDOR anterior; `null` = no se pudo leer. */
   accounts?: PanelAccounts | null
