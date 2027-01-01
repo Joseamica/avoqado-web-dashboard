@@ -6,8 +6,7 @@ import React, { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { GlassCard } from '@/components/ui/glass-card'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
-import { Store, Users, Star, ExternalLink } from 'lucide-react'
+import { Store, Users, Star } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { ManagerInfo, ManagerDashboard } from '@/services/organizationDashboard.service'
 
@@ -66,9 +65,8 @@ export const StoreAssignmentTable: React.FC<StoreAssignmentTableProps> = ({ mana
         name: store.name,
         managerId: managerId,
         managerName: '', // Not needed when manager is selected
-        promoters: store.totalPromoters,
-        monthlySales: store.weekSales, // Use week sales as monthly approximation
-        performance: store.performance,
+        promoters: store.promoterCount,
+        weekSales: store.weekSales,
         activePromoters: store.activePromoters,
       }))
     }
@@ -102,12 +100,6 @@ export const StoreAssignmentTable: React.FC<StoreAssignmentTableProps> = ({ mana
               <th className="text-right py-3 px-2 text-sm font-medium text-muted-foreground">
                 {t('playtelecom:managers.weeklySales', { defaultValue: 'Venta Semana' })}
               </th>
-              <th className="text-center py-3 px-2 text-sm font-medium text-muted-foreground">
-                {t('playtelecom:managers.performance', { defaultValue: 'Desempeño' })}
-              </th>
-              <th className="text-right py-3 px-2 text-sm font-medium text-muted-foreground">
-                {t('common:actions', { defaultValue: 'Acciones' })}
-              </th>
             </tr>
           </thead>
           <tbody>
@@ -130,27 +122,7 @@ export const StoreAssignmentTable: React.FC<StoreAssignmentTableProps> = ({ mana
                   </div>
                 </td>
                 <td className="py-4 px-2 text-right">
-                  <span className="font-semibold text-green-600 dark:text-green-400">{formatCurrency(store.monthlySales)}</span>
-                </td>
-                <td className="py-4 px-2 text-center">
-                  <Badge
-                    variant="outline"
-                    className={cn(
-                      store.performance >= 90
-                        ? 'bg-green-500/10 text-green-600 border-green-500/20'
-                        : store.performance >= 70
-                          ? 'bg-yellow-500/10 text-yellow-600 border-yellow-500/20'
-                          : 'bg-red-500/10 text-red-600 border-red-500/20',
-                    )}
-                  >
-                    {store.performance}%
-                  </Badge>
-                </td>
-                <td className="py-4 px-2 text-right">
-                  <Button variant="ghost" size="sm" className="h-8">
-                    <ExternalLink className="w-3.5 h-3.5 mr-1" />
-                    Ver
-                  </Button>
+                  <span className="font-semibold text-green-600 dark:text-green-400">{formatCurrency(store.weekSales)}</span>
                 </td>
               </tr>
             ))}

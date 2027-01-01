@@ -64,11 +64,6 @@ export function ModuleProtectedRoute({ requiredModule, featureCode, allowedRoles
     requiredModule === 'WHITE_LABEL_DASHBOARD' && isWhiteLabelVenueRoute
       ? nonWhiteLabelVenueHomePath
       : venueHomePath
-  const roleDeniedFallbackPath = isWhiteLabelVenueRoute
-    ? venueHomePath
-    : resolvedSlug
-      ? `${venueRoutePrefix}/${resolvedSlug}/playtelecom`
-      : '/'
 
   // Prefer current venue from URL to avoid stale activeVenue race conditions.
   const hasModuleAccess = useMemo(() => {
@@ -152,9 +147,9 @@ export function ModuleProtectedRoute({ requiredModule, featureCode, allowedRoles
     return <Navigate to={moduleDeniedFallbackPath} replace state={{ from: location.pathname }} />
   }
 
-  // Redirect to playtelecom root if role is not allowed
+  // Al inicio y no a `/playtelecom`: esa pantalla pide el mismo puesto y se mandaría a sí misma sin fin
   if (!hasRoleAccess) {
-    return <Navigate to={roleDeniedFallbackPath} replace state={{ from: location.pathname }} />
+    return <Navigate to={venueHomePath} replace state={{ from: location.pathname }} />
   }
 
   // Module is enabled and role is allowed - render nested routes
