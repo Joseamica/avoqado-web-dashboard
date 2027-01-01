@@ -134,6 +134,12 @@ describe('Pagos · el renglón de un abono', () => {
     expect(donde()).toBe('/venues/demo/work-orders/e1')
   })
 
+  it('el cobro que no pasó también dice de qué encargo era', async () => {
+    await pintar(cobro('p1', { ...DE_ENCARGO, method: 'CREDIT_CARD', status: 'FAILED' }))
+    expect(renglones()[0]).toHaveTextContent('Fallido')
+    expect(within(renglones()[0]).getByRole('link', { name: 'Encargo E-0142' })).toHaveAttribute('href', '/venues/demo/work-orders/e1')
+  })
+
   it('el resto del renglón sigue abriendo el detalle del cobro', async () => {
     const donde = await pintar(cobro('p1', DE_ENCARGO))
     fireEvent.click(renglones()[0])
