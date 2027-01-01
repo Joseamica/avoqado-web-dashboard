@@ -306,7 +306,7 @@ export interface UpdateCustomerRequest {
 	email?: string
 	phone?: string
 	customerGroupId?: string | null
-	birthDate?: string
+	birthDate?: string | null
 	marketingConsent?: boolean
 }
 

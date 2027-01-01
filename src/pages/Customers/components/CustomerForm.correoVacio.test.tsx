@@ -40,8 +40,9 @@ vi.mock('@/services/customer.service', () => ({
 	},
 }))
 
+const aviso = vi.hoisted(() => ({ publicado: null as unknown }))
 vi.mock('@/services/marketing.service', () => ({
-	default: { getPrivacyNotice: () => Promise.resolve({ notice: null }), updatePrivacyNotice: vi.fn() },
+	default: { getPrivacyNotice: () => Promise.resolve({ notice: aviso.publicado }), updatePrivacyNotice: vi.fn() },
 }))
 
 function pintar(customer?: Customer) {
@@ -102,6 +103,43 @@ describe('D15 · cliente con un dato de contacto vacío', () => {
 		expect(mockCreate.mock.calls[0][1].phone).toBeUndefined()
 	})
 
+	describe('editar sin tocar un dato no lo cambia (hz:2d85d6fc:D15)', () => {
+		it.each([
+			['la lista no dice si aceptó correos', undefined],
+			['sí aceptó', true],
+		])('🔴 %s: el consentimiento no viaja; antes la daba de baja', async (_, marketingConsent) => {
+			pintar({ ...clienteSoloTelefono, marketingConsent } as Customer)
+			escribir('lastName', 'Lirio Pérez')
+			enviar()
+
+			await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1))
+			expect(mockUpdate.mock.calls[0][2].marketingConsent).toBeUndefined()
+		})
+
+		it('🔴 con fecha de nacimiento guardada se lee su fecha y se puede guardar', async () => {
+			pintar({ ...clienteSoloTelefono, birthDate: '1990-05-10T00:00:00.000Z' } as Customer)
+			expect(document.getElementById('birthDate')).toHaveValue('1990-05-10')
+			await waitFor(() => expect(screen.getByRole('button', { name: 'form.buttons.save' })).toBeEnabled())
+			escribir('lastName', 'Lirio Pérez')
+			enviar()
+			await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1))
+			expect(mockUpdate.mock.calls[0][2].birthDate).toBeUndefined()
+		})
+
+		it('quitar la fecha la borra; quitar la casilla sí la da de baja', async () => {
+			aviso.publicado = { id: 'n1', content: 'texto', contentHash: 'h', language: 'es', createdAt: '2026-01-01' }
+			pintar({ ...clienteSoloTelefono, birthDate: '1990-05-10T00:00:00.000Z', marketingConsent: true } as Customer)
+			const casilla = screen.getByRole('checkbox', { name: 'form.fields.marketingConsent' })
+			await waitFor(() => expect(casilla).toBeEnabled())
+			aviso.publicado = null
+			escribir('birthDate', '')
+			fireEvent.click(casilla)
+			enviar()
+			await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1))
+			expect(mockUpdate.mock.calls[0][2]).toMatchObject({ birthDate: null, marketingConsent: false })
+		})
+	})
+
 	it('🔴 editar a una clienta que sólo tiene teléfono: NO manda el correo vacío', async () => {
 		pintar(clienteSoloTelefono)
 		escribir('lastName', 'Lirio Pérez')
@@ -138,6 +176,39 @@ describe('D15 · cliente con un dato de contacto vacío', () => {
 
 		expect(await screen.findByText('form.validation.phoneCannotBeCleared')).toBeInTheDocument()
 		expect(mockUpdate).not.toHaveBeenCalled()
+	})
+})
+
+describe('hz:2d85d6fc:D15 · el primer clic en «Crear Cliente»', () => {
+	const teclear = (id: string, value: string) => fireEvent.input(document.getElementById(id)!, { target: { value } })
+	beforeEach(() => mockCreate.mockReset().mockResolvedValue({ customer: { id: 'nuevo' } }))
+
+	it('🔴 el botón se prende al escribir el último dato, sin salir del campo', async () => {
+		pintar()
+		teclear('firstName', 'Rosa')
+		teclear('lastName', 'Lirio')
+		teclear('phone', '5544102263')
+
+		await waitFor(() => expect(screen.getByRole('button', { name: 'form.buttons.create' })).toBeEnabled())
+	})
+
+	it('🔴 al pasar por el correo vacío y escribir el teléfono, ya no pide «un correo o un teléfono»', async () => {
+		pintar()
+		teclear('firstName', 'Rosa')
+		teclear('lastName', 'Lirio')
+		fireEvent.blur(document.getElementById('email')!)
+		expect(await screen.findByText('form.validation.emailOrPhoneRequired')).toBeInTheDocument()
+		teclear('phone', '5544102263')
+		await waitFor(() => expect(screen.queryByText('form.validation.emailOrPhoneRequired')).toBeNull())
+	})
+
+	it('un correo a medio escribir no se marca mal hasta salir del campo', async () => {
+		pintar()
+		teclear('email', 'rosa@')
+		await new Promise(r => setTimeout(r, 50))
+		expect(document.querySelector('.text-destructive')).toBeNull()
+		fireEvent.blur(document.getElementById('email')!)
+		await waitFor(() => expect(document.querySelector('.text-destructive')).not.toBeNull())
 	})
 })
 
@@ -268,6 +339,18 @@ describe('el grupo del cliente da rebaja: moverlo pide su permiso (hz:2eb4740a:D
 		enviar()
 		await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1))
 		expect(mockUpdate.mock.calls[0][2].customerGroupId).toBe('g9')
+	})
+
+	it('🔴 al abrir «Crear grupo» la lista se cierra: quedaba encima de «Guardar» (hz:2d85d6fc:D15)', async () => {
+		m.puede = ['customer-groups:update', 'customer-groups:create']
+		pintar(empleada)
+		fireEvent.keyDown(screen.getByRole('combobox'), { key: 'ArrowDown' })
+		expect(await screen.findByRole('listbox')).toBeInTheDocument()
+		fireEvent.click(screen.getByText('groups.form.createTitle'))
+
+		expect(await screen.findByPlaceholderText('groups.form.placeholders.name')).toBeInTheDocument()
+		// `hidden`: la ventana del grupo esconde lo de atrás, y sin esto una lista abierta pasaba por cerrada.
+		expect(screen.queryByRole('listbox', { hidden: true })).toBeNull()
 	})
 
 	it('con el permiso no sale la explicación', () => {

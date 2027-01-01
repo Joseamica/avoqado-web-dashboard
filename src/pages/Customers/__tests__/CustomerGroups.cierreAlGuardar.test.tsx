@@ -75,6 +75,13 @@ async function guardarUnoNuevo() {
   await waitFor(() => expect(crear).toHaveBeenCalled())
 }
 
+it('🔴 «Crear Grupo» se prende al escribir el nombre, sin salir del campo (hz:2d85d6fc:D15)', async () => {
+  pintar()
+  fireEvent.click(await screen.findByRole('button', { name: 'groups.form.createTitle' }))
+  fireEvent.change(nombre()!, { target: { value: 'Vecinos' } })
+  await waitFor(() => expect(within(ventana()).getByRole('button', { name: 'groups.form.buttons.create' })).toBeEnabled())
+})
+
 describe('Grupos de clientes: guardando con internet lento', () => {
   it.each(INTENTOS)('%s no cierra la ventana hasta que llega la respuesta, y entonces se cierra sola', async (_como, cerrar) => {
     await guardarUnoNuevo()

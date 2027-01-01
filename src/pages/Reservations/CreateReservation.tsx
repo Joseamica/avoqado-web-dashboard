@@ -369,6 +369,14 @@ export function CreateReservationForm({
     }))
   }, [customersPages, ambosOcultos, correo, telefono, nombre, nombreRepetido])
 
+  const elegirCliente = (id: string, label: string) => {
+    setGuestMode('existing')
+    setValue('guestMode', 'existing')
+    setValue('customerId', id)
+    setSelectedCustomerName(label)
+    setCustomerSearch('')
+  }
+
   // Fetch availability for selected date
   const horaDe = (slot: AvailableSlot) => DateTime.fromISO(slot.startsAt, { zone: 'utc' }).setZone(venueTimezone).toFormat('HH:mm')
   // Por personal, los horarios dependen del servicio: sin uno de cita el SERVIDOR no contesta.
@@ -705,13 +713,7 @@ export function CreateReservationForm({
               isLoading={customersLoading}
               value={customerSearch}
               onChange={setCustomerSearch}
-              onSelect={item => {
-                setGuestMode('existing')
-                setValue('guestMode', 'existing')
-                setValue('customerId', item.id)
-                setSelectedCustomerName(item.label)
-                setCustomerSearch('')
-              }}
+              onSelect={item => elegirCliente(item.id, item.label)}
               onCreateNew={() => setShowCreateCustomerDialog(true)}
               createNewLabel={() => `+ ${t('form.createCustomer', { defaultValue: 'Crear cliente' })}`}
               onLoadMore={() => fetchNextPage()}
@@ -1137,8 +1139,9 @@ export function CreateReservationForm({
             <CustomerForm
               venueId={venueId!}
               groups={customerGroupsData?.data || []}
-              onSuccess={() => {
+              onSuccess={nuevo => {
                 setShowCreateCustomerDialog(false)
+                elegirCliente(nuevo.id, nombre(nuevo) || 'Sin nombre')
                 queryClient.invalidateQueries({ queryKey: ['customers-search', venueId] })
               }}
             />

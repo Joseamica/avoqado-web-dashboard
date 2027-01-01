@@ -1029,6 +1029,13 @@
       "VenueIvaPorProducto": "VAT by product"
     },
     "detailKeys": {
+      "firstName": "First name",
+      "lastName": "Last name",
+      "customerGroupId": "Customer group",
+      "birthDate": "Date of birth",
+      "marketingConsent": "Agrees to marketing emails",
+      "gender": "Gender",
+      "tags": "Tags",
       "quoteNumber": "Version",
       "draftNumber": "Draft removed",
       "piece": "Piece",

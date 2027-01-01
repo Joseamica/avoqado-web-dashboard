@@ -44,7 +44,7 @@ interface CustomerFormProps {
 	venueId: string
 	customer?: Customer
 	groups: CustomerGroup[]
-	onSuccess: () => void
+	onSuccess: (customer: Customer) => void
 }
 
 type CustomerFormData = z.infer<ReturnType<typeof createCustomerSchema>>
@@ -62,9 +62,13 @@ export default function CustomerForm({ venueId, customer, groups, onSuccess }: C
 	// Fijos desde que se abrió, como los valores del formulario: la ficha se vuelve a leer sola con la edición abierta.
 	// Check both customerGroupId and customerGroup.id (backend might return either)
 	const [grupoAlAbrir] = useState(customer?.customerGroupId || customer?.customerGroup?.id || '')
+	// El SERVIDOR la manda con hora («1990-05-10T00:00:00.000Z»); el campo sólo acepta el día.
+	const [fechaAlAbrir] = useState(customer?.birthDate?.slice(0, 10) || '')
+	const [consentimientoAlAbrir] = useState(customer?.marketingConsent ?? false)
 	// El suyo siempre se lee, aunque no venga en la lista (sin permiso para verla, apagado o recién creado aquí).
 	const [suGrupo, setSuGrupo] = useState(customer?.customerGroup)
 	const grupos = suGrupo && !groups.some(g => g.id === suGrupo.id) ? [suGrupo, ...groups] : groups
+	const [groupListOpen, setGroupListOpen] = useState(false)
 	const [showCreateGroupDialog, setShowCreateGroupDialog] = useState(false)
 	const [newGroupName, setNewGroupName] = useState('')
 	const [newGroupDescription, setNewGroupDescription] = useState('')
@@ -103,18 +107,20 @@ export default function CustomerForm({ venueId, customer, groups, onSuccess }: C
 		handleSubmit,
 		setValue,
 		watch,
+		trigger,
 		formState: { errors, isValid },
 	} = useForm<CustomerFormData>({
 		resolver: zodResolver(createCustomerSchema(t, customer)),
-		mode: 'onBlur',
+		// onTouched: con onBlur el botón seguía apagado con el último campo enfocado, y el primer clic sólo quitaba el foco (hz:2d85d6fc:D15).
+		mode: 'onTouched',
 		defaultValues: {
 			firstName: customer?.firstName || '',
 			lastName: customer?.lastName || '',
 			email: customer?.email || '',
 			phone: customer?.phone || '',
 			customerGroupId: grupoAlAbrir,
-			birthDate: customer?.birthDate || '',
-			marketingConsent: customer?.marketingConsent ?? false,
+			birthDate: fechaAlAbrir,
+			marketingConsent: consentimientoAlAbrir,
 		},
 	})
 
@@ -184,7 +190,7 @@ export default function CustomerForm({ venueId, customer, groups, onSuccess }: C
 			toast({ title: t('toasts.createSuccess') })
 			warnIfConsentNotCaptured(result)
 			queryClient.invalidateQueries({ queryKey: ['customers', venueId] })
-			onSuccess()
+			onSuccess(result.customer)
 		},
 		onError: (error: any) => {
 			toast({
@@ -205,14 +211,15 @@ export default function CustomerForm({ venueId, customer, groups, onSuccess }: C
 				phone: data.phone || undefined,
 				// Sólo si lo cambió: una ficha abierta vieja regresaba a alguien al grupo del que lo acababan de sacar.
 				customerGroupId: data.customerGroupId === grupoAlAbrir ? undefined : data.customerGroupId || null,
-				birthDate: data.birthDate || undefined,
-				marketingConsent: data.marketingConsent,
+				birthDate: data.birthDate === fechaAlAbrir ? undefined : data.birthDate || null,
+				// Igual: una ficha que no sabe si aceptó correos la daba de baja con sólo guardar (hz:2d85d6fc:D15).
+				marketingConsent: data.marketingConsent === consentimientoAlAbrir ? undefined : data.marketingConsent,
 			}),
 		onSuccess: result => {
 			toast({ title: t('toasts.updateSuccess') })
 			warnIfConsentNotCaptured(result)
 			queryClient.invalidateQueries({ queryKey: ['customers', venueId] })
-			onSuccess()
+			onSuccess(result.customer)
 		},
 		onError: (error: any) => {
 			toast({
@@ -288,7 +295,8 @@ export default function CustomerForm({ venueId, customer, groups, onSuccess }: C
 					id="phone"
 					type="tel"
 					placeholder={oculto?.telefono ? tCommon('contactoOculto.telefono') : t('form.placeholders.phone')}
-					{...register('phone')}
+					// «Pon al menos un correo o un teléfono» sale en el correo: se quita al escribir el teléfono, no al salir (movía el botón a medio clic).
+					{...register('phone', { onChange: () => errors.email && trigger('email') })}
 					disabled={oculto?.telefono}
 					aria-describedby={oculto?.telefono ? 'phone-oculto' : undefined}
 				/>
@@ -315,6 +323,8 @@ export default function CustomerForm({ venueId, customer, groups, onSuccess }: C
 				<div className="space-y-2">
 					<Label htmlFor="customerGroupId">{t('form.fields.group')}</Label>
 					<Select
+						open={groupListOpen}
+						onOpenChange={setGroupListOpen}
 						value={watchedGroupId || (puedeMoverDeGrupo ? '' : 'none')}
 						disabled={isPending || !puedeMoverDeGrupo}
 						onValueChange={(value) => setValue('customerGroupId', value === 'none' ? '' : value)}
@@ -345,6 +355,7 @@ export default function CustomerForm({ venueId, customer, groups, onSuccess }: C
 										onClick={(e) => {
 											e.preventDefault()
 											e.stopPropagation()
+											setGroupListOpen(false)
 											setShowCreateGroupDialog(true)
 										}}
 									>
