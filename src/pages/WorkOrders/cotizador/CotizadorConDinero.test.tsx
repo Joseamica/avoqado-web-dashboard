@@ -491,6 +491,20 @@ describe('Recibido antes de usar Avoqado · cuando guardarlo falla', () => {
       expect(guardado!.draft!.total).toBe(Number(total ?? 1000))
       expect(toast).toHaveBeenLastCalledWith({ title: 'Cotización guardada' })
     })
+
+    it.each([
+      ['sin cambiar nada', undefined],
+      ['con otro precio', '2000'],
+    ])('🔴 pero si mientras tanto otra persona puso otra cifra, al tocar otra vez %s no escribe encima', async (_caso, total) => {
+      await enDuda()
+      guardado = { ...guardado!, version: guardado!.version + 1, receivedBefore: 700 }
+      vuelveLaRed()
+      if (total) escribir(precio(), total)
+      tocar('Guardar borrador')
+      expect(await screen.findByRole('button', { name: 'Dejar esto y ver cómo quedó' })).toBeInTheDocument()
+      expect(guardado!.receivedBefore).toBe(700)
+      expect(guardado!.draft!.total).toBe(1000)
+    })
   })
 
   it('🔴 otra persona lo cambió primero: no escribe encima, lo dice y deja verlo', async () => {
@@ -699,6 +713,7 @@ describe('Aprobar por el cliente · cuánto falta después', () => {
       pieces: [{ ...(ficha.agreed ?? ficha.pending)!.pieces[0], total }],
     },
   })
+  const centavos = { ...cambioA(conDosAbonos, 2.2), money: { ...conDosAbonos.money!, agreed: 2.3, received: 2.2, remaining: 0.1 } }
   async function preguntar(ficha: FichaVista) {
     pintar(`/venues/demo/work-orders/${ficha.id}`, ficha)
     fireEvent.click(await screen.findByRole('button', { name: 'Aprobar por el cliente' }))
@@ -709,6 +724,8 @@ describe('Aprobar por el cliente · cuánto falta después', () => {
     ['sube', cambioA(conDosAbonos, 3000), 'Después de aprobarla falta $2,500.00.'],
     ['baja', cambioA(conDosAbonos, 600), 'Después de aprobarla falta $100.00.'],
     ['baja justo a lo recibido', cambioA(conDosAbonos, 500), 'Después de aprobarla ya no debe nada.'],
+    // 0.1 + 2.2 − 2.3 no da cero en JavaScript: diría «falta $0.00».
+    ['con centavos, justo a lo recibido', centavos, 'Después de aprobarla ya no debe nada.'],
     ['sube y ya estaba pagado', cambioA(listoYPagado, 1500.1), 'Después de aprobarla falta $500.10.'],
     ['se le había perdonado algo', cambioA(perdonado, 1200), 'Después de aprobarla falta $200.00.'],
     ['la primera vez, con algo recibido antes', porAprobar, 'Después de aprobarla falta $800.00.'],
