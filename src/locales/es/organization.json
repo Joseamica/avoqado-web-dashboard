@@ -1029,6 +1029,13 @@
       "VenueIvaPorProducto": "IVA por producto"
     },
     "detailKeys": {
+      "firstName": "Nombre",
+      "lastName": "Apellido",
+      "customerGroupId": "Grupo de clientes",
+      "birthDate": "Fecha de nacimiento",
+      "marketingConsent": "Acepta correos de marketing",
+      "gender": "Género",
+      "tags": "Etiquetas",
       "quoteNumber": "Versión",
       "draftNumber": "Borrador que se quitó",
       "piece": "Pieza",
