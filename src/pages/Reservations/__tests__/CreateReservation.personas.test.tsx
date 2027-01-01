@@ -5,7 +5,7 @@
  * La pantalla y TanStack son de verdad; sólo se finge la red (`@/api`) y quién mira (arnés de parte3C.test.tsx).
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -61,6 +61,7 @@ vi.mock('@/api', () => {
     get: responder,
     post: async (url: string, cuerpo: unknown) => {
       if (/reservations$/.test(url)) red.citas.push(cuerpo)
+      if (/customers$/.test(url)) return { data: { message: 'ok', customer: { id: 'c9', ...(cuerpo as object) } } }
       return responder(url)
     },
     put: responder,
@@ -245,6 +246,24 @@ describe('Crear cita: «Guardar» dice qué falta corregir (D7)', () => {
     await guardar()
     expect(await screen.findByText('form.validation.guestNameRequired')).toBeTruthy()
     expect(screen.getByText('form.validation.emailInvalid')).toBeTruthy()
+  })
+
+  it('🔴 la clienta que se da de alta desde aquí queda elegida (hz:2d85d6fc:D15)', async () => {
+    await abrir()
+    fireEvent.click(screen.getByPlaceholderText('Buscar cliente por nombre, teléfono o email...'))
+    fireEvent.click(await screen.findByText('+ Crear cliente'))
+    const ventana = within(await screen.findByRole('dialog'))
+    fireEvent.change(ventana.getByLabelText('form.fields.firstName *'), { target: { value: 'Rosa' } })
+    fireEvent.change(ventana.getByLabelText('form.fields.lastName *'), { target: { value: 'Lirio' } })
+    fireEvent.change(ventana.getByLabelText('form.fields.phone'), { target: { value: '5544102263' } })
+    await waitFor(() => expect(ventana.getByRole('button', { name: 'form.buttons.create' })).toBeEnabled())
+    fireEvent.click(ventana.getByRole('button', { name: 'form.buttons.create' }))
+
+    await screen.findAllByText('Rosa Lirio')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await guardar()
+    await waitFor(() => expect(red.citas).toHaveLength(1))
+    expect(red.citas[0].customerId).toBe('c9')
   })
 
   it('con un cliente de la lista ya no cuenta el correo que se había escrito', async () => {

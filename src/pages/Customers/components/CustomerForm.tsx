@@ -44,7 +44,7 @@ interface CustomerFormProps {
 	venueId: string
 	customer?: Customer
 	groups: CustomerGroup[]
-	onSuccess: () => void
+	onSuccess: (customer: Customer) => void
 }
 
 type CustomerFormData = z.infer<ReturnType<typeof createCustomerSchema>>
@@ -65,6 +65,7 @@ export default function CustomerForm({ venueId, customer, groups, onSuccess }: C
 	// El suyo siempre se lee, aunque no venga en la lista (sin permiso para verla, apagado o recién creado aquí).
 	const [suGrupo, setSuGrupo] = useState(customer?.customerGroup)
 	const grupos = suGrupo && !groups.some(g => g.id === suGrupo.id) ? [suGrupo, ...groups] : groups
+	const [groupListOpen, setGroupListOpen] = useState(false)
 	const [showCreateGroupDialog, setShowCreateGroupDialog] = useState(false)
 	const [newGroupName, setNewGroupName] = useState('')
 	const [newGroupDescription, setNewGroupDescription] = useState('')
@@ -106,7 +107,8 @@ export default function CustomerForm({ venueId, customer, groups, onSuccess }: C
 		formState: { errors, isValid },
 	} = useForm<CustomerFormData>({
 		resolver: zodResolver(createCustomerSchema(t, customer)),
-		mode: 'onBlur',
+		// onTouched: con onBlur el botón seguía apagado con el último campo enfocado, y el primer clic sólo quitaba el foco (hz:2d85d6fc:D15).
+		mode: 'onTouched',
 		defaultValues: {
 			firstName: customer?.firstName || '',
 			lastName: customer?.lastName || '',
@@ -184,7 +186,7 @@ export default function CustomerForm({ venueId, customer, groups, onSuccess }: C
 			toast({ title: t('toasts.createSuccess') })
 			warnIfConsentNotCaptured(result)
 			queryClient.invalidateQueries({ queryKey: ['customers', venueId] })
-			onSuccess()
+			onSuccess(result.customer)
 		},
 		onError: (error: any) => {
 			toast({
@@ -212,7 +214,7 @@ export default function CustomerForm({ venueId, customer, groups, onSuccess }: C
 			toast({ title: t('toasts.updateSuccess') })
 			warnIfConsentNotCaptured(result)
 			queryClient.invalidateQueries({ queryKey: ['customers', venueId] })
-			onSuccess()
+			onSuccess(result.customer)
 		},
 		onError: (error: any) => {
 			toast({
@@ -315,6 +317,8 @@ export default function CustomerForm({ venueId, customer, groups, onSuccess }: C
 				<div className="space-y-2">
 					<Label htmlFor="customerGroupId">{t('form.fields.group')}</Label>
 					<Select
+						open={groupListOpen}
+						onOpenChange={setGroupListOpen}
 						value={watchedGroupId || (puedeMoverDeGrupo ? '' : 'none')}
 						disabled={isPending || !puedeMoverDeGrupo}
 						onValueChange={(value) => setValue('customerGroupId', value === 'none' ? '' : value)}
@@ -345,6 +349,7 @@ export default function CustomerForm({ venueId, customer, groups, onSuccess }: C
 										onClick={(e) => {
 											e.preventDefault()
 											e.stopPropagation()
+											setGroupListOpen(false)
 											setShowCreateGroupDialog(true)
 										}}
 									>

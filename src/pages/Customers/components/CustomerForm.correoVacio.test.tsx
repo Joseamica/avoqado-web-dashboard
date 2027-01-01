@@ -141,6 +141,29 @@ describe('D15 · cliente con un dato de contacto vacío', () => {
 	})
 })
 
+describe('hz:2d85d6fc:D15 · el primer clic en «Crear Cliente»', () => {
+	const teclear = (id: string, value: string) => fireEvent.input(document.getElementById(id)!, { target: { value } })
+	beforeEach(() => mockCreate.mockReset().mockResolvedValue({ customer: { id: 'nuevo' } }))
+
+	it('🔴 el botón se prende al escribir el último dato, sin salir del campo', async () => {
+		pintar()
+		teclear('firstName', 'Rosa')
+		teclear('lastName', 'Lirio')
+		teclear('phone', '5544102263')
+
+		await waitFor(() => expect(screen.getByRole('button', { name: 'form.buttons.create' })).toBeEnabled())
+	})
+
+	it('un correo a medio escribir no se marca mal hasta salir del campo', async () => {
+		pintar()
+		teclear('email', 'rosa@')
+		await new Promise(r => setTimeout(r, 50))
+		expect(document.querySelector('.text-destructive')).toBeNull()
+		fireEvent.blur(document.getElementById('email')!)
+		await waitFor(() => expect(document.querySelector('.text-destructive')).not.toBeNull())
+	})
+})
+
 it('mientras se guarda el cliente no se abre otra captura encima: su respuesta cerraba las dos (hz:fefe1a4f:D4)', async () => {
 	m.puede = ['customer-groups:update']
 	mockUpdate.mockReset().mockReturnValue(new Promise(() => {}))
@@ -268,6 +291,18 @@ describe('el grupo del cliente da rebaja: moverlo pide su permiso (hz:2eb4740a:D
 		enviar()
 		await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1))
 		expect(mockUpdate.mock.calls[0][2].customerGroupId).toBe('g9')
+	})
+
+	it('🔴 al abrir «Crear grupo» la lista se cierra: quedaba encima de «Guardar» (hz:2d85d6fc:D15)', async () => {
+		m.puede = ['customer-groups:update', 'customer-groups:create']
+		pintar(empleada)
+		fireEvent.keyDown(screen.getByRole('combobox'), { key: 'ArrowDown' })
+		expect(await screen.findByRole('listbox')).toBeInTheDocument()
+		fireEvent.click(screen.getByText('groups.form.createTitle'))
+
+		expect(await screen.findByPlaceholderText('groups.form.placeholders.name')).toBeInTheDocument()
+		// `hidden`: la ventana del grupo esconde lo de atrás, y sin esto una lista abierta pasaba por cerrada.
+		expect(screen.queryByRole('listbox', { hidden: true })).toBeNull()
 	})
 
 	it('con el permiso no sale la explicación', () => {
