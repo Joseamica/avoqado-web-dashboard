@@ -149,6 +149,14 @@ describe('Clientes · «Liquidar Saldo» y los encargos', () => {
     expect(within(screen.getByRole('menu')).getByText(FRASE)).toBeInTheDocument()
   })
 
+  it('si liquidó lo demás y además debe encargos, avisa lo que sí liquidó', async () => {
+    srv.settleBalance.mockResolvedValue({ settledOrderCount: 1, settledAmount: 500.1, message: '', ...DE_ENCARGOS })
+    await pintar(DE_ENCARGOS)
+    const { ventana } = await abrirLiquidar()
+    await userEvent.click(ventana.getByRole('button', { name: 'Liquidar Saldo' }))
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: expect.stringContaining('$500.10') })))
+  })
+
   it('🔴 si al liquidar ya sólo quedaban encargos, no dice que se liquidó nada', async () => {
     srv.settleBalance.mockResolvedValue({ settledOrderCount: 0, settledAmount: 0, message: '', ...DE_ENCARGOS })
     await pintar()

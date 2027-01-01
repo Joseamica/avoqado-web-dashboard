@@ -67,6 +67,7 @@ vi.stubGlobal(
 vi.setConfig({ testTimeout: 30_000 })
 configure({ asyncUtilTimeout: 10_000 })
 
+import { workOrderKeys } from '@/hooks/use-work-orders'
 import Payments from '../Payments'
 
 /** Un cobro como lo contesta hoy el SERVIDOR: sin nada de encargos. */
@@ -86,6 +87,7 @@ const cobro = (id: string, mas: object = {}) => ({
 })
 const DE_ENCARGO = { workOrder: { id: 'e1', folio: 'E-0142' } }
 
+let cliente: QueryClient
 async function pintar(...cobros: object[]) {
   m.cobros = cobros
   const i18n = i18next.createInstance()
@@ -105,7 +107,7 @@ async function pintar(...cobros: object[]) {
   )
   render(
     <I18nextProvider i18n={i18n}>
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <QueryClientProvider client={cliente}>
         <RouterProvider router={router} />
       </QueryClientProvider>
     </I18nextProvider>,
@@ -116,6 +118,7 @@ async function pintar(...cobros: object[]) {
 const renglones = () => [...document.querySelectorAll<HTMLElement>('tbody tr')]
 
 beforeEach(() => {
+  cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   m.sin = []
   m.ajustes = { available: true, enabled: true, hasLive: false }
 })
@@ -169,7 +172,8 @@ describe('Pagos · la descarga', () => {
     m.ajustes = ajustes
     expect(await columnas()).toBeNull()
   })
-  it('con encargos, la columna se puede pedir; de fábrica no va', async () => {
+  it.each([false, true])('con encargos, la columna se puede pedir; de fábrica no va (ya venía de Encargos: %s)', async yaLoSabia => {
+    if (yaLoSabia) cliente.setQueryData(workOrderKeys.settings('v1'), m.ajustes)
     expect(await columnas()).not.toBeChecked()
   })
 })
