@@ -284,7 +284,7 @@ export default function CustomerGroups() {
               <AlertDialogAction
                 onClick={() => deleteGroupMutation.mutate(deletingGroup.id)}
                 disabled={deleteGroupMutation.isPending}
-                className="bg-red-600 hover:bg-red-700"
+                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               >
                 {deleteGroupMutation.isPending ? tCommon('common.deleting') : t('groups.delete.confirm')}
               </AlertDialogAction>
