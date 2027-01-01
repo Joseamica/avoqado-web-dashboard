@@ -1,5 +1,6 @@
 /**
  * E2E de «Encargos», de punta a punta y sin backend: prenderlo en Configuración → cotizar → mandar → aprobar por el cliente → moverlo hasta «Listo» y regresarlo.
+ * Y su dinero: abonar → corregir → entregar debiendo → cobrar; y cancelar regresando una parte.
  * Un SERVIDOR chico con estado contesta por `page.route()`: lo que se ve en cada paso sólo puede salir de haberlo guardado y vuelto a leer.
  * Las rutas se registran DESPUÉS de setupApiMocks (LIFO).
  */
@@ -15,6 +16,7 @@ import type {
   CrearInput,
   FichaVista,
   ListaVista,
+  MovimientoVista,
   Plantilla,
 } from '../../../src/types/workOrder'
 
@@ -28,7 +30,9 @@ const VENUE = {
     'work-orders:manage',
     'work-orders:view-costs',
     'work-orders:configure',
+    'work-orders:collect',
     'work-orders:refund',
+    'work-orders:credit',
     'customers:read',
   ],
 }
@@ -375,3 +379,171 @@ test('cancelar con cuatro abonos, en 375 × 667: se devuelve uno, se vuelve con 
     ['/cancel', 700, 'Ya no lo quiso'],
   ])
 })
+
+type ConDinero = FichaVista & Required<Pick<FichaVista, 'money' | 'actions'>>
+/** El dinero de un encargo sin pagarse completo: lo que hace el SERVIDOR con cada petición, y el cuerpo con que llegó. */
+async function conSuDinero(page: Page, inicial: ConDinero) {
+  let ficha = structuredClone(inicial)
+  const hechas: [que: string, cuerpo: Record<string, unknown>][] = []
+  const orderId = 'o1'
+  const mover = (kind: MovimientoVista['kind'], amount: number, mas: Partial<MovimientoVista> = {}, original?: MovimientoVista) => {
+    const { money } = ficha
+    const entra = kind === 'PAYMENT' ? amount : -amount
+    const remaining = money.remaining - entra
+    const nuevo: MovimientoVista = {
+      id: `m${money.movements.length + 1}`,
+      ...{ kind, amount, tip: 0, method: 'CASH', at: new Date().toISOString(), by: 'Ana', register: null, orderId },
+      ...{ manual: kind === 'PAYMENT', correction: false, of: original?.id ?? null, enteredAmount: amount, reopened: kind === 'REFUND' },
+      ...{ refundable: kind === 'PAYMENT' ? amount : 0, refundWays: kind === 'PAYMENT' ? ['CASH', 'BANK_TRANSFER'] : [] },
+      ...{ correctable: kind === 'PAYMENT' && !original, stillOwedAvailable: false },
+      ...mas,
+    }
+    ficha = {
+      ...ficha,
+      actions: remaining
+        ? ficha.status === 'DELIVERED'
+          ? ['COLLECT', 'UNDO_DELIVERY']
+          : ['COLLECT', 'DELIVER_OWING', 'CANCEL_WITH_MONEY']
+        : [],
+      money: {
+        ...money,
+        ...{ received: money.received + entra, remaining, depositMissing: 0 },
+        accounts: [
+          {
+            orderId,
+            folio: ficha.folio,
+            additional: false,
+            state: remaining ? 'OPEN' : 'PAID',
+            total: money.agreed,
+            remaining,
+            saleOn: null,
+          },
+        ],
+        movements: [
+          nuevo,
+          ...money.movements.map(m => (m === original && kind === 'REFUND' ? { ...m, refundable: m.refundable - amount } : m)),
+        ],
+      },
+    }
+  }
+  const hacer = (que: string, c: Record<string, unknown>) => {
+    const original = ficha.money.movements.find(m => que.startsWith(`/payments/${m.id}/`))
+    const cambia = (mas: Partial<ConDinero>) => (ficha = { ...ficha, version: ficha.version + 1, ...mas })
+    if (que === '/payments') return mover('PAYMENT', c.amount as number)
+    if (original && que.endsWith('/correct')) {
+      mover('PAYMENT', (c.actualAmount as number) - original.enteredAmount, { correction: true }, original)
+      const movements = ficha.money.movements.map(m => (m.id === original.id ? { ...m, enteredAmount: c.actualAmount as number } : m))
+      return (ficha = { ...ficha, money: { ...ficha.money, movements } })
+    }
+    if (original && que.endsWith('/refund')) return mover('REFUND', c.amount as number, {}, original)
+    if (que === '/deliver')
+      return cambia({
+        ...{ status: 'DELIVERED', actions: ['COLLECT', 'UNDO_DELIVERY'] },
+        money: { ...ficha.money, deliveredAt: new Date().toISOString(), dueOn: c.dueOn as string },
+      })
+    if (que === '/cancel')
+      return cambia({ status: 'CANCELLED', cancelReason: c.reason as string, actions: [], money: { ...ficha.money, remaining: 0 } })
+    throw new Error(`El e2e no esperaba «${que}»`)
+  }
+  await page.route(/\/api\/v1\/dashboard\/venues\/venue-alpha\/work-orders\/w1/, route => {
+    const pedido = route.request()
+    const que = new URL(pedido.url()).pathname.split('/w1')[1]
+    if (que === '/history') return route.fulfill({ json: { events: [], total: 0 } })
+    if (pedido.method() === 'POST') {
+      const { moneyKey: _, ...cuerpo } = pedido.postDataJSON()
+      hechas.push([que, cuerpo])
+      hacer(que, cuerpo)
+    }
+    return route.fulfill({ json: ficha })
+  })
+  return hechas
+}
+
+for (const ancho of [1280, 375]) {
+  test.describe(`el dinero, a ${ancho} px`, () => {
+    test.use({ viewport: { width: ancho, height: ancho === 375 ? 740 : 900 } })
+    const ventana = (page: Page) => page.getByRole('alertdialog')
+    const dinero = (page: Page) => page.getByRole('region', { name: 'Dinero' })
+    /** Del encabezado o, si no cabe, de «Más acciones». */
+    const tocar = async (page: Page, que: string) => {
+      const suelto = page.getByRole('button', { name: que, exact: true })
+      const mas = page.getByRole('button', { name: 'Más acciones', exact: true })
+      await expect(suelto.or(mas).first()).toBeVisible({ timeout: 45_000 })
+      if (await suelto.isVisible()) return suelto.click()
+      await mas.click()
+      await page.getByRole('menuitem', { name: que }).click()
+    }
+    const confirmar = async (page: Page, que: string) => {
+      await ventana(page).getByRole('button', { name: que, exact: true }).click()
+      await expect(ventana(page)).toHaveCount(0)
+      await cabe(page)
+    }
+
+    test('abonar → corregir → entregar debiendo → cobrar', async ({ page }) => {
+      await preparar(page)
+      const hechas = await conSuDinero(page, fichaConDinero.sinCuenta)
+      await page.goto('/venues/venue-alpha/work-orders/w1')
+
+      await tocar(page, 'Anotar abono')
+      await ventana(page).getByLabel('¿Cuánto recibiste?').fill('300')
+      await ventana(page).getByRole('radio', { name: 'Efectivo' }).click()
+      await confirmar(page, 'Anotar abono')
+      await expect(dinero(page)).toContainText('Recibido$300.00')
+      await expect(dinero(page)).toContainText('Falta$700.00')
+
+      // Eran $500.
+      await dinero(page)
+        .getByRole('button', { name: /^Más acciones: Efectivo, \$300\.00/ })
+        .click()
+      await page.getByRole('menuitem', { name: 'Lo anoté mal' }).click()
+      await ventana(page).getByLabel('¿Cuánto entró de verdad?').fill('500')
+      await confirmar(page, 'Corregir')
+      await expect(dinero(page)).toContainText('Recibido$500.00')
+      await expect(dinero(page).getByRole('listitem').first()).toContainText('Corrección · Efectivo$200.00')
+
+      await tocar(page, 'Entregar')
+      const dueOn = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10)
+      await ventana(page).getByLabel('¿Qué día te lo paga?').fill(dueOn)
+      await confirmar(page, 'Entregar debiendo $500.00')
+      await expect(dinero(page)).toContainText(/Debe \$500\.00 · vence el \d/)
+
+      await tocar(page, 'Anotar abono')
+      await ventana(page).getByRole('button', { name: 'Falta $500.00' }).click()
+      await ventana(page).getByRole('radio', { name: 'Transferencia Bancaria' }).click()
+      await confirmar(page, 'Anotar y dejar pagado')
+      await expect(dinero(page)).toContainText('Recibido$1,000.00')
+      await expect(dinero(page)).toContainText('Pagado completo')
+      await expect(dinero(page)).not.toContainText('Debe')
+      expect(hechas).toEqual([
+        ['/payments', { amount: 300, method: 'CASH', expectedRemaining: 1000 }],
+        ['/payments/m1/correct', { seenAmount: 300, actualAmount: 500 }],
+        ['/deliver', { expectedVersion: fichaConDinero.sinCuenta.version, expectedRemaining: 500, dueOn }],
+        ['/payments', { amount: 500, method: 'BANK_TRANSFER', expectedRemaining: 500 }],
+      ])
+    })
+
+    test('cancelar regresando una parte', async ({ page }) => {
+      await preparar(page)
+      const hechas = await conSuDinero(page, fichaConDinero.conDosAbonos)
+      await page.goto('/venues/venue-alpha/work-orders/w1')
+      await tocar(page, 'Cancelar encargo')
+      await expect(ventana(page)).toContainText('Recibiste $500.00')
+      await ventana(page)
+        .getByRole('button', { name: /^Devolver: Efectivo, \$300\.00/ })
+        .click()
+      await ventana(page).getByLabel('¿Cuánto le regresas?').fill('100')
+      await ventana(page).getByRole('radio', { name: 'Efectivo' }).click()
+      await ventana(page).getByRole('button', { name: 'Le regreso $100.00' }).click()
+
+      await expect(ventana(page)).toContainText('Se queda el negocio: $400.00')
+      await ventana(page).getByLabel('¿Por qué se cancela?').fill('Ya no lo quiso')
+      await confirmar(page, 'Cancelar y quedarme con $400.00')
+      await expect(page.getByText('Motivo: Ya no lo quiso')).toBeVisible()
+      await expect(dinero(page)).not.toContainText(/Falta|Debe/)
+      expect(hechas).toEqual([
+        ['/payments/p1/refund', { seenRefundable: 300, amount: 100, how: 'CASH' }],
+        ['/cancel', { expectedVersion: fichaConDinero.conDosAbonos.version, keep: 400, reason: 'Ya no lo quiso' }],
+      ])
+    })
+  })
+}
