@@ -116,6 +116,9 @@ export function useGuardado({
   const tocada = useRef(false)
   /** Lo recibido antes que salió y no se sabe si entró. */
   const antesEnDuda = useRef<(Parameters<typeof fueLaNuestra>[1] & { error: unknown }) | null>(null)
+  /** Las altas y los borradores que se quedaron sin respuesta. Al quedar lo que se ve, el aviso general de cada uno ya no es cierto. */
+  const sinSaber = useRef<unknown[]>([])
+  const yaQuedo = () => sinSaber.current.splice(0).forEach(e => yaSeSupo(queSeMando(e)))
 
   const enFoto = (id: string, cambio: Partial<FotoEscrita>) =>
     cambiar(e => ({ ...e, pieces: e.pieces.map(p => ({ ...p, photos: p.photos.map(f => (f.id === id ? { ...f, ...cambio } : f)) })) }))
@@ -168,9 +171,13 @@ export function useGuardado({
           }),
         )
       } catch (e) {
-        if (quienSabe(e)) setAltaEnDuda(true)
+        if (quienSabe(e)) {
+          setAltaEnDuda(true)
+          sinSaber.current.push(e)
+        }
         throw e
       }
+      yaQuedo()
       if (esLoMismo(draft, nueva.draft)) {
         adoptar(nueva)
         return nueva.version !== 1
@@ -184,6 +191,7 @@ export function useGuardado({
     try {
       nueva = await accion.mutateAsync(() => saveWorkOrderDraft(venueId, antes.id, { expectedVersion: antes.version, draft }))
     } catch (e) {
+      if (quienSabe(e)) sinSaber.current.push(e)
       if (codigoDe(e) !== 'WORK_ORDER_CHANGED') throw e
       sigueAqui()
       // ¿Lo cambió alguien más, o es nuestro guardado de hace rato, que entró y se quedó sin respuesta?
@@ -195,6 +203,7 @@ export function useGuardado({
       nueva = hoy
     }
     if (!esLoMismo(draft, nueva.draft)) throw new Cambio(nueva)
+    yaQuedo()
     adoptar(nueva)
     return nueva.version !== antes.version + 1
   }

@@ -2,15 +2,19 @@
 // funciones del servicio, con un SERVIDOR chico que cumple el contrato. Lo demás del Cotizador está en `CotizadorModal.test.tsx`. Textos reales de es/.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { AxiosError, AxiosHeaders } from 'axios'
 import i18next from 'i18next'
 import { I18nextProvider, initReactI18next } from 'react-i18next'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { guardados } from '@/api'
 import common from '@/locales/es/common.json'
 import payment from '@/locales/es/payment.json'
 import paymentLinks from '@/locales/es/paymentLinks.json'
 import workOrders from '@/locales/es/workOrders.json'
 import { BreadcrumbProvider } from '@/context/BreadcrumbContext'
+import { avisarDeGuardados, queSeMando } from '@/lib/avisosDeGuardado'
+import type { Desenlace } from '@/lib/guardadoSeguro'
 import type { AjustesVista, BorradorInput, CotizacionVista, CrearInput, FichaVista } from '@/types/workOrder'
 import { fichaConDinero } from '../__fixtures__/fichaConDinero'
 
@@ -873,5 +877,87 @@ describe('Aprobar por el cliente · cuánto falta después', () => {
     ['la primera vez, y faltaría $0.01', { ...porAprobar, receivedBefore: 999.99 }],
   ])('🔴 %s: no dice nada', async (_caso, ficha) => {
     expect((await preguntar(ficha)).queryByText(/Después de aprobarla/)).toBeNull()
+  })
+})
+
+// El de verdad, no uno fingido: lo que aquí se finge es que el guardado seguro avise que no supo en qué quedó.
+describe('El aviso general de lo que se quedó sin respuesta', () => {
+  type Aviso = { title: string; onOpenChange?: (abierto: boolean) => void }
+  const aLaVista = new Set<Aviso>()
+  const rojos = () => [...aLaVista].map(a => a.title).filter(titulo => titulo.startsWith('No sabemos'))
+  let avisar: (d: Desenlace) => void
+  let van = 0
+  beforeAll(async () => {
+    await i18next.init({ lng: 'es', defaultNS: 'common', interpolation: { escapeValue: false }, resources: { es: { common } } })
+    const alSaberse = vi.spyOn(guardados, 'alSaberse')
+    avisarDeGuardados()
+    avisar = alSaberse.mock.lastCall![0]
+  })
+  beforeEach(() => void toast.mockImplementation((a: Aviso) => (aLaVista.add(a), { dismiss: () => void aLaVista.delete(a) })))
+  afterEach(() => {
+    aLaVista.forEach(a => a.onOpenChange?.(false)) // si no, el siguiente diría «2 cambios»
+    aLaVista.clear()
+  })
+
+  /** La respuesta no llega y nadie sabe en qué quedó. `entro`: el SERVIDOR sí lo hizo. */
+  function seQuedaEnDuda(funcion: (typeof srv)[keyof typeof srv], entro: boolean) {
+    const deVerdad = funcion.getMockImplementation()!
+    funcion.mockImplementationOnce(async (...a: unknown[]) => {
+      if (entro) await deVerdad(...a)
+      const config = { method: 'put', url: '/encargo', data: JSON.stringify(a[a.length - 1]), headers: new AxiosHeaders() }
+      const error = new AxiosError('Network Error', AxiosError.ERR_NETWORK, config)
+      avisar({ tipo: 'sin-saber', enPantalla: true, numero: `n${++van}`, desde: Date.now(), que: queSeMando(error) })
+      throw error
+    })
+  }
+  const guardarEnDuda = async (funcion: (typeof srv)[keyof typeof srv], entro: boolean) => {
+    seQuedaEnDuda(funcion, entro)
+    await act(async () => tocar('Guardar borrador'))
+    await screen.findByText(/^No sabemos si se guardó/)
+  }
+
+  it.each([
+    ['sí había entrado', true],
+    ['no había llegado', false],
+  ])('🔴 el borrador %s: al tocar otra vez queda lo que se ve, y el aviso se quita', async (_caso, entro) => {
+    await editar(sinMandar)
+    escribir(precio(), '1200')
+    await guardarEnDuda(srv.saveWorkOrderDraft, entro)
+    expect(rojos()).toEqual([expect.stringMatching(/^No sabemos si tu cambio se guardó/)])
+    tocar('Guardar borrador')
+    await enLaFicha()
+    expect(guardado!.draft!.total).toBe(1200)
+    expect(rojos()).toEqual([])
+  })
+
+  it('🔴 dos seguidos sin respuesta, con precios distintos: se quitan los dos', async () => {
+    await editar(sinMandar)
+    escribir(precio(), '1200')
+    await guardarEnDuda(srv.saveWorkOrderDraft, false)
+    escribir(precio(), '1300')
+    await guardarEnDuda(srv.saveWorkOrderDraft, true)
+    expect(rojos()).toEqual([expect.stringMatching(/^No sabemos si 2 cambios se guardaron/)])
+    tocar('Guardar borrador')
+    await enLaFicha()
+    expect(rojos()).toEqual([])
+  })
+
+  it('🔴 un alta: al repetirla contesta la que ya nació, y el aviso se quita', async () => {
+    await nueva()
+    await guardarEnDuda(srv.createWorkOrder, true)
+    expect(rojos()).toHaveLength(1)
+    tocar('Guardar borrador')
+    await enLaFicha()
+    expect(rojos()).toEqual([])
+  })
+
+  it('🔴 lo que hay allá no es lo de aquí: sigue sin saberse, y el aviso se queda', async () => {
+    await editar(sinMandar)
+    escribir(precio(), '1200')
+    await guardarEnDuda(srv.saveWorkOrderDraft, false)
+    guardado = { ...guardado!, version: guardado!.version + 1, draft: { ...guardado!.draft!, terms: 'De otra persona' } }
+    await act(async () => tocar('Guardar borrador'))
+    await screen.findByRole('button', { name: 'Dejar esto y ver cómo quedó' })
+    expect(rojos()).toHaveLength(1)
   })
 })
