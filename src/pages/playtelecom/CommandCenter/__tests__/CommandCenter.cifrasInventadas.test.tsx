@@ -10,7 +10,8 @@ const { sinDatos } = vi.hoisted(() => ({ sinDatos: () => ({ data: undefined, isL
 vi.mock('@/hooks/useStoresAnalysis', () => ({
   useStoresOverview: () => ({ data: { todaySales: 1234 }, isLoading: false, refetch: () => undefined }),
   useStoresVenues: sinDatos,
-  useStoresOnlineStaff: sinDatos,
+  // Tal cual lo contesta el SERVIDOR (getOnlineStaff).
+  useStoresOnlineStaff: () => ({ data: { onlineCount: 2, totalCount: 3 }, isLoading: false, refetch: () => undefined }),
   useStoresActivityFeed: sinDatos,
   useStoresStockSummary: sinDatos,
   useStoresAnomalies: sinDatos,
@@ -36,6 +37,15 @@ describe('Centro de Mando', () => {
     )
     const texto = document.body.textContent ?? ''
     expect(texto).not.toMatch(/45,200|135,000|12\.5%|Meta diaria/)
+  })
+
+  it('🔴 «Promotores Online» pinta lo que contestó el SERVIDOR, no 0/0 (hz:9a550935:D1)', () => {
+    render(
+      <MemoryRouter>
+        <CommandCenter />
+      </MemoryRouter>,
+    )
+    expect(screen.getByText('Conectados ahora mismo').previousElementSibling).toHaveTextContent(/^2\/3$/)
   })
 
   it('«Dinero en Calle» dice que viene pronto, y las ventas reales siguen', () => {

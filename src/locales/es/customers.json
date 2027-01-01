@@ -132,6 +132,7 @@
       "cancel": "Cancelar"
     },
     "newCustomerDescription": "Con su nombre y un correo o un teléfono basta.",
+    "groupNeedsManager": "Tu puesto no puede cambiar a un cliente de grupo. Pídeselo a un gerente.",
     "consentNeedsNotice": "Para pedir este consentimiento, tu negocio necesita un aviso de privacidad.",
     "consentNeedsNoticeLink": "Crear aviso de privacidad",
     "consentNeedsNoticeNoPermission": "Pídele a un administrador que cree el aviso de privacidad.",

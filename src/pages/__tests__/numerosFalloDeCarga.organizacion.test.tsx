@@ -92,7 +92,7 @@ const COMANDO: [RegExp, unknown][] = [
   STOCK,
   ANOMALIAS,
   TIENDAS,
-  [/stores-analysis\/staff\/online/, { data: { activeCount: 0, total: 0 } }],
+  [/stores-analysis\/staff\/online/, { data: { onlineCount: 0, totalCount: 0 } }],
   [/stores-analysis\/activity-feed/, { data: { events: [] } }],
   [/stores-analysis\/charts\//, { data: { days: [], weekTotal: { actual: 0, target: 0 } } }],
   [/stores-analysis\/insights\//, { data: null }],

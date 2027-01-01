@@ -80,6 +80,33 @@ describe('las bitácoras dicen quién autorizó', () => {
     expect(renglon('PIN de')).toBe('PIN deGerente Uno')
   })
 
+  describe('«Cliente actualizado» (hz:2d85d6fc:D16)', () => {
+    const data = { email: null, phone: '+525544102263', fields: ['lastName', 'customerGroupId', 'algoNuevo'] }
+    const cliente = { ...fila, action: 'CUSTOMER_UPDATED', entity: 'Customer', entityId: GERENTE, data }
+    const conCliente = { ...respuesta, logs: [cliente], personas: { [GERENTE]: 'Rosa Lirio' } }
+
+    it('🔴 sucursal: dice a qué clienta y, en español, qué cambió', async () => {
+      vi.mocked(getVenueActivityLog).mockResolvedValue(conCliente as any)
+      pintar(<VenueActivityLog />)
+      fireEvent.click(await screen.findByRole('button', { name: /Cliente · Rosa Lirio/ }, { timeout: 4000 }))
+      expect(renglon('Datos que cambiaron')).toBe('Datos que cambiaronApellido, Grupo de clientes, algoNuevo')
+    })
+
+    it('🔴 organización: igual', async () => {
+      vi.mocked(getOrgActivityLog).mockResolvedValue(conCliente as any)
+      pintar(<OrganizationActivityLog />)
+      fireEvent.click(await screen.findByRole('button', { name: es.activityLog.showDetails }, { timeout: 4000 }))
+      expect(screen.getByText('Rosa Lirio')).toBeInTheDocument()
+      expect(renglon('Datos que cambiaron')).toBe('Datos que cambiaronApellido, Grupo de clientes, algoNuevo')
+    })
+
+    it('con un SERVIDOR viejo, sin nombres, sale el código corto de siempre', async () => {
+      vi.mocked(getVenueActivityLog).mockResolvedValue({ ...conCliente, personas: undefined } as any)
+      pintar(<VenueActivityLog />)
+      expect(await screen.findByText(`${GERENTE.slice(0, 8)}…`, {}, { timeout: 4000 })).toBeInTheDocument()
+    })
+  })
+
   it('organización: al abrir el renglón sale «Autorizó» con el nombre', async () => {
     pintar(<OrganizationActivityLog />)
     fireEvent.click(await screen.findByRole('button', { name: es.activityLog.showDetails }, { timeout: 4000 }))

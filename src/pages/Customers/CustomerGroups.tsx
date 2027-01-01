@@ -387,7 +387,7 @@ function CustomerGroupForm({ venueId, group, onSuccess }: CustomerGroupFormProps
     formState: { errors, isValid },
   } = useForm<FormData>({
     resolver: zodResolver(schema),
-    mode: 'onBlur',
+    mode: 'onTouched', // con onBlur el primer clic en «Crear Grupo» se perdía (hz:2d85d6fc:D15)
     defaultValues: {
       name: group?.name || '',
       description: group?.description || '',

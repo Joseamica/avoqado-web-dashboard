@@ -180,8 +180,10 @@ describe('toDetailRows: fechas, listas y objetos de un nivel', () => {
     ).toEqual(['Reservas y citas, ALGO_NUEVO', 'Reservas y citas', 'Pro', 'RESERVATIONS', `«${HORA}»`])
   })
 
-  it('una lista de ids internos sigue diciendo cuántos son, aunque uno sea una persona conocida', () => {
-    expect(valores({ ids: [ID, OTRO_ID] }, { [ID]: 'Gerente Uno' })).toEqual(['2'])
+  it('una lista de ids: sin conocer a nadie dice cuántos son; si conoce a alguno, sus nombres y el código corto de los demás (hz:2d85d6fc:D16)', () => {
+    expect(valores({ customerIds: [ID, OTRO_ID] })).toEqual(['2'])
+    expect(valores({ customerIds: [ID, OTRO_ID] }, { [ID]: 'Rosa Lirio', [OTRO_ID]: 'Ana Ruiz' })).toEqual(['Rosa Lirio, Ana Ruiz'])
+    expect(valores({ customerIds: [ID, OTRO_ID] }, { [ID]: 'Rosa Lirio' })).toEqual([`Rosa Lirio, ${OTRO_ID.slice(0, 8)}…`])
   })
 
   it('un objeto de un nivel se lee «Etiqueta: valor · …», con los centavos en pesos', () => {
