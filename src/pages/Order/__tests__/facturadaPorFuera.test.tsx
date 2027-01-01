@@ -113,6 +113,17 @@ describe('La lista de Ventas', () => {
     expect((await renglones()).map(pintado)).toEqual([antes])
     expect(antes).not.toMatch(/contador/)
   })
+
+  it('🔴 el folio de una cuenta de encargo sale completo; el de otra venta, recortado como siempre', async () => {
+    m.ventas = [
+      venta({ workOrderId: 'w1' }),
+      venta({ id: 'o2', orderNumber: 'E-0142-2', workOrderId: 'w1' }),
+      venta({ id: 'o3', orderNumber: 'ORD-1767664106975', workOrderId: null }),
+    ]
+    await abrir('/venues/demo/orders')
+    const folios = (await renglones()).map(r => r.textContent?.match(/E-0142-2|E-0142|#\S{6}/)?.[0])
+    expect(folios).toEqual(['E-0142', 'E-0142-2', '#106975'])
+  })
 })
 
 describe('La ficha de la venta', () => {

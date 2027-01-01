@@ -743,13 +743,14 @@ export default function Orders() {
         cell: ({ row }) => {
           const orderNumber = row.original.orderNumber || '-'
 
-          // Show last 6 digits for ALL orders: "ORD-1767664106975" → "#106975", "FAST-1766069887997" → "#887997"
-          const numberEl =
-            orderNumber !== '-' && orderNumber.length > 6 ? (
-              <span className="font-mono text-sm text-foreground">#{orderNumber.slice(-6)}</span>
-            ) : (
-              <span className="text-sm">{orderNumber}</span>
-            )
+          // Show last 6 digits: "ORD-1767664106975" → "#106975", "FAST-1766069887997" → "#887997". El folio de un encargo («E-0142-2») va completo.
+          const numberEl = row.original.workOrderId ? (
+            <span className="whitespace-nowrap text-sm">{orderNumber}</span>
+          ) : orderNumber !== '-' && orderNumber.length > 6 ? (
+            <span className="font-mono text-sm text-foreground">#{orderNumber.slice(-6)}</span>
+          ) : (
+            <span className="text-sm">{orderNumber}</span>
+          )
 
           // ChannelBadge renders null for non-delivery sources (TPV, QR, WEB...),
           // so normal rows keep their exact previous layout — only delivery-sourced
