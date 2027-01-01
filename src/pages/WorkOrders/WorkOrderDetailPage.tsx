@@ -136,17 +136,20 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
     else setFallo({ titulo: t('detail.changed'), detalle: pasoDe(antes, leida.data, t) })
   }
 
-  // La lista manda aquí con `mandar` al crear y mandar un encargo. Se borra de la dirección antes de abrir: al recargar o volver con «Atrás» ya no está.
+  // La lista manda aquí con `mandar` al crear y mandar un encargo, o con `fallo` si se guardó y no se mandó. Se borra de la dirección antes de abrir: al
+  // recargar o volver con «Atrás» ya no está.
   const { pathname, search, state } = useLocation()
   const navigate = useNavigate()
   const alLlegar = useRef(revisarYAbrir)
   alLlegar.current = revisarYAbrir
   const mandar = state?.mandar === true
+  const noSeMando = state?.fallo
   useEffect(() => {
-    if (!mandar || !ficha) return
+    if (!(mandar || noSeMando) || !ficha) return
     navigate(pathname + search, { replace: true, state: null })
-    void alLlegar.current(ficha, 'sendAgain')
-  }, [mandar, ficha, navigate, pathname, search])
+    if (noSeMando) setFallo(noSeMando)
+    else void alLlegar.current(ficha, 'sendAgain')
+  }, [mandar, noSeMando, ficha, navigate, pathname, search])
 
   const volver = (
     <Link
@@ -500,6 +503,7 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
         onGuardada={(guardada, siguiente) => {
           setEditando(false)
           if (siguiente === 'mandar') abrirMandar(guardada)
+          else if (siguiente) setFallo(siguiente)
         }}
       />
     </div>

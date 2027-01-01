@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { Ventana } from '@/pages/Reservations/components/Ventana'
 import type { FichaVista, PiezaVista } from '@/types/workOrder'
-import { Currency } from '@/utils/currency'
+import { aCentavos, Currency } from '@/utils/currency'
 import type { Accion } from '../acciones'
 import { useDias } from '../useDias'
 
@@ -58,6 +58,13 @@ export function PreguntaDialog({ accion, ficha, ...ventana }: Props) {
   const entran = agreed ? lasQueNoEstanEn(agreed.pieces, nueva.pieces) : []
   // Al aprobar manda la fecha de la cotización, aunque después se haya movido.
   const cambiaLaEntrega = agreed && entrega(ficha) !== entrega(nueva)
+  const { money, receivedBefore } = ficha
+  /** Con sus cifras de hoy. Negativo es que ya se recibió más que eso: el SERVIDOR no la deja aprobar, y su motivo lo dice él. */
+  const falta = money
+    ? aCentavos(money.remaining + nueva.total - money.agreed)
+    : receivedBefore
+      ? aCentavos(nueva.total - receivedBefore)
+      : -1
   return (
     <Ventana
       {...ventana}
@@ -72,6 +79,9 @@ export function PreguntaDialog({ accion, ficha, ...ventana }: Props) {
           {entran.length > 0 && <li>{t('detail.approve.in', { count: entran.length, pieces: entran.join(', ') })}</li>}
           {cambiaLaEntrega && <li>{t('detail.approve.delivery', { now: entrega(ficha), next: entrega(nueva) })}</li>}
         </ul>
+      )}
+      {falta >= 0 && (
+        <p className="text-sm font-medium">{t(`detail.approve.${falta ? 'left' : 'leftNone'}`, { amount: Currency(falta) })}</p>
       )}
     </Ventana>
   )

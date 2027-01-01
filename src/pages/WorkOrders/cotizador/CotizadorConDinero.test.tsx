@@ -1,0 +1,726 @@
+// El Cotizador cuando ya hay dinero de por medio, desde donde se abre: la lista o la ficha, que son las de verdad. Se fingen la sesión, los permisos y las
+// funciones del servicio, con un SERVIDOR chico que cumple el contrato. Lo demás del Cotizador está en `CotizadorModal.test.tsx`. Textos reales de es/.
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import i18next from 'i18next'
+import { I18nextProvider, initReactI18next } from 'react-i18next'
+import { createMemoryRouter, RouterProvider } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import common from '@/locales/es/common.json'
+import payment from '@/locales/es/payment.json'
+import paymentLinks from '@/locales/es/paymentLinks.json'
+import workOrders from '@/locales/es/workOrders.json'
+import { BreadcrumbProvider } from '@/context/BreadcrumbContext'
+import type { AjustesVista, BorradorInput, CotizacionVista, CrearInput, DineroVista, FichaVista } from '@/types/workOrder'
+import { fichaConDinero } from '../__fixtures__/fichaConDinero'
+
+const srv = vi.hoisted(() => ({
+  getWorkOrderSettings: vi.fn(),
+  listWorkOrders: vi.fn(),
+  getWorkOrder: vi.fn(),
+  getWorkOrderHistory: vi.fn(),
+  createWorkOrder: vi.fn(),
+  saveWorkOrderDraft: vi.fn(),
+  setReceivedBefore: vi.fn(),
+  sendWorkOrder: vi.fn(),
+  approveWorkOrder: vi.fn(),
+  uploadWorkOrderPhoto: vi.fn(),
+}))
+const clientes = vi.hoisted(() => ({ getCustomers: vi.fn(), createCustomer: vi.fn() }))
+const toast = vi.hoisted(() => vi.fn())
+const h = vi.hoisted(() => ({ sin: [] as string[] }))
+vi.mock('@/services/workOrder.service', async original => ({ ...(await original<object>()), ...srv }))
+vi.mock('@/services/customer.service', () => ({ default: clientes }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }), toast }))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => !h.sin.includes(p), isLoading: false }) }))
+vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', fullBasePath: '/venues/demo' }) }))
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ activeVenue: { timezone: 'America/Mexico_City' } }) }))
+
+import WorkOrderDetailPage from '../WorkOrderDetailPage'
+import WorkOrdersPage from '../WorkOrdersPage'
+
+const AJUSTES: AjustesVista = {
+  configured: true,
+  enabled: true,
+  hasLive: true,
+  version: 3,
+  preset: 'general',
+  itemNoun: 'pieza',
+  depositPercent: 30,
+  markupPercent: 30,
+  validityDays: 7,
+  ivaTratamiento: 'IVA_16',
+  terms: null,
+  howToPay: null,
+  contactPhone: null,
+  satProductKey: null,
+  satUnitKey: null,
+  fields: [],
+  stages: [{ id: 's1', name: 'En taller', position: 0, pieces: 1 }],
+  presets: [],
+}
+const { porAprobar, sinCuenta, conDosAbonos, listoYPagado, perdonado, conAdicional, entregadoQueDebe, devueltoQueVuelveADeber } =
+  fichaConDinero
+/** Aprobado en $1,000, con $200 de antes de usar Avoqado y ningún abono. */
+const conAntes: FichaVista = { ...sinCuenta, receivedBefore: 200, money: { ...sinCuenta.money, receivedBefore: 200, remaining: 800 } }
+
+// ---------- El SERVIDOR chico ----------
+let guardado: FichaVista | null
+const rechazo = (status: number, code: string, message: string, details?: object) => ({
+  response: { status, data: { code, message, details } },
+})
+const CAMBIO = rechazo(409, 'WORK_ORDER_CHANGED', 'Este encargo cambió mientras lo editabas. Vuelve a abrirlo.')
+const BAJA_DE_LO_PAGADO = rechazo(409, 'WORK_ORDER_PRICE_BELOW_PAID', 'Ya recibiste $500. Devuelve $100 antes de bajar el precio.')
+const SIN_RED = new Error('Network Error')
+const cotizacion = (d: BorradorInput, number: number): CotizacionVista => {
+  const pieces = d.pieces.map((p, i) => {
+    const lines = p.lines.map(l => ({ satProductKey: null, satUnitKey: null, ...l, amount: l.quantity * l.unitPrice }))
+    return {
+      itemId: p.itemId ?? `i${i + 1}`,
+      title: p.title,
+      fields: p.fields,
+      photoIds: p.photoIds ?? [],
+      lines,
+      total: lines.reduce((s, l) => s + l.amount, 0),
+    }
+  })
+  const nada = { sentAt: null, acceptedAt: null, acceptedVia: null, acceptedByName: null }
+  return { ...nada, ...d, number, state: 'DRAFT', expired: false, total: pieces.reduce((s, p) => s + p.total, 0), pieces }
+}
+/** Lo que se escribe: sube la versión en uno, o choca. */
+const conVersion = (expectedVersion: number, cambio: (f: FichaVista) => Partial<FichaVista>) => {
+  if (expectedVersion !== guardado!.version) throw CAMBIO
+  return (guardado = { ...guardado!, version: expectedVersion + 1, ...cambio(guardado!) })
+}
+/** Entra al SERVIDOR, pero la respuesta se pierde. */
+function seLePierdeLaRespuestaA(funcion: (typeof srv)[keyof typeof srv]) {
+  const deVerdad = funcion.getMockImplementation()!
+  funcion.mockImplementationOnce(async (...a: unknown[]) => {
+    await deVerdad(...a)
+    throw SIN_RED
+  })
+}
+
+function pintar(ruta: string, ficha: FichaVista | null) {
+  guardado = ficha
+  const i18n = i18next.createInstance()
+  void i18n.use(initReactI18next).init({
+    lng: 'es',
+    defaultNS: 'common',
+    interpolation: { escapeValue: false },
+    resources: { es: { common, payment, workOrders, paymentLinks } },
+  })
+  const router = createMemoryRouter(
+    [
+      { path: '/venues/demo/work-orders', element: <WorkOrdersPage /> },
+      { path: '/venues/demo/work-orders/:workOrderId', element: <WorkOrderDetailPage /> },
+    ],
+    { initialEntries: [ruta] },
+  )
+  render(
+    <I18nextProvider i18n={i18n}>
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retryDelay: 1 } } })}>
+        <BreadcrumbProvider>
+          <RouterProvider router={router} />
+        </BreadcrumbProvider>
+      </QueryClientProvider>
+    </I18nextProvider>,
+  )
+  return router
+}
+const boton = (name: string | RegExp) => screen.getByRole('button', { name })
+const tocar = (name: string | RegExp) => fireEvent.click(boton(name))
+const escribir = (campo: HTMLElement, value: string) => fireEvent.change(campo, { target: { value } })
+const LO_DE_ANTES = 'Recibido antes de usar Avoqado'
+const loDeAntes = () => screen.getByLabelText(LO_DE_ANTES)
+const precio = () => screen.getByLabelText(/^Precio/)
+const cotizador = () => within(screen.getByRole('dialog', { name: /cotización/i }))
+/** Se cerró y se ve la ficha. */
+const enLaFicha = async () => {
+  await screen.findByRole('heading', { level: 1, name: 'E-0142' })
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: /^Cotización|^Nueva/ })).toBeNull())
+}
+/** Se mandó: encima de la ficha queda la ventana para pasarle la liga. */
+const seCerro = () => waitFor(() => expect(screen.queryByLabelText(LO_DE_ANTES)).toBeNull())
+async function nueva() {
+  const router = pintar('/venues/demo/work-orders', null)
+  await waitFor(() => expect(screen.getAllByRole('button', { name: 'Nuevo encargo' })[0]).toBeEnabled())
+  fireEvent.click(screen.getAllByRole('button', { name: 'Nuevo encargo' })[0])
+  fireEvent.click(await screen.findByRole('button', { name: /Cliente Uno/ }))
+  escribir(screen.getByLabelText('¿Qué es?'), 'Mesa')
+  escribir(screen.getByLabelText('Concepto'), 'Hechura')
+  escribir(precio(), '10000')
+  return router
+}
+async function editar(ficha: FichaVista) {
+  const router = pintar(`/venues/demo/work-orders/${ficha.id}`, ficha)
+  await screen.findByRole('heading', { level: 1, name: 'E-0142' })
+  fireEvent.keyDown(boton('Más acciones'), { key: 'Enter' })
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Editar' }))
+  await screen.findByRole('region', { name: 'Pieza 1' })
+  return router
+}
+async function ponerFoto() {
+  const files = [new File(['original'], 'original.jpg', { type: 'image/jpeg' })]
+  fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files } })
+  await screen.findByText('Se sube al guardar')
+}
+const alta = (n = 0): CrearInput => srv.createWorkOrder.mock.calls[n][1]
+/** Cada `PUT /received-before`: `[versión, importe]`. */
+const cambiosDeLoDeAntes = () => srv.setReceivedBefore.mock.calls.map(([, , { expectedVersion, amount }]) => [expectedVersion, amount])
+/** El SERVIDOR ya no contesta una lectura; los 10 s que se le esperan pasan en el momento. */
+function lasLecturasFallan(veces = Infinity) {
+  let van = 0
+  srv.getWorkOrder.mockImplementation(async () => {
+    if (van++ < veces) throw SIN_RED
+    return guardado
+  })
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-10T18:00:00Z') })
+  h.sin = []
+  guardado = null
+  srv.getWorkOrderSettings.mockResolvedValue({ available: true, ...AJUSTES })
+  srv.listWorkOrders.mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 20, counts: { today: 0, tomorrow: 0, overdue: 0 } })
+  srv.getWorkOrderHistory.mockResolvedValue({ events: [], total: 0 })
+  srv.getWorkOrder.mockImplementation(async () => guardado)
+  // Con la misma llave contesta el que ya nació, con lo de entonces.
+  srv.createWorkOrder.mockImplementation(
+    async (_v, { draft, receivedBefore }: CrearInput) =>
+      (guardado ??= { ...porAprobar, id: 'e1', version: 1, receivedBefore, pending: null, draft: cotizacion(draft, 1) }),
+  )
+  srv.saveWorkOrderDraft.mockImplementation(async (_v, _id, { expectedVersion, draft }) =>
+    conVersion(expectedVersion, f => ({ draft: cotizacion(draft, f.draft?.number ?? 2) })),
+  )
+  srv.setReceivedBefore.mockImplementation(async (_v, _id, { expectedVersion, amount }) => {
+    const tope = (guardado!.agreed ?? guardado!.draft ?? guardado!.pending)!.total
+    if (amount > tope) throw rechazo(400, 'WORK_ORDER_AMOUNT', 'Es más que el total del encargo.', { suggested: tope })
+    return conVersion(expectedVersion, () => ({ receivedBefore: amount || undefined }))
+  })
+  srv.sendWorkOrder.mockImplementation(async (_v, _id, version) =>
+    conVersion(version, f => ({ link: 'https://pay.example.test/encargo/abc', pending: { ...f.draft!, state: 'SENT' }, draft: null })),
+  )
+  srv.approveWorkOrder.mockImplementation(async (_v, _id, { expectedVersion }) =>
+    conVersion(expectedVersion, f => ({
+      status: 'ACCEPTED',
+      agreed: { ...(f.draft ?? f.pending)!, state: 'ACCEPTED' },
+      pending: null,
+      draft: null,
+    })),
+  )
+  srv.uploadWorkOrderPhoto.mockImplementation(async (_v, _id, _item, _foto, clientKey) => ({ photoId: `foto-${clientKey}` }))
+  clientes.getCustomers.mockResolvedValue({
+    data: [{ id: 'c1', firstName: 'Cliente', lastName: 'Uno', email: null, phone: '+525500000001', active: true }],
+    meta: { totalCount: 1, currentPage: 1, pageSize: 20, totalPages: 1, hasNextPage: false, hasPrevPage: false },
+  })
+  vi.stubGlobal('createImageBitmap', async () => ({ width: 100, height: 80, close: () => undefined }))
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+    fillRect: () => undefined,
+    drawImage: () => undefined,
+  } as unknown as CanvasRenderingContext2D)
+  vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(cb => cb(new Blob(['redibujada'], { type: 'image/jpeg' })))
+  URL.createObjectURL = () => 'blob:foto'
+  URL.revokeObjectURL = () => undefined
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+})
+
+describe('Recibido antes de usar Avoqado · al dar de alta', () => {
+  it('🔴 sin permiso de devolver no sale, y no se manda', async () => {
+    h.sin = ['work-orders:refund']
+    await nueva()
+    expect(screen.queryByLabelText(LO_DE_ANTES)).toBeNull()
+    tocar('Guardar borrador')
+    await enLaFicha()
+    expect(Object.keys(alta())).toEqual(['altaKey', 'customerId', 'draft'])
+  })
+
+  it.each(['', '0'])('🔴 con «%s» no manda nada', async valor => {
+    await nueva()
+    escribir(loDeAntes(), valor)
+    tocar('Guardar borrador')
+    await enLaFicha()
+    expect(Object.keys(alta())).toEqual(['altaKey', 'customerId', 'draft'])
+    expect(srv.setReceivedBefore).not.toHaveBeenCalled()
+  })
+
+  it('🔴 lo escrito va en el alta, una sola vez, y la ficha lo enseña', async () => {
+    await nueva()
+    expect(cotizador().getByText(/^Para un trabajo que ya traías a medias\. No es un cobro ni una venta/)).toBeInTheDocument()
+    escribir(loDeAntes(), '3,000')
+    tocar('Guardar borrador')
+    await enLaFicha()
+    expect(alta().receivedBefore).toBe(3000)
+    expect(srv.setReceivedBefore).not.toHaveBeenCalled()
+    expect(guardado!.receivedBefore).toBe(3000)
+  })
+
+  it.each([
+    ['10000.01', 'Es más que el total del encargo. Anota $10,000.00 o menos.'],
+    ['12.345', 'Escribe un importe con hasta 2 decimales.'],
+  ])('🔴 «%s» lo dice junto al campo y no guarda', async (valor, texto) => {
+    await nueva()
+    escribir(loDeAntes(), valor)
+    expect(loDeAntes()).toHaveAccessibleDescription(texto)
+    tocar('Guardar y mandar')
+    expect(loDeAntes()).toHaveFocus()
+    expect(srv.createWorkOrder).not.toHaveBeenCalled()
+  })
+
+  it('justo el total sí se puede: ya no faltaría nada', async () => {
+    await nueva()
+    escribir(loDeAntes(), '10000')
+    tocar('Guardar borrador')
+    await enLaFicha()
+    expect(alta().receivedBefore).toBe(10_000)
+  })
+})
+
+describe('Recibido antes de usar Avoqado · la cifra que queda es la última que se escribió', () => {
+  /** Se dio de alta con $300 y su foto no se subió. */
+  async function faltaUnaFoto(accion = 'Guardar borrador') {
+    await nueva()
+    await ponerFoto()
+    escribir(loDeAntes(), '300')
+    srv.uploadWorkOrderPhoto.mockRejectedValueOnce(SIN_RED)
+    tocar(accion)
+    await screen.findByText(/^La cotización se guardó, pero faltó subir una foto\./)
+    expect(guardado!.receivedBefore).toBe(300)
+  }
+
+  it('🔴 falló una foto, se corrige de $300 a $3,000 y se reintenta', async () => {
+    await faltaUnaFoto()
+    escribir(loDeAntes(), '3000')
+    tocar('Reintentar la foto 1')
+    await enLaFicha()
+    expect(srv.createWorkOrder).toHaveBeenCalledTimes(1)
+    expect(cambiosDeLoDeAntes()).toEqual([[1, 3000]])
+    expect(guardado!.receivedBefore).toBe(3000)
+  })
+
+  it('🔴 lo mismo si iba a mandarla: se corrige, y mandar lo vuelve a tocar la persona', async () => {
+    await faltaUnaFoto('Guardar y mandar')
+    escribir(loDeAntes(), '3000')
+    tocar('Reintentar la foto 1')
+    expect(await screen.findByText('Se guardó. Revisa y toca «Guardar y mandar».')).toBeInTheDocument()
+    expect(guardado!.receivedBefore).toBe(3000)
+    expect(srv.sendWorkOrder).not.toHaveBeenCalled()
+    tocar('Guardar y mandar')
+    await enLaFicha()
+    expect(srv.sendWorkOrder.mock.calls).toEqual([['v1', 'e1', 2]])
+    expect(cambiosDeLoDeAntes()).toHaveLength(1)
+  })
+
+  it('si no la cambió, al reintentar no la manda otra vez', async () => {
+    await faltaUnaFoto()
+    escribir(loDeAntes(), '300.00')
+    tocar('Reintentar la foto 1')
+    await enLaFicha()
+    expect(srv.setReceivedBefore).not.toHaveBeenCalled()
+  })
+
+  it('🔴 vaciarlo lo quita: manda $0', async () => {
+    await faltaUnaFoto()
+    escribir(loDeAntes(), '')
+    tocar('Reintentar la foto 1')
+    await enLaFicha()
+    expect(cambiosDeLoDeAntes()).toEqual([[1, 0]])
+    expect(guardado!.receivedBefore).toBeUndefined()
+  })
+
+  it.each([
+    ['sólo esa cifra', '10000', [[1, 3000]]],
+    ['también el precio: primero el borrador, que es contra lo que se topa', '2999.50', [[2, 2999.5]]],
+  ])('🔴 el alta se quedó sin respuesta y se corrigió %s: queda lo último', async (_caso, total, puts) => {
+    await nueva()
+    escribir(loDeAntes(), '300')
+    seLePierdeLaRespuestaA(srv.createWorkOrder)
+    tocar('Guardar borrador')
+    await screen.findByText(/^No sabemos si se guardó/)
+    escribir(precio(), total)
+    escribir(loDeAntes(), String(puts[0][1]))
+    tocar('Guardar borrador')
+    await enLaFicha()
+    expect(alta(1).altaKey).toBe(alta(0).altaKey)
+    expect(cambiosDeLoDeAntes()).toEqual(puts)
+    expect(guardado!.receivedBefore).toBe(puts[0][1])
+  })
+
+  it('al reabrir un borrador enseña lo que se recibió; sin tocarlo, no se manda', async () => {
+    await editar(porAprobar)
+    expect(loDeAntes()).toHaveValue('200')
+    tocar('Guardar borrador')
+    await enLaFicha()
+    expect(srv.saveWorkOrderDraft).toHaveBeenCalledTimes(1)
+    expect(srv.setReceivedBefore).not.toHaveBeenCalled()
+  })
+
+  it('🔴 en uno guardado: primero el borrador y luego esa cifra, aunque el borrador ya estuviera igual', async () => {
+    await editar(porAprobar)
+    escribir(loDeAntes(), '450')
+    tocar('Guardar borrador')
+    await enLaFicha()
+    expect(cambiosDeLoDeAntes()).toEqual([[8, 450]])
+  })
+
+  it('🔴 y si el borrador ya era justo ése, la cifra se manda igual', async () => {
+    const draft = { ...porAprobar.pending, state: 'DRAFT' as const, acceptedAt: null, sentAt: null }
+    await editar({ ...porAprobar, pending: null, draft })
+    escribir(loDeAntes(), '450')
+    tocar('Guardar borrador')
+    await enLaFicha()
+    expect(srv.saveWorkOrderDraft).not.toHaveBeenCalled()
+    expect(cambiosDeLoDeAntes()).toEqual([[7, 450]])
+  })
+
+  it('bajar el total de lo que ya se recibió antes lo dice junto al campo', async () => {
+    await editar(porAprobar)
+    escribir(precio(), '150')
+    expect(loDeAntes()).toHaveAccessibleDescription('Es más que el total del encargo. Anota $150.00 o menos.')
+  })
+
+  it('ya aprobado se topa con lo aprobado, no con el cambio que falta aprobar', async () => {
+    await editar(conAntes)
+    escribir(precio(), '5000')
+    escribir(loDeAntes(), '1000.01')
+    expect(loDeAntes()).toHaveAccessibleDescription('Es más que el total del encargo. Anota $1,000.00 o menos.')
+  })
+
+  it.each([
+    ['con un abono', conDosAbonos],
+    ['sin permiso de devolver', porAprobar],
+  ])('🔴 %s no sale', async (caso, ficha) => {
+    if (caso.startsWith('sin')) h.sin = ['work-orders:refund']
+    await editar(ficha)
+    expect(screen.queryByLabelText(LO_DE_ANTES)).toBeNull()
+    escribir(precio(), '5000')
+    tocar('Guardar borrador')
+    await enLaFicha()
+    expect(srv.setReceivedBefore).not.toHaveBeenCalled()
+  })
+})
+
+describe('Recibido antes de usar Avoqado · cuando guardarlo falla', () => {
+  const FALTO = 'La cotización se guardó, pero no lo que recibiste antes de usar Avoqado.'
+  const DUDA = /^La cotización se guardó, pero no sabemos si quedó lo que recibiste antes de usar Avoqado\./
+  const corregir = async (cuanto = '450') => {
+    await editar(porAprobar)
+    escribir(loDeAntes(), cuanto)
+  }
+
+  it.each([
+    ['Guardar borrador', FALTO],
+    ['Guardar y mandar', `${FALTO} No se mandó.`],
+    ['Guardar y aprobar', `${FALTO} No se aprobó.`],
+  ])('🔴 el SERVIDOR dice que no a «%s»: lo dice, no sigue, y no queda como guardado', async (accion, titulo) => {
+    await corregir()
+    // Alguien anotó un abono: eso no sube la versión.
+    srv.setReceivedBefore.mockRejectedValueOnce(rechazo(409, 'X', 'Ya hay un abono: esto ya no se cambia.'))
+    tocar(accion)
+    const aviso = within((await screen.findByText(titulo)).closest<HTMLElement>('[role="alert"]')!)
+    expect(aviso.getByText('Ya hay un abono: esto ya no se cambia.')).toBeInTheDocument()
+    expect(srv.sendWorkOrder).not.toHaveBeenCalled()
+    expect(srv.approveWorkOrder).not.toHaveBeenCalled()
+    expect(loDeAntes()).toHaveValue('450')
+    tocar('Cerrar')
+    expect(await screen.findByText('¿Salir sin guardar?')).toBeInTheDocument()
+  })
+
+  it('🔴 se perdió la respuesta y sí había entrado: lo reconoce releyendo y sigue', async () => {
+    await corregir()
+    seLePierdeLaRespuestaA(srv.setReceivedBefore)
+    tocar('Guardar y mandar')
+    await seCerro()
+    expect(srv.sendWorkOrder.mock.calls).toEqual([['v1', 'w1', 9]])
+    expect(cambiosDeLoDeAntes()).toEqual([[8, 450]])
+    expect(guardado!.receivedBefore).toBe(450)
+  })
+
+  it('🔴 no llegó: no sabe, no manda, y al tocar otra vez sí queda', async () => {
+    await corregir()
+    srv.setReceivedBefore.mockRejectedValueOnce(SIN_RED)
+    tocar('Guardar y mandar')
+    expect(await screen.findByText(DUDA)).toBeInTheDocument()
+    expect(srv.sendWorkOrder).not.toHaveBeenCalled()
+    tocar('Guardar y mandar')
+    await seCerro()
+    expect(guardado!.receivedBefore).toBe(450)
+    expect(srv.sendWorkOrder).toHaveBeenCalledTimes(1)
+  })
+
+  describe('entró, pero ni la respuesta ni la lectura llegaron', () => {
+    async function enDuda() {
+      await corregir()
+      seLePierdeLaRespuestaA(srv.setReceivedBefore)
+      lasLecturasFallan()
+      tocar('Guardar borrador')
+      await screen.findByText(DUDA)
+      expect(guardado!.receivedBefore).toBe(450)
+    }
+    const vuelveLaRed = () => srv.getWorkOrder.mockImplementation(async () => guardado)
+
+    it('🔴 sigue sin poder leerse: sigue sin saberse, y no culpa a nadie', async () => {
+      await enDuda()
+      escribir(precio(), '2000')
+      escribir(loDeAntes(), '500')
+      await act(async () => tocar('Guardar borrador'))
+      // El precio nuevo tampoco se ha guardado: aquí no se puede decir «la cotización se guardó».
+      expect(await screen.findByText(/^No sabemos si se guardó\./)).toBeInTheDocument()
+      expect(screen.queryByText(DUDA)).toBeNull()
+      expect(srv.saveWorkOrderDraft).toHaveBeenCalledTimes(1)
+      expect(screen.queryByText(/cambió|Alguien más/)).toBeNull()
+      expect(loDeAntes()).toHaveValue('500')
+    })
+
+    it.each([
+      ['sin cambiar nada', undefined, undefined, 450],
+      ['con otra cifra', '500', undefined, 500],
+      ['con otra cifra y otro precio', '500', '2000', 500],
+      ['con otro precio', undefined, '2000', 450],
+    ])('🔴 vuelve la red y se toca otra vez %s: queda lo último, y no culpa a nadie', async (_caso, cuanto, total, queda) => {
+      await enDuda()
+      vuelveLaRed()
+      if (cuanto) escribir(loDeAntes(), cuanto)
+      if (total) escribir(precio(), total)
+      tocar('Guardar borrador')
+      await enLaFicha()
+      expect(guardado!.receivedBefore).toBe(queda)
+      expect(guardado!.draft!.total).toBe(Number(total ?? 1000))
+      expect(toast).toHaveBeenLastCalledWith({ title: 'Cotización guardada' })
+    })
+  })
+
+  it('🔴 otra persona lo cambió primero: no escribe encima, lo dice y deja verlo', async () => {
+    await corregir()
+    const deVerdad = srv.setReceivedBefore.getMockImplementation()!
+    srv.setReceivedBefore.mockImplementationOnce(async (...a: unknown[]) => {
+      guardado = { ...guardado!, version: guardado!.version + 1, receivedBefore: 700 }
+      return deVerdad(...a)
+    })
+    tocar('Guardar borrador')
+    expect(await screen.findByText(FALTO)).toBeInTheDocument()
+    expect(screen.getByText('Alguien más cambió este encargo en ese momento. Revísalo antes de seguir.')).toBeInTheDocument()
+    expect(guardado!.receivedBefore).toBe(700)
+    tocar('Dejar esto y ver cómo quedó')
+    await enLaFicha()
+    expect(guardado!.receivedBefore).toBe(700)
+  })
+
+  it('🔴 ni si la cambió mientras se guardaba el borrador', async () => {
+    await corregir()
+    const deVerdad = srv.saveWorkOrderDraft.getMockImplementation()!
+    srv.saveWorkOrderDraft.mockImplementationOnce(async (...a: unknown[]) => {
+      await deVerdad(...a)
+      return (guardado = { ...guardado!, version: guardado!.version + 1, receivedBefore: 700 })
+    })
+    tocar('Guardar borrador')
+    expect(await screen.findByText(FALTO)).toBeInTheDocument()
+    expect(srv.setReceivedBefore).not.toHaveBeenCalled()
+    expect(guardado!.receivedBefore).toBe(700)
+  })
+})
+
+describe('El IVA con un abono', () => {
+  const NO_SE_CAMBIA = 'Ya hay un abono: el IVA no se cambia.'
+  const tasas = () => within(screen.getByRole('radiogroup', { name: 'IVA' })).getAllByRole('radio')
+
+  it.each([
+    ['con abonos', conDosAbonos],
+    ['aunque ya se haya regresado completo', regresado()],
+  ])('🔴 %s: se ve la tasa, no se cambia y dice por qué', async (_caso, ficha) => {
+    await editar(ficha)
+    expect(tasas().map(r => r.hasAttribute('disabled'))).toEqual([true, true, true, true])
+    expect(screen.getByRole('radio', { name: '16 %' })).toBeChecked()
+    expect(screen.getByRole('radiogroup', { name: 'IVA' })).toHaveAccessibleDescription(NO_SE_CAMBIA)
+  })
+
+  it.each([
+    ['sin abonos', sinCuenta],
+    ['sólo con lo de antes de usar Avoqado', conAntes],
+  ])('%s se puede cambiar', async (_caso, ficha) => {
+    await editar(ficha)
+    expect(tasas().every(r => !r.hasAttribute('disabled'))).toBe(true)
+    expect(screen.queryByText(NO_SE_CAMBIA)).toBeNull()
+  })
+
+  it('🔴 si el borrador se había guardado con otra, abre con la aprobada: con la otra ya no se podría guardar', async () => {
+    await editar({ ...conDosAbonos, draft: { ...conDosAbonos.agreed, number: 2, state: 'DRAFT', ivaTratamiento: 'IVA_0' } })
+    expect(screen.getByRole('radio', { name: '16 %' })).toBeChecked()
+    tocar('Guardar borrador')
+    await enLaFicha()
+    expect(srv.saveWorkOrderDraft.mock.calls[0][2].draft.ivaTratamiento).toBe('IVA_16')
+  })
+})
+
+/** Un abono de $300 que se regresó entero: se volvió a deber todo. */
+function regresado(): FichaVista {
+  const [r1, p1] = devueltoQueVuelveADeber.money.movements
+  const { money } = devueltoQueVuelveADeber
+  return {
+    ...devueltoQueVuelveADeber,
+    money: { ...money, received: 0, remaining: 1000, movements: [r1, { ...p1, amount: 300, enteredAmount: 300, refundable: 0 }] },
+  }
+}
+
+describe('Cambiar el precio con dinero recibido', () => {
+  const SIGUE = 'Hasta que tu cliente lo apruebe, sigue en $1,000.00.'
+  const avisos = () => screen.queryByTestId('cotizador-precio')
+  const con = (ficha: FichaVista, money: Partial<DineroVista>): FichaVista => ({ ...ficha, money: { ...ficha.money!, ...money } })
+
+  it.each<[string, FichaVista, string, string[]]>([
+    ['sube', conDosAbonos, '3000', ['La diferencia de $2,000.00 se suma a lo que falta.', SIGUE]],
+    ['sube, sólo con lo de antes', conAntes, '1500.50', ['La diferencia de $500.50 se suma a lo que falta.', SIGUE]],
+    ['sube y ya está pagado', listoYPagado, '3000', ['Se abre un adicional por la diferencia.', SIGUE]],
+    ['sube y ya se le había perdonado algo', perdonado, '3000', ['Se abre un adicional por la diferencia.', SIGUE]],
+    [
+      'sube otra vez, con el adicional abierto',
+      conAdicional,
+      '1700',
+      ['La diferencia de $200.00 se suma a lo que falta.', 'Hasta que tu cliente lo apruebe, sigue en $1,500.00.'],
+    ],
+    ['baja, y cabe en lo que falta', conDosAbonos, '600', [SIGUE]],
+    ['baja justo a lo recibido', conDosAbonos, '500', [SIGUE]],
+    ['baja de lo recibido', conDosAbonos, '400', ['Ya recibiste $500.00. Devuelve $100.00 antes de bajar el precio.']],
+    [
+      'baja de lo recibido, contando lo de antes',
+      { ...entregadoQueDebe, status: 'ACCEPTED' },
+      '400',
+      ['Ya recibiste $500.00. Devuelve $100.00 antes de bajar el precio.'],
+    ],
+    ['baja de lo que se había recibido antes', conAntes, '150', ['Corrige primero lo recibido antes de usar Avoqado.']],
+    // Una cuenta pagada no se vuelve a escribir: regresar dinero no dejaría bajarlo. Sólo se dice lo que sí se sabe.
+    ['baja y ya está pagado', listoYPagado, '800', ['Ya recibiste $1,000.00: es más que este total.']],
+  ])('🔴 %s', async (_caso, ficha, total, textos) => {
+    await editar(ficha)
+    expect(avisos()).toBeNull()
+    escribir(precio(), total)
+    expect([...avisos()!.children].map(p => p.textContent)).toEqual(textos)
+    escribir(precio(), String(ficha.money!.agreed))
+    expect(avisos()).toBeNull()
+  })
+
+  it.each<[string, FichaVista]>([
+    ['aprobado, sin nada recibido', sinCuenta],
+    ['sin aprobar, que no trae las cifras', porAprobar],
+    ['un SERVIDOR de antes, que no las manda', { ...conDosAbonos, money: undefined }],
+    ['pagado, perdonando: no alcanza para saberlo', con(perdonado, { received: 700 })],
+  ])('🔴 %s: no dice nada', async (caso, ficha) => {
+    await editar(ficha)
+    escribir(precio(), caso.startsWith('pagado') ? '900' : '3000')
+    expect(avisos()).toBeNull()
+  })
+
+  it('mientras se borra el precio para escribir otro, no dice nada', async () => {
+    await editar(conDosAbonos)
+    escribir(precio(), '')
+    expect(avisos()).toBeNull()
+  })
+
+  it('🔴 corregir ahí mismo lo recibido antes quita el aviso', async () => {
+    await editar(conAntes)
+    escribir(precio(), '150')
+    escribir(loDeAntes(), '100')
+    expect(avisos()!.textContent).toBe(SIGUE)
+  })
+
+  it('🔴 sólo avisa: el «no» es del SERVIDOR', async () => {
+    await editar(conDosAbonos)
+    escribir(precio(), '400')
+    tocar('Guardar y mandar')
+    await waitFor(() => expect(srv.sendWorkOrder).toHaveBeenCalledTimes(1))
+  })
+})
+
+describe('Se guardó, pero no se mandó', () => {
+  const motivo = async () => within(await screen.findByRole('alert'))
+
+  it.each([
+    [
+      'Guardar y mandar',
+      'sendWorkOrder',
+      BAJA_DE_LO_PAGADO,
+      'Se guardó, pero no se mandó',
+      'Ya recibiste $500. Devuelve $100 antes de bajar el precio.',
+    ],
+    [
+      'Guardar y aprobar',
+      'approveWorkOrder',
+      BAJA_DE_LO_PAGADO,
+      'Se guardó, pero no se aprobó',
+      'Ya recibiste $500. Devuelve $100 antes de bajar el precio.',
+    ],
+    ['Guardar y mandar', 'sendWorkOrder', SIN_RED, 'Se guardó, pero no sabemos si se mandó', 'Revisa aquí cómo quedó antes de repetirlo.'],
+  ] as const)(
+    '🔴 «%s» (%s): el motivo se queda en la ficha, y no en un mensaje que se va',
+    async (accion, cual, error, titulo, detalle) => {
+      await editar(conDosAbonos)
+      escribir(precio(), '400')
+      srv[cual].mockRejectedValueOnce(error)
+      tocar(accion)
+      await enLaFicha()
+      expect((await motivo()).getByText(titulo)).toBeInTheDocument()
+      expect((await motivo()).getByText(detalle)).toBeInTheDocument()
+      expect(toast).not.toHaveBeenCalled()
+      // Lo aprobado sigue igual, y el borrador se queda.
+      expect(guardado!.money!.agreed).toBe(1000)
+      expect(guardado!.draft!.total).toBe(400)
+      // Se va con lo siguiente que haga.
+      fireEvent.keyDown(boton('Más acciones'), { key: 'Enter' })
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Editar' }))
+      await screen.findByRole('region', { name: 'Pieza 1' })
+      expect(screen.queryByText(detalle)).toBeNull()
+    },
+  )
+
+  it('🔴 desde la lista, en uno nuevo: también se queda en su ficha, y al recargar ya no sale', async () => {
+    const router = await nueva()
+    escribir(loDeAntes(), '300')
+    srv.sendWorkOrder.mockRejectedValueOnce(rechazo(409, 'X', 'Corrige primero lo recibido antes de usar Avoqado.'))
+    tocar('Guardar y mandar')
+    await enLaFicha()
+    expect((await motivo()).getByText('Se guardó, pero no se mandó')).toBeInTheDocument()
+    expect((await motivo()).getByText('Corrige primero lo recibido antes de usar Avoqado.')).toBeInTheDocument()
+    expect(toast).not.toHaveBeenCalled()
+    expect(router.state.location.state).toBeNull() // lo que lee una recarga
+  })
+})
+
+describe('Aprobar por el cliente · cuánto falta después', () => {
+  const cambioA = (ficha: FichaVista, total: number): FichaVista => ({
+    ...ficha,
+    draft: {
+      ...(ficha.agreed ?? ficha.pending)!,
+      number: 2,
+      state: 'DRAFT',
+      total,
+      pieces: [{ ...(ficha.agreed ?? ficha.pending)!.pieces[0], total }],
+    },
+  })
+  async function preguntar(ficha: FichaVista) {
+    pintar(`/venues/demo/work-orders/${ficha.id}`, ficha)
+    fireEvent.click(await screen.findByRole('button', { name: 'Aprobar por el cliente' }))
+    return within(await screen.findByRole('alertdialog'))
+  }
+
+  it.each<[string, FichaVista, string]>([
+    ['sube', cambioA(conDosAbonos, 3000), 'Después de aprobarla falta $2,500.00.'],
+    ['baja', cambioA(conDosAbonos, 600), 'Después de aprobarla falta $100.00.'],
+    ['baja justo a lo recibido', cambioA(conDosAbonos, 500), 'Después de aprobarla ya no debe nada.'],
+    ['sube y ya estaba pagado', cambioA(listoYPagado, 1500.1), 'Después de aprobarla falta $500.10.'],
+    ['se le había perdonado algo', cambioA(perdonado, 1200), 'Después de aprobarla falta $200.00.'],
+    ['la primera vez, con algo recibido antes', porAprobar, 'Después de aprobarla falta $800.00.'],
+  ])('🔴 %s', async (_caso, ficha, texto) => {
+    expect((await preguntar(ficha)).getByText(texto)).toBeInTheDocument()
+  })
+
+  it.each<[string, FichaVista]>([
+    ['el SERVIDOR no manda las cifras', { ...cambioA(conDosAbonos, 3000), money: undefined }],
+    ['la primera vez, sin nada recibido', { ...porAprobar, receivedBefore: undefined }],
+    ['baja de lo recibido: el SERVIDOR dirá que no', cambioA(conDosAbonos, 400)],
+  ])('🔴 %s: no dice nada', async (_caso, ficha) => {
+    expect((await preguntar(ficha)).queryByText(/Después de aprobarla/)).toBeNull()
+  })
+})

@@ -228,6 +228,7 @@
       "validityPast": "That day has already passed. To send it, choose today or later.",
       "validityAfterDelivery": "It is valid past the delivery day. To send it, choose that day or an earlier one.",
       "tax": "VAT",
+      "taxLocked": "There's already a payment: the VAT can't be changed.",
       "terms": "Terms",
       "termsHint": "Your customer reads them before approving."
     },
@@ -240,7 +241,15 @@
       "depositAutoTotal": "It's the {{percent}}% from your settings. You can change it.",
       "depositToday": "{{percent}}% of this total is {{amount}}",
       "depositUse": "Use it",
-      "depositTooMuch": "The deposit can't be more than the total."
+      "depositTooMuch": "The deposit can't be more than the total.",
+      "receivedBeforeHint": "For a job you had already started. It isn't a payment or a sale: it only lowers what's left to pay.",
+      "receivedBeforeTooMuch": "That's more than the order total. Enter {{amount}} or less.",
+      "priceAdds": "The {{amount}} difference is added to what's left to pay.",
+      "priceAdditional": "An additional bill is opened for the difference.",
+      "priceStays": "Until your customer approves it, it stays at {{amount}}.",
+      "priceBelowPaid": "You already received {{received}}. Give back {{amount}} before lowering the price.",
+      "priceBelowBefore": "First correct what was received before using Avoqado.",
+      "priceUnderReceived": "You already received {{amount}}: that's more than this total."
     },
     "errors": {
       "tooLong": "Use up to {{max}} characters. You have {{n}}.",
@@ -273,6 +282,10 @@
       "photoFailed": "The quote was saved, but a photo didn't upload.",
       "photoFailedNotSent": "The quote was saved, but a photo didn't upload. It wasn't sent.",
       "photoFailedNotApproved": "The quote was saved, but a photo didn't upload. It wasn't approved.",
+      "beforeFailed": "The quote was saved, but not what you received before using Avoqado.",
+      "beforeFailedNotSent": "The quote was saved, but not what you received before using Avoqado. It wasn't sent.",
+      "beforeFailedNotApproved": "The quote was saved, but not what you received before using Avoqado. It wasn't approved.",
+      "beforeUnknown": "The quote was saved, but we don't know if what you received before using Avoqado was. Tap the same button again: it won't be recorded twice.",
       "settingsChanged": "One of the details changed in Settings. What you wrote is still here: tap “Use it like that” next to it and save again.",
       "savedNowSend": "It was saved. Check it and tap “Save and send”.",
       "savedNowApprove": "It was saved. Check it and tap “Save and approve”.",
@@ -650,7 +663,9 @@
       "out_other": "Leave the order: {{pieces}}.",
       "in_one": "Comes in: {{pieces}}.",
       "in_other": "Come in: {{pieces}}.",
-      "delivery": "The delivery changes: {{now}} → {{next}}"
+      "delivery": "The delivery changes: {{now}} → {{next}}",
+      "left": "After approving it, {{amount}} is left to pay.",
+      "leftNone": "After approving it, nothing is owed anymore."
     },
     "discard": {
       "titleDraft": "Discard your draft?",

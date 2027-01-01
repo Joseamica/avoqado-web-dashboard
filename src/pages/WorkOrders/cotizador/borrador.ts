@@ -8,12 +8,15 @@ import type {
   CampoDeAjustes,
   CostosInput,
   CotizacionVista,
+  DineroVista,
   FichaVista,
   PiezaInput,
   PiezaVista,
   TasaDeEncargo,
 } from '@/types/workOrder'
+import { aCentavos, Currency } from '@/utils/currency'
 import { decimalesDe, leerImporte, leerNumero, normalizarNumero } from '@/utils/leerNumero'
+import { comoSeEscribe } from '../ficha/dinero/campos'
 import { anticipoDe, gananciaDe, precioCalculado, totalDe, vigenciaDe } from './calculo'
 
 /** Los mismos topes que el SERVIDOR (`workOrder.schema.ts`), que vuelve a revisar. */
@@ -71,6 +74,8 @@ export interface Escrito {
   ivaTratamiento: TasaDeEncargo
   pieces: PiezaEscrita[]
   depositAmount: string | null
+  /** Lo recibido antes de usar Avoqado: va aparte del borrador. Vacío es que no hay. */
+  receivedBefore: string
   validUntil: string | null
   promisedOn: string
   promisedTime: string
@@ -105,10 +110,14 @@ function salioDeSusCostos({ lines, costs }: PiezaVista, tasa: TasaDeEncargo): bo
   return lines.length === 1 && quantity === 1 && unitPrice > 0 && !!costs && precioCalculado(costs, tasa) === unitPrice
 }
 
+/** Con uno basta, aunque ya se haya regresado: desde ahí el SERVIDOR no acepta otra tasa de IVA. */
+export const yaHayAbonos = (ficha: FichaVista | null) => !!ficha?.money?.movements.some(m => m.kind === 'PAYMENT')
+
 /**
  * Lo que se ve al abrir. Un cambio nuevo a lo aprobado hereda la entrega de HOY (`ficha.promisedOn`), que se pudo mover después de aprobar. La
  * vigencia sólo se conserva si es de un borrador que sigue vigente: por eso «Renovar» es abrir esta misma ficha. El anticipo y el precio que habían
- * salido solos lo siguen siendo, salvo que ya haya algo acordado.
+ * salido solos lo siguen siendo, salvo que ya haya algo acordado. Con un abono la tasa es la aprobada: un borrador de antes con otra ya no se podría guardar,
+ * y no habría cómo corregirlo.
  */
 export function escritoDe(ficha: FichaVista | null, ajustes: AjustesVista, hoy: string): Escrito {
   const cambio = ficha && (ficha.draft ?? ficha.pending)
@@ -118,7 +127,7 @@ export function escritoDe(ficha: FichaVista | null, ajustes: AjustesVista, hoy: 
   const sinAcordar = !ficha?.agreed
   return {
     customer: ficha && { ...ficha.customer, firstName: ficha.customer.name, lastName: null, email: null },
-    ivaTratamiento: cotizacion?.ivaTratamiento ?? ajustes.ivaTratamiento,
+    ivaTratamiento: (yaHayAbonos(ficha) && ficha?.agreed ? ficha.agreed : cotizacion)?.ivaTratamiento ?? ajustes.ivaTratamiento,
     pieces: cotizacion
       ? cotizacion.pieces.map(p => ({
           id: uuid(),
@@ -149,6 +158,7 @@ export function escritoDe(ficha: FichaVista | null, ajustes: AjustesVista, hoy: 
       !cotizacion || (sinAcordar && cotizacion.depositAmount === anticipoDe(cotizacion.total, ajustes.depositPercent))
         ? null
         : cotizacion.depositAmount.toFixed(2),
+    receivedBefore: ficha?.receivedBefore ? comoSeEscribe(ficha.receivedBefore) : '',
     validUntil: borrador && borrador.validUntil >= hoy ? borrador.validUntil : null,
     promisedOn: entrega?.promisedOn ?? '',
     promisedTime: entrega?.promisedTime ?? '',
@@ -224,13 +234,17 @@ export interface Contexto {
   /** El día de hoy en la sucursal, 'YYYY-MM-DD'. */
   hoy: string
   veCostos: boolean
+  /** Se puede anotar lo recibido antes de usar Avoqado. */
+  puedeLoDeAntes: boolean
+  /** El total aprobado, si ya lo hay. */
+  acordado?: number
 }
 
 /**
  * Qué está mal, por campo y en el orden de la pantalla, y lo que se manda si no hay nada mal. `alMandar`: lo que se puede guardar (y aprobar), pero el
  * SERVIDOR no deja mandar.
  */
-export function revisar(e: Escrito, { ajustes, hoy, veCostos }: Contexto) {
+export function revisar(e: Escrito, { ajustes, hoy, veCostos, puedeLoDeAntes, acordado }: Contexto) {
   const errores: Record<string, ErrorDeCampo> = {}
   const alMandar: Record<string, ErrorDeCampo> = {}
   const texto = (campo: string, valor: string, max: number, falta?: string) => {
@@ -312,6 +326,10 @@ export function revisar(e: Escrito, { ajustes, hoy, veCostos }: Contexto) {
   const anticipo = e.depositAmount ?? anticipoDeHoy.toFixed(2)
   const depositAmount = importe('depositAmount', anticipo)
   if (depositAmount > total) errores.depositAmount = { texto: 'money.depositTooMuch', falta: total === 0 }
+  const recibidoAntes = puedeLoDeAntes && e.receivedBefore.trim() ? importe('receivedBefore', e.receivedBefore) : 0
+  const tope = acordado ?? total
+  if (recibidoAntes > tope)
+    errores.receivedBefore = { texto: 'money.receivedBeforeTooMuch', datos: { amount: Currency(tope) }, falta: tope === 0 }
 
   const draft: BorradorInput = {
     ivaTratamiento: e.ivaTratamiento,
@@ -322,7 +340,36 @@ export function revisar(e: Escrito, { ajustes, hoy, veCostos }: Contexto) {
     promisedTime: e.promisedTime || null,
     terms: terms || null,
   }
-  return { errores, alMandar, draft, total, anticipo, anticipoDeHoy, vigencia: validUntil }
+  return { errores, alMandar, draft, total, anticipo, anticipoDeHoy, recibidoAntes, vigencia: validUntil }
+}
+
+/**
+ * Qué pasaría con lo recibido si el cliente aprueba este total: sus frases, en orden. Sólo adelanta, mientras se escribe; el «no» es del SERVIDOR. Sin sus
+ * cifras, o sin nada recibido, no dice nada. `antes`: lo recibido antes de usar Avoqado, como está escrito.
+ */
+export function avisoDelPrecio(
+  total: number,
+  money: DineroVista | undefined,
+  antes: number,
+): { texto: string; datos?: Record<string, string> }[] {
+  if (!money || !total || money.received + antes <= 0) return []
+  const sube = aCentavos(total - money.agreed)
+  if (!sube) return []
+  const frase = (texto: string, amount: number) => ({ texto, datos: { amount: Currency(amount) } })
+  const sigue = frase('priceStays', money.agreed)
+  const abierta = money.accounts.find(a => a.state === 'OPEN')
+  // Una cuenta pagada no se vuelve a escribir: lo que suba va en otra.
+  if (sube > 0)
+    return [!abierta && money.accounts.some(a => a.state === 'PAID') ? { texto: 'priceAdditional' } : frase('priceAdds', sube), sigue]
+
+  const sobra = aCentavos(-sube - (money.remaining + money.receivedBefore - antes))
+  if (sobra <= 0) return [sigue]
+  const recibido = aCentavos(money.received + antes)
+  if (abierta && sobra <= aCentavos(abierta.total - abierta.remaining))
+    return [{ texto: 'priceBelowPaid', datos: { received: Currency(recibido), amount: Currency(sobra) } }]
+  if (!money.received && antes > total) return [{ texto: 'priceBelowBefore' }]
+  // Ya pagado, regresar dinero no dejaría bajarlo: aquí sólo se dice lo que sí se sabe.
+  return recibido > total ? [frase('priceUnderReceived', recibido)] : []
 }
 
 /**
@@ -353,10 +400,15 @@ export function esLoMismo(draft: BorradorInput, guardado: CotizacionVista | null
   return !!guardado && huella(draft) === huella(guardado)
 }
 
-/** Lo que la persona perdería al salir: lo escrito, sin lo que pone el sistema. */
+/** Lo que la persona perdería al salir: lo escrito, sin lo que pone el sistema. Lo recibido antes, por su cifra: «300» y «300.00» son lo mismo. */
 export const loEscrito = (e: Escrito) =>
   JSON.stringify([
-    { ...e, customer: e.customer?.id, pieces: null },
+    {
+      ...e,
+      customer: e.customer?.id,
+      pieces: null,
+      receivedBefore: e.receivedBefore.trim() ? (leerImporte(e.receivedBefore) ?? e.receivedBefore) : 0,
+    },
     e.pieces.map(p => [
       p.itemId, // quitar una y poner otra igual también es un cambio
       p.title,

@@ -228,6 +228,7 @@
       "validityPast": "La vigencia ya pasó. Para mandarla, pon una de hoy en adelante.",
       "validityAfterDelivery": "La vigencia pasa del día de entrega. Para mandarla, pon ese día o uno antes.",
       "tax": "IVA",
+      "taxLocked": "Ya hay un abono: el IVA no se cambia.",
       "terms": "Condiciones",
       "termsHint": "Tu cliente las lee antes de aprobar."
     },
@@ -240,7 +241,15 @@
       "depositAutoTotal": "Es el {{percent}} % de tus ajustes. Puedes cambiarlo.",
       "depositToday": "El {{percent}} % de este total son {{amount}}",
       "depositUse": "Usarlo",
-      "depositTooMuch": "El anticipo no puede pasar del total."
+      "depositTooMuch": "El anticipo no puede pasar del total.",
+      "receivedBeforeHint": "Para un trabajo que ya traías a medias. No es un cobro ni una venta: sólo baja lo que falta.",
+      "receivedBeforeTooMuch": "Es más que el total del encargo. Anota {{amount}} o menos.",
+      "priceAdds": "La diferencia de {{amount}} se suma a lo que falta.",
+      "priceAdditional": "Se abre un adicional por la diferencia.",
+      "priceStays": "Hasta que tu cliente lo apruebe, sigue en {{amount}}.",
+      "priceBelowPaid": "Ya recibiste {{received}}. Devuelve {{amount}} antes de bajar el precio.",
+      "priceBelowBefore": "Corrige primero lo recibido antes de usar Avoqado.",
+      "priceUnderReceived": "Ya recibiste {{amount}}: es más que este total."
     },
     "errors": {
       "tooLong": "Usa hasta {{max}} caracteres. Llevas {{n}}.",
@@ -273,6 +282,10 @@
       "photoFailed": "La cotización se guardó, pero faltó subir una foto.",
       "photoFailedNotSent": "La cotización se guardó, pero faltó subir una foto. No se mandó.",
       "photoFailedNotApproved": "La cotización se guardó, pero faltó subir una foto. No se aprobó.",
+      "beforeFailed": "La cotización se guardó, pero no lo que recibiste antes de usar Avoqado.",
+      "beforeFailedNotSent": "La cotización se guardó, pero no lo que recibiste antes de usar Avoqado. No se mandó.",
+      "beforeFailedNotApproved": "La cotización se guardó, pero no lo que recibiste antes de usar Avoqado. No se aprobó.",
+      "beforeUnknown": "La cotización se guardó, pero no sabemos si quedó lo que recibiste antes de usar Avoqado. Toca otra vez el mismo botón: no se anota dos veces.",
       "settingsChanged": "Un dato de las piezas cambió en Configuración. Lo que escribiste sigue aquí: toca «Usarlo así» junto a ese dato y guarda otra vez.",
       "savedNowSend": "Se guardó. Revisa y toca «Guardar y mandar».",
       "savedNowApprove": "Se guardó. Revisa y toca «Guardar y aprobar».",
@@ -650,7 +663,9 @@
       "out_other": "Salen del encargo: {{pieces}}.",
       "in_one": "Entra: {{pieces}}.",
       "in_other": "Entran: {{pieces}}.",
-      "delivery": "La entrega cambia: {{now}} → {{next}}"
+      "delivery": "La entrega cambia: {{now}} → {{next}}",
+      "left": "Después de aprobarla falta {{amount}}.",
+      "leftNone": "Después de aprobarla ya no debe nada."
     },
     "discard": {
       "titleDraft": "¿Quitar tu borrador?",
