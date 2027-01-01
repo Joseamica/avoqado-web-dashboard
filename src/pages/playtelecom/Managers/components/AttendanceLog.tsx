@@ -65,6 +65,8 @@ interface AttendanceLogProps {
   entries: AttendanceEntry[]
   /** La lectura de donde salen `entries`: sin ella, una lista vacía no dice que nadie checó. */
   query: EstadoDeCarga & { data: unknown }
+  /** El filtro «Estado» de la página ya quitó filas: vacía no quiere decir que nadie checó. */
+  filtradaDesdeArriba?: boolean
   // `attendance:manage` efectivo de quien mira. Sin él, el servidor rebota aprobar, rechazar y deshacer (403).
   canManage: boolean
   // Quién mira: su propia checada la valida otra persona (SELF_VALIDATION_FORBIDDEN).
@@ -83,6 +85,7 @@ interface AttendanceLogProps {
 export function AttendanceLog({
   entries,
   query,
+  filtradaDesdeArriba = false,
   canManage,
   currentStaffId,
   venueTimezone,
@@ -286,7 +289,7 @@ export function AttendanceLog({
         <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
           <ClipboardList className="w-10 h-10 mb-3 opacity-40" />
           <p className="text-sm font-medium">
-            {!hasActiveFilters
+            {!hasActiveFilters && !filtradaDesdeArriba
               ? t('managers.attendance.noEntries', { defaultValue: 'Sin asistencia registrada para este periodo' })
               : t('managers.attendance.noFilterResults', { defaultValue: 'Sin resultados para este filtro' })}
           </p>
