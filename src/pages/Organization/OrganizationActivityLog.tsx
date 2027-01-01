@@ -233,7 +233,7 @@ function ActivityLogRow({ log, personas }: { log: OrgActivityLogEntry; personas?
   const styles = TONE_STYLES[actionTone(log.action)]
   const Icon = iconFor(log.action)
 
-  const entityId = formatEntityId(log.entityId)
+  const entityId = formatEntityId(log.entityId, personas)
   const entityLabel = log.entity ? t(`activityLog.entities.${log.entity}`, { defaultValue: log.entity }) : null
 
   const detailRows = useMemo(
@@ -282,7 +282,7 @@ function ActivityLogRow({ log, personas }: { log: OrgActivityLogEntry; personas?
                     </TooltipContent>
                   </Tooltip>
                 ) : (
-                  <span className="font-mono">{entityId.text}</span>
+                  <span className={entityId.isName ? undefined : 'font-mono'}>{entityId.text}</span>
                 ))}
             </span>
           ) : (

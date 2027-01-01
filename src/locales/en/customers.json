@@ -132,6 +132,7 @@
       "cancel": "Cancel"
     },
     "newCustomerDescription": "A name plus an email or a phone number is enough.",
+    "groupNeedsManager": "Your role can't change a customer's group. Ask a manager.",
     "consentNeedsNotice": "To ask for this consent, your business needs a privacy notice.",
     "consentNeedsNoticeLink": "Create privacy notice",
     "consentNeedsNoticeNoPermission": "Ask an administrator to create the privacy notice.",

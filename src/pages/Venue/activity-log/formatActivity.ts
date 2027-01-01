@@ -29,13 +29,17 @@ export function isOpaqueId(value: string): boolean {
 
 export interface FormattedEntityId {
   text: string
+  /** El nombre de alguien (`personas`): va con la letra de siempre, no con la de un código. */
+  isName?: boolean
   /** true ⇒ hay que ofrecer el valor completo (tooltip / copiar) */
   truncated: boolean
 }
 
-export function formatEntityId(entityId: string | null | undefined): FormattedEntityId | null {
+export function formatEntityId(entityId: string | null | undefined, personas?: Record<string, string>): FormattedEntityId | null {
   const value = entityId?.trim()
   if (!value) return null
+  const nombre = personas?.[value]
+  if (typeof nombre === 'string' && nombre) return { text: nombre, truncated: false, isName: true }
   if (isOpaqueId(value)) return { text: `${value.slice(0, 8)}…`, truncated: true }
   return { text: value, truncated: false }
 }
@@ -94,6 +98,9 @@ export interface DetailRow {
   value: string
 }
 
+/** Llaves que guardan QUÉ campos cambiaron, con su nombre de código (hz:2d85d6fc:D16). */
+const LISTAS_DE_CAMPOS = ['fields', 'updatedFields', 'changedKeys', 'changed', 'changes', 'campos']
+
 /**
  * Convierte el `data` crudo en pares legibles.
  *
@@ -141,8 +148,16 @@ export function toDetailRows(
     if (Array.isArray(value) && value.length > 0 && value.every(esRenglon)) {
       return value.map(renglon).filter(Boolean).join('; ') || String(value.length)
     }
-    // Una lista de ids internos sigue diciendo cuántos son: con uno conocido, los demás saldrían crudos.
-    if (Array.isArray(value)) return formatDetailValue(value.every(isOpaqueIdString) ? value : value.map(v => named(key, v)), word)
+    if (Array.isArray(value)) {
+      const nombres = value.map(v => named(key, v))
+      // Una lista de ids internos dice cuántos son; si alguno tiene nombre, los nombres y el código corto de los demás.
+      if (value.length > 0 && value.every(isOpaqueIdString)) {
+        return nombres.every((n, i) => n === value[i]) ? String(value.length) : nombres.map(n => formatEntityId(n as string)?.text).join(', ')
+      }
+      // Sólo lo que parece nombre de campo: una frase con «:» o «.» la tomaría i18next como otra llave.
+      const campo = (n: unknown) => (typeof n === 'string' && /^\w+$/.test(n) ? (labelOf(n) ?? n) : n)
+      return formatDetailValue(LISTAS_DE_CAMPOS.includes(key) ? nombres.map(campo) : nombres, word)
+    }
     // Un solo nivel (`antes`, `despues`) se lee igual que el resto del detalle; lo más hondo y los mapas por id, como están.
     if (esPlano(value)) return plano(value)
     return formatDetailValue(named(key, value), word)

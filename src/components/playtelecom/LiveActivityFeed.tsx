@@ -59,7 +59,7 @@ export function LiveActivityFeed({
 }: LiveActivityFeedProps) {
   const { t, i18n } = useTranslation('playtelecom')
   const locale = getDateFnsLocale(i18n.language)
-  const resolvedViewAllLabel = viewAllLabel ?? t('commandCenter.activity.viewMore', { defaultValue: 'Ver mas' })
+  const resolvedViewAllLabel = viewAllLabel ?? t('commandCenter.activity.viewMore', { defaultValue: 'Ver más' })
   // Icon and color mapping
   const getActivityStyle = (
     type: ActivityType,

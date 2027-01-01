@@ -344,7 +344,7 @@ function ActivityRow({ log, personas }: { log: VenueActivityLogEntry; personas?:
   const tone = actionTone(log.action)
   const Icon = iconFor(log.action)
   const styles = TONE_STYLES[tone]
-  const entityId = formatEntityId(log.entityId)
+  const entityId = formatEntityId(log.entityId, personas)
   const entityLabel = log.entity ? t(`activityLog.entities.${log.entity}`, { defaultValue: log.entity }) : null
 
   const titulo = tituloDe(log, t)
@@ -407,7 +407,7 @@ function ActivityRow({ log, personas }: { log: VenueActivityLogEntry; personas?:
                     </TooltipContent>
                   </Tooltip>
                 ) : (
-                  <span className="font-mono">{entityId.text}</span>
+                  <span className={entityId.isName ? undefined : 'font-mono'}>{entityId.text}</span>
                 ))}
           </p>
         </div>

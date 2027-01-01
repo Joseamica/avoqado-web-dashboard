@@ -86,16 +86,19 @@ export interface OrgStockSummary {
 }
 
 export interface OnlineStaffResponse {
-  total: number
-  activeCount: number
-  inactiveCount: number
-  staff: Array<{
-    id: string
-    name: string
+  /** Promotores (personas) con checada abierta hoy, y cuántos hay. Son los nombres que manda el SERVIDOR (hz:9a550935:D1). */
+  onlineCount: number
+  totalCount: number
+  percentageOnline: number
+  byVenue: Array<{ venueId: string; venueName: string; onlineCount: number; totalCount: number }>
+  /** Todos los que están dentro, también quien no es promotor. */
+  onlineStaff: Array<{
+    staffId: string
+    staffName: string
+    venueId: string
     venueName: string
+    clockInTime: string
     role: string
-    checkInTime: string
-    status: 'ACTIVE' | 'INACTIVE'
   }>
 }
 

@@ -209,10 +209,16 @@ describe('Crear cliente desde una cita', () => {
     expect(screen.getByText('form.fields.group')).toBeInTheDocument()
   })
 
-  it('🔴 al EDITAR, quien no ve ni crea grupos sigue pudiendo sacar a alguien del suyo (Codex r5)', () => {
+  it('🔴 al EDITAR, quien no ve ni crea grupos pero sí los mueve puede sacar a alguien del suyo (Codex r5)', () => {
     m.sin = ['customer-groups:read', 'customer-groups:create']
     pintar(<CustomerForm venueId="v1" groups={[]} customer={{ id: 'c1', customerGroupId: 'g1' } as never} onSuccess={() => {}} />)
     expect(screen.getByText('form.fields.group')).toBeInTheDocument()
+  })
+
+  it('🔴 quien no puede mover grupos no lo ve al dar de alta: el SERVIDOR lo rechazaría (hz:2eb4740a:D14)', () => {
+    m.sin = ['customer-groups:update']
+    forma()
+    expect(screen.queryByText('form.fields.group')).toBeNull()
   })
 
   it('quien ve los grupos los sigue eligiendo; crear uno pide su permiso', () => {
