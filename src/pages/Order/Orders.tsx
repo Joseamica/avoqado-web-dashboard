@@ -55,7 +55,7 @@ import { tiposQueSeFiltran, tiposQueSeOfrecen, useNombreDelTipo } from './tiposD
 import { Currency } from '@/utils/currency'
 import { useVenueDateTime } from '@/utils/datetime'
 import { ExportDialog, type ExportColumnOption } from '@/components/export-dialog'
-import { formatOrderNumber } from '@/utils/orderStatus'
+import { folioDeEncargo, formatOrderNumber } from '@/utils/orderStatus'
 import { ItemsSection } from './components/sections/ItemsSection'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryFunction } from '@tanstack/react-query'
 import { InfiniteScrollFooter } from '@/components/infinite-scroll-footer'
@@ -743,9 +743,11 @@ export default function Orders() {
         cell: ({ row }) => {
           const orderNumber = row.original.orderNumber || '-'
 
-          // Show last 6 digits: "ORD-1767664106975" → "#106975", "FAST-1766069887997" → "#887997". El folio de un encargo («E-0142-2») va completo.
-          const numberEl = row.original.workOrderId ? (
-            <span className="whitespace-nowrap text-sm">{orderNumber}</span>
+          const deEncargo = folioDeEncargo(row.original)
+
+          // Show last 6 digits: "ORD-1767664106975" → "#106975", "FAST-1766069887997" → "#887997"
+          const numberEl = deEncargo ? (
+            <span className="whitespace-nowrap text-sm">{deEncargo}</span>
           ) : orderNumber !== '-' && orderNumber.length > 6 ? (
             <span className="font-mono text-sm text-foreground">#{orderNumber.slice(-6)}</span>
           ) : (

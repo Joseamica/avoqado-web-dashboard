@@ -1,4 +1,5 @@
 import { CheckCircle2, Clock, XCircle } from 'lucide-react'
+import type { Order } from '@/types'
 
 export const getOrderStatusConfig = (status: string) => {
   const s = status?.toUpperCase()
@@ -58,6 +59,9 @@ export const getOrderTypeConfig = (type: string) => {
       return { bg: 'bg-muted', color: 'text-muted-foreground' }
   }
 }
+
+/** La cuenta de un encargo se lee con su folio completo («E-0142-2»). Nada si es otra venta: cada pantalla corta el suyo como siempre. */
+export const folioDeEncargo = (order: Pick<Order, 'orderNumber' | 'workOrderId'>) => (order.workOrderId ? order.orderNumber : undefined)
 
 export const formatOrderNumber = (orderNumber?: string | null): string => {
   if (!orderNumber) return '-'
