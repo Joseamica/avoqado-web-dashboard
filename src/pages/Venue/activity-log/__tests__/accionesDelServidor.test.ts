@@ -51,9 +51,11 @@ describe('bitácora: cada acción del servidor tiene su texto', () => {
     // `{ name, total, customerIds }`; `updateCustomer`, `customerGroup: { antes, despues }` (hz:2eb4740a:D14).
     for (const b of [es, en] as unknown as Bitacora[]) {
       const { detailKeys } = b.activityLog
-      for (const k of ['puestos', 'quitados', 'pesos', 'customerIds', 'total_CustomerGroup', 'customerGroup', 'antes', 'despues']) {
+      for (const k of ['puestos_Order', 'quitados_Order', 'pesos', 'customerIds', 'total_CustomerGroup', 'customerGroup', 'antes', 'despues']) {
         expect(detailKeys[k], k).toEqual(expect.stringMatching(/\S/))
       }
+      // Al reembolsar, `quitados` son puntos del cliente (`puntosAlReembolsar.ts`), no descuentos.
+      expect(detailKeys.quitados).toBeUndefined()
     }
   })
 

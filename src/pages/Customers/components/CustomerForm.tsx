@@ -59,10 +59,11 @@ export default function CustomerForm({ venueId, customer, groups, onSuccess }: C
 	const { can, canAny } = useAccess()
 	// hz:2eb4740a:D14: un grupo puede dar rebaja, así que el SERVIDOR sólo deja moverlo con este permiso.
 	const puedeMoverDeGrupo = can('customer-groups:update')
+	// Fijos desde que se abrió, como los valores del formulario: la ficha se vuelve a leer sola con la edición abierta.
 	// Check both customerGroupId and customerGroup.id (backend might return either)
-	const grupoAlAbrir = customer?.customerGroupId || customer?.customerGroup?.id || ''
+	const [grupoAlAbrir] = useState(customer?.customerGroupId || customer?.customerGroup?.id || '')
 	// El suyo siempre se lee, aunque no venga en la lista (sin permiso para verla, o apagado).
-	const suGrupo = customer?.customerGroup
+	const [suGrupo] = useState(customer?.customerGroup)
 	const grupos = suGrupo && !groups.some(g => g.id === suGrupo.id) ? [suGrupo, ...groups] : groups
 	const [showCreateGroupDialog, setShowCreateGroupDialog] = useState(false)
 	const [newGroupName, setNewGroupName] = useState('')

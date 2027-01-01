@@ -45,11 +45,13 @@ vi.mock('@/services/marketing.service', () => ({
 
 function pintar(customer?: Customer) {
 	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-	return render(
+	const ficha = (c?: Customer) => (
 		<QueryClientProvider client={client}>
-			<CustomerForm venueId="v1" customer={customer} groups={[]} onSuccess={vi.fn()} />
-		</QueryClientProvider>,
+			<CustomerForm venueId="v1" customer={c} groups={[]} onSuccess={vi.fn()} />
+		</QueryClientProvider>
 	)
+	const { rerender } = render(ficha(customer))
+	return { llega: (c: Customer) => rerender(ficha(c)) }
 }
 
 const escribir = (id: string, valor: string) => {
@@ -209,6 +211,16 @@ describe('el grupo del cliente da rebaja: moverlo pide su permiso (hz:2eb4740a:D
 
 	it('🔴 corregir el apellido no manda el grupo: una ficha abierta vieja no regresa a nadie al que ya no está', async () => {
 		pintar(empleada)
+		escribir('lastName', 'Lirio Pérez')
+		enviar()
+
+		await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1))
+		expect(mockUpdate.mock.calls[0][2].customerGroupId).toBeUndefined()
+	})
+
+	it('🔴 si la ficha se recarga sola con la edición abierta, el grupo de antes tampoco viaja', async () => {
+		const { llega } = pintar(empleada)
+		llega({ ...empleada, customerGroupId: null, customerGroup: null } as unknown as Customer) // un gerente lo sacó mientras tanto
 		escribir('lastName', 'Lirio Pérez')
 		enviar()
 
