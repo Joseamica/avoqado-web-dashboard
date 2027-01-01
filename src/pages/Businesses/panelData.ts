@@ -60,7 +60,7 @@ function sumar(lista: (Cifras | null)[]): Cifras | null {
     transactions,
     collected: pesos(c => c.collected),
     // Se divide una sola vez, como el SERVIDOR: con las medias ya redondeadas, la del negocio no cuadraba con la del total.
-    averageSale: ventas ? Math.round(centavos(c => c.collected) / ventas) / 100 : 0,
+    averageSale: ventas ? Math.round(centavos(c => c.salesAmount ?? c.collected) / ventas) / 100 : 0,
   }
 }
 
