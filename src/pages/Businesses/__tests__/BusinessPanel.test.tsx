@@ -230,6 +230,25 @@ describe('BusinessPanel', () => {
     expect(document.body.textContent).not.toMatch(/100 ?%/)
   })
 
+  // Un día en que sólo entró un abono trae un cobro y ninguna venta. Un SERVIDOR viejo no manda `salesCount`: ahí cuentan los cobros.
+  it.each<[string, Partial<Cifras>, string]>([
+    ['sólo un abono', { transactions: 1, salesCount: 0, averageSale: 0 }, '—'],
+    ['nada, con un SERVIDOR viejo', { transactions: 0, averageSale: 0 }, '—'],
+    ['una venta que no cobró nada ese día', { transactions: 0, salesCount: 1, averageSale: 300, salesAmount: 300 }, '$300'],
+    ['ventas, con un SERVIDOR viejo', { transactions: 2, averageSale: 300, collected: 600 }, '$300'],
+  ])('«Venta media» de un periodo con %s: lo mismo arriba, en el negocio, en su sucursal y en el total', async (_, hoy, dice) => {
+    const current = cifras(0, hoy)
+    await abrir({ venues: [{ ...CENTRO, current }], totals: [{ currency: 'MXN', current, compare: cifras(48_250) }] })
+
+    const arriba = rendimiento().getByText('Venta media').parentElement!
+    // Sin ventas tampoco hay flecha: «▼ 100 %» hablaría de un promedio que no existe.
+    expect(arriba.textContent).toBe(`Venta media${dice}${dice === '—' ? '' : '▲ 200 %subió 200 %'}`)
+    const media = (nombre: string) => within(renglon(nombre)).getAllByRole('cell')[3].textContent
+    expect([media('Negocio Norte'), media('Total')]).toEqual([dice, dice])
+    await enLista()
+    expect([media('Centro'), media('Total')]).toEqual([dice, dice])
+  })
+
   it('alerts null: «No se pudo cargar» y «Reintentar»; alerts vacío: «Todo en orden»', async () => {
     await abrir({ alerts: null })
     expect(avisos().getByText('No se pudo cargar')).toBeInTheDocument()

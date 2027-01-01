@@ -64,6 +64,7 @@ describe('renglonesPorNegocio', () => {
       refunds: 0.3,
       unpaid: 0.3,
       transactions: 2,
+      salesCount: 2,
       averageSale: 0.15,
       collected: 0.3,
     })

@@ -114,7 +114,7 @@ export function PanelRow({
         {current ? f.numero(current.transactions) : '—'}
       </td>
       <td role="cell" className={NUMERO}>
-        {current ? f.dinero(current.averageSale, currency) : '—'}
+        {current ? f.ventaMedia(current, currency) : '—'}
       </td>
       <td role="cell" className={cn(NUMERO, 'pr-0')}>
         {ultima ?? t('nd')}
