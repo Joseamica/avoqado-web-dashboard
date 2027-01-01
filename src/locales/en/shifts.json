@@ -247,7 +247,8 @@
       "closed": "Closed",
       "by": "By",
       "counted": "Counted",
-      "result": "Result"
+      "result": "Result",
+      "register": "Cash register"
     },
     "cashRounding": "Cash rounding",
     "closingNote": "Closing note",

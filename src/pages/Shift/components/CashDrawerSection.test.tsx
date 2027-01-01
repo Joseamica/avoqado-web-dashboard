@@ -435,3 +435,25 @@ describe('CashDrawerSection · ?sesion= del aviso', () => {
     expect(h.pedidos.some(p => (p as { params?: { sesionId?: string } }).params?.sesionId)).toBe(false)
   })
 })
+
+// hz:fefe1a4f:D11: el aviso nombra la caja; el corte también, sólo si la sucursal tiene más de una (`cajaId` de una caja extra).
+describe('varias cajas', () => {
+  const principal = (over = {}) => caja({ id: 'p', status: 'CLOSED', cajaId: null, cajaNombre: 'Caja principal', ...over })
+  const barra = (over = {}) => caja({ id: 'b', status: 'CLOSED', cajaId: 'cr1', cajaNombre: 'Barra', ...over })
+
+  it('dos cajas: cada corte dice la suya', async () => {
+    h.sessions = [principal(), barra()]
+    pintar()
+    expect(await screen.findByText('Barra')).toBeInTheDocument()
+    expect(screen.getByText('Caja principal')).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'drawer.col.register' })).toBeInTheDocument()
+  })
+
+  it('una sola caja: igual que hoy', async () => {
+    h.sessions = [principal()]
+    pintar()
+    await screen.findByRole('table')
+    expect(screen.queryByText('Caja principal')).not.toBeInTheDocument()
+    expect(screen.queryByText('drawer.col.register')).not.toBeInTheDocument()
+  })
+})

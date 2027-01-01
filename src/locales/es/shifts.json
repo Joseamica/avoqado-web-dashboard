@@ -247,7 +247,8 @@
       "closed": "Cerrada",
       "by": "Por",
       "counted": "Contado",
-      "result": "Resultado"
+      "result": "Resultado",
+      "register": "Caja"
     },
     "cashRounding": "Redondeo de efectivo",
     "closingNote": "Nota del cierre",

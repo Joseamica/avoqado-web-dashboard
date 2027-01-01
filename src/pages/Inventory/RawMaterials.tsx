@@ -67,6 +67,8 @@ import { FilterPill } from '@/components/filters/FilterPill'
 import { CheckboxFilterContent } from '@/components/filters/CheckboxFilterContent'
 import { RangeFilterContent } from '@/components/filters/RangeFilterContent'
 import { ColumnCustomizer } from '@/components/filters/ColumnCustomizer'
+import { FiltroAgotados } from '@/components/filters/FiltroAgotados'
+import { insumoAgotado, useFiltroAgotados } from '@/lib/agotados'
 
 export default function RawMaterials() {
   const { t } = useTranslation('inventory')
@@ -79,6 +81,7 @@ export default function RawMaterials() {
   const { formatUnit, formatUnitWithQuantity } = useUnitTranslation()
   const veCostos = useVerCostos()
   const [searchParams, setSearchParams] = useSearchParams()
+  const { soloAgotados, quitarAgotados } = useFiltroAgotados()
 
   // Interactive onboarding tour
   const { start: startIngredientTour } = useIngredientCreationTour()
@@ -167,6 +170,7 @@ export default function RawMaterials() {
   // Client-side filtering for all Stripe-style filters
   const rawMaterials = useMemo(() => {
     let materials = rawMaterialsData || []
+    if (soloAgotados) materials = materials.filter(insumoAgotado)
 
     // Category filter
     if (categoryFilter.length > 0) {
@@ -244,7 +248,7 @@ export default function RawMaterials() {
     }
 
     return materials
-  }, [rawMaterialsData, categoryFilter, stockStatusFilter, stockRange, confirmedStockRange, costRange, perishableFilter, usageFilter, confirmedStockData])
+  }, [rawMaterialsData, soloAgotados, categoryFilter, stockStatusFilter, stockRange, confirmedStockRange, costRange, perishableFilter, usageFilter, confirmedStockData])
 
   // Handle highlight from notifications
   const highlightId = searchParams.get('highlight')
@@ -262,7 +266,7 @@ export default function RawMaterials() {
         // Check if filters are applied
         const hasFilters = categoryFilter.length > 0 || stockStatusFilter.length > 0 || searchTerm !== '' ||
                           stockRange !== null || confirmedStockRange !== null || costRange !== null ||
-                          perishableFilter.length > 0 || usageFilter.length > 0
+                          perishableFilter.length > 0 || usageFilter.length > 0 || soloAgotados
 
         if (hasFilters) {
           // Clear filters to show all materials
@@ -274,6 +278,7 @@ export default function RawMaterials() {
           setCostRange(null)
           setPerishableFilter([])
           setUsageFilter([])
+          quitarAgotados()
           // Don't remove highlight param yet - let it retry after filters clear
           return
         }
@@ -385,7 +390,7 @@ export default function RawMaterials() {
         console.error('Error removing highlight param:', paramError)
       }
     }
-  }, [highlightId, rawMaterials, isLoading, searchParams, setSearchParams, categoryFilter, stockStatusFilter, searchTerm, pagination, stockRange, confirmedStockRange, costRange, perishableFilter, usageFilter])
+  }, [highlightId, rawMaterials, isLoading, searchParams, setSearchParams, categoryFilter, stockStatusFilter, searchTerm, pagination, stockRange, confirmedStockRange, costRange, perishableFilter, usageFilter, soloAgotados, quitarAgotados])
 
   // Handle openRestock param
   const openRestock = searchParams.get('openRestock') === 'true'
@@ -531,8 +536,9 @@ export default function RawMaterials() {
     if (costRange) count++
     if (perishableFilter.length > 0) count++
     if (usageFilter.length > 0) count++
+    if (soloAgotados) count++
     return count
-  }, [searchTerm, categoryFilter, stockStatusFilter, stockRange, confirmedStockRange, costRange, perishableFilter, usageFilter])
+  }, [soloAgotados, searchTerm, categoryFilter, stockStatusFilter, stockRange, confirmedStockRange, costRange, perishableFilter, usageFilter])
 
   // Clear all filters
   const clearAllFilters = useCallback(() => {
@@ -545,7 +551,8 @@ export default function RawMaterials() {
     setCostRange(null)
     setPerishableFilter([])
     setUsageFilter([])
-  }, [])
+    quitarAgotados()
+  }, [quitarAgotados])
 
   // Column options for customizer
   const columnOptions = useMemo(() => [
@@ -1143,6 +1150,8 @@ export default function RawMaterials() {
             onApply={setVisibleColumns}
           />
 
+          {soloAgotados && <FiltroAgotados onQuitar={quitarAgotados} />}
+
           {/* Clear All Filters */}
           {activeFiltersCount > 0 && (
             <Button variant="ghost" size="sm" onClick={clearAllFilters} className="h-8 rounded-full">
@@ -1157,6 +1166,7 @@ export default function RawMaterials() {
       {/* Data Table - Fully responsive */}
       <DataTable
         query={listQuery}
+        sinResultados={soloAgotados && activeFiltersCount === 1 ? t('rawMaterials.filters.noOutOfStock') : undefined}
         data={rawMaterials || []}
         rowCount={rawMaterials?.length || 0}
         columns={filteredColumns}

@@ -175,7 +175,8 @@
       "min": "Mín",
       "max": "Máx",
       "selected": "seleccionados",
-      "searchActive": "Búsqueda activa"
+      "searchActive": "Búsqueda activa",
+      "noOutOfStock": "No hay insumos agotados"
     },
     "movements": {
       "title": "Movimientos de Stock",
