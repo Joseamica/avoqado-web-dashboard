@@ -46,6 +46,17 @@ describe('bitácora: cada acción del servidor tiene su texto', () => {
     }
   })
 
+  it('los cambios de grupo y el descuento que se movió al cambiar de cliente se leen en español y en inglés', () => {
+    // `automaticosDelGrupoTx.ts` guarda `{ customerId, puestos, quitados }`, con renglones `{ itemId, discountId, name, pesos }`; `customerGroup.dashboard.service.ts`,
+    // `{ name, total, customerIds }`; `updateCustomer`, `customerGroup: { antes, despues }` (hz:2eb4740a:D14).
+    for (const b of [es, en] as unknown as Bitacora[]) {
+      const { detailKeys } = b.activityLog
+      for (const k of ['puestos', 'quitados', 'pesos', 'customerIds', 'total_CustomerGroup', 'customerGroup', 'antes', 'despues']) {
+        expect(detailKeys[k], k).toEqual(expect.stringMatching(/\S/))
+      }
+    }
+  })
+
   it('la checada guardada sin internet que no se pudo registrar dice cuál era y por qué, en español y en inglés', () => {
     // `checadorDelPos.service.ts` guarda `{ tipo, razon, hora, llave, aparato }` (hz:45c542ef:D4).
     for (const b of [es, en]) {
