@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
-import { FileText, Loader2, Plus, ShieldCheck, Store, Upload } from 'lucide-react'
+import { Download, FileText, Loader2, Plus, ShieldCheck, Store, Upload } from 'lucide-react'
 
 import {
   AlertDialog,
@@ -34,12 +34,14 @@ import { FeatureGate } from '@/components/billing/FeatureGate'
 import { paymentProviderAPI } from '@/services/paymentProvider.service'
 import { ecommerceMerchantAPI } from '@/services/ecommerceMerchant.service'
 import type { ComercioSinLigar, CsdStatus, Emisor, MerchantConfig } from '@/services/cfdi.service'
+import { ArchivoDelContadorDialog } from './components/ArchivoDelContadorDialog'
 import { ComerciosSinLigar } from './components/ComerciosSinLigar'
 import { EmisorFormModal } from './components/EmisorFormModal'
 import { GlobalComplementariaDialog } from './components/GlobalComplementariaDialog'
 import { GlobalExcluidasDialog } from './components/GlobalExcluidasDialog'
 import { GlobalPeriodosPanel } from './components/GlobalPeriodosPanel'
-import { useAvisoDeLaGlobal } from './components/facturaGlobalUi'
+import { AvisoCerroAntes, rangoFiscal, sinRevisar, useAvisoDeLaGlobal } from './components/facturaGlobalUi'
+import { GlobalDelComercioDialog } from './components/GlobalDelComercioDialog'
 import { ManifiestoSection } from './components/ManifiestoSection'
 import { RegresarComercioDialog } from './components/RegresarComercioDialog'
 import { UploadCsdModal } from './components/UploadCsdModal'
@@ -81,7 +83,8 @@ function SalvoGlobalApagada({ emisor, live, children }: { emisor: Pick<Emisor, '
  * panel of RECENT periods (`GlobalPeriodosPanel`), only with real data (`live`).
  */
 export function GlobalInvoiceSection({ emisores, live }: { emisores: Emisor[]; live: boolean }) {
-  const { t } = useTranslation('cfdi')
+  const { t, i18n } = useTranslation('cfdi')
+  const { venueTimezone } = useVenueDateTime()
   // C1 (Tarea 13): el aviso de cada desenlace vive en `facturaGlobalUi` —lo comparten este botón, el panel de periodos y la
   // complementaria— y, si quedaron ventas fuera, un segundo aviso lo dice con «Ver cuáles».
   const { avisarResultado, avisarError } = useAvisoDeLaGlobal()
@@ -90,10 +93,21 @@ export function GlobalInvoiceSection({ emisores, live }: { emisores: Emisor[]; l
   const [excluidas, setExcluidas] = useState<{ emisorId: string; principalId?: string } | null>(null)
   const [complementaria, setComplementaria] = useState<{ emisorId: string; principalId: string } | null>(null)
 
+  // hz:eebc2dd4:D1: el RFC del que se baja el archivo del mes para el contador.
+  const [paraElContador, setParaElContador] = useState<Emisor | null>(null)
+
   // The emisor whose confirmation dialog is open (null = closed), plus the
   // emisor id currently being stamped so we only spin the clicked button.
   const [confirmEmisor, setConfirmEmisor] = useState<Emisor | null>(null)
   const [pendingId, setPendingId] = useState<string | null>(null)
+  // hz:9d7aece9:D3: el botón timbra el último periodo cerrado, el primero de la lista (la misma consulta que ya pidió el panel).
+  const recientes = useGlobalPeriodos(confirmEmisor?.id ?? null, {
+    enabled: live && confirmEmisor?.csdStatus === 'ACTIVE',
+    alAbrir: true,
+  })
+  const ultimo = recientes.data?.periodos[0]
+  // hz:eebc2dd4:D2: el modo de ESE periodo (el que ya empezó conserva el suyo); sin la lista, lo que elige hoy el RFC.
+  const porForma = ultimo?.modo ? ultimo.modo === 'POR_FORMA' : confirmEmisor?.globalPorFormaDePago === true
 
   const runTrigger = (emisor: Emisor) => {
     setPendingId(emisor.id)
@@ -105,7 +119,11 @@ export function GlobalInvoiceSection({ emisores, live }: { emisores: Emisor[]; l
             // Timbrada ⇒ por el id de la global (su periodo guardado, C1-32); sin global ⇒ el último periodo cerrado, el mismo que
             // usó este botón.
             onVerExcluidas: () =>
-              setExcluidas({ emisorId: emisor.id, ...('cfdi' in result && result.cfdi ? { principalId: result.cfdi.id } : {}) }),
+              setExcluidas({
+                emisorId: emisor.id,
+                // Una por forma de pago ⇒ las del periodo entero, no las de una de ellas.
+                ...('cfdi' in result && result.cfdi && !result.porForma ? { principalId: result.cfdi.id } : {}),
+              }),
           }),
         // M8 (ronda 1): un 422 también trae los conteos; «Ver cuáles» del último periodo cerrado, el que usó este botón.
         onError: err => avisarError(err, { onVerExcluidas: () => setExcluidas({ emisorId: emisor.id }) }),
@@ -143,6 +161,7 @@ export function GlobalInvoiceSection({ emisores, live }: { emisores: Emisor[]; l
                 <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                   <span>
                     {t('globalInvoice.periodicityLabel')}: {t(`periodicity.${emisor.globalPeriodicity}`)}
+                    {emisor.globalPorFormaDePago && ` · ${t('globalInvoice.porForma')}`}
                   </span>
                 </div>
 
@@ -175,6 +194,15 @@ export function GlobalInvoiceSection({ emisores, live }: { emisores: Emisor[]; l
                 </SalvoGlobalApagada>
 
                 {live && <GlobalPeriodosPanel emisor={emisor} />}
+
+                {/* Con la global de Avoqado apagada es justo cuando hace falta: por eso no depende de ella ni del sello. */}
+                <div className="space-y-2 border-t border-border pt-4">
+                  <p className="text-sm text-muted-foreground">{t('paraElContador.pista')}</p>
+                  <Button variant="outline" size="sm" onClick={() => setParaElContador(emisor)}>
+                    <Download className="mr-2 h-4 w-4" />
+                    {t('paraElContador.boton')}
+                  </Button>
+                </div>
               </div>
             )
           })}
@@ -187,24 +215,30 @@ export function GlobalInvoiceSection({ emisores, live }: { emisores: Emisor[]; l
             <AlertDialogTitle>{t('globalInvoice.confirm.title')}</AlertDialogTitle>
             <AlertDialogDescription>
               {confirmEmisor
-                ? t('globalInvoice.confirm.description', {
+                ? t(`globalInvoice.confirm.${porForma ? 'descriptionPorForma' : 'description'}`, {
                     periodicity: t(`periodicity.${confirmEmisor.globalPeriodicity}`),
                     emisor: confirmEmisor.legalName,
                   })
                 : ''}
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {/* Si no se pudo revisar, se avisa igual; y mientras se revisa no se puede confirmar (Codex código r1 #2). */}
+          {ultimo?.cerroAntesDePrenderla ? (
+            <AvisoCerroAntes periodo={rangoFiscal(ultimo.desde, ultimo.hasta, i18n.language, venueTimezone)} />
+          ) : (
+            sinRevisar(recientes) && <AvisoCerroAntes />
+          )}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={triggerMutation.isPending}>{t('globalInvoice.confirm.cancel')}</AlertDialogCancel>
             <AlertDialogAction
-              disabled={triggerMutation.isPending}
+              disabled={triggerMutation.isPending || recientes.isFetching}
               onClick={e => {
                 // Keep the dialog open while the request is in flight; close on settle.
                 e.preventDefault()
                 if (confirmEmisor) runTrigger(confirmEmisor)
               }}
             >
-              {triggerMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {(triggerMutation.isPending || recientes.isFetching) && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {t('globalInvoice.confirm.confirm')}
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -213,6 +247,7 @@ export function GlobalInvoiceSection({ emisores, live }: { emisores: Emisor[]; l
 
       {live && (
         <>
+          {paraElContador && <ArchivoDelContadorDialog emisor={paraElContador} onClose={() => setParaElContador(null)} />}
           <GlobalExcluidasDialog
             emisorId={excluidas?.emisorId ?? null}
             principalId={excluidas?.principalId}
@@ -460,13 +495,17 @@ export default function CfdiConfiguracion() {
   const logoMutation = useSyncEmisorLogo()
   const upsertMerchant = useUpsertMerchantConfig()
 
-  const [emisorModal, setEmisorModal] = useState<{ open: boolean; emisor: Emisor | null }>({ open: false, emisor: null })
+  const [emisorModal, setEmisorModal] = useState<{ open: boolean; emisor: Emisor | null; irALaGlobal?: boolean }>({
+    open: false,
+    emisor: null,
+  })
   const [csdModal, setCsdModal] = useState<{ open: boolean; emisor: Emisor | null }>({ open: false, emisor: null })
   // The emisor currently being provisioned, so only its button spins/disables
   // (mirrors GlobalInvoiceSection's per-row `pendingId`).
   const [provisioningId, setProvisioningId] = useState<string | null>(null)
   // Turning ON "incluir en global" is a fiscal decision (Avoqado would auto-emit the monthly factura
-  // global for this merchant's sales). Confirm before enabling; turning it OFF is safe and immediate.
+  // global for this merchant's sales): confirm it. Turning it OFF is immediate, unless the business switch
+  // stays on for the merchants nobody added (hz:9d7aece9:D3): then it asks about those too.
   const [confirmGlobal, setConfirmGlobal] = useState<MerchantConfig | null>(null)
   const [regresar, setRegresar] = useState<MerchantConfig | null>(null)
 
@@ -476,30 +515,41 @@ export default function CfdiConfiguracion() {
   // hz:0e700fcf:D1: los que nadie ha agregado. Sin RFC todavía no hay tarjeta (lo dice «Emisores»), pero el alta del primer RFC sí los nombra.
   const porAgregar = (hasCfdi && data?.comerciosSinLigar) || []
   const sinLigar = emisores.length > 0 ? porAgregar : []
+  // hz:9d7aece9:D3: lo del negocio sólo cuenta con un solo RFC.
+  const rfcUnico = emisores.length === 1 ? emisores[0] : undefined
+  const enLaGlobal = merchantConfigs.filter(c => c.facturacionEnabled && c.includeInGlobal)
 
   // Cada guardado manda la fila completa: mientras va uno (y se relee la lista), los demás interruptores esperan; si no, el segundo mandaría
   // el valor viejo del primero y lo desharía.
-  const saveMerchant = (config: MerchantConfig, patch: Partial<MerchantConfig>) => {
+  const saveMerchant = (
+    config: MerchantConfig,
+    { globalDelNegocio, ...patch }: Partial<MerchantConfig> & { globalDelNegocio?: boolean },
+    alTerminar?: () => void,
+  ) => {
     const next = { ...config, ...patch }
-    upsertMerchant.mutate({
-      // Send the merchant id in whichever field identifies it.
-      ...(next.merchantAccountId ? { merchantAccountId: next.merchantAccountId } : {}),
-      ...(next.ecommerceMerchantId ? { ecommerceMerchantId: next.ecommerceMerchantId } : {}),
-      configId: config.id,
-      fiscalEmisorId: next.fiscalEmisorId,
-      facturacionEnabled: next.facturacionEnabled,
-      autofacturaEnabled: next.autofacturaEnabled,
-      includeInGlobal: next.includeInGlobal,
-      includeInAccounting: next.includeInAccounting,
-    })
+    upsertMerchant.mutate(
+      {
+        // Send the merchant id in whichever field identifies it.
+        ...(next.merchantAccountId ? { merchantAccountId: next.merchantAccountId } : {}),
+        ...(next.ecommerceMerchantId ? { ecommerceMerchantId: next.ecommerceMerchantId } : {}),
+        configId: config.id,
+        fiscalEmisorId: next.fiscalEmisorId,
+        facturacionEnabled: next.facturacionEnabled,
+        autofacturaEnabled: next.autofacturaEnabled,
+        includeInGlobal: next.includeInGlobal,
+        ...(globalDelNegocio === undefined ? {} : { globalDelNegocio }),
+        includeInAccounting: next.includeInAccounting,
+      },
+      { onSettled: alTerminar },
+    )
   }
 
   /**
    * Create the FIRST fiscal config for a merchant that had none. Sends EXACTLY
    * one of merchantAccountId / ecommerceMerchantId (the discriminated union
-   * guarantees it) so the backend XOR guard never trips. Defaults: facturación on,
-   * autofactura decided by the server, as its sales already had it
-   * (hz:0e700fcf:D1), and NOT in the global (opt-in — see includeInGlobal below).
+   * guarantees it) so the backend XOR guard never trips. Defaults: facturación on;
+   * autofactura and the global decided by the server, as its sales already had them
+   * (hz:0e700fcf:D1 and hz:9d7aece9:D3): adding a terminal must not take it out of the global.
    */
   const addMerchantConfig = ({
     merchant,
@@ -513,7 +563,7 @@ export default function CfdiConfiguracion() {
       fiscalEmisorId,
       facturacionEnabled: true,
       ...(data?.comerciosSinLigar ? {} : { autofacturaEnabled: false }), // un SERVIDOR anterior la exige
-      includeInGlobal: false,
+      ...(rfcUnico?.globalDelNegocio === undefined ? { includeInGlobal: false } : {}), // varios RFC, o un SERVIDOR anterior que la exige
       includeInAccounting: true, // opt-out: por default el merchant SÍ entra a la contabilidad
     })
   }
@@ -707,8 +757,9 @@ export default function CfdiConfiguracion() {
                         <span className="text-sm">{t('merchants.includeInGlobal')}</span>
                         <Switch
                           checked={config.includeInGlobal}
-                          // Enabling is a fiscal decision → confirm first. Disabling is safe → immediate.
-                          onCheckedChange={on => (on ? setConfirmGlobal(config) : saveMerchant(config, { includeInGlobal: false }))}
+                          onCheckedChange={on =>
+                            on || rfcUnico?.globalDelNegocio ? setConfirmGlobal(config) : saveMerchant(config, { includeInGlobal: false })
+                          }
                           disabled={upsertMerchant.isPending}
                           className="cursor-pointer"
                         />
@@ -745,7 +796,14 @@ export default function CfdiConfiguracion() {
               </div>
             )}
 
-            {sinLigar.length > 0 && <ComerciosSinLigar comercios={sinLigar} variosRfc={emisores.length > 1} />}
+            {sinLigar.length > 0 && (
+              <ComerciosSinLigar
+                comercios={sinLigar}
+                emisor={rfcUnico}
+                globalPrendida={enLaGlobal.length > 0 || !!rfcUnico?.includeOffTerminalSalesInGlobal}
+                onIncluirEnLaGlobal={() => setEmisorModal({ open: true, emisor: rfcUnico ?? null, irALaGlobal: true })}
+              />
+            )}
 
             {/* Add a config to a merchant that has none yet. Skipped behind the
               teaser blur (no venueId / no feature) so we never hit the API. */}
@@ -774,6 +832,8 @@ export default function CfdiConfiguracion() {
               emisor={emisorModal.emisor}
               variosRfc={emisores.length > (emisorModal.emisor ? 1 : 0)} // en un alta, el nuevo se suma a los que ya hay
               sinLigar={porAgregar.filter(c => c.enUso !== false).map(c => c.nombre)}
+              fueraDeLaGlobal={merchantConfigs.filter(c => !enLaGlobal.includes(c)).map(merchantLabel)}
+              irALaGlobal={emisorModal.irALaGlobal}
               onClose={() => setEmisorModal({ open: false, emisor: null })}
             />
             <UploadCsdModal open={csdModal.open} emisor={csdModal.emisor} onClose={() => setCsdModal({ open: false, emisor: null })} />
@@ -790,26 +850,20 @@ export default function CfdiConfiguracion() {
           />
         )}
 
-        {/* Confirmación al PRENDER "incluir en global" — advierte del riesgo de doble facturación. */}
-        <AlertDialog open={!!confirmGlobal} onOpenChange={open => !open && setConfirmGlobal(null)}>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>{t('merchants.confirmGlobal.title')}</AlertDialogTitle>
-              <AlertDialogDescription>{t('merchants.confirmGlobal.description')}</AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>{t('merchants.confirmGlobal.cancel')}</AlertDialogCancel>
-              <AlertDialogAction
-                onClick={() => {
-                  if (confirmGlobal) saveMerchant(confirmGlobal, { includeInGlobal: true })
-                  setConfirmGlobal(null)
-                }}
-              >
-                {t('merchants.confirmGlobal.confirm')}
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
+        {/* «Incluir en global» advierte del riesgo de doble facturación, y mueve también a los que nadie ha agregado. */}
+        {confirmGlobal && (
+          <GlobalDelComercioDialog
+            config={confirmGlobal}
+            nombre={merchantLabel(confirmGlobal)}
+            emisor={emisores.find(e => e.id === confirmGlobal.fiscalEmisorId)}
+            conCasilla={rfcUnico?.globalDelNegocio === confirmGlobal.includeInGlobal}
+            sinLigar={sinLigar.map(c => (c.enUso === false ? `${c.nombre} ${t('merchants.unlinked.notInUse')}` : c.nombre))}
+            esElUnicoEnLaGlobal={!enLaGlobal.some(c => c.id !== confirmGlobal.id)}
+            guardando={upsertMerchant.isPending}
+            onGuardar={cambio => saveMerchant(confirmGlobal, cambio, () => setConfirmGlobal(null))}
+            onClose={() => setConfirmGlobal(null)}
+          />
+        )}
       </div>
     </FeatureGate>
   )

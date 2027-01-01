@@ -12,7 +12,8 @@
     "customer": "Customer",
     "waiter": "Waiter",
     "status": "Status",
-    "total": "Total"
+    "total": "Total",
+    "customerInvoice": "Facture du client"
   },
   "statuses": {
     "PENDING": "Pending",

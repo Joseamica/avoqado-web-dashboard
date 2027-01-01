@@ -18,7 +18,8 @@
     "waiter": "Mesero",
     "status": "Estado",
     "tip": "Propina",
-    "total": "Total"
+    "total": "Total",
+    "customerInvoice": "Factura del cliente"
   },
   "productsDialog": {
     "title": "Productos de la venta {{number}}",

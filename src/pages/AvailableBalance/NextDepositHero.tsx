@@ -13,6 +13,8 @@ interface Props {
   pendingAmount: number
   /** Number of upcoming deposit days carrying that money (0 = unknown/outside window) */
   pendingCount: number
+  /** Devoluciones o comisiones por descontar: ya restadas de `nextAmount` y de `pendingAmount`; sin ninguno de los dos, por restar del que siga */
+  pendingDeduction?: number
   timezone: string
   formatCurrency: (n: number) => string
   className?: string
@@ -24,7 +26,16 @@ interface Props {
  * "hoy / mañana / el lunes", not in calendar grids; the calendar below is
  * supporting detail.
  */
-export function NextDepositHero({ nextDate, nextAmount, pendingAmount, pendingCount, timezone, formatCurrency, className }: Props) {
+export function NextDepositHero({
+  nextDate,
+  nextAmount,
+  pendingAmount,
+  pendingCount,
+  pendingDeduction = 0,
+  timezone,
+  formatCurrency,
+  className,
+}: Props) {
   const { t, i18n } = useTranslation('availableBalance')
 
   const dateInfo = useMemo(() => {
@@ -46,6 +57,13 @@ export function NextDepositHero({ nextDate, nextAmount, pendingAmount, pendingCo
     </p>
   )
 
+  // Si se ve un importe, ya lo trae restado: «Faltan por descontar» junto a él haría restarlo dos veces.
+  const deductionLine = pendingDeduction > 0 && (
+    <p className="mt-1 text-sm text-muted-foreground">
+      {t(dateInfo || pendingAmount > 0 ? 'hero.alreadyDeducted' : 'hero.willDeduct', { amount: formatCurrency(pendingDeduction) })}
+    </p>
+  )
+
   return (
     <GlassCard className={cn('px-4 py-4 sm:px-6 sm:py-5', className)} data-tour="balance-next-deposit">
       <p className="text-xs uppercase tracking-wider text-muted-foreground">{t('hero.title')}</p>
@@ -62,12 +80,15 @@ export function NextDepositHero({ nextDate, nextAmount, pendingAmount, pendingCo
               {t('hero.estimated')}
             </span>
           </div>
+          {deductionLine}
           {inTransitLine}
         </>
       ) : (
         <>
           <p className="mt-1.5 text-base font-medium">{t('hero.noUpcoming')}</p>
-          {inTransitLine || <p className="mt-1 text-sm text-muted-foreground">{t('hero.noUpcomingHint')}</p>}
+          {inTransitLine}
+          {deductionLine}
+          {!deductionLine && !inTransitLine && <p className="mt-1 text-sm text-muted-foreground">{t('hero.noUpcomingHint')}</p>}
         </>
       )}
     </GlassCard>

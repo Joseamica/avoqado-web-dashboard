@@ -952,7 +952,7 @@ function RemoteCommandPanelContent({
               onClick={confirmCommand}
               className={
                 confirmDialog.command && COMMAND_DEFINITIONS[confirmDialog.command].isDangerous
-                  ? 'bg-destructive hover:bg-destructive/90'
+                  ? 'bg-destructive text-destructive-foreground hover:bg-destructive/90'
                   : ''
               }
             >

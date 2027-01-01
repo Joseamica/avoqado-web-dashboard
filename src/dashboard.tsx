@@ -123,6 +123,14 @@ const routeKeyMap: Record<string, string> = {
   transferencias: 'sidebar:routes.transfers',
   // Dinero (hz:42319dbd): la miga decía «Available balance» en el panel en español.
   'available-balance': 'sidebar:availableBalance',
+  // Marca blanca: los nombres de su menú lateral (salía «Venues › … › Managers», hz:e07ccfdd:D1)
+  venues: 'sidebar:venues',
+  managers: 'sidebar:playtelecom.managers',
+  sales: 'sidebar:playtelecom.sales',
+  stock: 'sidebar:playtelecom.stock',
+  stores: 'sidebar:playtelecom.stores',
+  promoters: 'sidebar:playtelecom.promoters',
+  'tpv-config': 'sidebar:routes.configuracion',
   // Operacion
   reservations: 'sidebar:routes.reservations',
   waitlist: 'sidebar:routes.waitlist',

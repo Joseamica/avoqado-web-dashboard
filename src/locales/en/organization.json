@@ -2068,6 +2068,7 @@
       "DELIVERY_ORDER_CANCELLED": "Delivery order cancelled",
       "DELIVERY_ORDER_CHANGE_UNCONFIRMED": "Order change not confirmed by the delivery app",
       "DELIVERY_ORDER_CHANGE_UNREFLECTED": "The delivery app didn't reflect an order change",
+      "DELIVERY_ORDER_ITEMS_CHANGED": "The delivery app added or changed items in the order",
       "DELIVERY_ORDER_RECONCILE_BLOCKED": "Delivery order on hold: a person must decide",
       "DELIVERY_ORDER_REPRICED": "Delivery order repriced",
       "DELIVERY_RECONCILE_ERROR": "Error reconciling a delivery order",

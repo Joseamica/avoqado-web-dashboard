@@ -2068,6 +2068,7 @@
       "DELIVERY_ORDER_CANCELLED": "Pedido a domicilio cancelado",
       "DELIVERY_ORDER_CHANGE_UNCONFIRMED": "Cambio del pedido sin confirmar por la app de reparto",
       "DELIVERY_ORDER_CHANGE_UNREFLECTED": "La app de reparto no reflejó un cambio del pedido",
+      "DELIVERY_ORDER_ITEMS_CHANGED": "La app de reparto agregó o cambió productos del pedido",
       "DELIVERY_ORDER_RECONCILE_BLOCKED": "Pedido a domicilio detenido: falta que una persona decida",
       "DELIVERY_ORDER_REPRICED": "Pedido a domicilio con precio corregido",
       "DELIVERY_RECONCILE_ERROR": "Error al conciliar un pedido a domicilio",

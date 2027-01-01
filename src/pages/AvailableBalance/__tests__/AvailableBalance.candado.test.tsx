@@ -8,7 +8,7 @@ import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const red = vi.hoisted(() => ({ abierto: false, leyendo: false, pedidos: [] as string[], t: (k: string) => k }))
+const red = vi.hoisted(() => ({ abierto: false, leyendo: false, pedidos: [] as string[], pregunta: [] as unknown[], t: (k: string) => k }))
 vi.mock('@/api', () => {
   const pedir = async (url: string) => {
     red.pedidos.push(url)
@@ -23,7 +23,10 @@ vi.mock('@/api', () => {
   }
 })
 vi.mock('@/hooks/use-tier-feature-access', () => ({
-  useTierFeatureAccess: () => ({ hasAccess: red.abierto, isLoading: red.leyendo, isResolved: !red.leyendo, requiredTier: 'PRO' }),
+  useTierFeatureAccess: (...pregunta: unknown[]) => {
+    red.pregunta = pregunta
+    return { hasAccess: red.abierto, isLoading: red.leyendo, isResolved: !red.leyendo, requiredTier: 'PRO' }
+  },
 }))
 // El candado de verdad tiene su propia prueba; aquí sólo importa qué se monta detrás.
 vi.mock('@/components/billing/FeatureGate', () => ({ FeatureGate: ({ children }: { children: ReactNode }) => <>{children}</> }))
@@ -72,5 +75,7 @@ describe('Saldo Disponible y el candado del plan', () => {
     red.abierto = true
     pintar()
     expect(red.pedidos.some(url => url.includes('/available-balance'))).toBe(true)
+    // En marca blanca se prende aparte de los Reportes (hz:9b2c2411:D2).
+    expect(red.pregunta).toEqual(['ADVANCED_REPORTS', undefined, 'AVOQADO_BALANCE'])
   })
 })
