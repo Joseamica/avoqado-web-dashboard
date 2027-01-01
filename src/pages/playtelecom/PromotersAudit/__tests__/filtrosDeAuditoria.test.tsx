@@ -54,7 +54,7 @@ const persona = (name: string, venueId: string, status: string, dia = HOY, conCh
   dia,
   allTimeEntries: conChecada ? [{ clockInTime: `${dia}T15:05:00.000Z`, clockOutTime: null, status: 'CLOCKED_IN' }] : [],
 })
-const ultimo = () => Object.fromEntries(red.pedidos.at(-1)!)
+const ultimo = () => Object.fromEntries(red.pedidos[red.pedidos.length - 1])
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = () => {}
