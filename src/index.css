@@ -33,6 +33,8 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
+  /* Sólo fondos (bg-destructive*): en oscuro el rojo de los textos es más claro y la letra blanca encima no se leía. */
+  --background-color-destructive: var(--destructive-solid);
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
   --color-warning-muted: var(--warning-muted);
@@ -648,6 +650,7 @@ button:focus-visible {
     --accent: oklch(0.96 0.004 60);
     --accent-foreground: oklch(0.18 0.005 60);
     --destructive: oklch(0.577 0.245 27.325);
+    --destructive-solid: var(--destructive);
     --destructive-foreground: oklch(0.99 0 0);
     --border: oklch(0.905 0.004 60);
     --input: oklch(0.91 0.004 60);
@@ -704,6 +707,7 @@ button:focus-visible {
     --accent: oklch(0.371 0 0);
     --accent-foreground: oklch(0.985 0 0);
     --destructive: oklch(0.704 0.191 22.216);
+    --destructive-solid: oklch(0.577 0.245 27.325);
     --destructive-foreground: oklch(0.985 0 0);
     --border: oklch(0.269 0 0);
     --input: oklch(0.302 0 0);

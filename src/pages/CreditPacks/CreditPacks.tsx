@@ -527,7 +527,7 @@ export default function CreditPacks() {
               <AlertDialogAction
                 onClick={() => deactivateMutation.mutate(deactivatingPack.id)}
                 disabled={deactivateMutation.isPending}
-                className="bg-red-600 hover:bg-red-700"
+                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               >
                 {deactivateMutation.isPending ? tCommon('deleting') : t('deactivate.confirm')}
               </AlertDialogAction>
