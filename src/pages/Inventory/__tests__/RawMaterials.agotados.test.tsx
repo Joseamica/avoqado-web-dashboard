@@ -116,6 +116,6 @@ describe('RawMaterials — ?existencia=agotados', () => {
     h.getAll.mockResolvedValue({ data: { data: [insumo('Con existencia', 4, 5)] } })
     pintar('?existencia=agotados')
     expect(await screen.findByText('rawMaterials.filters.noOutOfStock')).toBeInTheDocument()
-    expect(screen.queryByText('rawMaterials.emptyState.title')).not.toBeInTheDocument()
+    expect(screen.queryByText('onboarding.title')).not.toBeInTheDocument()
   })
 })

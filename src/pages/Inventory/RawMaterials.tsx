@@ -1144,13 +1144,13 @@ export default function RawMaterials() {
             />
           </FilterPill>
 
+          {soloAgotados && <FiltroAgotados onQuitar={quitarAgotados} />}
+
           {/* Column Customizer */}
           <ColumnCustomizer
             columns={columnOptions}
             onApply={setVisibleColumns}
           />
-
-          {soloAgotados && <FiltroAgotados onQuitar={quitarAgotados} />}
 
           {/* Clear All Filters */}
           {activeFiltersCount > 0 && (

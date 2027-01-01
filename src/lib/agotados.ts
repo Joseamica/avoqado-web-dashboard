@@ -10,6 +10,8 @@ export function useFiltroAgotados() {
   const [searchParams, setSearchParams] = useSearchParams()
   const soloAgotados = searchParams.get('existencia') === 'agotados'
   const quitarAgotados = useCallback(() => {
+    // «Borrar filtros» lo llama siempre: sin el parámetro no hay que navegar.
+    if (!soloAgotados) return
     setSearchParams(
       previos => {
         const sin = new URLSearchParams(previos)
@@ -18,7 +20,7 @@ export function useFiltroAgotados() {
       },
       { replace: true },
     )
-  }, [setSearchParams])
+  }, [soloAgotados, setSearchParams])
   return { soloAgotados, quitarAgotados }
 }
 

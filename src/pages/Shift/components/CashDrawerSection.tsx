@@ -59,17 +59,24 @@ interface DrawerSession extends LoQueLlegoDespues {
 interface DrawerStatus {
   open: DrawerSession | null
   anomalies: Array<{ code: string; sessionIds: string[]; message: string }>
+  /** La regla del aviso (hay otra caja sin archivar). Ausente en un SERVIDOR anterior. */
+  variasCajas?: boolean
 }
 
 interface DrawerSessions {
   sessions: DrawerSession[]
   pagination: { page: number; pageSize: number; total: number; totalPages: number }
+  variasCajas?: boolean
 }
 
 const PAGE_SIZE = 10
 
 /** «Ventas en efectivo» es la venta exacta: el SERVIDOR suma el redondeo en `cashSales` (lo que entró al cajón) y lo manda aparte. */
 const ventasEnEfectivo = (s: DrawerSession) => (s.cashRounding == null ? s.cashSales : s.cashSales - redondeoDe(s.cashRounding))
+
+/** La principal llega con su nombre en español desde el SERVIDOR: el panel pone el suyo, en el idioma de quien mira. */
+const nombreDeLaCaja = (s: DrawerSession, t: (llave: string) => string) =>
+  s.cajaId == null ? t('drawer.mainRegister') : (s.cajaNombre ?? '—')
 
 export function CashDrawerSection() {
   const { t } = useTranslation('shifts')
@@ -128,9 +135,9 @@ export function CashDrawerSection() {
     delAvisoRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
   }, [corteDelAviso])
   const totalPages = history.data?.pagination.totalPages ?? 1
-  // La principal existe siempre: una caja extra a la vista = hay más de una.
-  // ponytail: sólo mira lo leído (la abierta, esta página y el corte del aviso); si hace falta más, que lo diga el SERVIDOR.
-  const variasCajas = [open, corteDelAviso, ...(history.data?.sessions ?? [])].some(s => !!s?.cajaId)
+  // Manda el SERVIDOR. Con uno anterior se deduce: la principal existe siempre, así que una caja extra a la vista = hay más de una.
+  const variasCajas =
+    history.data?.variasCajas ?? status.data?.variasCajas ?? [open, corteDelAviso, ...(history.data?.sessions ?? [])].some(s => !!s?.cajaId)
 
   return (
     <section className="mt-10" data-tour="cash-drawer-section">
@@ -195,7 +202,7 @@ export function CashDrawerSection() {
           ) : (
             <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-3 lg:grid-cols-6">
               <Item label={t('drawer.openedBy')} value={`${open.openedByName} · ${formatDateTime(open.openedAt)}`} wide />
-              {variasCajas && <Item label={t('drawer.col.register')} value={open.cajaNombre ?? '—'} />}
+              {variasCajas && <Item label={t('drawer.col.register')} value={nombreDeLaCaja(open, t)} />}
               <Item label={t('drawer.device')} value={open.deviceName ?? '—'} />
               <Item label={t('drawer.starting')} value={Currency(open.startingAmount)} />
               <Item label={t('drawer.cashSales')} value={Currency(ventasEnEfectivo(open))} />
@@ -291,7 +298,7 @@ function TablaDeCortes({ sessions, conCaja }: { sessions: DrawerSession[]; conCa
           {sessions.map(s => (
             <Fragment key={s.id}>
               <tr className="border-t border-border">
-                {conCaja && <td className="px-4 py-2">{s.cajaNombre ?? '—'}</td>}
+                {conCaja && <td className="px-4 py-2">{nombreDeLaCaja(s, t)}</td>}
                 <td className="px-4 py-2 whitespace-nowrap">{formatDateTime(s.openedAt)}</td>
                 <td className="px-4 py-2 whitespace-nowrap">
                   {s.closedAt ? formatDateTime(s.closedAt) : <Badge variant="secondary">{t('drawer.stillOpen')}</Badge>}

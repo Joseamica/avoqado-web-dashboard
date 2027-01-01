@@ -827,6 +827,6 @@
   },
   "existencia": {
     "label": "Stock",
-    "agotados": "Out of stock"
+    "agotados": "Ran out"
   }
 }

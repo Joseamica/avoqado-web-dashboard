@@ -250,6 +250,7 @@
       "result": "Result",
       "register": "Cash register"
     },
+    "mainRegister": "Main cash register",
     "cashRounding": "Cash rounding",
     "closingNote": "Closing note",
     "after": {

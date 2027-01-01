@@ -250,6 +250,7 @@
       "result": "Resultado",
       "register": "Caja"
     },
+    "mainRegister": "Caja principal",
     "cashRounding": "Redondeo de efectivo",
     "closingNote": "Nota del cierre",
     "after": {
