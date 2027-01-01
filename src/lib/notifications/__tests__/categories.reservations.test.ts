@@ -40,6 +40,12 @@ describe('preferencias de notificación — avisos de «No Show» (D4)', () => {
           expect(meta.canDisable).toBe(false)
           continue
         }
+        // Resumen diario de ventas: es un correo, no hay campanita que ofrecer. Se apaga entero.
+        if (meta.type === NotificationType.DAILY_SALES_SUMMARY) {
+          expect(meta.availableChannels).toEqual([NotificationChannel.EMAIL])
+          expect(meta.canDisable).toBe(true)
+          continue
+        }
         // hz:dfe25992:D34: mesas en línea. Se apaga entero; prendido, la campanita llega siempre y sólo se elige el correo.
         if (meta.type === NotificationType.RESERVATION_ONLINE_TABLE) {
           expect(meta.availableChannels).toEqual([NotificationChannel.EMAIL])
