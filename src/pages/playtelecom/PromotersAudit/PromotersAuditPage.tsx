@@ -26,13 +26,20 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { useDebounce } from '@/hooks/useDebounce'
-import { Search, X, Download, CheckCircle2, XCircle, Clock } from 'lucide-react'
+import { Search, X, Download, CheckCircle2, XCircle, Clock, Loader2 } from 'lucide-react'
 import { cn, includesNormalized } from '@/lib/utils'
 import type { ColumnDef } from '@tanstack/react-table'
 import { PromoterLocationModal } from './components/PromoterLocationModal'
 import { PromoterCharts } from './components/PromoterCharts'
 import { DepositValidation } from './components/DepositValidation'
-import { depositoEsperado, diaDelNegocio, diaEnElFiltro, seQuedaConElFiltro, ventasSonDelFiltro } from './auditoriaDePromotores'
+import {
+  depositoEsperado,
+  diaDelNegocio,
+  diaEnElFiltro,
+  filasDelReporte,
+  seQuedaConElFiltro,
+  ventasSonDelFiltro,
+} from './auditoriaDePromotores'
 import { AllCheckInsDialog } from './components/AllCheckInsDialog'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
@@ -40,6 +47,8 @@ import { useAuth } from '@/context/AuthContext'
 import { useQuery } from '@tanstack/react-query'
 import api from '@/api'
 import accessService from '@/services/access.service'
+import { useToast } from '@/hooks/use-toast'
+import { hoyParaArchivo } from '@/lib/diasDeNegocio'
 
 // Types
 interface TimeEntryData {
@@ -422,6 +431,20 @@ export default function PromotersAuditPage() {
     })
   }, [dateFilteredPromoters, storeFilter, statusFilter, salesFilter, shiftFilter, debouncedSearchTerm])
 
+  const { toast } = useToast()
+  const [exportando, setExportando] = useState(false)
+  const exportar = async () => {
+    setExportando(true)
+    try {
+      const { exportToExcel } = await import('@/utils/export') // pesa: sólo se baja al exportar
+      await exportToExcel(filasDelReporte(filteredData), `auditoria-promotores-${hoyParaArchivo(venueTimezone)}`, 'Promotores')
+    } catch {
+      toast({ title: 'No se pudo bajar el reporte. Inténtalo de nuevo.', variant: 'destructive' })
+    } finally {
+      setExportando(false)
+    }
+  }
+
   // Columns
   const columns = useMemo<ColumnDef<PromoterRow>[]>(
     () => [
@@ -583,14 +606,19 @@ export default function PromotersAuditPage() {
   return (
     <div className="flex flex-col h-full p-6 space-y-6 overflow-y-auto">
       {/* Header */}
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Auditoría de Promotores</h1>
           <p className="text-sm text-muted-foreground">Monitoreo de asistencia, ventas y ubicación GPS</p>
         </div>
 
-        <Button variant="outline" className="gap-2 h-9 shrink-0">
-          <Download className="w-4 h-4" />
+        <Button
+          variant="outline"
+          className="gap-2 h-9 shrink-0 w-full sm:w-auto"
+          onClick={exportar}
+          disabled={exportando || listQuery.isFetching || filteredData.length === 0}
+        >
+          {exportando ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
           Exportar Reporte
         </Button>
       </div>

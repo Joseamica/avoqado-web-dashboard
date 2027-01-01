@@ -73,3 +73,26 @@ export function depositoEsperado(p: { cashSales?: number | null; depositPhotoUrl
 } {
   return { esperado: p.cashSales ?? 0, comprobante: p.depositPhotoUrl ?? undefined }
 }
+
+/** «Exportar Reporte» (hz:172a60d9:D2): las mismas filas y columnas que enseña la tabla, con los filtros puestos. */
+export function filasDelReporte(
+  promotores: Array<{
+    status: string
+    name: string
+    storeName: string
+    checkInTime?: string
+    checkOutTime?: string
+    sales: number
+    breakMinutes: number
+  }>,
+): Record<string, string | number>[] {
+  return promotores.map(p => ({
+    Estado: p.status === 'ACTIVE' ? 'Activo' : 'Inactivo',
+    Promotor: p.name,
+    Tienda: p.storeName,
+    'Check-in': p.checkInTime ?? '',
+    'Check-out': p.checkOutTime ?? '',
+    Venta: p.sales,
+    'Descanso (minutos)': p.breakMinutes,
+  }))
+}

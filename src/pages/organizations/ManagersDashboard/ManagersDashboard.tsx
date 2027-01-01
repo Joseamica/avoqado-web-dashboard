@@ -212,17 +212,9 @@ export function ManagersDashboard() {
         <GlassCard className="p-6">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="flex items-center gap-4">
-              {managerDashboard.manager.photoUrl ? (
-                <img
-                  src={managerDashboard.manager.photoUrl}
-                  alt={managerDashboard.manager.name}
-                  className="w-16 h-16 rounded-full object-cover"
-                />
-              ) : (
-                <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center">
-                  <User className="w-8 h-8 text-primary" />
-                </div>
-              )}
+              <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center">
+                <User className="w-8 h-8 text-primary" />
+              </div>
               <div>
                 <div className="flex items-center gap-2">
                   <h2 className="text-xl font-bold">{managerDashboard.manager.name}</h2>
@@ -245,17 +237,11 @@ export function ManagersDashboard() {
                 </div>
               </div>
             </div>
-            <div className="flex items-center gap-6">
-              <div className="text-center">
-                <p className="text-2xl font-bold">{managerDashboard.metrics.totalPromoters}</p>
-                <p className="text-xs text-muted-foreground">Promotores</p>
-              </div>
-              <div className="text-center">
-                <p className="text-2xl font-bold text-green-600 dark:text-green-400">
-                  {Math.round(managerDashboard.metrics.avgStorePerformance)}%
-                </p>
-                <p className="text-xs text-muted-foreground">Desempeño</p>
-              </div>
+            <div className="text-center">
+              <p className="text-2xl font-bold">
+                {managerDashboard.aggregateMetrics.promotersActive}/{managerDashboard.aggregateMetrics.promotersTotal}
+              </p>
+              <p className="text-xs text-muted-foreground">Promotores activos</p>
             </div>
           </div>
         </GlassCard>
@@ -273,15 +259,9 @@ export function ManagersDashboard() {
                 <Skeleton className="h-4 w-64" />
               </div>
             </div>
-            <div className="flex items-center gap-6">
-              <div className="text-center">
-                <Skeleton className="h-8 w-12 mx-auto mb-1" />
-                <Skeleton className="h-3 w-16" />
-              </div>
-              <div className="text-center">
-                <Skeleton className="h-8 w-12 mx-auto mb-1" />
-                <Skeleton className="h-3 w-16" />
-              </div>
+            <div className="text-center">
+              <Skeleton className="h-8 w-12 mx-auto mb-1" />
+              <Skeleton className="h-3 w-16" />
             </div>
           </div>
         </GlassCard>
