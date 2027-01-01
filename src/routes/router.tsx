@@ -658,7 +658,16 @@ const router = createBrowserRouter(
                     {
                       element: <PlayTelecomLayout />,
                       children: [
-                        { index: true, element: <PlayTelecomCommandCenter /> },
+                        {
+                          // Enseña toda la cadena: gerente o más, como sus hermanas (hz:172a60d9:D1)
+                          element: (
+                            <ModuleProtectedRoute
+                              requiredModule="SERIALIZED_INVENTORY"
+                              allowedRoles={[StaffRole.MANAGER, StaffRole.ADMIN, StaffRole.OWNER, StaffRole.SUPERADMIN]}
+                            />
+                          ),
+                          children: [{ index: true, element: <PlayTelecomCommandCenter /> }],
+                        },
                         { path: 'stock', element: <PlayTelecomStock /> },
                         {
                           path: 'sales',
@@ -782,8 +791,14 @@ const router = createBrowserRouter(
                   children: [{ index: true, element: <PlayTelecomPromoters /> }],
                 },
                 {
+                  // Enseña las tiendas de toda la cadena: gerente o más (hz:172a60d9:D1)
                   path: 'stores',
-                  element: <ModuleProtectedRoute requiredModule="WHITE_LABEL_DASHBOARD" />,
+                  element: (
+                    <ModuleProtectedRoute
+                      requiredModule="WHITE_LABEL_DASHBOARD"
+                      allowedRoles={[StaffRole.MANAGER, StaffRole.ADMIN, StaffRole.OWNER, StaffRole.SUPERADMIN]}
+                    />
+                  ),
                   children: [{ index: true, element: <PlayTelecomStores /> }],
                 },
 
@@ -857,7 +872,17 @@ const router = createBrowserRouter(
 
                     // ========== WHITE-LABEL SPECIFIC ROUTES ==========
                     // Parent already requires WHITE_LABEL_DASHBOARD module
-                    { path: 'command-center', element: <PlayTelecomCommandCenter /> },
+                    {
+                      // Enseña toda la cadena: sin candado la abría un mesero escribiendo la dirección (hz:172a60d9:D1)
+                      path: 'command-center',
+                      element: (
+                        <ModuleProtectedRoute
+                          requiredModule="WHITE_LABEL_DASHBOARD"
+                          allowedRoles={[StaffRole.MANAGER, StaffRole.ADMIN, StaffRole.OWNER, StaffRole.SUPERADMIN]}
+                        />
+                      ),
+                      children: [{ index: true, element: <PlayTelecomCommandCenter /> }],
+                    },
                     { path: 'stock', element: <PlayTelecomStock /> },
                     {
                       path: 'sales',
@@ -876,8 +901,14 @@ const router = createBrowserRouter(
                       children: [{ index: true, element: <PlayTelecomPromoters /> }],
                     },
                     {
+                      // Enseña las tiendas de toda la cadena: gerente o más (hz:172a60d9:D1)
                       path: 'stores',
-                      element: <ModuleProtectedRoute requiredModule="WHITE_LABEL_DASHBOARD" />,
+                      element: (
+                        <ModuleProtectedRoute
+                          requiredModule="WHITE_LABEL_DASHBOARD"
+                          allowedRoles={[StaffRole.MANAGER, StaffRole.ADMIN, StaffRole.OWNER, StaffRole.SUPERADMIN]}
+                        />
+                      ),
                       children: [{ index: true, element: <PlayTelecomStores /> }],
                     },
                     {

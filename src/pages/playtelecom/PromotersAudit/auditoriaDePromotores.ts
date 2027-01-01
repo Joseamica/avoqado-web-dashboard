@@ -73,3 +73,37 @@ export function depositoEsperado(p: { cashSales?: number | null; depositPhotoUrl
 } {
   return { esperado: p.cashSales ?? 0, comprobante: p.depositPhotoUrl ?? undefined }
 }
+
+/**
+ * De qué día son los datos: el rango que se le pidió al SERVIDOR. Sin las dos fechas (también con «antes de» / «después de», que mandan una
+ * sola) contesta con las ventas y checadas de HOY.
+ */
+export function periodoDelReporte({ startDate, endDate }: { startDate?: string; endDate?: string }, hoy: string): string {
+  if (!startDate || !endDate) return hoy
+  return startDate === endDate ? startDate : `${startDate} a ${endDate}`
+}
+
+/** «Exportar Reporte» (hz:172a60d9:D2): las mismas filas y columnas que enseña la tabla, con los filtros puestos, y de qué día son. */
+export function filasDelReporte(
+  fecha: string,
+  promotores: Array<{
+    status: string
+    name: string
+    storeName: string
+    checkInTime?: string
+    checkOutTime?: string
+    sales: number
+    breakMinutes: number
+  }>,
+): Record<string, string | number>[] {
+  return promotores.map(p => ({
+    Fecha: fecha,
+    Estado: p.status === 'ACTIVE' ? 'Activo' : 'Inactivo',
+    Promotor: p.name,
+    Tienda: p.storeName,
+    'Check-in': p.checkInTime ?? '',
+    'Check-out': p.checkOutTime ?? '',
+    Venta: p.sales,
+    'Descanso (minutos)': p.breakMinutes,
+  }))
+}
