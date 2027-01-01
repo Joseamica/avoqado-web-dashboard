@@ -503,7 +503,7 @@ describe('Ventas — Detalle: una venta regresada que el promotor volvió a subi
       [1, 'sv-21', '2026-12-02', '09:00:00', 'Diciembre 2026', '2026-11-30 10:15:00'],
       [2, 'sv-20', '2026-11-30', '14:00:00', 'Noviembre 2026', '2026-11-30 14:00:00'],
     ])
-    expect(Object.keys(rows[0]).at(-1)).toBe('Fecha original') // al final: no recorre las columnas que ya usan
+    expect(Object.keys(rows[0]).pop()).toBe('Fecha original') // al final: no recorre las columnas que ya usan
   })
 
   it('con un servidor que todavía no manda la fecha original, la columna trae la de la venta', async () => {
