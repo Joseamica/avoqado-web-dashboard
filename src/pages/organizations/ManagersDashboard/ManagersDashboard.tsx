@@ -212,7 +212,7 @@ export function ManagersDashboard() {
         <GlassCard className="p-6">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="flex items-center gap-4">
-              <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center">
+              <div className="w-16 h-16 shrink-0 rounded-full bg-primary/10 flex items-center justify-center">
                 <User className="w-8 h-8 text-primary" />
               </div>
               <div>
@@ -223,7 +223,7 @@ export function ManagersDashboard() {
                   </Badge>
                 </div>
                 <p className="text-muted-foreground">{selectedManager.storeCount} {selectedManager.storeCount === 1 ? 'tienda asignada' : 'tiendas asignadas'}</p>
-                <div className="flex items-center gap-4 mt-2 text-sm text-muted-foreground">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2 text-sm text-muted-foreground">
                   <span className="flex items-center gap-1">
                     <Mail className="w-3.5 h-3.5" />
                     {correoParaMostrar(managerDashboard.manager.email)}

@@ -439,7 +439,7 @@ export default function PromotersAuditPage() {
     try {
       const { exportToExcel } = await import('@/utils/export') // pesa: sólo se baja al exportar
       const periodo = periodoDelReporte(getDateParams(), hoyParaArchivo(venueTimezone))
-      await exportToExcel(filasDelReporte(periodo, filteredData), `auditoria-promotores-${periodo.replaceAll(' ', '-')}`, 'Promotores')
+      await exportToExcel(filasDelReporte(periodo, filteredData), `auditoria-promotores-${periodo.replace(/ /g, '-')}`, 'Promotores')
     } catch {
       toast({ title: 'No se pudo bajar el reporte. Inténtalo de nuevo.', variant: 'destructive' })
     } finally {
