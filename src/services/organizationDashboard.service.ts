@@ -101,6 +101,8 @@ export interface ManagerInfo {
   storeCount: number
   activeStores: number
   todaySales: number
+  /** Sus tiendas con la venta de hoy de cada una. Un SERVIDOR anterior a hz:20588f57:D2 no las manda. */
+  stores?: Array<{ id: string; todaySales: number }>
 }
 
 export interface ManagersResponse {
