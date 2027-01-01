@@ -430,6 +430,16 @@ describe('«Venta media» divide entre ventas, no entre cobros (hz:57ef22f9:D5)'
     expect(result.current).toMatchObject({ avgTicket: 1000, totalTransactions: 2, avgTicketChangePercentage: 25 })
   })
 
+  it('🔴 con abonos de encargos divide lo vendido, no lo cobrado: los dos periodos', async () => {
+    red.responder = (_que, desde) =>
+      desde === HOY.desde
+        ? con({ totalAmount: 4880, totalTransactions: 2, salesAmount: 580, salesCount: 1 })
+        : con({ totalAmount: 900, totalTransactions: 3, salesAmount: 464, salesCount: 1 })
+    const { result } = montar({})
+    await waitFor(() => expect(result.current.comparacionLista).toBe(true))
+    expect(result.current).toMatchObject({ totalAmount: 4880, avgTicket: 580, avgTicketChangePercentage: 25 })
+  })
+
   it('con un SERVIDOR que todavía no cuenta ventas, como antes', async () => {
     red.responder = () => con({ totalAmount: 1000, totalTransactions: 2 })
     const { result } = montar({})

@@ -486,9 +486,10 @@ export const useDashboardData = ({
 
   // Calculate transaction metrics (for RETAIL and other sectors)
   const totalTransactions = summary ? summary.totalTransactions : filteredPayments.length
-  // «Venta media» divide entre ventas: una pagada en varios cobros es una sola (hz:57ef22f9:D5).
+  // «Venta media» divide lo vendido entre ventas (hz:57ef22f9:D5): una pagada en varios cobros es una sola, y los abonos de un encargo no lo
+  // son todavía. Con un SERVIDOR que no los manda, como antes.
   const salesCount = summary?.salesCount ?? totalTransactions
-  const avgTicket = salesCount > 0 ? totalAmount / salesCount : 0
+  const avgTicket = salesCount > 0 ? (summary?.salesAmount ?? totalAmount) / salesCount : 0
 
   // Calculate tip-related metrics
   const tipStats = useMemo(() => {
@@ -551,7 +552,7 @@ export const useDashboardData = ({
   const compareTotalTransactions = compareSummary ? compareSummary.totalTransactions : comparePayments.length
   const comparePerformanceByWeekday = useMemo(() => compareData?.performanceByWeekday, [compareData?.performanceByWeekday])
   const compareSalesCount = compareSummary?.salesCount ?? compareTotalTransactions
-  const compareAvgTicket = compareSalesCount > 0 ? compareAmount / compareSalesCount : 0
+  const compareAvgTicket = compareSalesCount > 0 ? (compareSummary?.salesAmount ?? compareAmount) / compareSalesCount : 0
 
   const compareTipStats = useMemo(() => {
     if (compareSummary)
