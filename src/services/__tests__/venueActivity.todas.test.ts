@@ -38,7 +38,10 @@ describe('getTodaLaBitacora', () => {
 
   it('si alguien hace algo mientras baja, no falla ni repite: lo que ya estaba sale completo', async () => {
     // Entró uno nuevo arriba: todo se recorre un lugar y el último de la página 1 llega otra vez.
-    m.get.mockResolvedValueOnce(pagina(0, 100, 200)).mockResolvedValueOnce(pagina(99, 100, 201)).mockResolvedValueOnce(pagina(199, 1, 201))
+    m.get
+      .mockResolvedValueOnce(pagina(0, 100, 200))
+      .mockResolvedValueOnce(pagina(99, 100, 201))
+      .mockResolvedValueOnce(pagina(199, 1, 201))
     const r = await getTodaLaBitacora('v1', {})
     expect(r.logs.map(l => l.id)).toEqual(Array.from({ length: 200 }, (_, i) => `l${i}`))
   })
