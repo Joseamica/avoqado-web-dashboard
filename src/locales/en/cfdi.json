@@ -319,6 +319,12 @@
     "defaultUsoCfdi": "Default CFDI use",
     "defaultUsoCfdiPlaceholder": "G03",
     "globalPeriodicity": "Global invoice periodicity",
+    "globalPorFormaDePago": "How is your global invoice issued?",
+    "globalUna": "A single invoice",
+    "globalPorForma": "One per payment method",
+    "globalUnaHint": "The period's sales go together into one invoice, with the payment method you charged the most with.",
+    "globalPorFormaHint": "You get one invoice for credit, one for debit, one for bank transfer… only for those that had sales. A sale paid with two methods goes into the one that covered more. Cash is only included if you turn on “Invoice cash sales”.",
+    "globalPorFormaCambio": "It applies from the next global invoice, including the current period's; the ones already being issued do not change. Check with your accountant first.",
     "save": "Save issuer",
     "cancel": "Cancel",
     "invoiceCashSales": "Invoice cash sales",
@@ -449,11 +455,12 @@
       "title": "Generate global invoice",
       "description": "ONE single global invoice will be stamped to \"Público en General\" for the closed period based on the {{periodicity}} periodicity of {{emisor}}. This action cannot be undone.",
       "confirm": "Yes, generate",
-      "cancel": "Cancel"
+      "cancel": "Cancel",
+      "descriptionPorForma": "One global invoice to \"Público en General\" will be stamped for each payment method (credit, debit, cash…) of the closed period according to the periodicity ({{periodicity}}) of {{emisor}}. The ones already issued are not issued again. This action can't be undone."
     },
     "toast": {
       "stampedTitle": "Global invoice stamped · {{folio}}",
-      "stampedDescription": "Period {{period}}",
+      "stampedDescription": "Period {{period}}.",
       "openPdf": "View PDF",
       "nothingTitle": "Nothing to invoice",
       "csdInactiveTitle": "CSD inactive",
@@ -466,7 +473,11 @@
       "genericTitle": "Could not generate the global invoice",
       "uncertainTitle": "We don't know whether the global invoice was issued",
       "uncertainDescription": "We did not get the server's answer; it may or may not have been issued. Wait a minute and open this screen again to see how it ended before trying again.",
-      "alreadyStampedTitle": "This global invoice was already stamped · {{folio}}"
+      "alreadyStampedTitle": "This global invoice was already stamped · {{folio}}",
+      "porFormaTitle": "{{count}} global invoices stamped",
+      "porFormaTitle_one": "1 global invoice stamped",
+      "porFormaFaltan": "{{timbradas}} of {{total}} global invoices were stamped",
+      "porFormaYaEstaban": "These global invoices were already stamped"
     },
     "off": {
       "title": "Avoqado's global invoice is off for this RFC",
@@ -521,7 +532,7 @@
       "missing": "No global invoice",
       "cancelled": "Cancelled",
       "issue": "Issue",
-      "issueLate": "This period is already closed: the invoice will be issued late.",
+      "issueLate": "This period is already closed: it goes out late.",
       "complementary": "Issue complementary",
       "complementaryCount": "Issue complementary ({{count}})",
       "complementaryAtLeast": "Issue complementary (at least {{count}})",
@@ -553,7 +564,12 @@
       "closedBefore": "The period {{period}} closed before you turned on your global invoice, changed which sales go in, or renewed your CSD. If your accountant already invoiced those sales, don't issue it: they would be reported twice.",
       "closedBeforeUnknown": "We couldn't check whether this period closed before you turned on your global invoice. If your accountant already invoiced those sales, don't generate it: they would be reported twice.",
       "weekOfTwoMonths": "Your global invoice is weekly and this week started in {{month}} ({{from}}). If your accountant already issued that month's global invoice, turn this on on {{next}} and ask them to invoice through the day before; otherwise those days would be reported twice.",
-      "weekOfTwoMonthsOn": "This week started in {{month}} ({{from}}). If your accountant already issued that month's global invoice, those days would be reported twice: turn your global invoice off, turn it back on on {{next}}, and ask them to invoice through the day before."
+      "weekOfTwoMonthsOn": "This week started in {{month}} ({{from}}). If your accountant already issued that month's global invoice, those days would be reported twice: turn your global invoice off, turn it back on on {{next}}, and ask them to invoice through the day before.",
+      "porFormaTimbradas": "{{timbradas}} of {{total}} stamped",
+      "confirmDescriptionPorForma": "One global invoice to «Público en General» will be stamped for each payment method (credit, debit, cash…) with the sales that are not in any invoice yet. The ones already issued are not issued again. This action can't be undone.",
+      "formasNuevas": "{{formas}}: {{count}} sales arrived later and have no invoice yet. They go out when you click \"Issue\".",
+      "formasNuevas_one": "{{formas}}: 1 sale arrived later and has no invoice yet. It goes out when you click \"Issue\".",
+      "formasNuevasAlMenos": "{{formas}}: at least {{count}} sales arrived later and have no invoice yet. They go out when you click \"Issue\"."
     },
     "complementaryDialog": {
       "title": "Complementary global invoice",
@@ -573,7 +589,39 @@
       "loading": "Reviewing the period…",
       "close": "Close",
       "loadError": "The period could not be reviewed. Try again in a moment.",
-      "limitReached": "This period already has 20 complementary global invoices; ask support for help."
+      "limitReached": "This period already has 20 complementary global invoices; ask support for help.",
+      "forma": "Payment method",
+      "otrasFormas": "Other payment methods",
+      "otraForma": "{{forma}}: {{count}} sales for {{total}}",
+      "otraForma_one": "{{forma}}: 1 sale for {{total}}",
+      "otraFormaNo": "{{forma}}: {{motivo}}",
+      "otraFormaEnDuda": "{{forma}}: already sent, waiting for the PAC's answer. We only ask about it; no other one is sent.",
+      "otrasFormasHint": "These are sales with a payment method that had no invoice in this period: each one goes into its own."
+    },
+    "porForma": "One per payment method",
+    "forms": {
+      "01": "Cash",
+      "02": "Check",
+      "03": "Electronic transfer",
+      "04": "Credit card",
+      "05": "Electronic wallet (voucher card)",
+      "06": "Electronic money",
+      "08": "Paper meal vouchers",
+      "12": "Payment in kind",
+      "13": "Payment by subrogation",
+      "14": "Payment by consignment",
+      "15": "Debt forgiveness",
+      "17": "Offsetting",
+      "23": "Novation",
+      "24": "Merger of debts",
+      "25": "Debt remission",
+      "26": "Prescription or expiration",
+      "27": "To the creditor's satisfaction",
+      "28": "Debit card",
+      "29": "Services card",
+      "30": "Application of advances",
+      "31": "Payment intermediary",
+      "otra": "SAT payment method {{forma}}"
     }
   },
   "satKeys": {

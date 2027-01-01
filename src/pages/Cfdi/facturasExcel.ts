@@ -1,5 +1,6 @@
 import { DateTime } from 'luxon'
 import type { Cfdi } from '@/services/cfdi.service'
+import { nombreDeLaForma } from './components/facturaGlobalUi'
 import { conDudaConocida, insigniaDeEstatus, ticketDeLaVenta } from './cfdiListFilters'
 
 type T = (clave: string, opciones?: Record<string, unknown>) => string
@@ -23,7 +24,8 @@ export function renglonesDelExcel(facturas: Cfdi[], t: T, zona: string): Record<
     [col('ticket')]: ticketDeLaVenta(f.orderNumber) ?? '',
     [col('folioVenta')]: f.orderNumber ?? '',
     [col('fechaVenta')]: fecha(f.saleDate),
-    [col('tipo')]: t(`excel.tipos.${tipoDe(f)}`),
+    // Con «Una por forma de pago» hay varias globales del mismo periodo: el tipo dice cuál es cada una (hz:eebc2dd4:D2).
+    [col('tipo')]: [t(`excel.tipos.${tipoDe(f)}`), f.globalDeLaForma && nombreDeLaForma(t, f.globalDeLaForma)].filter(Boolean).join(' · '),
     [col('estatus')]: t(`statusLabel.${insigniaDeEstatus(conDudaConocida(f)).clave}`, { defaultValue: f.status }),
     [col('factura')]: serieFolio(f),
     [col('sustituidaPor')]: f.replacedBy?.[0] ? serieFolio(f.replacedBy[0]) || (f.replacedBy[0].uuid ?? '') : '',
