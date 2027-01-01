@@ -175,8 +175,8 @@ describe('A qué cuenta se cobró', () => {
   })
 
   it.each([
-    ['today', 'Todavía no hay cobros.'],
-    ['yesterday', 'No hubo cobros.'],
+    ['today', 'Todavía no queda nada cobrado. Aquí no salen los depósitos de reservas ni los paquetes comprados en línea.'],
+    ['yesterday', 'No quedó nada cobrado. Aquí no salen los depósitos de reservas ni los paquetes comprados en línea.'],
   ] as const)('sin nada cobrado (%s) dice «%s»', (kind, texto) => {
     abrir(cuentas(), kind)
     expect(within(tarjeta()).getByText(texto)).toBeInTheDocument()
