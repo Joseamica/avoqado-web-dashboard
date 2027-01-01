@@ -106,6 +106,8 @@ export function GlobalInvoiceSection({ emisores, live }: { emisores: Emisor[]; l
     alAbrir: true,
   })
   const ultimo = recientes.data?.periodos[0]
+  // hz:eebc2dd4:D2: el modo de ESE periodo (el que ya empezó conserva el suyo); sin la lista, lo que elige hoy el RFC.
+  const porForma = ultimo?.modo ? ultimo.modo === 'POR_FORMA' : confirmEmisor?.globalPorFormaDePago === true
 
   const runTrigger = (emisor: Emisor) => {
     setPendingId(emisor.id)
@@ -117,7 +119,11 @@ export function GlobalInvoiceSection({ emisores, live }: { emisores: Emisor[]; l
             // Timbrada ⇒ por el id de la global (su periodo guardado, C1-32); sin global ⇒ el último periodo cerrado, el mismo que
             // usó este botón.
             onVerExcluidas: () =>
-              setExcluidas({ emisorId: emisor.id, ...('cfdi' in result && result.cfdi ? { principalId: result.cfdi.id } : {}) }),
+              setExcluidas({
+                emisorId: emisor.id,
+                // Una por forma de pago ⇒ las del periodo entero, no las de una de ellas.
+                ...('cfdi' in result && result.cfdi && !result.porForma ? { principalId: result.cfdi.id } : {}),
+              }),
           }),
         // M8 (ronda 1): un 422 también trae los conteos; «Ver cuáles» del último periodo cerrado, el que usó este botón.
         onError: err => avisarError(err, { onVerExcluidas: () => setExcluidas({ emisorId: emisor.id }) }),
@@ -155,6 +161,7 @@ export function GlobalInvoiceSection({ emisores, live }: { emisores: Emisor[]; l
                 <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                   <span>
                     {t('globalInvoice.periodicityLabel')}: {t(`periodicity.${emisor.globalPeriodicity}`)}
+                    {emisor.globalPorFormaDePago && ` · ${t('globalInvoice.porForma')}`}
                   </span>
                 </div>
 
@@ -208,7 +215,7 @@ export function GlobalInvoiceSection({ emisores, live }: { emisores: Emisor[]; l
             <AlertDialogTitle>{t('globalInvoice.confirm.title')}</AlertDialogTitle>
             <AlertDialogDescription>
               {confirmEmisor
-                ? t('globalInvoice.confirm.description', {
+                ? t(`globalInvoice.confirm.${porForma ? 'descriptionPorForma' : 'description'}`, {
                     periodicity: t(`periodicity.${confirmEmisor.globalPeriodicity}`),
                     emisor: confirmEmisor.legalName,
                   })

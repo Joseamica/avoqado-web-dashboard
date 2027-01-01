@@ -11,7 +11,7 @@ import { ListChecks } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import type { GlobalPeriodosResponse } from '@/services/cfdi.service'
-import { principalParaElListado, rangoFiscal } from './facturaGlobalUi'
+import { nombreDeLaForma, principalParaElListado, rangoFiscal } from './facturaGlobalUi'
 import { useVenueDateTime } from '@/utils/datetime'
 
 const VARIANTE = { APARTADA: 'secondary', RECHAZADA: 'destructive', DETENIDA: 'outline' } as const
@@ -39,7 +39,10 @@ export function GlobalOtrasPeriodicidades({
           <li key={o.cfdiId} data-testid={`otra-${o.cfdiId}`} className="space-y-1 text-sm">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-medium">{rangoFiscal(o.desde, o.hasta, i18n.language, venueTimezone)}</span>
-              <span className="text-xs text-muted-foreground">{t(`periodicity.${o.periodicidad}`)}</span>
+              <span className="text-xs text-muted-foreground">
+                {t(`periodicity.${o.periodicidad}`)}
+                {o.forma && ` · ${nombreDeLaForma(t, o.forma)}`}
+              </span>
               <Badge variant={VARIANTE[o.estado] ?? 'outline'}>{t(`globalInvoice.periods.other.estados.${o.estado}`)}</Badge>
               {o.folio && <span className="text-xs text-muted-foreground">{t('globalInvoice.periods.folio', { folio: o.folio })}</span>}
               <Button variant="ghost" size="sm" onClick={() => onVerExcluidas(principalParaElListado(o))}>
