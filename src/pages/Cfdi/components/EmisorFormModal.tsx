@@ -371,36 +371,39 @@ export function EmisorFormModal({
                 )}
               />
 
-              <FormField
-                control={form.control}
-                name="globalPorFormaDePago"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>{t('emisorForm.globalPorFormaDePago')}</FormLabel>
-                    <Select
-                      name={field.name}
-                      value={field.value ? 'POR_FORMA' : 'UNA'}
-                      onValueChange={v => field.onChange(v === 'POR_FORMA')}
-                    >
-                      <FormControl>
-                        <SelectTrigger className="h-12 text-base">
-                          <SelectValue />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        <SelectItem value="UNA">{t('emisorForm.globalUna')}</SelectItem>
-                        <SelectItem value="POR_FORMA">{t('emisorForm.globalPorForma')}</SelectItem>
-                      </SelectContent>
-                    </Select>
-                    <FormDescription>{t(`emisorForm.${field.value ? 'globalPorFormaHint' : 'globalUnaHint'}`)}</FormDescription>
-                    {field.value !== porFormaGuardada && (
-                      <p role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm">
-                        {t('emisorForm.globalPorFormaCambio')}
-                      </p>
-                    )}
-                  </FormItem>
-                )}
-              />
+              {/* Sólo si el SERVIDOR la manda: uno anterior contestaría «Guardado» sin guardarla (hz:eebc2dd4:D2). */}
+              {emisor?.globalPorFormaDePago !== undefined && (
+                <FormField
+                  control={form.control}
+                  name="globalPorFormaDePago"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>{t('emisorForm.globalPorFormaDePago')}</FormLabel>
+                      <Select
+                        name={field.name}
+                        value={field.value ? 'POR_FORMA' : 'UNA'}
+                        onValueChange={v => field.onChange(v === 'POR_FORMA')}
+                      >
+                        <FormControl>
+                          <SelectTrigger className="h-12 text-base">
+                            <SelectValue />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="UNA">{t('emisorForm.globalUna')}</SelectItem>
+                          <SelectItem value="POR_FORMA">{t('emisorForm.globalPorForma')}</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <FormDescription>{t(`emisorForm.${field.value ? 'globalPorFormaHint' : 'globalUnaHint'}`)}</FormDescription>
+                      {field.value !== porFormaGuardada && (
+                        <p role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm">
+                          {t('emisorForm.globalPorFormaCambio')}
+                        </p>
+                      )}
+                    </FormItem>
+                  )}
+                />
+              )}
 
               <FormField
                 control={form.control}

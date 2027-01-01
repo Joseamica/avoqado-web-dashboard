@@ -182,8 +182,15 @@ describe('EmisorFormModal · las terminales que nadie ha agregado en la factura 
 describe('EmisorFormModal · una factura global, o una por forma de pago (hz:eebc2dd4:D2)', () => {
   const elegir = () => screen.getByRole('combobox', { name: 'globalPorFormaDePago' })
 
-  it('🔴 de fábrica (y con un servidor que no manda el campo) es una sola; elegir la otra lo explica y manda `true`', async () => {
-    render(<EmisorFormModal open emisor={emisor()} onClose={() => {}} />)
+  it('🔴 con un servidor que no manda el campo no sale: la guardaría sin avisar que no quedó', () => {
+    const { rerender } = render(<EmisorFormModal open emisor={emisor()} onClose={() => {}} />)
+    expect(screen.queryByRole('combobox', { name: 'globalPorFormaDePago' })).not.toBeInTheDocument()
+    rerender(<EmisorFormModal open emisor={null} onClose={() => {}} />) // el RFC nuevo: se elige después, en «Editar»
+    expect(screen.queryByRole('combobox', { name: 'globalPorFormaDePago' })).not.toBeInTheDocument()
+  })
+
+  it('🔴 de fábrica es una sola; elegir la otra lo explica y manda `true`', async () => {
+    render(<EmisorFormModal open emisor={emisor({ globalPorFormaDePago: false })} onClose={() => {}} />)
     expect(elegir()).toHaveValue('UNA')
     expect(screen.getByText(f.globalUnaHint)).toBeInTheDocument()
     expect(screen.queryByText(f.globalPorFormaCambio)).not.toBeInTheDocument()
