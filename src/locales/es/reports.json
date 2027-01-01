@@ -443,6 +443,7 @@
     "noName": "Sin nombre",
     "rowActions": {
       "viewOrder": "Ver Orden",
+      "viewWorkOrder": "Ver encargo",
       "viewCustomer": "Ver Cliente",
       "settle": "Liquidar Orden",
       "cancel": "Cancelar orden"

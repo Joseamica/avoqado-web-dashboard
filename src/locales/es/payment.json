@@ -175,6 +175,7 @@
     "searchDevice": "Buscar aparato...",
     "filterByDevice": "Filtrar por aparato"
   },
+  "workOrder": "Encargo {{folio}}",
   "columns": {
     "device": "Aparato",
     "date": "Fecha",
@@ -190,6 +191,7 @@
     "total": "Total",
     "type": "Tipo",
     "international": "Internacional",
+    "workOrder": "Encargo",
     "cardBrand": "Marca",
     "ai": "IA"
   },
@@ -400,6 +402,7 @@
       "copyId": "Copiar ID",
       "export": "Exportar",
       "paymentIdLabel": "ID de Pago",
+      "viewWorkOrder": "Ver encargo",
       "issueRefund": "Emitir reembolso",
       "editCustomer": "Editar cliente",
       "addCustomer": "Añadir cliente",

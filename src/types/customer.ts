@@ -21,6 +21,8 @@ export interface Customer extends ConContactoOculto {
 	updatedAt: string
 	pendingOrderCount: number  // Count of pay-later orders
 	pendingBalance: number      // Total balance pending
+	// Cuánto de esas dos cifras es de encargos: se cobra en cada encargo, no en «Liquidar Saldo». Sin el campo, nada.
+	pendingInWorkOrders?: { count: number; amount: number }
 	// Campañas de correo (fase 0) — fecha civil 'YYYY-MM-DD' o null; consentimiento
 	// vive SÓLO vía ConsentEvent en el servidor, este campo es la lectura derivada.
 	birthDate?: string | null

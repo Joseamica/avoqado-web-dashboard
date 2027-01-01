@@ -167,8 +167,8 @@ describe('bitácora: cada acción del servidor tiene su texto', () => {
   })
 
   it('Encargos: acciones, entidades y datos se leen en los dos idiomas, y nunca «orden de trabajo»', () => {
-    // `anotarPaso` (`services/workOrders/candado.ts`) recibe la acción por posición: el script sólo ve la de los ajustes; las otras 11 salen de
-    // `git grep WORK_ORDER_`.
+    // `anotarPaso` (`services/workOrders/candado.ts`) recibe la acción por posición: el script sólo ve la de los ajustes; las otras 23 salen de
+    // `git grep WORK_ORDER_` y, las del dinero, de la tabla del plan 1a-3a.
     for (const b of [es, en]) {
       const { actions, entities, detailKeys, detailValues } = b.activityLog as unknown as {
         actions: Record<string, string>
@@ -177,11 +177,21 @@ describe('bitácora: cada acción del servidor tiene su texto', () => {
         detailValues: Record<string, Record<string, string> | undefined>
       }
       const suyas = Object.entries(actions).filter(([accion]) => accion.startsWith('WORK_ORDER_'))
-      expect(suyas).toHaveLength(12)
+      expect(suyas).toHaveLength(24)
       const textos = [
         ...suyas.map(([, texto]) => texto),
         ...['WorkOrder', 'WorkOrderSettings'].map(k => entities[k]),
-        ...['quoteNumber', 'draftNumber', 'piece', 'photoId', 'promisedOn', 'promisedTime'].map(k => detailKeys[k]),
+        ...[
+          'quoteNumber',
+          'draftNumber',
+          'piece',
+          'photoId',
+          'promisedOn',
+          'promisedTime',
+          'register_WorkOrder',
+          'dueOn_WorkOrder',
+          'keep_WorkOrder',
+        ].map(k => detailKeys[k]),
         ...['LINK', 'STAFF'].map(k => detailValues.via?.[k]),
         // `loQueCambio` (`ajustes.service.ts`) guarda los nombres de los campos que cambiaron.
         ...(

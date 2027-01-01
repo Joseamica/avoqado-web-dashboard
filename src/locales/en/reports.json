@@ -443,6 +443,7 @@
     "noName": "No name",
     "rowActions": {
       "viewOrder": "View Order",
+      "viewWorkOrder": "View custom order",
       "viewCustomer": "View Customer",
       "settle": "Settle Order",
       "cancel": "Cancel order"

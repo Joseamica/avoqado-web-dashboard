@@ -1,0 +1,83 @@
+// El dinero de un encargo en la bitácora: el título dice cuánto, con la frase de su historial, y el detalle se lee en pesos y sin códigos.
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import i18n from '@/i18n'
+import { actionLabel, actionTone, datosDe, detailValueOf, tituloDe, toDetailRows } from '../formatActivity'
+
+const t = (k: string, o?: Record<string, unknown>) => i18n.t(k, { ns: 'organization', ...o }) as string
+const titulo = (action: string, data?: unknown) => tituloDe({ action: `WORK_ORDER_${action}`, data }, t)
+const nombre = (action: string) => actionLabel(`WORK_ORDER_${action}`, t)
+const detalle = (action: string, data: Record<string, unknown>) =>
+  toDetailRows(
+    datosDe({ action: `WORK_ORDER_${action}`, data }, t),
+    key => {
+      const full = `activityLog.detailKeys.${key}`
+      const texto = t(full, { context: 'WorkOrder' })
+      return texto === full ? null : texto
+    },
+    word => t(`activityLog.words.${word}`),
+    detailValueOf(t, 'WorkOrder'),
+  ).map(r => `${r.label}: ${r.value}`)
+
+describe('bitácora: el dinero de un encargo', () => {
+  const antes = i18n.language
+  beforeAll(() => i18n.changeLanguage('es'))
+  afterAll(() => i18n.changeLanguage(antes))
+
+  it.each([
+    ['PAYMENT_ADDED', { amount: 500, method: 'CASH' }, 'Se anotó un abono de $500.00'],
+    ['REFUNDED', { amount: 100 }, 'Se le regresaron $100.00 al cliente'],
+    ['PAYMENT_CORRECTED', { before: 1000, after: 100 }, 'Se corrigió un abono: $1,000.00 → $100.00'],
+    ['STILL_OWED', { amount: 100 }, 'Todavía se deben los $100.00 que se regresaron'],
+    ['DELIVERED', { amount: 3000, dueOn: '2027-01-12' }, 'Se entregó el encargo debiendo $3,000.00'],
+    ['FORGIVEN', { amount: 300, reason: 'Buen cliente' }, 'Se perdonaron $300.00. Motivo: Buen cliente'],
+    ['CANCELLED', { keep: 200 }, 'Se canceló el encargo y el negocio se quedó con $200.00'],
+    ['RECEIVED_BEFORE_SET', { before: null, after: 200 }, 'Cambió lo recibido antes de usar Avoqado: $0.00 → $200.00'],
+    ['SENT_TO_TERMINAL', { amount: 700 }, 'Se mandó a la terminal por $700.00'],
+  ])('%s: el título dice cuánto', (accion, data, texto) => {
+    expect(titulo(accion, { folio: 'E-0142', ...data })).toBe(texto)
+  })
+
+  it.each([
+    ['PAYMENT_ADDED', {}],
+    ['PAYMENT_ADDED', { amount: 0 }],
+    ['PAYMENT_CORRECTED', { before: 1000 }],
+    ['DELIVERED', {}],
+    ['CANCELLED', { keep: 0 }],
+    ['DELIVERY_UNDONE', {}],
+    ['TERMINAL_REMOVED', {}],
+    ['INVOICED_OUTSIDE', {}],
+    ['CREATED', { amount: 500 }],
+  ])('%s con %o: sin el importe que diría, el nombre de la acción y nunca «$0.00»', (accion, data) => {
+    expect(titulo(accion, { folio: 'E-0142', ...data })).toBe(nombre(accion))
+  })
+
+  it('sin datos, o en otra acción que también trae importe, el título es el de siempre', () => {
+    expect(titulo('PAYMENT_ADDED', null)).toBe(nombre('PAYMENT_ADDED'))
+    expect(titulo('PAYMENT_ADDED')).toBe('Abono anotado en un encargo')
+    expect(tituloDe({ action: 'PAYMENT_REFUNDED', data: { amount: 500 } }, t)).toBe(actionLabel('PAYMENT_REFUNDED', t))
+  })
+
+  it('el detalle: en pesos, la forma de pago con su nombre, la caja y el día en que quedó de pagar', () => {
+    expect(detalle('PAYMENT_ADDED', { folio: 'E-0142', amount: 500, method: 'BANK_TRANSFER', register: 'Mostrador' })).toEqual([
+      'Folio: E-0142',
+      'Monto: $500.00',
+      'Método: Transferencia bancaria',
+      'Caja: Mostrador',
+    ])
+    expect(detalle('DELIVERED', { amount: 3000, dueOn: '2027-01-12' })).toEqual(['Monto: $3,000.00', 'Queda de pagar el: 2027-01-12'])
+    expect(detalle('CANCELLED', { keep: 200 })).toEqual(['Se quedó el negocio: $200.00'])
+    expect(detalle('RECEIVED_BEFORE_SET', { before: null, after: 200 })).toEqual(['Antes: —', 'Después: $200.00'])
+  })
+
+  it('lo que no es dinero, y los importes de otras acciones, salen como siempre', () => {
+    expect(detalle('QUOTE_SENT', { quoteNumber: 2 })).toEqual(['Versión: 2'])
+    expect(datosDe({ action: 'PAYMENT_REFUNDED', data: { amount: 500 } }, t)).toEqual({ amount: 500 })
+  })
+
+  it('perdonar y corregir un abono resaltan, como lo que un dueño viene a revisar', () => {
+    expect(actionTone('WORK_ORDER_FORGIVEN')).toBe('attention')
+    expect(actionTone('WORK_ORDER_PAYMENT_CORRECTED')).toBe('attention')
+    expect(actionTone('WORK_ORDER_PAYMENT_ADDED')).toBe('positive')
+    expect(actionTone('TIME_ENTRY_BREAK_CORRECTED')).toBe('neutral')
+  })
+})

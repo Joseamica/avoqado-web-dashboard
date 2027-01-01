@@ -179,3 +179,26 @@ describe('las bitácoras dicen a qué etapa se movió una pieza', () => {
     expect(renglon(to)).toBe(to + es.activityLog.words.empty)
   })
 })
+
+// Lo que movió un encargo se lee sin abrir el renglón: cuánto fue, con la misma frase de su historial.
+it('las dos bitácoras dicen de cuánto fue el abono de un encargo', async () => {
+  const abono = {
+    ...respuesta,
+    logs: [
+      {
+        ...fila,
+        action: 'WORK_ORDER_PAYMENT_ADDED',
+        entity: 'WorkOrder',
+        entityId: 'cmhvejgq300ad2gtxencargo1',
+        data: { folio: 'E-1', amount: 500 },
+      },
+    ],
+  }
+  vi.mocked(getVenueActivityLog).mockResolvedValue(abono as any)
+  vi.mocked(getOrgActivityLog).mockResolvedValue(abono as any)
+  for (const pantalla of [<VenueActivityLog />, <OrganizationActivityLog />]) {
+    const { unmount } = pintar(pantalla)
+    expect(await screen.findByText('Se anotó un abono de $500.00', {}, { timeout: 4000 })).toBeInTheDocument()
+    unmount()
+  }
+})

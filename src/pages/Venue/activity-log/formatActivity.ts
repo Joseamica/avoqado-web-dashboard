@@ -7,7 +7,9 @@
  */
 
 import { includesNormalized } from '@/lib/utils'
+import { pasoConDinero } from '@/pages/WorkOrders/ficha/pasoConDinero'
 import { esCorreoDeRelleno, SIN_CORREO } from '@/utils/correoDeRelleno'
+import { Currency } from '@/utils/currency'
 
 // ── Identificadores ───────────────────────────────────────────────────────────
 
@@ -174,6 +176,7 @@ const EN_OTRA_PANTALLA: Record<string, string> = {
   refundMethod: 'payment:receipt.methods.*',
   method_Order: 'payment:receipt.methods.*',
   method_Payment: 'payment:receipt.methods.*',
+  method_WorkOrder: 'payment:receipt.methods.*',
   reason_Payment: 'payment:refund.reasons.*',
   method_Reservation: 'reservations:detail.checkInMethod.*',
   status_Reservation: 'reservations:status.*',
@@ -311,8 +314,9 @@ export function actionTone(action: string): ActionTone {
   // la organización ya los resaltaba como lo que un auditor viene a buscar.
   // `SOBRE_TOPE` / `SIN_APROBACION`: un descuento que pasó de su tope o sin el PIN de gerente; `EN_CUENTA_APARTE`: una mesa o
   // ronda sin internet que el servidor tuvo que poner en otra cuenta (hz:nube0000:nae588e9). Las dos las lee el dueño.
+  // `FORGIVEN` y `_PAYMENT_CORRECTED`: lo que se le perdonó a un encargo y un abono anotado con otro importe.
   // `LATE_CARD_RECORDED` (D7): una tarjeta de Pago rápido llegó aprobada tarde; pudo cobrarse también de otra forma.
-  if (/(COMPED|VOIDED|OVERRIDE|REVERSED|REVERSAL|CLAWBACK|REFUND|DISCREPANC|VARIANCE|WENT_NEGATIVE|OVERPAY|SOBREPAGO|CON_DIFERENCIA|VENTA_SIN_RED_|SOBRE_TOPE|SIN_APROBACION|EN_CUENTA_APARTE|SUSPENDED|QUARANTINED|STUCK|CAPTURED_OUTSIDE|DOUBLE_PAYMENT|LATE_CARD_RECORDED|MASTER_LOGIN|ROLE_CHANGED)/.test(a)) {
+  if (/(COMPED|VOIDED|FORGIVEN|_PAYMENT_CORRECTED|OVERRIDE|REVERSED|REVERSAL|CLAWBACK|REFUND|DISCREPANC|VARIANCE|WENT_NEGATIVE|OVERPAY|SOBREPAGO|CON_DIFERENCIA|VENTA_SIN_RED_|SOBRE_TOPE|SIN_APROBACION|EN_CUENTA_APARTE|SUSPENDED|QUARANTINED|STUCK|CAPTURED_OUTSIDE|DOUBLE_PAYMENT|LATE_CARD_RECORDED|MASTER_LOGIN|ROLE_CHANGED)/.test(a)) {
     return 'attention'
   }
   if (/(CREATED|ADDED|ISSUED|APPROVED|CONFIRMED|COMPLETED|ACTIVATED|ENABLED|GRANTED|PUBLISHED|RECEIVED|ACCEPTED|REACTIVATED|UNLOCKED|GENERATED)/.test(a)) {
@@ -343,12 +347,15 @@ export function quienLoHizo(
 
 /**
  * El `data` de una acción, listo para `toDetailRows`. Al mover una pieza de un encargo, `null` es «Listo», que no es una etapa del negocio
- * (`tablero.service.ts` del SERVIDOR), y saldría «—»: se dice con la palabra de la ficha.
+ * (`tablero.service.ts` del SERVIDOR), y saldría «—»: se dice con la palabra de la ficha. Y el dinero de un encargo va en pesos.
  */
 export function datosDe({ action, data }: { action: string; data?: unknown }, t: (key: string) => string): unknown {
-  if (action !== 'WORK_ORDER_PIECE_MOVED' || !data) return data
+  if (!action.startsWith('WORK_ORDER_') || !data) return data
   return Object.fromEntries(
-    Object.entries(data).map(([k, v]) => [k, v === null && (k === 'from' || k === 'to') ? t('workOrders:detail.pieces.ready') : v]),
+    Object.entries(data).map(([k, v]) => {
+      if (action === 'WORK_ORDER_PIECE_MOVED' && v === null && (k === 'from' || k === 'to')) return [k, t('workOrders:detail.pieces.ready')]
+      return [k, typeof v === 'number' && ['amount', 'before', 'after', 'keep'].includes(k) ? Currency(v) : v]
+    }),
   )
 }
 
@@ -358,6 +365,15 @@ export function datosDe({ action, data }: { action: string; data?: unknown }, t:
  */
 export function actionLabel(action: string, t: (key: string, opts?: Record<string, unknown>) => string): string {
   return t(`activityLog.actions.${action}`, { defaultValue: formatActionFallback(action) })
+}
+
+/** El título de un renglón: el nombre de su acción o, si movió el dinero de un encargo, cuánto, con la misma frase de su historial. */
+export function tituloDe(
+  { action, data }: { action: string; data?: unknown },
+  t: (key: string, opts?: Record<string, unknown>) => string,
+): string {
+  const paso = pasoConDinero(action, (data ?? {}) as Record<string, unknown>)
+  return paso ? t(`workOrders:detail.history.${paso[0]}.nobody`, paso[1]) : actionLabel(action, t)
 }
 
 /**

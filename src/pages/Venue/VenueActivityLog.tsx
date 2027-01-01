@@ -23,7 +23,7 @@ import { AlertTriangle, ChevronDown, ChevronLeft, ChevronRight, ScrollText, Sear
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { iconFor, TONE_STYLES } from './activity-log/actionDisplay'
-import { accionesQueSeLlaman, actionLabel, actionTone, dateFilterToRange, formatEntityId, groupByDay, toDetailRows, datosDe, detailValueWithPeopleOf, quienLoHizo } from './activity-log/formatActivity'
+import { accionesQueSeLlaman, actionLabel, actionTone, dateFilterToRange, formatEntityId, groupByDay, toDetailRows, datosDe, detailValueWithPeopleOf, quienLoHizo, tituloDe } from './activity-log/formatActivity'
 
 // ── Pantalla ──────────────────────────────────────────────────────────────────
 
@@ -345,7 +345,7 @@ function ActivityRow({ log, personas }: { log: VenueActivityLogEntry; personas?:
 
         {/* Qué pasó */}
         <div className="min-w-0 flex-1">
-          <p className="break-words text-sm font-medium text-foreground sm:truncate">{actionLabel(log.action, t)}</p>
+          <p className="break-words text-sm font-medium text-foreground sm:truncate">{tituloDe(log, t)}</p>
           <p className="mt-0.5 truncate text-xs text-muted-foreground">
             {/* En móvil la columna «Quién» no cabe: el nombre viaja aquí para
                 que la fila nunca se quede sin decir quién lo hizo. */}

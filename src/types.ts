@@ -1211,6 +1211,8 @@ export interface Payment {
   device?: { id: string; name: string | null } | null
   /** Folio de la máquina de efectivo que recibió los billetes; null = no se cobró ahí. Opcional: servidor viejo. */
   cashMachineRef?: string | null
+  /** De qué encargo es el abono; sin el campo no es de ninguno. */
+  workOrder?: { id: string; folio: string } | null
   id: string
   venueId: string
   venue?: Venue

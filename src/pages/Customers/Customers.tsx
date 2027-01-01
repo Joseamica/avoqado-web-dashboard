@@ -3,6 +3,7 @@ import { type ColumnDef } from '@tanstack/react-table'
 import { ArrowUpDown, Banknote, Clock, MoreHorizontal, Pencil, Plus, Search, Shield, Trash2, Upload, X } from 'lucide-react'
 import { lazy, Suspense, useState, useCallback, useMemo, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router-dom'
 import { DeleteCustomerDialog } from './components/DeleteCustomerDialog'
 
 import DataTable from '@/components/data-table'
@@ -27,6 +28,7 @@ import {
 	SelectValue,
 } from '@/components/ui/select'
 import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
+import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
 import { DatoOculto, NombreRepetido, useContacto } from '@/components/ContactoOculto'
@@ -45,8 +47,21 @@ import { PrivacyNoticeModal } from './components/PrivacyNoticeModal'
 // Trae el lector de Excel (pesado): se baja sólo al abrirla.
 const ImportCustomersDialog = lazy(() => import('./components/ImportCustomersDialog'))
 
+/** Lo que «Liquidar Saldo» sí cobra: lo que debe menos lo de sus encargos, que se cobra en cada uno. Las cifras son del SERVIDOR. */
+const porLiquidar = (c: Customer) => ({
+	count: (c.pendingOrderCount || 0) - (c.pendingInWorkOrders?.count ?? 0),
+	amount: Math.round(((c.pendingBalance || 0) - (c.pendingInWorkOrders?.amount ?? 0)) * 100) / 100,
+})
+
+/** Sus encargos: los busca por su teléfono, que no cambia como el nombre. En «Todos», porque también debe el que sigue en el taller. */
+const busquedaDeSusEncargos = (c: Customer) => {
+	const telefono = c.phone?.replace(/\D/g, '') ?? ''
+	return new URLSearchParams({ view: 'all', q: telefono.length >= 10 ? telefono : nombreCompleto(c) })
+}
+
 export default function Customers() {
-	const { venueId } = useCurrentVenue()
+	const { venueId, fullBasePath } = useCurrentVenue()
+	const { can } = useAccess()
 	const { toast } = useToast()
 	const queryClient = useQueryClient()
 	const { t, i18n } = useTranslation('customers')
@@ -126,13 +141,17 @@ export default function Customers() {
 		mutationFn: ({ customerId, notes }: { customerId: string; notes?: string }) =>
 			customerService.settleBalance(venueId, customerId, notes),
 		onSuccess: (data) => {
-			toast({
-				title: t('settleBalance.successTitle'),
-				description: t('settleBalance.successDescription', {
-					count: data.settledOrderCount,
-					amount: formatCurrency(data.settledAmount),
-				}),
-			})
+			toast(
+				data.settledOrderCount === 0 && data.pendingInWorkOrders?.count
+					? { title: fraseDeEncargos(data) }
+					: {
+							title: t('settleBalance.successTitle'),
+							description: t('settleBalance.successDescription', {
+								count: data.settledOrderCount,
+								amount: formatCurrency(data.settledAmount),
+							}),
+						},
+			)
 			queryClient.invalidateQueries({ queryKey: ['customers', venueId] })
 			setSettlingCustomer(null)
 			setSettleNotes('')
@@ -161,6 +180,12 @@ export default function Customers() {
 			}).format(amount)
 		},
 		[i18n.language]
+	)
+
+	const fraseDeEncargos = useCallback(
+		(c: Pick<Customer, 'pendingInWorkOrders'>) =>
+			t('settleBalance.workOrders', { amount: formatCurrency(c.pendingInWorkOrders?.amount ?? 0) }),
+		[t, formatCurrency]
 	)
 
 	// Format relative date
@@ -322,7 +347,7 @@ export default function Customers() {
 									</DropdownMenuItem>
 								</PermissionGate>
 								{/* Settle Balance - only show if customer has pending balance */}
-								{(row.original.pendingBalance || 0) > 0 && (
+								{porLiquidar(row.original).amount > 0 && (
 									<PermissionGate permission="customers:settle-balance">
 										<DropdownMenuItem
 											onClick={() => setSettlingCustomer(row.original)}
@@ -333,6 +358,16 @@ export default function Customers() {
 										</DropdownMenuItem>
 									</PermissionGate>
 								)}
+								{!!row.original.pendingInWorkOrders?.count &&
+									(can('work-orders:read') ? (
+										<DropdownMenuItem asChild>
+											<Link to={`${fullBasePath}/work-orders?${busquedaDeSusEncargos(row.original)}`}>
+												{fraseDeEncargos(row.original)}
+											</Link>
+										</DropdownMenuItem>
+									) : (
+										<p className="px-2 py-1.5 text-sm text-muted-foreground">{fraseDeEncargos(row.original)}</p>
+									))}
 								<DropdownMenuSeparator />
 								<PermissionGate permission="customers:delete">
 									<DropdownMenuItem onClick={() => setDeletingCustomer(row.original)} className="text-red-600">
@@ -346,7 +381,7 @@ export default function Customers() {
 				),
 			},
 		],
-		[t, tCommon, nombre, formatCurrency, formatRelativeDate, toggleSort]
+		[t, tCommon, nombre, formatCurrency, formatRelativeDate, toggleSort, fraseDeEncargos, can, fullBasePath]
 	)
 
 	return (
@@ -584,15 +619,30 @@ export default function Customers() {
 							<div className="rounded-lg border border-border bg-muted/50 p-4">
 								<div className="flex items-center justify-between mb-2">
 									<span className="text-sm text-muted-foreground">{t('settleBalance.pendingOrders')}</span>
-									<span className="font-medium">{settlingCustomer.pendingOrderCount || 0}</span>
+									<span className="font-medium">{porLiquidar(settlingCustomer).count}</span>
 								</div>
 								<div className="flex items-center justify-between">
 									<span className="text-sm text-muted-foreground">{t('settleBalance.totalBalance')}</span>
 									<span className="text-lg font-bold text-orange-600">
-										{formatCurrency(settlingCustomer.pendingBalance || 0)}
+										{formatCurrency(porLiquidar(settlingCustomer).amount)}
 									</span>
 								</div>
 							</div>
+
+							{!!settlingCustomer.pendingInWorkOrders?.count && (
+								<p className="text-sm">
+									{can('work-orders:read') ? (
+										<Link
+											to={`${fullBasePath}/work-orders?${busquedaDeSusEncargos(settlingCustomer)}`}
+											className="underline underline-offset-4 hover:no-underline"
+										>
+											{fraseDeEncargos(settlingCustomer)}
+										</Link>
+									) : (
+										fraseDeEncargos(settlingCustomer)
+									)}
+								</p>
+							)}
 
 							{/* Notes Input */}
 							<div className="space-y-2">

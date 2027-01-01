@@ -175,6 +175,7 @@
     "searchDevice": "Search device...",
     "filterByDevice": "Filter by device"
   },
+  "workOrder": "Custom order {{folio}}",
   "columns": {
     "device": "Device",
     "date": "Date",
@@ -190,6 +191,7 @@
     "total": "Total",
     "type": "Type",
     "international": "International",
+    "workOrder": "Custom order",
     "cardBrand": "Brand",
     "ai": "AI"
   },
@@ -400,6 +402,7 @@
       "copyId": "Copy ID",
       "export": "Export",
       "paymentIdLabel": "Payment ID",
+      "viewWorkOrder": "View custom order",
       "issueRefund": "Issue refund",
       "editCustomer": "Edit customer",
       "addCustomer": "Add customer",
