@@ -24,6 +24,8 @@ interface DateFilterContentProps {
   onClose?: () => void
   timezone?: string
   showTimezone?: boolean
+  /** Quita «es antes de» donde el servidor necesita saber desde qué día leer. */
+  sinAntesDe?: boolean
   labels?: {
     inTheLast?: string
     before?: string
@@ -53,6 +55,7 @@ export function DateFilterContent({
   onClose,
   timezone = 'America/Mexico_City',
   showTimezone = true,
+  sinAntesDe = false,
   labels: customLabels,
 }: DateFilterContentProps) {
   const { t } = useTranslation('common')
@@ -155,7 +158,7 @@ export function DateFilterContent({
           <SelectContent>
             <SelectItem value="last">{labels.inTheLast}</SelectItem>
             <SelectItem value="after">{labels.after}</SelectItem>
-            <SelectItem value="before">{labels.before}</SelectItem>
+            {!sinAntesDe && <SelectItem value="before">{labels.before}</SelectItem>}
             <SelectItem value="between">{labels.between}</SelectItem>
             <SelectItem value="on">{labels.on}</SelectItem>
           </SelectContent>

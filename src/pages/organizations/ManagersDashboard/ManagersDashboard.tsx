@@ -58,9 +58,17 @@ export function ManagersDashboard() {
   const summaryStats = useMemo(() => {
     const totalManagers = managers.length
     const activeManagers = managers.filter(m => m.activeStores > 0).length
-    const totalStores = managers.reduce((acc, m) => acc + m.storeCount, 0)
-    const totalSales = managers.reduce((acc, m) => acc + m.todaySales, 0)
-    return { totalManagers, activeManagers, totalStores, totalSales }
+    // Por tienda y no por gerente: la que tiene dos gerentes se cuenta una vez. Si el SERVIDOR aún no manda las tiendas, `null` («—»).
+    if (managers.some(m => !m.stores)) return { totalManagers, activeManagers, totalStores: null, activeStores: null, totalSales: null }
+    const ventaPorTienda = new Map(managers.flatMap(m => m.stores ?? []).map(s => [s.id, s.todaySales]))
+    const ventas = [...ventaPorTienda.values()]
+    return {
+      totalManagers,
+      activeManagers,
+      totalStores: ventas.length,
+      activeStores: ventas.filter(v => v > 0).length,
+      totalSales: ventas.reduce((acc, v) => acc + v, 0),
+    }
   }, [managers])
 
   // Loading state
@@ -169,9 +177,11 @@ export function ManagersDashboard() {
                   ? new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', minimumFractionDigits: 0 }).format(
                       selectedManager.todaySales,
                     )
-                  : new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', minimumFractionDigits: 0 }).format(
-                      summaryStats.totalSales,
-                    )}
+                  : summaryStats.totalSales === null
+                    ? '—'
+                    : new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', minimumFractionDigits: 0 }).format(
+                        summaryStats.totalSales,
+                      )}
               </p>
             </div>
           </div>
@@ -186,7 +196,7 @@ export function ManagersDashboard() {
               <p className="text-sm text-muted-foreground">
                 {t('playtelecom:managers.storesManaged', { defaultValue: 'Tiendas Gestionadas' })}
               </p>
-              <p className="text-2xl font-bold">{selectedManager ? selectedManager.storeCount : summaryStats.totalStores}</p>
+              <p className="text-2xl font-bold">{selectedManager ? selectedManager.storeCount : (summaryStats.totalStores ?? '—')}</p>
             </div>
           </div>
         </GlassCard>
@@ -198,7 +208,7 @@ export function ManagersDashboard() {
             </div>
             <div>
               <p className="text-sm text-muted-foreground">{t('playtelecom:managers.activeStores', { defaultValue: 'Tiendas Activas' })}</p>
-              <p className="text-2xl font-bold">{selectedManager ? selectedManager.activeStores : summaryStats.activeManagers}</p>
+              <p className="text-2xl font-bold">{selectedManager ? selectedManager.activeStores : (summaryStats.activeStores ?? '—')}</p>
             </div>
           </div>
         </GlassCard>

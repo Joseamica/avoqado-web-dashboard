@@ -7,8 +7,7 @@ import { DateTime } from 'luxon'
 /**
  * Con un filtro de fecha, una fila se queda si tuvo checadas en ese rango o si trae ventas DEL RANGO. También negativas: desde el 1-nov
  * el checador cuenta la devolución de hoy de lo que alguien vendió otro día aunque hoy no haya checado; antes esa fila se descartaba aquí
- * y la devolución desaparecía. Codex D6 r1: sólo cuando las ventas son del periodo (`ventasSonDelFiltro`): con «antes de» / «después
- * de» el servidor responde con el día de hoy, y esas ventas no son del filtro.
+ * y la devolución desaparecía. Codex D6 r1: sólo cuando las ventas son del periodo (`ventasSonDelFiltro`).
  */
 export function seQuedaConElFiltro(
   checadasEnElFiltro: number,
@@ -24,12 +23,12 @@ export function seQuedaConElFiltro(
 }
 
 /**
- * ¿Las ventas que manda el servidor son exactamente las del filtro? Sólo con «el día» y «entre»: el servidor acota por días completos.
- * Con «antes de» / «después de» recibe una sola fecha y responde con hoy (Codex D6 r1), y con «últimos N» recibe días completos aunque el
- * filtro sea de horas o empiece a media jornada (Codex D6 r2): esas ventas no son del filtro.
+ * ¿Las ventas que manda el servidor son exactamente las del filtro? Con «el día», «entre» y «después de» (se pide del día
+ * siguiente a hoy, hz:20588f57:D1): el servidor acota por días completos. Con «últimos N» recibe días completos aunque el filtro sea de
+ * horas o empiece a media jornada (Codex D6 r2): esas ventas no son del filtro. «Antes de» no se ofrece: no dice desde cuándo leer.
  */
 export function ventasSonDelFiltro(operador: string | null | undefined): boolean {
-  return operador === 'on' || operador === 'between'
+  return operador === 'on' || operador === 'between' || operador === 'after'
 }
 
 /** Día civil (`YYYY-MM-DD`) de un instante en la zona del negocio; `null` si no se entiende. */
@@ -75,8 +74,8 @@ export function depositoEsperado(p: { cashSales?: number | null; depositPhotoUrl
 }
 
 /**
- * De qué día son los datos: el rango que se le pidió al SERVIDOR. Sin las dos fechas (también con «antes de» / «después de», que mandan una
- * sola) contesta con las ventas y checadas de HOY.
+ * De qué día son los datos: el rango que se le pidió al SERVIDOR. Sin las dos fechas contesta con las ventas
+ * y checadas de HOY.
  */
 export function periodoDelReporte({ startDate, endDate }: { startDate?: string; endDate?: string }, hoy: string): string {
   if (!startDate || !endDate) return hoy
