@@ -392,6 +392,7 @@ describe('Recibido antes de usar Avoqado · la cifra que queda es la última que
     ['aprobado, todavía sin abonos', conAntes],
     ['con un abono', conDosAbonos],
     ['sin permiso de devolver', sinMandar],
+    ['si el SERVIDOR no lo ofrece', { ...sinMandar, actions: ['CANCEL' as const] }],
   ])('🔴 %s no sale, y no se toca', async (caso, ficha) => {
     if (caso.startsWith('sin')) h.sin = ['work-orders:refund']
     await editar(ficha)
@@ -624,6 +625,18 @@ describe('Recibido antes de usar Avoqado · cuando guardarlo falla', () => {
     expect(await screen.findByText(FALTO)).toBeInTheDocument()
     expect(srv.setReceivedBefore).toHaveBeenCalledTimes(1)
     expect(guardado!.receivedBefore).toBe(700)
+  })
+
+  it('🔴 ni se manda lo que otra persona tocó mientras se guardaban las fotos elegidas', async () => {
+    await editar(sinMandar)
+    await ponerFoto()
+    fireEvent.click(screen.getByRole('switch', { name: /cliente/ }))
+    seCuelaEn(srv.saveWorkOrderDraft, { promisedOn: '2027-01-30' })
+    tocar('Guardar y mandar')
+    await enLaFicha()
+    expect(within(await screen.findByRole('alert')).getByText('Se guardó, pero no se mandó')).toBeInTheDocument()
+    expect(srv.saveWorkOrderDraft).toHaveBeenCalledTimes(1)
+    expect(srv.sendWorkOrder).not.toHaveBeenCalled()
   })
 
   it('🔴 y lo que otra persona tocó tampoco se manda en el segundo intento, aunque en medio fallara una foto', async () => {
