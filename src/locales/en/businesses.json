@@ -123,5 +123,22 @@
     "sold_other": "{{cantidad}} sold",
     "empty": "No products or services sold yet.",
     "emptyPast": "No products or services were sold."
+  },
+  "accounts": {
+    "titleToday": "Collected by account today",
+    "title": "Collected by account",
+    "note": "Tips included, refunds already taken out, before fees.",
+    "unread": "We couldn't read the amounts by account.",
+    "empty": "Nothing collected so far. Booking deposits and packages bought online are not shown here.",
+    "emptyPast": "Nothing was left collected. Booking deposits and packages bought online are not shown here.",
+    "cash": "Cash",
+    "online": "Online",
+    "onlineHelp": "payment links and online store; booking deposits and packages not included",
+    "other": "Other",
+    "otherHelp": "bank transfers, vouchers, delivery apps and cards from another terminal",
+    "foreign": "In another currency",
+    "rest": "Cash, online and other",
+    "affiliation": "Merchant no. {{numero}}",
+    "seeAll": "See all {{count}}"
   }
 }
