@@ -466,11 +466,12 @@ export default function Home() {
       },
       {
         label: t('newHome.performance.details.avgSale'),
-        // Sin cobros hoy no hay promedio: «—» y sin insignia (Codex r2 #4: el «N/D» culpaba al periodo anterior).
-        value: dashboardData.totalTransactions > 0 ? Currency(dashboardData.avgTicket, false) : '—',
+        // Sin ventas hoy no hay promedio: «—» y sin insignia (Codex r2 #4: el «N/D» culpaba al periodo anterior). Los abonos de un encargo
+        // no son ventas todavía (hz:57ef22f9).
+        value: dashboardData.salesCount > 0 ? Currency(dashboardData.avgTicket, false) : '—',
         change: dashboardData.avgTicketChangePercentage,
-        sinDato: sinComparacionDelInicio || dashboardData.totalTransactions === 0,
-        esperando: dashboardData.comparacionCargando && dashboardData.totalTransactions > 0,
+        sinDato: sinComparacionDelInicio || dashboardData.salesCount === 0,
+        esperando: dashboardData.comparacionCargando && dashboardData.salesCount > 0,
       },
       {
         label: t('newHome.performance.details.discounts'),

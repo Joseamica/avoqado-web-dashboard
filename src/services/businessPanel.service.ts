@@ -22,10 +22,15 @@ export interface Cifras {
   transactions: number
   /** Ventas: una pagada en varios cobros cuenta una vez. Ausente con un SERVIDOR viejo. */
   salesCount?: number
-  /** `collected` entre `salesCount`. */
+  /** `salesAmount` entre `salesCount`. */
   averageSale: number
-  /** Lo cobrado con lo que se calcula `averageSale`: la de varias sucursales sale de sumar esto, no de sus medias. */
+  /** Lo cobrado. */
   collected: number
+  /**
+   * Lo de esas ventas (un encargo entra entero el día en que quedó pagado, no sus abonos): la media de varias sucursales sale de sumar
+   * esto, no de sus medias. Ausente con un SERVIDOR viejo: es `collected`.
+   */
+  salesAmount?: number
 }
 
 export interface RenglonDeSucursal {

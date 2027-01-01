@@ -7,8 +7,9 @@ import { fechaDelNegocio } from '@/components/fechasDelSelector'
 import { HORA_DE_CORTE } from '@/lib/diasDeNegocio'
 import { fmtPesos } from '@/lib/fmtPesos'
 import { DEFAULT_TIMEZONE, findTimezone } from '@/lib/timezones'
-import type { Cubeta, PanelDeNegocios, RenglonDeSucursal } from '@/services/businessPanel.service'
+import type { Cifras, Cubeta, PanelDeNegocios, RenglonDeSucursal } from '@/services/businessPanel.service'
 import { fechaEnSuIdioma, getIntlLocale } from '@/utils/i18n-locale'
+import { ventasDe } from './panelData'
 
 /** La zona con más sucursales; si empatan, la primera. Sólo mientras el SERVIDOR no ha dicho con cuál calcula (`period.timezone`). */
 export function zonaDeLaMayoria(venues: { timezone: string }[]): string {
@@ -64,12 +65,16 @@ function formatosDelPanel(panel: PanelDeNegocios, deOtroDia: boolean, t: TFuncti
           dia: fecha(DateTime.fromISO(period.compareFrom), 'cccc', 'cccc'),
         })
 
+  const dinero = (n: number, moneda: string) => `${n < 0 ? '-' : ''}${fmtPesos(Math.abs(n))}${conMoneda ? ` ${moneda}` : ''}`
+
   return {
     zona,
     /** Son las de hoy, y se pueden decir como de hoy. */
     deHoy,
     /** Con su moneda si hay más de una, o si no son pesos mexicanos. */
-    dinero: (n: number, moneda: string) => `${n < 0 ? '-' : ''}${fmtPesos(Math.abs(n))}${conMoneda ? ` ${moneda}` : ''}`,
+    dinero,
+    /** Sin ventas no hay promedio: «—», como en el Inicio. */
+    ventaMedia: (c: Cifras, moneda: string) => (ventasDe(c) ? dinero(c.averageSale, moneda) : '—'),
     numero: (n: number) => n.toLocaleString('es-MX'),
     lista: (nombres: string[]) => new Intl.ListFormat(getIntlLocale(idioma), { type: 'conjunction' }).format(nombres),
     /** «12 de junio», de un día de negocio. */

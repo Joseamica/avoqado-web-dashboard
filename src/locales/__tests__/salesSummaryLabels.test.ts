@@ -118,3 +118,52 @@ describe.each([
     expect(s.paymentSplit).not.toHaveProperty('giftCardNote')
   })
 })
+
+/** hz:57ef22f9: los mismos nombres que la descarga, que arma el SERVIDOR (`salesSummaryExportLabels.ts`). */
+describe('Resumen de ventas · lo que se recibe antes de la venta', () => {
+  it('se llama igual en la pantalla y en el archivo', () => {
+    expect(es.salesSummary.rows).toMatchObject({ workOrderPayments: 'Abonos de encargos', alreadyReceived: 'Ya lo habías recibido' })
+    expect(en.salesSummary.rows).toMatchObject({ workOrderPayments: 'Custom order payments', alreadyReceived: 'Already received' })
+  })
+
+  // En un rango de varios días el anticipo y su venta pueden caer los dos adentro: ninguna ayuda dice «antes de este periodo».
+  it('las ayudas y la nota de las tablas dicen algo cierto en cualquier rango', () => {
+    expect(es.salesSummary).toMatchObject({
+      alreadyReceivedNote: '«Neto cobrado» ya no incluye lo que habías recibido antes de estas ventas.',
+      tooltips: {
+        alreadyReceived:
+          'Lo que tus clientes ya habían pagado por estas ventas, al reservar o como anticipo. Ya está dentro de «Ventas netas» y no volvió a entrar.',
+        workOrderPayments:
+          'Lo que dejaron a cuenta de un encargo antes de terminar de pagarlo. Cuenta como venta el día en que se termina de pagar.',
+      },
+    })
+    expect(en.salesSummary).toMatchObject({
+      alreadyReceivedNote: '«Net collected» leaves out what you had already received for these sales.',
+      tooltips: {
+        alreadyReceived:
+          "What your customers had already paid for these sales, when booking or as a deposit. It's already in Net sales and didn't come in again.",
+        workOrderPayments:
+          'What customers paid toward a custom order before it was paid in full. It counts as a sale on the day it is paid in full.',
+      },
+    })
+  })
+
+  it('con algo ya recibido, «Ganancia neta» sale de las ventas netas; sin eso, los textos de siempre', () => {
+    expect(es.salesSummary).toMatchObject({
+      netProfitCaptionWithReceived: 'Ventas netas sin comisiones. No lleva propinas: son del personal',
+      netProfitCaption: 'Neto cobrado sin propinas (son del personal) y sin comisiones a empleados',
+      tooltips: {
+        totalCollectedWithReceived: 'No incluye lo que ya habías recibido: va en su renglón.',
+        totalCollected: 'Dinero recibido: ventas netas + propinas - comisiones de plataforma y de terceros',
+      },
+    })
+    expect(en.salesSummary).toMatchObject({
+      netProfitCaptionWithReceived: 'Net sales without fees or commissions. Tips are not included: they belong to staff',
+      netProfitCaption: 'Net collected without tips (they belong to staff) and without employee commissions',
+      tooltips: {
+        totalCollectedWithReceived: "It doesn't include what you had already received: that has its own row.",
+        totalCollected: 'Money received: net sales + tips - platform and third-party fees',
+      },
+    })
+  })
+})

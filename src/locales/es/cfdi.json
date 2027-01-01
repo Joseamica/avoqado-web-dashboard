@@ -269,6 +269,7 @@
       "title": "Tu factura se está procesando",
       "subtitle": "Vuelve a abrir este ticket en unos minutos para descargarla."
     },
+    "orderNotPaid": "Podrás pedir tu factura cuando el encargo quede pagado completo.",
     "cancelPending": "La cancelación de esta factura está en trámite ante el SAT; mientras tanto sigue vigente.",
     "pagadoEnApp": {
       "intermediario": "Pagaste en {{app}}: tu factura sale con forma de pago 31 «Intermediario de pagos», porque {{app}} no dice si fue con crédito o débito. Si quieres que diga tu tarjeta, antes de facturar pídeselo al negocio enseñándole tu comprobante de {{app}}.",
@@ -517,6 +518,7 @@
         "SIN_IMPORTE": "sin importe",
         "NO_CUADRA": "no cuadra con lo cobrado",
         "CORREGIDA_DESPUES": "corregida después de timbrar",
+        "FACTURADA_POR_FUERA": "ya la facturó tu contador",
         "YA_EXTRAIDO": "ya está en una nota de extracción",
         "DEVUELTA": "devuelta completa",
         "OTRO": "otro motivo",

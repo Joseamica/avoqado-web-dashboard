@@ -326,6 +326,10 @@ const comoResta = (n: number | null | undefined) => sinMedioCentavo(-Number(n ??
 /** El punto de un renglón que normalmente resta: si el valor regresó (un reverso), suma (Codex r1 #4 del carril F). */
 const tipoDeResta = (n: number | null | undefined): RowType => (comoResta(n) > 0 ? 'positive' : 'negative')
 
+/** «Ya lo habías recibido»: abonos de encargos y lo pagado al reservar, en un renglón, como la descarga. Un servidor viejo no los manda. */
+const yaRecibidoDe = (s: Partial<SalesSummaryMetrics> | undefined) =>
+  sinMedioCentavo((s?.workOrderPaymentsApplied ?? 0) + (s?.reservationPrepaymentsApplied ?? 0))
+
 /**
  * La ayuda de un renglón (subrayado punteado). Un botón: se alcanza con el tabulador y abre al enfocarlo, y en un celular abre
  * al tocarlo (el tooltip de Radix sólo abre con el cursor; D16.7).
@@ -1247,6 +1251,10 @@ export default function SalesSummary() {
         reservationDepositsCount: apiResponse.summary.reservationDepositsCount ?? 0,
         reservationDepositsRefunded: apiResponse.summary.reservationDepositsRefunded ?? 0,
         packagesSoldOnlineOtherCurrencies: apiResponse.summary.packagesSoldOnlineOtherCurrencies ?? [],
+        workOrderPayments: apiResponse.summary.workOrderPayments ?? 0,
+        workOrderPaymentsCount: apiResponse.summary.workOrderPaymentsCount ?? 0,
+        workOrderPaymentsRefunded: apiResponse.summary.workOrderPaymentsRefunded ?? 0,
+        yaRecibido: yaRecibidoDe(apiResponse.summary),
         // Redondeo de efectivo (27-nov): aparte, no es venta. Un servidor viejo no lo manda.
         cashRounding: apiResponse.summary.cashRounding ?? 0,
       },
@@ -2081,12 +2089,25 @@ export default function SalesSummary() {
       data.summary.reservationDepositsRefunded !== 0 ||
       enComparado('reservationDeposits') ||
       enComparado('reservationDepositsCount'))
+  const hayAbonos =
+    data.summary.workOrderPayments !== 0 ||
+    data.summary.workOrderPaymentsRefunded !== 0 ||
+    enComparado('workOrderPayments') ||
+    enComparado('workOrderPaymentsRefunded')
+  /** Siempre con su conteo: un depósito de ayer devuelto hoy dice «0 cobrados · $80 devuelto», no un número suelto. */
+  const conteoDeAdelanto = (count: number, refunded: number) =>
+    refunded !== 0
+      ? t('salesSummary.depositsCountLabelWithRefunds', { count, refunded: pesos(refunded) })
+      : t('salesSummary.depositsCountLabel', { count })
+  const yaRecibidoAntes = yaRecibidoDe(comparado?.summary)
+  /** El renglón «Ya lo habías recibido», y los textos de «Neto cobrado» y «Ganancia neta» que lo mencionan. */
+  const hayYaRecibido = !sinMetricasDeOrden && (data.summary.yaRecibido !== 0 || yaRecibidoAntes !== 0)
   // El renglón «Tarjetas de regalo cargadas»: sin filtro de pago y si no es cero. Sin él, el tooltip no lo menciona (lote ⭐).
   const hayRenglonDeCargas =
     !isFiltered && typeof data.summary.giftCardLoads === 'number' && (data.summary.giftCardLoads !== 0 || enComparado('giftCardLoads'))
   // Redondeo de efectivo (27-nov): lo que entró de más o de menos a la caja al redondear el efectivo. Sólo si hubo.
   const hayRedondeo = sinMedioCentavo(data.summary.cashRounding) !== 0 || enComparado('cashRounding')
-  const hayAparte = mostrarSinCobrar || hayRenglonDeCargas || hayPaquetes || hayDepositos || hayRedondeo
+  const hayAparte = mostrarSinCobrar || hayRenglonDeCargas || hayPaquetes || hayDepositos || hayAbonos || hayRedondeo
   // «Cancelaciones» (hz:e9a77248:A): cuentas, no cobros. Como las demás métricas de cuenta, no está en la vista de movimientos (con un
   // método o un comercio elegidos); y sólo para quien puede abrir Pedidos, a donde lleva. Sale aunque no haya otro renglón aparte.
   const mostrarCancelaciones = !sinMetricasDeOrden && !apiFilters.merchantAccountId && can('orders:read')
@@ -2121,6 +2142,8 @@ export default function SalesSummary() {
     !apiResponse?.legacyUnavailable &&
     data.transactions.total === 0 &&
     data.transactions.refunded === 0 &&
+    // Una venta puede no traer ningún cobro del periodo: se pagó con lo que ya se había recibido.
+    (data.summary.totalGross ?? 0) === 0 &&
     data.summary.totalCollected === 0 &&
     (data.summary.unpaidOrders ?? 0) === 0
   const rv = data.repartoDeVentas
@@ -2135,13 +2158,17 @@ export default function SalesSummary() {
   const hayCifrasDeTarjetas =
     !isFiltered && ((data.summary.giftCardLoads ?? 0) !== 0 || (data.summary.paidWithGiftCardBalance ?? 0) !== 0)
   // En la vista de movimientos «Neto cobrado» sale de los pagos del filtro, no de las ventas netas (Codex r4 #4).
-  const tooltipTotalCobrado = sinMetricasDeOrden
+  const ayudaTotalCobrado = sinMetricasDeOrden
     ? t('salesSummary.tooltips.totalCollectedMovements')
     : !hayCifrasDeTarjetas
     ? t(data.summary.baseDeCaja ? 'salesSummary.tooltips.totalCollected' : 'salesSummary.tooltips.totalCollectedOld')
     : hayRenglonDeCargas
       ? t('salesSummary.tooltips.totalCollectedWithGiftCards')
       : t('salesSummary.tooltips.totalCollectedWithGiftCardsNoLoadsRow')
+  const conFrase = (texto: string, frase: string) => `${texto.replace(/\.$/, '')}. ${frase}`
+  const tooltipTotalCobrado = hayYaRecibido
+    ? conFrase(ayudaTotalCobrado, t('salesSummary.tooltips.totalCollectedWithReceived'))
+    : ayudaTotalCobrado
 
   // Lo pagado con saldo NO es un bucket (B5): va aparte y sin porcentaje, porque no es dinero que entró en el periodo (entró
   // cuando se vendió la tarjeta). BRUTO como los buckets; lo que regresó al saldo se dice aparte, sin restar en el panel (M2).
@@ -2416,6 +2443,22 @@ export default function SalesSummary() {
                 />
               )}
 
+              {/* Lleva de «Ventas netas» a «Neto cobrado»: sin ese renglón sobra, porque «Ganancia neta» no lo resta. */}
+              {hayYaRecibido && selectedMetrics.includes('totalCollected') && (
+                <SummaryRow
+                  label={t('salesSummary.rows.alreadyReceived')}
+                  value={comoResta(data.summary.yaRecibido)}
+                  type={tipoDeResta(data.summary.yaRecibido)}
+                  tooltip={t('salesSummary.tooltips.alreadyReceived')}
+                  // Suma dos campos: el SERVIDOR no manda su cambio, sólo se dice cuánto fue antes.
+                  antes={
+                    comparado?.summary && (
+                      <AntesDelPeriodo valor={comoResta(yaRecibidoAntes)} cambio={null} sentido="neutro" formatCurrency={pesos} />
+                    )
+                  }
+                />
+              )}
+
               {/* Neto cobrado - Money received */}
               {selectedMetrics.includes('totalCollected') && (
                 <>
@@ -2429,7 +2472,7 @@ export default function SalesSummary() {
                     bold
                     tooltip={
                       settlementConfigs.length > 0
-                        ? `${tooltipTotalCobrado.replace(/\.$/, '')}. ${t('salesSummary.tooltips.totalCollectedSettlement', { debitDays: settlementLabels.debitDays, amexDays: settlementLabels.amexDays })}`
+                        ? conFrase(tooltipTotalCobrado, t('salesSummary.tooltips.totalCollectedSettlement', { debitDays: settlementLabels.debitDays, amexDays: settlementLabels.amexDays }))
                         : tooltipTotalCobrado
                     }
                     // D16.3: los dos «netos» de la página miden distinto; se dice aquí, donde se comparan. Con un filtro de pago o de
@@ -2474,7 +2517,8 @@ export default function SalesSummary() {
                     type="total"
                     bold
                     // Codex r1 #4: debajo de «Neto cobrado − empleados» la cuenta no da sin decir que también salen las propinas.
-                    caption={t('salesSummary.netProfitCaption')}
+                    // Con algo ya recibido no sale de «Neto cobrado», que ya lo resta: sale de «Ventas netas».
+                    caption={t(hayYaRecibido ? 'salesSummary.netProfitCaptionWithReceived' : 'salesSummary.netProfitCaption')}
                     tooltip={t(
                       sinMetricasDeOrden
                         ? 'salesSummary.tooltips.netProfitMovements'
@@ -2563,21 +2607,25 @@ export default function SalesSummary() {
                   <SummaryRow
                     label={t('salesSummary.rows.reservationDeposits')}
                     value={data.summary.reservationDeposits}
-                    // Siempre con su conteo: un depósito de ayer devuelto hoy dice «0 cobrados · $80 devuelto», no un número suelto.
                     count={data.summary.reservationDepositsCount}
-                    countLabel={
-                      data.summary.reservationDepositsRefunded !== 0
-                        ? t('salesSummary.depositsCountLabelWithRefunds', {
-                            count: data.summary.reservationDepositsCount,
-                            refunded: pesos(data.summary.reservationDepositsRefunded),
-                          })
-                        : t('salesSummary.depositsCountLabel', { count: data.summary.reservationDepositsCount })
-                    }
+                    countLabel={conteoDeAdelanto(data.summary.reservationDepositsCount, data.summary.reservationDepositsRefunded)}
                     type="neutral"
                     tooltip={t('salesSummary.tooltips.reservationDeposits')}
                     antes={antesDe('reservationDeposits', 'neutro')}
                   />
                 )}
+              {/* Encargos: lo abonado antes de que su cuenta sea venta. Mismo trato que los depósitos. */}
+              {hayAbonos && (
+                <SummaryRow
+                  label={t('salesSummary.rows.workOrderPayments')}
+                  value={data.summary.workOrderPayments}
+                  count={data.summary.workOrderPaymentsCount}
+                  countLabel={conteoDeAdelanto(data.summary.workOrderPaymentsCount, data.summary.workOrderPaymentsRefunded)}
+                  type="neutral"
+                  tooltip={t('salesSummary.tooltips.workOrderPayments')}
+                  antes={antesDe('workOrderPayments', 'neutro')}
+                />
+              )}
 
               {/* Cuentas canceladas y con productos anulados: informativo, no es venta. Lleva el rango EFECTIVO de arriba (el del plan Gratis
                   es hoy), el mismo que se le pidió al SERVIDOR. */}
@@ -2615,6 +2663,7 @@ export default function SalesSummary() {
           reportType={effectiveReportType}
           venueTimezone={venueTimezone}
           horaDeCorte={HORA_DE_CORTE}
+          hayYaRecibido={hayYaRecibido}
         />
       )}
 
@@ -2625,6 +2674,8 @@ export default function SalesSummary() {
         // La vista que de verdad pidió la pantalla (Codex r3 #2): con el plan Gratis la petición no lleva el filtro guardado.
         conFiltro={apiResponse?.filtered === true}
         desfasado={apiResponse?.channelBreakdownOutOfSync === true}
+        // Sus tablas sólo enseñan este periodo: la nota no sale por lo que se recibió en el comparado.
+        hayYaRecibido={hayYaRecibido && data.summary.yaRecibido !== 0}
         formatCurrency={pesos}
       />
 

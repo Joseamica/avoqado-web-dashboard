@@ -5,7 +5,7 @@ import { Card } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
 import type { Cifras, PanelDeNegocios } from '@/services/businessPanel.service'
 import type { FormatosDelPanel } from '../formatosDelPanel'
-import { faltanDe } from '../panelData'
+import { faltanDe, ventasDe } from '../panelData'
 import { PanelChange, PanelMissing } from './PanelChange'
 import { PanelChart } from './PanelChart'
 
@@ -40,8 +40,8 @@ function DeUnaMoneda({ total, panel, f }: { total: PanelDeNegocios['totals'][num
     },
     {
       nombre: t('performance.averageSale'),
-      valor: cifra(c => f.dinero(c.averageSale, currency)),
-      cambio: cambio(c => c.averageSale),
+      valor: cifra(c => f.ventaMedia(c, currency)),
+      cambio: !!current && ventasDe(current) > 0 && cambio(c => c.averageSale),
       enTelefono: true,
     },
     { nombre: t('performance.refunds'), valor: cifra(c => f.dinero(c.refunds, currency)), cambio: cambio(c => c.refunds, true) },

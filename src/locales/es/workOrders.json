@@ -92,7 +92,8 @@
       "tooLong": "Usa hasta {{max}} caracteres. Llevas {{n}}.",
       "percent": "Escribe un número de 0 a {{max}}, con hasta 2 decimales.",
       "days": "Escribe un número entero de 1 a {{max}}.",
-      "phone": "Escribe un teléfono de 10 dígitos."
+      "phone": "Escribe un teléfono de 10 dígitos.",
+      "satPair": "Pon la clave de producto y la clave de unidad del SAT, o deja las dos vacías."
     },
     "moveUp": "Subir «{{name}}»",
     "moveDown": "Bajar «{{name}}»",

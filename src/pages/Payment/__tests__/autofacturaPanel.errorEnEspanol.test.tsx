@@ -82,3 +82,25 @@ it.each([
     expect(llevadosALaVista[intento - 1]).toBe(motivo)
   }
 })
+
+/** Encargos: le devolvieron un abono con el formulario ya abierto. El intento no sirve y corregir los datos tampoco: se cierra y dice por qué. */
+it('el encargo dejó de estar pagado mientras lo llenaba: cierra el formulario y vuelve a consultar', async () => {
+  get
+    .mockReset()
+    .mockResolvedValueOnce({ data: { cfdi: null, autofacturaAvailable: true } })
+    .mockResolvedValueOnce({ data: { cfdi: null, autofacturaAvailable: true } }) // al abrir el formulario
+    .mockResolvedValue({ data: { cfdi: null, autofacturaAvailable: false, autofacturaUnavailable: { kind: 'ENCARGO_SIN_PAGAR' } } })
+  post
+    .mockReset()
+    .mockRejectedValue({ response: { status: 400, data: { code: 'ENCARGO_SIN_PAGAR', error: 'Todavía no se paga completo.' } } })
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <AutofacturaPanel accessKey="key-abc" />
+    </QueryClientProvider>,
+  )
+  fireEvent.click(await screen.findByText('autofactura.cta.button'))
+  fireEvent.click(await screen.findByText('autofactura.dialog.submit'))
+  expect(await screen.findByText('autofactura.orderNotPaid')).toBeInTheDocument()
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(screen.queryByText('Todavía no se paga completo.')).not.toBeInTheDocument()
+})

@@ -7,6 +7,7 @@ import i18next from 'i18next'
 import { I18nextProvider, initReactI18next } from 'react-i18next'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import cfdi from '@/locales/es/cfdi.json'
 import common from '@/locales/es/common.json'
 import settings from '@/locales/es/settings.json'
 import workOrders from '@/locales/es/workOrders.json'
@@ -17,7 +18,7 @@ import { simularAnimacionDeSalida } from '@/test/animacionDeSalida'
 const URL = '/api/v1/dashboard/venues/v1/work-orders/settings'
 const api = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn() }))
 const toast = vi.hoisted(() => vi.fn())
-const h = vi.hoisted(() => ({ denied: '' as string, moduleWL: false, venue: { id: 'v1', name: 'Centro' } }))
+const h = vi.hoisted(() => ({ denied: '' as string, factura: false, moduleWL: false, venue: { id: 'v1', name: 'Centro' } }))
 vi.mock('@/api', () => ({ default: api }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
 vi.mock('@/hooks/use-access', () => ({
@@ -34,7 +35,7 @@ vi.mock('@/hooks/use-current-venue', () => ({
 }))
 vi.mock('@/hooks/use-tier-feature-access', () => ({
   useVenueTier: () => ({ hasFeatureAccess: () => true }),
-  useTierFeatureAccess: () => ({ hasAccess: false }),
+  useTierFeatureAccess: () => ({ hasAccess: h.factura }),
 }))
 vi.mock('@/hooks/useWhiteLabelConfig', () => ({ useWhiteLabelConfig: () => ({ isWhiteLabelEnabled: h.moduleWL }) }))
 vi.mock('@/pages/Settings/Billing/pestanasDeFacturacion', () => ({ usePestanasDeFacturacion: () => ({ pestanas: [] }) }))
@@ -111,7 +112,7 @@ function pintar(ui = <WorkOrderSettings />) {
     lng: 'es',
     defaultNS: 'common',
     interpolation: { escapeValue: false },
-    resources: { es: { common, settings, workOrders } },
+    resources: { es: { cfdi, common, settings, workOrders } },
   })
   cliente = new QueryClient({ defaultOptions: { queries: { retryDelay: 1 } } })
   router = createMemoryRouter([
@@ -148,6 +149,7 @@ const loMandado = () => api.put.mock.lastCall![1]
 
 beforeEach(() => {
   h.denied = ''
+  h.factura = false
   h.moduleWL = false
   h.venue = { id: 'v1', name: 'Centro' }
   api.put.mockImplementation((_url: string, body: { enabled: boolean; expectedVersion: number }) =>
@@ -680,6 +682,42 @@ describe('Configuración › Encargos', () => {
       escribir(etiqueta, antes)
     }
     expect(api.put).not.toHaveBeenCalled()
+  })
+
+  it('las dos claves del SAT van juntas: con una sola lo dice al guardar, junto a la que falta; sin ninguna sí guarda', async () => {
+    h.factura = true
+    await abrir()
+    const [PRODUCTO, UNIDAD] = ['Clave de producto SAT', 'Clave de unidad SAT']
+    const quitar = (etiqueta: string) =>
+      fireEvent.click(within(screen.getByLabelText(etiqueta)).getByRole('button', { name: 'Quitar selección' }))
+    const elegir = async (etiqueta: string, clave: string) => {
+      api.get.mockResolvedValue({ data: { results: [{ key: clave, description: 'La de siempre' }] } })
+      fireEvent.click(screen.getByLabelText(etiqueta))
+      fireEvent.click(await screen.findByRole('option', { name: new RegExp(clave) }))
+    }
+
+    quitar(UNIDAD)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    guardar()
+    const JUNTAS = 'Pon la clave de producto y la clave de unidad del SAT, o deja las dos vacías.'
+    expect(screen.getByRole('alert')).toHaveTextContent(JUNTAS)
+    expect(screen.getByLabelText(UNIDAD)).toBeInvalid()
+    expect(screen.getByLabelText(UNIDAD)).toHaveAccessibleDescription(JUNTAS)
+    expect(screen.getByLabelText(UNIDAD)).toHaveFocus()
+    expect(screen.getByLabelText(PRODUCTO)).toBeValid()
+
+    // Ahora la que falta es la otra.
+    await elegir(UNIDAD, 'E48')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    quitar(PRODUCTO)
+    expect(screen.getByLabelText(PRODUCTO)).toHaveAccessibleDescription(JUNTAS)
+    expect(screen.getByLabelText(UNIDAD)).toBeValid()
+    guardar()
+    expect(api.put).not.toHaveBeenCalled()
+
+    quitar(UNIDAD)
+    guardar()
+    await waitFor(() => expect(loMandado()).toMatchObject({ satProductKey: null, satUnitKey: null }))
   })
 
   it('prendida pide al menos una etapa; apagada y sin encargos vivos se guarda sin ninguna', async () => {

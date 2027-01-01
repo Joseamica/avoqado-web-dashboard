@@ -44,13 +44,16 @@ function porVentas<T extends { name: string; currency: string; current: Cifras |
   )
 }
 
+/** Cuántas ventas: un abono es un cobro y todavía no una venta (hz:57ef22f9). Un SERVIDOR viejo no las manda: cuentan los cobros. */
+export const ventasDe = (c: Cifras): number => c.salesCount ?? c.transactions
+
 /** Suma en centavos. Con una sola sin leer no hay total: una suma corta mentiría. */
 function sumar(lista: (Cifras | null)[]): Cifras | null {
   if (lista.some(c => !c)) return null
   const centavos = (cifra: (c: Cifras) => number) => lista.reduce((total, c) => total + Math.round(cifra(c) * 100), 0)
   const pesos = (cifra: (c: Cifras) => number) => centavos(cifra) / 100
   const transactions = lista.reduce((total, c) => total + c.transactions, 0)
-  const ventas = lista.reduce((total, c) => total + (c.salesCount ?? c.transactions), 0)
+  const ventas = lista.reduce((total, c) => total + ventasDe(c), 0)
   return {
     netSales: pesos(c => c.netSales),
     grossSales: pesos(c => c.grossSales),
@@ -58,9 +61,10 @@ function sumar(lista: (Cifras | null)[]): Cifras | null {
     refunds: pesos(c => c.refunds),
     unpaid: pesos(c => c.unpaid),
     transactions,
+    salesCount: ventas,
     collected: pesos(c => c.collected),
     // Se divide una sola vez, como el SERVIDOR: con las medias ya redondeadas, la del negocio no cuadraba con la del total.
-    averageSale: ventas ? Math.round(centavos(c => c.collected) / ventas) / 100 : 0,
+    averageSale: ventas ? Math.round(centavos(c => c.salesAmount ?? c.collected) / ventas) / 100 : 0,
   }
 }
 
