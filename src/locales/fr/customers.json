@@ -123,6 +123,7 @@
       "cancel": "Annuler"
     },
     "newCustomerDescription": "Un nom et un e-mail ou un téléphone suffisent.",
+    "groupNeedsManager": "Votre rôle ne peut pas changer le groupe d'un client. Demandez à un responsable.",
     "consentNeedsNotice": "Pour demander ce consentement, votre entreprise a besoin d'un avis de confidentialité.",
     "consentNeedsNoticeLink": "Créer l'avis de confidentialité",
     "consentNeedsNoticeNoPermission": "Demandez à un administrateur de créer l'avis de confidentialité.",

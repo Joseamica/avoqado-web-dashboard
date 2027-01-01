@@ -19,9 +19,11 @@ vi.mock('@/hooks/use-toast', () => ({
 	useToast: () => ({ toast: mockToast }),
 }))
 
-vi.mock('@/hooks/use-access', () => ({
-	useAccess: () => ({ can: () => false, canAny: () => false, canAll: () => false }),
-}))
+const m = vi.hoisted(() => ({ puede: [] as string[] }))
+vi.mock('@/hooks/use-access', () => {
+	const can = (p: string) => m.puede.includes(p)
+	return { useAccess: () => ({ can, canAny: (ps: string[]) => ps.some(can), canAll: (ps: string[]) => ps.every(can) }) }
+})
 
 vi.mock('./PrivacyNoticeModal', () => ({
 	PrivacyNoticeModal: () => null,
@@ -29,11 +31,12 @@ vi.mock('./PrivacyNoticeModal', () => ({
 
 const mockCreate = vi.fn()
 const mockUpdate = vi.fn()
+const mockCreateGroup = vi.fn()
 vi.mock('@/services/customer.service', () => ({
 	default: {
 		createCustomer: (...a: unknown[]) => mockCreate(...a),
 		updateCustomer: (...a: unknown[]) => mockUpdate(...a),
-		createCustomerGroup: vi.fn(),
+		createCustomerGroup: (...a: unknown[]) => mockCreateGroup(...a),
 	},
 }))
 
@@ -43,11 +46,13 @@ vi.mock('@/services/marketing.service', () => ({
 
 function pintar(customer?: Customer) {
 	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-	return render(
+	const ficha = (c?: Customer) => (
 		<QueryClientProvider client={client}>
-			<CustomerForm venueId="v1" customer={customer} groups={[]} onSuccess={vi.fn()} />
-		</QueryClientProvider>,
+			<CustomerForm venueId="v1" customer={c} groups={[]} onSuccess={vi.fn()} />
+		</QueryClientProvider>
 	)
+	const { rerender } = render(ficha(customer))
+	return { llega: (c: Customer) => rerender(ficha(c)) }
 }
 
 const escribir = (id: string, valor: string) => {
@@ -137,8 +142,9 @@ describe('D15 · cliente con un dato de contacto vacío', () => {
 })
 
 it('mientras se guarda el cliente no se abre otra captura encima: su respuesta cerraba las dos (hz:fefe1a4f:D4)', async () => {
+	m.puede = ['customer-groups:update']
 	mockUpdate.mockReset().mockReturnValue(new Promise(() => {}))
-	pintar(clienteSoloTelefono) // al editar, el grupo está a la vista de quien puede editar clientes
+	pintar(clienteSoloTelefono)
 	const grupo = screen.getByRole('combobox')
 	expect(grupo).toBeEnabled()
 	escribir('firstName', 'Rosita')
@@ -194,5 +200,79 @@ describe('editar a un cliente con contacto oculto (hz:e255fb63:D1)', () => {
 		expect(screen.getByLabelText('form.fields.phone')).toBeEnabled()
 		expect(screen.getByLabelText('form.fields.email')).toBeEnabled()
 		expect(screen.queryByText(/contactoOculto/)).not.toBeInTheDocument()
+	})
+})
+
+describe('el grupo del cliente da rebaja: moverlo pide su permiso (hz:2eb4740a:D14)', () => {
+	const empleada = { ...clienteSoloTelefono, customerGroupId: 'g1', customerGroup: { id: 'g1', name: 'Empleados', color: '#22c55e' } } as unknown as Customer
+	beforeEach(() => {
+		m.puede = ['customer-groups:update']
+		mockUpdate.mockReset().mockResolvedValue({ customer: { id: 'c1' } })
+	})
+
+	it('🔴 corregir el apellido no manda el grupo: una ficha abierta vieja no regresa a nadie al que ya no está', async () => {
+		pintar(empleada)
+		escribir('lastName', 'Lirio Pérez')
+		enviar()
+
+		await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1))
+		expect(mockUpdate.mock.calls[0][2].customerGroupId).toBeUndefined()
+	})
+
+	it('🔴 si la ficha se recarga sola con la edición abierta, el grupo de antes tampoco viaja', async () => {
+		const { llega } = pintar(empleada)
+		llega({ ...empleada, customerGroupId: null, customerGroup: null } as unknown as Customer) // un gerente lo sacó mientras tanto
+		escribir('lastName', 'Lirio Pérez')
+		enviar()
+
+		await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1))
+		expect(mockUpdate.mock.calls[0][2].customerGroupId).toBeUndefined()
+	})
+
+	it('🔴 sacarlo de su grupo sí viaja', async () => {
+		pintar(empleada)
+		// La lista de Radix no se abre en jsdom: se elige en el <select> que la acompaña dentro del formulario.
+		fireEvent.change(document.querySelector('form select')!, { target: { value: 'none' } })
+		enviar()
+
+		await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1))
+		expect(mockUpdate.mock.calls[0][2].customerGroupId).toBeNull()
+	})
+
+	it('🔴 sin el permiso se lee su grupo, apagado y con el porqué, aunque no vea la lista de grupos', () => {
+		m.puede = []
+		pintar(empleada)
+
+		const grupo = screen.getByRole('combobox')
+		expect(grupo).toBeDisabled()
+		expect(grupo).toHaveTextContent('Empleados')
+		expect(grupo).toHaveAccessibleDescription('form.groupNeedsManager')
+	})
+
+	it('sin el permiso y sin grupo dice «Sin grupo», no que elija uno', () => {
+		m.puede = []
+		pintar(clienteSoloTelefono)
+		expect(screen.getByRole('combobox')).toHaveTextContent('list.filters.noGroup')
+	})
+
+	it('🔴 el grupo que se crea desde la ficha se lee y se guarda sin esperar a que llegue la lista', async () => {
+		m.puede = ['customer-groups:update', 'customer-groups:create']
+		mockCreateGroup.mockReset().mockResolvedValue({ id: 'g9', name: 'Vecinos', color: '#22c55e' })
+		pintar(empleada)
+		fireEvent.keyDown(screen.getByRole('combobox'), { key: 'ArrowDown' })
+		fireEvent.click(await screen.findByText('groups.form.createTitle'))
+		fireEvent.change(await screen.findByPlaceholderText('groups.form.placeholders.name'), { target: { value: 'Vecinos' } })
+		fireEvent.click(screen.getByRole('button', { name: 'groups.form.buttons.create' }))
+
+		await waitFor(() => expect(document.getElementById('customerGroupId')).toHaveTextContent('Vecinos'))
+		enviar()
+		await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1))
+		expect(mockUpdate.mock.calls[0][2].customerGroupId).toBe('g9')
+	})
+
+	it('con el permiso no sale la explicación', () => {
+		pintar(empleada)
+		expect(screen.getByRole('combobox')).toBeEnabled()
+		expect(screen.queryByText('form.groupNeedsManager')).toBeNull()
 	})
 })
