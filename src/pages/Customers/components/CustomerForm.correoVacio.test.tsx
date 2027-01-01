@@ -40,8 +40,9 @@ vi.mock('@/services/customer.service', () => ({
 	},
 }))
 
+const aviso = vi.hoisted(() => ({ publicado: null as unknown }))
 vi.mock('@/services/marketing.service', () => ({
-	default: { getPrivacyNotice: () => Promise.resolve({ notice: null }), updatePrivacyNotice: vi.fn() },
+	default: { getPrivacyNotice: () => Promise.resolve({ notice: aviso.publicado }), updatePrivacyNotice: vi.fn() },
 }))
 
 function pintar(customer?: Customer) {
@@ -100,6 +101,43 @@ describe('D15 · cliente con un dato de contacto vacío', () => {
 
 		await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1))
 		expect(mockCreate.mock.calls[0][1].phone).toBeUndefined()
+	})
+
+	describe('editar sin tocar un dato no lo cambia (hz:2d85d6fc:D15)', () => {
+		it.each([
+			['la lista no dice si aceptó correos', undefined],
+			['sí aceptó', true],
+		])('🔴 %s: el consentimiento no viaja; antes la daba de baja', async (_, marketingConsent) => {
+			pintar({ ...clienteSoloTelefono, marketingConsent } as Customer)
+			escribir('lastName', 'Lirio Pérez')
+			enviar()
+
+			await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1))
+			expect(mockUpdate.mock.calls[0][2].marketingConsent).toBeUndefined()
+		})
+
+		it('🔴 con fecha de nacimiento guardada se lee su fecha y se puede guardar', async () => {
+			pintar({ ...clienteSoloTelefono, birthDate: '1990-05-10T00:00:00.000Z' } as Customer)
+			expect(document.getElementById('birthDate')).toHaveValue('1990-05-10')
+			await waitFor(() => expect(screen.getByRole('button', { name: 'form.buttons.save' })).toBeEnabled())
+			escribir('lastName', 'Lirio Pérez')
+			enviar()
+			await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1))
+			expect(mockUpdate.mock.calls[0][2].birthDate).toBeUndefined()
+		})
+
+		it('quitar la fecha la borra; quitar la casilla sí la da de baja', async () => {
+			aviso.publicado = { id: 'n1', content: 'texto', contentHash: 'h', language: 'es', createdAt: '2026-01-01' }
+			pintar({ ...clienteSoloTelefono, birthDate: '1990-05-10T00:00:00.000Z', marketingConsent: true } as Customer)
+			const casilla = screen.getByRole('checkbox', { name: 'form.fields.marketingConsent' })
+			await waitFor(() => expect(casilla).toBeEnabled())
+			aviso.publicado = null
+			escribir('birthDate', '')
+			fireEvent.click(casilla)
+			enviar()
+			await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1))
+			expect(mockUpdate.mock.calls[0][2]).toMatchObject({ birthDate: null, marketingConsent: false })
+		})
 	})
 
 	it('🔴 editar a una clienta que sólo tiene teléfono: NO manda el correo vacío', async () => {

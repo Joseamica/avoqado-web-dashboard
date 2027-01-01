@@ -62,6 +62,9 @@ export default function CustomerForm({ venueId, customer, groups, onSuccess }: C
 	// Fijos desde que se abrió, como los valores del formulario: la ficha se vuelve a leer sola con la edición abierta.
 	// Check both customerGroupId and customerGroup.id (backend might return either)
 	const [grupoAlAbrir] = useState(customer?.customerGroupId || customer?.customerGroup?.id || '')
+	// El SERVIDOR la manda con hora («1990-05-10T00:00:00.000Z»); el campo sólo acepta el día.
+	const [fechaAlAbrir] = useState(customer?.birthDate?.slice(0, 10) || '')
+	const [consentimientoAlAbrir] = useState(customer?.marketingConsent ?? false)
 	// El suyo siempre se lee, aunque no venga en la lista (sin permiso para verla, apagado o recién creado aquí).
 	const [suGrupo, setSuGrupo] = useState(customer?.customerGroup)
 	const grupos = suGrupo && !groups.some(g => g.id === suGrupo.id) ? [suGrupo, ...groups] : groups
@@ -116,8 +119,8 @@ export default function CustomerForm({ venueId, customer, groups, onSuccess }: C
 			email: customer?.email || '',
 			phone: customer?.phone || '',
 			customerGroupId: grupoAlAbrir,
-			birthDate: customer?.birthDate || '',
-			marketingConsent: customer?.marketingConsent ?? false,
+			birthDate: fechaAlAbrir,
+			marketingConsent: consentimientoAlAbrir,
 		},
 	})
 
@@ -208,8 +211,9 @@ export default function CustomerForm({ venueId, customer, groups, onSuccess }: C
 				phone: data.phone || undefined,
 				// Sólo si lo cambió: una ficha abierta vieja regresaba a alguien al grupo del que lo acababan de sacar.
 				customerGroupId: data.customerGroupId === grupoAlAbrir ? undefined : data.customerGroupId || null,
-				birthDate: data.birthDate || undefined,
-				marketingConsent: data.marketingConsent,
+				birthDate: data.birthDate === fechaAlAbrir ? undefined : data.birthDate || null,
+				// Igual: una ficha que no sabe si aceptó correos la daba de baja con sólo guardar (hz:2d85d6fc:D15).
+				marketingConsent: data.marketingConsent === consentimientoAlAbrir ? undefined : data.marketingConsent,
 			}),
 		onSuccess: result => {
 			toast({ title: t('toasts.updateSuccess') })
