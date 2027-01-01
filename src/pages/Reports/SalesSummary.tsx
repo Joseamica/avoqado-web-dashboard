@@ -2674,7 +2674,8 @@ export default function SalesSummary() {
         // La vista que de verdad pidió la pantalla (Codex r3 #2): con el plan Gratis la petición no lleva el filtro guardado.
         conFiltro={apiResponse?.filtered === true}
         desfasado={apiResponse?.channelBreakdownOutOfSync === true}
-        hayYaRecibido={hayYaRecibido}
+        // Sus tablas sólo enseñan este periodo: la nota no sale por lo que se recibió en el comparado.
+        hayYaRecibido={hayYaRecibido && data.summary.yaRecibido !== 0}
         formatCurrency={pesos}
       />
 

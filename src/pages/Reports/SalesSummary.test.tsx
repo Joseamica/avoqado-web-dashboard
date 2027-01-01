@@ -1430,6 +1430,17 @@ describe('SalesSummary · comparar con otro periodo (carril F2, hz:fefa11b6:D7)'
     expect(screen.getByText('salesSummary.netProfitCaptionWithReceived')).toBeInTheDocument()
   })
 
+  it('🔴 la nota de «Ventas por canal» habla de ESTE periodo, que es el que enseña: no sale por lo que recibió el otro (hz:57ef22f9)', async () => {
+    const canal = { key: 'COUNTER', ...SUMMARY, tenderCommissions: 0, orderCount: 1, refundCount: 0 } as const
+    const comparada = conComparacion(ok({ workOrderPaymentsApplied: 200 }, {}))
+    h.response = (f: Record<string, unknown>) => ({ ...comparada(f), byChannel: [canal], byOrderType: [] })
+    pintar()
+    await tarjetaDelTotal()
+    await elegir('previous_period')
+    await screen.findByText('salesSummary.rows.alreadyReceived')
+    expect(screen.queryByText('salesSummary.alreadyReceivedNote')).not.toBeInTheDocument()
+  })
+
   it('🔴 plan Gratis: la píldora va con candado, sin menú, y la petición nunca lleva compareTo', async () => {
     h.access = false
     pintar()
