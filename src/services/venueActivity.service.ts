@@ -23,6 +23,8 @@ export interface VenueActivityLogFilters {
   searchActions?: string
   startDate?: string
   endDate?: string
+  /** Día de negocio `AAAA-MM-DD`, de 4:00 a 3:59 del día siguiente. Le gana a `startDate` y `endDate`. */
+  businessDay?: string
 }
 
 export interface VenueActivityLogResponse {
@@ -46,6 +48,7 @@ export async function getVenueActivityLog(
   if (filters?.searchActions) params.set('searchActions', filters.searchActions)
   if (filters?.startDate) params.set('startDate', filters.startDate)
   if (filters?.endDate) params.set('endDate', filters.endDate)
+  if (filters?.businessDay) params.set('businessDay', filters.businessDay)
   const response = await api.get(`/api/v1/dashboard/venues/${venueId}/activity-log?${params.toString()}`)
   return response.data.data
 }

@@ -775,7 +775,8 @@
       "staff": "Who",
       "date": "Date",
       "clear": "Clear filters",
-      "searchActions": "Search action…"
+      "searchActions": "Search action…",
+      "someone": "One person"
     },
     "pagination": {
       "showing": "Showing {{from}}-{{to}} of {{total}}",

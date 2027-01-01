@@ -45,6 +45,9 @@ vi.mock('@/pages/Businesses/BusinessPanel', async () => {
         <VenueLink venue={{ slug: 'puerto', state: 'open' }} destino="dispositivos" onOpenVenue={onOpenVenue}>
           terminal de Puerto
         </VenueLink>
+        <VenueLink venue={{ slug: 'puerto', state: 'open' }} destino="caja" filtros={{ sesion: 'corte1' }} onOpenVenue={onOpenVenue}>
+          corte de Puerto
+        </VenueLink>
         <VenueLink venue={{ slug: 'recien-creada', state: 'open' }} destino="inicio" onOpenVenue={onOpenVenue}>
           abrir la recién creada
         </VenueLink>
@@ -99,6 +102,7 @@ const pintar = (entradas: string[]) => {
           { path: '/organizations/:orgId', element: <OrganizationPanel /> },
           { path: '/venues/:slug/home', element: <Sucursal /> },
           { path: '/venues/:slug/devices', element: <div>DISPOSITIVOS</div> },
+          { path: '/venues/:slug/shifts', element: <div>CORTES</div> },
         ],
       },
     ],
@@ -292,6 +296,15 @@ describe('abrir una sucursal desde ahí', () => {
     const router = await desdeCentro()
     await userEvent.click(screen.getByRole('link', { name: 'terminal de Puerto' }))
     expect(router.state.location.pathname).toBe('/venues/puerto/devices')
+  })
+
+  it('un aviso de caja abre ese corte: el toque llega a la misma dirección que la liga', async () => {
+    const router = await desdeCentro()
+    const liga = screen.getByRole('link', { name: 'corte de Puerto' })
+    expect(liga).toHaveAttribute('href', '/venues/puerto/shifts?sesion=corte1')
+    await userEvent.click(liga)
+    const { pathname, search } = router.state.location
+    expect(pathname + search).toBe('/venues/puerto/shifts?sesion=corte1')
   })
 
   it('no espera a la red, y si la sesión no cambia se queda en la que tocó, lo dice y se puede reintentar', async () => {
