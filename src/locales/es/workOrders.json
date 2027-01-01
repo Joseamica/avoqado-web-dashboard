@@ -366,7 +366,9 @@
       "deliver": "Entregar",
       "undoDelivery": "Deshacer entrega",
       "forgive": "Perdonar lo que falta",
-      "receivedBefore": "Recibido antes de usar Avoqado"
+      "receivedBefore": "Recibido antes de usar Avoqado",
+      "viewSale": "Ver venta",
+      "viewSaleOf": "Ver venta {{folio}}"
     },
     "doing": {
       "send": "Preparando la liga…",
@@ -423,8 +425,8 @@
       "depositMissing": "Falta {{amount}} del anticipo",
       "paid": "Pagado completo",
       "owes": "Debe {{amount}}",
-      "owesDue": "Debe {{amount}} · vence el {{date}}",
-      "owesOverdue": "Debe {{amount}} · venció el {{date}}",
+      "due": "vence el {{date}}",
+      "overdue": "venció el {{date}}",
       "movement": {
         "correction": "Corrección",
         "refunded": "Regresado",
@@ -861,6 +863,7 @@
       "today": "Hoy",
       "tomorrow": "Mañana",
       "overdue": "Atrasados",
+      "owed": "Por cobrar",
       "quoted": "Cotizados",
       "cancelled": "Cancelados",
       "all": "Todos"
@@ -881,6 +884,8 @@
     },
     "andMore": "{{title}} y {{n}} más",
     "changePending": "Con un cambio pendiente",
+    "depositMissing": "Falta el anticipo",
+    "owedTotal": "Te deben {{amount}}",
     "when": {
       "late": "Atrasado",
       "today": "Hoy"

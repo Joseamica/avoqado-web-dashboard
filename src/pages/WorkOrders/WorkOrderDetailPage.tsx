@@ -322,6 +322,17 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
   // Lo recibido antes casi nunca hace falta: siempre va en «⋯», aunque sea lo único.
   const [fuerte, segunda] = acciones.filter(a => a.texto !== 'receivedBefore')
   const demas = acciones.filter(a => a !== fuerte && a !== segunda)
+  // Cada cuenta pagada ya es una venta: aquí se llega a ella, también cuando no queda nada más que hacer.
+  const ventas = can('orders:read') ? (ficha.money?.accounts.filter(c => c.state === 'PAID') ?? []) : []
+  const opcion = (a: Accion) => (
+    <DropdownMenuItem
+      key={a.texto}
+      className={a.texto === 'cancel' ? 'text-destructive focus:text-destructive' : undefined}
+      onSelect={() => tocar(a)}
+    >
+      {t(`detail.actions.${a.texto}`)}
+    </DropdownMenuItem>
+  )
   const aviso: ReactNode = fallo && (
     <Alert variant="destructive">
       <AlertTitle className="line-clamp-none">{fallo.titulo}</AlertTitle>
@@ -374,11 +385,11 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
                 .join(' · ')}
             </div>
           </div>
-          {acciones.length > 0 && (
+          {acciones.length + ventas.length > 0 && (
             <div className="flex flex-wrap gap-2 md:shrink-0 md:justify-end">
               {fuerte && boton(fuerte)}
               {segunda && boton(segunda, 'outline')}
-              {demas.length > 0 && (
+              {demas.length + ventas.length > 0 && (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button
@@ -392,15 +403,15 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
-                    {demas.map(a => (
-                      <DropdownMenuItem
-                        key={a.texto}
-                        className={a.texto === 'cancel' ? 'text-destructive focus:text-destructive' : undefined}
-                        onSelect={() => tocar(a)}
-                      >
-                        {t(`detail.actions.${a.texto}`)}
+                    {demas.filter(a => a.texto !== 'cancel').map(opcion)}
+                    {ventas.map(({ orderId, folio }) => (
+                      <DropdownMenuItem key={orderId} asChild>
+                        <Link to={`${fullBasePath}/orders/${orderId}`}>
+                          {ventas.length > 1 ? t('detail.actions.viewSaleOf', { folio }) : t('detail.actions.viewSale')}
+                        </Link>
                       </DropdownMenuItem>
                     ))}
+                    {demas.filter(a => a.texto === 'cancel').map(opcion)}
                   </DropdownMenuContent>
                 </DropdownMenu>
               )}

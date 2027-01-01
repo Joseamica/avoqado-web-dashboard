@@ -5,9 +5,9 @@ import { Button } from '@/components/ui/button'
 import { useWorkOrderHistory } from '@/hooks/use-work-orders'
 import { etiquetaDeMetodo } from '@/pages/Payment/etiquetaDeMetodo'
 import type { EventoDeEncargo } from '@/types/workOrder'
-import { Currency } from '@/utils/currency'
 import { useVenueDateTime } from '@/utils/datetime'
 import { useDias } from '../useDias'
+import { pasoConDinero } from './pasoConDinero'
 
 type Entrega = { promisedOn: string | null; promisedTime: string | null }
 
@@ -25,14 +25,8 @@ export function Historial({ venueId, id }: { venueId: string; id: string }) {
     // Sin persona (la cuenta maestra, o alguien que ya se borró) se cuenta en impersonal.
     const con = (llave: string, datos?: Record<string, unknown>) =>
       t(`detail.history.${llave}.${by ? 'by' : 'nobody'}`, { by, n: data.quoteNumber, ...datos })
-    // Sin el importe que la frase dice, la genérica: «un abono de $0.00» sería mentira.
-    const generica = t('detail.history.someone')
-    const deCuanto = (llave: string, importe = data.amount) =>
-      Number(importe) > 0 ? con(llave, { amount: Currency(Number(importe)), reason: data.reason }) : generica
-    const cambio = (llave: string, siEsNull?: number) => {
-      const [before, after] = [data.before, data.after].map(x => Number(x === null ? siEsNull : x))
-      return before >= 0 && after >= 0 ? con(llave, { before: Currency(before), after: Currency(after) }) : generica
-    }
+    const paso = pasoConDinero(action, data)
+    if (paso) return con(...paso)
     switch (action) {
       case 'WORK_ORDER_CREATED':
         return con('created')
@@ -49,7 +43,7 @@ export function Historial({ venueId, id }: { venueId: string; id: string }) {
       case 'WORK_ORDER_LINK_RENEWED':
         return con('linkRenewed')
       case 'WORK_ORDER_CANCELLED':
-        return Number(data.keep) > 0 ? deCuanto('cancelledKeeping', data.keep) : con('cancelled')
+        return con('cancelled')
       case 'WORK_ORDER_PHOTO_ADDED':
         return con('photoAdded')
       case 'WORK_ORDER_PHOTO_DELETED':
@@ -57,29 +51,14 @@ export function Historial({ venueId, id }: { venueId: string; id: string }) {
       case 'WORK_ORDER_PIECE_MOVED':
         // `null` es «Listo», que no es una etapa.
         return con('pieceMoved', { to: data.to ?? t('detail.pieces.ready') })
-      case 'WORK_ORDER_PAYMENT_ADDED':
-        return deCuanto('paymentAdded')
-      case 'WORK_ORDER_REFUNDED':
-        return deCuanto('refunded')
-      case 'WORK_ORDER_PAYMENT_CORRECTED':
-        return cambio('corrected')
-      case 'WORK_ORDER_STILL_OWED':
-        return deCuanto('stillOwed')
       case 'WORK_ORDER_DELIVERED':
-        return Number(data.amount) > 0 ? deCuanto('deliveredOwing') : con('delivered')
+        return con('delivered')
       case 'WORK_ORDER_DELIVERY_UNDONE':
         return con('deliveryUndone')
-      case 'WORK_ORDER_FORGIVEN':
-        return deCuanto('forgiven')
-      case 'WORK_ORDER_RECEIVED_BEFORE_SET':
-        // Aquí `null` es que no había nada.
-        return cambio('receivedBeforeSet', 0)
-      case 'WORK_ORDER_SENT_TO_TERMINAL':
-        return deCuanto('sentToTerminal')
       case 'WORK_ORDER_TERMINAL_REMOVED':
         return con('terminalRemoved')
       default:
-        return generica
+        return t('detail.history.someone')
     }
   }
 

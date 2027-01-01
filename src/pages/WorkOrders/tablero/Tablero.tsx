@@ -376,6 +376,7 @@ function Tarjeta({
       )}
       {!cotizada && varias && <p className="text-muted-foreground">{t('list.board.rest', { n: c.pieces - 1 })}</p>}
       {c.changePending && <p className="text-muted-foreground">{t('list.changePending')}</p>}
+      {c.depositMissing && <p className="text-muted-foreground">{t('list.depositMissing')}</p>}
       <EntregaDelEncargo de={c} />
       {onMover && c.itemId && (
         <div className="relative z-10 mt-1 w-fit">

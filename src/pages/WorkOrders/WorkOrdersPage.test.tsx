@@ -242,6 +242,24 @@ describe('Encargos · crear', () => {
     expect(router.state.location.pathname).toBe('/venues/demo/settings/work-orders')
   })
 
+  it('apagada y alguien que ya se lo llevó todavía debe: se ve en «Por cobrar» y se llega a su ficha; crear, no', async () => {
+    srv.getWorkOrderSettings.mockResolvedValue({ available: true, ...AJUSTES, enabled: false, hasLive: true })
+    srv.listWorkOrders.mockImplementation(async (_v, { view, page, pageSize }) => ({
+      items: view === 'owed' ? [{ ...MESA, status: 'DELIVERED', ready: 1, remaining: 500, dueOn: null }] : [],
+      total: view === 'owed' ? 1 : 0,
+      page,
+      pageSize,
+      counts: { today: 0, tomorrow: 0, overdue: 0, owed: 1 },
+      owedTotal: 500,
+    }))
+    const { router } = pintar()
+    fireEvent.click(await screen.findByRole('button', { name: 'Por cobrar 1' }))
+    expect(await screen.findByText('Te deben $500.00')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Nuevo encargo' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('link', { name: 'E-0142' }))
+    expect(router.state.location.pathname).toBe('/venues/demo/work-orders/e1')
+  })
+
   it('apagada, sin permiso de configurar: lo dice sin una liga que no le abriría', async () => {
     h.sin = ['work-orders:configure']
     srv.getWorkOrderSettings.mockResolvedValue({ available: true, ...AJUSTES, enabled: false })

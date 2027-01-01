@@ -9,7 +9,7 @@ import type { DineroVista, FichaVista, MovimientoVista } from '@/types/workOrder
 import { Currency } from '@/utils/currency'
 import { useVenueDateTime } from '@/utils/datetime'
 import { faltaPermisoDeFiar } from '../../acciones'
-import { useDias } from '../../useDias'
+import { LoQueDebe } from '../../components/LoQueDebe'
 
 /** Lo que se le puede hacer a un movimiento. */
 export type DeMovimiento = 'correct' | 'refund' | 'stillOwed'
@@ -105,17 +105,8 @@ export function Dinero({ ficha, apagado, alPedir, alCorregirLoDeAntes }: Props) 
 /** «Pagado completo», o lo que debe quien ya se lo llevó. */
 function ComoQuedo({ remaining, dueOn }: DineroVista) {
   const { t } = useTranslation('workOrders')
-  const { hoy, dia } = useDias()
   if (remaining <= 0) return <p className="mt-1 font-medium">{t('detail.money.paid')}</p>
-  const vencio = !!dueOn && dueOn < hoy
-  return (
-    <p className={cn('mt-1 font-medium', vencio && 'text-destructive')}>
-      {t(dueOn ? (vencio ? 'detail.money.owesOverdue' : 'detail.money.owesDue') : 'detail.money.owes', {
-        amount: Currency(remaining),
-        date: dueOn && dia(dueOn, 'long'),
-      })}
-    </p>
-  )
+  return <LoQueDebe remaining={remaining} dueOn={dueOn} month="long" className="mt-1 font-medium" />
 }
 
 function Movimiento({

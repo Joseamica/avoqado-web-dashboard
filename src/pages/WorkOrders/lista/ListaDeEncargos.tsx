@@ -12,10 +12,11 @@ import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useWorkOrderList } from '@/hooks/use-work-orders'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { cn } from '@/lib/utils'
-import type { AjustesVista, RenglonDeLista } from '@/types/workOrder'
+import type { AjustesVista, RenglonDeLista, VistaDeLista } from '@/types/workOrder'
 import { Currency } from '@/utils/currency'
 import { estadoDe } from '../acciones'
 import { EntregaDelEncargo } from '../components/EntregaDelEncargo'
+import { LoQueDebe } from '../components/LoQueDebe'
 import { Cargando, NoCargo, SinEncargos } from '../components/SinEncargos'
 import { loQueSeBusca, MAX_BUSQUEDA, useFiltrosDesdeLaDireccion, VISTAS } from './filtrosDesdeLaDireccion'
 
@@ -33,6 +34,7 @@ export function ListaDeEncargos({ venueId, ajustes, onCrear }: { venueId: string
   const deAntes = query.isPlaceholderData
   const paginas = deAntes && fallo ? undefined : query.data?.pages
   const ultima = paginas?.[paginas.length - 1]
+  const cuantos: Partial<Record<VistaDeLista, number>> = ultima?.counts ?? {}
   // Si alguien crea uno entre una página y otra, el último de la primera vuelve a salir en la segunda.
   const filas = useMemo(() => [...new Map(paginas?.flatMap(p => p.items).map(e => [e.id, e])).values()], [paginas])
   const etapa = ajustes.stages.find(e => e.id === stageId)
@@ -58,7 +60,7 @@ export function ListaDeEncargos({ venueId, ajustes, onCrear }: { venueId: string
               data-tour={`work-orders-view-${v}`}
             >
               {t(`list.views.${v}`)}
-              {(v === 'today' || v === 'tomorrow' || v === 'overdue') && ultima && ` ${ultima.counts[v]}`}
+              {cuantos[v] !== undefined && ` ${cuantos[v]}`}
             </Button>
           ))}
         </div>
@@ -103,6 +105,11 @@ export function ListaDeEncargos({ venueId, ajustes, onCrear }: { venueId: string
             />
           ) : (
             <>
+              {view === 'owed' && ultima.owedTotal !== undefined && (
+                <p className={cn('text-lg font-semibold tabular-nums', deAntes && 'opacity-60')} aria-busy={deAntes}>
+                  {t('list.owedTotal', { amount: Currency(ultima.owedTotal) })}
+                </p>
+              )}
               <div className={cn('overflow-hidden rounded-2xl border border-input bg-card', deAntes && 'opacity-60')} aria-busy={deAntes}>
                 <div
                   aria-hidden="true"
@@ -189,7 +196,12 @@ function Renglon({ encargo: e }: { encargo: RenglonDeLista }) {
         {aprobado && !listo && e.ready > 0 && (
           <span className="text-xs text-muted-foreground">{t('detail.pieces.progress', { ready: e.ready, total: e.pieces })}</span>
         )}
+        {e.depositMissing && <span className="text-xs text-muted-foreground">{t('list.depositMissing')}</span>}
       </div>
+      {/* En su propio renglón, debajo del total: no cabe en su columna ni abre otra. */}
+      {e.status === 'DELIVERED' && !!e.remaining && (
+        <LoQueDebe remaining={e.remaining} dueOn={e.dueOn} className="col-span-full md:order-last md:text-right" />
+      )}
     </li>
   )
 }

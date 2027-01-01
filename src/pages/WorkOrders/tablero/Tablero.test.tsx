@@ -263,6 +263,13 @@ describe('Tablero · lo que se lee', () => {
     expect(await opcionesDe('Mesa')).toEqual(['Listo'])
   })
 
+  it('«Falta el anticipo», sólo en la que lo dice el SERVIDOR', async () => {
+    piezas = { Mesa: { en: 's1', depositMissing: true }, Silla: { en: 's1', depositMissing: false }, Banco: { en: 's2' } }
+    pintar()
+    await abierto()
+    expect(screen.getAllByText('Falta el anticipo').map(p => p.closest('li')!.textContent)).toEqual([expect.stringContaining('Mesa')])
+  })
+
   it('lo aprobado se mueve; lo que sólo está cotizado, no', async () => {
     pintar()
     await abierto()

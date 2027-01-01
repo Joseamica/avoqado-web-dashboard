@@ -1642,8 +1642,57 @@ describe('Ficha · con dinero', () => {
   })
   it('entregado y pagado: «Deshacer entrega» no es lo que sigue, y no se pinta como si lo fuera', async () => {
     await abrir(entregadoYPagado)
-    expect(botones()).toEqual(['Deshacer entrega'])
+    expect(botones()).toEqual(['Deshacer entrega', 'Más acciones'])
     expect(boton('Deshacer entrega')).not.toHaveClass('bg-primary')
+  })
+
+  describe('«Ver venta»', () => {
+    const { conAdicional, canceladoConAlgo } = fichaConDinero
+    const ventas = async () => {
+      fireEvent.keyDown(boton('Más acciones'), { key: 'Enter' })
+      return (await screen.findAllByRole('menuitem'))
+        .filter(o => o.textContent!.startsWith('Ver venta'))
+        .map(o => [o.textContent, o.getAttribute('href')])
+    }
+    it.each([
+      ['entregado y pagado', entregadoYPagado],
+      ['cancelado, con algo que se quedó el negocio', canceladoConAlgo],
+      ['con su adicional todavía sin pagar', conAdicional],
+    ])('%s: va en «⋯» y abre el detalle de su venta', async (_caso, ficha) => {
+      await abrir(ficha)
+      expect(await ventas()).toEqual([['Ver venta', '/venues/demo/orders/o1']])
+    })
+    it('con las dos cuentas pagadas, cada una con su folio', async () => {
+      const accounts = conAdicional.money.accounts.map(c => ({ ...c, state: 'PAID' as const, remaining: 0 }))
+      await abrir({ ...conAdicional, money: { ...conAdicional.money, remaining: 0, accounts } })
+      expect(await ventas()).toEqual([
+        ['Ver venta E-0142', '/venues/demo/orders/o1'],
+        ['Ver venta E-0142-2', '/venues/demo/orders/o2'],
+      ])
+    })
+    it('«Cancelar encargo» sigue siendo la última: la venta no va debajo de la que no tiene regreso', async () => {
+      await abrir(conAdicional)
+      await ventas()
+      expect(
+        screen
+          .getAllByRole('menuitem')
+          .map(o => o.textContent)
+          .slice(-2),
+      ).toEqual(['Ver venta', 'Cancelar encargo'])
+    })
+    it('sin ninguna pagada no sale: todavía no es una venta', async () => {
+      await abrir(conDosAbonos)
+      expect(await ventas()).toEqual([])
+      cleanup()
+      const accounts = [{ ...canceladoConAlgo.money.accounts[0], state: 'VOID' as const }]
+      await abrir({ ...canceladoConAlgo, money: { ...canceladoConAlgo.money, accounts } })
+      expect(screen.queryByRole('button', { name: 'Más acciones' })).toBeNull()
+    })
+    it('quien no puede ver ventas no la ve', async () => {
+      h.sin = ['orders:read']
+      await abrir(entregadoYPagado)
+      expect(botones()).toEqual(['Deshacer entrega'])
+    })
   })
 
   describe('lo que falta por permiso', () => {

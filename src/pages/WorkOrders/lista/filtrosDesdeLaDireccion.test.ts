@@ -31,6 +31,13 @@ describe('filtros desde la dirección', () => {
     expect(visto.actual[0]).toEqual({ view: 'overdue', stageId: 's2', q: 'anillo azul' })
   })
 
+  it('«Por cobrar» también va en la dirección', () => {
+    const { visto, direccion } = abrir('/encargos?view=owed')
+    expect(visto.actual[0].view).toBe('owed')
+    act(() => visto.actual[1]({ q: 'ana' }))
+    expect(direccion()).toBe('?view=owed&q=ana')
+  })
+
   it.each([
     ['sin nada', ''],
     ['una vista que no existe', '?view=entregados'],

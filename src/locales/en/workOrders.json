@@ -366,7 +366,9 @@
       "deliver": "Deliver",
       "undoDelivery": "Undo delivery",
       "forgive": "Forgive what's left",
-      "receivedBefore": "Received before using Avoqado"
+      "receivedBefore": "Received before using Avoqado",
+      "viewSale": "View sale",
+      "viewSaleOf": "View sale {{folio}}"
     },
     "doing": {
       "send": "Getting the link ready…",
@@ -423,8 +425,8 @@
       "depositMissing": "{{amount}} of the deposit left to pay",
       "paid": "Paid in full",
       "owes": "Owes {{amount}}",
-      "owesDue": "Owes {{amount}} · due {{date}}",
-      "owesOverdue": "Owes {{amount}} · was due {{date}}",
+      "due": "due {{date}}",
+      "overdue": "was due {{date}}",
       "movement": {
         "correction": "Correction",
         "refunded": "Given back",
@@ -861,6 +863,7 @@
       "today": "Today",
       "tomorrow": "Tomorrow",
       "overdue": "Overdue",
+      "owed": "To collect",
       "quoted": "Quoted",
       "cancelled": "Cancelled",
       "all": "All"
@@ -881,6 +884,8 @@
     },
     "andMore": "{{title}} and {{n}} more",
     "changePending": "With a pending change",
+    "depositMissing": "Deposit missing",
+    "owedTotal": "You're owed {{amount}}",
     "when": {
       "late": "Overdue",
       "today": "Today"

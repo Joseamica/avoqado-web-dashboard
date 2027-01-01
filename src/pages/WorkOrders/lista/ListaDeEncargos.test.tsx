@@ -524,3 +524,119 @@ describe('Lista · vacía, sin resultados y con error', () => {
     expect(screen.queryByRole('button', { name: 'Reintentar' })).not.toBeInTheDocument()
   })
 })
+
+describe('Lista · «Por cobrar»', () => {
+  const debe = (n: number, remaining: number, dueOn: string | null, mas: Partial<RenglonDeLista> = {}) =>
+    encargo(n, { status: 'DELIVERED', ready: 1, remaining, dueOn, ...mas })
+  /** El SERVIDOR: los que deben, por vencimiento, y cuánto suman TODOS, no los de la página. `total` los cuenta. */
+  const debiendo = async (_v: string, p: Peticion): Promise<ListaVista> => {
+    const r = await contestar(_v, { ...p, view: 'all' })
+    return p.view === 'owed' ? { ...r, owedTotal: p.q ? 3000 : 12500 } : contestar(_v, p)
+  }
+  beforeEach(() => {
+    cuentas = { today: 2, tomorrow: 0, overdue: 5, owed: 3 }
+    encargos = [debe(3, 3000, '2027-01-12'), debe(2, 9000, '2027-01-09'), debe(1, 500, '2027-01-10')]
+    srv.listWorkOrders.mockImplementation(debiendo)
+  })
+  const teDeben = () => screen.queryByText(/^Te deben/)
+
+  it('va antes que «Cotizados», con cuántos deben en la sucursal', async () => {
+    pintar('/encargos?q=mesa%202')
+    await screen.findByText('No encontramos encargos con «mesa 2»')
+    const vistas = within(screen.getByRole('group', { name: 'Ver' })).getAllByRole('button')
+    expect(vistas.map(b => b.textContent)).toEqual([
+      'Activos',
+      'Hoy 2',
+      'Mañana 0',
+      'Atrasados 5',
+      'Por cobrar 3',
+      'Cotizados',
+      'Cancelados',
+      'Todos',
+    ])
+  })
+
+  it('un SERVIDOR que todavía no los cuenta: la vista sale sin número', async () => {
+    cuentas = { today: 2, tomorrow: 0, overdue: 5 }
+    pintar()
+    await screen.findByText('No hay encargos en «Activos»')
+    expect(boton('Por cobrar')).toBeInTheDocument()
+  })
+
+  it('arriba dice cuánto te deben en total, el que dijo el SERVIDOR y no la suma de lo que se ve; también al buscar', async () => {
+    const { direccion } = pintar()
+    await screen.findByText('No hay encargos en «Activos»')
+    expect(teDeben()).toBeNull()
+    fireEvent.click(boton('Por cobrar 3'))
+    expect(await screen.findByText('Te deben $12,500.00')).toBeInTheDocument()
+    expect(direccion()).toBe('?view=owed')
+    expect(ultimaPedida()).toEqual({ view: 'owed', page: 1, pageSize: 20 })
+    buscarDesdeCero('mesa 3')
+    expect(await screen.findByText('Te deben $3,000.00')).toBeInTheDocument()
+    expect(ultimaPedida()).toMatchObject({ view: 'owed', q: 'mesa 3' })
+    fireEvent.click(boton('Todos'))
+    await waitFor(() => expect(teDeben()).toBeNull())
+  })
+
+  it('mientras llega otra búsqueda, la cifra de antes no se enseña como si fuera de ésta', async () => {
+    pintar('/encargos?view=owed')
+    await screen.findByText('Te deben $12,500.00')
+    const lenta = aplazada<void>()
+    srv.listWorkOrders.mockImplementation(async (v, p) => (await lenta.promesa, debiendo(v, p)))
+    buscarDesdeCero('mesa 3')
+    await waitFor(() => expect(ultimaPedida()?.q).toBe('mesa 3'))
+    expect(screen.getByText('Te deben $12,500.00').closest('[aria-busy="true"]')).not.toBeNull()
+    lenta.listo()
+    expect((await screen.findByText('Te deben $3,000.00')).closest('[aria-busy="true"]')).toBeNull()
+  })
+
+  it('si nadie debe, no dice «Te deben $0.00»', async () => {
+    encargos = []
+    srv.listWorkOrders.mockImplementation(async (v, p) => ({ ...(await contestar(v, p)), owedTotal: 0 }))
+    pintar('/encargos?view=owed')
+    expect(await screen.findByText('No hay encargos en «Por cobrar»')).toBeInTheDocument()
+    expect(teDeben()).toBeNull()
+  })
+
+  it('cada uno dice cuánto debe y cuándo lo paga; vencido, en rojo y con la palabra; hoy todavía no vence', async () => {
+    encargos.push(debe(4, 800, null))
+    pintar('/encargos?view=owed')
+    const [porVencer, vencido, hoy, sinFecha] = await screen.findAllByRole('listitem')
+    expect(within(porVencer).getByText('Debe $3,000.00 · vence el 12 ene')).not.toHaveClass('text-destructive')
+    expect(within(vencido).getByText('Debe $9,000.00 · venció el 9 ene')).toHaveClass('text-destructive')
+    expect(within(hoy).getByText('Debe $500.00 · vence el 10 ene')).not.toHaveClass('text-destructive')
+    expect(within(sinFecha).getByText('Debe $800.00')).not.toHaveClass('text-destructive')
+    expect(vencido).toHaveTextContent('Entregado')
+  })
+
+  it('el día lo dice la sucursal: a las 11 de la noche de allá todavía no vence lo de hoy', async () => {
+    vi.setSystemTime(new Date('2027-01-11T05:00:00Z')) // 10 ene, 11:00 p. m. en la sucursal
+    pintar('/encargos?view=owed')
+    expect(await screen.findByText('Debe $500.00 · vence el 10 ene')).toBeInTheDocument()
+  })
+
+  it('sólo debe quien ya se lo llevó: al que falta entregar no se le cobra como deuda', async () => {
+    encargos = [encargo(2, { remaining: 700, dueOn: null }), debe(1, 0, null)]
+    pintar('/encargos?view=all')
+    await screen.findAllByRole('listitem')
+    expect(screen.queryByText(/Debe/)).toBeNull()
+  })
+
+  it('lo que debe no abre otra columna: el encabezado y el renglón reparten las mismas 6', async () => {
+    pintar('/encargos?view=owed')
+    const [renglon] = await screen.findAllByRole('listitem')
+    const encabezado = screen.getByText('Folio').parentElement!
+    const columnas = (e: Element) => e.className.match(/md:grid-cols-\[(\S+)\]/)![1]
+    expect(columnas(renglon)).toBe(columnas(encabezado))
+    expect(encabezado.children).toHaveLength(6)
+    expect(screen.getByText(/vence el 12 ene/)).toHaveClass('col-span-full')
+  })
+
+  it('«Falta el anticipo», sólo en el que lo dice el SERVIDOR', async () => {
+    encargos = [encargo(3, { depositMissing: true }), encargo(2, { depositMissing: false }), encargo(1)]
+    pintar()
+    const [falta, ...demas] = await screen.findAllByRole('listitem')
+    expect(falta).toHaveTextContent('Falta el anticipo')
+    for (const otro of demas) expect(otro).not.toHaveTextContent('anticipo')
+  })
+})
