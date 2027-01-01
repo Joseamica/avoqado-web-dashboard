@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '@/i18n'
+import enCortes from '@/locales/en/shifts.json'
 import type { PanelAlert, PanelDeNegocios, PanelReview, PanelReviewItem, RenglonDeSucursal } from '@/services/businessPanel.service'
 import { PanelAlerts } from '../components/PanelAlerts'
 import { useFormatosDelPanel } from '../formatosDelPanel'
@@ -164,8 +165,8 @@ describe('cada aviso, con su texto y su liga', () => {
       'Ver corte Centro',
       EL_CORTE,
     ],
-    ['cancelaciones', cancelaciones({}), '5 ventas canceladas por $1,240 con la sesión de Luis P.', 'Ver actividad Centro', BITACORA],
-    ['reembolsos', reembolsos(), '3 reembolsos por $900 con la sesión de Luis P.', 'Ver actividad Centro', BITACORA],
+    ['cancelaciones', cancelaciones({}), '5 ventas canceladas por $1,240 con la sesión de Luis P. ayer.', 'Ver actividad Centro', BITACORA],
+    ['reembolsos', reembolsos(), '3 reembolsos por $900 con la sesión de Luis P. ayer.', 'Ver actividad Centro', BITACORA],
     [
       'productos agotados',
       agotados('centro', 1),
@@ -192,19 +193,19 @@ describe('cada aviso, con su texto y su liga', () => {
     [
       'de varios tipos, una venta cada uno',
       { kinds: { ...SIN_NINGUNA, cancelled: 1, discounted: 4 } },
-      '1 venta cancelada y 4 con descuento por $1,240 con la sesión de Luis P.',
+      '1 venta cancelada y 4 con descuento por $1,240 con la sesión de Luis P. ayer.',
     ],
     [
       'la misma venta en dos tipos: primero cuántas ventas son',
       { kinds: { ...SIN_NINGUNA, cancelled: 5, discounted: 5 } },
-      'En 5 ventas: 5 canceladas y 5 con descuento por $1,240 con la sesión de Luis P.',
+      'En 5 ventas: 5 canceladas y 5 con descuento por $1,240 con la sesión de Luis P. ayer.',
     ],
     [
       'una sola venta en los cuatro tipos',
       { count: 1, kinds: { cancelled: 1, voided: 1, comped: 1, discounted: 1 } },
-      'En 1 venta: 1 cancelada, 1 con productos cancelados, 1 con cortesía y 1 con descuento por $1,240 con la sesión de Luis P.',
+      'En 1 venta: 1 cancelada, 1 con productos cancelados, 1 con cortesía y 1 con descuento por $1,240 con la sesión de Luis P. ayer.',
     ],
-    ['sin nombre', { staffId: null, staffName: null }, '5 ventas canceladas por $1,240 en una misma sesión.'],
+    ['sin nombre', { staffId: null, staffName: null }, '5 ventas canceladas por $1,240 en una misma sesión ayer.'],
   ])('cancelaciones %s', (_, o, texto) => {
     revisar(cancelaciones(o))
     expect(screen.getByText(texto)).toBeInTheDocument()
@@ -218,15 +219,20 @@ describe('cada aviso, con su texto y su liga', () => {
     ])
   })
 
+  it('si todo fueron descuentos, sólo «Ver descuentos»: en Actividad no saldría nada', () => {
+    revisar(cancelaciones({ kinds: { ...SIN_NINGUNA, discounted: 5 } }))
+    expect(ligas()).toEqual([['Ver descuentos Centro', '/venues/centro/reports/discounts']])
+  })
+
   it('sin saber de quién, Actividad abre sólo con el día; y un reembolso no inventa una sesión', () => {
     revisar(reembolsos({ count: 1, staffId: null, staffName: null }))
-    expect(screen.getByText('1 reembolso por $900.')).toBeInTheDocument()
+    expect(screen.getByText('1 reembolso por $900 ayer.')).toBeInTheDocument()
     expect(ligas()).toEqual([['Ver actividad Centro', '/venues/centro/settings/activity-log?dia=2027-01-14']])
   })
 
   it('a quien no puede ver Actividad no se le ofrece', () => {
     revisar(cancelaciones({ activity: false, kinds: { ...SIN_NINGUNA, discounted: 5 } }), reembolsos({ activity: false }))
-    expect(screen.getByText('5 ventas con descuento por $1,240 con la sesión de Luis P.')).toBeInTheDocument()
+    expect(screen.getByText('5 ventas con descuento por $1,240 con la sesión de Luis P. ayer.')).toBeInTheDocument()
     expect(ligas()).toEqual([])
   })
 
@@ -246,10 +252,14 @@ describe('cada aviso, con su texto y su liga', () => {
         review: revision([
           { ...CORTE, type: 'CASH_SHORT_AGAIN', amount: -180, times: 3 },
           { ...CORTE, type: 'CASH_NOT_COUNTED' },
+          cancelaciones({}),
+          reembolsos({ count: 1, staffId: null, staffName: null }),
         ]),
       },
       { deOtroDia: true },
     )
+    expect(screen.getByText('5 ventas canceladas por $1,240 con la sesión de Luis P. el 14 de enero.')).toBeInTheDocument()
+    expect(screen.getByText('1 reembolso por $900 el 14 de enero.')).toBeInTheDocument()
     expect(screen.getByText('La caja salió corta 3 veces en 14 días: $180 el 14 de enero.')).toBeInTheDocument()
     expect(screen.getByText('La caja del 14 de enero se cerró sola, sin conteo.')).toBeInTheDocument()
   })
@@ -259,16 +269,17 @@ describe('cada aviso, con su texto y su liga', () => {
     revisar(
       { ...CORTE, type: 'CASH_SHORT_AGAIN', amount: -180, times: 3, registerName: 'Caja 2' },
       { ...CORTE, type: 'CASH_DIFFERENCE', amount: -60 },
+      // La principal llega en español: se llama como en el corte que abre.
+      { ...CORTE, type: 'CASH_NOT_COUNTED', registerName: 'Caja principal' },
       cancelaciones({ kinds: { ...SIN_NINGUNA, cancelled: 5, discounted: 5 } }),
       reembolsos({ count: 1 }),
-      agotados('centro', 12),
     )
     for (const texto of [
       'Register 2 came up short 3 times in 14 days: $180 yesterday.',
       'The register closed $60 short on January 14.',
-      'In 5 sales: 5 canceled and 5 discounted for $1,240, with Luis P. signed in.',
-      '1 refund for $900, with Luis P. signed in.',
-      '12 products out of stock.',
+      `${enCortes.drawer.mainRegister} closed on its own last night, without a count.`,
+      'In 5 sales: 5 canceled and 5 discounted for $1,240 yesterday, with Luis P. signed in.',
+      '1 refund for $900 yesterday, with Luis P. signed in.',
     ]) {
       expect(screen.getByText(texto)).toBeInTheDocument()
     }
@@ -354,6 +365,13 @@ describe('tres sucursales o más con lo mismo agotado', () => {
     )
   })
 
+  it('si el SERVIDOR recortó la lista y todo cupo en un renglón, también dice cuántos faltan', () => {
+    const cien = Array.from({ length: 100 }, (_, i) => agotados(`s${i}`, 1))
+    abrir({ review: revision(cien, { total: 130 }) })
+    expect(screen.queryByRole('button', { name: /^Ver los/ })).not.toBeInTheDocument()
+    expect(screen.getByText('Se muestran 100 de 130 avisos.')).toBeInTheDocument()
+  })
+
   it('con dos, cada una en su renglón', () => {
     revisar(agotados('jardin', 12), agotados('puerto', 3))
     expect(screen.getAllByRole('listitem')).toHaveLength(2)
@@ -385,7 +403,9 @@ describe('lo que no se revisó', () => {
   it('si su plan no lo trae, dice qué, dónde y en cuál plan, y no impide «Todo en orden»', async () => {
     sinPlan(['id-jardin', 'id-puerto', 'id-norte'], ['id-norte', 'id-jardin', 'id-puerto'])
     expect(
-      await screen.findByText('No revisamos cancelaciones ni caja en 3 sucursales: viene en el plan Pro.', { exact: false }),
+      await screen.findByText('No revisamos cancelaciones, reembolsos, productos agotados ni caja en 3 sucursales: viene en el plan Pro.', {
+        exact: false,
+      }),
     ).toBeInTheDocument()
     expect(screen.getByText('Todo en orden')).toBeInTheDocument()
     expect(cuenta()).toBe('')
@@ -395,7 +415,9 @@ describe('lo que no se revisó', () => {
   it('si no son las mismas sucursales, un renglón por cada cosa; una sola dice su nombre', async () => {
     sinPlan(['id-jardin', 'id-puerto'], ['id-norte'])
     expect(
-      await screen.findByText('No revisamos cancelaciones ni reembolsos en 2 sucursales: viene en el plan Pro.', { exact: false }),
+      await screen.findByText('No revisamos cancelaciones, reembolsos ni productos agotados en 2 sucursales: viene en el plan Pro.', {
+        exact: false,
+      }),
     ).toBeInTheDocument()
     expect(screen.getByText('No revisamos la caja en Norte: viene en el plan Pro.', { exact: false })).toBeInTheDocument()
     expect(ligas().map(([texto]) => texto)).toEqual(['Ver planes Jardin', 'Ver planes Norte'])
@@ -412,7 +434,9 @@ describe('lo que no se revisó', () => {
     })
     sinPlan(['id-jardin'], ['id-jardin'])
     expect(
-      await screen.findByText('No revisamos cancelaciones ni reembolsos en Jardin: viene en el plan Todo.', { exact: false }),
+      await screen.findByText('No revisamos cancelaciones, reembolsos ni productos agotados en Jardin: viene en el plan Todo.', {
+        exact: false,
+      }),
     ).toBeInTheDocument()
     expect(screen.queryByText(/la caja/)).not.toBeInTheDocument()
   })

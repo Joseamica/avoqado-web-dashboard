@@ -1,6 +1,6 @@
 /** El aviso del panel abre Actividad con la persona y el día puestos (hz:fefe1a4f:D11). */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactElement } from 'react'
 import { MemoryRouter, useLocation } from 'react-router-dom'
@@ -9,14 +9,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '@/i18n'
 import VenueActivityLog from '@/pages/Venue/VenueActivityLog'
 
-const m = vi.hoisted(() => ({ get: vi.fn(), renglones: [] as object[] }))
+const m = vi.hoisted(() => ({ get: vi.fn(), equipo: vi.fn(), renglones: [] as object[] }))
 vi.mock('@/api', async original => ({ ...(await original<object>()), default: { get: m.get } }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
 vi.mock('@/components/billing/FeatureGate', () => ({ FeatureGate: ({ children }: { children: ReactElement }) => children }))
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ activeVenue: { id: 'v1', timezone: 'America/Mexico_City' } }) }))
-vi.mock('@/services/team.service', () => ({
-  teamService: { getTeamMembers: async () => ({ data: [{ staffId: 'ana1', firstName: 'Ana', lastName: 'Prueba' }] }) },
-}))
+vi.mock('@/services/team.service', () => ({ teamService: { getTeamMembers: m.equipo } }))
 
 const renglon = (staff: object | null) => ({
   id: 'log1',
@@ -55,6 +53,7 @@ const pastilla = (nombre: RegExp) => screen.findByRole('button', { name: nombre 
 beforeEach(async () => {
   await i18n.changeLanguage('es')
   m.renglones = [renglon(null)]
+  m.equipo.mockReset().mockResolvedValue({ data: [{ staffId: 'ana1', firstName: 'Ana', lastName: 'Prueba' }] })
   m.get.mockReset().mockImplementation(async (url: string) => ({
     data: {
       data: url.endsWith('/actions')
@@ -114,6 +113,22 @@ describe('Actividad desde un aviso', () => {
   it('y si tampoco ahí está, «Una persona»: el filtro puesto siempre se ve', async () => {
     m.renglones = []
     abrir('?persona=luis1')
+    expect(await pastilla(/Quién.*Una persona/)).toBeInTheDocument()
+  })
+
+  it.each(['el equipo', 'la bitácora'])('mientras carga %s, no dice «Una persona»: todavía puede llegar su nombre', async cual => {
+    m.renglones = []
+    let llega: (v: unknown) => void = () => {}
+    const enCamino = new Promise(resolve => (llega = resolve))
+    const responde = m.get.getMockImplementation()!
+    if (cual === 'el equipo') m.equipo.mockReturnValue(enCamino)
+    else m.get.mockImplementation((url: string) => (url.endsWith('/actions') ? responde(url) : enCamino))
+    abrir('?persona=luis1')
+    expect(await pastilla(/Quién.*…/)).toBeInTheDocument()
+    await act(() => new Promise(r => setTimeout(r, 50))) // la otra lectura ya llegó
+    expect(screen.queryByRole('button', { name: /Una persona/ })).not.toBeInTheDocument()
+
+    llega(cual === 'el equipo' ? { data: [] } : await responde('/activity-log?'))
     expect(await pastilla(/Quién.*Una persona/)).toBeInTheDocument()
   })
 

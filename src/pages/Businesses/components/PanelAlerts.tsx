@@ -179,7 +179,7 @@ export function PanelAlerts({
           {t('alerts.seeAll', { count: total })}
         </Button>
       )}
-      {todos && total > mostrados && (
+      {(todos || renglones.length <= DE_ENTRADA) && total > mostrados && (
         <p className="mt-3 text-sm text-muted-foreground">
           {t('alerts.shown', { mostrados: f.numero(mostrados), total: f.numero(total) })}
         </p>

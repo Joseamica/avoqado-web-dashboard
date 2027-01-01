@@ -123,12 +123,13 @@ function VenueActivityLog() {
   const pagination = data?.pagination
 
   // El equipo llega de 100 en 100: si no está ahí, su nombre sale de lo que hizo. El filtro puesto siempre se ve.
+  const puedeLlegar = equipoQuery.isPending || bitacora.isPending || bitacora.isPlaceholderData
   const autor = logs.find(l => l.staff?.id === staffFilter)?.staff
   const nombreDeLaPersona =
     staffFilter &&
     (staffOptions.find(s => s.value === staffFilter)?.label ||
       (autor && `${autor.firstName} ${autor.lastName}`.trim()) ||
-      t('activityLog.filters.someone'))
+      (puedeLlegar ? '…' : t('activityLog.filters.someone')))
 
   // El día se corta en la zona del NEGOCIO, nunca en la del navegador.
   const dayKeyOf = useMemo(() => {

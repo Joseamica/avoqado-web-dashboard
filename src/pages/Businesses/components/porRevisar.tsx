@@ -22,20 +22,22 @@ export const enRenglones = (items: PanelReviewItem[]) =>
     return iguales[0] === a ? [iguales] : []
   })
 
-/** Las mismas frases que el SERVIDOR manda por correo y a la IA (`negocios/porRevisar/frases.ts`): si cambia una, cambia la otra. */
+/**
+ * Las frases que el SERVIDOR manda por correo y a la IA (`negocios/porRevisar/frases.ts`): si cambia una, cambia la otra. Sólo aquí las
+ * cancelaciones y los reembolsos dicen su día: el panel está en «Hoy» y son de ayer.
+ */
 function frase(a: PanelReviewItem, moneda: string, f: FormatosDelPanel, t: TFunction<'businesses'>): string {
   const importe = 'amount' in a ? f.dinero(Math.abs(a.amount), moneda) : ''
   const dia = 'day' in a ? f.diaDelMes(a.day) : ''
-  // El nombre puede traer ya la palabra: «Caja principal», «Caja 2».
-  const caja = 'registerName' in a && a.registerName ? t('review.register', { nombre: a.registerName.replace(/^caja\s+/i, '') }) : null
+  const cuando = f.deHoy ? t('review.yesterday') : t('review.onDay', { dia })
+  const deLaCaja = 'registerName' in a ? a.registerName : null
+  // La principal llega en español: se llama como en el corte que abre. En las demás, el nombre puede traer ya la palabra: «Caja 2».
+  const conNombre =
+    deLaCaja === 'Caja principal' ? t('review.mainRegister') : t('review.register', { nombre: deLaCaja?.replace(/^caja\s+/i, '') })
+  const caja = deLaCaja ? conNombre : null
   switch (a.type) {
     case 'CASH_SHORT_AGAIN':
-      return t(f.deHoy ? 'review.shortAgain' : 'review.shortAgainPast', {
-        caja: caja ?? t('review.theRegister'),
-        veces: a.times,
-        importe,
-        dia,
-      })
+      return t('review.shortAgain', { caja: caja ?? t('review.theRegister'), veces: a.times, importe, cuando })
     case 'CASH_SHORT_BY_FLOAT':
       return t('review.shortByFloat', { caja: caja ?? t('review.yourRegister'), importe })
     case 'CASH_DIFFERENCE':
@@ -61,8 +63,7 @@ function frase(a: PanelReviewItem, moneda: string, f: FormatosDelPanel, t: TFunc
     que = seEnciman ? t('review.inSales', { ventas: t('review.sales', { count: a.count }), tipos: lista }) : lista
   }
   const sinNombre = a.type === 'VOIDS' ? 'review.sameSession' : 'review.noSession'
-  // Un nombre como «Luis P.» ya trae su punto.
-  return t(a.staffName ? 'review.withSession' : sinNombre, { que, importe, nombre: a.staffName }).replace(/\.\.$/, '.')
+  return t(a.staffName ? 'review.withSession' : sinNombre, { que, importe, nombre: a.staffName, cuando })
 }
 
 /** A dónde se va a revisar. Actividad no trae los descuentos de mostrador: esos salen en su reporte. */
@@ -79,9 +80,16 @@ function destinos(a: PanelReviewItem): { a: DestinoEnSucursal; filtros?: Filtros
   }
   if ('sessionId' in a) return [{ a: 'caja', filtros: { sesion: a.sessionId }, texto: 'review.seeShift' }]
   if (!a.activity) return []
+  const actividad = {
+    a: 'actividad' as const,
+    filtros: { dia: a.day, ...(a.staffId && { persona: a.staffId }) },
+    texto: 'review.seeActivity',
+  }
+  if (a.type === 'REFUNDS') return [actividad]
+  const { discounted, cancelled, voided, comped } = a.kinds
   return [
-    { a: 'actividad', filtros: { dia: a.day, ...(a.staffId && { persona: a.staffId }) }, texto: 'review.seeActivity' },
-    ...(a.type === 'VOIDS' && a.kinds.discounted > 0 ? [{ a: 'descuentos' as const, texto: 'review.seeDiscounts' }] : []),
+    ...(cancelled + voided + comped > 0 ? [actividad] : []),
+    ...(discounted > 0 ? [{ a: 'descuentos' as const, texto: 'review.seeDiscounts' }] : []),
   ]
 }
 
