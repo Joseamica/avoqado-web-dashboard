@@ -59,11 +59,17 @@ export function BusinessSwitcher({ children, className, orgId, venueSlug, onVenu
   const suyas = negocios.reduce((n, negocio) => n + negocio.venues.length, 0)
   const deArriba = [
     // Con otro negocio que todavía no vende no sale: contaría las de los dos y abriría sólo uno.
-    sinRenglon && { to: `/organizations/${entry.organizationId}`, name: t('businesses:title.one'), count: suyas },
+    sinRenglon && {
+      to: `/organizations/${entry.organizationId}`,
+      name: t('businesses:title.one'),
+      count: suyas,
+      tour: 'all-business-venues',
+    },
     (entry?.kind === 'ALL' || user?.zonePanel) && {
       to: '/my-businesses',
       name: t(tituloDeTodas(user)),
       count: user?.zonePanel?.venues ?? suyas,
+      tour: 'all-my-venues',
     },
   ].filter(renglon => !!renglon)
   const buscando = texto.trim() !== ''
@@ -153,13 +159,14 @@ export function BusinessSwitcher({ children, className, orgId, venueSlug, onVenu
 
                 {deArriba.length > 0 && (
                   <CommandGroup>
-                    {deArriba.map(({ to, name, count }) => (
+                    {deArriba.map(({ to, name, count, tour }) => (
                       <CommandItem
                         key={to}
                         value={to}
                         keywords={[name]}
                         onSelect={() => ir(to)}
                         aria-current={pathname === to ? 'page' : undefined}
+                        data-tour={tour}
                         className="cursor-pointer gap-3 py-2"
                       >
                         <Cuadro icon={Layers} />

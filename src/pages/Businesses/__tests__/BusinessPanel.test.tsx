@@ -1306,7 +1306,12 @@ describe('quien ve sucursales que no son suyas', () => {
     m.sesion = venues
   }
   /** Gerente en las dos de Negocio Norte. */
-  const SOLO_NORTE = { venues: [CENTRO, JARDIN], organizations: [{ id: 'a', name: 'Negocio Norte' }], managed: ['id-centro', 'id-jardin'] }
+  const SOLO_NORTE = {
+    venues: [CENTRO, JARDIN],
+    venueOptions: [CENTRO, JARDIN].map(opcion),
+    organizations: [{ id: 'a', name: 'Negocio Norte' }],
+    managed: ['id-centro', 'id-jardin'],
+  }
   /** Dueña de Negocio Norte y administradora de Puerto. */
   const DE_LAS_DOS = { managed: ['id-puerto'] }
   const entraDeLasDos = (enPuerto: object = {}) =>
@@ -1339,9 +1344,17 @@ describe('quien ve sucursales que no son suyas', () => {
     entraDeLasDos()
     await abrir(DE_LAS_DOS)
     expect(screen.getByRole('heading', { level: 1, name: 'Todas donde trabajo' })).toBeInTheDocument()
+    expect(tabla().getByRole('heading', { name: 'Tus sucursales' })).toBeInTheDocument() // una no es su negocio
     await enLista()
     expect(renglon('Puerto')).toHaveTextContent('Negocio Sur · Tu puesto: Encargada')
     expect(renglon('Centro')).not.toHaveTextContent('Tu puesto')
+  })
+
+  it('al filtrar a un solo negocio de los dos, la tabla no cambia: siguen sus pestañas y su título', async () => {
+    entraDeLasDos()
+    await abrir({ ...DE_LAS_DOS, venues: [CENTRO, JARDIN], organizations: [{ id: 'a', name: 'Negocio Norte' }] })
+    expect(tabla().getByRole('tab', { name: 'Por negocio' })).toBeInTheDocument()
+    expect(tabla().getByRole('heading', { name: 'Tus sucursales' })).toBeInTheDocument()
   })
 
   it.each([
@@ -1455,18 +1468,30 @@ describe('quien ve sucursales que no son suyas', () => {
       return { cliente, router, vuelveALeer: () => act(() => cliente.refetchQueries({ queryKey: ['business-panel'] })) }
     }
 
-    it('le queda una sola: lo dice sin cifras, y su botón la lleva a su sucursal con la sesión releída', async () => {
+    it.each([
+      ['relee su sesión', () => Promise.resolve({})],
+      ['la sesión no se pudo releer', () => Promise.reject(new Error('sin red'))],
+    ])('le queda una sola: lo dice sin cifras, y su botón la lleva a su sucursal cuando %s', async (_, termina) => {
       const { cliente, vuelveALeer } = await entrarAlPanel()
+      const sesion = vi.fn(async () => ({}))
+      await cliente.prefetchQuery({ queryKey: ['status'], queryFn: sesion })
       niega('SIN_VARIAS_SUCURSALES')
       await vuelveALeer()
       expect(await screen.findByRole('alert')).toHaveTextContent('Ya no tienes varias sucursales para ver juntas')
       expect(document.body.textContent).not.toContain('$')
       expect(screen.queryByRole('button', { name: 'Reintentar' })).not.toBeInTheDocument()
 
-      const releer = vi.spyOn(cliente, 'refetchQueries')
-      await userEvent.click(screen.getByRole('button', { name: 'Ir a mi sucursal' }))
-      expect(screen.getByText('Su sucursal')).toBeInTheDocument()
-      expect(releer).toHaveBeenCalledWith({ queryKey: ['status'] })
+      // Con la sesión de antes, «/» podría abrir la que le quitaron: espera a la nueva.
+      let contesta = () => {}
+      sesion.mockImplementation(() => new Promise<void>(listo => (contesta = listo)).then(termina))
+      const boton = screen.getByRole('button', { name: 'Ir a mi sucursal' })
+      await userEvent.click(boton)
+      await waitFor(() => expect(boton).toBeDisabled())
+      expect(sesion).toHaveBeenCalledTimes(2)
+      expect(screen.queryByText('Su sucursal')).not.toBeInTheDocument()
+
+      await act(async () => contesta())
+      expect(await screen.findByText('Su sucursal')).toBeInTheDocument()
     })
 
     it('ya no ve una de las elegidas: lo dice, y «Ver todas las sucursales» enseña las que le quedan', async () => {

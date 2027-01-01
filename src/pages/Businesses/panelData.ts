@@ -89,6 +89,10 @@ export function renglonesPorNegocio(panel: PanelDeNegocios): NegocioDelPanel[] {
 export const negocioDe = ({ organizations }: Pick<PanelDeNegocios, 'organizations'>, organizationId: string | undefined): string | null =>
   organizations.length > 1 ? (organizations.find(o => o.id === organizationId)?.name ?? null) : null
 
+/** ¿Todas las que puede ver son de un negocio? No cambia al filtrar: lo dicen las del filtro, no sólo las que salen. */
+export const deUnSoloNegocio = ({ organizations, venueOptions }: Pick<PanelDeNegocios, 'organizations' | 'venueOptions'>): boolean =>
+  organizations.length < 2 && new Set(venueOptions.map(v => v.organizationName)).size < 2
+
 /** ¿La ve sin ser su dueño? Lo dice el SERVIDOR. */
 export const esAjena = ({ managed }: Pick<PanelDeNegocios, 'managed'>, venueId: string): boolean => !!managed?.includes(venueId)
 

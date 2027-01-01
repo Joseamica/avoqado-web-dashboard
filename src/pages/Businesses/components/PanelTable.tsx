@@ -298,7 +298,8 @@ export function PanelTable({
 
   const titulo = (
     <h2 id="panel-negocios" className="font-semibold">
-      {t(porNegocio && panel.venues.some(v => !esAjena(panel, v.venueId)) ? 'table.titleAll' : 'table.titleOne')}
+      {/* `managed` no cambia con el filtro: con una que no es suya, no todos son sus negocios. */}
+      {t(porNegocio && !panel.managed ? 'table.titleAll' : 'table.titleOne')}
     </h2>
   )
   return (

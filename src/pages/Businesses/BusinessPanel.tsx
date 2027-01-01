@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { DateTime } from 'luxon'
 import { Navigate, useNavigate } from 'react-router-dom'
@@ -13,6 +13,7 @@ import { useAuth } from '@/context/AuthContext'
 import { useBusinessPanel, type PanelScope } from '@/hooks/useBusinessPanel'
 import { HORA_DE_CORTE } from '@/lib/diasDeNegocio'
 import { tituloDeTodas } from '@/lib/document-title'
+import { conTope } from '@/lib/lecturaVieja'
 import { concede } from '@/lib/permissions/comodines'
 import { negociosPropios } from '@/lib/permissions/organizationOwner'
 import { cn } from '@/lib/utils'
@@ -29,6 +30,7 @@ import { PanelTopProducts } from './components/PanelTopProducts'
 import { PanelVenueFilter } from './components/PanelVenueFilter'
 import type { AbrirSucursal } from './components/VenueLink'
 import { useFormatosDelPanel, zonaDeLaMayoria } from './formatosDelPanel'
+import { deUnSoloNegocio } from './panelData'
 import { MAX_DIAS, useVistaDelPanel, type VistaDelPanel } from './vistaDelPanel'
 
 interface Props {
@@ -47,17 +49,25 @@ export function BusinessPanel(props: Props) {
   return <Panel key={`${user?.id}:${props.scope.kind === 'ORGANIZATION' ? props.scope.organizationId : 'ALL'}`} {...props} />
 }
 
-/** «/» abre la suya. La sesión todavía trae la que le quitaron: se vuelve a leer, y si era la última que usó, pasa a otra. */
+/**
+ * «/» abre la suya. La sesión todavía trae la que le quitaron, y si era la última que usó abriría ésa: primero se vuelve a leer. Si no se
+ * puede, va igual.
+ */
 function IrASuSucursal() {
   const { t } = useTranslation('businesses')
   const queryClient = useQueryClient()
   const navigate = useNavigate()
-  const ir = () => {
-    void queryClient.refetchQueries({ queryKey: AUTH_STATUS_QUERY_KEY })
-    navigate('/')
-  }
+  const releer = useMutation({ mutationFn: () => conTope(queryClient.refetchQueries({ queryKey: AUTH_STATUS_QUERY_KEY })) })
   return (
-    <Button type="button" variant="outline" size="sm" onClick={ir}>
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      data-tour="businesses-go-to-venue"
+      disabled={releer.isPending}
+      // Si la sesión nueva ya la sacó de aquí, este aviso no llega y no la mueve otra vez.
+      onClick={() => releer.mutate(undefined, { onSettled: () => navigate('/') })}
+    >
       {t('denied.goToVenue')}
     </Button>
   )
@@ -192,7 +202,7 @@ function Panel({ scope, onOpenVenue }: Props) {
                 panel={panel}
                 deOtroDia={deOtroDia}
                 // Quien lleva varias de un solo negocio las ve de entrada, no detrás de un renglón cerrado.
-                porNegocio={scope.kind === 'ALL' && !(panel.managed && panel.organizations.length === 1)}
+                porNegocio={scope.kind === 'ALL' && !(panel.managed && deUnSoloNegocio(panel))}
                 vista={vista}
                 onVista={cambiarVista}
                 avisadasArriba={avisadasArriba}
