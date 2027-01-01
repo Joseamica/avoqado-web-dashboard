@@ -118,7 +118,7 @@ export function PanelAccounts({
             {(aparte.length > 0 || foraneas.length > 0) && (
               <ul
                 aria-label={t('accounts.rest')}
-                className={cn('divide-y divide-border text-sm', cuentas.length > 0 && 'mt-3 border-t border-border pt-3')}
+                className={cn('divide-y divide-border text-sm', cuentas.length > 0 && 'mt-3 border-t border-foreground pt-3')}
               >
                 {aparte.map(r => (
                   <li key={r.llave} className="py-3 first:pt-0 last:pb-0">
