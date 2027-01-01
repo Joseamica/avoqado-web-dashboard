@@ -161,8 +161,8 @@ export default function CommandCenter() {
       lowStockStores: stockSummary?.lowStockAlerts || 0,
       anomalies: anomaliesData?.anomalies?.length || 0,
       criticalAnomalies: anomaliesData?.anomalies?.filter(a => a.severity === 'CRITICAL').length || 0,
-      promotersOnline: onlineStaff?.activeCount || 0,
-      promotersTotal: onlineStaff?.total || 0,
+      promotersOnline: onlineStaff?.onlineCount || 0,
+      promotersTotal: onlineStaff?.totalCount || 0,
     }
   }, [overview, onlineStaff, stockSummary, anomaliesData])
 
